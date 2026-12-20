@@ -107,6 +107,9 @@ class BrowserController(
     private val mutableDebug = MutableStateFlow(DebugOptions())
     val debug: StateFlow<DebugOptions> = mutableDebug.asStateFlow()
 
+    /** The tabs' pictures, for the tab switcher to show. */
+    val tabThumbnails: TabThumbnailStore get() = thumbnails
+
     /** Open sessions by tab id, each with the job that follows it. */
     private val live = mutableMapOf<String, LiveTab>()
 
