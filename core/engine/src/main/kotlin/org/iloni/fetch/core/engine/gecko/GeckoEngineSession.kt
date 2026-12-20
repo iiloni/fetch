@@ -49,11 +49,14 @@ internal class GeckoEngineSession(
     private var toolbarMaxHeight = 0
     private var visibleToolbarHeight = 0
 
+    /** The mode the next document loads in; [state] keeps the current page's until then. */
+    private var requestedDesktopMode = desktopMode
+
     /** The latest history and form state, to rebuild the page after its content process dies. */
     private var savedState: GeckoSession.SessionState? = null
 
-    /** Saved state waiting for the user to reload, after a crash too soon after the last. */
-    private var pendingRestore: GeckoSession.SessionState? = null
+    /** What rebuilds the page after a crash too soon after the last, run by the user's reload. */
+    private var pendingRecovery: (() -> Unit)? = null
     private var lastCrashAt = Long.MIN_VALUE / 2
     private var closed = false
 
@@ -83,15 +86,15 @@ internal class GeckoEngineSession(
     }
 
     override fun loadUrl(url: String) {
-        pendingRestore = null
+        pendingRecovery = null
         session.loadUri(url)
     }
 
     override fun reload(bypassCache: Boolean) {
-        val restore = pendingRestore
-        if (restore != null) {
-            pendingRestore = null
-            session.restoreState(restore)
+        val recover = pendingRecovery
+        if (recover != null) {
+            pendingRecovery = null
+            recover()
             return
         }
         session.reload(if (bypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
@@ -107,12 +110,17 @@ internal class GeckoEngineSession(
         enabled: Boolean,
         reload: Boolean,
     ) {
-        if (state.value.desktopMode != enabled) {
+        if (requestedDesktopMode != enabled) {
+            requestedDesktopMode = enabled
             session.settings.userAgentMode = userAgentMode(enabled)
             session.settings.viewportMode = viewportMode(enabled)
-            mutableState.update { it.copy(desktopMode = enabled) }
         }
-        if (reload && !state.value.isBlank) session.reload()
+        when {
+            // Nothing is laid out yet, so the new mode is already the page's.
+            state.value.isBlank -> mutableState.update { it.copy(desktopMode = enabled) }
+
+            reload -> reload()
+        }
     }
 
     override fun setDynamicToolbarMaxHeight(heightPx: Int) {
@@ -154,22 +162,16 @@ internal class GeckoEngineSession(
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
         lastCrashAt = now
         val saved = savedState
-        mutableState.update { it.copy(isLoading = false, isFullScreen = false) }
-        when {
-            saved == null -> {
-                state.value.url
-                    .takeUnless { state.value.isBlank }
-                    ?.let(session::loadUri)
+        val url = state.value.url.takeUnless { state.value.isBlank }
+        val recover: (() -> Unit)? =
+            when {
+                saved != null -> ({ session.restoreState(saved) })
+                url != null -> ({ session.loadUri(url) })
+                else -> null
             }
-
-            crashLoop -> {
-                pendingRestore = saved
-            }
-
-            else -> {
-                session.restoreState(saved)
-            }
-        }
+        // The reopened session is empty; rebuilding the page reports its history again.
+        mutableState.update { it.contentProcessGone() }
+        if (crashLoop) pendingRecovery = recover else recover?.invoke()
     }
 
     private inner class Navigation : GeckoSession.NavigationDelegate {
@@ -228,7 +230,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             url: String,
         ) {
-            mutableState.update { it.pageStarted(url) }
+            mutableState.update { it.pageStarted(url, requestedDesktopMode) }
             mutableScroll.value = EngineScroll()
         }
 
@@ -346,9 +348,23 @@ private fun String.isWebUrl(): Boolean =
 
 // How each GeckoView callback changes the session state. Pure, so tested without the engine.
 
-/** A new document started loading: its title and security are not known yet. */
-internal fun EngineSessionState.pageStarted(url: String): EngineSessionState =
-    copy(url = url, title = "", isLoading = true, progress = 0, isSecure = false)
+/** A new document started loading, in [desktopMode]: its title and security are not known yet. */
+internal fun EngineSessionState.pageStarted(
+    url: String,
+    desktopMode: Boolean,
+): EngineSessionState =
+    copy(url = url, title = "", isLoading = true, progress = 0, isSecure = false, desktopMode = desktopMode)
+
+/** The content process died: the address stays for a reload, nothing else of the page does. */
+internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
+    copy(
+        isLoading = false,
+        progress = 0,
+        canGoBack = false,
+        canGoForward = false,
+        isSecure = false,
+        isFullScreen = false,
+    )
 
 /** The address changed, including same-document navigations, which keep the title. */
 internal fun EngineSessionState.locationChanged(url: String): EngineSessionState = copy(url = url)

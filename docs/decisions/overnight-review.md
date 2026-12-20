@@ -180,8 +180,9 @@ entry, they may mark it **Reviewed** or delete it.
   until the tab switcher exists. The Expanded row hides the count, because its strip
   preview already shows the tab, and the strip's `+` starts editing the address.
 - **Desktop mode.** The tier sets desktop or mobile for the next navigation, never
-  reloading (ADR 0003). The menu's "Desktop site" overrides the tier for the rest of the
-  session and reloads. The per-site override remembered in Room is deferred to a later
+  reloading (ADR 0003); `EngineSessionState.desktopMode` is the mode the page on screen was
+  loaded in, so the menu's check and toggle always act on what the user sees. The menu's
+  "Desktop site" overrides the tier for the rest of the session and reloads. The per-site override remembered in Room is deferred to a later
   epic, because FET-14 owns `:core:data` in parallel.
 - **Deferred.** Process-death restore (ADR 0003 says browser state survives it; for now
   only configuration changes and recreation while the process lives keep the page),
@@ -211,3 +212,15 @@ entry, they may mark it **Reviewed** or delete it.
 - **AI review recommended, not applied.** The PR touches engine navigation
   (`onLoadRequest`), which AGENTS.md lists for a cubic review; it needs the owner's
   approval.
+- **Code review dispositions.** Fixed: the menu's desktop check and toggle after a fold
+  (they followed the mode requested for the next page, not the page shown); the crash-loop
+  guard now covers a page that crashed before any state was saved, a crashed page no longer
+  offers Back, and "Desktop site" after a crash runs the pending recovery; no pull-to-refresh
+  over the new tab page; the pill reads the host by hand instead of `java.net.URI`, so an
+  address it cannot parse never shows its `user@` part, and long hosts elide from the start
+  so the owning domain stays visible; the bar's keyboard flag resets when no soft keyboard
+  came up. Declined: giving the engine view `imePadding`. GeckoView 162 forwards the IME
+  inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
+  shrinks the visual viewport and scrolls the focused field into view; resizing the view
+  as well would subtract the keyboard twice. A device check of a form near the bottom of a
+  page should confirm it.

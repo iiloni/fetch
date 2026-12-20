@@ -71,6 +71,10 @@ class FakeEngineSession(
     var isClosed = false
         private set
 
+    /** The mode the next navigation loads in, as [setDesktopMode] last asked. */
+    var requestedDesktopMode = desktopMode
+        private set
+
     override fun loadUrl(url: String) {
         loadedUrls += url
         while (history.size > index + 1) history.removeAt(history.lastIndex)
@@ -81,7 +85,7 @@ class FakeEngineSession(
 
     override fun reload(bypassCache: Boolean) {
         reloads++
-        if (!state.value.isBlank) mutableState.update { it.copy(isLoading = true, progress = 0) }
+        startReload()
     }
 
     override fun stop() {
@@ -107,8 +111,17 @@ class FakeEngineSession(
         enabled: Boolean,
         reload: Boolean,
     ) {
-        mutableState.update { it.copy(desktopMode = enabled) }
-        if (reload) desktopReloads++
+        requestedDesktopMode = enabled
+        when {
+            state.value.isBlank -> {
+                mutableState.update { it.copy(desktopMode = enabled) }
+            }
+
+            reload -> {
+                desktopReloads++
+                startReload()
+            }
+        }
     }
 
     override fun setDynamicToolbarMaxHeight(heightPx: Int) {
@@ -148,6 +161,11 @@ class FakeEngineSession(
         mutableState.update(transform)
     }
 
+    private fun startReload() {
+        if (state.value.isBlank) return
+        mutableState.update { it.copy(isLoading = true, progress = 0, desktopMode = requestedDesktopMode) }
+    }
+
     private fun navigate() {
         val url = history[index]
         mutableState.update {
@@ -159,6 +177,7 @@ class FakeEngineSession(
                 isSecure = url.startsWith("https://"),
                 canGoBack = index > 0,
                 canGoForward = index < history.lastIndex,
+                desktopMode = requestedDesktopMode,
             )
         }
         mutableScroll.value = EngineScroll()

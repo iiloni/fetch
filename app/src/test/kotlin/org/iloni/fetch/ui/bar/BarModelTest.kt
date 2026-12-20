@@ -91,7 +91,18 @@ class BarModelTest {
         assertEquals(AddressLabel.Empty, label(""))
         assertEquals(AddressLabel.Empty, label("about:blank"))
         assertEquals(AddressLabel.Raw("about:config"), label("about:config"))
-        assertEquals(AddressLabel.Raw("https://bad host/"), label("https://bad host/"))
+    }
+
+    @Test
+    fun theLabelIsOnlyEverTheRealHost() {
+        // Credentials before the host would let one site pose as another.
+        assertEquals(AddressLabel.Host("evil.example"), label("https://accounts.example.com.verify@evil.example/x|y"))
+        assertEquals(AddressLabel.Host("example.com"), label("https://user:pass@www.example.com:8443/"))
+        assertEquals(AddressLabel.Host("example.com"), label("HTTPS://WWW.Example.COM/{a}^"))
+        assertEquals(AddressLabel.Host("my_site.example"), label("https://my_site.example/"))
+        assertEquals(AddressLabel.Host("[::1]"), label("http://[::1]:8080/"))
+        assertEquals(AddressLabel.Host("example.com"), label("https://example.com?q=a/b"))
+        assertEquals(AddressLabel.Raw("file:///sdcard/a.html"), label("file:///sdcard/a.html"))
     }
 
     @Test

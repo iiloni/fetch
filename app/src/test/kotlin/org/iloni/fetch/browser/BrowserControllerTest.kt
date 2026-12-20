@@ -60,6 +60,31 @@ class BrowserControllerTest {
     }
 
     @Test
+    fun aFoldKeepsThePagesLayoutUntilTheNextNavigation() {
+        controller.submit("example.com")
+        val session = engine.session
+
+        controller.onTierChanged(LayoutTier.Expanded)
+        assertFalse("the page on screen is still the mobile one", session.state.value.desktopMode)
+        assertTrue(session.requestedDesktopMode)
+        assertEquals(0, session.desktopReloads)
+
+        controller.submit("example.org")
+        assertTrue(session.state.value.desktopMode)
+    }
+
+    @Test
+    fun afterAFoldTheMenuSwitchesThePageItShows() {
+        controller.submit("example.com")
+        controller.onTierChanged(LayoutTier.Expanded)
+
+        // The page is mobile, so "Desktop site" is unchecked and asks for desktop in one tap.
+        controller.toggleDesktopMode()
+        assertTrue(engine.session.state.value.desktopMode)
+        assertEquals(1, engine.session.desktopReloads)
+    }
+
+    @Test
     fun theMenusChoiceWinsOverTheTier() {
         controller.submit("example.com")
         controller.toggleDesktopMode()

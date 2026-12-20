@@ -23,7 +23,7 @@ class GeckoSessionStateTest {
 
     @Test
     fun aNewDocumentForgetsTheOldTitleAndSecurity() {
-        val started = loaded.pageStarted("http://other.example/")
+        val started = loaded.pageStarted("http://other.example/", desktopMode = false)
 
         assertEquals("http://other.example/", started.url)
         assertEquals("", started.title)
@@ -31,6 +31,26 @@ class GeckoSessionStateTest {
         assertEquals(0, started.progress)
         assertFalse(started.isSecure)
         assertTrue("history is the navigation delegate's to change", started.canGoBack)
+    }
+
+    @Test
+    fun aDocumentTakesTheModeItWasLoadedIn() {
+        assertTrue(loaded.pageStarted("https://example.com/", desktopMode = true).desktopMode)
+        assertFalse(
+            loaded.copy(desktopMode = true).pageStarted("https://example.com/", desktopMode = false).desktopMode,
+        )
+    }
+
+    @Test
+    fun aCrashedPageKeepsOnlyItsAddress() {
+        val gone = loaded.copy(isLoading = true, canGoForward = true, isFullScreen = true).contentProcessGone()
+
+        assertEquals("the address stays, to reload", loaded.url, gone.url)
+        assertFalse(gone.isLoading)
+        assertFalse("back must not be offered by an empty session", gone.canGoBack)
+        assertFalse(gone.canGoForward)
+        assertFalse(gone.isSecure)
+        assertFalse(gone.isFullScreen)
     }
 
     @Test
@@ -44,7 +64,7 @@ class GeckoSessionStateTest {
 
     @Test
     fun progressStaysInRangeAndStopCompletesIt() {
-        val loading = loaded.pageStarted("https://example.com/next")
+        val loading = loaded.pageStarted("https://example.com/next", desktopMode = false)
 
         assertEquals(40, loading.progressed(40).progress)
         assertEquals(100, loading.progressed(140).progress)

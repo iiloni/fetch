@@ -3,8 +3,6 @@ package org.iloni.fetch.ui.bar
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.tier.LayoutTier
-import java.net.URI
-import java.net.URISyntaxException
 import java.net.URLDecoder
 import kotlin.math.abs
 
@@ -104,18 +102,34 @@ fun addressLabel(
 ): AddressLabel {
     if (url.isBlank() || url == "about:blank") return AddressLabel.Empty
     searchQuery(url, searchTemplate)?.let { return AddressLabel.Search(it) }
-    val uri =
-        try {
-            URI(url)
-        } catch (_: URISyntaxException) {
-            return AddressLabel.Raw(url)
+    return webHost(url)?.let { AddressLabel.Host(it.removePrefix("www.")) } ?: AddressLabel.Raw(url)
+}
+
+/**
+ * The host of an `http` or `https` [url], lower-cased, without credentials or port. Read by
+ * hand rather than with `java.net.URI`, which rejects characters Gecko leaves unescaped
+ * (`|`, `^`, `{`) and would leave the whole address, credentials included, to be shown.
+ */
+private fun webHost(url: String): String? {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd < 0) return null
+    val scheme = url.substring(0, schemeEnd).lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    val authority =
+        url
+            .substring(schemeEnd + 3)
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+    // `user:password@` before the host lets one site pose as another; it is never shown.
+    val hostAndPort = authority.substringAfterLast('@')
+    val host =
+        if (hostAndPort.startsWith('[')) {
+            hostAndPort.substringBefore(']') + "]"
+        } else {
+            hostAndPort.substringBefore(':')
         }
-    val host = uri.host
-    return if (uri.scheme?.lowercase() in setOf("http", "https") && !host.isNullOrEmpty()) {
-        AddressLabel.Host(host.removePrefix("www."))
-    } else {
-        AddressLabel.Raw(url)
-    }
+    return host.lowercase().takeIf { it.isNotEmpty() }
 }
 
 private fun searchQuery(

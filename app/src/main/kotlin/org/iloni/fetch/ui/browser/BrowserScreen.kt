@@ -3,8 +3,6 @@ package org.iloni.fetch.ui.browser
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -166,6 +164,8 @@ fun BrowserScreen(
         editing = false
         collapse = collapse.expanded()
         focusManager.clearFocusQuietly(keyboard)
+        // No soft keyboard came up for the bar (a hardware keyboard): the next one is the page's.
+        if (!imeVisible) imeFromBar = false
     }
 
     fun startEditing(text: String) {
@@ -228,8 +228,11 @@ fun BrowserScreen(
                         session = current,
                         modifier = Modifier.fillMaxSize(),
                         backend = debug.renderBackend,
-                        onPull = { distance -> if (!editing && pull.onPull(distance)) haptics.pillSnap() },
-                        onPullEnd = { released -> if (pull.onPullEnd(released)) controller.reload() },
+                        // Fetch's own new tab page sits over a blank page: nothing to refresh.
+                        onPull = { distance ->
+                            if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
+                        },
+                        onPullEnd = { released -> if (pull.onPullEnd(released && !page.isBlank)) controller.reload() },
                     )
                 }
                 if (page.isBlank) NewTabPage(engine, channel, Modifier.fillMaxSize())

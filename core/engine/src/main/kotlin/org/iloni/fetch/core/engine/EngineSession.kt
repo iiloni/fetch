@@ -39,7 +39,8 @@ interface EngineSession : AutoCloseable {
 
     /**
      * Asks sites for their desktop (or mobile) layout. Without [reload] the change applies
-     * from the next navigation, so the current page is never lost to it (ADR 0003).
+     * from the next navigation, so the current page is never lost to it (ADR 0003), and
+     * [EngineSessionState.desktopMode] keeps the current page's mode until then.
      */
     fun setDesktopMode(
         enabled: Boolean,
@@ -79,6 +80,7 @@ data class EngineSessionState(
     /** Whether the page and everything it loaded came over a verified secure connection. */
     val isSecure: Boolean = false,
     val isPrivate: Boolean = false,
+    /** The layout the current page was loaded in, desktop or mobile. */
     val desktopMode: Boolean = false,
     /** The page asked for fullscreen (usually a video); the chrome steps aside. */
     val isFullScreen: Boolean = false,

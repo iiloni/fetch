@@ -312,7 +312,7 @@ private fun AddressButton(
                 style = FetchTheme.typography.address,
                 color = colors.content,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = label.overflow,
             )
         }
     }
@@ -330,19 +330,13 @@ private fun MiniPill(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PageGlyph(page, Modifier.size(14.dp))
+            val label = page.label
             Text(
-                text =
-                    if (page.label ==
-                        AddressLabel.Empty
-                    ) {
-                        stringResource(R.string.tab_untitled)
-                    } else {
-                        page.label.text()
-                    },
+                text = if (label == AddressLabel.Empty) stringResource(R.string.tab_untitled) else label.text(),
                 style = FetchTheme.typography.label,
                 color = FetchTheme.colors.content,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = label.overflow,
             )
         }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
@@ -626,6 +620,13 @@ private fun TabStripPreview(
         PillIconButton(icon = FetchIcons.Plus, label = stringResource(R.string.tab_new), onClick = onNewTab)
     }
 }
+
+/**
+ * A host too long for the pill loses its start, never its end: the end names who owns the
+ * site, so `login.bank.example.evil.test` cannot show as `login.bank.example…`.
+ */
+private val AddressLabel.overflow: TextOverflow
+    get() = if (this is AddressLabel.Host) TextOverflow.StartEllipsis else TextOverflow.Ellipsis
 
 private fun AddressLabel.text(): String =
     when (this) {
