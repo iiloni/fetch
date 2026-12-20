@@ -150,7 +150,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator and the CI gate. |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
@@ -162,7 +162,7 @@ Update this section as features land, rather than describing what is planned.
 | Namespaces | `org.iloni.fetch`, `org.iloni.fetch.core.{design,engine,data}` |
 | Release channels | `stable`, `preview`, `dev` (product flavors; `dev` is the default) |
 | Environment variables | `FETCH_*` (`FETCH_VERSION_CODE`, `FETCH_VERSION_NAME`, `FETCH_TEST_SLOTS`) |
-| Gradle properties | `fetch.*` (`fetch.debugAbi`, `fetch.abiSplits`) |
+| Gradle properties | `fetch.*` (`fetch.abi`, `fetch.abiSplits`) |
 | Version codes | 1,200,000,000 plus the release run number |
 
 ## Commands
@@ -171,13 +171,21 @@ Always build through `./scripts/dev.sh` from the checkout you are working in. It
 `ANDROID_HOME` (default `~/Android/Sdk`), checks for JDK 21 and queues heavy runs in a
 host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 
-- `./scripts/dev.sh check`: brand validation, launcher icon drift check, shellcheck, ktlint
-  (Spotless), Android lint, every module's unit tests and `assembleDevDebug`. **Must pass
-  before you finish.**
+- `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
+  (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
+  and `assembleDevDebug`. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
-- `./scripts/dev.sh android`: build Fetch Dev for the connected device's ABI, `adb install -r`
-  it and open it. Set `ANDROID_SERIAL` when several devices are connected.
+- `./scripts/dev.sh android`: live reload of Fetch Dev on the connected device until Ctrl+C.
+  It builds `devDebug` for the device's ABI only (`-Pfetch.abi`), installs it with
+  `adb install -r --fastdeploy` (falling back to a full install) and opens it, then rebuilds,
+  reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the Gradle
+  files (`inotifywait`, else `scripts/watch-sources.py` polls). A failed build waits for the
+  next save. It holds a host slot only while Gradle runs.
+- `./scripts/dev.sh android --static`: build an R8-minified, resource-shrunk `devRelease` for
+  the device's ABI once, install and open it. The dev flavor signs with the debug key, so it
+  replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
+  `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
 - `./scripts/dev.sh format`: apply ktlint formatting.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
@@ -276,8 +284,11 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - App tests run under `TestFetchApplication`, whose container uses `FakeBrowserEngine` from
   `:core:engine`'s test fixtures, so Robolectric never loads GeckoView. `EngineSurface`
   shows an empty tagged box for a fake session.
-- Debug APKs contain only 64-bit native libraries. A 32-bit device needs
-  `-Pfetch.debugAbi=armeabi-v7a`.
+- Debug APKs contain only 64-bit native libraries. `-Pfetch.abi=<abi>` packages a single ABI
+  in any variant and turns release ABI splits off; `dev.sh android` passes the device's, so a
+  32-bit device works there, while a hand-run build for one needs `-Pfetch.abi=armeabi-v7a`.
+- `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
+  and `stableRelease` stay unsigned outside the release workflow (ADR 0005).
 - Launcher icons in `app/src/*/res` are generated; `check` refuses hand edits. Change
   `branding/` (the owner's package) and run `./scripts/dev.sh icons`.
 - Room schema changes need a version bump, a migration and the regenerated JSON in

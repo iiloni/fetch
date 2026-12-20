@@ -54,8 +54,8 @@ adb pull /data/app/.../base.apk fetch.apk
 Use the `Signer #1 certificate SHA-256 digest` line. Bitwarden accepts it with or without
 colons between the byte pairs.
 
-A Fetch Dev build you made yourself (`./scripts/dev.sh android`) is signed with your local
-debug key:
+A Fetch Dev build you made yourself (`./scripts/dev.sh android`, with or without `--static`)
+is signed with your local debug key:
 
 ```sh
 keytool -list -v -keystore ~/.android/debug.keystore \

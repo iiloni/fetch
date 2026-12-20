@@ -17,6 +17,10 @@ are admitted in the kernel's lock order, which is usually, but not strictly, fir
 first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
 Without `flock`, these commands run immediately.
 
+`android` runs until Ctrl+C, rebuilding Fetch Dev on every saved change, but it takes a slot
+(and this checkout's lock) only for each Gradle build and releases it before installing on
+the device, so a live-reload session left open never keeps other runs waiting.
+
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer
 to change the limit for every repo, or `FETCH_TEST_SLOTS` for Fetch's runs alone;
