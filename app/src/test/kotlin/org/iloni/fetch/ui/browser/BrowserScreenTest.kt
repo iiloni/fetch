@@ -1,0 +1,451 @@
+package org.iloni.fetch.ui.browser
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.tier.TierOverride
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.GO_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.PROGRESS_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
+import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h914dp")
+class BrowserScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val controller = BrowserController(engine)
+    private val settings = FakeSettingsRepository()
+
+    private val session: FakeEngineSession get() = engine.session
+
+    private fun show(
+        window: WindowGeometry = PHONE,
+        browserSettings: BrowserSettings = BrowserSettings(),
+        showDebugTools: Boolean = true,
+    ) {
+        settings.current.value = browserSettings
+        compose.setContent {
+            FetchTheme {
+                BrowserScreen(
+                    controller = controller,
+                    settings = settings,
+                    engine = engine.info,
+                    channel = ReleaseChannel.Dev,
+                    window = window,
+                    showDebugTools = showDebugTools,
+                )
+            }
+        }
+    }
+
+    private fun load(url: String = "https://www.example.com/articles/1") {
+        compose.runOnIdle {
+            controller.openSession().loadUrl(url)
+            session.finishLoading(title = "An article")
+        }
+    }
+
+    private fun scrollTo(vararg positions: Int) {
+        positions.forEach { y -> compose.runOnIdle { session.scrollTo(y) } }
+        compose.waitForIdle()
+    }
+
+    // Editing
+
+    @Test
+    fun anAddressTypedIntoThePillLoads() {
+        show()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().performTextInput("example.com")
+        compose.onNodeWithTag(GO_BUTTON_TAG).performClick()
+
+        assertEquals(listOf("https://example.com"), session.loadedUrls)
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSearchGoesToTheSearchEngineAndThePillShowsTheQuery() {
+        show()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performTextInput("kotlin flows")
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performImeAction()
+
+        assertEquals(listOf("https://duckduckgo.com/?q=kotlin+flows"), session.loadedUrls)
+        compose.onNodeWithText("kotlin flows").assertIsDisplayed()
+    }
+
+    @Test
+    fun editingALoadedPageStartsFromItsAddressAndCanBeCleared() {
+        show()
+        load()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://www.example.com/articles/1")
+
+        compose.onNodeWithContentDescription("Clear").performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("")
+        compose.onNodeWithTag(GO_BUTTON_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun anEmptyFieldOffersToPasteTheClipboard() {
+        compose.runOnIdle {
+            val clipboard = compose.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("link", " https://example.org/shared "))
+        }
+        show()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithContentDescription("Paste").performClick()
+
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://example.org/shared")
+        compose.onNodeWithContentDescription("Paste").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTapOutsideOrBackEndsEditingWithoutLoading() {
+        show()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(EDITING_SCRIM_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        assertTrue(engine.sessions.all { it.loadedUrls.isEmpty() })
+    }
+
+    // Browsing
+
+    @Test
+    fun browsingShowsTheHostSecurityProgressAndTabCount() {
+        show()
+        compose.runOnIdle { controller.openSession().loadUrl("https://www.example.com/articles/1") }
+
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Secure connection").assertIsDisplayed()
+        compose.onNodeWithTag(PROGRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { session.finishLoading() }
+        compose.onNodeWithTag(PROGRESS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPlainHttpPageIsMarkedNotSecure() {
+        show()
+        load("http://example.com/")
+        compose.onNodeWithContentDescription("Not secure").assertIsDisplayed()
+    }
+
+    @Test
+    fun theEngineKnowsHowMuchOfThePageTheBarCovers() {
+        show()
+        load()
+        compose.waitForIdle()
+        val full = session.dynamicToolbarMaxHeight
+        assertTrue(full > 0)
+        assertEquals(full, session.visibleToolbarHeight)
+
+        scrollTo(200, 400)
+        assertTrue(session.visibleToolbarHeight in 1 until full)
+    }
+
+    // Scroll collapse
+
+    @Test
+    fun scrollingDownCollapsesToACenteredMiniPill() {
+        show()
+        load()
+        scrollTo(200, 400)
+
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_TAG).assertDoesNotExist()
+        val pill = bounds(BAR_TAG)
+        assertNear(root().center.x, pill.center.x)
+        assertTrue(pill.height < 48.dp.px())
+    }
+
+    @Test
+    fun theSideStrategyCollapsesToTheThumbsCorner() {
+        show(browserSettings = BrowserSettings(collapseStrategy = CollapseStrategy.Side))
+        load()
+        scrollTo(200, 400)
+        assertNear(root().right - GUTTER.px(), bounds(BAR_TAG).right)
+
+        compose.runOnIdle { settings.current.value = BrowserSettings(CollapseStrategy.Side, UrlPillSide.Left) }
+        compose.waitForIdle()
+        assertNear(GUTTER.px(), bounds(BAR_TAG).left)
+    }
+
+    @Test
+    fun theHideStrategySlidesTheBarOffScreenUntilThePageScrollsUp() {
+        show(browserSettings = BrowserSettings(collapseStrategy = CollapseStrategy.Hide))
+        load()
+        scrollTo(200, 400)
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+        assertTrue(session.visibleToolbarHeight <= session.dynamicToolbarMaxHeight - 56.dp.px())
+
+        scrollTo(370)
+        compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aTapOnTheMiniPillExpandsIt() {
+        show()
+        load()
+        scrollTo(200, 400)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        // The page asking for the bar works the same way.
+        scrollTo(800)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { session.requestToolbar() }
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    // Tiers
+
+    @Test
+    fun theCompactTierIsTheFloatingPillWithoutATabStrip() {
+        show()
+        load()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+        val pill = bounds(BAR_TAG)
+        assertNear(root().center.x, pill.center.x)
+        assertNear(root().width - 2 * GUTTER.px(), pill.width)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theExpandedTierIsOneRowWithTheUrlPillOnTheRight() {
+        show(window = TABLET)
+        load()
+        val pill = bounds(BAR_TAG)
+        val strip = bounds(TAB_STRIP_TAG)
+        assertTrue(strip.right < pill.left)
+        assertNear(pill.bottom, strip.bottom)
+        assertAtEdge(root().right - pill.right)
+        compose.onNodeWithText("An article").assertIsDisplayed()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theUrlPillMovesToTheLeftWhenSetThere() {
+        show(window = TABLET, browserSettings = BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load()
+        val pill = bounds(BAR_TAG)
+        val strip = bounds(TAB_STRIP_TAG)
+        assertTrue(pill.right < strip.left)
+        assertAtEdge(pill.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theNewTabControlStartsEditing() {
+        show(window = TABLET)
+        load()
+        compose.onNodeWithContentDescription("New tab").performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText("")
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theExpandedTierAsksForDesktopSites() {
+        show(window = TABLET)
+        load()
+        assertTrue(session.state.value.desktopMode)
+    }
+
+    // Back
+
+    @Test
+    fun backGoesBackInThePageThenLeavesTheApp() {
+        show()
+        load("https://one.example/")
+        load("https://two.example/")
+        val dispatcher = compose.activity.onBackPressedDispatcher
+
+        compose.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals("https://one.example/", session.state.value.url)
+        compose.waitForIdle()
+        assertFalse("nothing left to go back to: back leaves the app", dispatcher.hasEnabledCallbacks())
+    }
+
+    @Test
+    fun backClosesTheMenuBeforeGoingBack() {
+        show()
+        load("https://one.example/")
+        load("https://two.example/")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        assertEquals("https://two.example/", session.state.value.url)
+    }
+
+    @Test
+    fun backLeavesPageFullscreenFirst() {
+        show()
+        load("https://one.example/")
+        load("https://video.example/")
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertFalse(session.state.value.isFullScreen)
+        assertEquals("https://video.example/", session.state.value.url)
+        compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
+    }
+
+    // Menu and debug panel
+
+    @Test
+    fun theMenuNavigatesAndSwitchesToTheDesktopSite() {
+        show()
+        load("https://one.example/")
+        load("https://two.example/")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithText("Back").performClick()
+        assertEquals("https://one.example/", session.state.value.url)
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()
+        assertTrue(session.state.value.desktopMode)
+        assertEquals(1, session.desktopReloads)
+    }
+
+    @Test
+    fun theDebugPanelChangesRenderingAndLayoutLive() {
+        show()
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_DEBUG_TAG).performClick()
+        compose.onNodeWithTag(DEBUG_PANEL_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(DEBUG_METRICS_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Window 411 × 914 dp · aspect 2.22").assertExists()
+        compose.onNodeWithText("Tier: Compact").assertExists()
+        compose.onNodeWithText("Glass: Blur").assertExists()
+
+        compose.onNodeWithText("SurfaceView · tint").performScrollTo().performClick()
+        assertEquals(RenderBackend.SurfaceView, controller.debug.value.renderBackend)
+        compose.onNodeWithText("Glass: Tint").assertExists()
+
+        compose
+            .onNodeWithText("Hide")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
+        assertEquals(CollapseStrategy.Hide, settings.current.value.collapseStrategy)
+
+        compose.onNodeWithText("Left").performScrollTo().performClick()
+        assertEquals(UrlPillSide.Left, settings.current.value.urlPillSide)
+
+        compose.onNodeWithText("Force Expanded").performScrollTo().performClick()
+        assertEquals(TierOverride.ForceExpanded, controller.debug.value.tierOverride)
+        compose.onNodeWithText("Tier: Expanded").assertExists()
+
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithTag(DEBUG_PANEL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertExists()
+    }
+
+    @Test
+    fun releaseBuildsHaveNoDebugPanel() {
+        show(showDebugTools = false)
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_DEBUG_TAG).assertDoesNotExist()
+    }
+
+    // The mini-pill's tap target merges the pill into one button, so tags are found unmerged.
+    private fun bounds(tag: String): Rect =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().let {
+            Rect(it.left.px(), it.top.px(), it.right.px(), it.bottom.px())
+        }
+
+    private fun root(): Rect =
+        compose.onRoot().getBoundsInRoot().let { Rect(it.left.px(), it.top.px(), it.right.px(), it.bottom.px()) }
+
+    private fun Dp.px(): Float = value * compose.activity.resources.displayMetrics.density
+
+    /** Within the gutter of the window's edge, plus whatever system inset sits there. */
+    private fun assertAtEdge(gap: Float) =
+        assertTrue("gap $gap", gap >= GUTTER.px() - 1f && gap <= (GUTTER + 8.dp).px())
+
+    private fun SemanticsNodeInteraction.assertEditableText(text: String) =
+        this.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+
+    private fun assertNear(
+        expected: Float,
+        actual: Float,
+    ) = assertTrue("expected $expected, was $actual", abs(expected - actual) <= 1.5f.dp.px())
+
+    private companion object {
+        val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+        val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+        val GUTTER = 16.dp
+    }
+}

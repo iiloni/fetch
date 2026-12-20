@@ -10,8 +10,6 @@ import org.mozilla.geckoview.BuildConfig
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSessionSettings
 
 /**
  * [BrowserEngine] backed by GeckoView. A process may hold only one [GeckoRuntime], so the
@@ -30,17 +28,10 @@ class GeckoBrowserEngine(
 
     override val info: EngineInfo = INFO
 
-    override fun createSession(isPrivate: Boolean): EngineSession {
-        val session =
-            GeckoSession(
-                GeckoSessionSettings
-                    .Builder()
-                    .usePrivateMode(isPrivate)
-                    .build(),
-            )
-        session.open(runtime)
-        return GeckoEngineSession(session, isPrivate)
-    }
+    override fun createSession(
+        isPrivate: Boolean,
+        desktopMode: Boolean,
+    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode)
 
     companion object {
         val INFO = EngineInfo(name = "GeckoView", version = BuildConfig.MOZ_APP_VERSION)
@@ -95,18 +86,5 @@ internal data class GeckoContentBlocking(
                     )
                 }
             }
-    }
-}
-
-private class GeckoEngineSession(
-    private val session: GeckoSession,
-    override val isPrivate: Boolean,
-) : EngineSession {
-    override fun load(url: String) {
-        session.loadUri(url)
-    }
-
-    override fun close() {
-        if (session.isOpen) session.close()
     }
 }

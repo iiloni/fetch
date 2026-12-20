@@ -3,7 +3,7 @@ package org.iloni.fetch.core.engine
 /**
  * The browser engine as the rest of the app sees it. GeckoView is the only implementation
  * (ADR 0001); keeping its types inside `:core:engine` lets the UI and data layers be built
- * and tested without it.
+ * and tested without it (`FakeBrowserEngine` in this module's test fixtures).
  */
 interface BrowserEngine {
     /** Static facts about the engine. Reading them never starts the engine. */
@@ -11,23 +11,19 @@ interface BrowserEngine {
 
     /**
      * Opens a session. A private session keeps its cookies, storage and history apart
-     * from regular ones and leaves nothing behind once it closes.
+     * from regular ones and leaves nothing behind once it closes. [desktopMode] asks sites
+     * for their desktop layout from the first navigation (spec: Responsive tiers).
      */
-    fun createSession(isPrivate: Boolean = false): EngineSession
+    fun createSession(
+        isPrivate: Boolean = false,
+        desktopMode: Boolean = false,
+    ): EngineSession
 }
 
 data class EngineInfo(
     val name: String,
     val version: String,
 )
-
-interface EngineSession : AutoCloseable {
-    val isPrivate: Boolean
-
-    fun load(url: String)
-
-    override fun close()
-}
 
 /** Tracking Protection levels the engine applies to every session (spec: Privacy). */
 enum class TrackingProtection {
@@ -41,3 +37,27 @@ enum class TrackingProtection {
 data class EngineSettings(
     val trackingProtection: TrackingProtection = TrackingProtection.Standard,
 )
+
+/**
+ * How the engine puts pixels on screen. The choice decides whether the app's glass can
+ * blur the page (ADR 0002), so the screen reads [supportsBackdropBlur] rather than knowing
+ * the engine's view types.
+ */
+enum class RenderBackend(
+    /** Whether the page's frames are part of the view hierarchy, so Compose can sample them. */
+    val supportsBackdropBlur: Boolean,
+) {
+    /** Frames go through a `TextureView`: glass blurs the page live. The default. */
+    TextureView(supportsBackdropBlur = true),
+
+    /**
+     * Frames go to their own `SurfaceView` surface: the cheapest path to the display's full
+     * refresh rate, but nothing can sample it, so glass falls back to its tint.
+     */
+    SurfaceView(supportsBackdropBlur = false),
+    ;
+
+    companion object {
+        val Default = TextureView
+    }
+}

@@ -11,20 +11,34 @@ holds, update it in the same change rather than working around it.
 
 ## What exists
 
-The foundation only. Four Gradle modules build, test and lint: `:app` with `FetchApplication`,
-the hand-wired `AppContainer` and a Compose shell (`FetchShell`: the page area and a
-placeholder glass pill); `:core:design` with the design system: color tokens (`FetchPalette`,
-`FetchColors`, including glass, destructive and private-mode roles) with `contrastRatio`, the
-bundled Figtree and Bricolage Grotesque (`FetchFonts`, `FetchTypography`), concentric shapes and
-spacing (`FetchRadii`, `FetchShapes`, `FetchSpacing`), Haze glass (`fetchGlass`,
-`fetchGlassThick`, `fetchGlassSource`, with tint and solid fallbacks), springs (`FetchMotion`)
-and haptics (`FetchHaptics`), all provided by `FetchTheme`; `:core:engine` with the
-engine adapter (`BrowserEngine`, `EngineSession`, `GeckoBrowserEngine`) and
-`AddressResolver` (typed input to URL or search); and `:core:data` with Room
-(`FetchDatabase`, pinned shortcuts behind `ShortcutRepository`) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, and the fixed `BarPosition`),
-built by `DataModule`. The app does not browse yet. Launcher icons are generated from
-`branding/` for each channel. CI runs `./scripts/dev.sh check` and the `validation` gate.
+Milestone 1: one GeckoView tab with the floating bar. Four Gradle modules build, test and
+lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and `MainActivity`
+(edge-to-edge, handling size, fold and keyboard changes itself) showing `BrowserScreen`:
+the page through `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing,
+Collapsed and Editing states, or the Expanded row with a detached URL pill and a tab-strip
+preview), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu, a new tab
+placeholder and, in debug and dev builds, the Milestone 1 debug panel. `BrowserController`
+(held by `AppContainer`) owns the session, submits typed input through `AddressResolver`
+with DuckDuckGo search, and makes desktop mode follow the tier. `LayoutTierPolicy` picks
+Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
+`rememberWindowGeometry`). `:core:design` has the design system: color tokens
+(`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
+`contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
+`FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
+`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, with tint
+and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+`FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
+(state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
+`EngineSurface` (the composable that shows a session, with a `RenderBackend` of
+`TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
+`GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh) and `AddressResolver` (typed
+input to URL or search); its `testFixtures` hold `FakeBrowserEngine` and
+`FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase`,
+pinned shortcuts behind `ShortcutRepository`) and DataStore settings (`SettingsRepository`:
+`CollapseStrategy`, `UrlPillSide`, and the fixed `BarPosition`), built by `DataModule`.
+There is one tab, no history or tab persistence yet, and no process-death restore.
+Launcher icons are generated from `branding/` for each channel. CI runs
+`./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout
@@ -159,6 +173,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   `kotlin-stdlib`). Check it when moving GeckoView.
 - GeckoView allows one `GeckoRuntime` per process. Only `AppContainer` creates the engine,
   and the runtime starts lazily with the first session; never start it from a test.
+- App tests run under `TestFetchApplication`, whose container uses `FakeBrowserEngine` from
+  `:core:engine`'s test fixtures, so Robolectric never loads GeckoView. `EngineSurface`
+  shows an empty tagged box for a fake session.
 - Debug APKs contain only 64-bit native libraries. A 32-bit device needs
   `-Pfetch.debugAbi=armeabi-v7a`.
 - Launcher icons in `app/src/*/res` are generated; `check` refuses hand edits. Change

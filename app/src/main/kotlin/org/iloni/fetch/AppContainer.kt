@@ -2,6 +2,7 @@ package org.iloni.fetch
 
 import android.content.Context
 import androidx.annotation.StringRes
+import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -12,19 +13,29 @@ import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
  * The app's object graph, wired by hand (ADR 0001: no DI framework). One instance lives in
  * [FetchApplication]. Everything is lazy, so launching the app starts neither the engine
  * nor the database until a screen needs them.
+ *
+ * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
+ * runtime per process, and tests never start it.
  */
 class AppContainer(
     context: Context,
+    engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
     private val appContext = context.applicationContext
 
-    val engine: BrowserEngine by lazy { GeckoBrowserEngine(appContext) }
+    val engine: BrowserEngine by lazy { engineFactory(appContext) }
+
+    /** The browser's state above any activity, so recreating one never reloads the page. */
+    val browser: BrowserController by lazy { BrowserController(engine) }
 
     private val data by lazy { DataModule.create(appContext) }
     val shortcuts: ShortcutRepository get() = data.shortcuts
     val settings: SettingsRepository get() = data.settings
 
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
+
+    /** Milestone tooling (the debug panel) shows in dev and debug builds only. */
+    val showDebugTools: Boolean = BuildConfig.DEBUG || channel == ReleaseChannel.Dev
 }
 
 /** The build's release channel (`dev`, `preview` or `stable` flavor). */

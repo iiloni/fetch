@@ -6,31 +6,41 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
+import org.iloni.fetch.testing.TestFetchApplication
+import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.browser.NEW_TAB_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
+@Config(application = TestFetchApplication::class, qualifiers = "w411dp-h914dp")
 class MainActivityTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    private val app get() = ApplicationProvider.getApplicationContext<TestFetchApplication>()
+
     @Test
-    fun launchesIntoTheShell() {
-        val engine = GeckoBrowserEngine.INFO
+    fun launchesIntoTheNewTabPageWithoutStartingTheEngine() {
+        compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
-        compose.onNodeWithText("${engine.name} ${engine.version}").assertIsDisplayed()
+        compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()
         compose.onNodeWithText("Search or type URL").assertIsDisplayed()
         compose.onNodeWithText("Dev").assertIsDisplayed()
+        assertTrue(app.engine.sessions.isEmpty())
     }
 
     @Test
     fun theAddressPillIsAFullTouchTarget() {
         compose
-            .onNodeWithTag(ADDRESS_PILL_TAG)
+            .onNodeWithTag(ADDRESS_TAG)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
     }
@@ -39,5 +49,22 @@ class MainActivityTest {
     fun theBuildKnowsItsChannel() {
         assertEquals(ReleaseChannel.Dev, compose.activity.appContainer.channel)
         assertEquals(ReleaseChannel.Stable, ReleaseChannel.fromFlavor("stable"))
+        assertTrue(compose.activity.appContainer.showDebugTools)
+    }
+
+    @Test
+    fun recreatingTheActivityKeepsThePageWithoutReloading() {
+        val controller = app.container.browser
+        compose.runOnIdle { controller.submit("example.com") }
+        val session = app.engine.session
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+
+        compose.activityRule.scenario.recreate()
+
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+        assertSame(session, controller.session.value)
+        assertEquals(1, app.engine.sessions.size)
+        assertEquals(listOf("https://example.com"), session.loadedUrls)
+        assertEquals(0, session.reloads)
     }
 }

@@ -39,6 +39,9 @@ within thumb reach. It has four states, morphing between them on the shared moti
 The bar is glass: the page shows blurred through it where the engine's surface allows,
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 
+Text typed into the address field that is not an address searches **DuckDuckGo
+(default)**.
+
 ### Gestures
 
 - **Swipe left or right on the pill** moves to the adjacent tab, following the finger.
