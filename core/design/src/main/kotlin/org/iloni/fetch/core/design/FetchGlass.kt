@@ -10,14 +10,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -90,8 +101,9 @@ class FetchGlass internal constructor(
 }
 
 /**
- * The Haze styles for each glass weight, built once per color scheme: Haze compares styles
- * by identity, so a style rebuilt on every composition would reset every glass surface.
+ * The Haze styles for each glass weight and for [FetchStatusBarEdge], built once per color
+ * scheme: Haze compares styles by identity, so a style rebuilt on every composition would reset
+ * every glass surface.
  */
 @Immutable
 class FetchGlassStyles internal constructor(
@@ -99,11 +111,16 @@ class FetchGlassStyles internal constructor(
 ) {
     val thin: HazeBlurStyle = blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24)
     val thick: HazeBlurStyle = blurStyle(colors.glassThickTint, colors.glassFallbackTint, blurRadius = 32)
+    internal val edge: HazeBlurStyle =
+        blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24, progressive = EdgeProgressive)
+    internal val edgeTint: Brush = edgeScrim(colors.glassFallbackTint)
+    internal val edgeSolid: Brush = edgeScrim(colors.surfaceElevated)
 
     private fun blurStyle(
         tint: Color,
         fallback: Color,
         blurRadius: Int,
+        progressive: HazeProgressive? = null,
     ) = HazeBlurStyle {
         blurRadius(blurRadius.dp)
         // A little grain hides banding in the blur's gradients; more reads as dirt.
@@ -115,8 +132,10 @@ class FetchGlassStyles internal constructor(
                 HazeColorEffect.tint(tint),
             ),
         )
-        // If Haze cannot blur on this device after all, stay as legible as the Tint mode.
+        // If Haze cannot blur on this device after all, stay as legible as the Tint mode. A
+        // progressive style fades the fallback with the same mask.
         fallbackColorEffect(HazeColorEffect.tint(fallback))
+        progressive(progressive)
     }
 }
 
@@ -195,6 +214,60 @@ private fun Modifier.glassSurface(
             shape,
             Shadow(radius = 0.dp, color = colors.glassHighlight, offset = DpOffset(0.dp, HAIRLINE + 1.dp)),
         ).border(HAIRLINE, colors.glassBorder, shape)
+        .then(GlassBoundaryElement)
 }
 
 private val HAIRLINE = 1.dp
+
+/**
+ * Ends glass with a layout step of its own, so its fill, highlight and border always draw in a
+ * layer the glass owns.
+ *
+ * Compose draws a draw modifier in the layer of the next layout modifier after it. Without
+ * this boundary, glass would draw in a layer owned by whatever the caller's chain puts after
+ * it. A container that adds and removes layout modifiers would then move the glass into
+ * another layer without re-recording that layer. `AnimatedContent` is one: it adds
+ * `clipToBounds()` while its size animates and removes it when the animation settles. The
+ * glass would vanish until something else redrew that layer (FET-23).
+ */
+private data object GlassBoundaryElement : ModifierNodeElement<GlassBoundaryNode>() {
+    override fun create() = GlassBoundaryNode()
+
+    override fun update(node: GlassBoundaryNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "fetchGlassBoundary"
+    }
+}
+
+private class GlassBoundaryNode :
+    Modifier.Node(),
+    LayoutModifierNode {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.maxIntrinsicHeight(width)
+}

@@ -39,6 +39,21 @@ transparency). Every mode keeps the same hairline border, 1 dp top specular high
 soft drop shadow. Thin glass (`fetchGlass`: the pill, the tab strip) keeps primary text
 legible over any page; thick glass (`fetchGlassThick`: menus, popovers, sheets) and the
 fallback keep every text role legible over any page. Legibility never depends on the blur.
+Glass ends in a layout step of its own, so its fill, highlight and border always draw in a
+layer the glass owns. Without it, a container that adds and removes layout modifiers around
+it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
+layer without redrawing it, and the pill lost its glass after every morph (FET-23).
+
+**The status bar gets a soft top edge, not a bar.** Pages run edge to edge under the status
+bar. `FetchStatusBarEdge` fades the pill's material down from the top, as Safari does: over
+a `TextureView` a progressive Haze blur under `glassTint`, at full strength over the status
+bar and easing out over a feather as tall as it; without a live blur the `glassFallbackTint`
+scrim; under reduced transparency `surfaceElevated`. Reusing the glass roles keeps one
+material for all chrome, and their contrast coverage already keeps the status bar's icons
+legible over black and white pages: the system draws them dark in the light theme and light
+in the dark one, as `content` is. It takes no
+touches, steps aside in fullscreen and picture-in-picture, and is not drawn over Fetch's
+new tab page, which keeps clear of the status bar.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and

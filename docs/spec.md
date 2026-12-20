@@ -41,6 +41,9 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 The bar is glass: the page shows blurred through it where the engine's surface allows,
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
+Pages run under the status bar, which gets a soft top edge of the same glass fading down
+into the page, as in Safari; it steps aside in fullscreen and picture-in-picture and is not
+drawn over the new tab page.
 
 ### Gestures
 

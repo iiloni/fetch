@@ -4,7 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -13,6 +17,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -78,6 +84,7 @@ class BrowserScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
+    private var pictureInPicture by mutableStateOf(false)
 
     @After
     fun stopController() {
@@ -103,6 +110,7 @@ class BrowserScreenTest {
                     showDebugTools = showDebugTools,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
+                    pictureInPicture = pictureInPicture,
                 )
             }
         }
@@ -397,6 +405,45 @@ class BrowserScreenTest {
         assertFalse(session.state.value.isFullScreen)
         assertEquals("https://video.example/", session.state.value.url)
         compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
+    }
+
+    // Status bar edge
+
+    @Test
+    fun aPageScrollsUnderASoftStatusBarEdgeButTheNewTabPageDoesNot() {
+        show()
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+
+        load()
+        compose
+            .onNodeWithTag(STATUS_BAR_EDGE_TAG)
+            .assertExists()
+            .assertTopPositionInRootIsEqualTo(0.dp)
+            .assertWidthIsEqualTo(PHONE.widthDp.dp)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    }
+
+    @Test
+    fun theStatusBarEdgeStepsAsideForFullscreenAndComesBack() {
+        show()
+        load("https://video.example/")
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertExists()
+    }
+
+    @Test
+    fun pictureInPictureShowsThePageWithoutTheStatusBarEdge() {
+        show()
+        load()
+        compose.runOnIdle { pictureInPicture = true }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+
+        compose.runOnIdle { pictureInPicture = false }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertExists()
     }
 
     // Menu and debug panel

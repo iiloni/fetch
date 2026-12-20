@@ -74,6 +74,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
@@ -439,6 +440,11 @@ fun BrowserScreen(
                     )
                 }
             }
+            // Fetch's new tab page keeps clear of the status bar, so only pages scroll under it.
+            FetchStatusBarEdge(
+                visible = !page.isBlank && !page.isFullScreen && !pictureInPicture,
+                modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
+            )
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
@@ -911,3 +917,4 @@ private const val ENGINE_WARM_UP_DELAY_MS = 300L
 private const val RELOAD_START_TIMEOUT_MS = 2_000L
 
 const val EDITING_SCRIM_TAG = "editing_scrim"
+const val STATUS_BAR_EDGE_TAG = "status_bar_edge"
