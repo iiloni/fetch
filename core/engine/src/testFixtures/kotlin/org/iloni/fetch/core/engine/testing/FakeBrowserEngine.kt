@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineInfo
@@ -21,6 +22,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -77,6 +79,10 @@ class FakeBrowserEngine(
  * The test plays the page asking with [showPrompt] and [requestPermission]; the requests
  * record their own answers through the callbacks the test builds them with. [close]
  * dismisses whatever is still pending, as the engine's session does.
+ *
+ * Media plays as the page reports it ([updateMedia]); the media commands move it the way the
+ * engine's media session answers them and count each call. [requestDownload] plays a response
+ * the engine would not display.
  */
 class FakeEngineSession(
     override val isPrivate: Boolean = false,
@@ -120,6 +126,12 @@ class FakeEngineSession(
     var visibleToolbarHeight = 0
         private set
     var isClosed = false
+        private set
+    var mediaPlays = 0
+        private set
+    var mediaPauses = 0
+        private set
+    var mediaStops = 0
         private set
 
     /** The mode the next navigation loads in, as [setDesktopMode] last asked. */
@@ -196,6 +208,21 @@ class FakeEngineSession(
         mutableState.update { it.copy(isFullScreen = false) }
     }
 
+    override fun playMedia() {
+        mediaPlays++
+        if (state.value.media.isActive) updateMedia { it.playing() }
+    }
+
+    override fun pauseMedia() {
+        mediaPauses++
+        if (state.value.media.isActive) updateMedia { it.paused() }
+    }
+
+    override fun stopMedia() {
+        mediaStops++
+        if (state.value.media.isActive) updateMedia { it.stopped() }
+    }
+
     override fun saveState(): String? {
         if (isPrivate || history.isEmpty()) return null
         return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")
@@ -226,6 +253,7 @@ class FakeEngineSession(
         isClosed = true
         prompts.close()
         permissions.close()
+        mutableState.update { it.copy(media = it.media.deactivated()) }
     }
 
     /** The page opens [request] (an alert, a `<select>`, a file input), behind any already open. */
@@ -237,6 +265,14 @@ class FakeEngineSession(
     /** The page reports [event]: a link for a new tab or another app, or anything else. */
     fun emit(event: EngineEvent) {
         mutableEvents.tryEmit(event)
+    }
+
+    /** The page leads to a response the engine would not display. */
+    fun requestDownload(request: DownloadRequest) = emit(EngineEvent.DownloadRequested(request))
+
+    /** The page's media session changes: activated, playing, paused, fullscreen. */
+    fun updateMedia(transform: (MediaPlaybackState) -> MediaPlaybackState) {
+        mutableState.update { it.copy(media = transform(it.media)) }
     }
 
     /** The user follows a `target="_blank"` link to [url]. */

@@ -88,6 +88,16 @@ interface EngineSession : AutoCloseable {
     fun exitFullScreen()
 
     /**
+     * Plays, pauses or stops the page's active media, as the system's media controls ask
+     * ([EngineSessionState.media]). Each does nothing when the page has no active media.
+     */
+    fun playMedia()
+
+    fun pauseMedia()
+
+    fun stopMedia()
+
+    /**
      * The engine's serialized state for this session: back and forward history, scroll
      * positions and form contents, to restore the tab after the process dies. Null before the
      * first page, and always for a private session, whose state is never written anywhere.
@@ -132,6 +142,8 @@ data class EngineSessionState(
     val desktopMode: Boolean = false,
     /** The page asked for fullscreen (usually a video); the chrome steps aside. */
     val isFullScreen: Boolean = false,
+    /** The page's controllable media, for the system's media controls and picture-in-picture. */
+    val media: MediaPlaybackState = MediaPlaybackState(),
 ) {
     /** Nothing has been loaded, or only `about:blank`: the app shows its own new tab content. */
     val isBlank: Boolean get() = url.isEmpty() || url == ABOUT_BLANK
@@ -187,6 +199,14 @@ sealed interface EngineEvent {
      */
     data class PageVisited(
         val url: String,
+    ) : EngineEvent
+
+    /**
+     * The page led to a response the engine will not display (an attachment, an unknown type).
+     * Nothing has been saved; the app decides whether to download it.
+     */
+    data class DownloadRequested(
+        val request: DownloadRequest,
     ) : EngineEvent
 }
 

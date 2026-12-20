@@ -33,6 +33,7 @@ import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
@@ -90,6 +91,8 @@ class BrowserController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newTabId: () -> String = { UUID.randomUUID().toString() },
     private val onError: (String, Throwable) -> Unit = ::logBrowserError,
+    /** A tab's page asked to download a file; private tabs' requests say so. */
+    private val onDownload: (DownloadRequest) -> Unit = {},
 ) {
     private val mutableTabs = MutableStateFlow(BrowserTabsState())
     val tabs: StateFlow<BrowserTabsState> = mutableTabs.asStateFlow()
@@ -543,6 +546,20 @@ class BrowserController(
 
             is EngineEvent.PageVisited -> {
                 if (!isPrivate) recordVisit(tabId, event.url)
+            }
+
+            is EngineEvent.DownloadRequested -> {
+                if (mutableTabs.value.find(tabId) != null) {
+                    val request = event.request
+                    // A private tab's download carries nothing the system would keep about the page.
+                    onDownload(
+                        if (isPrivate && !request.isPrivate) {
+                            request.copy(isPrivate = true, requestHeaders = request.requestHeaders - "Referer")
+                        } else {
+                            request
+                        },
+                    )
+                }
             }
 
             EngineEvent.ShowToolbarRequested -> {
