@@ -15,14 +15,36 @@ val fetchVersionCode =
         }.orElse(1_200_000_001)
 val fetchVersionName = providers.environmentVariable("FETCH_VERSION_NAME").orElse("0.1.0")
 
+// GeckoView's native libraries are stored uncompressed (about 200 MB per ABI), so an APK
+// should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
+// variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
+// --static, devRelease. Without it, debug builds keep the 64-bit ABIs every supported device
+// and the emulator use, and release builds keep them all.
+val geckoAbis = listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
+require(!providers.gradleProperty("fetch.debugAbi").isPresent) {
+    "fetch.debugAbi was renamed to fetch.abi, which applies to release builds too."
+}
+val singleAbi =
+    providers.gradleProperty("fetch.abi").map { abi ->
+        require(abi in geckoAbis) { "fetch.abi must be one of $geckoAbis: $abi" }
+        abi
+    }
+
 // GeckoView is one multi-ABI AAR. Release builds split it into an arm64-v8a APK plus a
 // universal one; splitting debug builds would only package the app twice. Builds that
-// request a release task split automatically; -Pfetch.abiSplits=true|false overrides.
+// request a release task split automatically unless fetch.abi picks a single ABI;
+// -Pfetch.abiSplits=true|false overrides.
 val abiSplits =
     providers
         .gradleProperty("fetch.abiSplits")
         .map(String::toBoolean)
-        .orElse(gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) })
+        .orElse(
+            !singleAbi.isPresent &&
+                gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) },
+        )
+require(!(abiSplits.get() && singleAbi.isPresent)) {
+    "fetch.abi packages one ABI, so it cannot be combined with fetch.abiSplits=true."
+}
 
 android {
     namespace = "org.iloni.fetch"
@@ -62,6 +84,11 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             resValue("string", "app_name", "Fetch Dev")
+            // Dev builds are never published (ADR 0005). Signing devRelease with the debug key
+            // lets `./scripts/dev.sh android --static` install an optimized build over devDebug
+            // and keep its tabs, history and settings. A signing config on the release build
+            // type would take precedence; preview and stable stay unsigned outside CI.
+            signingConfig = signingConfigs.getByName("debug")
         }
         create("preview") {
             dimension = "channel"
@@ -80,7 +107,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signing is configured by the release workflow (ADR 0005); local release builds are unsigned.
+            // Signing is configured by the release workflow (ADR 0005); local preview and stable
+            // release builds are unsigned. The dev flavor signs with the debug key (above).
         }
     }
 
@@ -118,22 +146,14 @@ android {
     }
 }
 
-// GeckoView's native libraries are stored uncompressed (about 200 MB per ABI). Debug builds
-// keep only the 64-bit ABIs every supported device and the emulator use; release universal
-// APKs keep them all. `./scripts/dev.sh android` passes -Pfetch.debugAbi=<the device's ABI>
-// so an install carries a single copy.
-val geckoAbis = listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
-val debugAbis =
-    providers
-        .gradleProperty("fetch.debugAbi")
-        .map { abi ->
-            require(abi in geckoAbis) { "fetch.debugAbi must be one of $geckoAbis: $abi" }
-            setOf(abi)
-        }.orElse(setOf("arm64-v8a", "x86_64"))
+val debugAbis = setOf("arm64-v8a", "x86_64")
 
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
-        val keep = debugAbis.get()
+    onVariants { variant ->
+        val keep =
+            singleAbi.map(::setOf).getOrElse(
+                if (variant.buildType == "debug") debugAbis else geckoAbis.toSet(),
+            )
         variant.packaging.jniLibs.excludes
             .addAll(geckoAbis.filterNot { it in keep }.map { "lib/$it/**" })
     }
