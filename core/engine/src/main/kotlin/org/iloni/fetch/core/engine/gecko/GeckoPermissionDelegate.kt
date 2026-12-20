@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.SitePermissionKind
+import org.iloni.fetch.core.engine.satisfiedBy
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate
@@ -26,13 +27,28 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate.MediaSource
 internal class GeckoPermissionDelegate(
     private val isPrivate: Boolean,
     private val queue: EngineRequestQueue<EnginePermissionRequest>,
+    /**
+     * Android permission requests, shared by every session: GeckoView asks for camera and
+     * microphone from its most recently active window, which need not be the tab on screen.
+     */
+    private val appQueue: EngineRequestQueue<EnginePermissionRequest>,
+    /** The address of the page the user sees, for requests that name only an embedded site. */
+    private val pageUrl: () -> String,
     private val hasAndroidPermission: (String) -> Boolean,
 ) : PermissionDelegate {
     constructor(
         context: Context,
         isPrivate: Boolean,
         queue: EngineRequestQueue<EnginePermissionRequest>,
-    ) : this(isPrivate, queue, { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED })
+        appQueue: EngineRequestQueue<EnginePermissionRequest>,
+        pageUrl: () -> String,
+    ) : this(
+        isPrivate,
+        queue,
+        appQueue,
+        pageUrl,
+        { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED },
+    )
 
     override fun onAndroidPermissionsRequest(
         session: GeckoSession,
@@ -82,12 +98,12 @@ internal class GeckoPermissionDelegate(
         permissions: List<String>,
         callback: PermissionDelegate.Callback,
     ) {
-        val missing = permissions.filterNot(hasAndroidPermission).distinct()
+        val missing = permissions.filterNot { satisfiedBy(it, hasAndroidPermission) }.distinct()
         if (missing.isEmpty()) {
             callback.grant()
             return
         }
-        queue.add(
+        appQueue.add(
             EnginePermissionRequest.AndroidPermissions(
                 permissions = missing,
                 onAnswer = { granted -> if (granted) callback.grant() else callback.reject() },
@@ -109,15 +125,15 @@ internal class GeckoPermissionDelegate(
             }
 
             is ContentPolicy.Ask -> {
+                // For storage access Gecko names only the embedded site (`uri` and
+                // `thirdPartyOrigin` both); the site it asks about is the page on screen.
+                val storageAccess = policy.kind == SitePermissionKind.StorageAccess
                 queue.add(
                     EnginePermissionRequest.ContentPermission(
-                        host = displayHost(uri.orEmpty()),
+                        host = displayHost(if (storageAccess) pageUrl() else uri.orEmpty()),
                         kinds = setOf(policy.kind),
                         isPrivate = isPrivate || privateMode,
-                        thirdPartyHost =
-                            thirdPartyOrigin
-                                ?.takeIf { policy.kind == SitePermissionKind.StorageAccess }
-                                ?.let(::displayHost),
+                        thirdPartyHost = if (storageAccess) displayHost(thirdPartyOrigin ?: uri.orEmpty()) else null,
                         onResult = { allowed ->
                             answer(if (allowed) ContentPermission.VALUE_ALLOW else ContentPermission.VALUE_PROMPT)
                         },

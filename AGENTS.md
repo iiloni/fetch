@@ -60,9 +60,11 @@ requests and report visits (never for private sessions). Each session queues wha
 waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
 (`EnginePromptRequest`) and `permissionRequest` (`EnginePermissionRequest`), filled by
 `GeckoPromptDelegate` and `GeckoPermissionDelegate` and dismissed when the session closes or
-its content process dies, so no `GeckoResult` is left pending. Autofill is GeckoView's own
+its content process dies, so no `GeckoResult` is left pending. Android runtime permission
+requests go to one queue the engine shares, which every session's `permissionRequest` shows
+first. Autofill is GeckoView's own
 delegate, installed by the view (`FetchGeckoView` marks itself important for autofill).
-`BrowserEngine.setActivityLauncher` takes the visible activity for the runtime's
+`BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
 `ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection setting into it.

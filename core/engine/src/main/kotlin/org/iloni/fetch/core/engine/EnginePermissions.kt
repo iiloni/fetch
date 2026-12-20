@@ -10,8 +10,10 @@ sealed class EnginePermissionRequest(
     onDismiss: () -> Unit,
 ) : EngineRequest(onDismiss) {
     /**
-     * The engine needs Android [permissions] (camera, microphone, location) before it can
-     * pass a capability on to a site the user already allowed. The app asks Android and
+     * The engine needs Android [permissions] (camera, microphone, location) to pass a
+     * capability on to a site: location after the user allowed the site, camera and
+     * microphone before the site is asked. These belong to the app, not a tab, so every
+     * session shows them, whichever tab the engine asked from. The app asks Android and
      * reports what it granted with [onResult].
      */
     class AndroidPermissions(
@@ -19,8 +21,13 @@ sealed class EnginePermissionRequest(
         private val onAnswer: (granted: Boolean) -> Unit,
         onDismiss: () -> Unit = { onAnswer(false) },
     ) : EnginePermissionRequest(onDismiss) {
-        /** What Android answered for each permission; granted only when every one was. */
-        fun onResult(results: Map<String, Boolean>) = complete { onAnswer(permissions.all { results[it] == true }) }
+        /**
+         * What Android answered for each permission; granted only when every one was.
+         * Approximate location stands in for precise: the engine then locates with what the
+         * user allowed, and refusing would make the engine block the site for good.
+         */
+        fun onResult(results: Map<String, Boolean>) =
+            complete { onAnswer(permissions.all { permission -> satisfiedBy(permission) { results[it] == true } }) }
 
         /**
          * The permissions to ask Android for. Android 12 and later ignore a request for
@@ -82,3 +89,14 @@ enum class SitePermissionKind {
     /** Reach apps and services on this device. */
     LocalDevice,
 }
+
+/**
+ * Whether [permission] is covered by what [holds] says is granted: precise location is
+ * covered by approximate location, every other permission only by itself.
+ */
+internal fun satisfiedBy(
+    permission: String,
+    holds: (String) -> Boolean,
+): Boolean =
+    holds(permission) ||
+        (permission == Manifest.permission.ACCESS_FINE_LOCATION && holds(Manifest.permission.ACCESS_COARSE_LOCATION))

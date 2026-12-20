@@ -61,6 +61,10 @@ class FakeBrowserEngine(
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {
         activityLauncher = launcher
     }
+
+    override fun releaseActivityLauncher(launcher: EngineActivityLauncher) {
+        if (activityLauncher === launcher) activityLauncher = null
+    }
 }
 
 /**
@@ -220,8 +224,8 @@ class FakeEngineSession(
     override fun close() {
         if (isClosed) return
         isClosed = true
-        prompts.dismissAll()
-        permissions.dismissAll()
+        prompts.close()
+        permissions.close()
     }
 
     /** The page opens [request] (an alert, a `<select>`, a file input), behind any already open. */

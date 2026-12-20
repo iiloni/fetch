@@ -127,8 +127,9 @@ from Jetpack WindowManager's `FoldingFeature`
   inputs open the system document picker with the input's types.
 - **Site permissions** (location, camera and microphone, protected content, persistent
   storage, cross-site cookies, local network access) are asked in an Allow / Don't allow
-  dialog naming the site, and Android's own permission is asked only after the user allows
-  a site. Allowing is remembered for the site in regular tabs and lasts only for the private
+  dialog naming the site. Android's own permission is asked when the engine first needs it:
+  after the user allows a site's location, and before the site dialog for camera and
+  microphone, as GeckoView orders them. Approximate location is enough. Allowing is remembered for the site in regular tabs and lasts only for the private
   session in private tabs; denying is not remembered, so the site may ask again; camera and
   microphone are asked for each call **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog

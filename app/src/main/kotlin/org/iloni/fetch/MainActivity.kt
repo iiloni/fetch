@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        appContainer.engine.setActivityLauncher(null)
+        appContainer.engine.releaseActivityLauncher(engineActivities)
         // Results for this activity can no longer arrive: the pages waiting on them get a refusal.
         engineActivities.cancelAll()
         super.onDestroy()

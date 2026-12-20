@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
@@ -46,19 +47,22 @@ private fun SessionPrompts(session: EngineSession) {
     val permission by session.permissionRequest.collectAsStateWithLifecycle()
     val state by session.state.collectAsStateWithLifecycle()
 
-    // Results come back after the request was opened, maybe after this composable was
-    // recreated: they answer whatever the session is waiting on then, if it still fits.
+    // A result answers only the request that opened the picker or dialog: if the page withdrew
+    // it meanwhile and asked again, files meant for one input never reach another. A result
+    // that outlives this composable is dropped, and the request, still pending, opens again.
+    val choosing = remember { Pending<EnginePromptRequest.FileChooser>() }
+    val asking = remember { Pending<EnginePermissionRequest.AndroidPermissions>() }
     val openOne =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            (session.prompt.value as? EnginePromptRequest.FileChooser)?.select(listOfNotNull(uri))
+            choosing.take()?.select(listOfNotNull(uri))
         }
     val openMany =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            (session.prompt.value as? EnginePromptRequest.FileChooser)?.select(uris)
+            choosing.take()?.select(uris)
         }
     val askAndroid =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
-            (session.permissionRequest.value as? EnginePermissionRequest.AndroidPermissions)?.onResult(results)
+            asking.take()?.onResult(results)
         }
 
     when (val current = prompt) {
@@ -67,6 +71,7 @@ private fun SessionPrompts(session: EngineSession) {
         is EnginePromptRequest.FileChooser -> {
             LaunchedEffect(current) {
                 val types = current.mimeTypes.toTypedArray()
+                choosing.request = current
                 launchOrDismiss(current) { if (current.multiple) openMany.launch(types) else openOne.launch(types) }
             }
         }
@@ -82,6 +87,7 @@ private fun SessionPrompts(session: EngineSession) {
 
             is EnginePermissionRequest.AndroidPermissions -> {
                 LaunchedEffect(current) {
+                    asking.request = current
                     launchOrDismiss(current) { askAndroid.launch(current.permissionsToRequest.toTypedArray()) }
                 }
             }
@@ -116,4 +122,11 @@ private fun siteHeading(state: EngineSessionState): String {
     } else {
         stringResource(R.string.prompt_site_says, host)
     }
+}
+
+/** The request an open picker or system dialog will answer. */
+private class Pending<T : EngineRequest> {
+    var request: T? = null
+
+    fun take(): T? = request.also { request = null }
 }

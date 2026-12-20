@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.core.engine.ChoiceMode
 import org.iloni.fetch.core.engine.EnginePromptRequest
+import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.PromptChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,6 +119,37 @@ class GeckoPromptDelegateTest {
         request.submit("ignored", "s3cret")
 
         assertEquals(null to "s3cret", prompt.credentials)
+    }
+
+    @Test
+    fun geckoWithdrawingAPromptClosesItsDialog() {
+        val queue = EngineRequestQueue<EnginePromptRequest>()
+        val prompt = RecordingAlert("Bye")
+        askPrompt(queue, prompt, ::alertRequest)
+        assertTrue(queue.current.value is EnginePromptRequest.Alert)
+
+        prompt.delegate!!.onPromptDismiss(prompt)
+
+        assertNull(queue.current.value)
+        assertTrue(prompt.dismissed)
+    }
+
+    @Test
+    fun anUpdatedSelectReplacesItsDialogAndAnswersThroughTheUpdate() {
+        val queue = EngineRequestQueue<EnginePromptRequest>()
+        val original = RecordingChoice(ChoicePrompt.Type.SINGLE, arrayOf(testChoice("loading", "Loading…")))
+        askPrompt(queue, original, ::choiceRequest)
+        val updated =
+            RecordingChoice(ChoicePrompt.Type.SINGLE, arrayOf(testChoice("paris", "Paris"), testChoice("rome", "Rome")))
+
+        original.delegate!!.onPromptUpdate(updated)
+
+        val request = queue.current.value as EnginePromptRequest.Choice
+        assertEquals(listOf("paris", "rome"), request.choices.map { it.id })
+        request.select(listOf("rome"))
+        assertEquals(listOf("rome"), updated.ids)
+        assertNull(original.ids)
+        assertNull(queue.current.value)
     }
 
     @Test

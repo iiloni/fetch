@@ -443,7 +443,7 @@ entry, they may mark it **Reviewed** or delete it.
 - **Merged with FET-15.** The session now uses the package's shared `GeckoResult.await`, and
   the controller runs in `AppContainer`'s app scope.
 
-## FET-16: Autofill, passkeys, and page prompt and permission dialogs (#PR)
+## FET-16: Autofill, passkeys, and page prompt and permission dialogs (#8)
 
 - **Autofill needs no delegate of Fetch's.** GeckoView 162's `GeckoView.setSession` installs
   its own `AndroidAutofillDelegate` (virtual structure with the site's domain, and
@@ -490,12 +490,16 @@ entry, they may mark it **Reviewed** or delete it.
   request where no camera or microphone matches what was asked, is refused rather than half
   granted. Change `contentPermissionPolicy` to adjust any of these.
 - **Android runtime permissions.** Camera, microphone and location are declared (with
-  optional `uses-feature`s, so no device is excluded) and asked only when GeckoView needs
-  them for a site the user allowed; already-held ones are granted without UI. Precise
-  location is asked together with approximate, as Android 12+ requires, but only the
-  permissions Gecko asked for decide: choosing approximate refuses the site, since GeckoView
-  asks for precise. GeckoView then stores the geolocation denial for the site itself
-  (`EXPIRE_NEVER`), which only future site settings can clear.
+  optional `uses-feature`s, so no device is excluded) and asked when GeckoView needs them;
+  already-held ones are granted without UI. GeckoView asks for location after the site is
+  allowed, but for camera and microphone before the site dialog, from its most recently
+  active window (`GeckoViewPermissionProcessParent`), which need not be the tab on screen.
+  So Android permission requests go to one queue the engine shares across sessions, and
+  every session's `permissionRequest` shows them first. Precise location is asked together
+  with approximate, as Android 12+ requires, and approximate counts as granted: GeckoView
+  picks an enabled provider it may use (`getBestProvider`), and a refusal would make it store
+  the site's geolocation denial for good (`EXPIRE_NEVER`). An outright refusal in Android's
+  dialog still does that; only future site settings can clear it.
 - **Dialogs.** Compose `Dialog` windows on `fetchGlassThick` (in its own window the glass
   has no page to blur, so it draws its tint), 48 dp actions at the bottom, Royal Iris
   primary actions and a destructive Leave. Headings name the host from the session's URL
@@ -518,3 +522,17 @@ entry, they may mark it **Reviewed** or delete it.
   passkey registration and sign-in through Credential Manager (with Fetch as a privileged
   app) and through a security key (the Play services path); a file upload from the picker;
   camera and microphone on a video call site; location with precise and approximate choices.
+- **`/code-review` findings and dispositions.** All seven fixed:
+  - The cross-site cookie dialog named the embedded site twice, because Gecko fills both
+    `uri` and `thirdPartyOrigin` with it. It now names the page on screen.
+  - Approximate location now counts as granted (above).
+  - Camera and microphone Android requests no longer wait in a background tab's queue
+    (above). The spec and manifest comments now state the real order.
+  - `MainActivity.onDestroy` used to clear any launcher. It now releases only its own
+    (`BrowserEngine.releaseActivityLauncher`).
+  - `dismissAll` now also answers requests Gecko adds while it runs. A closed session's queues
+    refuse late requests at once (`EngineRequestQueue.close`).
+  - A document picker or Android dialog result answers only the request that opened it.
+  - Gecko's `onPromptUpdate` (a `<select>` whose options changed) now replaces the dialog in
+    place, answering through the updated prompt.
+

@@ -37,27 +37,27 @@ internal class GeckoPromptDelegate(
     override fun onAlertPrompt(
         session: GeckoSession,
         prompt: AlertPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> alertRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::alertRequest)
 
     override fun onButtonPrompt(
         session: GeckoSession,
         prompt: ButtonPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> confirmRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::confirmRequest)
 
     override fun onTextPrompt(
         session: GeckoSession,
         prompt: TextPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> textRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::textRequest)
 
     override fun onAuthPrompt(
         session: GeckoSession,
         prompt: AuthPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> authRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::authRequest)
 
     override fun onChoicePrompt(
         session: GeckoSession,
         prompt: ChoicePrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> choiceRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::choiceRequest)
 
     override fun onFilePrompt(
         session: GeckoSession,
@@ -65,33 +65,57 @@ internal class GeckoPromptDelegate(
     ): GeckoResult<PromptResponse> {
         // A folder upload needs a directory tree picker Fetch does not offer yet.
         if (prompt.type == FilePrompt.Type.FOLDER) return GeckoResult.fromValue(prompt.dismiss())
-        return ask(prompt) { respond -> fileRequest(prompt, context, respond) }
+        return askPrompt(queue, prompt) { file, respond -> fileRequest(file, context, respond) }
     }
 
     override fun onBeforeUnloadPrompt(
         session: GeckoSession,
         prompt: BeforeUnloadPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> beforeUnloadRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::beforeUnloadRequest)
 
     override fun onRepostConfirmPrompt(
         session: GeckoSession,
         prompt: RepostConfirmPrompt,
-    ): GeckoResult<PromptResponse> = ask(prompt) { respond -> resubmitRequest(prompt, respond) }
+    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::resubmitRequest)
+}
 
-    private fun ask(
-        prompt: BasePrompt,
-        build: (respond: (PromptResponse) -> Unit) -> EnginePromptRequest,
-    ): GeckoResult<PromptResponse> {
-        val result = GeckoResult<PromptResponse>()
-        val request = build { response -> result.complete(response) }
-        prompt.delegate =
+/**
+ * Queues [prompt] as the request [build] makes of it and returns the result GeckoView waits
+ * on, completed by whichever answer comes first. Gecko withdrawing the prompt (navigation, a
+ * closed frame) dismisses the request; Gecko updating it (a `<select>` whose options
+ * changed) replaces the request in place, answering through the updated prompt.
+ */
+internal fun <P : BasePrompt> askPrompt(
+    queue: EngineRequestQueue<EnginePromptRequest>,
+    prompt: P,
+    build: (P, respond: (PromptResponse) -> Unit) -> EnginePromptRequest,
+): GeckoResult<PromptResponse> {
+    val result = GeckoResult<PromptResponse>()
+    val respond: (PromptResponse) -> Unit = { response -> result.complete(response) }
+    val promptType = prompt.javaClass
+
+    fun track(
+        current: P,
+        request: EnginePromptRequest,
+    ) {
+        current.delegate =
             object : GeckoSession.PromptDelegate.PromptInstanceDelegate {
-                // Gecko gave up on the prompt (navigation, a closed frame): drop the dialog.
                 override fun onPromptDismiss(prompt: BasePrompt) = request.dismiss()
+
+                override fun onPromptUpdate(prompt: BasePrompt) {
+                    if (request.isComplete || !promptType.isInstance(prompt)) return
+                    val updated = promptType.cast(prompt)
+                    val replacement = build(updated, respond)
+                    track(updated, replacement)
+                    queue.replace(request, replacement)
+                }
             }
-        queue.add(request)
-        return result
     }
+
+    val request = build(prompt, respond)
+    track(prompt, request)
+    queue.add(request)
+    return result
 }
 
 // Each GeckoView prompt as a request. The answers call the prompt's own confirm or dismiss and

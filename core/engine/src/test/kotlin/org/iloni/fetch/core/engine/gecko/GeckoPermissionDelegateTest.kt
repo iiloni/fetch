@@ -19,9 +19,14 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate.MediaSource
 @RunWith(AndroidJUnit4::class)
 class GeckoPermissionDelegateTest {
     private val queue = EngineRequestQueue<EnginePermissionRequest>()
-    private val held = mutableSetOf<String>()
 
-    private fun delegate(isPrivate: Boolean = false) = GeckoPermissionDelegate(isPrivate, queue) { it in held }
+    /** Android permission requests, which every session shares. */
+    private val appQueue = EngineRequestQueue<EnginePermissionRequest>()
+    private val held = mutableSetOf<String>()
+    private var pageUrl = "https://news.example/article"
+
+    private fun delegate(isPrivate: Boolean = false) =
+        GeckoPermissionDelegate(isPrivate, queue, appQueue, { pageUrl }) { it in held }
 
     private class RecordingCallback : PermissionDelegate.Callback {
         var answers = mutableListOf<Boolean>()
@@ -43,7 +48,7 @@ class GeckoPermissionDelegateTest {
         delegate().requestAndroidPermissions(listOf(Manifest.permission.CAMERA), callback)
 
         assertEquals(listOf(true), callback.answers)
-        assertNull(queue.current.value)
+        assertNull(appQueue.current.value)
     }
 
     @Test
@@ -55,31 +60,58 @@ class GeckoPermissionDelegateTest {
             listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
             callback,
         )
-        val request = queue.current.value as EnginePermissionRequest.AndroidPermissions
+        val request = appQueue.current.value as EnginePermissionRequest.AndroidPermissions
         assertEquals(listOf(Manifest.permission.RECORD_AUDIO), request.permissions)
 
         request.onResult(mapOf(Manifest.permission.RECORD_AUDIO to true))
         assertEquals(listOf(true), callback.answers)
-        assertNull(queue.current.value)
+        assertNull(appQueue.current.value)
     }
 
     @Test
     fun androidPermissionsAreRejectedWhenAnyIsRefusedOrTheQueueCloses() {
         val refused = RecordingCallback()
-        delegate().requestAndroidPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION), refused)
-        (queue.current.value as EnginePermissionRequest.AndroidPermissions).onResult(
-            // Approximate location only: the engine asked for precise.
-            mapOf(
-                Manifest.permission.ACCESS_FINE_LOCATION to false,
-                Manifest.permission.ACCESS_COARSE_LOCATION to true,
-            ),
+        delegate().requestAndroidPermissions(
+            listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
+            refused,
+        )
+        (appQueue.current.value as EnginePermissionRequest.AndroidPermissions).onResult(
+            mapOf(Manifest.permission.CAMERA to true, Manifest.permission.RECORD_AUDIO to false),
         )
         assertEquals(listOf(false), refused.answers)
 
         val closed = RecordingCallback()
         delegate().requestAndroidPermissions(listOf(Manifest.permission.CAMERA), closed)
-        queue.dismissAll()
+        appQueue.dismissAll()
         assertEquals(listOf(false), closed.answers)
+    }
+
+    @Test
+    fun approximateLocationStandsInForPrecise() {
+        val chosen = RecordingCallback()
+        delegate().requestAndroidPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION), chosen)
+        (appQueue.current.value as EnginePermissionRequest.AndroidPermissions).onResult(
+            mapOf(
+                Manifest.permission.ACCESS_FINE_LOCATION to false,
+                Manifest.permission.ACCESS_COARSE_LOCATION to true,
+            ),
+        )
+        assertEquals(listOf(true), chosen.answers)
+
+        // Already holding approximate location, Fetch does not ask again.
+        held += Manifest.permission.ACCESS_COARSE_LOCATION
+        val again = RecordingCallback()
+        delegate().requestAndroidPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION), again)
+        assertEquals(listOf(true), again.answers)
+        assertNull(appQueue.current.value)
+    }
+
+    @Test
+    fun androidPermissionsNeverWaitInATabsOwnQueue() {
+        delegate().requestAndroidPermissions(listOf(Manifest.permission.CAMERA), RecordingCallback())
+
+        assertNull(queue.current.value)
+        assertTrue(appQueue.current.value is EnginePermissionRequest.AndroidPermissions)
     }
 
     @Test
@@ -141,15 +173,17 @@ class GeckoPermissionDelegateTest {
     }
 
     @Test
-    fun storageAccessNamesTheEmbeddedSite() {
+    fun storageAccessNamesThePageAndTheEmbeddedSite() {
+        // Gecko names only the embedded site for storage access, in both fields.
         delegate().requestContentPermission(
             PermissionDelegate.PERMISSION_STORAGE_ACCESS,
-            "https://news.example/article",
+            "https://comments.example/frame",
             thirdPartyOrigin = "https://comments.example",
             privateMode = false,
         ) {}
         val request = queue.current.value as EnginePermissionRequest.ContentPermission
         assertEquals(setOf(SitePermissionKind.StorageAccess), request.kinds)
+        assertEquals("news.example", request.host)
         assertEquals("comments.example", request.thirdPartyHost)
     }
 

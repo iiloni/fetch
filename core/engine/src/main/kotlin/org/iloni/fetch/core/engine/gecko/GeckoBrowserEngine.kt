@@ -10,6 +10,8 @@ import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.EnginePermissionRequest
+import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
@@ -62,6 +64,9 @@ class GeckoBrowserEngine(
 
     private val activities = ActivityForwarder()
 
+    /** Android permissions the engine needs, shown by whichever session is on screen. */
+    private val appPermissions = EngineRequestQueue<EnginePermissionRequest>()
+
     /** Which apps a followed link may open in (spec: Links open where Android sends them). */
     private val externalApps: ExternalApps by lazy { AndroidExternalApps(appContext) }
 
@@ -72,7 +77,7 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = GeckoEngineSession(appContext, runtime, isPrivate, desktopMode, externalApps)
+    ): EngineSession = GeckoEngineSession(appContext, runtime, isPrivate, desktopMode, externalApps, appPermissions)
 
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)
@@ -80,6 +85,10 @@ class GeckoBrowserEngine(
 
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {
         activities.launcher = launcher
+    }
+
+    override fun releaseActivityLauncher(launcher: EngineActivityLauncher) {
+        if (activities.launcher === launcher) activities.launcher = null
     }
 
     companion object {

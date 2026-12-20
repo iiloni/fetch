@@ -4,13 +4,20 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EnginePermissionRequest
@@ -55,6 +62,8 @@ internal class GeckoEngineSession(
     override val isPrivate: Boolean,
     desktopMode: Boolean,
     private val externalApps: ExternalApps,
+    /** Android permission requests every session shares (see [GeckoPermissionDelegate]). */
+    appPermissions: EngineRequestQueue<EnginePermissionRequest>,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
 
@@ -75,7 +84,14 @@ internal class GeckoEngineSession(
     override val prompt: StateFlow<EnginePromptRequest?> = prompts.current
 
     private val permissions = EngineRequestQueue<EnginePermissionRequest>()
-    override val permissionRequest: StateFlow<EnginePermissionRequest?> = permissions.current
+
+    /** Lives until [close]; only derives [permissionRequest]. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // The app's Android permission requests come first: a site of this tab may be waiting on one.
+    override val permissionRequest: StateFlow<EnginePermissionRequest?> =
+        combine(appPermissions.current, permissions.current) { app, site -> app ?: site }
+            .stateIn(scope, SharingStarted.Eagerly, appPermissions.current.value ?: permissions.current.value)
 
     private var view: GeckoView? = null
     private var toolbarMaxHeight = 0
@@ -100,7 +116,13 @@ internal class GeckoEngineSession(
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
         session.promptDelegate = GeckoPromptDelegate(context.applicationContext, prompts)
-        session.permissionDelegate = GeckoPermissionDelegate(context.applicationContext, isPrivate, permissions)
+        session.permissionDelegate =
+            GeckoPermissionDelegate(
+                context.applicationContext,
+                isPrivate,
+                permissions,
+                appPermissions,
+            ) { state.value.url }
         session.open(runtime)
     }
 
@@ -218,7 +240,10 @@ internal class GeckoEngineSession(
     override fun close() {
         if (closed) return
         closed = true
-        dismissRequests()
+        // Requests Gecko still sends while the session closes are refused at once.
+        prompts.close()
+        permissions.close()
+        scope.cancel()
         view?.let(::detach)
         if (session.isOpen) session.close()
     }

@@ -75,6 +75,53 @@ class EngineRequestsTest {
     }
 
     @Test
+    fun dismissAllAlsoAnswersRequestsAskedWhileItRuns() {
+        val queue = EngineRequestQueue<EnginePromptRequest>()
+        val followUp = confirm("follow-up")
+        queue.add(
+            EnginePromptRequest.Confirm("", "first", onResult = {}, onDismiss = {
+                answers += "first:dismissed"
+                queue.add(followUp)
+            }),
+        )
+
+        queue.dismissAll()
+
+        assertTrue(followUp.isComplete)
+        assertEquals(listOf("first:dismissed", "follow-up:dismissed"), answers)
+    }
+
+    @Test
+    fun aClosedQueueRefusesNewRequests() {
+        val queue = EngineRequestQueue<EnginePromptRequest>()
+        queue.add(confirm("open"))
+        queue.close()
+        queue.add(confirm("late"))
+
+        assertNull(queue.current.value)
+        assertEquals(listOf("open:dismissed", "late:dismissed"), answers)
+    }
+
+    @Test
+    fun replacingKeepsThePlaceAndAnswersOnlyOnce() {
+        val queue = EngineRequestQueue<EnginePromptRequest>()
+        val old = confirm("old")
+        val next = confirm("next")
+        val updated = confirm("updated")
+        queue.add(old)
+        queue.add(next)
+
+        queue.replace(old, updated)
+
+        assertTrue(old.isComplete)
+        assertSame(updated, queue.current.value)
+        updated.answer(true)
+        old.answer(false)
+        assertSame(next, queue.current.value)
+        assertEquals(listOf("updated:true"), answers)
+    }
+
+    @Test
     fun closingAFakeSessionDismissesItsRequests() {
         val session = FakeEngineSession()
         val alert = session.showPrompt(EnginePromptRequest.Alert("", "Hi", onDismiss = { answers += "alert" }))
@@ -173,6 +220,22 @@ class EngineRequestsTest {
 
         val camera = EnginePermissionRequest.AndroidPermissions(listOf(Manifest.permission.CAMERA), onAnswer = {})
         assertEquals(listOf(Manifest.permission.CAMERA), camera.permissionsToRequest)
+    }
+
+    @Test
+    fun approximateLocationSatisfiesPrecise() {
+        val results = mutableListOf<Boolean>()
+        EnginePermissionRequest
+            .AndroidPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION), onAnswer = {
+                results +=
+                    it
+            })
+            .onResult(mapOf(Manifest.permission.ACCESS_COARSE_LOCATION to true))
+        EnginePermissionRequest
+            .AndroidPermissions(listOf(Manifest.permission.CAMERA), onAnswer = { results += it })
+            .onResult(mapOf(Manifest.permission.ACCESS_COARSE_LOCATION to true))
+
+        assertEquals(listOf(true, false), results)
     }
 
     @Test

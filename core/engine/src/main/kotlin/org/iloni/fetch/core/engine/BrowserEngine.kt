@@ -39,6 +39,12 @@ interface BrowserEngine {
      * at once, so a page is never left waiting.
      */
     fun setActivityLauncher(launcher: EngineActivityLauncher?)
+
+    /**
+     * Clears [launcher] if it is still the one set: an activity going away must not clear
+     * the launcher of an instance that started before it finished.
+     */
+    fun releaseActivityLauncher(launcher: EngineActivityLauncher)
 }
 
 /** Starts an activity for the engine and reports its result. */
