@@ -1,0 +1,342 @@
+package org.iloni.fetch.ui.browser
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.tier.Fold
+import org.iloni.fetch.tier.FoldOrientation
+import org.iloni.fetch.tier.FoldState
+import org.iloni.fetch.tier.TierOverride
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.FIND_CLOSE_TAG
+import org.iloni.fetch.ui.bar.FIND_COUNT_TAG
+import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
+import org.iloni.fetch.ui.bar.FIND_NEXT_TAG
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+/**
+ * Fold and unfold are seamless (spec: Responsive tiers, ADR 0003): moving between the Fold 7's
+ * cover and inner screens, or resizing across tiers in multi-window, changes the layout only.
+ * The page is never reloaded or its surface rebuilt, and whatever the chrome shows stays.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w750dp-h960dp")
+class FoldContinuityScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller: BrowserController = testBrowserController(engine, scope)
+    private var window by mutableStateOf(COVER)
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
+
+    private val tabs get() = controller.tabs.value
+
+    private fun show() {
+        compose.setContent {
+            FetchTheme {
+                BrowserScreen(
+                    controller = controller,
+                    settings = FakeSettingsRepository(),
+                    engine = engine.info,
+                    channel = ReleaseChannel.Dev,
+                    window = window,
+                    shortcuts = FakeShortcutRepository(),
+                    library = fakeLibrary(),
+                    downloads = testDownloadManager(scope),
+                )
+            }
+        }
+    }
+
+    private fun load(
+        url: String = "https://example.com/article",
+        text: String = "",
+    ): FakeEngineSession {
+        lateinit var session: FakeEngineSession
+        compose.runOnIdle {
+            controller.openSession().loadUrl(url)
+            session = engine.session
+            session.pageText = text
+            session.finishLoading(title = "An article")
+        }
+        return session
+    }
+
+    private fun unfold() = moveTo(INNER)
+
+    private fun fold() = moveTo(COVER)
+
+    private fun moveTo(geometry: WindowGeometry) {
+        compose.runOnIdle { window = geometry }
+        compose.waitForIdle()
+    }
+
+    private fun surfaceId(): Int = compose.onNodeWithTag(ENGINE_SURFACE_TAG).fetchSemanticsNode().id
+
+    private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun unfoldingAndFoldingKeepThePageItsSurfaceAndItsScroll() {
+        show()
+        val session = load()
+        compose.runOnIdle { session.scrollTo(200) }
+        compose.runOnIdle { session.scrollTo(600) }
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        val surface = surfaceId()
+
+        unfold()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+        assertSame(session, controller.session.value)
+        assertEquals(surface, surfaceId())
+        assertEquals(600, session.scroll.value.scrollY)
+        // Still collapsed: the page did not move, so neither does the bar.
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+        fold()
+        assertSame(session, controller.session.value)
+        assertEquals(surface, surfaceId())
+        assertEquals(1, engine.sessions.size)
+        assertEquals(listOf("https://example.com/article"), session.loadedUrls)
+        assertEquals(0, session.reloads)
+        assertEquals(0, session.desktopReloads)
+        assertFalse(session.isClosed)
+    }
+
+    @Test
+    fun theTierChangesOnlyTheNextNavigationsSiteMode() {
+        show()
+        val session = load()
+        assertFalse(session.state.value.desktopMode)
+
+        unfold()
+        // The page on screen stays as it was loaded; the next one asks for the desktop site.
+        assertFalse(session.state.value.desktopMode)
+        assertTrue(session.requestedDesktopMode)
+        assertEquals(0, session.desktopReloads)
+        assertEquals(0, session.reloads)
+
+        fold()
+        assertFalse(session.requestedDesktopMode)
+        assertEquals(0, session.desktopReloads)
+    }
+
+    @Test
+    fun theAddressBeingTypedSurvivesBothWays() {
+        show()
+        load()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performTextReplacement("kotlin co")
+        val typed = "kotlin co"
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText(typed)
+
+        unfold()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText(typed)
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        fold()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText(typed)
+
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performImeAction()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        assertEquals("https://www.google.com/search?q=kotlin+co", engine.session.loadedUrls.last())
+    }
+
+    @Test
+    fun findInPageKeepsItsQueryMatchAndHighlights() {
+        show()
+        val session = load(text = "Fold here, fold there, fold everywhere")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_FIND_TAG).performClick()
+        compose.onNodeWithTag(FIND_FIELD_TAG).performTextInput("fold")
+        compose.onNodeWithTag(FIND_NEXT_TAG).performClick()
+        compose.onNodeWithTag(FIND_COUNT_TAG).assertTextEquals("2/3")
+
+        unfold()
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertIsFocused().assertEditableText("fold")
+        compose.onNodeWithTag(FIND_COUNT_TAG).assertTextEquals("2/3")
+        fold()
+        compose.onNodeWithTag(FIND_COUNT_TAG).assertTextEquals("2/3")
+        assertEquals(0, session.findClears)
+        assertEquals(2, session.findState.value.currentMatch)
+
+        compose.onNodeWithTag(FIND_CLOSE_TAG).performClick()
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertDoesNotExist()
+        assertEquals(1, session.findClears)
+    }
+
+    @Test
+    fun theActiveTabStaysAndTheStripShowsIt() {
+        show()
+        val ids = mutableListOf<String>()
+        compose.runOnIdle {
+            listOf("One", "Two", "Three").forEach { title ->
+                controller.openTab("https://${title.lowercase()}.example/")
+                engine.session.finishLoading(title = title)
+                ids += tabs.activeTabId!!
+            }
+            controller.selectTab(ids[1])
+        }
+        val session = controller.session.value
+
+        unfold()
+        assertEquals(ids[1], tabs.activeTabId)
+        assertSame(session, controller.session.value)
+        compose.onNode(hasText("Two") and hasTestTag(TAB_CHIP_TAG)).assertIsDisplayed().assertIsSelected()
+
+        fold()
+        assertEquals(ids[1], tabs.activeTabId)
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theTabSwitcherStaysOpen() {
+        show()
+        load()
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+
+        unfold()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        fold()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_DONE_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun bookmarksHistoryAndDownloadsStayOpen() {
+        show()
+        val session = load()
+        for ((item, sheet) in listOf(
+            MENU_BOOKMARKS_TAG to BOOKMARKS_SHEET_TAG,
+            MENU_HISTORY_TAG to HISTORY_SHEET_TAG,
+            MENU_DOWNLOADS_TAG to DOWNLOADS_SHEET_TAG,
+        )) {
+            compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+            compose.onNodeWithTag(item).performClick()
+            compose.onNodeWithTag(sheet).assertIsDisplayed()
+
+            unfold()
+            compose.onNodeWithTag(sheet).assertIsDisplayed()
+            fold()
+            compose.onNodeWithTag(sheet).assertIsDisplayed()
+
+            back()
+            compose.onNodeWithTag(sheet).assertDoesNotExist()
+        }
+        assertEquals(0, session.reloads)
+    }
+
+    @Test
+    fun aMenuOpenAcrossAResizeFollowsThePill() {
+        window = INNER
+        show()
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        assertNear(bounds(BAR_TAG).right, bounds(MENU_TAG).right)
+
+        // Multi-window shrinks the app to a column: Compact, with the pill centered.
+        moveTo(WindowGeometry(widthDp = 420f, heightDp = 960f))
+        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
+        assertNear(bounds(BAR_TAG).right, bounds(MENU_TAG).right)
+    }
+
+    @Test
+    fun theDebugTierOverrideWinsOverTheWindow() {
+        window = INNER
+        show()
+        load()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { controller.setTierOverride(TierOverride.ForceCompact) }
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+
+        fold()
+        compose.runOnIdle { controller.setTierOverride(TierOverride.ForceExpanded) }
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+        assertEquals(0, engine.session.reloads)
+    }
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+
+    private fun assertNear(
+        expected: Dp,
+        actual: Dp,
+    ) = assertTrue("expected $expected, was $actual", abs(expected.value - actual.value) <= 1.5f)
+
+    private fun SemanticsNodeInteraction.assertEditableText(text: String) =
+        this.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+
+    private companion object {
+        /** The Galaxy Z Fold 7's screens at the default display size (see LayoutTierPolicyTest). */
+        val COVER = WindowGeometry(widthDp = 411f, heightDp = 960f)
+        val INNER =
+            WindowGeometry(
+                widthDp = 750f,
+                heightDp = 832f,
+                folds = listOf(Fold(FoldOrientation.Vertical, FoldState.Flat)),
+            )
+    }
+}

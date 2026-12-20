@@ -4,6 +4,9 @@ import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -36,10 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,8 +47,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
@@ -58,9 +60,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -74,7 +79,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -105,15 +109,6 @@ data class PageChrome(
     val tabTitle: String = "",
 )
 
-/** A tab as the Expanded tier's strip shows it. */
-@Immutable
-data class TabStripItem(
-    val id: String,
-    /** The page's title or host; empty for a new tab. */
-    val title: String,
-    val isActive: Boolean,
-)
-
 enum class PageSecurity { None, Secure, NotSecure }
 
 /** What the Find in page pill shows: the query as typed and the page's answer to it. */
@@ -137,6 +132,10 @@ data class BarActions(
     val onTabs: () -> Unit = {},
     val onNewTab: () -> Unit = {},
     val onSelectTab: (String) -> Unit = {},
+    /** The strip's close control on a tab. */
+    val onCloseTab: (String) -> Unit = {},
+    /** The strip's private browsing switch: true shows the private tabs. */
+    val onShowPrivate: (Boolean) -> Unit = {},
     val onMenu: () -> Unit = {},
     /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
     val onSwipeToTab: (delta: Int) -> Unit = {},
@@ -149,19 +148,31 @@ data class BarActions(
 )
 
 /**
+ * Where the bar's pill is, in the root's pixels, for what opens from it (the overflow menu).
+ * It is state, so a reader in layout follows the pill as it moves; while nothing reads it
+ * (no menu is open), its writes cost nothing.
+ */
+@Stable
+class BarAnchor {
+    var bounds: Rect by mutableStateOf(Rect.Zero)
+        internal set
+}
+
+/**
  * The bar in either tier (spec: The bar, Responsive tiers). One glass pill morphs between
  * Browsing, the collapsed mini-pill, Editing and Find in page on the bar spring; in the
  * Expanded tier it is the detached URL pill on the [side] of the row, and the tab strip fills
- * the rest.
+ * the rest while browsing. A tier change morphs the pill's width and place on the same spring
+ * and keeps whatever it shows, an address being typed or a search in the page included.
  *
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
  * count and the strip. [tabs] fill the Expanded tier's strip. In the Compact tier the browsing
  * and collapsed pill take swipes: sideways to the tab before or after the active one, where
- * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher. [find] is
- * what the Find in page pill shows.
+ * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher, which the
+ * Expanded tier's pill also opens on a swipe up. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
- * keyboard or is in fullscreen.
+ * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds.
  */
 @Composable
 fun BrowserBar(
@@ -180,6 +191,7 @@ fun BrowserBar(
     find: FindChrome = FindChrome(),
     hasPreviousTab: Boolean = false,
     hasNextTab: Boolean = false,
+    anchor: BarAnchor? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -199,32 +211,44 @@ fun BrowserBar(
             .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin),
     ) {
         val expanded = tier == LayoutTier.Expanded
-        val urlPillWidth = (maxWidth * URL_PILL_FRACTION).coerceIn(URL_PILL_MIN, URL_PILL_MAX).coerceAtMost(maxWidth)
+        val urlPillWidth =
+            expandedUrlPillWidth(
+                maxWidth,
+                reserved = spacing.md + tabStripMinWidth(spacing.pillInset, spacing.touchTarget),
+            )
+        val compactWidth = minOf(maxWidth, COMPACT_PILL_MAX)
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
-        if (expanded) {
-            AnimatedVisibility(
-                visible = mode == BarMode.Browsing && !offScreen,
-                modifier =
-                    Modifier
-                        .align(
-                            if (side ==
-                                UrlPillSide.Right
-                            ) {
-                                AbsoluteAlignment.BottomLeft
-                            } else {
-                                AbsoluteAlignment.BottomRight
-                            },
-                        ).width((maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)),
-                enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
-                exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
-            ) {
-                TabStrip(
-                    tabs = tabs.ifEmpty { listOf(TabStripItem(id = "", title = page.tabTitle, isActive = true)) },
-                    isPrivate = isPrivate,
-                    onSelect = actions.onSelectTab,
-                    onNewTab = actions.onNewTab,
-                )
-            }
+        // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
+        val browsingWidth = morphAcrossTiers(if (expanded) urlPillWidth else compactWidth, tier, motion.bar())
+        val inputWidth = morphAcrossTiers(if (expanded) editorWidth else compactWidth, tier, motion.bar())
+        // The strip keeps its width while it leaves for the Compact tier, rather than squeezing.
+        val strip = remember { StripPlacement() }
+        if (expanded) strip.width = (maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)
+        val stripList = rememberLazyListState()
+        val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+        AnimatedVisibility(
+            visible = expanded && mode == BarMode.Browsing && !offScreen,
+            modifier = Modifier.align(stripSide).width(strip.width),
+            enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
+            exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
+        ) {
+            TabStrip(
+                tabs =
+                    tabs.ifEmpty {
+                        listOf(
+                            TabStripItem(PLACEHOLDER_TAB_ID, page.tabTitle, isActive = true, closable = false),
+                        )
+                    },
+                isPrivate = isPrivate,
+                actions =
+                    TabStripActions(
+                        onSelect = actions.onSelectTab,
+                        onClose = actions.onCloseTab,
+                        onNewTab = actions.onNewTab,
+                        onShowPrivate = actions.onShowPrivate,
+                    ),
+                list = stripList,
+            )
         }
 
         val content =
@@ -236,6 +260,14 @@ fun BrowserBar(
             }
         val glass = FetchTheme.glass
         val shape = FetchTheme.shapes.pill
+        // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
+        // instead of sliding away with the bar.
+        val anchoring =
+            anchor?.let {
+                Modifier.onGloballyPositioned { coordinates ->
+                    it.bounds = if (offScreen) Rect.Zero else coordinates.boundsInRoot()
+                }
+            } ?: Modifier
         val expandLabel = stringResource(R.string.bar_expand)
         // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
         val swipes =
@@ -249,7 +281,12 @@ fun BrowserBar(
             }
         val swipeable = !offScreen && (content == PillContent.Full || content == PillContent.Mini)
         // The swipes reached without the gesture, on the element TalkBack focuses.
-        val tabActions = tabSwipeActions(enabled = swipeable && !expanded, hasPreviousTab, hasNextTab, actions)
+        val tabActions =
+            if (expanded) {
+                switcherAction(enabled = swipeable, actions)
+            } else {
+                tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions)
+            }
         Box(
             modifier =
                 Modifier
@@ -289,7 +326,8 @@ fun BrowserBar(
                             } else {
                                 Modifier.fetchGlass(glass, shape)
                             },
-                        ).testTag(BAR_TAG),
+                        ).then(anchoring)
+                        .testTag(BAR_TAG),
                 transitionSpec = {
                     (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
                         .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
@@ -297,27 +335,29 @@ fun BrowserBar(
                 contentAlignment = Alignment.Center,
                 label = "pill",
             ) { target ->
-                val width =
-                    when {
-                        !expanded -> Modifier.widthIn(max = COMPACT_PILL_MAX).fillMaxWidth()
-                        target == PillContent.Editing || target == PillContent.Find -> Modifier.width(editorWidth)
-                        else -> Modifier.width(urlPillWidth)
-                    }
                 when (target) {
                     PillContent.Full -> {
-                        BrowsingPill(page, tabCount.takeUnless { expanded }, isPrivate, actions, tabActions, width)
+                        BrowsingPill(
+                            page,
+                            tabCount.takeUnless { expanded },
+                            isPrivate,
+                            actions,
+                            tabActions,
+                            Modifier.width(browsingWidth),
+                        )
                     }
 
                     PillContent.Mini -> {
                         MiniPill(page)
                     }
 
+                    // Keyed to the tier: after a fold the field takes the keyboard back.
                     PillContent.Editing -> {
-                        EditingPill(editor, actions, width)
+                        EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
                     }
 
                     PillContent.Find -> {
-                        FindPill(find, actions, width)
+                        FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
                     }
                 }
             }
@@ -326,6 +366,68 @@ fun BrowserBar(
 }
 
 private enum class PillContent { Full, Mini, Editing, Find }
+
+/** Where the strip sits while it leaves; not state, it only remembers the last Expanded width. */
+private class StripPlacement {
+    var width: Dp = 0.dp
+}
+
+/**
+ * The Expanded tier's URL pill: a share of the row, within readable bounds, leaving at least
+ * [reserved] of the row to the strip beside it.
+ */
+internal fun expandedUrlPillWidth(
+    rowWidth: Dp,
+    reserved: Dp = 0.dp,
+): Dp =
+    (rowWidth * URL_PILL_FRACTION)
+        .coerceIn(URL_PILL_MIN, URL_PILL_MAX)
+        .coerceAtMost((rowWidth - reserved).coerceAtLeast(0.dp))
+
+/**
+ * [target], morphed on [spec] when [tier] changes and followed as it is otherwise: a fold
+ * morphs the pill, while a resize within a tier (a split-screen divider) tracks the window
+ * rather than trailing it, which would let the pill overlap the strip beside it.
+ */
+@Composable
+private fun morphAcrossTiers(
+    target: Dp,
+    tier: LayoutTier,
+    spec: AnimationSpec<Dp>,
+): Dp {
+    val morph = remember { Animatable(target, Dp.VectorConverter) }
+    var settledTier by remember { mutableStateOf(tier) }
+    val following = settledTier == tier && !morph.isRunning
+    LaunchedEffect(tier, target) {
+        if (following) {
+            morph.snapTo(target)
+        } else {
+            // Restarted when the target moves mid-morph, it carries on from where the pill is.
+            morph.animateTo(target, spec)
+            settledTier = tier
+        }
+    }
+    return if (following) target else morph.value
+}
+
+/**
+ * The Expanded tier opens the tab switcher with a swipe up and has no tab count, so
+ * assistive technology reaches it through an action on the pill instead.
+ */
+@Composable
+private fun switcherAction(
+    enabled: Boolean,
+    actions: BarActions,
+): List<CustomAccessibilityAction> {
+    if (!enabled) return emptyList()
+    val label = stringResource(R.string.bar_show_tabs)
+    return listOf(
+        CustomAccessibilityAction(label) {
+            actions.onSwipeUp()
+            true
+        },
+    )
+}
 
 /** "Next tab" and "Previous tab" for assistive technology, where there is such a tab. */
 @Composable
@@ -364,6 +466,9 @@ private val URL_PILL_MAX = 440.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
 private val MINI_PILL_HEIGHT = 36.dp
+
+/** The strip's stand-in tab before the browser has reported any. */
+private const val PLACEHOLDER_TAB_ID = "placeholder"
 
 @Composable
 private fun BrowsingPill(
@@ -475,12 +580,13 @@ private fun EditingPill(
     value: TextFieldValue,
     actions: BarActions,
     modifier: Modifier = Modifier,
+    refocus: Any? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester) {
+    LaunchedEffect(focusRequester, refocus) {
         focusRequester.requestFocus()
         keyboard?.show()
     }
@@ -575,12 +681,13 @@ private fun FindPill(
     find: FindChrome,
     actions: BarActions,
     modifier: Modifier = Modifier,
+    refocus: Any? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester) {
+    LaunchedEffect(focusRequester, refocus) {
         focusRequester.requestFocus()
         keyboard?.show()
     }
@@ -824,120 +931,6 @@ private const val DISABLED_ALPHA = 0.45f
 private val PROGRESS_HEIGHT: Dp = 2.dp
 
 /**
- * The Expanded tier's tab strip: the open tabs of the set showing, the active one raised,
- * scrolled to keep it in view, and the new tab control. A private set starts with the
- * private badge.
- */
-@Composable
-private fun TabStrip(
-    tabs: List<TabStripItem>,
-    isPrivate: Boolean,
-    onSelect: (String) -> Unit,
-    onNewTab: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    val spacing = FetchTheme.spacing
-    val list = rememberLazyListState()
-    val activeIndex = tabs.indexOfFirst { it.isActive }
-    LaunchedEffect(activeIndex, tabs.size) {
-        if (activeIndex >= 0) list.animateScrollToItem(activeIndex)
-    }
-    Row(
-        modifier =
-            modifier
-                .height(spacing.pillHeight)
-                .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
-                .testTag(TAB_STRIP_TAG)
-                .padding(spacing.pillInset),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (isPrivate) {
-            val label = stringResource(R.string.tabs_private_title)
-            Box(
-                modifier =
-                    Modifier
-                        .padding(horizontal = spacing.xs)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(colors.privateAccent)
-                        .semantics { contentDescription = label }
-                        .testTag(PRIVATE_INDICATOR_TAG),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = FetchIcons.Private,
-                    contentDescription = null,
-                    tint = colors.onPrivateAccent,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        LazyRow(
-            state = list,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            itemsIndexed(tabs, key = { index, tab -> tab.id.ifEmpty { "tab$index" } }) { _, tab ->
-                TabChip(tab, isPrivate, onSelect)
-            }
-        }
-        PillIconButton(icon = FetchIcons.Plus, label = stringResource(R.string.tab_new), onClick = onNewTab)
-    }
-}
-
-@Composable
-private fun TabChip(
-    tab: TabStripItem,
-    isPrivate: Boolean,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    val shape = FetchTheme.shapes.pillInner
-    val title = tab.title.ifEmpty { stringResource(R.string.tab_untitled) }
-    Row(
-        modifier =
-            modifier
-                .widthIn(min = 96.dp, max = 240.dp)
-                .fillMaxHeight()
-                .clip(shape)
-                .then(
-                    if (tab.isActive) {
-                        // Nearly opaque, so the title keeps full contrast over any page.
-                        Modifier
-                            .background(colors.glassFallbackTint)
-                            .border(1.dp, colors.glassBorder, shape)
-                    } else {
-                        Modifier
-                    },
-                ).clickable(role = Role.Tab) { onSelect(tab.id) }
-                .padding(horizontal = 14.dp)
-                .semantics { selected = tab.isActive }
-                .testTag(TAB_CHIP_TAG),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (tab.isActive) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (isPrivate) colors.privateAccent else colors.accent),
-            )
-        }
-        Text(
-            text = title,
-            style = FetchTheme.typography.tabTitle,
-            color = colors.content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/**
  * A host too long for the pill loses its start, never its end: the end names who owns the
  * site, so `login.bank.example.evil.test` cannot show as `login.bank.example…`.
  */
@@ -960,8 +953,6 @@ const val GO_BUTTON_TAG = "address_go"
 const val TAB_COUNT_TAG = "bar_tabs"
 const val MENU_BUTTON_TAG = "bar_menu"
 const val PROGRESS_TAG = "bar_progress"
-const val TAB_STRIP_TAG = "tab_strip"
-const val TAB_CHIP_TAG = "tab_chip"
 const val PRIVATE_INDICATOR_TAG = "private_indicator"
 const val FIND_FIELD_TAG = "find_field"
 const val FIND_COUNT_TAG = "find_count"

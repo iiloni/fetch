@@ -40,9 +40,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Fetch">
 
+        <!--
+            Folding, rotating and multi-window resizing change the window's size, layout,
+            density and, between a foldable's two screens, its color mode. The activity handles
+            them itself, so the page's engine surface is never torn down (ADR 0003).
+        -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|colorMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"

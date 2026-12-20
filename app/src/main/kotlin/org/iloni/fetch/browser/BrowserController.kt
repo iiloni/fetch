@@ -315,7 +315,8 @@ class BrowserController(
      * tab at all (before saved tabs are back), a new one is opened for it.
      */
     fun openSession(): EngineSession {
-        val tab = mutableTabs.value.activeTab ?: mutableTabs.value.find(openTab())!!
+        // The tab is looked up after it opens: a state read before `openTab` would not have it.
+        val tab = mutableTabs.value.activeTab ?: openTab().let { id -> mutableTabs.value.find(id)!! }
         return openSessionFor(tab).also { if (tab.id == mutableTabs.value.activeTabId) mutableSession.value = it }
     }
 

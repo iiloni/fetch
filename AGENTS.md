@@ -13,22 +13,30 @@ holds, update it in the same change rather than working around it.
 
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
-`MainActivity` (edge-to-edge, `singleTask`, handling size, fold and keyboard changes itself,
-and opening `http(s)` `ACTION_VIEW` links from other apps as new tabs) showing
-`BrowserScreen`: the active tab's page through `EngineSurface`, the bar (`BrowserBar`: the
-Compact pill in Browsing, Collapsed, Editing and Find in page states with the tab count, a
-filled badge in private mode, or the Expanded row with a detached URL pill and a tab strip
-of the open tabs; `barMode` picks the state), pill gestures (`PillGestures`: in
+`MainActivity` (edge-to-edge, `singleTask`, handling size, fold, density, color mode and
+keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
+its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
+other apps as new tabs) showing `BrowserScreen`: the active tab's page through
+`EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
+Find in page states with the tab count, a filled badge in private mode, or the Expanded row
+with a detached URL pill on `UrlPillSide` and the `TabStrip` (a regular / private switch,
+chips with the host's monogram that share the strip down to a minimum width and then
+scroll, keeping the active tab in view, close controls while chips are wide enough and
+always on the active one, a "Close" accessibility action on every chip, and New tab); the
+strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
+the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
-"Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the switcher), Find in page (query field, `3/12`
+"Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
+switcher, which the Expanded pill also offers as a "Show all tabs" action), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the thick-glass
-overflow menu (`OverflowMenu`: a forward, reload or stop, share and bookmark-star row over
+overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
+button, which `BarAnchor` follows in either tier and on either side: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, close tab, close private tabs and the debug entry; Downloads
-and Settings rows appear once `BrowserScreen`'s `onOpenDownloads` and `onOpenSettings` hooks
-are passed), the Bookmarks and History sheets (`LibrarySheetHost`, over
-`LibraryRepositories`), the ad blocker banner above the pill while the chrome is at rest,
+follows the screen or the site, close tab, close private tabs and the debug entry; the
+Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
+`onOpenSettings` hook is passed), the Bookmarks, History and Downloads sheets
+(`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
@@ -54,8 +62,8 @@ shows in the small window, and closing it pauses the media). `AppContainer` hold
 `DownloadManager` behind `SystemDownloadManager` with a sanitized file name, keeps regular
 downloads in `DownloadRepository` and private ones in memory until private browsing ends,
 and refreshes their state from the system on launch and while `DownloadsSheet` is shown
-(the sheet lists downloads with size, status and progress, opens finished files and cancels
-or removes entries; nothing opens it yet), and `MediaSessionBridge`, which follows the tab
+(`DownloadsSheet`, opened from the menu, lists downloads with size, status and progress,
+opens finished files and cancels or removes entries), and `MediaSessionBridge`, which follows the tab
 `MediaPlaybackTracker` picks into a platform `MediaSession`, a media notification
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
@@ -75,7 +83,9 @@ keep theirs in memory), choosing the tier's own mode removes it, a fold changes 
 tab's next navigation, and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
 whether the active site follows the tier. Nothing of a private tab is written to disk. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
-`rememberWindowGeometry`). `:core:design` has the design system: color tokens
+`rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
+short windows Compact and tablet-sized windows Expanded however elongated; the debug
+panel's tier override wins over it. `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,

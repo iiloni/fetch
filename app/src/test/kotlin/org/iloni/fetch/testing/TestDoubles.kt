@@ -1,6 +1,7 @@
 package org.iloni.fetch.testing
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,10 @@ import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.downloads.FakeSystemDownloadManager
+import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.downloads.InMemoryDownloadRepository
+import org.iloni.fetch.downloads.TestFileTypes
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import java.io.File
 import java.nio.file.Files
@@ -193,6 +198,23 @@ fun testBrowserController(
         scope = scope,
         onError = onError,
         onDownload = onDownload,
+    )
+
+/**
+ * Downloads on fakes: the system's download manager and the list in memory, with [system]
+ * and [repository] exposed for the test to set states and records.
+ */
+fun testDownloadManager(
+    scope: CoroutineScope,
+    system: FakeSystemDownloadManager = FakeSystemDownloadManager(),
+    repository: InMemoryDownloadRepository = InMemoryDownloadRepository(),
+): FetchDownloadManager =
+    FetchDownloadManager(
+        system = system,
+        repository = repository,
+        scope = scope,
+        io = Dispatchers.Main.immediate,
+        types = TestFileTypes,
     )
 
 fun temporaryDirectory(): File = Files.createTempDirectory("fetch-test").toFile().apply { deleteOnExit() }

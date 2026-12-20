@@ -99,6 +99,13 @@ from Jetpack WindowManager's `FoldingFeature`
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
 | **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a detached URL pill on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
 
+- **The tab strip** lists the tabs of the set showing, the active one raised in the accent,
+  each with its host's initial and title. It starts with a switch between regular and
+  private tabs and ends with New tab. Tabs share the strip's width down to a minimum, then
+  it scrolls, always keeping the active tab in view. Each tab has a close control while it
+  is wide enough, and the active one always does **(default)**. While editing, finding in the
+  page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
+  of the row; a swipe up on it opens the tab switcher.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
   any playing media survive; nothing reloads. The layout morphs between tiers on the shared
   springs.
@@ -139,7 +146,8 @@ from Jetpack WindowManager's `FoldingFeature`
   microphone are asked for each call **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
-- **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app.
+- **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app,
+  a sheet opened from the menu like Bookmarks and History.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
   unless the page already asked (the PDF viewer's save) **(default)**. Files land in the
   public Downloads folder; removing a finished download from the list keeps its file. A

@@ -25,6 +25,7 @@
     <string name="pull_refresh">Refresh</string>
     <string name="bar_next_tab">Next tab</string>
     <string name="bar_previous_tab">Previous tab</string>
+    <string name="bar_show_tabs">Show all tabs</string>
 
     <!-- Find in page -->
     <string name="find_field">Find in page</string>

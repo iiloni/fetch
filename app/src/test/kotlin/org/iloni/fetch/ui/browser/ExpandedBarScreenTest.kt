@@ -1,0 +1,613 @@
+package org.iloni.fetch.ui.browser
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.tier.Fold
+import org.iloni.fetch.tier.FoldOrientation
+import org.iloni.fetch.tier.FoldState
+import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.BarActions
+import org.iloni.fetch.ui.bar.BarMode
+import org.iloni.fetch.ui.bar.BrowserBar
+import org.iloni.fetch.ui.bar.FIND_CLOSE_TAG
+import org.iloni.fetch.ui.bar.FIND_COUNT_TAG
+import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
+import org.iloni.fetch.ui.bar.FIND_NEXT_TAG
+import org.iloni.fetch.ui.bar.GO_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
+import org.iloni.fetch.ui.bar.PageChrome
+import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
+import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.TAB_MONOGRAM_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_NEW_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_PRIVATE_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+/**
+ * The Expanded tier's single bottom row (spec: Responsive tiers): the URL pill on either side,
+ * the tab strip beside it, and every bar state, the menu and the swipe up from that row.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w1280dp-h800dp")
+class ExpandedBarScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller: BrowserController = testBrowserController(engine, scope)
+    private val settings = FakeSettingsRepository()
+
+    /** A width for the screen narrower than the window, as a split-screen divider leaves it. */
+    private var screenWidth: Dp? by mutableStateOf(null)
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
+
+    private val tabs get() = controller.tabs.value
+
+    private fun show(
+        browserSettings: BrowserSettings = BrowserSettings(),
+        window: WindowGeometry = TABLET,
+    ) {
+        settings.current.value = browserSettings
+        compose.setContent {
+            FetchTheme {
+                BrowserScreen(
+                    controller = controller,
+                    settings = settings,
+                    engine = engine.info,
+                    channel = ReleaseChannel.Dev,
+                    window = window,
+                    shortcuts = FakeShortcutRepository(),
+                    library = fakeLibrary(),
+                    downloads = testDownloadManager(scope),
+                    modifier = screenWidth?.let { Modifier.width(it) } ?: Modifier,
+                )
+            }
+        }
+    }
+
+    private fun load(
+        url: String,
+        title: String,
+        text: String = "",
+    ): FakeEngineSession {
+        lateinit var session: FakeEngineSession
+        compose.runOnIdle {
+            controller.openSession().loadUrl(url)
+            session = engine.session
+            session.pageText = text
+            session.finishLoading(title = title)
+        }
+        return session
+    }
+
+    /** Regular tabs with pages titled by [titles], the last one showing, and no blank tab. */
+    private fun openTabs(vararg titles: String): List<String> {
+        val ids = mutableListOf<String>()
+        compose.runOnIdle {
+            titles.forEach { title ->
+                controller.openTab("https://${title.lowercase()}.example/")
+                engine.session.finishLoading(title = title)
+                ids += tabs.activeTabId!!
+            }
+            tabs.normalTabs.filter { it.id !in ids }.forEach { controller.closeTab(it.id) }
+        }
+        return ids
+    }
+
+    private fun chip(title: String) = compose.onNode(hasText(title) and hasTestTag(TAB_CHIP_TAG))
+
+    private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    // The row
+
+    @Test
+    fun theUrlPillSitsOnTheRightAndTheStripFillsTheRestOfTheRow() {
+        show()
+        openTabs("One", "Two")
+        val pill = bounds(BAR_TAG)
+        val strip = bounds(TAB_STRIP_TAG)
+        val row = root()
+
+        assertNear(row.right - GUTTER.px(), pill.right)
+        assertNear(GUTTER.px(), strip.left)
+        assertNear(pill.left - 12.dp.px(), strip.right)
+        assertNear(pill.bottom, strip.bottom)
+        assertNear(pill.height, strip.height)
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsDisplayed().assertIsOff()
+        compose.onNodeWithTag(TAB_STRIP_NEW_TAG).assertIsDisplayed()
+        compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(2)
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun onTheLeftTheUrlPillSwapsPlacesWithTheStrip() {
+        show(BrowserSettings(urlPillSide = UrlPillSide.Left))
+        openTabs("One", "Two")
+        val pill = bounds(BAR_TAG)
+        val strip = bounds(TAB_STRIP_TAG)
+
+        assertNear(GUTTER.px(), pill.left)
+        assertNear(root().right - GUTTER.px(), strip.right)
+        assertNear(pill.right + 12.dp.px(), strip.left)
+        assertNear(pill.bottom, strip.bottom)
+    }
+
+    // The strip
+
+    @Test
+    fun eachChipShowsItsTitleAndMonogramAndTheActiveOneIsSelected() {
+        show()
+        openTabs("One", "Two")
+        chip("Two").assertIsSelected()
+        chip("One").assertIsNotSelected()
+        compose.onAllNodesWithTag(TAB_MONOGRAM_TAG, useUnmergedTree = true).assertCountEquals(2)
+        compose
+            .onNode(hasText("O") and hasAnyAncestor(hasTestTag(TAB_STRIP_TAG)), useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        chip("One").performClick()
+        chip("One").assertIsSelected()
+        assertEquals("https://one.example/", tabs.activeTab?.url)
+    }
+
+    @Test
+    fun aChipsCloseControlClosesThatTabAndLeavesTheActiveOne() {
+        show()
+        val ids = openTabs("One", "Two", "Three")
+        val first = engine.sessions.first { it.state.value.title == "One" }
+
+        compose.onNode(hasContentDescription("Close One") and hasTestTag(TAB_CHIP_CLOSE_TAG)).performClick()
+
+        assertEquals(listOf(ids[1], ids[2]), tabs.normalTabs.map { it.id })
+        assertEquals(ids[2], tabs.activeTabId)
+        assertTrue(first.isClosed)
+        chip("One").assertDoesNotExist()
+        chip("Three").assertIsSelected()
+    }
+
+    @Test
+    fun closingTheActiveChipShowsItsNeighbor() {
+        show()
+        val ids = openTabs("One", "Two")
+        compose.onNode(hasContentDescription("Close Two") and hasTestTag(TAB_CHIP_CLOSE_TAG)).performClick()
+
+        assertEquals(listOf(ids[0]), tabs.normalTabs.map { it.id })
+        chip("One").assertIsSelected()
+    }
+
+    @Test
+    fun theNewTabControlOpensATabInTheStripAndStartsEditing() {
+        show()
+        openTabs("One")
+        compose.onNodeWithTag(TAB_STRIP_NEW_TAG).performClick()
+
+        assertEquals(2, tabs.normalTabs.size)
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText("")
+        // The strip steps aside while the address is typed, and comes back with the new tab.
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        back()
+        compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(2)
+        chip("New tab").assertIsSelected()
+    }
+
+    @Test
+    fun thePrivateSwitchOpensAPrivateTabAndSwitchesBack() {
+        show()
+        openTabs("One")
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
+
+        assertTrue(tabs.isPrivate)
+        assertEquals(1, tabs.privateTabs.size)
+        // A first private tab starts on its new tab page, ready for an address.
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        back()
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsOn()
+        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(1)
+
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
+        assertFalse(tabs.isPrivate)
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsOff()
+        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
+        chip("One").assertIsSelected()
+        // The private tab is still there to come back to, without a new one.
+        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
+        assertEquals(1, tabs.privateTabs.size)
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStripKeepsTheActiveTabInViewAmongManyTabs() {
+        show()
+        val titles = (1..14).map { "Tab $it" }
+        openTabs(*titles.toTypedArray())
+
+        // The newest tab, at the end, is scrolled into view.
+        chip("Tab 14").assertIsDisplayed().assertIsSelected()
+        chip("Tab 1").assertDoesNotExist()
+        val active = chipBounds("Tab 14")
+        assertTrue(active.left >= bounds(TAB_STRIP_PRIVATE_TAG).right)
+        assertTrue(active.right <= bounds(TAB_STRIP_NEW_TAG).left)
+
+        // Picking the first tab elsewhere (the switcher) brings it back into view.
+        compose.runOnIdle { controller.selectTab(tabs.normalTabs.first().id) }
+        chip("Tab 1").assertIsDisplayed().assertIsSelected()
+        chip("Tab 14").assertDoesNotExist()
+    }
+
+    @Test
+    fun manyTabsShrinkToTheirMinimumAndOnlyTheActiveOneKeepsItsCloseControl() {
+        show()
+        openTabs("One", "Two")
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG).assertCountEquals(2)
+
+        openTabs(*(1..14).map { "Tab $it" }.toTypedArray())
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG).assertCountEquals(1)
+        val width = chipBounds("Tab 14").width + bounds(TAB_CHIP_CLOSE_TAG).width
+        assertNear(120.dp.px(), width)
+
+        // A tab without a close control can still be closed by assistive technology.
+        val close =
+            compose
+                .onNode(hasText("Tab 13") and hasTestTag(TAB_CHIP_TAG))
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .single { it.label == "Close Tab 13" }
+        compose.runOnIdle { close.action() }
+        assertTrue(tabs.normalTabs.none { it.title == "Tab 13" })
+    }
+
+    @Test
+    @Config(qualifiers = "w520dp-h800dp")
+    fun inANarrowBookWindowTheUrlPillGivesWaySoTheActiveChipFitsWhole() {
+        show(window = NARROW_BOOK)
+        openTabs("One", "Two", "Three")
+
+        // The row is 488 dp: the strip keeps its two controls and one 120 dp chip (224 dp).
+        assertNear(252.dp.px(), bounds(BAR_TAG).width)
+        assertNear(224.dp.px(), bounds(TAB_STRIP_TAG).width)
+        val close = compose.onNodeWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)
+        close.assertIsDisplayed()
+        assertNear(48.dp.px(), close.boundsPx().width)
+        assertTrue(chipBounds("Three").left >= bounds(TAB_STRIP_PRIVATE_TAG).right - 1f)
+    }
+
+    @Test
+    fun beforeTheTabsAreBackTheStripsStandInHasNothingToClose() {
+        compose.setContent {
+            FetchTheme {
+                BrowserBar(
+                    tier = LayoutTier.Expanded,
+                    mode = BarMode.Browsing,
+                    strategy = CollapseStrategy.Center,
+                    side = UrlPillSide.Right,
+                    page = PageChrome(tabTitle = "Example"),
+                    editor = TextFieldValue(),
+                    actions = BarActions(),
+                )
+            }
+        }
+
+        chip("Example").assertIsSelected()
+        compose.onNodeWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertFalse(SemanticsActions.CustomActions in chip("Example").fetchSemanticsNode().config)
+    }
+
+    @Test
+    fun aResizeWithinTheTierMovesThePillWithTheWindowSoItNeverCoversTheStrip() {
+        show()
+        load("https://example.com/", "Example")
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { screenWidth = 900.dp }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+
+        // At once, not on the spring: the strip beside it already has its new width.
+        val pill = bounds(BAR_TAG)
+        assertNear(((900.dp - GUTTER * 2) * 0.4f).px(), pill.width)
+        assertTrue(bounds(TAB_STRIP_TAG).right <= pill.left)
+    }
+
+    // Bar states
+
+    @Test
+    fun scrollingCollapsesToTheMiniPillAndTheStripStepsAside() {
+        show()
+        val session = load("https://example.com/", "Example")
+        scrollTo(session, 200, 400)
+
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        assertNear(root().center.x, bounds(BAR_TAG).center.x)
+
+        scrollTo(session, 370)
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSideStrategyCollapsesTowardTheUrlPillsSide() {
+        show(BrowserSettings(collapseStrategy = CollapseStrategy.Side))
+        val session = load("https://example.com/", "Example")
+        scrollTo(session, 200, 400)
+        assertNear(root().right - GUTTER.px(), bounds(BAR_TAG).right)
+
+        compose.runOnIdle { settings.current.value = BrowserSettings(CollapseStrategy.Side, UrlPillSide.Left) }
+        compose.waitForIdle()
+        assertNear(GUTTER.px(), bounds(BAR_TAG).left)
+    }
+
+    @Test
+    fun theHideStrategyTakesTheWholeRowAway() {
+        show(BrowserSettings(collapseStrategy = CollapseStrategy.Hide))
+        val session = load("https://example.com/", "Example")
+        scrollTo(session, 200, 400)
+
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        scrollTo(session, 370)
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun editingWidensThePillFromItsSideAndLoadsWhatIsTyped() {
+        compose.runOnIdle {
+            val clipboard = compose.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("link", "https://example.org/shared"))
+        }
+        show()
+        val session = load("https://example.com/", "Example")
+        val browsing = bounds(BAR_TAG)
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText("https://example.com/")
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        val editing = bounds(BAR_TAG)
+        assertNear(browsing.right, editing.right)
+        assertNear(640.dp.px(), editing.width)
+
+        compose.onNodeWithContentDescription("Clear").performClick()
+        compose.onNodeWithContentDescription("Paste").performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://example.org/shared")
+        compose.onNodeWithTag(GO_BUTTON_TAG).performClick()
+
+        assertEquals("https://example.org/shared", session.loadedUrls.last())
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun findInPageWorksFromTheExpandedRow() {
+        show(BrowserSettings(urlPillSide = UrlPillSide.Left))
+        val session = load("https://example.com/", "Example", text = "fold, unfold, fold again")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_FIND_TAG).performClick()
+
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertIsFocused().performTextInput("fold")
+        compose.onNodeWithTag(FIND_COUNT_TAG).assertTextEquals("1/3")
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        assertNear(GUTTER.px(), bounds(BAR_TAG).left)
+        compose.onNodeWithTag(FIND_NEXT_TAG).performClick()
+        compose.onNodeWithTag(FIND_COUNT_TAG).assertTextEquals("2/3")
+
+        compose.onNodeWithTag(FIND_CLOSE_TAG).performClick()
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+        assertEquals(1, session.findClears)
+    }
+
+    // The menu and gestures
+
+    @Test
+    fun theMenuOpensAboveTheUrlPillOnTheRight() {
+        show()
+        load("https://example.com/", "Example")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        val menu = bounds(MENU_TAG)
+        val pill = bounds(BAR_TAG)
+
+        assertNear(pill.right, menu.right)
+        assertNear(pill.top - 12.dp.px(), menu.bottom)
+        compose.onNodeWithTag(MENU_DOWNLOADS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theMenuOpensAboveTheUrlPillsButtonOnTheLeft() {
+        show(BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load("https://example.com/", "Example")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        val menu = bounds(MENU_TAG)
+        val pill = bounds(BAR_TAG)
+        val button = bounds(MENU_BUTTON_TAG)
+
+        // Over the menu button at the pill's end, not against the window's edge.
+        assertNear(pill.right, menu.right)
+        assertTrue(menu.left > pill.left)
+        assertTrue(button.center.x in menu.left..menu.right)
+        assertTrue(menu.bottom < pill.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun aShortLandscapeWindowIsCompactAndTheMenuFollowsTheCenteredPill() {
+        show(window = PHONE_LANDSCAPE)
+        load("https://example.com/", "Example")
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+        val pill = bounds(BAR_TAG)
+        assertNear(root().center.x, pill.center.x)
+        assertNear(560.dp.px(), pill.width)
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        assertNear(pill.right, bounds(MENU_TAG).right)
+    }
+
+    @Test
+    fun aMenuOpenAsTheBarLeavesStaysWhereItIs() {
+        show()
+        val session = load("https://example.com/", "Example")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        val menu = bounds(MENU_TAG)
+        val pill = bounds(BAR_TAG)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+
+        // The bar is on its way down; the menu does not follow it.
+        assertTrue(bounds(BAR_TAG).top > pill.top)
+        assertNear(menu.bottom, bounds(MENU_TAG).bottom)
+        assertNear(menu.right, bounds(MENU_TAG).right)
+    }
+
+    @Test
+    fun swipingUpOnTheUrlPillOpensTheSwitcherOnEitherSide() {
+        show()
+        openTabs("One", "Two")
+        for (side in UrlPillSide.entries) {
+            compose.runOnIdle { settings.current.value = BrowserSettings(urlPillSide = side) }
+            compose.waitForIdle()
+            // Sideways is the strip's job in this tier.
+            compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeRight() }
+            assertEquals("Two", tabs.activeTab?.title)
+
+            compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
+            compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+            back()
+            compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun assistiveTechnologyReachesTheSwitcherFromTheUrlPill() {
+        show()
+        openTabs("One", "Two")
+        val actions = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue(actions.none { it.label == "Next tab" })
+
+        compose.runOnIdle { actions.single { it.label == "Show all tabs" }.action() }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    private fun scrollTo(
+        session: FakeEngineSession,
+        vararg positions: Int,
+    ) {
+        positions.forEach { y -> compose.runOnIdle { session.scrollTo(y) } }
+        compose.waitForIdle()
+    }
+
+    private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag, useUnmergedTree = true).boundsPx()
+
+    /** The chip's selectable part: the chip without its close control. */
+    private fun chipBounds(title: String): Rect = chip(title).boundsPx()
+
+    private fun SemanticsNodeInteraction.boundsPx(): Rect =
+        getBoundsInRoot().let { Rect(it.left.px(), it.top.px(), it.right.px(), it.bottom.px()) }
+
+    private fun root(): Rect =
+        compose.onRoot().getBoundsInRoot().let { Rect(it.left.px(), it.top.px(), it.right.px(), it.bottom.px()) }
+
+    private fun Dp.px(): Float = value * compose.activity.resources.displayMetrics.density
+
+    private fun SemanticsNodeInteraction.assertEditableText(text: String) =
+        this.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(text)))
+
+    private fun assertNear(
+        expected: Float,
+        actual: Float,
+    ) = assertTrue("expected $expected, was $actual", abs(expected - actual) <= 1.5f.dp.px())
+
+    private companion object {
+        val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+        val PHONE_LANDSCAPE = WindowGeometry(widthDp = 914f, heightDp = 411f)
+
+        /** The unfolded Fold's inner screen at its largest display size: Expanded by its fold alone. */
+        val NARROW_BOOK =
+            WindowGeometry(
+                widthDp = 520f,
+                heightDp = 800f,
+                folds = listOf(Fold(FoldOrientation.Vertical, FoldState.Flat)),
+            )
+        val GUTTER = 16.dp
+    }
+}

@@ -25,18 +25,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
 
-/** The library sheets the menu opens (spec: Bookmarks and History). */
-enum class LibrarySheet { Bookmarks, History }
+/** The library sheets the menu opens (spec: Bookmarks and History, Downloads). */
+enum class LibrarySheet { Bookmarks, History, Downloads }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
- * the sheet spring, a tap outside dismissing it. Opening an entry hands its address to [onOpen].
+ * the sheet spring, a tap outside dismissing it. Opening a bookmark or history entry hands its
+ * address to [onOpen]. The Downloads sheet lists [downloads], and keeps it in step with the
+ * system while it is open; without them it is never shown.
  */
 @Composable
 fun LibrarySheetHost(
@@ -46,6 +50,7 @@ fun LibrarySheetHost(
     onOpen: (url: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    downloads: FetchDownloadManager? = null,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -96,6 +101,15 @@ fun LibrarySheetHost(
                         )
                     }
 
+                    LibrarySheet.Downloads -> {
+                        if (downloads != null) {
+                            DownloadsSheet(
+                                downloads = downloads,
+                                modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
+                            )
+                        }
+                    }
+
                     null -> {
                         Unit
                     }
@@ -115,4 +129,5 @@ private const val SHEET_HEIGHT_FRACTION = 0.85f
 
 const val BOOKMARKS_SHEET_TAG = "bookmarks_sheet"
 const val HISTORY_SHEET_TAG = "history_sheet"
+const val DOWNLOADS_SHEET_TAG = "downloads_sheet"
 const val LIBRARY_SCRIM_TAG = "library_scrim"

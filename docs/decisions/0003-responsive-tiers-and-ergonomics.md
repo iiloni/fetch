@@ -17,17 +17,25 @@ There is no medium layout.
 
 **The tier is computed from width, height, aspect ratio and the fold.** A pure function in
 the app takes the window size in dp and the `FoldingFeature` list from Jetpack
-WindowManager. The starting thresholds **(default)**: Expanded when the window is at least
-600 dp wide **and** 480 dp tall **and** its aspect ratio (long side over short side) is at
-most 1.7, or when a vertical `FoldingFeature` reports the device flat or half-open in book
-posture. Everything else is Compact, which keeps a landscape phone on the bottom pill. The
-function has unit tests for each target device's screens.
+WindowManager. The thresholds **(default)**: Expanded when the window is at least 600 dp
+wide **and** 480 dp tall **and** either its aspect ratio (long side over short side) is at
+most 1.7 or its short side is at least 600 dp (Android's `sw600dp`: never a phone, so a 16:9
+desktop or freeform window stays Expanded). A vertical `FoldingFeature` (the device flat or
+half-open in book posture) also expands a window at least 480 dp tall and 520 dp wide,
+which keeps the inner screen Expanded at a large display size but leaves the larger side of
+an uneven split-screen, which the fold also crosses, Compact. Everything else is Compact,
+which keeps a landscape phone, a split-screen column and any window under 480 dp tall on
+the bottom pill. The function has unit tests for each target device's screens, their
+split-screen windows and each boundary. The debug panel's tier override (dev and debug
+builds) can force either tier, or the wide-or-landscape rule, for tuning on a device.
 
 **Fold and unfold never recreate the activity.** `MainActivity` handles size, layout,
-density and orientation changes itself (`android:configChanges` in the manifest), so the
-GeckoSession, its surface and the page keep running; the Compose layout morphs between
-tiers on the bar spring. Browser state lives above the activity (in `AppContainer`-scoped
-holders), so a real recreation (process death) restores it too.
+density, orientation and color mode changes itself (`android:configChanges` in the
+manifest; the Fold's two screens can differ in each), so the GeckoSession, its surface and
+the page keep running; the Compose layout morphs between tiers on the bar spring, keeping
+what the chrome shows (an address being typed, a search in the page, an open sheet or the
+tab switcher). Browser state lives above the activity (in `AppContainer`-scoped holders),
+so a real recreation (process death) restores it too.
 
 **Bottom-anchored, thumb-first.** All primary controls sit at the bottom in both tiers. The
 Expanded URL pill's side is a setting (`UrlPillSide`, Right by default) so either hand

@@ -789,3 +789,92 @@ entry, they may mark it **Reviewed** or delete it.
 - **Sheets** float at the bottom like the pill, 85% of the window tall and at most 640 dp
   wide, on the sheet spring, with `sheetOpen` on opening; a tap above the sheet or Back
   closes them.
+
+## FET-12: Expanded single-row toolbar, inline tab strip and fold continuity (#12)
+
+- **The tier rule got two edge cases tightened** ([ADR 0003](0003-responsive-tiers-and-ergonomics.md),
+  `LayoutTierPolicy`). A window whose short side is at least 600 dp (`sw600dp`) is no longer
+  held to the 1.7 aspect ratio, so a 16:9 desktop or freeform window (1920 × 1080, 1280 ×
+  640) is Expanded; a large phone sideways (1100 × 514) is still Compact. A vertical fold now
+  expands only a window at least 520 dp wide and 480 dp tall: before, it expanded any window it
+  crossed, including the 496 dp larger side of an uneven split on the unfolded Fold and a
+  750 × 410 window from a top/bottom split. One existing boundary test moved with it (1030 ×
+  600 was Compact, now Expanded; 1030 × 599 stays Compact). No hysteresis was added: the
+  ADR's revisit trigger still stands, and the cover-to-inner move reports the size before the
+  fold, which only matters for the 520–599 dp inner screen at a large display size (a brief
+  Compact frame). Change the constants in `LayoutTierPolicy` if a device shows the wrong tier.
+- **Chips share the strip, then scroll.** Every chip has the same width: the strip's width
+  shared out, between 120 and 240 dp, so three tabs on the Tab S8+ get roomy chips and from
+  about six the strip scrolls. A fixed width also makes keeping the active tab in view exact
+  arithmetic (`stripScrollTarget`): it scrolls only when the active chip is not wholly in view,
+  leaving 32 dp of its neighbor showing, jumps there when the strip appears (after editing, a
+  fold) and slides on the pane spring otherwise. Content-sized chips were the alternative;
+  they make the strip ragged and the scroll target a guess.
+- **Close controls follow Chrome's tablet strip.** Each chip has a close control while chips
+  are at least 168 dp wide, and the active chip always does, so a crowded strip is not a row of
+  small × targets beside titles cut to a letter. Every chip, with or without one, offers a
+  "Close …" accessibility action. Closing from the strip has no undo, unlike the switcher; an
+  undo bar over the bottom row was judged not worth it while the switcher has one. Make
+  `CLOSE_ON_EVERY_CHIP_FROM` 0 to show the control on every chip, as Samsung Internet does.
+- **Monograms, not favicons.** A chip shows its host's initial in a small disc: neutral glass
+  for background tabs, the accent (private accent in the private set) for the active one, which
+  with the raised chip is the active-tab highlight. The engine adapter has no favicon API yet;
+  the disc is where one would go.
+- **The private switch starts the strip.** A switch (the private glyph, filled private badge
+  when on) moves between the sets, as the switcher's Tabs / Private toggle does; switching to an
+  empty private set opens a private tab and starts editing, like the menu's "New private tab".
+  The `+` at the strip's end opens a tab in the set showing.
+- **Bar states in the Expanded tier** keep FET-8's shape: the strip steps aside while editing,
+  finding in the page or collapsed, the editing and find pill grow from the URL pill's side up
+  to 640 dp, and the collapse strategies place the mini-pill as in Compact (`Side` follows the
+  URL pill's side). A tier change morphs the pill's width and place on the bar spring; the strip
+  keeps its last width while it fades out rather than being squeezed. While editing or finding,
+  a tier change asks for the keyboard again, since a fold can take it away.
+- **The Expanded tier gets a "Show all tabs" accessibility action** on the URL pill (and
+  mini-pill): it has no tab count, and swiping up is its only other way to the switcher.
+- **The menu opens over the menu button.** `OverflowMenu` reads the pill's bounds
+  (`BarAnchor`, state read only in the menu's layout, so the bar never recomposes for it) and
+  lines its end up with the pill's end, just above it. On the Left side it used to sit against
+  the window's left edge, away from the button at the pill's right end; in a Compact window
+  wider than the 560 dp pill (a short landscape window) it sat against the right edge, past
+  the centered pill. It follows the pill across a resize while open.
+- **Downloads are wired as a library sheet.** `BrowserScreen`'s `onOpenDownloads` hook became
+  a `downloads: FetchDownloadManager?` parameter, and `LibrarySheet` gained `Downloads`, so the
+  Downloads sheet shares Bookmarks and History's presentation, Back and tap-outside dismissal,
+  the ad blocker banner stepping aside, and survival across folds (`rememberSaveable`). The
+  brief asked to wire the hook; owning the sheet in `MainActivity` instead would have left
+  Back and the other layers unaware of it. `MainActivity` now also passes the container's
+  shortcuts and library, as FET-11 asked of the next change to touch it. `onOpenSettings`
+  stays a hook for Epic 5.
+- **Configuration changes.** The manifest adds `colorMode` to `configChanges`: the Fold's two
+  screens can differ in wide-gamut or HDR support, which would otherwise recreate the activity
+  on a fold. Font scale, locale and layout direction still recreate it, which keeps the tabs
+  and pages (FET-9) and lets resources reload the ordinary way. `MainActivityConfigurationTest`
+  checks the manifest against fold, rotation, resize, keyboard and theme changes through
+  Robolectric's `configurationChange`.
+- **A crash on a fast first tap was fixed.** `BrowserController.openSession` looked up the tab it
+  had just opened in the state read *before* opening it, so typing an address before saved
+  tabs were back (no active tab yet) threw. It now looks the tab up afterwards, with a
+  regression test.
+- **Device-only checks.** Robolectric cannot fold a device or render GeckoView, so these need
+  the Fold 7 and Tab S8+: the morph on a real fold and unfold (the activity moves between
+  displays), the keyboard coming back while editing across a fold, the strip's scroll and
+  close controls by touch, split-screen and pop-up windows crossing the tier thresholds, and the
+  menu over the button on both sides.
+- **Code review dispositions.** A `/code-review` of the PR found four issues, all fixed with
+  tests that fail without the fix:
+  - *The narrowest Expanded windows had no room for one chip* (important). A 520 dp book
+    window left the strip 52 dp for chips, so the active chip's close control sat out of view.
+    The URL pill now gives way so the strip always holds its two controls and one 120 dp chip
+    (`tabStripMinWidth`, 224 dp): the pill is 252 dp there instead of 320 dp. A chip is also
+    never wider than the strip, for the debug override's narrower rows.
+  - *An open menu slid away with a leaving bar.* While the bar is off screen (the page's
+    keyboard, fullscreen), it no longer anchors the menu, which keeps to the window's edge as
+    before this change. On the Left side, the menu moves across to that edge at that moment.
+    This is rare: the menu's scrim takes taps while it is open.
+  - *A resize within a tier trailed the window.* The pill's width eased on the bar spring for
+    every change, so narrowing an Expanded split-screen window let it cover the strip's end
+    for the spring's length. Now only a tier change morphs it (`morphAcrossTiers`); within a
+    tier it follows the window, in Compact too, as before this change.
+  - *The stand-in chip shown before saved tabs are back had a close control that did nothing.*
+    It now has none (`TabStripItem.closable`).
