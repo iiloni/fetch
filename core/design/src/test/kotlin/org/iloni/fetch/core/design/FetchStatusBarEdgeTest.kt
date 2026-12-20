@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,8 @@ class FetchStatusBarEdgeTest {
 
     private var visible by mutableStateOf(true)
     private var left by mutableStateOf(LEFT)
+    private var pageColor by mutableStateOf<Color?>(null)
+    private var covered by mutableFloatStateOf(1f)
     private var pageClicks = 0
     private lateinit var host: View
 
@@ -192,6 +195,113 @@ class FetchStatusBarEdgeTest {
         compose.runOnIdle { assertEquals(1, pageClicks) }
     }
 
+    // At the very top of the page
+
+    @Test
+    fun atTheVeryTopThePagesColorFillsTheStatusBarFlat() {
+        pageColor = HEADER
+        covered = 0f
+        render(darkTheme = false, blurEnabled = true)
+        val pixels = screen()
+        for (x in listOf(LEFT_X, MIDDLE_X, RIGHT_X)) {
+            assertColor(HEADER, pixels.at(x, 1.dp))
+            assertColor(HEADER, pixels.at(x, STATUS_BAR - 1.dp))
+        }
+        // No glass, so no feather: the page's top is untouched.
+        assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + 1.dp))
+        assertColor(RIGHT, pixels.at(RIGHT_X, STATUS_BAR + 1.dp))
+    }
+
+    @Test
+    fun asThePageScrollsUnderTheStatusBarTheGlassFollowsIt() {
+        pageColor = HEADER
+        covered = 0f
+        render(darkTheme = false, blurEnabled = true)
+        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { covered = 0.5f }
+        compose.mainClock.advanceTimeByFrame()
+        val halfway = screen().at(LEFT_X, STATUS_BAR / 2)
+        assertTrue("half covered: ${halfway.hex()}", halfway.distanceTo(HEADER) > 12 && halfway.distanceTo(glass) > 12)
+
+        compose.runOnIdle { covered = 1f }
+        compose.mainClock.advanceTimeByFrame()
+        val pixels = screen()
+        assertColor(glass, pixels.at(LEFT_X, STATUS_BAR / 2))
+        assertTrue("the glass feathers over the page again", pixels.at(LEFT_X, STATUS_BAR + 1.dp).distanceTo(LEFT) > 12)
+
+        compose.runOnIdle { covered = 0f }
+        compose.mainClock.advanceTimeByFrame()
+        assertColor(HEADER, screen().at(LEFT_X, STATUS_BAR / 2))
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun untilThePagesColorIsKnownTheTopIsGlass() {
+        covered = 0f
+        render(darkTheme = false, blurEnabled = true)
+        assertColor(LightFetchColors.glassTint.compositeOver(LEFT), screen().at(LEFT_X, STATUS_BAR / 2))
+    }
+
+    @Test
+    fun aColorThatBecomesKnownFadesIn() {
+        covered = 0f
+        render(darkTheme = false, blurEnabled = true)
+        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { pageColor = HEADER }
+        // Robolectric only moves animations along between pictures, so take one every frame.
+        val fade =
+            List(FADE_FRAMES) {
+                compose.mainClock.advanceTimeByFrame()
+                screen().at(LEFT_X, STATUS_BAR / 2)
+            }
+        assertTrue(
+            "the status bar went ${fade.joinToString { it.hex() }}",
+            fade.any { it.distanceTo(HEADER) > 3 && it.distanceTo(glass) > 3 },
+        )
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertColor(HEADER, screen().at(LEFT_X, STATUS_BAR / 2))
+    }
+
+    @Test
+    fun aNewPageWhoseColorIsNotKnownYetFadesBackToGlass() {
+        pageColor = HEADER
+        covered = 0f
+        render(darkTheme = false, blurEnabled = true)
+        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { pageColor = null }
+        val fade =
+            List(FADE_FRAMES) {
+                compose.mainClock.advanceTimeByFrame()
+                screen().at(LEFT_X, STATUS_BAR / 2)
+            }
+        assertTrue(
+            "the status bar went ${fade.joinToString { it.hex() }}",
+            fade.any { it.distanceTo(HEADER) > 3 && it.distanceTo(glass) > 3 },
+        )
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertColor(glass, screen().at(LEFT_X, STATUS_BAR / 2))
+    }
+
+    @Test
+    fun withReducedTransparencyThePagesColorStillFillsTheTop() {
+        pageColor = HEADER
+        covered = 0f
+        render(darkTheme = true, blurEnabled = true, reducedTransparency = true)
+        assertColor(HEADER, screen().at(LEFT_X, STATUS_BAR / 2))
+
+        compose.runOnIdle { covered = 1f }
+        compose.waitForIdle()
+        assertColor(DarkFetchColors.surfaceElevated, screen().at(LEFT_X, STATUS_BAR / 2))
+    }
+
+    // Plumbing
+
     private fun render(
         darkTheme: Boolean,
         blurEnabled: Boolean,
@@ -219,6 +329,8 @@ class FetchStatusBarEdgeTest {
                             visible = visible,
                             modifier = Modifier.align(Alignment.TopCenter).testTag(EDGE),
                             page = edge,
+                            pageColor = pageColor,
+                            covered = { covered },
                             insets = WindowInsets(top = statusBar),
                         )
                     }
@@ -309,5 +421,9 @@ class FetchStatusBarEdgeTest {
 
         // Behind the page, where the status bar is.
         val BEHIND = Color.Black
+
+        // The page's own background along its top, unlike anything else here.
+        val HEADER = Color(0xFF1F6FB2)
+        const val FADE_FRAMES = 20
     }
 }

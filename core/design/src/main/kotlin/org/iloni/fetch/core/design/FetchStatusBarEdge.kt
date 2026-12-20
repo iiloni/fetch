@@ -1,7 +1,9 @@
 package org.iloni.fetch.core.design
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -12,8 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -88,37 +94,66 @@ fun FetchTopSafeArea(
 }
 
 /**
- * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]) with the page's own top
- * edge, as if the page ran on up under it: the top of [page] mirrored up from the page's top
- * edge, so whatever color is there continues without a seam, then blurred far enough that its
- * text and pictures become color alone, under thin glass's tint so the system's icons stay
- * legible. It follows the page frame by frame. The bottom of it feathers out over the first
- * [FetchStatusBarEdgeDefaults.Feather] of the page, so the status bar has no hard edge.
+ * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]), as if the page ran on
+ * up under it.
  *
- * Without a live blur, or without a [page], the status bar is flat
- * [FetchColors.glassFallbackTint], feathered alike; with reduced transparency it is flat
- * [FetchColors.surfaceElevated], with a crisp edge and nothing over the page. It takes no touches
- * and says nothing to accessibility services. It draws nothing while [insets] have no top.
+ * At the very top of the page nothing of it is under the status bar, so the status bar is
+ * [pageColor], the page's own background along its top, flat. As the page's content scrolls up
+ * under the status bar, [covered] going from 0 to 1, glass fades in over it: the top of [page]
+ * mirrored up from the page's top edge, so whatever color is there continues without a seam, then
+ * blurred far enough that its text and pictures become color alone, under thin glass's tint so the
+ * system's icons stay legible. The glass follows the page frame by frame and feathers out over the
+ * first [FetchStatusBarEdgeDefaults.Feather] of the page, so it has no hard edge. Until the page's
+ * color is known the glass stays, and a color that becomes known fades in.
  *
- * Place it over the page, at the top, and under anything that should stay crisp.
+ * Without a live blur, or without a [page], the glass is flat [FetchColors.glassFallbackTint],
+ * feathered alike; with reduced transparency it is flat [FetchColors.surfaceElevated], with a
+ * crisp edge and nothing over the page. It takes no touches and says nothing to accessibility
+ * services. It draws nothing while [insets] have no top.
+ *
+ * [covered] is read only while drawing, so following a scroll redraws the edge alone. Place it
+ * over the page, at the top, and under anything that should stay crisp.
  */
 @Composable
 fun FetchStatusBarEdge(
     visible: Boolean,
     modifier: Modifier = Modifier,
     page: FetchPageEdge? = null,
+    pageColor: Color? = null,
+    covered: () -> Float = { 1f },
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
 ) {
     val motion = FetchTheme.motion
     val glass = FetchTheme.glass
     val top = insets.topDp()
+    // A page whose color is not known yet keeps the last one under its glass, so nothing flashes.
+    var lastColor by remember { mutableStateOf(Color.Transparent) }
+    LaunchedEffect(pageColor) { pageColor?.let { lastColor = it } }
+    val color = animateColorAsState(pageColor ?: lastColor, motion.quick(), label = "statusBarColor")
+    val known = animateFloatAsState(if (pageColor != null) 1f else 0f, motion.quick(), label = "statusBarColorKnown")
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
         enter = fadeIn(motion.quick()),
         exit = fadeOut(motion.quick()),
     ) {
-        StatusBarFill(glass = glass, top = top, page = page)
+        Box {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(top)
+                    .drawBehind { drawRect(color.value, alpha = known.value) },
+            )
+            StatusBarFill(
+                glass = glass,
+                top = top,
+                page = page,
+                modifier =
+                    Modifier.graphicsLayer {
+                        alpha = 1f - known.value * (1f - covered().coerceIn(0f, 1f))
+                    },
+            )
+        }
     }
 }
 
@@ -131,11 +166,13 @@ object FetchStatusBarEdgeDefaults {
     val Blur: Dp = 32.dp
 }
 
+/** The glass over the status bar: the page's top edge blurred, or flat without a live blur. */
 @Composable
 private fun StatusBarFill(
     glass: FetchGlass,
     top: Dp,
     page: FetchPageEdge?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = glass.colors
     val live = page?.takeIf { glass.mode == FetchGlassMode.Blur }
@@ -149,7 +186,7 @@ private fun StatusBarFill(
             else -> colors.glassFallbackTint
         }
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(top + feather)
             // Drawn apart, so the feather fades the blur and its tint together.

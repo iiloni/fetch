@@ -41,10 +41,12 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 The bar is glass: the page shows blurred through it where the engine's surface allows,
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
-A page starts below the status bar, so its top is always in view. The status bar shows the
-page's top edge continuing up under it, blurred under the same glass and following the page as
-it scrolls, and feathers out over the top of the page (flat glass where the page cannot be
-blurred). In fullscreen and picture-in-picture the page takes the whole screen.
+A page starts below the status bar, so its top is always in view. At the very top of the page
+the status bar takes the page's own background color, with its icons light or dark to suit it.
+Once the page's content scrolls under it, the status bar fades to the page's top edge blurred
+under the same glass, following the page as it scrolls and feathering out over the top of the
+page (flat glass where the page cannot be blurred). In fullscreen and picture-in-picture the page
+takes the whole screen.
 
 ### Gestures
 
