@@ -42,12 +42,14 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -127,12 +131,13 @@ data class TabSwitcherActions(
 
 /**
  * The tab switcher (spec: Tab switcher): a two-column grid of tab cards anchored to the
- * bottom, so the newest tabs sit under the thumb, above a thick glass dock holding the
- * Tabs / Private toggle, the new tab button and Done. Cards close with their close button or
- * by swiping sideways. Stateless: the set showing, the tabs and a closed tab that can still
- * come back ([undoTitle]) are the caller's.
+ * bottom, so the newest tabs sit under the thumb, above a dock of detached thick glass
+ * controls: New tab, the Tabs / Private toggle between them, and Done. Cards close with their
+ * close button or by swiping sideways. Stateless: the set showing, the tabs and a closed tab
+ * that can still come back ([undoTitle]) are the caller's.
  *
- * The cards scroll under the dock, which blurs them unless [liveBlur] is off.
+ * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
+ * brings the switcher in and out (see [TabSwitcherTransition]); without one it is simply there.
  */
 @Composable
 fun TabSwitcher(
@@ -145,6 +150,7 @@ fun TabSwitcher(
     /** The title of the regular tab just closed, while it can still be brought back. */
     undoTitle: String? = null,
     liveBlur: Boolean = true,
+    transition: TabSwitcherTransition? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -155,7 +161,16 @@ fun TabSwitcher(
         label = "switcher background",
     )
     val title = stringResource(if (showingPrivate) R.string.tabs_private_title else R.string.tabs_title)
-    var dockHeight by remember { mutableStateOf(0.dp) }
+    // Until the dock is measured, its height as laid out below: the cards start clear of it
+    // rather than sliding up to clear it, and the hero knows where they land from the first frame.
+    var measuredDockHeight by remember { mutableStateOf<Dp?>(null) }
+    val controlHeight = spacing.touchTarget + spacing.pillInset * 2
+    val dockHeight =
+        measuredDockHeight
+            ?: (
+                with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() } + spacing.pillMargin + controlHeight +
+                    if (showingPrivate && privateTabs.isNotEmpty()) controlHeight + spacing.sm else 0.dp
+            )
     val motion = FetchTheme.motion
 
     CompositionLocalProvider(
@@ -167,26 +182,38 @@ fun TabSwitcher(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(background)
+                    .switcherTransition(transition)
+                    .onPlaced { transition?.placed(it) }
                     .consumeTaps()
                     .semantics { paneTitle = title }
                     .testTag(TAB_SWITCHER_TAG),
         ) {
-            AnimatedContent(
-                targetState = showingPrivate,
-                transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
-                contentAlignment = Alignment.Center,
-                label = "switcher set",
-                modifier = Modifier.fillMaxSize().fetchGlassSource(glass),
-            ) { private ->
-                TabGrid(
-                    tabs = if (private) privateTabs else normalTabs,
-                    isPrivate = private,
-                    pictures = pictures,
-                    onSelect = actions.onSelect,
-                    onClose = actions.onClose,
-                    bottomPadding = dockHeight + spacing.lg,
-                )
+            // The background fades on its own, so the page shows through it around the hero.
+            Box(Modifier.fillMaxSize().switcherChrome(transition).background(background))
+            Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
+                AnimatedContent(
+                    targetState = showingPrivate,
+                    transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
+                    contentAlignment = Alignment.Center,
+                    label = "switcher set",
+                    modifier = Modifier.fillMaxSize().switcherChrome(transition),
+                ) { private ->
+                    TabGrid(
+                        tabs = if (private) privateTabs else normalTabs,
+                        isPrivate = private,
+                        pictures = pictures,
+                        onSelect = actions.onSelect,
+                        onClose = actions.onClose,
+                        bottomPadding = dockHeight + spacing.lg,
+                        transition = transition,
+                    )
+                }
+                if (transition != null && transition.flying) {
+                    val id = transition.heroTabId
+                    val privateCard = privateTabs.firstOrNull { it.id == id }
+                    val card = privateCard ?: normalTabs.firstOrNull { it.id == id }
+                    if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
+                }
             }
             Column(
                 modifier =
@@ -194,8 +221,16 @@ fun TabSwitcher(
                         .align(Alignment.BottomCenter)
                         // Measured with the system bar and margin below it, all of which the
                         // cards must scroll clear of.
-                        .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
-                        .windowInsetsPadding(
+                        .onSizeChanged {
+                            measuredDockHeight = with(density) { it.height.toDp() }
+                            transition?.dockHeightPx = it.height
+                        }.switcherChrome(transition)
+                        .graphicsLayer {
+                            // The dock rises into place as the switcher comes in around the hero.
+                            if (transition?.flying == true) {
+                                translationY = (1f - transition.fraction.coerceIn(0f, 1f)) * size.height
+                            }
+                        }.windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ).padding(horizontal = spacing.gutter)
                         .padding(bottom = spacing.pillMargin)
@@ -232,6 +267,7 @@ private fun TabGrid(
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
     bottomPadding: Dp,
+    transition: TabSwitcherTransition?,
 ) {
     val spacing = FetchTheme.spacing
     if (tabs.isEmpty()) {
@@ -245,6 +281,12 @@ private fun TabGrid(
             initialFirstVisibleItemIndex = tabs.indexOfFirst { it.isActive }.coerceAtLeast(0),
         )
     val motion = FetchTheme.motion
+    if (transition != null) {
+        DisposableEffect(transition, state) {
+            transition.gridShown(state)
+            onDispose { transition.gridGone(state) }
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(COLUMNS),
         state = state,
@@ -273,6 +315,7 @@ private fun TabGrid(
                 pictures = pictures,
                 onSelect = onSelect,
                 onClose = onClose,
+                transition = transition,
                 modifier =
                     Modifier.animateItem(
                         fadeInSpec = motion.quick(),
@@ -291,6 +334,7 @@ private fun TabCardView(
     pictures: TabPictures?,
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
+    transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -364,41 +408,62 @@ private fun TabCardView(
                 onClick = { onClose(card.id) },
             )
         }
-        TabPicture(
+        val picture by rememberTabPicture(card.id, pictures)
+        if (transition != null) {
+            // The hero shows what the card shows, and lands where the card shows it.
+            DisposableEffect(transition, card.id) { onDispose { transition.forget(card.id) } }
+            SideEffect { picture?.let { if (transition.pictures[card.id] !== it) transition.pictures[card.id] = it } }
+        }
+        TabPictureContent(
             card = card,
             isPrivate = isPrivate,
-            pictures = pictures,
+            picture = picture,
+            tag = TAB_PICTURE_TAG,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(start = spacing.xs, end = spacing.xs, bottom = spacing.xs)
-                    .clip(FetchTheme.shapes.control),
+                    .then(
+                        if (transition == null) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .onGloballyPositioned { transition.cardPlaced(card.id, it) }
+                                .graphicsLayer { alpha = if (transition.hides(card.id)) 0f else 1f }
+                        },
+                    ).clip(FetchTheme.shapes.control),
         )
     }
 }
 
-/** The tab's picture, or a calm stand-in with its host's initial while there is none. */
+/** [tabId]'s picture from [pictures], read again whenever it changes. */
 @Composable
-private fun TabPicture(
+private fun rememberTabPicture(
+    tabId: String,
+    pictures: TabPictures?,
+): State<ImageBitmap?> {
+    val version by (pictures?.changes ?: NoPictureChanges).collectAsState()
+    return produceState(null, pictures, tabId, version) { value = pictures?.load(tabId) }
+}
+
+/** A tab's [picture], or a calm stand-in with its host's initial while there is none. */
+@Composable
+internal fun TabPictureContent(
     card: TabCard,
     isPrivate: Boolean,
-    pictures: TabPictures?,
+    picture: ImageBitmap?,
     modifier: Modifier = Modifier,
+    tag: String? = null,
 ) {
     val colors = FetchTheme.colors
-    val version by (pictures?.changes ?: NoPictureChanges).collectAsState()
-    val picture by produceState<ImageBitmap?>(null, pictures, card.id, version) {
-        value = pictures?.load(card.id)
-    }
-    val current = picture
-    if (current != null) {
+    if (picture != null) {
         Image(
-            bitmap = current,
+            bitmap = picture,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
-            modifier = modifier.testTag(TAB_PICTURE_TAG),
+            modifier = if (tag != null) modifier.testTag(tag) else modifier,
         )
         return
     }
@@ -519,6 +584,11 @@ private fun UndoBar(
     }
 }
 
+/**
+ * New tab, the Tabs / Private toggle and Done, each its own piece of thick glass: the toggle in
+ * the middle, the two buttons flanking it at the pill's height, with corners concentric to it.
+ * "Close all private tabs" sits above them while the private set has tabs.
+ */
 @Composable
 private fun Dock(
     normalCount: Int,
@@ -528,22 +598,19 @@ private fun Dock(
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    val dockShape = RoundedCornerShape(FetchTheme.shapes.radii.pill)
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .fetchGlassThick(FetchTheme.glass, dockShape)
-                .padding(spacing.pillInset)
-                .testTag(TAB_DOCK_TAG),
-    ) {
+    val glass = FetchTheme.glass
+    val shapes = FetchTheme.shapes
+    val controlHeight = spacing.touchTarget + spacing.pillInset * 2
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
         if (showingPrivate && privateCount > 0) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .fetchGlassThick(glass, shapes.pill)
+                        .padding(spacing.pillInset)
                         .heightIn(min = spacing.touchTarget)
-                        .clip(FetchTheme.shapes.pillInner)
+                        .clip(shapes.pillInner)
                         .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
                         .testTag(TAB_CLOSE_ALL_PRIVATE_TAG),
                 contentAlignment = Alignment.Center,
@@ -552,15 +619,44 @@ private fun Dock(
                     text = stringResource(R.string.tabs_close_all_private),
                     style = FetchTheme.typography.label,
                     color = colors.destructive,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = spacing.lg),
                 )
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(TAB_DOCK_TAG),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            Row(Modifier.weight(1f).selectableGroup()) {
+            val accent = if (showingPrivate) colors.privateAccent else colors.accent
+            DockButton(
+                label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
+                onClick = actions.onNewTab,
+                size = controlHeight,
+                modifier = Modifier.testTag(TAB_NEW_TAG),
+            ) {
+                Box(
+                    modifier = Modifier.size(spacing.touchTarget).clip(shapes.pillInner).background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = FetchIcons.Plus,
+                        contentDescription = null,
+                        tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
+                    )
+                }
+            }
+            Row(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .testTag(TAB_SEGMENTS_TAG)
+                        .fetchGlassThick(glass, shapes.pill)
+                        .padding(spacing.pillInset)
+                        .selectableGroup(),
+            ) {
                 Segment(
                     label = stringResource(R.string.tabs_segment_regular),
                     count = normalCount,
@@ -590,43 +686,39 @@ private fun Dock(
                     modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
                 )
             }
-            val newTabLabel =
-                stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab)
-            Box(
-                modifier =
-                    Modifier
-                        .size(spacing.touchTarget)
-                        .clip(FetchTheme.shapes.pillInner)
-                        .background(if (showingPrivate) colors.privateAccent else colors.accent)
-                        .clickable(role = Role.Button, onClick = actions.onNewTab)
-                        .semantics { contentDescription = newTabLabel }
-                        .testTag(TAB_NEW_TAG),
-                contentAlignment = Alignment.Center,
+            DockButton(
+                label = stringResource(R.string.tabs_done),
+                onClick = actions.onDismiss,
+                size = controlHeight,
+                modifier = Modifier.testTag(TAB_DONE_TAG),
             ) {
-                Icon(
-                    imageVector = FetchIcons.Plus,
-                    contentDescription = null,
-                    tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
-                )
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .testTag(TAB_DONE_TAG)
-                        .heightIn(min = spacing.touchTarget)
-                        .widthIn(min = spacing.touchTarget)
-                        .clip(FetchTheme.shapes.pillInner)
-                        .clickable(role = Role.Button, onClick = actions.onDismiss)
-                        .padding(horizontal = spacing.lg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.tabs_done),
-                    style = FetchTheme.typography.label,
-                    color = colors.content,
-                )
+                Icon(imageVector = FetchIcons.Check, contentDescription = null, tint = colors.content)
             }
         }
+    }
+}
+
+/** A square of thick glass at the pill's height, tappable all over. */
+@Composable
+private fun DockButton(
+    label: String,
+    onClick: () -> Unit,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val shape = FetchTheme.shapes.pill
+    Box(
+        modifier =
+            modifier
+                .size(size)
+                .fetchGlassThick(FetchTheme.glass, shape)
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 
@@ -662,7 +754,7 @@ private fun Segment(
                 .background(fill)
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 .semantics { contentDescription = description }
-                .padding(horizontal = spacing.sm),
+                .padding(horizontal = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterHorizontally),
     ) {
@@ -674,7 +766,14 @@ private fun Segment(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Text(text = label, style = FetchTheme.typography.label, color = content, maxLines = 1)
+        Text(
+            text = label,
+            style = FetchTheme.typography.label,
+            color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
         Text(
             text = count.toString(),
             style = FetchTheme.typography.caption,
@@ -697,7 +796,7 @@ private const val SWIPE_FADE = 0.7f
 private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
-private val DOCK_MAX_WIDTH = 560.dp
+private val DOCK_MAX_WIDTH = 480.dp
 private val GRID_MAX_WIDTH = 720.dp
 private val EMPTY_MAX_WIDTH = 360.dp
 
@@ -707,6 +806,7 @@ const val PRIVATE_TAB_GRID_TAG = "tab_grid_private"
 const val TAB_CARD_TAG = "tab_card"
 const val TAB_PICTURE_TAG = "tab_picture"
 const val TAB_DOCK_TAG = "tab_dock"
+const val TAB_SEGMENTS_TAG = "tab_segments"
 const val TAB_SEGMENT_REGULAR_TAG = "tab_segment_regular"
 const val TAB_SEGMENT_PRIVATE_TAG = "tab_segment_private"
 const val TAB_NEW_TAG = "tab_new"

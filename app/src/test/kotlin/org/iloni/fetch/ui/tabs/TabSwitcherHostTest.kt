@@ -1,0 +1,291 @@
+package org.iloni.fetch.ui.tabs
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.BrowsingMode
+import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.core.design.FetchTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The switcher coming and going: the hero between the page and a card, or the pill when it cannot fly. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h914dp")
+class TabSwitcherHostTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var open by mutableStateOf(false)
+    private var showingPrivate by mutableStateOf(false)
+    private var tabs by mutableStateOf(state(NORMAL, active = "two"))
+    private val selected = mutableListOf<String>()
+    private val closed = mutableListOf<String>()
+
+    private fun show() {
+        compose.setContent {
+            FetchTheme {
+                Box(Modifier.fillMaxSize()) {
+                    TabSwitcherHost(
+                        open = open,
+                        tabs = tabs,
+                        showingPrivate = showingPrivate,
+                        callbacks =
+                            TabSwitcherCallbacks(
+                                onSelect = { id ->
+                                    selected += id
+                                    tabs = tabs.copy(activeNormalTabId = id)
+                                },
+                                onClose = { id ->
+                                    closed += id
+                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id != id })
+                                },
+                                onNewTab = {},
+                                onCloseAllPrivate = {},
+                                onShowPrivate = { showingPrivate = it },
+                                onDismiss = { open = false },
+                            ),
+                        title = { it.title },
+                        host = { it.url.removePrefix("https://").removeSuffix("/") },
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun thePageShrinksIntoItsCardAndTheCardShowsWhenItLands() {
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(HALFWAY_MS)
+
+        val root = bounds(TAB_SWITCHER_TAG)
+        val hero = heroBounds()
+        val card = pictureOf("Two")
+        assertBetween(hero, page = root, card = card)
+        assertSwitcherStaysTillSettled()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+    }
+
+    @Test
+    fun doneGrowsTheActiveCardBackIntoThePage() {
+        show()
+        open = true
+        compose.waitForIdle()
+        val card = pictureOf("Two")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(HALFWAY_MS)
+        assertBetween(heroBounds(), page = bounds(TAB_SWITCHER_TAG), card = card)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPickedTabGrowsFromItsOwnCard() {
+        show()
+        open = true
+        compose.waitForIdle()
+        val one = pictureOf("One")
+
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasText("One") and hasAnyAncestor(hasTestTag(TAB_GRID_TAG))).performClick()
+        advance(FRAME_MS * 2)
+        // It leaves from where the picked card is, not the one that was on screen.
+        val start = heroBounds()
+        assertTrue("the hero starts at One's card: $start vs $one", start.overlaps(one))
+        advance(HALFWAY_MS)
+        assertBetween(heroBounds(), page = bounds(TAB_SWITCHER_TAG), card = one)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("one"), selected)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOtherSetShowingClosesThroughThePill() {
+        tabs = state(NORMAL, active = "two", private = PRIVATE)
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SEGMENT_PRIVATE_TAG).performClick()
+        compose.waitForIdle()
+
+        // The tab on screen has no card in view, so no hero: the switcher scales into the pill.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(HALFWAY_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun anActiveCardScrolledAwayClosesThroughThePill() {
+        val many = (1..16).map { tab("t$it", "Tab $it") }
+        tabs = state(many, active = "t16")
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_GRID_TAG).performScrollToIndex(0)
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(HALFWAY_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        // Opening again starts from the active tab, back in view, and flies.
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(HALFWAY_MS)
+        heroBounds()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun aTabClosedWithUndoPendingClosesAsTheSwitcherGoes() {
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Close One").performClick()
+        compose.onNodeWithTag(TAB_UNDO_TAG).assertExists()
+        assertTrue(closed.isEmpty())
+
+        compose.onNodeWithContentDescription("Done").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("one"), closed)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun reopeningMidwayTurnsBackWithoutGettingStuck() {
+        show()
+        open = true
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        open = false
+        advance(HALFWAY_MS)
+        open = true
+        advance(HALFWAY_MS)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        open = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    /** Lets the last change reach composition, then runs [ms] of frames. */
+    private fun advance(ms: Long) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+    }
+
+    /** The switcher is still there mid-flight, taps and all. */
+    private fun assertSwitcherStaysTillSettled() {
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+    }
+
+    private fun heroBounds(): Rect =
+        compose
+            .onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+    private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** Roughly where [title]'s card shows its picture: below its title row, across the card. */
+    private fun pictureOf(title: String): Rect {
+        val card =
+            compose
+                .onNode(hasTestTag(TAB_CARD_TAG) and hasAnyDescendant(hasText(title)), useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val titleRow = with(compose.density) { 48.dp.toPx() }
+        return Rect(card.left, card.top + titleRow, card.right, card.bottom)
+    }
+
+    /** Mid-flight, the hero is smaller than the page and larger than the card, between them. */
+    private fun assertBetween(
+        hero: Rect,
+        page: Rect,
+        card: Rect,
+    ) {
+        assertTrue("the hero ($hero) is narrower than the page ($page)", hero.width < page.width - 1f)
+        assertTrue("the hero ($hero) is wider than the card ($card)", hero.width > card.width + 1f)
+        assertTrue("the hero ($hero) has left the page's top", hero.top > page.top)
+        assertTrue("the hero ($hero) contains the card's center", hero.contains(card.center))
+    }
+
+    private companion object {
+        const val FRAME_MS = 16L
+
+        /** Into the hero spring's flight, well before it settles. */
+        const val HALFWAY_MS = 80L
+
+        fun tab(
+            id: String,
+            title: String,
+            isPrivate: Boolean = false,
+        ) = TabModel(id, isPrivate, url = "https://$id.example/", title = title)
+
+        val NORMAL = listOf(tab("one", "One"), tab("two", "Two"), tab("three", "Three"))
+        val PRIVATE = listOf(tab("secret", "Secret", isPrivate = true))
+
+        fun state(
+            normal: List<TabModel>,
+            active: String,
+            private: List<TabModel> = emptyList(),
+        ) = BrowserTabsState(
+            normalTabs = normal,
+            privateTabs = private,
+            activeNormalTabId = active,
+            activePrivateTabId = private.firstOrNull()?.id,
+            mode = BrowsingMode.Normal,
+            isRestored = true,
+        )
+    }
+}

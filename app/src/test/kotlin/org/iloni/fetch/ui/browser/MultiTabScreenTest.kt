@@ -23,6 +23,7 @@ import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -45,6 +46,7 @@ import org.iloni.fetch.ui.tabs.TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.TAB_CLOSE_ALL_PRIVATE_TAG
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
 import org.iloni.fetch.ui.tabs.TAB_SEGMENT_PRIVATE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SEGMENT_REGULAR_TAG
@@ -166,6 +168,74 @@ class MultiTabScreenTest {
         compose.onNodeWithContentDescription("1 open tab").assertExists()
         assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
     }
+
+    @Test
+    fun theSwitchersTransitionsLeaveThePageInPlace() {
+        show()
+        val one = load("https://one.example/", "One")
+        lateinit var two: FakeEngineSession
+        compose.runOnIdle {
+            controller.openTab("https://two.example/")
+            two = engine.session
+            two.finishLoading(title = "Two")
+        }
+        compose.waitForIdle()
+        val surface = surfaceNode()
+        val sessions = engine.sessions.size
+        val loads = one.loadedUrls.size to two.loadedUrls.size
+
+        // Mid-flight the hero carries the page into its card; the page's surface stays put under it.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        frames(HERO_MIDWAY_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(surface, surfaceNode())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        // Through the private set and back, then Done.
+        compose.onNodeWithTag(TAB_SEGMENT_PRIVATE_TAG).performClick()
+        compose.onNodeWithTag(PRIVATE_TABS_EMPTY_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_SEGMENT_REGULAR_TAG).performClick()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        frames(HERO_MIDWAY_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
+        assertEquals(surface, surfaceNode())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertEquals(surface, surfaceNode())
+
+        // Picking the other tab grows its card into its page.
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_GRID_TAG)).performClick()
+        frames(HERO_MIDWAY_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+        assertEquals(surface, surfaceNode())
+
+        // No page reloaded, closed or opened again for any of it.
+        assertEquals(sessions, engine.sessions.size)
+        assertEquals(0, one.reloads + two.reloads)
+        assertEquals(loads, one.loadedUrls.size to two.loadedUrls.size)
+        assertFalse(one.isClosed || two.isClosed)
+    }
+
+    /** Lets the last change reach composition, then runs [ms] of frames. */
+    private fun frames(ms: Long) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+    }
+
+    /** The page's surface node: the same one for as long as the surface stays mounted. */
+    private fun surfaceNode(): Int = compose.onNodeWithTag(ENGINE_SURFACE_TAG).fetchSemanticsNode().id
 
     @Test
     fun theClosedTabClosesWhenTheUndoBarGoes() {
@@ -408,5 +478,8 @@ class MultiTabScreenTest {
     private companion object {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+
+        /** Into the switcher's hero flight, well before it settles. */
+        const val HERO_MIDWAY_MS = 80L
     }
 }

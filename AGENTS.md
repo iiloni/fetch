@@ -44,9 +44,12 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
-thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
-tabs"; `TabSwitcherHost` adds the hero enter and exit and a few seconds' undo for a closed
-regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+dock of detached thick glass controls: new tab, the Tabs / Private toggle and an icon Done,
+with "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
+(`TabSwitcherTransition`: the tab's picture morphing between the page and its card on
+opening, Done, Back or picking a tab, over the page's surface, which stays mounted; the
+switcher grows from the pill instead when that card is out of view) and a few seconds' undo
+for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
