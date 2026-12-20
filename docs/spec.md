@@ -193,6 +193,13 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
 
+Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
+underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
+for updates), **Clear browsing data** as in History, and **About**: the version, release channel,
+engine version and license, with room for the self-updater's controls **(default)**. The Theme
+applies to Fetch's own interface and system bars at once; pages keep following the device's
+light or dark mode **(default)**.
+
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
 start so a top-anchored bar can come later without reworking layouts, but Settings does not
 offer it.

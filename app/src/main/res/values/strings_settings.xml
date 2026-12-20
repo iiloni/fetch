@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Settings screen (ui/settings). Kept apart from strings.xml so parallel features do
+     not edit the same file. -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+
+    <string name="settings_search_title">Search engine</string>
+    <string name="settings_search_footer">Searches you type in the address bar go here.</string>
+
+    <string name="settings_scroll_title">While a page scrolls</string>
+    <string name="settings_collapse_center">Shrink to the center</string>
+    <string name="settings_collapse_center_detail">The bar becomes a small pill at the bottom center</string>
+    <string name="settings_collapse_side">Shrink to the side</string>
+    <string name="settings_collapse_side_detail">The small pill moves to a bottom corner</string>
+    <string name="settings_collapse_hide">Hide</string>
+    <string name="settings_collapse_hide_detail">The bar slides away until you scroll back up</string>
+
+    <string name="settings_pill_side_title">Address on wide screens</string>
+    <string name="settings_pill_side">Address side</string>
+    <string name="settings_pill_side_left">Left</string>
+    <string name="settings_pill_side_right">Right</string>
+    <string name="settings_pill_side_footer">On unfolded phones and tablets, the address sits on this side of the tab strip.</string>
+
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_live_blur">Live blur</string>
+    <string name="settings_live_blur_detail">Glass blurs the page behind it. Off, it is a plain tint that uses less power.</string>
+
+    <string name="settings_tracking_title">Tracking protection</string>
+    <string name="settings_tracking_standard">Standard</string>
+    <string name="settings_tracking_standard_detail">Blocks known trackers without breaking sites</string>
+    <string name="settings_tracking_strict">Strict</string>
+    <string name="settings_tracking_strict_detail">Also blocks tracking content and fingerprinters. Some sites may break.</string>
+
+    <string name="settings_adblock_title">Ad blocker</string>
+    <string name="settings_adblock_check">Check for updates</string>
+    <string name="settings_adblock_check_checking">Checking…</string>
+    <string name="settings_adblock_check_unavailable">Available once uBlock Origin is installed</string>
+    <string name="settings_adblock_check_current">Fetch also checks addons.mozilla.org once a day</string>
+    <!-- %1$s: a uBlock Origin version, such as 1.62.0. -->
+    <string name="settings_adblock_check_newer">Version %1$s is on addons.mozilla.org. Fetch moves to it once that release is verified.</string>
+
+    <string name="settings_data_title">Browsing data</string>
+    <string name="settings_clear_detail">Open tabs and pinned shortcuts are kept</string>
+    <string name="settings_clearing">Clearing…</string>
+    <string name="settings_cleared">Browsing data cleared</string>
+    <string name="settings_clear_failed">Some browsing data could not be cleared</string>
+
+    <string name="settings_about_title">About</string>
+    <string name="settings_version">Version</string>
+    <!-- %1$s: the version name, such as 0.1.0; %2$d: the build's version code. -->
+    <string name="settings_version_value">%1$s (%2$d)</string>
+    <string name="settings_channel">Release channel</string>
+    <string name="settings_channel_stable">Stable</string>
+    <string name="settings_engine">Engine</string>
+    <!-- %1$s: the engine's name, such as GeckoView; %2$s: its version. -->
+    <string name="settings_engine_value">%1$s %2$s</string>
+    <string name="settings_license_value">Open source under the MIT License. Fonts under the SIL Open Font License.</string>
+    <string name="settings_source">Source code</string>
+</resources>

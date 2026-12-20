@@ -1,0 +1,352 @@
+package org.iloni.fetch.ui.settings
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.core.data.history.HistoryEntry
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.iloni.fetch.core.engine.testing.FakeExtensionManager
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.ui.FetchAppTheme
+import org.iloni.fetch.ui.extensions.AD_BLOCKER_STATUS_CARD_TAG
+import org.iloni.fetch.ui.library.BrowsingDataCleaner
+import org.iloni.fetch.ui.library.FakeDownloadRepository
+import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+/** The v1 Settings screen (spec: Settings) bound to its repository, the ad blocker and the cleaner. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h914dp")
+class SettingsScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val settings = FakeSettingsRepository()
+    private val extensions =
+        FakeExtensionManager(AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true))
+    private val history =
+        FakeHistoryRepository(listOf(HistoryEntry(1, "https://visited.example/", "Visited", 0, 1)))
+    private val sites = FakeSiteOverrideRepository()
+    private val downloads = FakeDownloadRepository()
+    private var engineClears = 0
+    private var engineClearFailure: Exception? = null
+    private val cleaner =
+        BrowsingDataCleaner(history, sites, downloads) {
+            engineClears++
+            engineClearFailure?.let { throw it }
+        }
+    private var open by mutableStateOf(true)
+    private var closes = 0
+    private val openedLinks = mutableListOf<String>()
+
+    private fun show(updatesContent: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
+        compose.setContent {
+            val stored by settings.current.collectAsState()
+            FetchAppTheme(mode = stored.themeMode) {
+                Box {
+                    Text(
+                        text = if (FetchTheme.colors.isDark) "dark" else "light",
+                        modifier = Modifier.testTag(THEME_PROBE_TAG),
+                    )
+                    SettingsHost(
+                        open = open,
+                        onClose = {
+                            closes++
+                            open = false
+                        },
+                        settings = settings,
+                        extensions = extensions,
+                        cleaner = cleaner,
+                        about = ABOUT,
+                        onOpenLink = { openedLinks += it },
+                        updatesContent = updatesContent,
+                    )
+                }
+            }
+        }
+    }
+
+    private val current: BrowserSettings get() = settings.current.value
+
+    private fun row(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
+
+    @Test
+    fun choosingASearchEngineStoresItAndChecksIt() {
+        show()
+        row(searchEngineTag(SearchEngines.Google)).assertIsSelected()
+        for (engine in SearchEngines.all) {
+            row(searchEngineTag(engine)).assertIsDisplayed()
+        }
+
+        row(searchEngineTag(SearchEngines.Kagi)).performClick()
+
+        compose.runOnIdle { assertEquals(SearchEngines.Kagi, current.searchEngine) }
+        row(searchEngineTag(SearchEngines.Kagi)).assertIsSelected()
+        row(searchEngineTag(SearchEngines.Google)).assertIsNotSelected()
+        compose.onNodeWithText("kagi.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun theScrollCollapseStrategyIsStored() {
+        show()
+        row(collapseTag(CollapseStrategy.Center)).assertIsSelected()
+
+        for (strategy in listOf(CollapseStrategy.Hide, CollapseStrategy.Side, CollapseStrategy.Center)) {
+            row(collapseTag(strategy)).performClick()
+            compose.runOnIdle { assertEquals(strategy, current.collapseStrategy) }
+            row(collapseTag(strategy)).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun theUrlPillSideIsStoredButTheBarStaysAtTheBottom() {
+        show()
+        row(pillSideTag(UrlPillSide.Right)).assertIsSelected()
+
+        row(pillSideTag(UrlPillSide.Left)).performClick()
+
+        compose.runOnIdle { assertEquals(UrlPillSide.Left, current.urlPillSide) }
+        row(pillSideTag(UrlPillSide.Left)).assertIsSelected()
+        row(pillSideTag(UrlPillSide.Right)).assertIsNotSelected()
+        // v1 has no top-anchored bar to offer.
+        compose.onNodeWithText("Top", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Bar position", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theThemeIsStoredAndTheWholeThemeFollowsIt() {
+        show()
+        row(themeTag(ThemeMode.System)).assertIsSelected()
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
+
+        row(themeTag(ThemeMode.Dark)).performClick()
+        compose.runOnIdle { assertEquals(ThemeMode.Dark, current.themeMode) }
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("dark")
+        row(themeTag(ThemeMode.Dark)).assertIsSelected()
+
+        row(themeTag(ThemeMode.Light)).performClick()
+        compose.runOnIdle { assertEquals(ThemeMode.Light, current.themeMode) }
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
+
+        row(themeTag(ThemeMode.System)).performClick()
+        compose.runOnIdle { assertEquals(ThemeMode.System, current.themeMode) }
+    }
+
+    @Test
+    fun liveBlurTogglesFromTheWholeRow() {
+        show()
+        row(SETTINGS_LIVE_BLUR_TAG).assertIsOn().performClick()
+        compose.runOnIdle { assertFalse(current.preferLiveBlur) }
+        row(SETTINGS_LIVE_BLUR_TAG).assertIsOff().performClick()
+        compose.runOnIdle { assertTrue(current.preferLiveBlur) }
+        row(SETTINGS_LIVE_BLUR_TAG).assertIsOn()
+    }
+
+    @Test
+    fun trackingProtectionLevelIsStored() {
+        show()
+        row(trackingTag(TrackingProtectionLevel.Standard)).assertIsSelected()
+
+        row(trackingTag(TrackingProtectionLevel.Strict)).performClick()
+
+        compose.runOnIdle { assertEquals(TrackingProtectionLevel.Strict, current.trackingProtectionLevel) }
+        row(trackingTag(TrackingProtectionLevel.Strict)).assertIsSelected()
+        row(trackingTag(TrackingProtectionLevel.Standard)).assertIsNotSelected()
+    }
+
+    @Test
+    fun theAdBlockerCardShowsItsStatusAndChecksForUpdatesOnRequest() {
+        show()
+        row(AD_BLOCKER_STATUS_CARD_TAG).assertTextContains("1.62.0", substring = true)
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(true), extensions.updateChecks) }
+
+        // A newer release on AMO is pointed out; Fetch does not install it by itself.
+        compose.runOnIdle {
+            extensions.status.value =
+                AdBlockerStatus.Installed("1.62.0", enabledInPrivate = true, newerOnAmo = "1.63.0")
+        }
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertTextContains("1.63.0", substring = true)
+
+        // While a check runs there is nothing to start again.
+        compose.runOnIdle { extensions.status.value = AdBlockerStatus.Checking }
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aFailedInstallOffersRetryAndNoUpdateCheck() {
+        extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network)
+        show()
+        row(AD_BLOCKER_STATUS_CARD_TAG)
+        compose.onNodeWithText("Retry").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, extensions.retries) }
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(extensions.updateChecks.isEmpty()) }
+    }
+
+    @Test
+    fun clearingBrowsingHistoryAsksFirstAndKeepsTheRest() {
+        show()
+        row(SETTINGS_CLEAR_DATA_TAG).performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(1, history.state.value.size) }
+
+        row(SETTINGS_CLEAR_DATA_TAG).performClick()
+        compose.onNodeWithText("Browsing history").assertIsSelected()
+        compose.onNodeWithText("Clear").performClick()
+
+        compose.runOnIdle {
+            assertTrue(history.state.value.isEmpty())
+            assertEquals(1, sites.state.value.size)
+            assertEquals(0, engineClears)
+        }
+        assertEquals("Browsing data cleared", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun clearingEverythingAlsoClearsSiteDataAndFinishedDownloads() {
+        show()
+        row(SETTINGS_CLEAR_DATA_TAG).performClick()
+        compose.onNodeWithText("All browsing data").performClick()
+        compose.onNodeWithText("Clear").performClick()
+
+        compose.runOnIdle {
+            assertTrue(history.state.value.isEmpty())
+            assertTrue(sites.state.value.isEmpty())
+            assertEquals(listOf(2L), downloads.state.value.map { it.id })
+            assertEquals(1, engineClears)
+        }
+        assertEquals("Browsing data cleared", ShadowToast.getTextOfLatestToast())
+        row(SETTINGS_CLEAR_DATA_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun aClearThatFailsSaysSo() {
+        engineClearFailure = IllegalStateException("engine is gone")
+        show()
+        row(SETTINGS_CLEAR_DATA_TAG).performClick()
+        compose.onNodeWithText("All browsing data").performClick()
+        compose.onNodeWithText("Clear").performClick()
+
+        compose.runOnIdle { assertTrue(history.state.value.isEmpty()) }
+        assertEquals("Some browsing data could not be cleared", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun aboutNamesTheBuildItsChannelEngineAndLicense() {
+        show()
+        row(SETTINGS_VERSION_TAG).assertTextContains("0.1.0-dev (1200000042)", substring = true)
+        row(SETTINGS_CHANNEL_TAG).assertTextContains("Preview", substring = true)
+        row(SETTINGS_ENGINE_TAG).assertTextContains("GeckoView 146.0", substring = true)
+        row(SETTINGS_LICENSE_TAG).assertTextContains("MIT License", substring = true)
+        compose.onNodeWithTag(SETTINGS_UPDATES_TAG).assertDoesNotExist()
+
+        row(SETTINGS_SOURCE_TAG).performClick()
+        compose.runOnIdle { assertEquals(listOf(SOURCE_URL), openedLinks) }
+    }
+
+    @Test
+    fun theStableChannelIsNamedToo() {
+        compose.setContent {
+            FetchTheme {
+                SettingsScreen(
+                    settings = BrowserSettings(),
+                    adBlocker = AdBlockerStatus.NotInstalled,
+                    about = ABOUT.copy(channel = ReleaseChannel.Stable),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    onBack = {},
+                )
+            }
+        }
+        row(SETTINGS_CHANNEL_TAG).assertTextContains("Stable", substring = true)
+        // Before the engine starts, there is no installed copy to check.
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun theUpdatesSlotSitsInAbout() {
+        show(updatesContent = { Text("Up to date") })
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Up to date"))
+        compose.onNodeWithTag(SETTINGS_UPDATES_TAG).assertIsDisplayed()
+        compose.onNode(hasText("Up to date") and hasAnyAncestor(hasTestTag(SETTINGS_UPDATES_TAG))).assertIsDisplayed()
+    }
+
+    @Test
+    fun theBackButtonAndSystemBackClose() {
+        show()
+        compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals(1, closes)
+
+        compose.runOnIdle { open = true }
+        compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals(2, closes)
+    }
+
+    @Test
+    fun aClosedSettingsLeavesBackToOthers() {
+        open = false
+        show()
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertFalse(compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        }
+    }
+
+    private companion object {
+        const val THEME_PROBE_TAG = "themeProbe"
+        val ABOUT =
+            AboutInfo(
+                versionName = "0.1.0-dev",
+                versionCode = 1_200_000_042,
+                channel = ReleaseChannel.Preview,
+                engine = EngineInfo("GeckoView", "146.0"),
+            )
+    }
+}

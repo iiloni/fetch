@@ -13,8 +13,9 @@ holds, update it in the same change rather than working around it.
 
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
-`MainActivity` (edge-to-edge, `singleTask`, handling size, fold, density, color mode and
-keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
+`MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
+`FetchTheme` and the system bars' icons follow `ThemeMode` live, from `AppContainer.themeMode`),
+`singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
@@ -39,7 +40,7 @@ button, which `BarAnchor` follows in either tier and on either side: a forward, 
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
 follows the screen or the site, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
-`onOpenSettings` hook is passed), the Bookmarks, History and Downloads sheets
+`onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
@@ -51,7 +52,17 @@ regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortc
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
-mounts `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
+mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu and kept open across a
+fold, a tier change or a recreation; it slides in from the end, closes by its back button or
+a predictive Back that the screen follows, and covers the browser (`BrowserScreen`'s
+`covered`: hidden from accessibility, status bar icons by theme, no ad blocker banner) without
+touching its tab or page. `SettingsScreen` is stateless, one column at most 640 dp wide: the
+search engine, scroll collapse, the Expanded URL pill side, theme and live blur, Tracking
+Protection, the `AdBlockerStatusCard` with retry and a forced update check, Clear browsing data
+with History's dialog (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`:
+version, channel, engine, license and the source link, which opens in a tab) with an
+`updatesContent` slot for the self-updater; `BarPosition` is not offered. Every change goes to
+`SettingsRepository` at once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
 permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
@@ -146,7 +157,7 @@ saved tabs, each behind a repository interface) and DataStore settings
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
-Settings status card (`AdBlockerStatusCard`, not mounted until Settings exists). Shortcut
+Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.

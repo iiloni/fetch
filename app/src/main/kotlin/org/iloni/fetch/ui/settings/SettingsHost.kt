@@ -1,0 +1,205 @@
+package org.iloni.fetch.ui.settings
+
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
+import org.iloni.fetch.ui.library.BrowsingDataCleaner
+import org.iloni.fetch.ui.library.ClearBrowsingDataScope
+
+/**
+ * Settings over the browser, bound to the app's settings, ad blocker and browsing data. It
+ * slides in from the end while [open], and Back (predictive: the screen follows the gesture)
+ * or its back button calls [onClose]. The browser underneath keeps its tab, page and chrome,
+ * so closing Settings returns to exactly what was there.
+ *
+ * Each change is written to [settings] at once and shown when the repository has it; the
+ * rest of the app follows the same repository, so a new theme, search engine or Tracking
+ * Protection level applies without a restart. [onOpenLink] opens the About section's link
+ * in a tab. [updatesContent] goes to [SettingsScreen].
+ */
+@Composable
+fun SettingsHost(
+    open: Boolean,
+    onClose: () -> Unit,
+    settings: SettingsRepository,
+    extensions: ExtensionManager,
+    cleaner: BrowsingDataCleaner,
+    about: AboutInfo,
+    onOpenLink: (url: String) -> Unit,
+    modifier: Modifier = Modifier,
+    updatesContent: (@Composable () -> Unit)? = null,
+) {
+    val motion = FetchTheme.motion
+    // Toward the end of the screen in the reading direction.
+    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backFromLeft by remember { mutableStateOf(true) }
+    // Reset as it opens again, not as it closes: the exit starts from where the gesture left it.
+    LaunchedEffect(open) { if (open) backProgress = 0f }
+
+    AnimatedVisibility(
+        visible = open,
+        enter = slideInHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeIn(motion.quick()),
+        exit = slideOutHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeOut(motion.quick()),
+        modifier = modifier,
+    ) {
+        PredictiveBackHandler(enabled = open) { events ->
+            try {
+                events.collect { event ->
+                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                    backProgress = event.progress
+                }
+                onClose()
+            } catch (cancelled: CancellationException) {
+                backProgress = 0f
+                throw cancelled
+            }
+        }
+        val cornerRadius = FetchTheme.shapes.radii.dialog
+        BoundSettings(
+            settings = settings,
+            extensions = extensions,
+            cleaner = cleaner,
+            about = about,
+            onBack = onClose,
+            onOpenLink = onOpenLink,
+            updatesContent = updatesContent,
+            modifier =
+                Modifier.fillMaxSize().graphicsLayer {
+                    // The screen shrinks back from the edge the gesture started at, as
+                    // Android's own predictive back previews do.
+                    val progress = backProgress
+                    val scale = 1f - BACK_SCALE * progress
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (if (backFromLeft) 1 else -1) * BACK_SHIFT_FRACTION * size.width * progress
+                    shape = RoundedCornerShape(cornerRadius * progress)
+                    clip = progress > 0f
+                },
+        )
+    }
+}
+
+@Composable
+private fun BoundSettings(
+    settings: SettingsRepository,
+    extensions: ExtensionManager,
+    cleaner: BrowsingDataCleaner,
+    about: AboutInfo,
+    onBack: () -> Unit,
+    onOpenLink: (String) -> Unit,
+    updatesContent: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val current by settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val adBlocker by extensions.adBlocker.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var clearsRunning by remember { mutableIntStateOf(0) }
+
+    // A write starts on the spot and finishes even if Settings closes in the same frame.
+    fun write(block: suspend SettingsRepository.() -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try {
+                    settings.block()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w(LOG_TAG, "Settings write failed", error)
+                }
+            }
+        }
+    }
+
+    fun clear(clearScope: ClearBrowsingDataScope) {
+        clearsRunning++
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // The result is told even if Settings has closed meanwhile.
+            withContext(NonCancellable) {
+                val cleared =
+                    try {
+                        cleaner.clear(clearScope)
+                        true
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(LOG_TAG, "Clearing browsing data failed", error)
+                        false
+                    } finally {
+                        clearsRunning--
+                    }
+                val message = if (cleared) R.string.settings_cleared else R.string.settings_clear_failed
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Shown once the repository answers, at once in practice: the browser has read it already.
+    val shown: BrowserSettings = current ?: return
+    val actions =
+        SettingsActions(
+            onSearchEngine = { engine -> write { setSearchEngine(engine) } },
+            onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
+            onUrlPillSide = { side -> write { setUrlPillSide(side) } },
+            onThemeMode = { mode -> write { setThemeMode(mode) } },
+            onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
+            onTrackingProtection = { level -> write { setTrackingProtectionLevel(level) } },
+            onRetryAdBlocker = extensions::retryInstall,
+            onCheckAdBlockerUpdates = { extensions.checkForUpdates(force = true) },
+            onClearBrowsingData = ::clear,
+            onOpenLink = onOpenLink,
+        )
+    SettingsScreen(
+        settings = shown,
+        adBlocker = adBlocker,
+        about = about,
+        actions = actions,
+        onBack = onBack,
+        clearing = clearsRunning > 0,
+        updatesContent = updatesContent,
+        modifier = modifier,
+    )
+}
+
+/** Settings enters from a fifth of the screen away, fading in, so it arrives without a sweep. */
+private const val ENTER_FRACTION = 5
+
+/** How far the screen shrinks, and moves toward the far edge, at the end of a back gesture. */
+private const val BACK_SCALE = 0.1f
+private const val BACK_SHIFT_FRACTION = 0.04f
+
+private const val LOG_TAG = "FetchSettings"

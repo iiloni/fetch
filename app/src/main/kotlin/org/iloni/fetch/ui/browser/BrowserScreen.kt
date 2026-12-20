@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -138,8 +139,10 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * belong to other apps, and [onReturnToApp] leaves Fetch for the app that sent a tab's link
  * (both default to the activity's). The new tab page's pinned [shortcuts] and the menu's
  * Bookmarks and History sheets ([library]) default to the app's. [downloads] adds the menu's
- * Downloads sheet, and [onOpenSettings] the Settings row once that screen exists; without
- * them the rows are left out. In [pictureInPicture] only the page shows.
+ * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
+ * In [pictureInPicture] only the page shows. While [covered] by another full screen
+ * (Settings), the browser keeps everything as it is but hides from accessibility services,
+ * lets the status bar's icons follow the theme and holds back its ad blocker banner.
  */
 @Composable
 fun BrowserScreen(
@@ -157,6 +160,7 @@ fun BrowserScreen(
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
     onOpenSettings: (() -> Unit)? = null,
+    covered: Boolean = false,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -354,7 +358,7 @@ fun BrowserScreen(
     val statusBarCovered = rememberStatusBarCovered(session)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page's own color the icons suit it; over glass they follow the theme.
-    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop })
+    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop && !covered })
 
     // Back (spec: Gestures): the chrome's own layers, then the page's history, then the tab
     // that opened this one or the app that sent it, then out of Fetch.
@@ -428,9 +432,10 @@ fun BrowserScreen(
         val colors = FetchTheme.colors
         Box(
             modifier =
-                modifier.fillMaxSize().background(
-                    if (tabs.isPrivate) colors.privateSurface else colors.background,
-                ),
+                modifier
+                    .fillMaxSize()
+                    .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->
@@ -551,7 +556,7 @@ fun BrowserScreen(
             // Over the page, above the pill; it steps aside for the chrome's other layers.
             val chromeAtRest =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
             AdBlockerBanner(
                 status = adBlocker,
                 onRetry = controller.extensions::retryInstall,
