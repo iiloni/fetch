@@ -36,7 +36,7 @@ android {
         compose = true
     }
 
-    // FakeBrowserEngine and FakeEngineSession, for other modules' tests.
+    // FakeBrowserEngine, FakeEngineSession and FakeExtensionManager, for other modules' tests.
     testFixtures {
         enable = true
     }
@@ -61,4 +61,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // The installer parses AMO's answers with org.json, which android.jar only stubs.
+    testImplementation(libs.json)
 }

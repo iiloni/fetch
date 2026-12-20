@@ -32,14 +32,23 @@ and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all 
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
 `GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh) and `AddressResolver` (typed
-input to URL or search); its `testFixtures` hold `FakeBrowserEngine` and
-`FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+input to URL or search). `BrowserEngine.setTrackingProtection` changes the running
+engine's content blocking live (and is remembered until the runtime starts); `AppContainer`
+follows the Tracking Protection setting into it. `BrowserEngine.extensions` is the
+`ExtensionManager`: when the runtime starts, `UBlockOriginInstaller` lists GeckoView's
+add-ons and, if uBlock Origin is missing or older than the release pinned in `UBlockOrigin`,
+downloads it from addons.mozilla.org (`HttpAmoClient`), checks the pinned SHA-256, installs
+it through `GeckoExtensionHost` (which denies every other add-on prompt), allows it in
+private tabs and reports `AdBlockerStatus`; once a day it asks AMO's v5 API for newer
+releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`,
+`FakeEngineSession` and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
-`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, not yet opened
-from anywhere. There is one tab; history, saved tabs and site overrides are not recorded
+`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, and
+`ui/extensions` the ad blocker banner (`AdBlockerBanner`) and Settings status card
+(`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. There is one tab; history, saved tabs and site overrides are not recorded
 yet, and there is no process-death restore.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.

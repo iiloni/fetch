@@ -1,5 +1,7 @@
 package org.iloni.fetch.core.engine
 
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
+
 /**
  * The browser engine as the rest of the app sees it. GeckoView is the only implementation
  * (ADR 0001); keeping its types inside `:core:engine` lets the UI and data layers be built
@@ -18,6 +20,15 @@ interface BrowserEngine {
         isPrivate: Boolean = false,
         desktopMode: Boolean = false,
     ): EngineSession
+
+    /** The engine's add-ons: uBlock Origin, installed once the engine starts (ADR 0004). */
+    val extensions: ExtensionManager
+
+    /**
+     * Applies [level] to every session at once, including ones already open. Before the
+     * engine starts, the level is remembered and the engine starts with it.
+     */
+    fun setTrackingProtection(level: TrackingProtection)
 }
 
 data class EngineInfo(

@@ -2,6 +2,9 @@ package org.iloni.fetch
 
 import android.content.Context
 import androidx.annotation.StringRes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
@@ -12,6 +15,7 @@ import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 
 /**
@@ -28,7 +32,16 @@ class AppContainer(
 ) {
     private val appContext = context.applicationContext
 
-    val engine: BrowserEngine by lazy { engineFactory(appContext) }
+    /** Work that lives as long as the app, such as following settings into the engine. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The engine, following the Tracking Protection setting live from its creation. */
+    val engine: BrowserEngine by lazy {
+        engineFactory(appContext).also { engine -> appScope.bindTrackingProtection(settings.settings, engine) }
+    }
+
+    /** uBlock Origin's install and status (ADR 0004), for the ad blocker banner and Settings. */
+    val extensions: ExtensionManager get() = engine.extensions
 
     /** The browser's state above any activity, so recreating one never reloads the page. */
     val browser: BrowserController by lazy { BrowserController(engine) }

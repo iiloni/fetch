@@ -1,0 +1,88 @@
+package org.iloni.fetch.core.engine.extensions
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The engine's add-ons as the app sees them. v1 has exactly one: uBlock Origin, Fetch's
+ * built-in ad blocker, installed on first launch from addons.mozilla.org and never bundled
+ * (ADR 0004). The engine starts the install when its runtime starts, with the first
+ * session; nothing here starts the runtime.
+ */
+interface ExtensionManager {
+    /** What the ad blocker is doing. Starts as [AdBlockerStatus.NotInstalled]. */
+    val adBlocker: StateFlow<AdBlockerStatus>
+
+    /**
+     * Tries the install again now, as the banner's Retry does. Does nothing while a check is
+     * running, once uBlock Origin is installed, or before the engine has started (which runs
+     * the check itself).
+     */
+    fun retryInstall()
+
+    /**
+     * Rechecks the installed copy against the pinned release, and asks addons.mozilla.org
+     * whether a newer release exists, at most once a day unless [force]. uBlock Origin keeps
+     * its own filter lists up to date; this only concerns the extension itself.
+     */
+    fun checkForUpdates(force: Boolean = false)
+}
+
+/** uBlock Origin's state (spec: Engine and privacy). */
+sealed interface AdBlockerStatus {
+    /** Not installed, or not checked yet because the engine has not started. */
+    data object NotInstalled : AdBlockerStatus
+
+    /** Looking for an installed copy. */
+    data object Checking : AdBlockerStatus
+
+    /** Downloading the `.xpi` from addons.mozilla.org and verifying its SHA-256. */
+    data object Downloading : AdBlockerStatus
+
+    /** GeckoView is installing the verified download. */
+    data object Installing : AdBlockerStatus
+
+    /**
+     * Installed and enabled. [enabledInPrivate] says whether it also runs in private tabs.
+     * [newerOnAmo] is a newer release addons.mozilla.org offers than the one Fetch pins, for
+     * maintainers (the debug panel or Settings); Fetch does not install it on its own.
+     */
+    data class Installed(
+        val version: String,
+        val enabledInPrivate: Boolean,
+        val newerOnAmo: String? = null,
+    ) : AdBlockerStatus
+
+    /**
+     * The install could not reach addons.mozilla.org. It is retried on the next launch or by
+     * [ExtensionManager.retryInstall].
+     */
+    data class OfflineRetry(
+        val reason: AdBlockerProblem,
+    ) : AdBlockerStatus
+
+    /** The install failed for a reason a retry is unlikely to fix by itself. */
+    data class Failed(
+        val reason: AdBlockerProblem,
+    ) : AdBlockerStatus
+}
+
+/** Why installing uBlock Origin did not work. */
+enum class AdBlockerProblem(
+    /** Whether the failure is likely temporary, which makes it an [AdBlockerStatus.OfflineRetry]. */
+    val isTemporary: Boolean,
+) {
+    /** No connection, a DNS failure, a timeout or a dropped download. */
+    Network(isTemporary = true),
+
+    /** addons.mozilla.org answered with a server error or asked Fetch to slow down. */
+    ServerBusy(isTemporary = true),
+
+    /** addons.mozilla.org answered something unexpected: another status, malformed metadata, a file outside it. */
+    BadResponse(isTemporary = false),
+
+    /** The download's SHA-256 differs from the pinned hash, so it was discarded. */
+    HashMismatch(isTemporary = false),
+
+    /** GeckoView refused the add-on (signature, corrupt file) or the add-on controller failed. */
+    InstallRejected(isTemporary = false),
+}
