@@ -24,7 +24,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
  * Softens the top edge where the page scrolls under the status bar, as Safari does: the page
  * blurs into thin glass toward the top, so the system's icons stay legible over any page while
  * the page still shows through below them. Over the status bar the effect holds at full
- * strength, then eases out over a feather as tall as the status bar.
+ * strength, then eases out over a feather half as tall as the status bar.
  *
  * It is the pill's material faded out, in every [FetchGlassMode]: a progressive blur under
  * [FetchColors.glassTint], or without a live blur [FetchColors.glassFallbackTint], or with
@@ -52,7 +52,7 @@ fun FetchStatusBarEdge(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(statusBar + statusBar)
+                .height(statusBar * (1f + EDGE_FEATHER))
                 .statusBarEdge(FetchTheme.glass),
         )
     }
@@ -76,12 +76,15 @@ private fun Modifier.statusBarEdge(glass: FetchGlass): Modifier {
     }
 }
 
+/** The feather below the status bar, as a share of the status bar's height. */
+private const val EDGE_FEATHER = 0.5f
+
 /**
- * The share of the edge's height that the status bar takes. The feather below matches the
- * status bar, so every inset fades alike and the edge's styles are built once per color
+ * The share of the edge's height that the status bar takes. The feather is a fixed share of
+ * the status bar, so every inset fades alike and the edge's styles are built once per color
  * scheme, which Haze needs (it compares styles by identity).
  */
-private const val EDGE_HOLD = 0.5f
+private const val EDGE_HOLD = 1f / (1f + EDGE_FEATHER)
 
 /** Full strength over the status bar, then a soft start and end to the fade below it. */
 private val EdgeFade =
