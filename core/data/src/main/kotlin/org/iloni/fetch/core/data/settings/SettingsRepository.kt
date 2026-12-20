@@ -3,9 +3,12 @@ package org.iloni.fetch.core.data.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 /** How the floating bar gets out of the way while a page scrolls (spec: Scroll collapse). */
 enum class CollapseStrategy {
@@ -43,18 +46,23 @@ interface SettingsRepository {
     suspend fun setUrlPillSide(side: UrlPillSide)
 }
 
-/** Settings stored with Preferences DataStore. Unknown stored values fall back to defaults. */
+/**
+ * Settings stored with Preferences DataStore. Unknown stored values, and a file that cannot
+ * be read, fall back to defaults rather than failing the screens that read them.
+ */
 internal class DataStoreSettingsRepository(
     private val store: DataStore<Preferences>,
 ) : SettingsRepository {
     override val settings: Flow<BrowserSettings> =
-        store.data.map { prefs ->
-            val defaults = BrowserSettings()
-            BrowserSettings(
-                collapseStrategy = prefs[COLLAPSE].toEnum(defaults.collapseStrategy),
-                urlPillSide = prefs[PILL_SIDE].toEnum(defaults.urlPillSide),
-            )
-        }
+        store.data
+            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            .map { prefs ->
+                val defaults = BrowserSettings()
+                BrowserSettings(
+                    collapseStrategy = prefs[COLLAPSE].toEnum(defaults.collapseStrategy),
+                    urlPillSide = prefs[PILL_SIDE].toEnum(defaults.urlPillSide),
+                )
+            }
 
     override suspend fun setCollapseStrategy(strategy: CollapseStrategy) {
         store.edit { it[COLLAPSE] = strategy.name }

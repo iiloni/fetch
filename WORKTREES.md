@@ -10,10 +10,12 @@ Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). W
 installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `android` run one at a time
 per worktree, and those runs take turns for a host test slot. The slots are shared with
 Catch, Throw and Bounce: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
-default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). A queue
-lock admits waiters in the order they arrived, so a run is never overtaken by one that
-started later, whichever repo it belongs to. A run waiting for a slot lists the occupied
-slots, and exiting releases them. Without `flock`, these commands run immediately.
+default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). The run
+at the head of the queue holds a gate lock while it waits, so a run arriving later can never
+take a freed slot ahead of it, whichever repo it belongs to; the runs queued behind the head
+are admitted in the kernel's lock order, which is usually, but not strictly, first come,
+first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
+Without `flock`, these commands run immediately.
 
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer

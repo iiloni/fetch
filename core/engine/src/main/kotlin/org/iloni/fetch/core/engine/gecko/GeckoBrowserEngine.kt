@@ -45,20 +45,55 @@ class GeckoBrowserEngine(
     companion object {
         val INFO = EngineInfo(name = "GeckoView", version = BuildConfig.MOZ_APP_VERSION)
 
-        internal fun runtimeSettings(settings: EngineSettings): GeckoRuntimeSettings =
-            GeckoRuntimeSettings
+        internal fun runtimeSettings(settings: EngineSettings): GeckoRuntimeSettings {
+            val blocking = GeckoContentBlocking.of(settings.trackingProtection)
+            return GeckoRuntimeSettings
                 .Builder()
                 .contentBlocking(
                     ContentBlocking.Settings
                         .Builder()
-                        .antiTracking(settings.trackingProtection.toGecko())
+                        .antiTracking(blocking.antiTracking)
+                        .enhancedTrackingProtectionLevel(blocking.etpLevel)
+                        .strictSocialTrackingProtection(blocking.strictSocialTracking)
+                        .cookieBehavior(blocking.cookieBehavior)
                         .build(),
                 ).build()
+        }
+    }
+}
 
-        private fun TrackingProtection.toGecko(): Int =
-            when (this) {
-                TrackingProtection.Standard -> ContentBlocking.AntiTracking.DEFAULT
-                TrackingProtection.Strict -> ContentBlocking.AntiTracking.STRICT
+/**
+ * Gecko's content-blocking configuration for each [TrackingProtection] level, matching
+ * Firefox's Standard and Strict modes. Every level sets every field, so a level never
+ * inherits another's (or GeckoView's default) behavior.
+ */
+internal data class GeckoContentBlocking(
+    val antiTracking: Int,
+    val etpLevel: Int,
+    val strictSocialTracking: Boolean,
+    val cookieBehavior: Int,
+) {
+    companion object {
+        fun of(level: TrackingProtection): GeckoContentBlocking =
+            when (level) {
+                TrackingProtection.Standard -> {
+                    GeckoContentBlocking(
+                        antiTracking = ContentBlocking.AntiTracking.DEFAULT,
+                        etpLevel = ContentBlocking.EtpLevel.DEFAULT,
+                        strictSocialTracking = false,
+                        // Total Cookie Protection: third-party cookies are partitioned per site.
+                        cookieBehavior = ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS,
+                    )
+                }
+
+                TrackingProtection.Strict -> {
+                    GeckoContentBlocking(
+                        antiTracking = ContentBlocking.AntiTracking.STRICT,
+                        etpLevel = ContentBlocking.EtpLevel.STRICT,
+                        strictSocialTracking = true,
+                        cookieBehavior = ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS,
+                    )
+                }
             }
     }
 }

@@ -21,7 +21,7 @@ version or tooling choices with trade-offs, product defaults the spec left open,
 anything deferred. Skip routine implementation detail. Once the owner has reviewed an
 entry, they may mark it **Reviewed** or delete it.
 
-## FET-6: Repo foundation, 4-module Gradle scaffold, MIT license, spec & CI
+## FET-6: Repo foundation, 4-module Gradle scaffold, MIT license, spec & CI (#1)
 
 - **compileSdk is 37.2, not 36.** GeckoView 162 declares `minCompileSdk` 37.2, and Compose
   BOM 2026.12.00 (UI 1.13.1) and androidx.core 1.19.1 at least 37.1, so the build cannot
@@ -63,10 +63,22 @@ entry, they may mark it **Reviewed** or delete it.
   navigation instead of reloading, backup excluding browsing data, the tier thresholds in
   ADR 0003, the v2 items beyond sync and the top bar, and the "never" items beyond PWAs,
   WebView and GPL code.
-- **Address bar input.** `AddressResolver` turns `javascript:` (and any scheme outside a
-  small web allowlist) into a search, gives bare domains `https://`, and gives `localhost`,
-  IPv4 addresses and dotless `host:port` `http://`. No default search engine is chosen yet;
-  callers pass a template.
+- **Address bar input.** `AddressResolver` turns `javascript:`, `data:`, `file:` and any
+  other scheme outside a small web allowlist into a search, gives bare (including
+  internationalized) domains `https://`, gives `localhost`, IPv4 addresses and dotless
+  `host:port` `http://`, and percent-encodes spaces in a pasted `http(s)` URL. Any
+  `label.label` counts as a host, so `node.js` loads instead of searching; the address bar
+  epic should check the TLD against the public suffix list. No default search engine is
+  chosen yet; callers pass a template.
+- **Tracking Protection levels set Gecko's whole configuration.** Standard and Strict each
+  set the anti-tracking categories, the ETP level, strict social tracking and Total Cookie
+  Protection (`ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS`), matching Firefox's modes
+  (`GeckoContentBlocking`, found in code review).
+- **Code review findings declined.** The `validation` gate runs the PR's own
+  `scripts/ci-validation.sh`, so a PR could weaken it; but a `pull_request` run also uses
+  the PR's own `ci.yml`, so moving the script would not close that, and Bounce's gate works
+  the same way. The real protection is the owner's review and repository rules: consider
+  CODEOWNERS or a ruleset for `.github/` and `scripts/ci-validation.sh`.
 - **Android backup is off for browsing data.** `allowBackup="false"` plus data extraction
   rules that exclude every domain from cloud backup and device transfer.
 - **CI reruns the full check when `merge on pass` is added.** There is no run-reuse logic

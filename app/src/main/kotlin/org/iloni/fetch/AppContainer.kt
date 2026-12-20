@@ -1,6 +1,7 @@
 package org.iloni.fetch
 
 import android.content.Context
+import androidx.annotation.StringRes
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -27,10 +28,13 @@ class AppContainer(
 }
 
 /** The build's release channel (`dev`, `preview` or `stable` flavor). */
-enum class ReleaseChannel {
-    Dev,
-    Preview,
-    Stable,
+enum class ReleaseChannel(
+    /** The label shown on non-stable builds; stable shows none. */
+    @param:StringRes val labelRes: Int?,
+) {
+    Dev(R.string.channel_dev),
+    Preview(R.string.channel_preview),
+    Stable(null),
     ;
 
     companion object {

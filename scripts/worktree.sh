@@ -156,11 +156,18 @@ remove_all_worktrees() {
         esac
     done
 
+    local -a failed=()
     mapfile -t targets < <(git worktree list --porcelain | sed -n 's/^worktree //p')
     for target in "${targets[@]}"; do
         [[ "$target" == "$repo_root" ]] && continue
-        remove_worktree "$target" "$@"
+        # A subshell, so one refusal (or a cancelled prompt) does not end the whole run.
+        (remove_worktree "$target" "$@") || failed+=("$target")
     done
+    if ((${#failed[@]} > 0)); then
+        echo "Kept ${#failed[@]} worktree(s):" >&2
+        printf '  %s\n' "${failed[@]}" >&2
+        exit 1
+    fi
 }
 
 list_worktrees() {

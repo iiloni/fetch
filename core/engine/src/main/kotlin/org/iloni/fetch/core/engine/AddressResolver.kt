@@ -5,16 +5,27 @@ import java.net.URLEncoder
 /**
  * Turns what was typed into the address bar into something the engine can load: a URL
  * as typed, a host given a scheme, or a search. Pure, so it is tested without the engine.
+ *
+ * Any `label.label` is taken as a host, so `node.js` loads rather than searches; telling
+ * real suffixes apart needs the public suffix list, which the address bar work adds.
  */
 object AddressResolver {
-    /** Schemes passed to the engine as typed. Others (`javascript:` above all) become searches. */
-    private val passThroughSchemes = setOf("http", "https", "about", "view-source", "data", "file", "moz-extension")
+    /**
+     * Schemes passed to the engine as typed. Others become searches: `javascript:` above all,
+     * and `data:` and `file:`, which could dress a local page up as any site.
+     */
+    private val passThroughSchemes = setOf("http", "https", "about", "view-source", "moz-extension")
+
+    private val webUrl = Regex("^https?://\\S", RegexOption.IGNORE_CASE)
 
     private val schemePrefix = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
     private val hostPort = Regex("^[^\\s/:?#]+:\\d{1,5}([/?#].*)?$")
+
+    // Labels may be internationalized (münchen.de); Gecko converts them to punycode.
     private val domain =
         Regex(
-            "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z][a-zA-Z0-9-]{1,62}\\.?(?::\\d{1,5})?(?:[/?#].*)?$",
+            "^(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?\\.)+\\p{L}[\\p{L}\\p{N}-]{1,62}\\.?" +
+                "(?::\\d{1,5})?(?:[/?#].*)?$",
         )
     private val ipv4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?(?:[/?#].*)?$")
     private val localhost = Regex("^localhost(?::\\d{1,5})?(?:[/?#].*)?$", RegexOption.IGNORE_CASE)
@@ -30,7 +41,10 @@ object AddressResolver {
         require("%s" in searchTemplate) { "searchTemplate must contain %s" }
         val text = input.trim()
         if (text.isEmpty()) return null
-        if (text.any(Char::isWhitespace)) return search(text, searchTemplate)
+        if (text.any(Char::isWhitespace)) {
+            // A pasted web URL with spaces in its path is still that URL.
+            return if (webUrl.containsMatchIn(text)) text.replace(Regex("\\s"), "%20") else search(text, searchTemplate)
+        }
 
         when {
             localhost.matches(text) || ipv4.matches(text) -> return "http://$text"

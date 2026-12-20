@@ -58,9 +58,9 @@ fun FetchShell(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.contentMuted,
             )
-            if (channel != ReleaseChannel.Stable) {
+            channel.labelRes?.let { label ->
                 Text(
-                    text = channel.name,
+                    text = stringResource(label),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.accent,
                 )

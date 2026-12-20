@@ -1,11 +1,11 @@
 package org.iloni.fetch.core.data.settings
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.data.DataModule
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -17,7 +17,7 @@ class DataStoreSettingsRepositoryTest {
     val folder = TemporaryFolder()
 
     private fun TestScope.store(file: File = folder.newFolder().resolve("settings.preferences_pb")) =
-        PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        DataModule.settingsStore(scope = backgroundScope) { file }
 
     @Test
     fun defaultsUntilChanged() =
@@ -49,5 +49,16 @@ class DataStoreSettingsRepositoryTest {
             store.edit { it[stringPreferencesKey("collapse_strategy")] = "Sideways" }
 
             assertEquals(CollapseStrategy.Center, DataStoreSettingsRepository(store).settings.first().collapseStrategy)
+        }
+
+    @Test
+    fun aCorruptFileReadsAsDefaults() =
+        runTest {
+            val file = folder.newFolder().resolve("settings.preferences_pb")
+            file.writeBytes(byteArrayOf(0x7f, 0x13, 0x00, 0x42, 0x55))
+
+            val settings = DataStoreSettingsRepository(store(file)).settings.first()
+
+            assertEquals(BrowserSettings(), settings)
         }
 }

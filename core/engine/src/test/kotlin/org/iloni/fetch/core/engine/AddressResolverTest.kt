@@ -27,6 +27,12 @@ class AddressResolverTest {
         assertEquals("https://example.com", resolve("example.com"))
         assertEquals("https://sub.example.co.uk/path#x", resolve("sub.example.co.uk/path#x"))
         assertEquals("https://example.com:8443/", resolve("example.com:8443/"))
+        assertEquals("https://münchen.de/karte", resolve("münchen.de/karte"))
+    }
+
+    @Test
+    fun spacesInAPastedWebUrlAreEncoded() {
+        assertEquals("https://example.com/a%20b/c", resolve("https://example.com/a b/c"))
     }
 
     @Test
@@ -48,5 +54,11 @@ class AddressResolverTest {
     fun scriptUrlsAreNeverLoaded() {
         assertEquals("https://search.example/?q=javascript%3Aalert%281%29", resolve("javascript:alert(1)"))
         assertEquals("https://search.example/?q=JavaScript%3Avoid%280%29", resolve("JavaScript:void(0)"))
+    }
+
+    @Test
+    fun localAndInlineDocumentsAreNeverLoaded() {
+        assertEquals("https://search.example/?q=data%3Atext%2Fhtml%2C%3Ch1%3Ehi", resolve("data:text/html,<h1>hi"))
+        assertEquals("https://search.example/?q=file%3A%2F%2F%2Fsdcard%2Fx.html", resolve("file:///sdcard/x.html"))
     }
 }

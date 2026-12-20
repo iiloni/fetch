@@ -21,6 +21,7 @@ class MainActivityTest {
         compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
         compose.onNodeWithText("${engine.name} ${engine.version}").assertIsDisplayed()
         compose.onNodeWithText("Search or type URL").assertIsDisplayed()
+        compose.onNodeWithText("Dev").assertIsDisplayed()
     }
 
     @Test
