@@ -30,6 +30,8 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.MediaPlaybackState
+import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.webSiteOf
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -38,7 +40,10 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import java.io.Closeable
 import kotlin.math.roundToInt
 
 /**
@@ -56,6 +61,10 @@ import kotlin.math.roundToInt
  * session, or losing its content process, dismisses them so Gecko is never left waiting.
  * Autofill is GeckoView's own: the [GeckoView] a session is attached to installs its Android
  * Autofill delegate (`setSession`), so this class must never set `autofillDelegate`.
+ *
+ * A response Gecko will not display becomes [EngineEvent.DownloadRequested]; Gecko's own copy
+ * of the body is closed at once, since Android's `DownloadManager` fetches the file again.
+ * The page's media session ([MediaSession]) maps onto [EngineSessionState.media].
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -109,11 +118,15 @@ internal class GeckoEngineSession(
     private var lastCrashAt = Long.MIN_VALUE / 2
     private var closed = false
 
+    /** The page's active media session, which the media commands control. */
+    private var mediaSession: MediaSession? = null
+
     init {
         session.navigationDelegate = Navigation()
         session.progressDelegate = Progress()
         session.contentDelegate = Content()
         session.scrollDelegate = Scroll()
+        session.mediaSessionDelegate = Media()
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
         session.promptDelegate = GeckoPromptDelegate(context.applicationContext, prompts)
@@ -201,6 +214,18 @@ internal class GeckoEngineSession(
 
     override fun exitFullScreen() = session.exitFullScreen()
 
+    override fun playMedia() {
+        mediaSession?.play()
+    }
+
+    override fun pauseMedia() {
+        mediaSession?.pause()
+    }
+
+    override fun stopMedia() {
+        mediaSession?.stop()
+    }
+
     override fun saveState(): String? = if (isPrivate) null else savedState?.toString()
 
     override fun restoreState(serialized: String): Boolean {
@@ -245,6 +270,9 @@ internal class GeckoEngineSession(
         prompts.close()
         permissions.close()
         scope.cancel()
+        // Whatever followed this tab's media (the system controls) lets it go.
+        mediaSession = null
+        mutableState.update { it.copy(media = it.media.deactivated()) }
         view?.let(::detach)
         if (session.isOpen) session.close()
     }
@@ -257,8 +285,9 @@ internal class GeckoEngineSession(
      */
     private fun onContentProcessGone() {
         if (closed) return
-        // Whatever the page was asking died with its process.
+        // Whatever the page was asking or playing died with its process.
         dismissRequests()
+        mediaSession = null
         if (!session.isOpen) session.open(runtime)
         val now = SystemClock.elapsedRealtime()
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
@@ -419,9 +448,115 @@ internal class GeckoEngineSession(
             mutableEvents.tryEmit(EngineEvent.ShowToolbarRequested)
         }
 
+        override fun onExternalResponse(
+            session: GeckoSession,
+            response: WebResponse,
+        ) {
+            closeQuietly(response.body)
+            if (closed) return
+            val pageUrl = state.value.url
+            val emit = { userAgent: String? ->
+                if (!closed) {
+                    val request =
+                        downloadRequestOf(
+                            url = response.uri,
+                            responseHeaders = response.headers,
+                            pageUrl = pageUrl,
+                            userAgent = userAgent,
+                            isPrivate = isPrivate,
+                            skipConfirmation = response.skipConfirmation,
+                        )
+                    mutableEvents.tryEmit(EngineEvent.DownloadRequested(request))
+                }
+            }
+            // The fetch identifies itself as this tab does, desktop or mobile.
+            session.userAgent.accept({ emit(it) }, { emit(null) })
+        }
+
         override fun onCrash(session: GeckoSession) = onContentProcessGone()
 
         override fun onKill(session: GeckoSession) = onContentProcessGone()
+    }
+
+    private inner class Media : MediaSession.Delegate {
+        override fun onActivated(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+        ) {
+            this@GeckoEngineSession.mediaSession = mediaSession
+            updateMedia { it.activated() }
+        }
+
+        override fun onDeactivated(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+        ) {
+            if (this@GeckoEngineSession.mediaSession === mediaSession) this@GeckoEngineSession.mediaSession = null
+            updateMedia { it.deactivated() }
+        }
+
+        override fun onMetadata(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            meta: MediaSession.Metadata,
+        ) {
+            updateMedia { it.withMetadata(meta.title, meta.artist) }
+        }
+
+        override fun onFeatures(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            features: Long,
+        ) {
+            updateMedia { it.withFeatures(features) }
+        }
+
+        override fun onPlay(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+        ) {
+            this@GeckoEngineSession.mediaSession = mediaSession
+            updateMedia { it.playing() }
+        }
+
+        override fun onPause(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+        ) {
+            updateMedia { it.paused() }
+        }
+
+        override fun onStop(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+        ) {
+            updateMedia { it.stopped() }
+        }
+
+        override fun onFullscreen(
+            session: GeckoSession,
+            mediaSession: MediaSession,
+            enabled: Boolean,
+            meta: MediaSession.ElementMetadata?,
+        ) {
+            updateMedia {
+                if (meta == null) {
+                    it.fullscreen(enabled)
+                } else {
+                    it.fullscreen(
+                        enabled = enabled,
+                        hasVideo = meta.videoTrackCount > 0,
+                        videoWidth = meta.width.toPixels(),
+                        videoHeight = meta.height.toPixels(),
+                    )
+                }
+            }
+        }
+    }
+
+    private inline fun updateMedia(transform: (MediaPlaybackState) -> MediaPlaybackState) {
+        if (closed) return
+        mutableState.update { it.copy(media = transform(it.media)) }
     }
 
     private inner class Scroll : GeckoSession.ScrollDelegate {
@@ -479,6 +614,29 @@ internal class GeckoEngineSession(
 
         private fun viewportMode(desktop: Boolean) =
             if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+    }
+}
+
+/**
+ * The controls a page's media session supports, from GeckoView's [MediaSession.Feature] bits.
+ * A page that reports neither play nor pause has declared no handlers of its own; Gecko still
+ * plays and pauses its media, so both stay available.
+ */
+internal fun MediaPlaybackState.withFeatures(features: Long): MediaPlaybackState {
+    val canPlay = features and MediaSession.Feature.PLAY != 0L
+    val canPause = features and MediaSession.Feature.PAUSE != 0L
+    if (!canPlay && !canPause) return withControls(canPlay = true, canPause = true)
+    return withControls(canPlay = canPlay, canPause = canPause)
+}
+
+private fun Long.toPixels(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
+/** Closes Gecko's body stream of a response the app fetches itself; a failure changes nothing. */
+private fun closeQuietly(stream: Closeable?) {
+    try {
+        stream?.close()
+    } catch (_: Exception) {
+        // The stream is abandoned either way.
     }
 }
 
@@ -616,6 +774,7 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         canGoForward = false,
         isSecure = false,
         isFullScreen = false,
+        media = MediaPlaybackState(),
     )
 
 /**

@@ -122,7 +122,7 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * Fetch for the app that sent a tab's link (both default to the activity's). The new tab
  * page's pinned [shortcuts] and the menu's Bookmarks and History sheets ([library]) default to
  * the app's. [onOpenDownloads] and [onOpenSettings] add those rows to the menu once their
- * screens exist; without them the rows are left out.
+ * screens exist; without them the rows are left out. In [pictureInPicture] only the page shows.
  */
 @Composable
 fun BrowserScreen(
@@ -135,6 +135,7 @@ fun BrowserScreen(
     showDebugTools: Boolean = false,
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false,
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     onOpenDownloads: (() -> Unit)? = null,
@@ -183,7 +184,7 @@ fun BrowserScreen(
     LaunchedEffect(Unit) {
         snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
     }
-    val barHidden = page.isFullScreen || (imeVisible && !editing && !finding && !imeFromBar)
+    val barHidden = pictureInPicture || page.isFullScreen || (imeVisible && !editing && !finding && !imeFromBar)
 
     fun releaseKeyboard() {
         focusManager.clearFocusQuietly(keyboard)

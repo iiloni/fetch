@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_channel_name">Media playback</string>
+    <string name="media_channel_description">Controls for audio and video playing in Fetch</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_stop">Stop</string>
+    <!-- Shown on the lock screen and in the notification instead of a private tab's media. -->
+    <string name="media_private_title">Playing in a private tab</string>
+</resources>

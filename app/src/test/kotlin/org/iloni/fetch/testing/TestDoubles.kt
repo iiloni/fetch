@@ -25,6 +25,7 @@ import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import java.io.File
@@ -181,6 +182,7 @@ fun testBrowserController(
     thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory()),
     siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
+    onDownload: (DownloadRequest) -> Unit = {},
 ): BrowserController =
     BrowserController(
         engine = engine,
@@ -190,6 +192,7 @@ fun testBrowserController(
         thumbnails = thumbnails,
         scope = scope,
         onError = onError,
+        onDownload = onDownload,
     )
 
 fun temporaryDirectory(): File = Files.createTempDirectory("fetch-test").toFile().apply { deleteOnExit() }

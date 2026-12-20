@@ -46,6 +46,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -64,5 +65,13 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+
+        <!--
+            The media notification's play, pause and stop buttons. Only Fetch's own explicit
+            intents reach it.
+        -->
+        <receiver
+            android:name=".media.MediaActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

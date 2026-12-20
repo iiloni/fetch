@@ -5,6 +5,11 @@ import androidx.annotation.StringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.DataModule
@@ -18,6 +23,11 @@ import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
+import org.iloni.fetch.downloads.AndroidSystemDownloadManager
+import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.downloads.SystemDownloadManager
+import org.iloni.fetch.media.MediaPlaybackTracker
+import org.iloni.fetch.media.MediaSessionBridge
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
 import java.io.File
@@ -28,10 +38,12 @@ import java.io.File
  * nor the database until a screen needs them.
  *
  * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
- * runtime per process, and tests never start it.
+ * runtime per process, and tests never start it. [systemDownloadsFactory] does the same for
+ * Android's `DownloadManager`.
  */
 class AppContainer(
     context: Context,
+    systemDownloadsFactory: (Context) -> SystemDownloadManager = ::AndroidSystemDownloadManager,
     engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
     private val appContext = context.applicationContext
@@ -53,7 +65,8 @@ class AppContainer(
      * The browser's tabs above any activity, so recreating one never reloads a page. Regular
      * tabs are saved in Room and their pictures in the cache; reading them back starts no
      * engine work until a tab with a page is shown. Regular tabs' per-site desktop choices are
-     * kept in Room; private tabs' only in memory.
+     * kept in Room; private tabs' only in memory. Downloads its pages ask for go to
+     * [downloadManager], whose private entries end with private browsing.
      */
     val browser: BrowserController by lazy {
         BrowserController(
@@ -63,7 +76,34 @@ class AppContainer(
             siteOverrides = siteOverrides,
             thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
             scope = appScope,
-        )
+            onDownload = { downloadManager.request(it) },
+        ).also { controller ->
+            appScope.launch {
+                controller.tabs
+                    .map { it.privateTabs.isEmpty() }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .filter { it }
+                    .collect { downloadManager.forgetPrivate() }
+            }
+        }
+    }
+
+    /**
+     * Downloads through Android's `DownloadManager`, and the Downloads list (spec: Downloads).
+     * Mount `DownloadPromptHost` over the browser to confirm them; `DownloadsSheet` shows the list.
+     */
+    val downloadManager: FetchDownloadManager by lazy {
+        FetchDownloadManager(
+            system = systemDownloadsFactory(appContext),
+            repository = downloads,
+            scope = appScope,
+        ).also { manager -> appScope.launch { manager.refresh() } }
+    }
+
+    /** The system's media controls and audio focus for the tab playing media (spec: Media). */
+    val media: MediaSessionBridge by lazy {
+        MediaSessionBridge(appContext, appScope, MediaPlaybackTracker(appScope, browser.session))
     }
 
     val shortcuts: ShortcutRepository get() = data.shortcuts

@@ -140,8 +140,14 @@ from Jetpack WindowManager's `FoldingFeature`
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
 - **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app.
+  A page's download waits for a "Download file?" confirmation naming the file and its site,
+  unless the page already asked (the PDF viewer's save) **(default)**. Files land in the
+  public Downloads folder; removing a finished download from the list keeps its file. A
+  private tab's downloads are listed only in memory until private browsing ends, and their
+  files stay **(default)**. `blob:` and `data:` downloads are not saved yet.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
-  picture-in-picture when leaving the app during playback.
+  picture-in-picture when leaving the app during fullscreen playback. A private tab's media
+  shows a generic title on the lock screen **(default)**.
 - **Data stays local.** History, bookmarks, tabs, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
   added later without changing their callers. Android backup and device transfer exclude
