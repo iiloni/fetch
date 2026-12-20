@@ -24,6 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassSource
@@ -39,7 +40,12 @@ fun FetchShell(
     channel: ReleaseChannel,
     modifier: Modifier = Modifier,
 ) {
-    CompositionLocalProvider(LocalFetchGlassState provides rememberHazeState()) {
+    // The page area is Compose content for now, so glass can always blur it. The engine view
+    // will set LocalFetchGlassBlurEnabled from its rendering backend (ADR 0002).
+    CompositionLocalProvider(
+        LocalFetchGlassState provides rememberHazeState(),
+        LocalFetchGlassBlurEnabled provides true,
+    ) {
         val glass = FetchTheme.glass
         Box(modifier = modifier.fillMaxSize()) {
             // The page area runs edge to edge under the system bars and the pill, which blur it.
@@ -102,6 +108,8 @@ private fun AddressPill(modifier: Modifier = Modifier) {
                 .padding(horizontal = FetchTheme.spacing.xl),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // Muted text on thin glass is legible over Fetch's own background, the only thing
+        // behind the placeholder: it shows on the new tab page, never over a web page.
         Text(
             text = stringResource(R.string.address_placeholder),
             style = FetchTheme.typography.address,

@@ -116,7 +116,7 @@ from Jetpack WindowManager's `FoldingFeature`
 
 - **Palette**: warm graphite neutrals in the family of Catch, Throw and Bounce, with
   Fetch's own **Royal Iris** accent (`#5B55E6 → #3E37BD → #241F7D`). Every text pair clears
-  WCAG AA in light and dark ([ADR 0002](decisions/0002-design-system-and-glass.md)).
+  WCAG AA in light and dark where it is used, including on glass over any page ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 - **Glass**: Haze backdrop blur over the page when GeckoView renders to a `TextureView`
   (`BACKEND_TEXTURE_VIEW`); with `BACKEND_SURFACE_VIEW` the bar falls back to a translucent
   tint without blur.

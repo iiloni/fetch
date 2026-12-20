@@ -9,14 +9,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +90,55 @@ class FetchThemeTest {
     }
 
     @Test
+    fun reducedMotionFollowsTheSettingWhileOpen() {
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        var motion = FetchMotion()
+        compose.setContent { FetchTheme { motion = FetchTheme.motion } }
+        compose.runOnIdle { assertFalse(motion.reducedMotion) }
+        try {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+            resolver.notifyChange(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), null)
+            compose.runOnIdle { assertTrue(motion.reducedMotion) }
+        } finally {
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    @Test
+    fun outerTokenOverridesReachTheTheme() {
+        val typography = FetchTypography.Default.copy(body = FetchTypography.Default.caption)
+        val spacing = FetchSpacing(gutter = 20.dp)
+        var seenType: FetchTypography? = null
+        var seenSpacing: FetchSpacing? = null
+        lateinit var material: Typography
+        compose.setContent {
+            CompositionLocalProvider(LocalFetchTypography provides typography, LocalFetchSpacing provides spacing) {
+                FetchTheme {
+                    seenType = FetchTheme.typography
+                    seenSpacing = FetchTheme.spacing
+                    material = MaterialTheme.typography
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(typography, seenType)
+            assertEquals(spacing, seenSpacing)
+            assertEquals(typography.body, material.bodyLarge)
+        }
+    }
+
+    @Test
+    fun materialRolesNeverFallBackToMaterialsPalette() {
+        compose.setContent { FetchTheme(darkTheme = false) { scheme = MaterialTheme.colorScheme } }
+        compose.runOnIdle {
+            assertEquals(Color.Transparent, scheme.surfaceTint)
+            assertEquals(LightFetchColors.privateSurface, scheme.tertiaryContainer)
+            assertEquals(LightFetchColors.content, scheme.onErrorContainer)
+            assertEquals(FetchPalette.IrisOnDark, scheme.inversePrimary)
+        }
+    }
+
+    @Test
     fun motionIsExpressiveByDefault() {
         var motion = FetchMotion(reducedMotion = true)
         compose.setContent { FetchTheme { motion = FetchTheme.motion } }
@@ -124,5 +177,33 @@ class FetchThemeTest {
             assertEquals(FetchGlassMode.Solid, glass.mode)
             assertEquals(DarkFetchColors, glass.colors)
         }
+    }
+
+    @Test
+    fun glassFailsSafeToItsTintUntilAScreenOptsIntoBlur() {
+        lateinit var glass: FetchGlass
+        compose.setContent {
+            CompositionLocalProvider(LocalFetchGlassState provides rememberHazeState()) {
+                FetchTheme { glass = FetchTheme.glass }
+            }
+        }
+        compose.runOnIdle { assertEquals(FetchGlassMode.Tint, glass.mode) }
+    }
+
+    @Test
+    fun glassIsEqualWhileNothingChanges() {
+        val reads = mutableListOf<FetchGlass>()
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalFetchGlassState provides rememberHazeState()) {
+                FetchTheme(darkTheme = dark) {
+                    reads += FetchTheme.glass
+                    reads += FetchTheme.glass
+                }
+            }
+        }
+        compose.runOnIdle { assertEquals(reads[0], reads[1]) }
+        dark = true
+        compose.runOnIdle { assertNotEquals(reads.first(), reads.last()) }
     }
 }

@@ -85,7 +85,7 @@ entry, they may mark it **Reviewed** or delete it.
   like Bounce's yet; the label event runs `./scripts/dev.sh check` again (several minutes
   with a warm cache) so `validation` always reflects a check on the tested commit.
 
-## FET-7: Standalone :core:design tokens, Royal Iris palette, glass & motion layer
+## FET-7: Standalone :core:design tokens, Royal Iris palette, glass & motion layer (#2)
 
 - **Haze 2.3's blur is `hazeBlur` from `haze-blur`, not `hazeEffect`.** Haze 2 moved blur into
   a separate artifact with a typed modifier; `hazeEffect` is now the generic API for custom
@@ -130,3 +130,12 @@ entry, they may mark it **Reviewed** or delete it.
 - **Haptic mapping.** `pillSnap` → `GestureThresholdActivate`, `tabSwitch` → `SegmentTick`,
   `sheetOpen` → `ContextClick`, `confirm` → `Confirm`, `reject` → `Reject`, through Compose's
   `HapticFeedback`, which falls back by platform release and honors the system setting.
+- **Code review dispositions.** Fixed: blur now fails safe (`LocalFetchGlassBlurEnabled`
+  defaults to `false`, and screens opt in; the shell does, since its page is Compose
+  content); reduced motion observes the system setting live; `FetchGlass` is equal by
+  value; outer typography and spacing overrides are inherited like shapes; Material's
+  remaining roles (`surfaceTint` transparent, error, tertiary and inverse roles) come from
+  Fetch's tokens; the ADR and spec contrast wording now matches the glass contract.
+  Declined: clipping the drop shadow out from under the 94 % fallback glass. It shows
+  through at about 6 %, which darkens light glass by about 1 % (well within the contrast
+  margins), only raises contrast for light text in dark mode, and the Blur fill covers it.

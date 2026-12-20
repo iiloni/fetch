@@ -61,10 +61,11 @@ object FetchPalette {
  *
  * Glass comes in three fills. [glassTint] is the thin glass of the floating pill and the tab
  * strip, drawn over a live blur: [content] on it stays legible over any page, and muted or
- * accent text only over Fetch's own background (the new tab page). [glassThickTint] is for menus, popovers and sheets that hold muted or accent
- * text over busy content. [glassFallbackTint] replaces both when there is no live blur (the
- * engine renders to a `SurfaceView`), so every text role stays legible over any page without
- * relying on the blur (ADR 0002).
+ * accent text only over Fetch's own background (the new tab page). [glassThickTint] is for
+ * menus, popovers and sheets that hold muted or accent text over busy content.
+ * [glassFallbackTint] replaces both when there is no live blur (the engine renders to a
+ * `SurfaceView`), so every text role stays legible over any page without relying on the blur
+ * (ADR 0002).
  */
 @Immutable
 data class FetchColors(

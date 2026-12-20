@@ -3,6 +3,7 @@ package org.iloni.fetch.core.design
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -31,11 +32,12 @@ import dev.chrisbanes.haze.hazeSource
 val LocalFetchGlassState = staticCompositionLocalOf<HazeState?> { null }
 
 /**
- * Whether the backdrop can be blurred live. The browser screen sets it from the engine:
- * `false` while GeckoView renders to a `SurfaceView`, whose frames Compose cannot sample
- * (ADR 0002).
+ * Whether the backdrop can be blurred live. Off unless the screen that owns the page opts in:
+ * the browser screen sets it from the engine, `true` only while GeckoView renders to a
+ * `TextureView` (a `SurfaceView`'s frames cannot be sampled, ADR 0002). Failing safe keeps
+ * glass on its legible tint when a screen forgets.
  */
-val LocalFetchGlassBlurEnabled = compositionLocalOf { true }
+val LocalFetchGlassBlurEnabled = compositionLocalOf { false }
 
 /** How glass is drawn, from the backdrop and accessibility settings ([fetchGlassMode]). */
 enum class FetchGlassMode {
@@ -64,13 +66,28 @@ fun fetchGlassMode(
  * Everything glass needs from the theme, resolved at the call site: read it with
  * [FetchTheme.glass] and pass it to [fetchGlass] or [fetchGlassThick].
  */
-@Immutable
+@Stable
 class FetchGlass internal constructor(
     val mode: FetchGlassMode,
     internal val state: HazeState?,
     internal val colors: FetchColors,
     internal val styles: FetchGlassStyles,
-)
+) {
+    // Equal by value, so composables taking a FetchGlass can skip when nothing changed.
+    override fun equals(other: Any?): Boolean =
+        other is FetchGlass &&
+            mode == other.mode &&
+            state === other.state &&
+            colors == other.colors &&
+            styles === other.styles
+
+    override fun hashCode(): Int {
+        var result = mode.hashCode()
+        result = 31 * result + System.identityHashCode(state)
+        result = 31 * result + colors.hashCode()
+        return 31 * result + System.identityHashCode(styles)
+    }
+}
 
 /**
  * The Haze styles for each glass weight, built once per color scheme: Haze compares styles

@@ -1,6 +1,9 @@
 package org.iloni.fetch.core.design
 
-import android.content.Context
+import android.content.ContentResolver
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -9,9 +12,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,12 +57,14 @@ fun FetchTheme(
     val motion = remember(reducedMotion) { FetchMotion(reducedMotion = reducedMotion) }
     val hapticFeedback = LocalHapticFeedback.current
     val haptics = remember(hapticFeedback) { FetchHaptics(hapticFeedback) }
-    val typography = FetchTypography.Default
+    val typography = LocalFetchTypography.current
     val shapes = LocalFetchShapes.current
+    val spacing = LocalFetchSpacing.current
     CompositionLocalProvider(
         LocalFetchColors provides colors,
         LocalFetchTypography provides typography,
         LocalFetchShapes provides shapes,
+        LocalFetchSpacing provides spacing,
         LocalFetchMotion provides motion,
         LocalFetchHaptics provides haptics,
         LocalFetchReducedTransparency provides reducedTransparency,
@@ -95,7 +105,7 @@ object FetchTheme {
         @ReadOnlyComposable
         get() = LocalFetchMotion.current
 
-    /** Haptics bound to the current view. Outside [FetchTheme], they play nothing. */
+    /** Haptics bound to the current view; outside [FetchTheme], the platform's default feedback. */
     val haptics: FetchHaptics
         @Composable
         @ReadOnlyComposable
@@ -124,20 +134,40 @@ object FetchTheme {
 /**
  * The system's "Remove animations" accessibility setting, which sets the animator duration
  * scale to zero. Compose already skips animations then; this also lets Fetch drop overshoot
- * from motion it still runs, such as gesture-driven settling.
+ * from motion it still runs, such as gesture-driven settling. Observed, so toggling the
+ * setting while Fetch is open takes effect at once.
  */
 @Composable
-@ReadOnlyComposable
-fun systemReducedMotion(): Boolean = LocalContext.current.animatorDurationScale() == 0f
+fun systemReducedMotion(): Boolean {
+    val resolver = LocalContext.current.contentResolver
+    var reduced by remember(resolver) { mutableStateOf(resolver.animationsRemoved()) }
+    DisposableEffect(resolver) {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    reduced = resolver.animationsRemoved()
+                }
+            }
+        resolver.registerContentObserver(
+            Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+            false,
+            observer,
+        )
+        reduced = resolver.animationsRemoved()
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+    return reduced
+}
 
-private fun Context.animatorDurationScale(): Float =
-    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+private fun ContentResolver.animationsRemoved(): Boolean =
+    Settings.Global.getFloat(this, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 private fun FetchColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = accent,
         onPrimary = onAccent,
+        inversePrimary = if (isDark) FetchPalette.RoyalIrisMid else FetchPalette.IrisOnDark,
         primaryContainer = accentSubtle.compositeOver(surface),
         onPrimaryContainer = content,
         secondary = accent,
@@ -146,6 +176,8 @@ private fun FetchColors.toColorScheme(): ColorScheme {
         onSecondaryContainer = content,
         tertiary = privateAccent,
         onTertiary = onPrivateAccent,
+        tertiaryContainer = privateSurface,
+        onTertiaryContainer = content,
         background = background,
         onBackground = content,
         surface = surface,
@@ -157,8 +189,12 @@ private fun FetchColors.toColorScheme(): ColorScheme {
         surfaceContainer = surface,
         surfaceContainerHigh = surfaceElevated,
         surfaceContainerHighest = secondary,
+        // Fetch shows elevation with shadows and glass, not Material's tonal tint.
+        surfaceTint = Color.Transparent,
         error = destructive,
         onError = onDestructive,
+        errorContainer = destructive.copy(alpha = 0.12f).compositeOver(surface),
+        onErrorContainer = content,
         outline = border,
         outlineVariant = border,
     )

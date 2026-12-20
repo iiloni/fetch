@@ -20,8 +20,11 @@ without bringing Material's look.
 **Warm graphite neutrals, Royal Iris accent.** The neutrals are the companion apps' OKLCH
 tokens converted to sRGB. The accent is the stable channel's Royal Iris: its mid stop
 `#3E37BD` on light, with cream lettering, and `#9EA4FF` (OKLCH 0.75 0.13 280, the same hue
-lifted) on dark, with graphite lettering. Every text pair clears 4.5:1 and primary text 7:1,
-on every surface and on glass; `FetchColorsTest` enforces it and checks the Royal Iris stops
+lifted) on dark, with graphite lettering. Every text pair clears 4.5:1 and primary text 7:1
+on every surface it is used on. On glass over a web page, thick and fallback glass hold
+that for every text role, and thin glass (the pill) carries primary text only, at 4.5:1 or
+more over any page (see the glass decision below). `FetchColorsTest` enforces all of it,
+compositing glass over black, white and the app background, and checks the Royal Iris stops
 against `branding/`. Channel colors (preview, dev) identify builds in their icons only; the
 interface accent is the same on every channel.
 
