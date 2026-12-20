@@ -47,42 +47,55 @@ class FetchStatusBarEdgeTest {
     val compose = createComposeRule()
 
     private var visible by mutableStateOf(true)
+    private var pageColor by mutableStateOf<Color?>(null)
     private var pageClicks = 0
     private lateinit var host: View
 
     @Test
-    fun liveBlurFrostsTheStatusBarAndFadesIntoThePage() {
+    fun thePagesColorFillsTheStatusBar() {
+        pageColor = HEADER
         render(darkTheme = false, blurEnabled = true)
-        val colors = LightFetchColors
-        // A blurred flat page is the page itself, so the status bar shows the thin tint over it
-        // (or, where Haze cannot blur, the equally legible fallback tint).
-        val expected = listOf(colors.glassTint, colors.glassFallbackTint).map { it.compositeOver(PAGE_COLOR) }
-        val pixels = page()
-        for (y in listOf(1.dp, STATUS_BAR / 4, STATUS_BAR / 2 - 1.dp)) {
-            val frost = pixels.at(y)
-            assertTrue("the status bar drew ${frost.hex()} at $y", expected.any { it.distanceTo(frost) <= 6 })
-        }
-        // The lower half eases out, so the frost meets the page's top edge without a seam.
-        val fade = listOf(0.5f, 0.625f, 0.75f, 0.875f).map { pixels.at(STATUS_BAR * it) }
-        fade.zipWithNext().forEach { (above, below) ->
-            assertTrue(
-                "the fade went from ${above.hex()} to ${below.hex()}",
-                above.distanceTo(PAGE_COLOR) >= below.distanceTo(PAGE_COLOR),
-            )
-        }
-        val bottom = pixels.at(STATUS_BAR - 1.dp)
-        assertTrue("the status bar's bottom drew ${bottom.hex()}", bottom.distanceTo(PAGE_COLOR) <= 3)
-        assertColor(PAGE_COLOR, pixels.at(STATUS_BAR + 1.dp))
+        assertFlat(HEADER)
     }
 
     @Test
-    fun withoutLiveBlurTheStatusBarIsFlatFallbackGlass() {
-        render(darkTheme = false, blurEnabled = false)
+    fun thePagesColorIsUsedWithReducedTransparencyToo() {
+        // The page's own color is opaque: nothing shows through it.
+        pageColor = HEADER
+        render(darkTheme = true, blurEnabled = true, reducedTransparency = true)
+        assertFlat(HEADER)
+    }
+
+    @Test
+    fun aNewPageColorFadesAcross() {
+        pageColor = HEADER
+        render(darkTheme = false, blurEnabled = true)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { pageColor = Color.White }
+        // Robolectric only moves animations along between pictures, so take one every frame.
+        val fade =
+            List(FADE_FRAMES) {
+                compose.mainClock.advanceTimeByFrame()
+                page().at(STATUS_BAR / 2)
+            }
+        assertTrue(
+            "the status bar went ${fade.joinToString { it.hex() }}",
+            fade.any { it.distanceTo(HEADER) > 3 && it.distanceTo(Color.White) > 3 },
+        )
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFlat(Color.White)
+    }
+
+    @Test
+    fun untilThePagesColorIsKnownTheStatusBarIsFlatGlass() {
+        render(darkTheme = false, blurEnabled = true)
         assertFlat(LightFetchColors.glassFallbackTint.compositeOver(PAGE_COLOR))
     }
 
     @Test
-    fun reducedTransparencyMakesTheStatusBarSolid() {
+    fun withReducedTransparencyTheGlassIsSolid() {
         render(darkTheme = true, blurEnabled = true, reducedTransparency = true)
         assertFlat(DarkFetchColors.surfaceElevated)
     }
@@ -115,6 +128,7 @@ class FetchStatusBarEdgeTest {
 
     @Test
     fun touchesPassThroughToThePage() {
+        pageColor = HEADER
         render(darkTheme = false, blurEnabled = true)
         compose.onNodeWithTag(EDGE).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         compose.onNodeWithTag(PAGE).performTouchInput { click(Offset(centerX, (STATUS_BAR / 2).toPx())) }
@@ -153,6 +167,7 @@ class FetchStatusBarEdgeTest {
                         FetchStatusBarEdge(
                             visible = visible,
                             modifier = Modifier.align(Alignment.TopCenter).testTag(EDGE),
+                            pageColor = pageColor,
                             insets = WindowInsets(top = statusBar),
                         )
                     }
@@ -194,11 +209,15 @@ class FetchStatusBarEdgeTest {
     private companion object {
         const val PAGE = "page"
         const val EDGE = "edge"
+        const val FADE_FRAMES = 20
         val PAGE_WIDTH = 240.dp
         val PAGE_HEIGHT = 160.dp
         val STATUS_BAR = 24.dp
 
         // A page that every edge fill shows against, light or dark.
         val PAGE_COLOR = Color.Black
+
+        // A page's own color along its top, unlike any of Fetch's.
+        val HEADER = Color(0xFF1F6FB2)
     }
 }

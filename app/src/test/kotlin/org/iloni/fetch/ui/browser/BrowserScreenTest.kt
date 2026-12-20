@@ -417,7 +417,7 @@ class BrowserScreenTest {
     // Status bar edge
 
     @Test
-    fun aPageScrollsUnderASoftStatusBarEdgeButTheNewTabPageDoesNot() {
+    fun aPageGetsAStatusBarEdgeButTheNewTabPageDoesNot() {
         show()
         compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
 

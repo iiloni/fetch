@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -100,9 +99,8 @@ class FetchGlass internal constructor(
 }
 
 /**
- * The Haze styles for each glass weight and for [FetchStatusBarEdge], built once per color
- * scheme: Haze compares styles by identity, so a style rebuilt on every composition would reset
- * every glass surface.
+ * The Haze styles for each glass weight, built once per color scheme: Haze compares styles
+ * by identity, so a style rebuilt on every composition would reset every glass surface.
  */
 @Immutable
 class FetchGlassStyles internal constructor(
@@ -110,14 +108,11 @@ class FetchGlassStyles internal constructor(
 ) {
     val thin: HazeBlurStyle = blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24)
     val thick: HazeBlurStyle = blurStyle(colors.glassThickTint, colors.glassFallbackTint, blurRadius = 32)
-    internal val edge: HazeBlurStyle =
-        blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24, progressive = EdgeProgressive)
 
     private fun blurStyle(
         tint: Color,
         fallback: Color,
         blurRadius: Int,
-        progressive: HazeProgressive? = null,
     ) = HazeBlurStyle {
         blurRadius(blurRadius.dp)
         // A little grain hides banding in the blur's gradients; more reads as dirt.
@@ -129,10 +124,8 @@ class FetchGlassStyles internal constructor(
                 HazeColorEffect.tint(tint),
             ),
         )
-        // If Haze cannot blur on this device after all, stay as legible as the Tint mode. A
-        // progressive style fades the fallback with the same mask.
+        // If Haze cannot blur on this device after all, stay as legible as the Tint mode.
         fallbackColorEffect(HazeColorEffect.tint(fallback))
-        progressive(progressive)
     }
 }
 

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,7 +27,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,7 +45,7 @@ class FetchTopSafeAreaTest {
 
     @Test
     fun thePageStartsBelowTheStatusBar() {
-        render(blurEnabled = true)
+        render()
         compose.onNodeWithTag(CONTENT).assertTopPositionInRootIsEqualTo(STATUS_BAR)
         val pixels = page()
         assertColor(LEFT_EDGE, pixels.at(LEFT, STATUS_BAR + 1.dp))
@@ -56,27 +54,18 @@ class FetchTopSafeAreaTest {
     }
 
     @Test
-    fun theStatusBarExtendsThePagesTopRow() {
-        render(blurEnabled = true)
+    fun nothingOfThePageIsDrawnUnderTheStatusBar() {
+        render()
         val pixels = page()
-        // Each column keeps the color of the page's top row, all the way up, and nothing of the
-        // page below that row reaches the status bar.
         for (y in listOf(1.dp, STATUS_BAR / 2, STATUS_BAR - 1.dp)) {
-            assertColor(LEFT_EDGE, pixels.at(LEFT, y))
-            assertColor(RIGHT_EDGE, pixels.at(RIGHT, y))
+            assertColor(BEHIND, pixels.at(LEFT, y))
+            assertColor(BEHIND, pixels.at(RIGHT, y))
         }
     }
 
     @Test
-    fun withoutALiveBlurThePageIsNotExtended() {
-        render(blurEnabled = false)
-        compose.onNodeWithTag(CONTENT).assertTopPositionInRootIsEqualTo(STATUS_BAR)
-        assertColor(BEHIND, page().at(LEFT, STATUS_BAR / 2))
-    }
-
-    @Test
     fun fullscreenGivesThePageTheWholeArea() {
-        render(blurEnabled = true)
+        render()
         compose.runOnIdle { enabled = false }
         compose.onNodeWithTag(CONTENT).assertTopPositionInRootIsEqualTo(0.dp)
         val pixels = page()
@@ -89,30 +78,22 @@ class FetchTopSafeAreaTest {
 
     @Test
     fun withoutAStatusBarThePageTakesTheWholeArea() {
-        render(blurEnabled = true, statusBar = 0.dp)
+        render(statusBar = 0.dp)
         compose.onNodeWithTag(CONTENT).assertTopPositionInRootIsEqualTo(0.dp)
         assertColor(LEFT_EDGE, page().at(LEFT, 1.dp))
     }
 
-    private fun render(
-        blurEnabled: Boolean,
-        statusBar: Dp = STATUS_BAR,
-    ) {
+    private fun render(statusBar: Dp = STATUS_BAR) {
         compose.setContent {
             FetchTheme(darkTheme = false, reducedMotion = false) {
                 host = LocalView.current
-                CompositionLocalProvider(
-                    LocalFetchGlassState provides rememberHazeState(),
-                    LocalFetchGlassBlurEnabled provides blurEnabled,
-                ) {
-                    Box(Modifier.size(PAGE_WIDTH, PAGE_HEIGHT).background(BEHIND).testTag(PAGE)) {
-                        FetchTopSafeArea(
-                            enabled = enabled,
-                            modifier = Modifier.fillMaxSize(),
-                            insets = WindowInsets(top = statusBar),
-                        ) {
-                            Page()
-                        }
+                Box(Modifier.size(PAGE_WIDTH, PAGE_HEIGHT).background(BEHIND).testTag(PAGE)) {
+                    FetchTopSafeArea(
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxSize(),
+                        insets = WindowInsets(top = statusBar),
+                    ) {
+                        Page()
                     }
                 }
             }
@@ -168,7 +149,7 @@ class FetchTopSafeAreaTest {
         val PAGE_HEIGHT = 160.dp
         val STATUS_BAR = 24.dp
 
-        // The page's top edge: two pixels or more at any density, so it covers the stretch.
+        // The page's top edge, which must start right below the status bar.
         val EDGE_ROW = 2.dp
         val LEFT = PAGE_WIDTH / 4
         val RIGHT = PAGE_WIDTH * 3 / 4
