@@ -2,7 +2,11 @@ package org.iloni.fetch
 
 import android.content.Context
 import androidx.annotation.StringRes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRepository
@@ -13,6 +17,7 @@ import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
+import java.io.File
 
 /**
  * The app's object graph, wired by hand (ADR 0001: no DI framework). One instance lives in
@@ -30,10 +35,23 @@ class AppContainer(
 
     val engine: BrowserEngine by lazy { engineFactory(appContext) }
 
-    /** The browser's state above any activity, so recreating one never reloads the page. */
-    val browser: BrowserController by lazy { BrowserController(engine) }
-
     private val data by lazy { DataModule.create(appContext) }
+
+    /**
+     * The browser's tabs above any activity, so recreating one never reloads a page. Regular
+     * tabs are saved in Room and their pictures in the cache; reading them back starts no
+     * engine work until a tab with a page is shown.
+     */
+    val browser: BrowserController by lazy {
+        BrowserController(
+            engine = engine,
+            savedTabs = savedTabs,
+            history = history,
+            thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+    }
+
     val shortcuts: ShortcutRepository get() = data.shortcuts
     val settings: SettingsRepository get() = data.settings
     val bookmarks: BookmarkRepository get() = data.bookmarks

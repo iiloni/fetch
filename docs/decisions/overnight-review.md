@@ -288,3 +288,90 @@ entry, they may mark it **Reviewed** or delete it.
   shrinks the visual viewport and scrolls the focused field into view; resizing the view
   as well would subtract the keyboard twice. A device check of a form near the bottom of a
   page should confirm it.
+
+## FET-9: Multi-tab engine lifecycle, private browsing and external App Links (#PR_NUMBER)
+
+- **Sessions open lazily.** A tab is a `TabModel` whether or not it has an engine session.
+  A new tab opens its session on the address bar's first use (as in FET-8); a restored tab
+  only when it is shown, so restoring a long strip starts one session, not one per tab.
+  Background sessions stay open once created; GeckoView deactivates a session whose view
+  releases it. **Deferred:** closing background sessions under memory pressure
+  (`onTrimMemory`, keeping their saved state for a lazy reopen), as Firefox does.
+- **Saving regular tabs.** Changes to the strip's shape (open, close, reorder, the active
+  tab) rewrite every saved tab with `replaceAll`; a change inside one tab (navigation,
+  title, a new engine state from `EngineSession.savedStateVersion`, a picture) saves only
+  that tab. Saves gather for 1 s, and `MainActivity.onStop` saves at once, since Android
+  may end the process from there. A tab that never opened its session keeps the state it
+  was saved with. Private tabs have no saved form at all (`toSaved` refuses one), and the
+  engine returns no state for a private session either.
+- **Restore at launch.** The active saved tab opens its session and restores its engine
+  state; if the state cannot be read, its address loads instead. A link another app sends
+  while the saved tabs are being read becomes a tab after them and keeps the screen. The
+  new tab page waits until the saved tabs are back, so a restored page never flashes it.
+- **History comes from Gecko's `HistoryDelegate.onVisited`**: top-level web pages only,
+  never redirect sources or error pages, titles written as they arrive. Private sessions
+  get no history delegate at all, and the controller ignores visits from private tabs too.
+- **Thumbnails.** Taken 600 ms after a page stops loading (so it has painted) while it is
+  on screen, before switching away, and when the app goes to the background; scaled to
+  480 px wide and kept as WebP in `cacheDir/tab_thumbnails` for regular tabs (deleted with
+  the tab, orphans pruned at launch), in memory only for private tabs. Nothing displays
+  them yet: FET-11's switcher reads `TabThumbnailStore`.
+- **Closing tabs.** The tab in the closed one's place becomes active, else the one before.
+  Closing the last regular tab leaves a new tab page; closing the last private tab, or
+  "Close private tabs", ends private browsing and returns to the regular set's active tab.
+  Gecko discards the private context's cookies, storage and cache when its last private
+  session closes, so Fetch does not clear anything itself.
+- **`target="_blank"` links now open a new tab** beside their opener (after tabs it
+  already opened), in the same mode, replacing FET-8's open-in-the-same-tab. Fetch loads
+  the new tab itself, so the page gets no `window.opener` (as `noopener`); pop-ups without
+  a gesture stay refused.
+- **Back across tabs (spec updated, marked default).** Back from a tab's first page closes
+  it and returns to the tab whose link opened it, or, for a tab another app sent, closes it
+  and leaves Fetch for that app in the same press (`moveTaskToBack`), as Chrome does. The
+  spec listed "closes a tab opened by another app, then leaves the app" as steps; one press
+  that returns to the sending app seemed the intent. Change `TabBack` handling in
+  `BrowserScreen` to split them.
+- **App Links.** Only links the user follows (a gesture, not a navigation Fetch started)
+  may leave Fetch, so typed addresses, restored tabs and links from other apps never bounce
+  back out. A web link leaves only for an app whose domain claim Android honors
+  (`DomainVerificationManager`: verified, or chosen by the user, with link handling on),
+  excluding browsers and Fetch, and never while following links within the site already
+  open (same host, ignoring `www.`), as other browsers do. Every handoff intent carries
+  `FLAG_ACTIVITY_REQUIRE_NON_BROWSER`, so it can never reopen Fetch or another browser;
+  `intent:` links lose their component, flags (URI grants) and clip data, gain the
+  browsable category (selector too), and are refused when aimed at Fetch or at `file:` or
+  `content:` data. Other schemes are started without looking them up first (no
+  `QUERY_ALL_PACKAGES`; `:core:engine`'s manifest only queries web-link handlers). When no
+  app takes a link, a web link or an `intent:` link's `browser_fallback_url` loads in the
+  tab; otherwise a toast says no app can open it. Only the active tab may send the user to
+  an app. Subframes never hand off.
+- **Private tabs ask first** ("Open in another app?" with Open / Stay here) before any
+  handoff, since the app sees the link outside private browsing; staying loads a web link
+  in the tab. Firefox asks the same way. Remove the dialog in `BrowserScreen` to hand off
+  directly.
+- **Interim Compact tab list.** The brief kept the switcher for FET-11, but without one a
+  phone could not switch tabs, so the tab count opens `TabListMenu`: the set's tabs (tap to
+  show, close each), a new tab, and the way to the other set. FET-11 replaces it. The
+  Expanded strip now lists the set's tabs (scrolled to the active one) and its `+` opens a
+  new tab; there is no close control on chips yet.
+- **Private mode is marked** by a filled Royal Iris count badge in the pill, a private
+  badge at the start of the Expanded strip, and a private new tab page on the private
+  surface. The pill itself keeps its usual glass.
+- **`MainActivity` is `singleTask`** and takes `http`/`https` `ACTION_VIEW` links (also what
+  makes Fetch eligible as the default browser). The activity is exported, so the address is
+  checked again in code: only web addresses open, and a replayed launch from recents or a
+  recreated activity does not reopen its link.
+- **`GeckoBrowserEngine` changed in one place** (passing `AndroidExternalApps` to
+  `createSession`), to stay clear of FET-15's runtime and extension work.
+- **Tests.** `:core:engine` gained Robolectric for intent parsing and package manager
+  lookups (`AndroidExternalAppsTest`, `LoadDecisionTest`). Controller tests use an unconfined
+  test dispatcher to match `Dispatchers.Main.immediate`, and advance virtual time
+  explicitly, because `advanceUntilIdle` ignores the background scope's delayed saves.
+- **AI review recommended, not applied.** The PR touches engine navigation and App Link
+  handoff, which AGENTS.md lists for a cubic review; it needs the owner's approval.
+- **Device-only checks.** Robolectric cannot run GeckoView, so these need a device: session
+  state round trip across a real process death, `capturePixels` thumbnails (and that
+  switching tabs right after a load still captures), an App Link to an installed app
+  (YouTube, Maps) and a Chrome-installed PWA, `intent:` links with a fallback, a `mailto:`
+  link with and without a mail app, and that closing the last private tab clears its
+  cookies.

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tabs and private browsing -->
+    <plurals name="bar_private_tab_count">
+        <item quantity="one">%d private tab</item>
+        <item quantity="other">%d private tabs</item>
+    </plurals>
+    <string name="menu_new_tab">New tab</string>
+    <string name="menu_new_private_tab">New private tab</string>
+    <string name="menu_close_tab">Close tab</string>
+    <string name="menu_close_private_tabs">Close private tabs</string>
+    <string name="tabs_title">Tabs</string>
+    <string name="tabs_private_title">Private tabs</string>
+    <string name="tab_close">Close %1$s</string>
+    <string name="tabs_show_private">Private tabs (%1$d)</string>
+    <string name="tabs_show_regular">Regular tabs (%1$d)</string>
+    <string name="new_tab_private_title">Private tab</string>
+    <string name="new_tab_private_body">Fetch forgets this tab\'s history, cookies and site data when you close your last private tab.</string>
+
+    <!-- Links that open in other apps -->
+    <string name="app_link_title">Open in another app?</string>
+    <string name="app_link_body">This link opens outside private browsing, where the app can see it.</string>
+    <string name="app_link_open">Open</string>
+    <string name="app_link_stay">Stay here</string>
+    <string name="app_link_none">No app can open this link</string>
+</resources>

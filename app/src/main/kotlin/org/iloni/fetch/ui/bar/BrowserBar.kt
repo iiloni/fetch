@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -97,6 +100,15 @@ data class PageChrome(
     val tabTitle: String = "",
 )
 
+/** A tab as the Expanded tier's strip shows it. */
+@Immutable
+data class TabStripItem(
+    val id: String,
+    /** The page's title or host; empty for a new tab. */
+    val title: String,
+    val isActive: Boolean,
+)
+
 enum class PageSecurity { None, Secure, NotSecure }
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -108,6 +120,7 @@ data class BarActions(
     val onExpand: () -> Unit = {},
     val onTabs: () -> Unit = {},
     val onNewTab: () -> Unit = {},
+    val onSelectTab: (String) -> Unit = {},
     val onMenu: () -> Unit = {},
 )
 
@@ -115,6 +128,9 @@ data class BarActions(
  * The bar in either tier (spec: The bar, Responsive tiers). One glass pill morphs between
  * Browsing, the collapsed mini-pill and Editing on the bar spring; in the Expanded tier it is
  * the detached URL pill on the [side] of the row, and the tab strip fills the rest.
+ *
+ * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
+ * count and the strip. [tabs] fill the Expanded tier's strip.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen.
@@ -130,6 +146,8 @@ fun BrowserBar(
     actions: BarActions,
     modifier: Modifier = Modifier,
     tabCount: Int = 1,
+    isPrivate: Boolean = false,
+    tabs: List<TabStripItem> = emptyList(),
     hidden: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
@@ -169,7 +187,12 @@ fun BrowserBar(
                 enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
                 exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
             ) {
-                TabStripPreview(page.tabTitle, actions.onNewTab)
+                TabStrip(
+                    tabs = tabs.ifEmpty { listOf(TabStripItem(id = "", title = page.tabTitle, isActive = true)) },
+                    isPrivate = isPrivate,
+                    onSelect = actions.onSelectTab,
+                    onNewTab = actions.onNewTab,
+                )
             }
         }
 
@@ -229,7 +252,7 @@ fun BrowserBar(
                         else -> Modifier.width(urlPillWidth)
                     }
                 when (target) {
-                    PillContent.Full -> BrowsingPill(page, tabCount.takeUnless { expanded }, actions, width)
+                    PillContent.Full -> BrowsingPill(page, tabCount.takeUnless { expanded }, isPrivate, actions, width)
                     PillContent.Mini -> MiniPill(page)
                     PillContent.Editing -> EditingPill(editor, actions, width)
                 }
@@ -252,6 +275,7 @@ private fun BrowsingPill(
     page: PageChrome,
     /** Null in the Expanded tier, whose tab strip shows the tabs. */
     tabCount: Int?,
+    isPrivate: Boolean,
     actions: BarActions,
     modifier: Modifier = Modifier,
 ) {
@@ -262,7 +286,7 @@ private fun BrowsingPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AddressButton(page, actions.onStartEditing, Modifier.weight(1f).fillMaxHeight())
-            if (tabCount != null) TabCountButton(tabCount, actions.onTabs)
+            if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs)
             PillIconButton(
                 icon = FetchIcons.More,
                 label = stringResource(R.string.bar_menu),
@@ -464,14 +488,21 @@ private fun GoButton(
     }
 }
 
+/** The open tabs; in private mode a filled iris badge, so the mode is never missed. */
 @Composable
 private fun TabCountButton(
     count: Int,
+    isPrivate: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
-    val label = pluralStringResource(R.plurals.bar_tab_count, count, count)
+    val label =
+        if (isPrivate) {
+            pluralStringResource(R.plurals.bar_private_tab_count, count, count)
+        } else {
+            pluralStringResource(R.plurals.bar_tab_count, count, count)
+        }
     Box(
         modifier =
             modifier
@@ -486,10 +517,23 @@ private fun TabCountButton(
             modifier =
                 Modifier
                     .size(22.dp)
-                    .border(1.75.dp, colors.content, FetchTheme.shapes.control),
+                    .then(
+                        if (isPrivate) {
+                            Modifier
+                                .clip(FetchTheme.shapes.control)
+                                .background(colors.privateAccent)
+                                .testTag(PRIVATE_INDICATOR_TAG)
+                        } else {
+                            Modifier.border(1.75.dp, colors.content, FetchTheme.shapes.control)
+                        },
+                    ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = count.toString(), style = FetchTheme.typography.caption, color = colors.content)
+            Text(
+                text = count.toString(),
+                style = FetchTheme.typography.caption,
+                color = if (isPrivate) colors.onPrivateAccent else colors.content,
+            )
         }
     }
 }
@@ -572,17 +616,25 @@ private const val MIN_VISIBLE_PROGRESS = 5
 private val PROGRESS_HEIGHT: Dp = 2.dp
 
 /**
- * The Expanded tier's tab strip. Milestone 1 has one tab, shown active, and the new tab
- * control; tabs proper arrive with the tab epic.
+ * The Expanded tier's tab strip: the open tabs of the set showing, the active one raised,
+ * scrolled to keep it in view, and the new tab control. A private set starts with the
+ * private badge.
  */
 @Composable
-private fun TabStripPreview(
-    title: String,
+private fun TabStrip(
+    tabs: List<TabStripItem>,
+    isPrivate: Boolean,
+    onSelect: (String) -> Unit,
     onNewTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
+    val list = rememberLazyListState()
+    val activeIndex = tabs.indexOfFirst { it.isActive }
+    LaunchedEffect(activeIndex, tabs.size) {
+        if (activeIndex >= 0) list.animateScrollToItem(activeIndex)
+    }
     Row(
         modifier =
             modifier
@@ -592,32 +644,88 @@ private fun TabStripPreview(
                 .padding(spacing.pillInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .weight(1f, fill = false)
-                    .widthIn(max = 260.dp)
-                    .fillMaxHeight()
-                    .clip(FetchTheme.shapes.pillInner)
-                    // Nearly opaque, so the title keeps full contrast over any page.
-                    .background(colors.glassFallbackTint)
-                    .border(1.dp, colors.glassBorder, FetchTheme.shapes.pillInner)
-                    .padding(horizontal = 14.dp)
-                    .semantics { selected = true },
+        if (isPrivate) {
+            val label = stringResource(R.string.tabs_private_title)
+            Box(
+                modifier =
+                    Modifier
+                        .padding(horizontal = spacing.xs)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(colors.privateAccent)
+                        .semantics { contentDescription = label }
+                        .testTag(PRIVATE_INDICATOR_TAG),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = FetchIcons.Private,
+                    contentDescription = null,
+                    tint = colors.onPrivateAccent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        LazyRow(
+            state = list,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
-            Text(
-                text = title.ifEmpty { stringResource(R.string.tab_untitled) },
-                style = FetchTheme.typography.tabTitle,
-                color = colors.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            itemsIndexed(tabs, key = { index, tab -> tab.id.ifEmpty { "tab$index" } }) { _, tab ->
+                TabChip(tab, isPrivate, onSelect)
+            }
+        }
+        PillIconButton(icon = FetchIcons.Plus, label = stringResource(R.string.tab_new), onClick = onNewTab)
+    }
+}
+
+@Composable
+private fun TabChip(
+    tab: TabStripItem,
+    isPrivate: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val shape = FetchTheme.shapes.pillInner
+    val title = tab.title.ifEmpty { stringResource(R.string.tab_untitled) }
+    Row(
+        modifier =
+            modifier
+                .widthIn(min = 96.dp, max = 240.dp)
+                .fillMaxHeight()
+                .clip(shape)
+                .then(
+                    if (tab.isActive) {
+                        // Nearly opaque, so the title keeps full contrast over any page.
+                        Modifier
+                            .background(colors.glassFallbackTint)
+                            .border(1.dp, colors.glassBorder, shape)
+                    } else {
+                        Modifier
+                    },
+                ).clickable(role = Role.Tab) { onSelect(tab.id) }
+                .padding(horizontal = 14.dp)
+                .semantics { selected = tab.isActive }
+                .testTag(TAB_CHIP_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (tab.isActive) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (isPrivate) colors.privateAccent else colors.accent),
             )
         }
-        Spacer(Modifier.weight(1f, fill = true).widthIn(min = spacing.sm))
-        PillIconButton(icon = FetchIcons.Plus, label = stringResource(R.string.tab_new), onClick = onNewTab)
+        Text(
+            text = title,
+            style = FetchTheme.typography.tabTitle,
+            color = colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -645,3 +753,5 @@ const val TAB_COUNT_TAG = "bar_tabs"
 const val MENU_BUTTON_TAG = "bar_menu"
 const val PROGRESS_TAG = "bar_progress"
 const val TAB_STRIP_TAG = "tab_strip"
+const val TAB_CHIP_TAG = "tab_chip"
+const val PRIVATE_INDICATOR_TAG = "private_indicator"

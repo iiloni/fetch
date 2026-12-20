@@ -1,6 +1,8 @@
 package org.iloni.fetch.core.engine.gecko
 
+import android.graphics.Bitmap
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,10 +11,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.ExternalApps
+import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.webSiteOf
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -21,17 +28,26 @@ import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebRequestError
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 
 /**
  * [EngineSession] over one [GeckoSession]. GeckoView calls its delegates on the main thread;
  * each one maps onto the session's state flows. The session is attached to at most one
  * [GeckoView] at a time ([attach], [detach]), and remembers the toolbar geometry so a new
- * view picks it up.
+ * view picks it up. GeckoView itself deactivates a session whose view releases it, so
+ * background tabs stop rendering.
+ *
+ * A private session ([isPrivate]) runs in Gecko's private browsing context: its cookies,
+ * storage and cache are kept apart and discarded when the last private session closes. It
+ * reports no visits and returns no saved state, so nothing of it can be written to disk.
  */
 internal class GeckoEngineSession(
     private val runtime: GeckoRuntime,
     override val isPrivate: Boolean,
     desktopMode: Boolean,
+    private val externalApps: ExternalApps,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
 
@@ -44,6 +60,9 @@ internal class GeckoEngineSession(
     private val mutableEvents =
         MutableSharedFlow<EngineEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val events: SharedFlow<EngineEvent> = mutableEvents.asSharedFlow()
+
+    private val mutableSavedStateVersion = MutableStateFlow(0L)
+    override val savedStateVersion: StateFlow<Long> = mutableSavedStateVersion.asStateFlow()
 
     private var view: GeckoView? = null
     private var toolbarMaxHeight = 0
@@ -65,6 +84,8 @@ internal class GeckoEngineSession(
         session.progressDelegate = Progress()
         session.contentDelegate = Content()
         session.scrollDelegate = Scroll()
+        // Private sessions record no history at all, so they get no history delegate.
+        if (!isPrivate) session.historyDelegate = History()
         session.open(runtime)
     }
 
@@ -142,6 +163,43 @@ internal class GeckoEngineSession(
 
     override fun exitFullScreen() = session.exitFullScreen()
 
+    override fun saveState(): String? = if (isPrivate) null else savedState?.toString()
+
+    override fun restoreState(serialized: String): Boolean {
+        if (closed) return false
+        val restored = GeckoSession.SessionState.fromString(serialized) ?: return false
+        savedState = restored
+        pendingRecovery = null
+        session.restoreState(restored)
+        // The page reports itself as it loads; until then the bar shows where it is going.
+        restored.currentPage()?.let { page ->
+            mutableState.update {
+                it.restored(
+                    url = page.url,
+                    title = page.title,
+                    canGoBack = page.index > 0,
+                    canGoForward = page.index < page.count - 1,
+                )
+            }
+        }
+        return true
+    }
+
+    override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
+        val target = view ?: return null
+        if (closed || state.value.isBlank) return null
+        val pixels =
+            try {
+                target.capturePixels().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // No surface yet, or it went away while the frame was read.
+                null
+            } ?: return null
+        return pixels.scaledToWidth(maxWidthPx)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -202,18 +260,34 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             request: LoadRequest,
         ): GeckoResult<AllowOrDeny>? =
-            when (loadDecision(request.target, request.hasUserGesture, request.uri)) {
+            when (
+                val decision =
+                    loadDecision(
+                        LinkRequest(
+                            uri = request.uri,
+                            triggerUri = request.triggerUri,
+                            target = request.target,
+                            hasUserGesture = request.hasUserGesture,
+                            isDirectNavigation = request.isDirectNavigation,
+                        ),
+                        externalApps,
+                    )
+            ) {
                 LoadDecision.Allow -> {
                     null
                 }
 
-                LoadDecision.OpenHere -> {
-                    // One tab for now: a link meant for a new window opens in this one.
-                    session.loadUri(request.uri)
+                LoadDecision.Deny -> {
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
 
-                LoadDecision.Deny -> {
+                is LoadDecision.OpenInNewTab -> {
+                    mutableEvents.tryEmit(EngineEvent.OpenInNewTab(decision.url))
+                    GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+
+                is LoadDecision.OpenApp -> {
+                    mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link))
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
             }
@@ -260,6 +334,20 @@ internal class GeckoEngineSession(
             sessionState: GeckoSession.SessionState,
         ) {
             savedState = sessionState
+            if (!isPrivate) mutableSavedStateVersion.update { it + 1 }
+        }
+    }
+
+    private inner class History : GeckoSession.HistoryDelegate {
+        override fun onVisited(
+            session: GeckoSession,
+            url: String,
+            lastVisitedURL: String?,
+            flags: Int,
+        ): GeckoResult<Boolean> {
+            val visit = visitToRecord(url, flags, isPrivate) ?: return GeckoResult.fromValue(false)
+            mutableEvents.tryEmit(EngineEvent.PageVisited(visit))
+            return GeckoResult.fromValue(true)
         }
     }
 
@@ -323,28 +411,126 @@ internal class GeckoEngineSession(
     }
 }
 
+/** A top-level navigation GeckoView asks about, without GeckoView's types. */
+internal data class LinkRequest(
+    val uri: String,
+    /** The page the navigation started from, if any. */
+    val triggerUri: String? = null,
+    val target: Int = GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT,
+    val hasUserGesture: Boolean = false,
+    /** Fetch itself asked for it: a typed address, a restored tab, a link from another app. */
+    val isDirectNavigation: Boolean = false,
+)
+
 /** What to do with a navigation GeckoView asks about. */
-internal enum class LoadDecision { Allow, OpenHere, Deny }
+internal sealed interface LoadDecision {
+    data object Allow : LoadDecision
+
+    data object Deny : LoadDecision
+
+    data class OpenInNewTab(
+        val url: String,
+    ) : LoadDecision
+
+    data class OpenApp(
+        val link: ExternalLink,
+    ) : LoadDecision
+}
 
 /**
- * Links that target a new window open in the current tab while there is only one; a new
- * window the user did not ask for (a pop-up opened without a gesture) is refused. Only web
- * addresses are reopened: Fetch loads them with its own authority, which must never carry a
- * page into a `file:`, `data:` or other local document that Gecko would refuse it.
+ * Only a link the user followed may leave the browser: a page cannot start apps on its own,
+ * and what Fetch loads itself (a typed address, a link another app sent) is never handed
+ * back out, so Fetch and an app cannot pass a link between them forever.
+ *
+ * - Schemes only apps open (`mailto:`, `intent:`) go to [apps], or nowhere.
+ * - A web link goes to the app that owns its domain, unless the user is already on that site
+ *   in Fetch: following links within a site keeps them here, as in other browsers.
+ * - A web link meant for a new window opens in a new tab; a pop-up without a gesture, or a
+ *   new window for a non-web document, is refused. Fetch loads the new tab with its own
+ *   authority, which must never carry a page into a local document Gecko would refuse it.
  */
 internal fun loadDecision(
-    target: Int,
-    hasUserGesture: Boolean,
-    uri: String,
-): LoadDecision =
-    when {
-        target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW -> LoadDecision.Allow
-        hasUserGesture && uri.isWebUrl() -> LoadDecision.OpenHere
+    request: LinkRequest,
+    apps: ExternalApps,
+): LoadDecision {
+    val kind = LinkKind.of(request.uri)
+    val followed = request.hasUserGesture && !request.isDirectNavigation
+    if (kind == LinkKind.External) {
+        if (!followed) return LoadDecision.Deny
+        return apps.forExternalLink(request.uri)?.let(LoadDecision::OpenApp) ?: LoadDecision.Deny
+    }
+    if (kind == LinkKind.Web && followed && !request.staysOnSite()) {
+        apps.forWebLink(request.uri)?.let { return LoadDecision.OpenApp(it) }
+    }
+    return when {
+        request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW -> LoadDecision.Allow
+        request.hasUserGesture && kind == LinkKind.Web -> LoadDecision.OpenInNewTab(request.uri)
         else -> LoadDecision.Deny
     }
+}
 
-private fun String.isWebUrl(): Boolean =
-    startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true)
+private fun LinkRequest.staysOnSite(): Boolean {
+    val from = triggerUri?.let(::webSiteOf) ?: return false
+    return from == webSiteOf(uri)
+}
+
+/**
+ * The address a visit adds to history, or null: only top-level web pages of a regular
+ * session, never a redirect that led elsewhere or an error page.
+ */
+internal fun visitToRecord(
+    url: String,
+    flags: Int,
+    isPrivate: Boolean,
+): String? {
+    val skipped =
+        GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE or
+            GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT or
+            GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
+    return url.takeIf {
+        !isPrivate &&
+            flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0 &&
+            flags and skipped == 0 &&
+            LinkKind.of(url) == LinkKind.Web
+    }
+}
+
+/** The entry a saved session shows, at [index] of [count] history entries. */
+private class SavedPage(
+    val url: String,
+    val title: String,
+    val index: Int,
+    val count: Int,
+)
+
+private fun GeckoSession.SessionState.currentPage(): SavedPage? =
+    try {
+        val index = currentIndex
+        val count = size
+        if (index !in 0 until count) {
+            null
+        } else {
+            val item = get(index)
+            SavedPage(item.uri.orEmpty(), item.title.orEmpty(), index, count)
+        }
+    } catch (_: RuntimeException) {
+        // History this engine cannot read (from an older version): the session still restores.
+        null
+    }
+
+private suspend fun <T> GeckoResult<T>.await(): T? =
+    suspendCancellableCoroutine { continuation ->
+        accept(
+            { value -> continuation.resume(value) },
+            { error -> continuation.resumeWithException(error ?: IllegalStateException("GeckoResult failed")) },
+        )
+    }
+
+private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {
+    if (width <= maxWidthPx || maxWidthPx <= 0) return this
+    val height = (height * maxWidthPx / width.toFloat()).roundToInt().coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(this, maxWidthPx, height, true).also { if (it !== this) recycle() }
+}
 
 // How each GeckoView callback changes the session state. Pure, so tested without the engine.
 
@@ -364,6 +550,26 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         canGoForward = false,
         isSecure = false,
         isFullScreen = false,
+    )
+
+/**
+ * A saved session was restored: until its page reports itself, the state shows the address
+ * and title it is loading, so a restored tab never flashes the new tab page.
+ */
+internal fun EngineSessionState.restored(
+    url: String,
+    title: String,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+): EngineSessionState =
+    copy(
+        url = url,
+        title = title,
+        isLoading = url.isNotEmpty(),
+        progress = 0,
+        canGoBack = canGoBack,
+        canGoForward = canGoForward,
+        isSecure = false,
     )
 
 /** The address changed, including same-document navigations, which keep the title. */

@@ -1,0 +1,113 @@
+package org.iloni.fetch.core.engine.gecko
+
+import android.content.Intent
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.engine.ExternalApps
+import org.iloni.fetch.core.engine.ExternalLink
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoSession.NavigationDelegate
+
+@RunWith(AndroidJUnit4::class)
+class LoadDecisionTest {
+    /** Every web link has an app, and every other scheme opens; records what was asked. */
+    private class AllApps : ExternalApps {
+        val asked = mutableListOf<String>()
+
+        override fun forWebLink(url: String): ExternalLink = link(url, fallback = url).also { asked += url }
+
+        override fun forExternalLink(uri: String): ExternalLink = link(uri, fallback = null).also { asked += uri }
+
+        fun link(
+            uri: String,
+            fallback: String?,
+        ) = ExternalLink(uri, Intent(Intent.ACTION_VIEW, Uri.parse(uri)), fallback)
+    }
+
+    private val apps = AllApps()
+
+    private fun decide(
+        uri: String,
+        gesture: Boolean = true,
+        direct: Boolean = false,
+        trigger: String? = "https://news.example/",
+        target: Int = NavigationDelegate.TARGET_WINDOW_CURRENT,
+    ) = loadDecision(LinkRequest(uri, trigger, target, gesture, direct), apps)
+
+    @Test
+    fun aFollowedLinkToAnAppSchemeOpensTheApp() {
+        val decision = decide("mailto:someone@example.com")
+        assertTrue(decision is LoadDecision.OpenApp)
+        assertEquals("mailto:someone@example.com", (decision as LoadDecision.OpenApp).link.uri)
+    }
+
+    @Test
+    fun aPageCannotStartAnAppOnItsOwn() {
+        assertEquals(LoadDecision.Deny, decide("intent://x/#Intent;scheme=custom;end", gesture = false))
+        assertEquals(LoadDecision.Deny, decide("market://details?id=x", gesture = false, trigger = null))
+    }
+
+    @Test
+    fun anAppSchemeNoAppAcceptsOpensNothing() {
+        val decision = loadDecision(LinkRequest("zoommtg://join", hasUserGesture = true), ExternalApps.None)
+        assertEquals(LoadDecision.Deny, decision)
+    }
+
+    @Test
+    fun aFollowedLinkToAnotherSiteOpensTheAppThatOwnsIt() {
+        val decision = decide("https://video.example/watch?v=1")
+        assertTrue(decision is LoadDecision.OpenApp)
+    }
+
+    @Test
+    fun followingLinksWithinASiteStaysInFetch() {
+        assertEquals(
+            LoadDecision.Allow,
+            decide("https://video.example/watch?v=2", trigger = "https://www.video.example/watch?v=1"),
+        )
+        assertTrue("the same host counts, not another subdomain", apps.asked.isEmpty())
+        assertTrue(decide("https://m.video.example/", trigger = "https://video.example/") is LoadDecision.OpenApp)
+    }
+
+    @Test
+    fun whatFetchLoadsItselfIsNeverHandedOut() {
+        // A typed address, a restored tab or a link another app sent: no ping-pong.
+        assertEquals(LoadDecision.Allow, decide("https://video.example/", direct = true, trigger = null))
+        assertEquals(LoadDecision.Deny, decide("mailto:someone@example.com", direct = true))
+        assertTrue(apps.asked.isEmpty())
+    }
+
+    @Test
+    fun aLoadWithoutAGestureStaysInTheTab() {
+        assertEquals(LoadDecision.Allow, decide("https://video.example/", gesture = false))
+        assertTrue(apps.asked.isEmpty())
+    }
+
+    @Test
+    fun aNewWindowLinkAnAppOwnsOpensTheAppRatherThanATab() {
+        val decision = decide("https://video.example/", target = NavigationDelegate.TARGET_WINDOW_NEW)
+        assertTrue(decision is LoadDecision.OpenApp)
+
+        val noApps =
+            loadDecision(
+                LinkRequest(
+                    "https://video.example/",
+                    target = NavigationDelegate.TARGET_WINDOW_NEW,
+                    hasUserGesture = true,
+                ),
+                ExternalApps.None,
+            )
+        assertEquals(LoadDecision.OpenInNewTab("https://video.example/"), noApps)
+    }
+
+    @Test
+    fun engineAddressesAreNeverOfferedToApps() {
+        for (uri in listOf("about:blank", "javascript:void(0)", "data:text/html,x", "file:///sdcard/x")) {
+            assertEquals(uri, LoadDecision.Allow, decide(uri))
+        }
+        assertTrue(apps.asked.isEmpty())
+    }
+}

@@ -1,12 +1,14 @@
 package org.iloni.fetch.core.engine
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +81,70 @@ class EngineSessionTest {
             val event = backgroundScope.launch { session.events.first() }
             session.requestToolbar()
             assertTrue(event.isCompleted)
+        }
+
+    @Test
+    fun aFakeSessionsSavedStateRestoresItsHistory() {
+        val engine = FakeBrowserEngine()
+        val original = engine.createSession()
+        assertNull("nothing to save before the first page", original.saveState())
+        original.loadUrl("https://one.example/")
+        original.loadUrl("https://two.example/")
+        original.goBack()
+        val saved = original.saveState()!!
+
+        val restored = engine.createSession()
+        assertTrue(restored.restoreState(saved))
+        with(restored.state.value) {
+            assertEquals("https://one.example/", url)
+            assertFalse(canGoBack)
+            assertTrue(canGoForward)
+        }
+        restored.goForward()
+        assertEquals("https://two.example/", restored.state.value.url)
+        assertEquals(listOf(saved), restored.restoredStates)
+    }
+
+    @Test
+    fun aFakeSessionRejectsStateItCannotRead() {
+        val session = FakeBrowserEngine().createSession()
+        assertFalse(session.restoreState("{not state}"))
+        assertTrue(session.state.value.isBlank)
+    }
+
+    @Test
+    fun aPrivateFakeSessionSavesNothingAndRecordsNoVisits() =
+        runTest(UnconfinedTestDispatcher()) {
+            val session = FakeBrowserEngine().createSession(isPrivate = true)
+            val events = mutableListOf<EngineEvent>()
+            backgroundScope.launch { session.events.toList(events) }
+
+            session.loadUrl("https://secret.example/")
+            assertNull(session.saveState())
+            assertEquals(0L, session.savedStateVersion.value)
+            assertTrue(events.none { it is EngineEvent.PageVisited })
+        }
+
+    @Test
+    fun aRegularFakeSessionReportsEachWebPageItCommits() =
+        runTest(UnconfinedTestDispatcher()) {
+            val session = FakeBrowserEngine().createSession()
+            val events = mutableListOf<EngineEvent>()
+            backgroundScope.launch { session.events.toList(events) }
+
+            session.loadUrl("https://one.example/")
+            session.loadUrl("about:blank")
+            assertEquals(listOf(EngineEvent.PageVisited("https://one.example/")), events)
+            assertEquals(2L, session.savedStateVersion.value)
+        }
+
+    @Test
+    fun aFakeSessionHasNoThumbnailOffScreenOrBlank() =
+        runTest {
+            val session = FakeBrowserEngine().createSession()
+            assertNull(session.captureThumbnail())
+            session.loadUrl("https://one.example/")
+            assertNull("no picture configured", session.captureThumbnail())
+            assertEquals(2, session.thumbnailCaptures)
         }
 }

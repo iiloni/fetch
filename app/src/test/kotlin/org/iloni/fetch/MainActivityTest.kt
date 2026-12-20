@@ -30,6 +30,8 @@ class MainActivityTest {
 
     @Test
     fun launchesIntoTheNewTabPageWithoutStartingTheEngine() {
+        // Saved tabs are read from the database first; there are none on a first launch.
+        compose.waitUntil(timeoutMillis = 5_000) { app.container.browser.tabs.value.isRestored }
         compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
         compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()

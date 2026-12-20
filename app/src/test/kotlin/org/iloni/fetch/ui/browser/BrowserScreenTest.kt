@@ -27,6 +27,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -38,6 +42,7 @@ import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.TierOverride
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
@@ -51,6 +56,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
 import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,8 +73,14 @@ class BrowserScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val engine = FakeBrowserEngine()
-    private val controller = BrowserController(engine)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
 
     private val session: FakeEngineSession get() = engine.session
 

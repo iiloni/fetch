@@ -1,10 +1,12 @@
 package org.iloni.fetch.core.engine.gecko
 
 import android.content.Context
+import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
+import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.mozilla.geckoview.BuildConfig
 import org.mozilla.geckoview.ContentBlocking
@@ -26,12 +28,15 @@ class GeckoBrowserEngine(
         GeckoRuntime.create(appContext, runtimeSettings(settings))
     }
 
+    /** Which apps a followed link may open in (spec: Links open where Android sends them). */
+    private val externalApps: ExternalApps by lazy { AndroidExternalApps(appContext) }
+
     override val info: EngineInfo = INFO
 
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode)
+    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode, externalApps)
 
     companion object {
         val INFO = EngineInfo(name = "GeckoView", version = BuildConfig.MOZ_APP_VERSION)

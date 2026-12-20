@@ -11,15 +11,27 @@ holds, update it in the same change rather than working around it.
 
 ## What exists
 
-Milestone 1: one GeckoView tab with the floating bar. Four Gradle modules build, test and
-lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and `MainActivity`
-(edge-to-edge, handling size, fold and keyboard changes itself) showing `BrowserScreen`:
-the page through `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing,
-Collapsed and Editing states, or the Expanded row with a detached URL pill and a tab-strip
-preview), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu, a new tab
-placeholder and, in debug and dev builds, the Milestone 1 debug panel. `BrowserController`
-(held by `AppContainer`) owns the session, submits typed input through `AddressResolver`
-with the search engine setting, and makes desktop mode follow the tier. `LayoutTierPolicy` picks
+Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
+build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
+`MainActivity` (edge-to-edge, `singleTask`, handling size, fold and keyboard changes itself,
+and opening `http(s)` `ACTION_VIEW` links from other apps as new tabs) showing
+`BrowserScreen`: the active tab's page through `EngineSurface`, the bar (`BrowserBar`: the
+Compact pill in Browsing, Collapsed and Editing states with the tab count, a filled badge
+in private mode, or the Expanded row with a detached URL pill and a tab strip of the open
+tabs), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu (new tab, new
+private tab, close tab, close private tabs), `TabListMenu` (an interim Compact tab list
+from the tab count until the tab switcher), a new tab placeholder with a private variant,
+the private-tab confirmation before a link leaves for an app (`AppLinkDialog`) and, in
+debug and dev builds, the Milestone 1 debug panel. `BrowserController` (held by
+`AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
+with its active tab, and the mode showing): it opens, selects (including the adjacent
+tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
+tabs only when shown), routes back from a tab's first page to its opener or the app that
+sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
+restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
+in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones),
+submits typed input through `AddressResolver` with the search engine setting, and makes
+desktop mode follow the tier per tab. Nothing of a private tab is written to disk. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`). `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
@@ -31,16 +43,20 @@ and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all 
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
-`GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh) and `AddressResolver` (typed
-input to URL or search); its `testFixtures` hold `FakeBrowserEngine` and
-`FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+`GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh), `AddressResolver` (typed
+input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
+hands followed links to the app Android's domain verification says owns them, or to the
+app for a non-web scheme, with intents that never reach a browser). Sessions save and
+restore their engine state, capture thumbnails, open `target=_blank` links as new-tab
+requests and report visits (never for private sessions); its `testFixtures` hold
+`FakeBrowserEngine` and `FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
 `DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, not yet opened
-from anywhere. There is one tab; history, saved tabs and site overrides are not recorded
-yet, and there is no process-death restore.
+from anywhere. Site overrides are not recorded yet; the two-column tab switcher, pill
+gestures and find in page are still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.

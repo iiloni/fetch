@@ -1,11 +1,14 @@
 package org.iloni.fetch.core.engine.gecko
 
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.RenderBackend
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.geckoview.GeckoSession.HistoryDelegate
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
@@ -75,24 +78,58 @@ class GeckoSessionStateTest {
     }
 
     @Test
-    fun linksForANewWindowOpenHereOnlyWithAUserGesture() {
+    fun linksForANewWindowOpenInANewTabOnlyWithAUserGesture() {
         val web = "https://example.com/"
-        assertEquals(LoadDecision.Allow, loadDecision(NavigationDelegate.TARGET_WINDOW_CURRENT, false, web))
-        assertEquals(LoadDecision.Allow, loadDecision(NavigationDelegate.TARGET_WINDOW_NONE, true, web))
-        assertEquals(LoadDecision.OpenHere, loadDecision(NavigationDelegate.TARGET_WINDOW_NEW, true, web))
+
+        fun decide(
+            target: Int,
+            gesture: Boolean,
+            uri: String = web,
+        ) = loadDecision(LinkRequest(uri, target = target, hasUserGesture = gesture), ExternalApps.None)
+
+        assertEquals(LoadDecision.Allow, decide(NavigationDelegate.TARGET_WINDOW_CURRENT, false))
+        assertEquals(LoadDecision.Allow, decide(NavigationDelegate.TARGET_WINDOW_NONE, true))
+        assertEquals(LoadDecision.OpenInNewTab(web), decide(NavigationDelegate.TARGET_WINDOW_NEW, true))
         assertEquals(
-            LoadDecision.OpenHere,
-            loadDecision(NavigationDelegate.TARGET_WINDOW_NEW, true, "HTTP://example.com"),
+            LoadDecision.OpenInNewTab("HTTP://example.com"),
+            decide(NavigationDelegate.TARGET_WINDOW_NEW, true, "HTTP://example.com"),
         )
-        assertEquals(LoadDecision.Deny, loadDecision(NavigationDelegate.TARGET_WINDOW_NEW, false, web))
+        assertEquals("a pop-up", LoadDecision.Deny, decide(NavigationDelegate.TARGET_WINDOW_NEW, false))
     }
 
     @Test
     fun aNewWindowNeverCarriesAPageIntoALocalDocument() {
-        val target = NavigationDelegate.TARGET_WINDOW_NEW
         for (uri in listOf("file:///sdcard/x.html", "data:text/html,<h1>hi", "javascript:alert(1)", "about:config")) {
-            assertEquals(uri, LoadDecision.Deny, loadDecision(target, hasUserGesture = true, uri = uri))
+            val request = LinkRequest(uri, target = NavigationDelegate.TARGET_WINDOW_NEW, hasUserGesture = true)
+            assertEquals(uri, LoadDecision.Deny, loadDecision(request, ExternalApps.None))
         }
+    }
+
+    @Test
+    fun onlyTopLevelPagesOfRegularSessionsAreVisits() {
+        val top = HistoryDelegate.VISIT_TOP_LEVEL
+        val url = "https://example.com/"
+        assertEquals(url, visitToRecord(url, top, isPrivate = false))
+        assertEquals(url, visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_TEMPORARY, isPrivate = false))
+        assertNull("private", visitToRecord(url, top, isPrivate = true))
+        assertNull("a frame", visitToRecord(url, 0, isPrivate = false))
+        assertNull("an error page", visitToRecord(url, top or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR, false))
+        assertNull("a redirect", visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_SOURCE, false))
+        assertNull(visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT, false))
+        assertNull("blank", visitToRecord("about:blank", top, isPrivate = false))
+        assertNull(visitToRecord("data:text/html,hi", top, isPrivate = false))
+    }
+
+    @Test
+    fun aRestoredSessionShowsWhereItIsGoingAtOnce() {
+        val restored = EngineSessionState(isPrivate = false).restored("https://saved.example/", "Saved", true, false)
+        assertEquals("https://saved.example/", restored.url)
+        assertEquals("Saved", restored.title)
+        assertFalse("not the new tab page", restored.isBlank)
+        assertTrue(restored.isLoading)
+        assertTrue(restored.canGoBack)
+        assertFalse(restored.canGoForward)
+        assertFalse("security is the page's to report", restored.isSecure)
     }
 
     @Test
