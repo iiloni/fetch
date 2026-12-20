@@ -2,6 +2,7 @@ package org.iloni.fetch.browser
 
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -9,12 +10,15 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +26,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.core.data.history.HistoryRepository
+import org.iloni.fetch.core.data.sites.SiteOverride
+import org.iloni.fetch.core.data.sites.SiteOverrideRepository
+import org.iloni.fetch.core.data.sites.siteOrigin
 import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.AddressResolver
@@ -42,6 +49,19 @@ data class DebugOptions(
 )
 
 /**
+ * Whether the active tab's site asks for desktop or mobile pages, for the menu and Settings.
+ * [effectiveDesktopMode] is what its next navigation will request: the site's override when
+ * [isOverridden], otherwise the tier's choice. The page on screen may still be in the other
+ * layout after a fold, until it navigates (ADR 0003).
+ */
+data class DesktopSiteState(
+    /** The active page's [siteOrigin], or null for a new tab or a page without a host. */
+    val origin: String? = null,
+    val effectiveDesktopMode: Boolean = false,
+    val isOverridden: Boolean = false,
+)
+
+/**
  * The browser's state above any activity (ADR 0003): the tabs, their engine sessions and what
  * the chrome asked of them. `AppContainer` holds the one instance, so recreating the activity,
  * folding or resizing the window never reopens or reloads a page.
@@ -54,12 +74,17 @@ data class DebugOptions(
  * engine state) and restored at launch; their visits go to [history]. Private tabs touch
  * neither, and their pictures stay in memory: nothing of a private tab reaches the disk.
  *
+ * Each tab requests desktop pages in the Expanded tier and mobile ones in Compact, unless its
+ * site has an override from the menu: regular tabs keep theirs in [siteOverrides], private
+ * tabs in memory until private browsing ends (they still read the regular ones).
+ *
  * Methods must be called on the main thread; [scope] runs on it too.
  */
 class BrowserController(
     private val engine: BrowserEngine,
     private val savedTabs: SavedTabRepository,
     private val history: HistoryRepository,
+    private val siteOverrides: SiteOverrideRepository,
     private val thumbnails: TabThumbnailStore,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -88,9 +113,28 @@ class BrowserController(
     /** Saved engine state of restored tabs whose session has not opened yet. */
     private val pendingStates = mutableMapOf<String, String>()
 
-    /** The menu's desktop or mobile choice per tab, which wins over the tier. */
-    private val desktopOverrides = mutableMapOf<String, Boolean>()
-    private var tierWantsDesktop = false
+    // Desktop or mobile pages: the tier's choice, and the sites that override it. Stored
+    // overrides are read once into memory and followed, so a navigation never waits on Room;
+    // a change made here shows at once, before Room reports it back.
+    private val tierWantsDesktop = MutableStateFlow(false)
+    private val storedOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private var lastStoredOverrides = emptyMap<String, Boolean>()
+    private val unsavedOverrides = mutableMapOf<String, Boolean?>()
+    private val privateOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private val storedOverridesRead = CompletableDeferred<Unit>()
+
+    /** The active tab's desktop or mobile choice, and whether its site overrides the tier. */
+    val desktopSite: StateFlow<DesktopSiteState> =
+        combine(mutableTabs, tierWantsDesktop, storedOverrides, privateOverrides) { state, _, _, _ ->
+            val tab = state.activeTab
+            val origin = tab?.url?.let(::siteOrigin)
+            val isPrivate = tab?.isPrivate ?: state.isPrivate
+            DesktopSiteState(
+                origin = origin,
+                effectiveDesktopMode = desktopModeFor(isPrivate, origin),
+                isOverridden = overrideFor(isPrivate, origin) != null,
+            )
+        }.stateIn(scope, SharingStarted.Eagerly, DesktopSiteState())
 
     /** The address each regular tab last recorded a visit to, for titles that arrive later. */
     private val visits = mutableMapOf<String, Visit>()
@@ -112,6 +156,9 @@ class BrowserController(
     /** History writes, in order, off the caller's path. */
     private val historyWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
+    /** Site override writes, in order, off the caller's path. Never for a private tab. */
+    private val overrideWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
     init {
         scope.launch {
             for (request in persistRequests) {
@@ -128,6 +175,20 @@ class BrowserController(
                 } catch (e: Exception) {
                     onError("Could not record history", e)
                 }
+            }
+        }
+        scope.launch {
+            for (write in overrideWrites) write()
+        }
+        scope.launch {
+            try {
+                siteOverrides.overrides().collect(::onStoredOverrides)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError("Could not read site overrides", e)
+            } finally {
+                storedOverridesRead.complete(Unit)
             }
         }
         scope.launch { restore() }
@@ -207,6 +268,7 @@ class BrowserController(
         release(tab)
         mutableTabs.update { it.without(tab, selectInstead) }
         keepATab()
+        if (mutableTabs.value.privateTabs.isEmpty()) privateOverrides.value = emptyMap()
         syncActiveSession()
         if (!tab.isPrivate) stripChanged()
     }
@@ -217,6 +279,7 @@ class BrowserController(
         if (privateTabs.isEmpty()) return
         privateTabs.forEach(::release)
         thumbnails.clearPrivate(privateTabs.map { it.id })
+        privateOverrides.value = emptyMap()
         mutableTabs.update { it.copy(privateTabs = emptyList(), activePrivateTabId = null, mode = BrowsingMode.Normal) }
         keepATab()
         syncActiveSession()
@@ -257,7 +320,8 @@ class BrowserController(
         searchTemplate: String,
     ): Boolean {
         val url = AddressResolver.resolve(input, searchTemplate) ?: return false
-        openSession().loadUrl(url)
+        val session = openSession()
+        session.loadInSiteMode(mutableTabs.value.activeTab?.isPrivate ?: session.isPrivate, url)
         return true
     }
 
@@ -307,27 +371,40 @@ class BrowserController(
         if (mutablePendingAppLink.value == request) mutablePendingAppLink.value = null
         if (opened) return
         val fallback = request.link.fallbackUrl?.takeIf { LinkKind.of(it) == LinkKind.Web } ?: return
-        live[request.tabId]?.session?.loadUrl(fallback)
+        live[request.tabId]?.session?.loadInSiteMode(request.isPrivate, fallback)
     }
 
     // Layout and the app's lifecycle
 
     /**
      * The window moved to [tier]. Expanded asks for desktop sites and Compact for mobile ones,
-     * from each tab's next navigation, so a fold never reloads a page (ADR 0003).
+     * from each tab's next navigation, so a fold never reloads a page (ADR 0003). Sites with
+     * an override keep it.
      */
     fun onTierChanged(tier: LayoutTier) {
-        tierWantsDesktop = tier == LayoutTier.Expanded
-        live.forEach { (id, tab) -> if (id !in desktopOverrides) tab.session.setDesktopMode(tierWantsDesktop) }
+        tierWantsDesktop.value = tier == LayoutTier.Expanded
+        applySiteModes()
     }
 
-    /** The menu's "Desktop site": switches the active tab's mode and reloads its page in it. */
+    /**
+     * The menu's "Desktop site": reloads the active page in the other layout and remembers
+     * the choice for its site. Choosing what the tier would pick removes the site's override,
+     * so it follows the tier again; anything else overrides it, in Room for a regular tab and
+     * in memory for a private one.
+     */
     fun toggleDesktopMode() {
-        val id = mutableTabs.value.activeTabId ?: return
-        val session = live[id]?.session ?: return
-        val desktop = !session.state.value.desktopMode
-        desktopOverrides[id] = desktop
-        session.setDesktopMode(desktop, reload = true)
+        val tab = mutableTabs.value.activeTab ?: return
+        val liveTab = live[tab.id] ?: return
+        val page = liveTab.session.state.value
+        val desktop = !page.desktopMode
+        val origin = siteOrigin(page.url)
+        liveTab.origin = origin
+        liveTab.choice = MenuChoice(desktop)
+        // Reload first: a failed write points the tab back at the tier, for its next page.
+        liveTab.session.setDesktopMode(desktop, reload = true)
+        if (origin != null) rememberSiteMode(tab.isPrivate || liveTab.session.isPrivate, origin, desktop)
+        // Other tabs on the site take the choice from their next navigation.
+        applySiteModes(except = tab.id)
     }
 
     /**
@@ -355,7 +432,19 @@ class BrowserController(
     private class LiveTab(
         val session: EngineSession,
         val job: Job,
-    )
+    ) {
+        /** The site of the last page whose mode was settled. */
+        var origin: String? = null
+
+        /** The menu's choice, while the reload it started may still redirect to another site. */
+        var choice: MenuChoice? = null
+    }
+
+    private class MenuChoice(
+        val desktop: Boolean,
+    ) {
+        var sawLoading = false
+    }
 
     private class Visit(
         val url: String,
@@ -368,7 +457,7 @@ class BrowserController(
         val session =
             engine.createSession(
                 isPrivate = tab.isPrivate,
-                desktopMode = desktopOverrides[tab.id] ?: tierWantsDesktop,
+                desktopMode = desktopModeFor(tab.isPrivate, siteOrigin(tab.url)),
             )
         val job =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -419,6 +508,7 @@ class BrowserController(
     ) {
         // A session reports nothing until its first page; the tab keeps what it knew.
         if (page.url.isEmpty()) return
+        followSiteMode(tabId, isPrivate, page)
         val before = mutableTabs.value.find(tabId) ?: return
         if (before.url != page.url || before.title != page.title) {
             mutableTabs.update { state -> state.updating(tabId) { it.copy(url = page.url, title = page.title) } }
@@ -498,7 +588,6 @@ class BrowserController(
             it.session.close()
         }
         pendingStates.remove(tab.id)
-        desktopOverrides.remove(tab.id)
         visits.remove(tab.id)
         changedTabs.remove(tab.id)
         mutablePendingAppLink.update { pending -> pending?.takeUnless { it.tabId == tab.id } }
@@ -523,6 +612,147 @@ class BrowserController(
         }
     }
 
+    // Desktop or mobile sites
+
+    /** The override for [origin]: a private tab's own first, then the stored one. */
+    private fun overrideFor(
+        isPrivate: Boolean,
+        origin: String?,
+    ): Boolean? {
+        if (origin == null) return null
+        return privateOverrides.value[origin].takeIf { isPrivate } ?: storedOverrides.value[origin]
+    }
+
+    private fun desktopModeFor(
+        isPrivate: Boolean,
+        origin: String?,
+    ): Boolean = overrideFor(isPrivate, origin) ?: tierWantsDesktop.value
+
+    /** Loads [url] in its site's mode, so a known address never needs a second load. */
+    private fun EngineSession.loadInSiteMode(
+        isPrivate: Boolean,
+        url: String,
+    ) {
+        live.values.firstOrNull { it.session === this }?.choice = null
+        setDesktopMode(desktopModeFor(isPrivate, siteOrigin(url)))
+        loadUrl(url)
+    }
+
+    /**
+     * Points a tab's next navigation at its site's mode as it moves between sites. The page
+     * itself is never reloaded: one reached from another site (a link, a redirect, history)
+     * keeps the layout it loaded in, since reloading could repeat a form or a one-time
+     * address, or loop between a site's mobile and desktop hosts.
+     *
+     * When the reload the menu started lands on another site (`m.` redirecting to `www.`),
+     * the menu's choice is remembered for that site too, as the user asked for it there.
+     */
+    private fun followSiteMode(
+        tabId: String,
+        isPrivate: Boolean,
+        page: EngineSessionState,
+    ) {
+        val liveTab = live[tabId] ?: return
+        if (page.isBlank) return
+        val choice = liveTab.choice
+        val origin = siteOrigin(page.url)
+        if (origin != liveTab.origin) {
+            liveTab.origin = origin
+            liveTab.choice = null
+            if (choice != null && origin != null) {
+                rememberSiteMode(isPrivate, origin, choice.desktop)
+                applySiteModes(except = tabId)
+            } else {
+                liveTab.session.setDesktopMode(desktopModeFor(isPrivate, origin))
+            }
+            return
+        }
+        when {
+            choice == null -> Unit
+            page.isLoading -> choice.sawLoading = true
+            choice.sawLoading -> liveTab.choice = null
+        }
+    }
+
+    /**
+     * Points every open tab (but [except]) at its site's current mode for its next
+     * navigation. Nothing reloads, unless [correctOverridden]: then a page that opened before
+     * its site's override was read reloads in it.
+     */
+    private fun applySiteModes(
+        except: String? = null,
+        correctOverridden: Boolean = false,
+    ) {
+        val tabs = mutableTabs.value
+        live.forEach { (id, liveTab) ->
+            if (id == except) return@forEach
+            val isPrivate = tabs.find(id)?.isPrivate ?: liveTab.session.isPrivate
+            val page = liveTab.session.state.value
+            val origin = siteOrigin(page.url)
+            val wanted = desktopModeFor(isPrivate, origin)
+            val reload =
+                correctOverridden && !page.isBlank && page.desktopMode != wanted &&
+                    overrideFor(isPrivate, origin) != null
+            liveTab.session.setDesktopMode(wanted, reload)
+        }
+    }
+
+    /** Records [desktop] for [origin]: an override, or none when it is what the tab would get anyway. */
+    private fun rememberSiteMode(
+        isPrivate: Boolean,
+        origin: String,
+        desktop: Boolean,
+    ) {
+        if (isPrivate) {
+            val withoutOwn = storedOverrides.value[origin] ?: tierWantsDesktop.value
+            privateOverrides.update { if (desktop == withoutOwn) it - origin else it + (origin to desktop) }
+            return
+        }
+        val override = desktop.takeIf { it != tierWantsDesktop.value }
+        if (storedOverrides.value[origin] == override) return
+        unsavedOverrides[origin] = override
+        storedOverrides.value = lastStoredOverrides.withUnsaved()
+        overrideWrites.trySend {
+            try {
+                siteOverrides.setDesktopMode(origin, override)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError("Could not save the site's desktop setting", e)
+                if (unsavedOverrides[origin] == override) unsavedOverrides.remove(origin)
+                storedOverrides.value = lastStoredOverrides.withUnsaved()
+                applySiteModes()
+            }
+        }
+    }
+
+    /** Room reported the overrides: they replace the copy in memory, but for changes still being written. */
+    private fun onStoredOverrides(rows: List<SiteOverride>) {
+        val stored = rows.mapNotNull { row -> row.desktopMode?.let { row.origin to it } }.toMap()
+        lastStoredOverrides = stored
+        unsavedOverrides.entries.removeAll { (origin, desktop) -> stored[origin] == desktop }
+        storedOverrides.value = stored.withUnsaved()
+        // Pages opened before the first read (a link from another app at launch) may have
+        // missed their site's override; they reload in it, early in their first load.
+        val firstRead = storedOverridesRead.complete(Unit)
+        applySiteModes(correctOverridden = firstRead)
+    }
+
+    private fun Map<String, Boolean>.withUnsaved(): Map<String, Boolean> {
+        if (unsavedOverrides.isEmpty()) return this
+        val merged = toMutableMap()
+        unsavedOverrides.forEach { (origin, desktop) ->
+            if (desktop ==
+                null
+            ) {
+                merged -= origin
+            } else {
+                merged[origin] = desktop
+            }
+        }
+        return merged
+    }
+
     // Restoring and saving
 
     private suspend fun restore() {
@@ -536,6 +766,8 @@ class BrowserController(
                 savedTabsUnread = true
                 emptyList()
             }
+        // Restored pages open in their site's mode, so the overrides are needed first.
+        withTimeoutOrNull(OVERRIDES_READ_TIMEOUT_MS) { storedOverridesRead.await() }
         saved.forEach { tab -> tab.sessionStateJson?.let { pendingStates[tab.id] = it } }
         val savedActive = (saved.firstOrNull { it.isActive } ?: saved.lastOrNull())?.id
         val openedMeanwhile = mutableTabs.value.normalTabs.isNotEmpty()
@@ -658,6 +890,9 @@ class BrowserController(
         /** How long after a page stops loading its picture is taken, so it has painted. */
         const val THUMBNAIL_SETTLE_MS = 600L
         const val THUMBNAIL_TIMEOUT_MS = 2_000L
+
+        /** How long restoring tabs waits for the site overrides before opening pages without them. */
+        const val OVERRIDES_READ_TIMEOUT_MS = 2_000L
     }
 }
 

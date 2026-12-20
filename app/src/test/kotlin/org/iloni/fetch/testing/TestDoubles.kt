@@ -1,8 +1,12 @@
 package org.iloni.fetch.testing
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.AppContainer
 import org.iloni.fetch.FetchApplication
@@ -16,6 +20,8 @@ import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.sites.SiteOverride
+import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
@@ -116,6 +122,56 @@ class FakeSavedTabRepository(
     }
 }
 
+/**
+ * Site overrides in memory. [writes] keeps every call that would reach the disk, so a test
+ * can check that a private tab never made one; [failWrites] makes them throw. [readDelayMs]
+ * holds back the first read of [overrides], like a database still opening.
+ */
+class MemorySiteOverrideRepository(
+    initial: Map<String, Boolean> = emptyMap(),
+    private val readDelayMs: Long = 0,
+) : SiteOverrideRepository {
+    val state = MutableStateFlow(initial.map { (origin, desktop) -> SiteOverride(origin, desktop, 0) })
+    val writes = mutableListOf<Pair<String, Boolean?>>()
+    var failWrites: Exception? = null
+
+    /** The stored desktop choice per origin. */
+    val desktopModes: Map<String, Boolean>
+        get() = state.value.mapNotNull { row -> row.desktopMode?.let { row.origin to it } }.toMap()
+
+    override fun overrides(): Flow<List<SiteOverride>> =
+        flow {
+            delay(readDelayMs)
+            emitAll(state)
+        }
+
+    override fun override(origin: String): Flow<SiteOverride?> =
+        state.map { rows ->
+            rows.firstOrNull {
+                it.origin ==
+                    origin
+            }
+        }
+
+    override suspend fun setDesktopMode(
+        origin: String,
+        desktopMode: Boolean?,
+    ) {
+        writes += origin to desktopMode
+        failWrites?.let { throw it }
+        val others = state.value.filterNot { it.origin == origin }
+        state.value = if (desktopMode == null) others else listOf(SiteOverride(origin, desktopMode, 0)) + others
+    }
+
+    override suspend fun clear(origin: String) {
+        state.update { rows -> rows.filterNot { it.origin == origin } }
+    }
+
+    override suspend fun clearAll() {
+        state.value = emptyList()
+    }
+}
+
 /** A [BrowserController] on fakes, with its thumbnails in a fresh temporary directory. */
 fun testBrowserController(
     engine: BrowserEngine,
@@ -123,12 +179,14 @@ fun testBrowserController(
     savedTabs: SavedTabRepository = FakeSavedTabRepository(),
     history: HistoryRepository = FakeHistoryRepository(),
     thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory()),
+    siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
 ): BrowserController =
     BrowserController(
         engine = engine,
         savedTabs = savedTabs,
         history = history,
+        siteOverrides = siteOverrides,
         thumbnails = thumbnails,
         scope = scope,
         onError = onError,
