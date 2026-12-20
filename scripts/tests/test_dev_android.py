@@ -54,6 +54,10 @@ case "$1 ${2:-}" in
         ;;
     "shell getprop") printf 'arm64-v8a\r\n' ;;
     "install -r")
+        if [[ -n ${FAKE_INSTALL_REFUSED:-} ]]; then
+            echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
+            exit 1
+        fi
         if [[ ${3:-} == --fastdeploy && -n ${FAKE_FASTDEPLOY_FAILS:-} ]]; then
             echo "Fast deploy is not supported" >&2
             exit 1
@@ -91,6 +95,7 @@ class Harness:
             "FETCH_TEST_SLOTS": "1",
             "FAKE_ADB_LOG": str(self.tmp / "adb.log"),
             "FAKE_ADB_DEVICES": "phone-1",
+            "TMPDIR": str(self.tmp),
         }
         self.env.pop("ANDROID_SERIAL", None)
 
@@ -177,6 +182,13 @@ class AndroidStaticTest(unittest.TestCase):
         installs = [line for line in self.h.log("adb.log") if " install " in line]
         self.assertEqual(installs, [f"phone-1 install -r --fastdeploy {apk}", f"phone-1 install -r {apk}"])
 
+    def test_a_refused_apk_is_not_pushed_twice(self):
+        result = self.h.run("android", "--static", FAKE_INSTALL_REFUSED="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", result.stdout)
+        self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
+
     def test_a_failed_build_installs_nothing(self):
         (self.h.repo / "FAIL").touch()
         result = self.h.run("android", "--static")
@@ -200,7 +212,8 @@ class LiveSession:
         )
         test.addCleanup(self._kill)
         self.lines: list[str] = []
-        threading.Thread(target=self._collect, daemon=True).start()
+        self.reader = threading.Thread(target=self._collect, daemon=True)
+        self.reader.start()
 
     def _collect(self):
         for line in self.process.stdout:
@@ -210,6 +223,8 @@ class LiveSession:
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
+        self.reader.join(timeout=5)
+        self.process.stdout.close()
 
     def wait_for(self, text: str, count: int = 1, timeout: float = 20) -> None:
         deadline = time.monotonic() + timeout
@@ -282,15 +297,37 @@ class AndroidLiveReloadTest(unittest.TestCase):
         session.wait_for("Fetch Dev is up to date. Watching")
         # Touching a build file without changing sources leaves the fake APK as it was.
         (self.h.repo / "settings.gradle.kts").write_text("// settings\n")
-        session.wait_for("The APK is unchanged")
+        session.wait_for("The APK is unchanged since the last install")
 
         self.assertEqual(session.interrupt(), 130)
         self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
 
 
+    def test_a_misconfigured_slot_pool_stops_the_session(self):
+        result = self.h.run("android", FETCH_WATCHER="poll", FETCH_TEST_SLOTS="0")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("FETCH_TEST_SLOTS must be a positive integer", result.stderr)
+        self.assertIn("No build ran", result.stderr)
+        self.assertNotIn("Build failed", result.stderr)
+        self.assertEqual(list(self.h.tmp.glob("fetch-android.*")), [])
+
+
 @unittest.skipUnless(shutil.which("inotifywait"), "inotifywait is not installed")
 class AndroidLiveReloadInotifyTest(AndroidLiveReloadTest):
     watcher = ""
+
+    def test_a_parent_directory_named_build_is_still_watched(self):
+        parent = self.h.tmp / "build"
+        parent.mkdir()
+        self.h.repo = self.h.repo.rename(parent / "repo")
+        self.h.source = self.h.repo / "app/src/main/kotlin/Main.kt"
+        session = LiveSession(self.h, self, FETCH_WATCHER=self.watcher)
+        session.wait_for("Fetch Dev is up to date. Watching")
+        self.h.source.write_text("fun main() {}\n// edited\n")
+        session.wait_for("Changed: app/src/main/kotlin/Main.kt.")
+
+        self.assertEqual(session.interrupt(), 130)
 
 
 if __name__ == "__main__":

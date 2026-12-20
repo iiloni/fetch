@@ -1,9 +1,11 @@
 """Tests for scripts/watch-sources.py, the live-reload loop's polling watcher."""
 
 import importlib.util
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -62,12 +64,25 @@ class SnapshotTest(unittest.TestCase):
             stdout=subprocess.PIPE,
             text=True,
         )
+        self.addCleanup(process.stdout.close)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
-        time.sleep(0.3)
-        source.write_text("changed")
+        lines = queue.Queue()
+        threading.Thread(target=lambda: [lines.put(line) for line in process.stdout], daemon=True).start()
 
-        self.assertEqual(process.stdout.readline().strip(), str(source))
+        # The poller's first snapshot may land after an edit, so keep editing until it reports
+        # one, and fail after a deadline rather than wait forever.
+        deadline = time.monotonic() + 10
+        edit = 0
+        while time.monotonic() < deadline:
+            edit += 1
+            source.write_text("changed" * edit)
+            try:
+                self.assertEqual(lines.get(timeout=0.3).strip(), str(source))
+                return
+            except queue.Empty:
+                continue
+        self.fail("The watcher reported no change within 10 seconds")
 
 
 if __name__ == "__main__":

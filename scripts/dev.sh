@@ -127,24 +127,33 @@ static_checks() {
 # Always the separate Fetch Dev app: a debug-signed build under a released id would make the
 # installer remove that app and its data.
 dev_activity=org.iloni.fetch.dev/org.iloni.fetch.MainActivity
-# Seconds of quiet after a change before rebuilding, so a multi-file save builds once.
+# Seconds of quiet after a change before rebuilding, so a multi-file save builds once. The
+# poller scans more often than this, so one burst never reaches the loop as two.
 android_debounce=0.4
+android_poll_interval=0.25
+# android_build's status when no build ran because the slot pool is misconfigured.
+android_setup_failed=125
 
 # Runs Gradle holding a host slot only while it builds. The subshell closes the lock
 # descriptors wait_for_turn opens as soon as Gradle exits, so the live-reload loop never
 # keeps other runs waiting while it sits in the file watcher.
 android_build() {
     (
-        wait_for_turn android || exit
+        wait_for_turn android || exit "$android_setup_failed"
         gradle "$@"
     )
 }
 
 android_install() {
-    local apk=$1
+    local apk=$1 output status=0
     # Fast deploy pushes only what changed in the APK, which matters for GeckoView's 200 MB.
-    if adb install -r --fastdeploy "$apk"; then
-        return 0
+    output=$(adb install -r --fastdeploy "$apk" 2>&1) || status=$?
+    printf '%s\n' "$output"
+    ((status != 0)) || return 0
+    # The package manager refused the APK itself (another signing key, no space, ...); a
+    # full install would fail the same way after pushing 200 MB again.
+    if [[ $output == *INSTALL_FAILED_* || $output == *INSTALL_PARSE_FAILED_* ]]; then
+        return "$status"
     fi
     echo "adb install --fastdeploy failed; retrying with a full install." >&2
     adb install -r "$apk"
@@ -182,6 +191,7 @@ android_select_device() {
 # Whether a watcher path is a build input: module sources and the Gradle files.
 android_build_input() {
     local path=${1#"$repo_root"/}
+    path=${path#./}
     case ${path##*/} in
         # Editor swap, backup, probe and safe-write files.
         .*.sw? | *~ | .#* | '#'*'#' | 4913 | *.tmp | *___jb_tmp___ | *___jb_old___) return 1 ;;
@@ -199,12 +209,15 @@ android_build_input() {
 android_start_watcher() {
     if [[ ${FETCH_WATCHER:-} != poll ]] && command -v inotifywait >/dev/null; then
         android_watcher=inotifywait
-        exec {android_watch_fd}< <(exec inotifywait -m -r -q --format '%w%f' \
+        # Watch "." from the root so the exclusions match paths inside the checkout only,
+        # not a parent directory that happens to be called build.
+        exec {android_watch_fd}< <(cd "$repo_root" && exec inotifywait -m -r -q --format '%w%f' \
             -e close_write,create,delete,move \
-            --exclude '/(build|\.gradle|\.git|\.kotlin|\.idea|\.cxx)(/|$)' "$repo_root")
+            --exclude '^\./(.*/)?(build|\.gradle|\.git|\.kotlin|\.idea|\.cxx)(/|$)' .)
     else
         android_watcher="polling (install inotify-tools for instant events)"
-        exec {android_watch_fd}< <(exec python3 -I "$repo_root/scripts/watch-sources.py" "$repo_root")
+        exec {android_watch_fd}< <(exec python3 -I "$repo_root/scripts/watch-sources.py" \
+            --interval "$android_poll_interval" "$repo_root")
     fi
     android_watcher_pid=$!
 }
@@ -218,6 +231,7 @@ android_wait_for_change() {
         IFS= read -r -u "$android_watch_fd" path || return 1
         if android_build_input "$path"; then
             android_changed=${path#"$repo_root"/}
+            android_changed=${android_changed#./}
         fi
     done
     while IFS= read -r -t "$android_debounce" -u "$android_watch_fd" path; do :; done
@@ -226,15 +240,19 @@ android_wait_for_change() {
 
 # One live-reload round. Failures are reported and leave the loop waiting for the next save.
 android_reload() {
-    local apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk"
-    if ! android_build assembleDevDebug "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}"; then
+    local apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk" status=0
+    android_build assembleDevDebug "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}" || status=$?
+    if ((status == android_setup_failed)); then
+        echo "No build ran; fix the setting above and start again." >&2
+        exit 2
+    elif ((status != 0)); then
         echo >&2
         echo "Build failed; fix the error above and save to try again (Ctrl+C stops)." >&2
         return 0
     fi
     # An edit that leaves the APK alone (a comment, say) should not restart the app.
     if [[ -e $android_installed && ! $apk -nt $android_installed ]]; then
-        echo "The APK is unchanged; Fetch Dev is up to date."
+        echo "The APK is unchanged since the last install; not reinstalling."
         return 0
     fi
     echo "Installing Fetch Dev ($android_abi) on $ANDROID_SERIAL."
