@@ -289,7 +289,7 @@ entry, they may mark it **Reviewed** or delete it.
   as well would subtract the keyboard twice. A device check of a form near the bottom of a
   page should confirm it.
 
-## FET-15: Tracking Protection and first-launch uBlock Origin AMO installer (#PR)
+## FET-15: Tracking Protection and first-launch uBlock Origin AMO installer (#5)
 
 - **The pin governs the install, not AMO's current release.** The brief asked to install
   AMO's `current_version` verified against the hash AMO reports; the spec (locked) and
@@ -333,3 +333,15 @@ entry, they may mark it **Reviewed** or delete it.
   or FET-18 places them. Strings are in `strings_extensions.xml`.
 - **New test dependency.** `org.json:json` 20250517 for `:core:engine`'s JVM tests, because
   android.jar only stubs `org.json`. It is not packaged.
+- **Code review dispositions.** Fixed: a retry that failed again within one frame (offline)
+  could leave the banner on a disabled "Retrying…", so `OfflineRetry` and `Failed` now carry
+  the run's `attempt` and every failure is a new value; under the pin, AMO's update check
+  now runs after the install instead of delaying it by up to a timeout; a non-forced
+  `checkForUpdates()` that is not due does nothing in any state, and also waits a day after
+  this process's last run, so a failed install is never downloaded again on every resume;
+  a background update check keeps a working install `Installed` (no `Checking`, and a
+  transient `list()` failure does not report a failure); the banner's text follows the
+  current problem, a busy AMO is not called "waiting for a connection", and the body is one
+  format string. Declined: blocking the first session until DataStore has read a stored
+  Strict level. The window is the first DataStore read (milliseconds), the live update
+  closes it, and holding the runtime's start on DataStore would couple the engine to it.

@@ -54,15 +54,18 @@ sealed interface AdBlockerStatus {
 
     /**
      * The install could not reach addons.mozilla.org. It is retried on the next launch or by
-     * [ExtensionManager.retryInstall].
+     * [ExtensionManager.retryInstall]. [attempt] counts the installer's runs, so a retry that
+     * fails the same way is still a new value.
      */
     data class OfflineRetry(
         val reason: AdBlockerProblem,
+        val attempt: Int = 0,
     ) : AdBlockerStatus
 
-    /** The install failed for a reason a retry is unlikely to fix by itself. */
+    /** The install failed for a reason a retry is unlikely to fix by itself. [attempt] as for [OfflineRetry]. */
     data class Failed(
         val reason: AdBlockerProblem,
+        val attempt: Int = 0,
     ) : AdBlockerStatus
 }
 

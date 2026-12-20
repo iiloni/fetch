@@ -89,6 +89,12 @@ internal class UBlockOriginInstaller(
     private var host: ExtensionHost? = null
     private var run: Job? = null
 
+    /** Runs so far, so a repeated failure is a new [AdBlockerStatus] value. Touched only by runs. */
+    private var attempts = 0
+
+    /** When this process last started a run; launches always run, so it lives in memory. */
+    private var lastRunMs: Long? = null
+
     /** The engine's runtime started: check, and install if needed. Later calls do nothing. */
     @Synchronized
     fun attach(host: ExtensionHost) {
@@ -117,16 +123,35 @@ internal class UBlockOriginInstaller(
         host: ExtensionHost,
         trigger: Trigger,
     ) {
+        val previous = status.value as? AdBlockerStatus.Installed
         val checkUpstream =
             when (trigger) {
-                Trigger.Retry -> false
-                Trigger.ForcedUpdateCheck -> true
-                Trigger.Launch, Trigger.UpdateCheck -> withContext(ioDispatcher) { isUpstreamCheckDue() }
-            }
-        // An update check that is not due has nothing to do once the add-on is known to be installed.
-        if (trigger == Trigger.UpdateCheck && !checkUpstream && status.value is AdBlockerStatus.Installed) return
+                Trigger.Retry -> {
+                    false
+                }
 
-        status.value = AdBlockerStatus.Checking
+                Trigger.ForcedUpdateCheck -> {
+                    true
+                }
+
+                Trigger.Launch -> {
+                    withContext(ioDispatcher) { isUpstreamCheckDue() }
+                }
+
+                // Also a day after this process's last run: a failed install never reaches AMO's
+                // update check, and must not be downloaded again on every resume.
+                Trigger.UpdateCheck -> {
+                    lastRunMs?.let { clock() - it in 0 until UPDATE_CHECK_INTERVAL_MS } != true &&
+                        withContext(ioDispatcher) { isUpstreamCheckDue() }
+                }
+            }
+        // An update check that is not due does nothing, whatever the status.
+        if (trigger == Trigger.UpdateCheck && !checkUpstream) return
+        val attempt = ++attempts
+        lastRunMs = clock()
+
+        // A working install stays Installed while it is rechecked in the background.
+        if (previous == null) status.value = AdBlockerStatus.Checking
         val installed =
             try {
                 host.list().firstOrNull { it.id == UBlockOrigin.ID }
@@ -134,11 +159,13 @@ internal class UBlockOriginInstaller(
                 throw error
             } catch (error: Exception) {
                 log("Could not list installed add-ons", error)
-                status.value = AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected)
+                status.value = previous ?: AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected, attempt)
                 return
             }
 
-        val upstream = if (checkUpstream) fetchUpstream() else null
+        // Under the pin, AMO's answer never changes what is installed, so it is asked after
+        // the install rather than delaying it (by up to a timeout when offline).
+        var upstream = if (checkUpstream && policy == UpdatePolicy.FollowAmo) fetchUpstream() else null
         val target =
             upstream
                 ?.takeIf { policy == UpdatePolicy.FollowAmo && compareVersions(it.version, pin.version) > 0 }
@@ -158,18 +185,17 @@ internal class UBlockOriginInstaller(
                     current ?: run {
                         status.value =
                             if (problem.isTemporary) {
-                                AdBlockerStatus.OfflineRetry(
-                                    problem,
-                                )
+                                AdBlockerStatus.OfflineRetry(problem, attempt)
                             } else {
-                                AdBlockerStatus.Failed(problem)
+                                AdBlockerStatus.Failed(problem, attempt)
                             }
                         return
                     }
                 }
         }
 
-        val ready = makeUsable(host, current) ?: return
+        val ready = makeUsable(host, current, attempt) ?: return
+        if (checkUpstream && policy == UpdatePolicy.Pinned) upstream = fetchUpstream()
         val latest = upstream?.version ?: withContext(ioDispatcher) { store.upstreamVersion }
         status.value =
             AdBlockerStatus.Installed(
@@ -260,6 +286,7 @@ internal class UBlockOriginInstaller(
     private suspend fun makeUsable(
         host: ExtensionHost,
         extension: InstalledExtension,
+        attempt: Int,
     ): InstalledExtension? {
         var current = extension
         try {
@@ -268,7 +295,7 @@ internal class UBlockOriginInstaller(
             throw error
         } catch (error: Exception) {
             log("Could not enable uBlock Origin", error)
-            status.value = AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected)
+            status.value = AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected, attempt)
             return null
         }
         try {

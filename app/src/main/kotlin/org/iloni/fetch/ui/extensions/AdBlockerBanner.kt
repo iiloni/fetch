@@ -66,12 +66,16 @@ fun AdBlockerBanner(
 ) {
     var dismissed by rememberSaveable { mutableStateOf<AdBlockerProblem?>(null) }
     var retrying by remember { mutableStateOf(false) }
-    // The last problem shown, so the banner keeps its text while it animates out. A plain
-    // holder, not state: it only follows [status] and must not trigger recomposition.
+    // The last problem, so the banner keeps its text while it animates out. A plain holder,
+    // not state: it only follows [status]. The content reads [shown], a value, so it always
+    // recomposes with the current problem.
     val lastProblem = remember { LastProblem() }
     val problem = status.problem
     if (problem != null) lastProblem.status = status
+    val shown = if (problem != null) status else lastProblem.status
 
+    // Each run's failure is a new value (its attempt number), so this also ends a retry that
+    // failed again before any in-progress state was composed.
     LaunchedEffect(status) {
         if (!status.isInProgress) retrying = false
     }
@@ -83,16 +87,15 @@ fun AdBlockerBanner(
         exit = fadeOut(motion.quick()) + shrinkVertically(motion.sheet()),
         modifier = modifier,
     ) {
-        val shown = lastProblem.status ?: return@AnimatedVisibility
         AdBlockerBannerContent(
-            status = shown,
+            status = shown ?: return@AnimatedVisibility,
             retrying = retrying,
             onRetry = {
                 retrying = true
                 onRetry()
             },
             onDismiss = {
-                dismissed = shown.problem
+                dismissed = shown?.problem
                 retrying = false
             },
         )
@@ -126,19 +129,17 @@ private fun AdBlockerBannerContent(
             verticalArrangement = Arrangement.spacedBy(spacing.xxs),
         ) {
             Text(
-                text =
-                    stringResource(
-                        if (status is AdBlockerStatus.OfflineRetry) {
-                            R.string.adblock_banner_offline_title
-                        } else {
-                            R.string.adblock_banner_failed_title
-                        },
-                    ),
+                text = stringResource(problem.titleRes),
                 style = type.label,
                 color = colors.content,
             )
             Text(
-                text = stringResource(problem.messageRes) + " " + stringResource(R.string.adblock_still_protected),
+                text =
+                    stringResource(
+                        R.string.adblock_banner_body,
+                        stringResource(problem.messageRes),
+                        stringResource(R.string.adblock_still_protected),
+                    ),
                 style = type.bodySmall,
                 color = colors.contentMuted,
             )
@@ -282,6 +283,15 @@ private val AdBlockerStatus.isInProgress: Boolean
         this == AdBlockerStatus.Checking ||
             this == AdBlockerStatus.Downloading ||
             this == AdBlockerStatus.Installing
+
+@get:StringRes
+private val AdBlockerProblem.titleRes: Int
+    get() =
+        when (this) {
+            AdBlockerProblem.Network -> R.string.adblock_banner_offline_title
+            AdBlockerProblem.ServerBusy -> R.string.adblock_banner_busy_title
+            else -> R.string.adblock_banner_failed_title
+        }
 
 @get:StringRes
 private val AdBlockerProblem.messageRes: Int

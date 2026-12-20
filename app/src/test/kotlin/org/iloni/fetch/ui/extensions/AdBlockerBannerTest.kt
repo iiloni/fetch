@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -97,6 +98,36 @@ class AdBlockerBannerTest {
 
         compose.onNodeWithText("Retry").assertIsDisplayed().performClick()
         assertEquals(2, retries)
+    }
+
+    @Test
+    fun aRetryThatFailsBeforeAnyProgressShowsEndsRetrying() {
+        showBanner(AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network, attempt = 1))
+
+        compose.onNodeWithText("Retry").performClick()
+        // Offline, the run can fail within one frame: no in-progress state is ever composed.
+        status = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network, attempt = 2)
+
+        compose.onNodeWithText("Retry").assertIsEnabled().performClick()
+        assertEquals(2, retries)
+    }
+
+    @Test
+    fun aBusyServerIsNotCalledOffline() {
+        showBanner(AdBlockerStatus.OfflineRetry(AdBlockerProblem.ServerBusy))
+
+        compose.onNodeWithText("Ad blocking will be set up a little later").assertIsDisplayed()
+        compose.onNodeWithText("Ad blocking is waiting for a connection").assertDoesNotExist()
+    }
+
+    @Test
+    fun anotherProblemReplacesTheTextOnScreen() {
+        showBanner(AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network))
+
+        status = AdBlockerStatus.Failed(AdBlockerProblem.HashMismatch)
+
+        compose.onNodeWithText("Ad blocking couldn’t be set up").assertIsDisplayed()
+        compose.onNodeWithText("Ad blocking is waiting for a connection").assertDoesNotExist()
     }
 
     @Test

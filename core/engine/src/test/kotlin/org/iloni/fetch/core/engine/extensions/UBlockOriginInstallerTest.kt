@@ -171,7 +171,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(OfflineRetry(AdBlockerProblem.Network), installer.adBlocker.value)
+            assertEquals(OfflineRetry(AdBlockerProblem.Network, attempt = 1), installer.adBlocker.value)
             assertTrue(downloadDir.listFiles().orEmpty().isEmpty())
             assertEquals(0L, store.lastUpstreamCheckMs)
 
@@ -184,7 +184,7 @@ class UBlockOriginInstallerTest {
                     NotInstalled,
                     Checking,
                     Downloading,
-                    OfflineRetry(AdBlockerProblem.Network),
+                    OfflineRetry(AdBlockerProblem.Network, attempt = 1),
                     Checking,
                     Downloading,
                     Installing,
@@ -203,7 +203,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(OfflineRetry(AdBlockerProblem.ServerBusy), installer.adBlocker.value)
+            assertEquals(OfflineRetry(AdBlockerProblem.ServerBusy, attempt = 1), installer.adBlocker.value)
         }
 
     @Test
@@ -215,7 +215,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(Failed(AdBlockerProblem.HashMismatch), installer.adBlocker.value)
+            assertEquals(Failed(AdBlockerProblem.HashMismatch, attempt = 1), installer.adBlocker.value)
             assertEquals(emptyList<List<Byte>>(), host.installedBytes)
             assertTrue(downloadDir.listFiles().orEmpty().isEmpty())
         }
@@ -228,7 +228,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(Failed(AdBlockerProblem.BadResponse), installer.adBlocker.value)
+            assertEquals(Failed(AdBlockerProblem.BadResponse, attempt = 1), installer.adBlocker.value)
             assertEquals(emptyList<String>(), amo.downloads)
         }
 
@@ -241,7 +241,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(Failed(AdBlockerProblem.InstallRejected), installer.adBlocker.value)
+            assertEquals(Failed(AdBlockerProblem.InstallRejected, attempt = 1), installer.adBlocker.value)
             assertTrue(downloadDir.listFiles().orEmpty().isEmpty())
         }
 
@@ -254,7 +254,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(Failed(AdBlockerProblem.InstallRejected), installer.adBlocker.value)
+            assertEquals(Failed(AdBlockerProblem.InstallRejected, attempt = 1), installer.adBlocker.value)
         }
 
     @Test
@@ -266,7 +266,7 @@ class UBlockOriginInstallerTest {
             installer.attach(host)
             advanceUntilIdle()
 
-            assertEquals(Failed(AdBlockerProblem.InstallRejected), installer.adBlocker.value)
+            assertEquals(Failed(AdBlockerProblem.InstallRejected, attempt = 1), installer.adBlocker.value)
         }
 
     @Test
@@ -422,6 +422,78 @@ class UBlockOriginInstallerTest {
             assertEquals(0L, store.lastUpstreamCheckMs)
         }
 
+    @Test
+    fun underThePinAmoIsAskedOnlyAfterTheInstall() =
+        runTest {
+            val installer = installer()
+
+            installer.attach(host)
+            advanceUntilIdle()
+
+            assertEquals(listOf("download", "current"), amo.calls)
+        }
+
+    @Test
+    fun followingAmoAsksBeforeChoosingWhatToInstall() =
+        runTest {
+            val installer = installer(policy = UpdatePolicy.FollowAmo)
+
+            installer.attach(host)
+            advanceUntilIdle()
+
+            assertEquals(listOf("current", "download"), amo.calls)
+        }
+
+    @Test
+    fun aRetryThatFailsTheSameWayIsANewStatus() =
+        runTest {
+            amo.downloadError = IOException("offline")
+            val installer = installer()
+            installer.attach(host)
+            advanceUntilIdle()
+            val first = installer.adBlocker.value
+
+            installer.retryInstall()
+            advanceUntilIdle()
+
+            assertEquals(OfflineRetry(AdBlockerProblem.Network, attempt = 2), installer.adBlocker.value)
+            assertTrue(first != installer.adBlocker.value)
+        }
+
+    @Test
+    fun anUpdateCheckThatIsNotDueNeverRepeatsAFailedDownload() =
+        runTest {
+            amo.served = "tampered".toByteArray()
+            val installer = installer()
+            installer.attach(host)
+            advanceUntilIdle()
+            val downloads = amo.calls.count { it == "download" }
+
+            installer.checkForUpdates()
+            advanceUntilIdle()
+
+            assertEquals(downloads, amo.calls.count { it == "download" })
+            assertEquals(Failed(AdBlockerProblem.HashMismatch, attempt = 1), installer.adBlocker.value)
+        }
+
+    @Test
+    fun aBackgroundUpdateCheckKeepsAWorkingInstallInstalled() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.77.4", enabled = true, allowedInPrivateBrowsing = true)
+            store.lastUpstreamCheckMs = now
+            val installer = installer()
+            val states = statesOf(installer)
+            installer.attach(host)
+            advanceUntilIdle()
+
+            host.listError = IllegalStateException("controller busy")
+            installer.checkForUpdates(force = true)
+            advanceUntilIdle()
+
+            assertEquals(listOf(NotInstalled, Checking, Installed("1.77.4", enabledInPrivate = true)), states)
+        }
+
     private class FakeAmo(
         var served: ByteArray,
         var current: UBlockOriginRelease,
@@ -431,8 +503,12 @@ class UBlockOriginInstallerTest {
         var currentCalls = 0
         val downloads = mutableListOf<String>()
 
+        /** "current" and "download", in the order they were asked for. */
+        val calls = mutableListOf<String>()
+
         override fun currentRelease(): UBlockOriginRelease {
             currentCalls++
+            calls += "current"
             currentError?.let { throw it }
             return current
         }
@@ -442,6 +518,7 @@ class UBlockOriginInstallerTest {
             destination: File,
             maxBytes: Long,
         ) {
+            calls += "download"
             downloadError?.let { error ->
                 destination.writeText("partial")
                 throw error
