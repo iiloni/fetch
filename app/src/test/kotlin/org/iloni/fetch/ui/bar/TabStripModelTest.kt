@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.bar
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The Expanded tier's strip geometry: chip widths and keeping the active tab in view. */
@@ -29,8 +30,8 @@ class TabStripModelTest {
     }
 
     @Test
-    fun theStripsMinimumHoldsItsControlsAndOneChip() {
-        assertEquals(224.dp, tabStripMinWidth(inset = 4.dp, control = 48.dp))
+    fun theStripsMinimumHoldsTheNewTabControlAndOneChip() {
+        assertEquals(176.dp, tabStripMinWidth(inset = 4.dp, control = 48.dp))
     }
 
     @Test
@@ -75,21 +76,45 @@ class TabStripModelTest {
     }
 
     @Test
-    fun theUrlPillTakesAShareOfTheRowWithinBounds() {
-        assertEquals(320.dp, expandedUrlPillWidth(700.dp))
-        assertEquals(400.dp, expandedUrlPillWidth(1000.dp))
-        assertEquals(440.dp, expandedUrlPillWidth(1600.dp))
+    fun theUrlPillTakesAQuarterOfTheRowWithinBounds() {
+        assertEquals(240.dp, expandedUrlPillWidth(700.dp))
+        assertEquals(250.dp, expandedUrlPillWidth(1000.dp))
+        assertEquals(320.dp, expandedUrlPillWidth(1600.dp))
         // Never wider than the row itself.
-        assertEquals(300.dp, expandedUrlPillWidth(300.dp))
+        assertEquals(200.dp, expandedUrlPillWidth(200.dp))
+    }
+
+    @Test
+    fun theSlimmerUrlPillLeavesTheStripMoreOfFoldAndTabletRows() {
+        // Rows inside the 16 dp gutters, and the strip's share beside a 12 dp gap. Before, the
+        // pill took 40% of the row within 320..440 dp.
+        val rows =
+            mapOf(
+                // The unfolded Fold at its default and largest display sizes.
+                672.dp to 80.dp,
+                488.dp to 12.dp,
+                // A tablet in landscape and in portrait.
+                1248.dp to 128.dp,
+                768.dp to 80.dp,
+            )
+        val reserved = 12.dp + tabStripMinWidth(inset = 4.dp, control = 48.dp)
+        for ((row, gained) in rows) {
+            val before = (row * 0.4f).coerceIn(320.dp, 440.dp).coerceAtMost(row - 12.dp - 224.dp)
+            val pill = expandedUrlPillWidth(row, reserved)
+            assertTrue("$row: $pill", pill >= 240.dp)
+            assertEquals("$row", gained.value, (before - pill).value, 0.01f)
+        }
     }
 
     @Test
     fun theUrlPillGivesWayToTheStripInANarrowRow() {
-        // The unfolded Fold at its largest display size: a 488 dp row, 236 dp kept for the strip.
-        assertEquals(252.dp, expandedUrlPillWidth(488.dp, reserved = 236.dp))
+        // A 400 dp row keeps 188 dp for the strip: its New tab control and one whole chip.
+        assertEquals(212.dp, expandedUrlPillWidth(400.dp, reserved = 188.dp))
+        // The unfolded Fold at its largest display size fits both at their minimums.
+        assertEquals(240.dp, expandedUrlPillWidth(488.dp, reserved = 188.dp))
         // A roomy row keeps its share.
-        assertEquals(400.dp, expandedUrlPillWidth(1000.dp, reserved = 236.dp))
-        assertEquals(0.dp, expandedUrlPillWidth(200.dp, reserved = 236.dp))
+        assertEquals(250.dp, expandedUrlPillWidth(1000.dp, reserved = 188.dp))
+        assertEquals(0.dp, expandedUrlPillWidth(150.dp, reserved = 188.dp))
     }
 
     private fun target(

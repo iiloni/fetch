@@ -134,12 +134,10 @@ data class BarActions(
     val onSelectTab: (String) -> Unit = {},
     /** The strip's close control on a tab. */
     val onCloseTab: (String) -> Unit = {},
-    /** The strip's private browsing switch: true shows the private tabs. */
-    val onShowPrivate: (Boolean) -> Unit = {},
     val onMenu: () -> Unit = {},
     /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
     val onSwipeToTab: (delta: Int) -> Unit = {},
-    /** A swipe up on the pill: the tab switcher. */
+    /** A swipe up on the pill, or on the Expanded tier's tab strip: the tab switcher. */
     val onSwipeUp: () -> Unit = {},
     val onFindQueryChange: (TextFieldValue) -> Unit = {},
     val onFindNext: () -> Unit = {},
@@ -169,7 +167,7 @@ class BarAnchor {
  * count and the strip. [tabs] fill the Expanded tier's strip. In the Compact tier the browsing
  * and collapsed pill take swipes: sideways to the tab before or after the active one, where
  * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher, which the
- * Expanded tier's pill also opens on a swipe up. [find] is what the Find in page pill shows.
+ * Expanded tier's pill and tab strip also open on a swipe up. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds.
@@ -245,7 +243,7 @@ fun BrowserBar(
                         onSelect = actions.onSelectTab,
                         onClose = actions.onCloseTab,
                         onNewTab = actions.onNewTab,
-                        onShowPrivate = actions.onShowPrivate,
+                        onSwipeUp = actions.onSwipeUp,
                     ),
                 list = stripList,
             )
@@ -373,8 +371,9 @@ private class StripPlacement {
 }
 
 /**
- * The Expanded tier's URL pill: a share of the row, within readable bounds, leaving at least
- * [reserved] of the row to the strip beside it.
+ * The Expanded tier's URL pill: a modest share of the row, within bounds that still show the
+ * lock, a host and the menu button, leaving at least [reserved] of the row to the strip beside
+ * it. The strip, which holds every tab, gets the rest.
  */
 internal fun expandedUrlPillWidth(
     rowWidth: Dp,
@@ -460,9 +459,11 @@ private fun tabSwipeActions(
     }
 }
 
-private const val URL_PILL_FRACTION = 0.4f
-private val URL_PILL_MIN = 320.dp
-private val URL_PILL_MAX = 440.dp
+private const val URL_PILL_FRACTION = 0.25f
+
+/** The lock, about 16 characters of host and the menu button. */
+private val URL_PILL_MIN = 240.dp
+private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
 private val MINI_PILL_HEIGHT = 36.dp

@@ -52,7 +52,8 @@ takes the whole screen.
 
 - **Swipe left or right on the pill** moves to the adjacent tab, following the finger, in
   the Compact tier (the Expanded tier has its tab strip) **(default)**.
-- **Swipe up on the pill** opens the tab switcher.
+- **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
+  Expanded tier's tab strip.
 - **Pull down at the top of a page** refreshes it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
@@ -103,13 +104,15 @@ from Jetpack WindowManager's `FoldingFeature`
 | Tier | Where | Layout |
 | --- | --- | --- |
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
-| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a detached URL pill on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
 
-- **The tab strip** lists the tabs of the set showing, the active one raised in the accent,
-  each with its host's initial and title. It starts with a switch between regular and
-  private tabs and ends with New tab. Tabs share the strip's width down to a minimum, then
-  it scrolls, always keeping the active tab in view. Each tab has a close control while it
-  is wide enough, and the active one always does **(default)**. While editing, finding in the
+- **The tab strip** lists the tabs of the set showing, the active one raised in the accent
+  (the private accent for private tabs), each with its host's initial and title, and ends
+  with New tab. Regular and private tabs switch in the tab switcher or the menu. Tabs share
+  the strip's width down to a minimum, then it scrolls, always keeping the active tab in
+  view. Each tab is one surface that selects it, with a circular close control over its end
+  while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
+  the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row; a swipe up on it opens the tab switcher.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and

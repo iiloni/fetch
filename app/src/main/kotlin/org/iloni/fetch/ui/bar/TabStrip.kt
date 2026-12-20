@@ -1,9 +1,12 @@
 package org.iloni.fetch.ui.bar
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -28,15 +30,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,13 +82,13 @@ internal fun tabChipWidth(
 }
 
 /**
- * The narrowest the strip should be: its two controls, each [control] wide, and one chip at
- * its minimum, inside its [inset]. The URL pill gives way to keep it in a narrow row.
+ * The narrowest the strip should be: its New tab control, [control] wide, and one chip at its
+ * minimum, inside its [inset]. The URL pill gives way to keep it in a narrow row.
  */
 internal fun tabStripMinWidth(
     inset: Dp,
     control: Dp,
-): Dp = inset * 2 + control * 2 + TAB_CHIP_MIN
+): Dp = inset * 2 + control + TAB_CHIP_MIN
 
 /**
  * The scroll position, in pixels from the strip's start, that shows the chip at [index]
@@ -118,16 +122,22 @@ internal data class TabStripActions(
     val onSelect: (String) -> Unit,
     val onClose: (String) -> Unit,
     val onNewTab: () -> Unit,
-    val onShowPrivate: (Boolean) -> Unit,
+    /** A swipe up anywhere on the strip: the tab switcher. */
+    val onSwipeUp: () -> Unit,
 )
 
 /**
  * The Expanded tier's tab strip (spec: Responsive tiers): thin glass beside the URL pill with
- * the private browsing switch, the open tabs of the set showing and the new tab control.
+ * the open tabs of the set showing and the new tab control. Regular and private tabs switch
+ * in the tab switcher or the menu; the private set shows here in the private accent.
  * Chips share the strip's width until they reach their minimum, then the strip scrolls; it
  * keeps the active tab in view as tabs switch, open and close. Each chip carries its host's
  * monogram, raised in the accent for the active tab. Chips have a close control while they
  * are wide enough, and the active one always does; assistive technology can close any of them.
+ *
+ * A swipe up anywhere on the strip opens the tab switcher, as on the URL pill: the strip
+ * follows the finger with resistance and ticks where releasing commits. A drag that starts
+ * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
  * and across tier changes.
@@ -141,16 +151,22 @@ internal fun TabStrip(
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
+    val swipes =
+        rememberPillSwipeState(hasPrevious = false, hasNext = false, sideways = false) { swipe ->
+            if (swipe == PillSwipe.TabSwitcher) actions.onSwipeUp()
+        }
     Row(
         modifier =
             modifier
+                // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
+                .pillSwipes(swipes, enabled = true, pass = PointerEventPass.Initial)
+                .graphicsLayer { translationY = swipes.offsetY }
                 .height(spacing.pillHeight)
                 .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
                 .testTag(TAB_STRIP_TAG)
                 .padding(spacing.pillInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PrivateModeSwitch(isPrivate, actions.onShowPrivate)
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             val gap = spacing.xs
             val chipWidth = tabChipWidth(maxWidth, tabs.size, gap)
@@ -236,6 +252,11 @@ private class RevealState {
     var once = false
 }
 
+/**
+ * One tab: a single surface that selects it, so its press and hover cover the whole chip, with
+ * the close control as a circular button laid over its trailing end. The title stops short of
+ * that button, and its touch target is the full height of the chip.
+ */
 @Composable
 private fun TabChip(
     tab: TabStripItem,
@@ -245,10 +266,12 @@ private fun TabChip(
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
     val shape = FetchTheme.shapes.pillInner
     val title = tab.title.ifEmpty { stringResource(R.string.tab_untitled) }
     val closeLabel = stringResource(R.string.tab_close, title)
-    Row(
+    val privateLabel = stringResource(R.string.tabs_segment_private)
+    Box(
         modifier =
             modifier
                 .fillMaxHeight()
@@ -263,16 +286,17 @@ private fun TabChip(
                         Modifier
                     },
                 ),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(
             modifier =
                 Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
+                    .matchParentSize()
                     .clickable(role = Role.Tab) { actions.onSelect(tab.id) }
                     .semantics {
                         selected = tab.isActive
+                        // The accent marks the private set to the eye; this, to assistive technology.
+                        if (isPrivate) stateDescription = privateLabel
                         // Every tab can be closed, including those whose control is hidden.
                         if (tab.closable) {
                             customActions =
@@ -283,10 +307,10 @@ private fun TabChip(
                                     },
                                 )
                         }
-                    }.padding(start = CHIP_START_PADDING, end = if (showClose) 0.dp else FetchTheme.spacing.md)
+                    }.padding(start = CHIP_START_PADDING, end = if (showClose) spacing.touchTarget else spacing.md)
                     .testTag(TAB_CHIP_TAG),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             TabMonogram(tab, isPrivate)
             Text(
@@ -298,22 +322,48 @@ private fun TabChip(
             )
         }
         if (showClose) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(FetchTheme.spacing.touchTarget)
-                        .clip(shape)
-                        .clickable(role = Role.Button) { actions.onClose(tab.id) }
-                        .testTag(TAB_CHIP_CLOSE_TAG),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = FetchIcons.Close,
-                    contentDescription = closeLabel,
-                    tint = colors.content,
-                    modifier = Modifier.size(CLOSE_ICON_SIZE),
-                )
-            }
+            ChipCloseButton(
+                label = closeLabel,
+                onClick = { actions.onClose(tab.id) },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+/**
+ * A chip's close control: a touch target the chip's height, whose press and hover show as a
+ * circle around the glyph rather than a block of the chip.
+ */
+@Composable
+private fun ChipCloseButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        modifier =
+            modifier
+                .size(FetchTheme.spacing.touchTarget)
+                .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+                .testTag(TAB_CHIP_CLOSE_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(CLOSE_CIRCLE_SIZE)
+                    .clip(CircleShape)
+                    .indication(interactions, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = FetchIcons.Close,
+                contentDescription = label,
+                tint = FetchTheme.colors.content,
+                modifier = Modifier.size(CLOSE_ICON_SIZE),
+            )
         }
     }
 }
@@ -373,54 +423,6 @@ internal fun monogramOf(tab: TabStripItem): String? =
         .firstOrNull { it.isLetterOrDigit() }
         ?.uppercase()
 
-/**
- * Switches between regular and private tabs; the private state is the filled private badge,
- * so the mode is never missed. Switching to a private set with no tabs opens one.
- */
-@Composable
-private fun PrivateModeSwitch(
-    isPrivate: Boolean,
-    onShowPrivate: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    val label = stringResource(R.string.tabs_private_title)
-    Box(
-        modifier =
-            modifier
-                .size(FetchTheme.spacing.touchTarget)
-                .clip(FetchTheme.shapes.pillInner)
-                .toggleable(value = isPrivate, role = Role.Switch, onValueChange = onShowPrivate)
-                .semantics { contentDescription = label }
-                .testTag(TAB_STRIP_PRIVATE_TAG),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(PRIVATE_BADGE_SIZE)
-                    .then(
-                        if (isPrivate) {
-                            Modifier
-                                .clip(CircleShape)
-                                .background(colors.privateAccent)
-                                .testTag(PRIVATE_INDICATOR_TAG)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = FetchIcons.Private,
-                contentDescription = null,
-                tint = if (isPrivate) colors.onPrivateAccent else colors.content,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
 internal val TAB_CHIP_MIN = 120.dp
 internal val TAB_CHIP_MAX = 240.dp
 
@@ -429,7 +431,7 @@ internal val CLOSE_ON_EVERY_CHIP_FROM = 168.dp
 private val REVEAL_PEEK = 32.dp
 private val CHIP_START_PADDING = 10.dp
 private val MONOGRAM_SIZE = 24.dp
-private val PRIVATE_BADGE_SIZE = 30.dp
+private val CLOSE_CIRCLE_SIZE = 28.dp
 private val CLOSE_ICON_SIZE = 16.dp
 
 const val TAB_STRIP_TAG = "tab_strip"
@@ -437,4 +439,3 @@ const val TAB_CHIP_TAG = "tab_chip"
 const val TAB_CHIP_CLOSE_TAG = "tab_chip_close"
 const val TAB_MONOGRAM_TAG = "tab_monogram"
 const val TAB_STRIP_NEW_TAG = "tab_strip_new"
-const val TAB_STRIP_PRIVATE_TAG = "tab_strip_private"

@@ -19,15 +19,18 @@ its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` l
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count, a filled badge in private mode, or the Expanded row
-with a detached URL pill on `UrlPillSide` and the `TabStrip` (a regular / private switch,
-chips with the host's monogram that share the strip down to a minimum width and then
-scroll, keeping the active tab in view, close controls while chips are wide enough and
-always on the active one, a "Close" accessibility action on every chip, and New tab); the
+with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
+monogram, the active one in the accent or private accent, that share the strip down to a
+minimum width and then scroll, keeping the active tab in view, each one surface with a
+circular close control laid over its end while chips are wide enough and always on the
+active one, a "Close" accessibility action on every chip, and New tab; a swipe up anywhere
+on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
-switcher, which the Expanded pill also offers as a "Show all tabs" action), Find in page (query field, `3/12`
+switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
+strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the page
 kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),

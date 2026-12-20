@@ -1,0 +1,273 @@
+package org.iloni.fetch.ui.bar
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.design.FetchColors
+import org.iloni.fetch.core.design.FetchTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+
+/**
+ * The Expanded tier's tab strip on its own: no private switch, one surface per chip with its
+ * close control laid over it, and a swipe up that opens the switcher without scrolling the
+ * list or tapping a chip.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp")
+class TabStripTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val selected = mutableListOf<String>()
+    private val closed = mutableListOf<String>()
+    private var newTabs = 0
+    private var swipesUp = 0
+    private lateinit var list: LazyListState
+    private lateinit var colors: FetchColors
+    private var isPrivate by mutableStateOf(false)
+
+    private fun show(tabs: List<TabStripItem>) {
+        compose.setContent {
+            FetchTheme {
+                colors = FetchTheme.colors
+                list = rememberLazyListState()
+                TabStrip(
+                    tabs = tabs,
+                    isPrivate = isPrivate,
+                    actions =
+                        TabStripActions(
+                            onSelect = { selected += it },
+                            onClose = { closed += it },
+                            onNewTab = { newTabs++ },
+                            onSwipeUp = { swipesUp++ },
+                        ),
+                    list = list,
+                    modifier = Modifier.width(600.dp),
+                )
+            }
+        }
+    }
+
+    private fun tabs(
+        count: Int,
+        active: Int = 0,
+    ) = (0 until count).map { TabStripItem("t$it", "Tab $it", isActive = it == active, host = "tab$it.example") }
+
+    private fun chip(title: String) = compose.onNode(hasText(title) and hasTestTag(TAB_CHIP_TAG))
+
+    // The strip
+
+    @Test
+    fun theStripHasNoPrivateSwitchOnlyItsTabsAndNewTab() {
+        show(tabs(2))
+
+        compose.onNode(isToggleable()).assertDoesNotExist()
+        compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(2)
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).boundsPx()
+        // The first chip starts the strip, just inside its glass.
+        assertNear(strip.left + 4.dp.px(), chip("Tab 0").boundsPx().left)
+        compose.onNodeWithTag(TAB_STRIP_NEW_TAG).performClick()
+        assertEquals(1, newTabs)
+    }
+
+    @Test
+    fun thePrivateSetsActiveChipKeepsThePrivateAccent() {
+        isPrivate = true
+        show(tabs(2))
+        assertSameColor(colors.privateAccent, monogramFill())
+
+        assertEquals(
+            "Private",
+            chip("Tab 0").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        compose.runOnIdle { isPrivate = false }
+        assertSameColor(colors.accent, monogramFill())
+        assertEquals(null, chip("Tab 0").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    // The chip
+
+    @Test
+    fun tappingAChipSelectsItAndItsCloseControlClosesItWithoutSelecting() {
+        show(tabs(2))
+
+        chip("Tab 1").performClick()
+        assertEquals(listOf("t1"), selected)
+
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[1].performClick()
+        assertEquals(listOf("t1"), closed)
+        assertEquals(listOf("t1"), selected)
+    }
+
+    @Test
+    fun theCloseControlIsACircleLaidOverTheChipsTrailingEnd() {
+        show(tabs(2))
+        val chip = chip("Tab 0").boundsPx()
+        val close = compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[0].boundsPx()
+
+        // One surface spans the whole chip, under the close control.
+        assertTrue(close.left > chip.left && close.right <= chip.right + 1f)
+        assertNear(chip.right, close.right)
+        assertNear(48.dp.px(), close.width)
+        assertNear(48.dp.px(), close.height)
+        // The title stops short of the close control.
+        val title =
+            compose.onNode(
+                hasText("Tab 0") and hasAnyAncestor(hasTestTag(TAB_CHIP_TAG)),
+                useUnmergedTree = true,
+            )
+        assertTrue(title.boundsPx().right <= close.left + 1f)
+    }
+
+    // Swipes
+
+    @Test
+    fun swipingUpAnywhereOnTheStripOpensTheSwitcher() {
+        show(tabs(3))
+
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        chip("Tab 1").performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        compose.onNodeWithTag(TAB_STRIP_NEW_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+
+        assertEquals(3, swipesUp)
+        // None of them tapped what it started on.
+        assertEquals(emptyList<String>(), selected)
+        assertEquals(0, newTabs)
+    }
+
+    @Test
+    fun aSwipeUpFromACloseControlNeitherClosesNorSelects() {
+        show(tabs(2))
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[0].performTouchInput {
+            swipeUp(startY = bottom, endY = top - 200f)
+        }
+
+        assertEquals(1, swipesUp)
+        assertEquals(emptyList<String>(), closed)
+        assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun aShortLiftDoesNothingAndDoesNotTapTheChip() {
+        show(tabs(2))
+        chip("Tab 1").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -12.dp.toPx()))
+            moveBy(Offset(0f, -12.dp.toPx()))
+            up()
+        }
+
+        assertEquals(0, swipesUp)
+        assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun aSidewaysDragScrollsTheListAndStaysAScrollWhenItDriftsUp() {
+        show(tabs(14))
+        val start = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput {
+            down(Offset(width * 0.8f, centerY))
+            // Past the slop sideways first, then well up: still the list's.
+            moveBy(Offset(-40.dp.toPx(), 0f))
+            moveBy(Offset(-120.dp.toPx(), -10.dp.toPx()))
+            moveBy(Offset(-20.dp.toPx(), -80.dp.toPx()))
+            up()
+        }
+
+        assertEquals(0, swipesUp)
+        assertEquals(emptyList<String>(), selected)
+        assertTrue(list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset != start)
+        assertTrue(list.firstVisibleItemIndex > 0)
+    }
+
+    @Test
+    fun aFlingAcrossTheStripScrollsItWithoutOpeningTheSwitcher() {
+        show(tabs(14))
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput {
+            swipe(
+                start = Offset(width * 0.8f, centerY),
+                end = Offset(width * 0.1f, centerY - 20f),
+                durationMillis = 300,
+            )
+        }
+
+        assertEquals(0, swipesUp)
+        assertTrue(list.firstVisibleItemIndex > 0)
+    }
+
+    /** The color just inside the edge of the active (first) chip's monogram, clear of its letter. */
+    private fun monogramFill(): Color {
+        compose.waitForIdle()
+        val node =
+            compose
+                .onAllNodesWithTag(TAB_MONOGRAM_TAG, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .first()
+        val pixels = compose.onNode(hasTestTag(TAB_STRIP_TAG)).captureToImage().toPixelMap()
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val bounds = node.boundsInRoot
+        val x = (bounds.left + bounds.width * 0.15f - strip.left).toInt()
+        val y = (bounds.center.y - strip.top).toInt()
+        return pixels[x, y]
+    }
+
+    private fun assertSameColor(
+        expected: Color,
+        actual: Color,
+    ) {
+        val close =
+            abs(expected.red - actual.red) < 0.02f &&
+                abs(expected.green - actual.green) < 0.02f &&
+                abs(expected.blue - actual.blue) < 0.02f
+        assertTrue("expected $expected, was $actual", close)
+    }
+
+    private fun SemanticsNodeInteraction.boundsPx() =
+        getBoundsInRoot().let { Rect(it.left.px(), it.top.px(), it.right.px(), it.bottom.px()) }
+
+    private fun Dp.px(): Float = value * compose.activity.resources.displayMetrics.density
+
+    private fun assertNear(
+        expected: Float,
+        actual: Float,
+    ) = assertTrue("expected $expected, was $actual", abs(expected - actual) <= 1.5f.dp.px())
+}
