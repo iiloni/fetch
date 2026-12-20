@@ -1,7 +1,8 @@
 # 0005: Release pipeline and self-updater
 
-Status: accepted (2026-12-20). The flavors, version code base and ABI splits exist; the
-release workflows and the updater are not built yet.
+Status: accepted (2026-12-20). The flavors, version code base, ABI splits, release workflows
+and weekly GeckoView bump exist ([docs/releases.md](../releases.md)); the updater is not built
+yet.
 
 ## Context
 
@@ -28,8 +29,17 @@ releases. The workflows do nothing until the owner configures signing secrets an
 
 **Two APKs per release.** An `arm64-v8a` APK (every supported device) and a universal one.
 Both are signed with the channel's key only inside the Release workflow; keys never enter
-the repository. Whether native libraries are compressed in release APKs (smaller download,
-extraction at install) is decided with the workflow **(default: uncompressed, as now)**.
+the repository. `app/build.gradle.kts` signs preview and stable release builds only when the
+workflow provides `ANDROID_KEYSTORE_PATH`, its passwords and alias. Native libraries stay
+uncompressed in release APKs (larger download, no extraction at install), as in every build.
+
+**A fixed asset contract.** Each release publishes `fetch-<version>-arm64-v8a.apk`,
+`fetch-<version>-universal.apk`, a `sha256sum`-format `.sha256` file for each, and
+`fetch-release.json` (schema 1: tag, version, channel, application ID, version code, source
+commit, signing certificate digest, and each APK's ABI, name, SHA-256 and size), so the updater
+compares version codes without parsing notes or downloading APKs, and Obtainium filters by
+name. Before publishing, the workflow checks every APK's package, version, ABIs and single
+release signer. [docs/releases.md](../releases.md) is the reference.
 
 **A self-updater for stable and preview.** The app checks its channel's GitHub Releases
 (at launch, at most daily **(default)**), compares version codes, and offers the update in
@@ -38,10 +48,15 @@ SHA-256 against the checksum published with the release, and installs it through
 `PackageInstaller` session; Android itself refuses an APK signed with another key. Dev
 builds do not check for updates.
 
+**GeckoView security updates come as weekly PRs.** A scheduled workflow looks for a newer
+stable GeckoView on maven.mozilla.org, tests the bump with the full check, and opens or updates
+one `chore(engine)` PR naming the Kotlin and compileSdk it needs. Merging stays the owner's.
+
 ## Consequences
 
 - Publishing, tagging, creating secrets and changing repository settings each need the
-  owner's explicit approval.
+  owner's explicit approval. The bump workflow opens PRs only once the owner allows GitHub
+  Actions to create them.
 - Because dev builds are never published, `devRelease` is signed with the local debug key,
   so `./scripts/dev.sh android --static` can install an optimized build over `devDebug`
   without losing its data. Preview and stable release builds stay unsigned outside the

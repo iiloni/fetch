@@ -1,0 +1,222 @@
+"""Structural checks of the GitHub workflows, the release ones above all: pinned actions,
+least privilege, no expressions inside scripts, and the release contract that
+docs/releases.md and the self-updater rely on."""
+
+import importlib.util
+import os
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github" / "workflows"
+spec = importlib.util.spec_from_file_location("release", ROOT / "scripts" / "release.py")
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover - depends on the host
+    yaml = None
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        raise
+
+
+def load(name):
+    with open(WORKFLOWS / name, encoding="utf-8") as source:
+        workflow = yaml.safe_load(source)
+    # YAML 1.1 reads the bare key `on` as true.
+    workflow["on"] = workflow.pop(True, workflow.get("on"))
+    return workflow
+
+
+def steps(workflow):
+    for job_name, job in workflow["jobs"].items():
+        for step in job.get("steps", []):
+            yield job_name, step
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class AllWorkflowsTest(unittest.TestCase):
+    def setUp(self):
+        self.workflows = {path.name: load(path.name) for path in sorted(WORKFLOWS.glob("*.yml"))}
+
+    def test_every_action_is_pinned_to_a_full_commit(self):
+        for name, workflow in self.workflows.items():
+            for job, step in steps(workflow):
+                if "uses" in step:
+                    with self.subTest(workflow=name, job=job, uses=step["uses"]):
+                        self.assertRegex(step["uses"], r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+    def test_default_permissions_are_read_only(self):
+        # The AI review workflow comments on PRs, so its default grants that and no more.
+        for name, workflow in self.workflows.items():
+            if name == "ai-review.yml":
+                continue
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow["permissions"], {"contents": "read"})
+
+    def test_scripts_never_interpolate_expressions(self):
+        # Inputs, tags and secrets reach scripts through env, never pasted into the shell text.
+        for name, workflow in self.workflows.items():
+            for job, step in steps(workflow):
+                if "run" in step:
+                    with self.subTest(workflow=name, job=job, step=step.get("name", step["run"][:40])):
+                        self.assertNotIn("${{", step["run"])
+
+    def test_secrets_appear_only_in_step_environments(self):
+        for name in self.workflows:
+            text = (WORKFLOWS / name).read_text(encoding="utf-8")
+            for line in text.splitlines():
+                if "${{ secrets." in line:
+                    with self.subTest(workflow=name, line=line.strip()):
+                        self.assertRegex(line.strip(), r"^[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$")
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class ReleaseWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.release = load("release.yml")
+        self.jobs = self.release["jobs"]
+
+    def test_runs_on_release_tags_one_at_a_time(self):
+        self.assertEqual(self.release["on"]["push"], {"tags": ["v*"]})
+        self.assertEqual(self.release["concurrency"]["group"], "fetch-release")
+        self.assertFalse(self.release["concurrency"]["cancel-in-progress"])
+
+    def test_nothing_builds_until_releases_are_enabled(self):
+        self.assertEqual(self.jobs["checks"]["if"], "needs.version.outputs.enabled == 'true'")
+        self.assertEqual(self.jobs["android"]["needs"], ["version", "checks"])
+        self.assertEqual(self.jobs["publish"]["needs"], ["version", "android"])
+        gate = next(step for _, step in steps(self.release) if step.get("id") == "gate")
+        self.assertEqual(gate["env"]["ENABLED"], "${{ vars.RELEASES_ENABLED }}")
+        self.assertIn('if [[ "$ENABLED" == true ]]', gate["run"])
+
+    def test_requires_all_four_signing_secrets(self):
+        validate = next(step for _, step in steps(self.release) if step.get("name") == "Validate Android signing secrets")
+        names = {"ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"}
+        self.assertEqual(set(validate["env"]), names)
+        for name in names:
+            self.assertIn(name, validate["run"])
+
+    def test_only_the_android_job_sees_the_key_and_removes_it(self):
+        for job_name, step in steps(self.release):
+            if "secrets." in str(step.get("env", {})):
+                self.assertIn(job_name, ("version", "android"))
+        last = self.jobs["android"]["steps"][-1]
+        self.assertEqual(last["if"], "always()")
+        self.assertIn('rm -f "$RUNNER_TEMP/fetch-release.keystore"', last["run"])
+
+    def test_permissions_are_least_privilege(self):
+        self.assertNotIn("permissions", self.jobs["version"])
+        self.assertEqual(self.jobs["checks"]["permissions"], {"contents": "read", "actions": "write"})
+        self.assertNotIn("permissions", self.jobs["android"])
+        self.assertEqual(self.jobs["publish"]["permissions"], {"contents": "write"})
+
+    def test_job_outputs_never_carry_the_app_name(self):
+        # A secret such as the key alias would make GitHub drop an output containing it.
+        for job in self.jobs.values():
+            for value in job.get("outputs", {}).values():
+                self.assertNotIn("fetch", value.lower())
+
+    def test_builds_without_caches_and_packages_through_the_helper(self):
+        build = next(step for _, step in steps(self.release) if step.get("name") == "Build signed APKs")
+        self.assertIn("--no-configuration-cache", build["run"])
+        self.assertIn("--no-build-cache", build["run"])
+        self.assertIn('./scripts/dev.sh build "$CHANNEL" release', build["run"])
+        package = next(step for _, step in steps(self.release) if step.get("name") == "Verify, name and checksum APKs")
+        self.assertIn("scripts/release.py package", package["run"])
+
+    def test_publishes_only_while_the_tag_names_the_built_commit(self):
+        publish = [step for step in self.jobs["publish"]["steps"] if "run" in step]
+        names = [step.get("name") for step in publish]
+        require = names.index("Require the tag at the built commit")
+        self.assertLess(require, names.index("Create or resume draft release"))
+        self.assertIn("release.py require-tag", publish[names.index("Publish completed release")]["run"])
+        self.assertIn('--title "Fetch $VERSION"', publish[names.index("Create or resume draft release")]["run"])
+
+    def test_helper_commands_exist(self):
+        commands = {"tag", "changelog", "metadata", "promotion", "wait-for-ci", "require-tag", "package", "keytool-sha256"}
+        for name in ("release.yml", "tag-release.yml"):
+            for match in re.findall(r"scripts/release\.py\"? ([a-z0-9-]+)", (WORKFLOWS / name).read_text()):
+                self.assertIn(match, commands)
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class TaggingWorkflowsTest(unittest.TestCase):
+    def test_tagging_shares_one_queue_and_requires_the_switch(self):
+        for name in ("tag-release.yml", "promote-release.yml"):
+            workflow = load(name)
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow["concurrency"]["group"], "fetch-tag-release")
+                first = next(iter(workflow["jobs"].values()))["steps"][0]
+                self.assertEqual(first["name"], "Require releases to be enabled")
+                self.assertEqual(first["env"]["ENABLED"], "${{ vars.RELEASES_ENABLED }}")
+                self.assertIn('[[ "$ENABLED" != true ]]', first["run"])
+
+    def test_tag_release_runs_the_default_branch_helper_without_write_access(self):
+        workflow = load("tag-release.yml")
+        prepare = workflow["jobs"]["prepare"]
+        self.assertNotIn("permissions", prepare)
+        checkout = prepare["steps"][2]
+        self.assertEqual(checkout["with"]["ref"], "${{ steps.trusted.outputs.sha }}")
+        self.assertEqual(workflow["jobs"]["tag"]["permissions"], {"contents": "write", "actions": "write"})
+        self.assertNotIn("actions/checkout", str(workflow["jobs"]["tag"]))
+
+    def test_tags_follow_the_release_tag_grammar(self):
+        for name in ("tag-release.yml", "promote-release.yml"):
+            text = (WORKFLOWS / name).read_text()
+            self.assertIn(r"/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", text)
+            self.assertIn("message: `Fetch ${tag.slice(1)}`", text)
+            self.assertIn("workflow_id: 'release.yml'", text)
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class GeckoViewBumpWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.workflow = load("geckoview-bump.yml")
+        self.jobs = self.workflow["jobs"]
+
+    def test_runs_weekly_and_on_request(self):
+        self.assertEqual(len(self.workflow["on"]["schedule"]), 1)
+        self.assertRegex(self.workflow["on"]["schedule"][0]["cron"], r"^\d+ \d+ \* \* [0-6]$")
+        self.assertIn("workflow_dispatch", self.workflow["on"])
+
+    def test_only_the_pr_job_can_write_and_it_runs_no_repository_code(self):
+        self.assertNotIn("permissions", self.jobs["plan"])
+        self.assertNotIn("permissions", self.jobs["check"])
+        self.assertEqual(self.jobs["pr"]["permissions"], {"contents": "write", "pull-requests": "write"})
+        for step in self.jobs["pr"]["steps"]:
+            for line in step.get("run", "").splitlines():
+                with self.subTest(line=line):
+                    self.assertNotRegex(line, r"^\s*(\S*python3?\b|\S*scripts/|\S*gradlew\b|bash\s)")
+
+    def test_tests_the_bump_with_the_full_check(self):
+        runs = [step.get("run", "") for step in self.jobs["check"]["steps"]]
+        self.assertIn("./scripts/dev.sh check --console=plain", runs)
+        self.assertTrue(any("geckoview-bump.py" in run and "--set" in run for run in runs))
+
+    def test_opens_the_conventional_maintenance_pr(self):
+        text = (WORKFLOWS / "geckoview-bump.yml").read_text()
+        self.assertIn('title="chore(engine): bump GeckoView to $VERSION"', text)
+        self.assertIn("--label maintenance", text)
+        self.assertIn('git commit --quiet -am "chore(engine): bump GeckoView to $VERSION"', text)
+
+
+class ReleaseDocsTest(unittest.TestCase):
+    def test_docs_describe_the_asset_contract(self):
+        docs = (ROOT / "docs" / "releases.md").read_text(encoding="utf-8")
+        for text in (
+            release.apk_asset_name("<version>", "arm64-v8a"),
+            release.apk_asset_name("<version>", "universal"),
+            release.MANIFEST_NAME,
+            "ANDROID_KEYSTORE_BASE64",
+            "RELEASES_ENABLED",
+            "1,200,000,000",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, docs)
+
+
+if __name__ == "__main__":
+    unittest.main()

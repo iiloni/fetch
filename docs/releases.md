@@ -1,0 +1,215 @@
+# Releases
+
+Fetch publishes signed Android APKs, with SHA-256 checksums and a small release description, on
+[GitHub Releases](https://github.com/iiloni/fetch/releases). The pipeline is the companion apps'
+(Catch, Throw, Bounce) without their server image ([ADR 0005](decisions/0005-release-pipeline-and-self-updater.md)).
+
+**Publishing is off.** Every workflow below stops before it builds, tags or publishes anything
+until the owner completes the [one-time setup](#one-time-setup) and sets `RELEASES_ENABLED`.
+
+## Channels and versions
+
+| Channel | Git tag | GitHub release | Android package |
+| --- | --- | --- | --- |
+| Stable | `v0.1.0` | release, GitHub's latest | `org.iloni.fetch` |
+| Preview | `v0.1.0-preview` | pre-release | `org.iloni.fetch.preview` |
+| Dev | none | none | `org.iloni.fetch.dev` |
+
+These are the companion apps' rules: explicit SemVer core versions, a single unnumbered
+`-preview` suffix, no leading zeroes or build metadata. Preview advances independently of
+stable. A preview is promoted by tagging its exact commit without the suffix and building it
+again as stable. Never move or reuse a published tag.
+
+Android's version name is the tag without `v`. Its version code is **1,200,000,000 plus this
+repository's Release workflow run number** (1 to 99,999,999), so Fetch's codes are
+1,200,000,001 to 1,299,999,999, apart from Bounce's 1,100,000,000 range and under Android's
+2,100,000,000 limit. `scripts/release.py` computes it (`VERSION_CODE_BASE`) and
+`app/build.gradle.kts` refuses a signed build outside the range. Preserve `release.yml` and its
+workflow identity: a reset run counter would need a higher base. Reruns keep the original
+code. As in the companion apps, a later backport run can give an older version a higher code
+than a newer published APK; never overwrite published APKs to work around it.
+
+## Release assets
+
+Each release carries exactly these assets. The names are a contract: Obtainium and the in-app
+updater find them by name.
+
+| Asset | What it is |
+| --- | --- |
+| `fetch-<version>-arm64-v8a.apk` | The APK for 64-bit ARM, every supported phone and tablet |
+| `fetch-<version>-universal.apk` | Every ABI GeckoView ships (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) |
+| `<apk>.sha256` | `sha256sum` format: 64 lowercase hex digits, two spaces, the APK name, a newline |
+| `fetch-release.json` | The release description below |
+
+`<version>` is the tag without `v`, `-preview` included: `fetch-0.2.0-preview-arm64-v8a.apk`.
+
+```json
+{
+  "schemaVersion": 1,
+  "tag": "v0.2.0-preview",
+  "version": "0.2.0-preview",
+  "channel": "preview",
+  "applicationId": "org.iloni.fetch.preview",
+  "versionCode": 1200000012,
+  "commit": "<40-hex source commit>",
+  "signingCertSha256": "<64-hex certificate digest>",
+  "apks": [
+    { "abi": "arm64-v8a", "name": "fetch-0.2.0-preview-arm64-v8a.apk", "sha256": "<64-hex>", "size": 204463977 },
+    { "abi": "universal", "name": "fetch-0.2.0-preview-universal.apk", "sha256": "<64-hex>", "size": 548952698 }
+  ]
+}
+```
+
+The **self-updater** (ADR 0005) lists its channel's releases (`prerelease` true for preview),
+reads `fetch-release.json` from the newest, compares `versionCode` with the installed one,
+downloads the APK for the device's ABI (`arm64-v8a`, otherwise `universal`), checks it against
+both its `.sha256` file and the description, and installs it through `PackageInstaller`, which
+refuses an APK signed with another key. `schemaVersion` changes only incompatibly.
+
+**Obtainium**: add `https://github.com/iiloni/fetch` as a GitHub source, set *Filter APKs by
+regular expression* to `arm64-v8a\.apk$` (or `universal\.apk$`), and turn on *Include
+prereleases* only for Fetch Preview. Stable and preview are separate apps and install side by
+side.
+
+Native libraries stay uncompressed in release APKs, as in every build (ADR 0005's default): a
+larger download, no extraction at install.
+
+## One-time setup
+
+Fetch is public. No signing secret, release variable or repository setting was configured when
+the workflows were added, and adding them changed none. Each step is the owner's; an agent
+needs the owner's specific approval for each and collects nothing through chat.
+
+1. Create and back up a persistent signing key outside every checkout, with JDK 21:
+
+   ```bash
+   umask 077
+   mkdir -p ~/.local/share/fetch-signing
+   keytool -genkeypair -storetype PKCS12 \
+     -keystore ~/.local/share/fetch-signing/release.keystore \
+     -alias fetch-release -keyalg RSA -keysize 3072 -validity 10000
+   ```
+
+   With PKCS12, the key password is the store password. Losing this key prevents updating
+   existing installs. Use a key of Fetch's own, not a companion app's. The alias is a secret,
+   and GitHub masks a secret's value in every log, so `fetch-release` keeps the word "fetch"
+   readable in logs where an alias of `fetch` would not.
+2. Configure four **repository Actions secrets**:
+
+   | Secret | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | Base64 of the keystore file |
+   | `ANDROID_KEYSTORE_PASSWORD` | Store password |
+   | `ANDROID_KEY_ALIAS` | `fetch-release` for the example above |
+   | `ANDROID_KEY_PASSWORD` | Key password (the store password for PKCS12) |
+
+   Enter them through GitHub's settings, or from a terminal (the last three prompt without
+   echoing):
+
+   ```bash
+   base64 -w 0 ~/.local/share/fetch-signing/release.keystore | gh secret set ANDROID_KEYSTORE_BASE64 -R iiloni/fetch
+   gh secret set ANDROID_KEYSTORE_PASSWORD -R iiloni/fetch
+   gh secret set ANDROID_KEY_ALIAS -R iiloni/fetch
+   gh secret set ANDROID_KEY_PASSWORD -R iiloni/fetch
+   ```
+
+   The Release workflow decodes the key into an owner-only temporary file, builds without
+   Gradle's configuration and build caches, and removes the file even after a failure.
+3. To enable publishing, set the **repository Actions variable** `RELEASES_ENABLED=true`.
+   Unset, or any other value (`TRUE` included), stops Release before it builds and makes Tag
+   release and Promote release fail before they tag. No personal access token is needed:
+   scoped `GITHUB_TOKEN` permissions create tags and releases and request CI.
+4. Releases must stay public: the updater and Obtainium download them anonymously.
+5. Recommended: a tag ruleset that keeps `v*` tags from being moved or deleted while letting the
+   release workflows create them. Release checks that its tag still names the commit it built
+   before each publishing step, but only a ruleset covers the moments in between.
+6. For the [GeckoView bump](#geckoview-security-updates): allow GitHub Actions to create pull
+   requests (*Settings › Actions › General › Workflow permissions*). Without it the workflow
+   pushes its branch and fails at opening the PR.
+
+Opening or merging the change that added this does not release, push a tag, create a secret or
+change a setting.
+
+## Workflows and recovery
+
+`tag-release.yml` takes `channel` and `version_type` (patch, minor, major). A read-only job runs
+the default branch's `scripts/release.py` at an immutable commit against a separate checkout of
+the selected target and computes the next tag from the highest reachable one. A separate job
+creates the annotated tag through GitHub's API without running checked-out code, then
+dispatches Release, since tags created with `GITHUB_TOKEN` start no workflow.
+`promote-release.yml` resolves an explicit preview tag (annotated ones too), creates the stable
+tag at its commit and dispatches Release. Both share the `fetch-tag-release` queue; neither
+overwrites a tag.
+
+`release.yml` takes a pushed `v*` tag, or a dispatch on an existing release tag; it rejects
+branches. It validates the version and the four signing secrets, then waits for CI's **check**
+and **validation** jobs to have passed on that exact commit, as a push to `main` or a dispatch.
+A PR run does not count. With no complete run, it requests CI on the tag and waits up to 45
+minutes; failed CI needs an explicit rerun. Then it builds `assemble<Channel>Release` through
+`./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before
+naming it: `apksigner` verifies a single v2+ signer whose certificate is the keystore's (never
+a debug key), `aapt2` shows the channel's package, version name and code, and the APK holds
+exactly its ABIs. It writes the checksums and `fetch-release.json`.
+
+Publication runs only after the build, and only while the tag still names the built commit. It
+checks the downloaded checksums, uploads the assets to a draft, and publishes the release:
+preview as a pre-release, stable as GitHub's latest unless a higher stable exists. Release
+notes list the Conventional Commit changes since the previous tag (a stable release since the
+previous stable, folding in the previews between), then the channel, package, version code,
+signing certificate and source commit. An interrupted release resumes from its draft; a
+published one cannot be overwritten, so choose a new version. Rerun the existing Release run
+to keep its version code; rerunning Tag release makes another version. To recover a
+promotion, dispatch Release on the stable tag it already created.
+
+Examples, **only after authorization and setup**:
+
+```bash
+gh workflow run tag-release.yml -R iiloni/fetch --ref main -f channel=preview -f version_type=minor
+gh workflow run promote-release.yml -R iiloni/fetch --ref main -f preview_tag=v0.1.0-preview
+# Recovery after a tag exists:
+gh workflow run release.yml -R iiloni/fetch --ref v0.1.0-preview
+```
+
+Local helpers use only Python 3, never fetch or push, and bump from the highest reachable tag
+(0.0.0 with none):
+
+```bash
+git fetch origin --tags
+./scripts/release.sh preview minor --dry-run
+./scripts/release.sh stable promote v0.1.0-preview --dry-run
+./scripts/release.sh changelog                 # unreleased changes
+./scripts/release.sh changelog v0.1.0-preview  # one release
+```
+
+Without `--dry-run` the helper creates a local annotated tag; pushing it is a separate,
+publishing step. There is no committed changelog. Actions artifacts expire after seven days;
+release assets persist.
+
+### Local builds
+
+`./scripts/dev.sh build stable release` and `build preview release` produce unsigned
+`app-<channel>-arm64-v8a-release-unsigned.apk` and `app-<channel>-universal-release-unsigned.apk`;
+`devRelease` is signed with the debug key for `./scripts/dev.sh android --static`. A signed
+preview or stable build needs `ANDROID_KEYSTORE_PATH` (the keystore file),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
+`FETCH_VERSION_CODE` (in Fetch's range) and `FETCH_VERSION_NAME`, and
+`--no-configuration-cache`. A partial set fails the build. Debug builds of every channel keep
+the debug key, and a debug stable or preview APK cannot replace a release-signed one.
+
+## GeckoView security updates
+
+`geckoview-bump.yml` runs every Monday and on request. `scripts/geckoview-bump.py` reads
+`maven.mozilla.org`'s metadata for `org.mozilla.geckoview:geckoview` (the release channel's
+artifact; beta and nightly are separate) and picks the newest `MAJOR.MINOR.BUILDID` above the
+pinned version. It reads that release's POM for the `kotlin-stdlib` it is compiled against and,
+with a few HTTP range requests, the AAR's `minCompileSdk`, and lists in the PR body whatever
+else the bump needs: a higher Kotlin, a higher compileSdk and its SDK platform in CI, or the
+comments and ADR 0001 that name the major.
+
+A job without write access applies the bump and runs `./scripts/dev.sh check`. A separate job
+commits only the version line to the `chore/geckoview-bump` branch and opens, or updates, the
+PR `chore(engine): bump GeckoView to <version>` with the `maintenance` label and the check's
+result. It opens the PR when the check fails too, so a security update that needs work is
+seen. It never overwrites commits someone else added to that branch. A PR opened with
+`GITHUB_TOKEN` starts no CI of its own; PR CI runs once the owner labels or updates it, and
+merging stays `merge on pass`.

@@ -15,6 +15,30 @@ val fetchVersionCode =
         }.orElse(1_200_000_001)
 val fetchVersionName = providers.environmentVariable("FETCH_VERSION_NAME").orElse("0.1.0")
 
+// The Release workflow decodes the channel's key to ANDROID_KEYSTORE_PATH and passes its
+// passwords and alias (docs/releases.md). Only then are preview and stable release builds
+// signed; without it they stay unsigned, and dev keeps the debug key (ADR 0005). A signed build
+// must carry a released version, in Fetch's version code range.
+val releaseKeystorePath =
+    providers
+        .environmentVariable("ANDROID_KEYSTORE_PATH")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.also { path ->
+            val missing =
+                listOf("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
+                    .filter { providers.environmentVariable(it).orNull.isNullOrEmpty() }
+            require(missing.isEmpty()) { "ANDROID_KEYSTORE_PATH is set, so release signing also needs $missing." }
+            require(file(path).isFile) { "ANDROID_KEYSTORE_PATH does not name a file." }
+            val code = providers.environmentVariable("FETCH_VERSION_CODE").orNull?.let { fetchVersionCode.get() }
+            require(code != null && code in 1_200_000_001..1_299_999_999) {
+                "A signed release needs FETCH_VERSION_CODE between 1200000001 and 1299999999."
+            }
+            require(!providers.environmentVariable("FETCH_VERSION_NAME").orNull.isNullOrBlank()) {
+                "A signed release needs FETCH_VERSION_NAME."
+            }
+        }
+
 // GeckoView's native libraries are stored uncompressed (about 200 MB per ABI), so an APK
 // should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
 // variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
@@ -62,6 +86,17 @@ android {
             }
     }
 
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "org.iloni.fetch"
         minSdk =
@@ -90,15 +125,19 @@ android {
             // type would take precedence; preview and stable stay unsigned outside CI.
             signingConfig = signingConfigs.getByName("debug")
         }
+        // The debug build type keeps the debug key, so only their release builds take the
+        // release key, and only when the workflow provides it.
         create("preview") {
             dimension = "channel"
             applicationIdSuffix = ".preview"
             resValue("string", "app_name", "Fetch Preview")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         create("stable") {
             dimension = "channel"
             applicationId = "org.iloni.fetch"
             resValue("string", "app_name", "Fetch")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -107,8 +146,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signing is configured by the release workflow (ADR 0005); local preview and stable
-            // release builds are unsigned. The dev flavor signs with the debug key (above).
+            // No signing config here: it would override the flavors'. Preview and stable sign
+            // with the release key only in the Release workflow (above); dev with the debug key.
         }
     }
 

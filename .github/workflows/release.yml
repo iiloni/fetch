@@ -1,0 +1,263 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Pipelines fail on any failed command, not only the last.
+defaults:
+  run:
+    shell: bash
+
+# Preserve queued releases and serialize channel promotion and Android version codes.
+concurrency:
+  group: fetch-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # None of these outputs may contain a secret's value (the key alias, say): GitHub drops such
+    # an output. Asset names and the application ID are derived in the jobs that use them.
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      version_code: ${{ steps.version.outputs.version_code }}
+    steps:
+      - name: Require a release tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [[ "$REF_TYPE" != tag ]]; then
+            echo '::error::Run Release on an existing release tag, not a branch.'
+            exit 1
+          fi
+      # Release notes are derived from tags and history, so a shallow clone is not enough.
+      - name: Checkout version history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release version
+        id: version
+        run: python3 -I scripts/release.py metadata
+      # Fails before any build if the notes cannot be generated; publish writes them again.
+      - name: Preview release notes
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 -I scripts/release.py changelog "$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check release switch
+        id: gate
+        # Compared in Bash, which unlike Actions expressions minds case: only "true" enables.
+        env:
+          ENABLED: ${{ vars.RELEASES_ENABLED }}
+        run: |
+          if [[ "$ENABLED" == true ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            echo 'Release builds are disabled. Configure signing secrets, then set RELEASES_ENABLED=true.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Reject already published tags
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq '[.[][] | {tagName: .tag_name, isDraft: .draft}]' > "$RUNNER_TEMP/releases.json"
+          python3 -I scripts/release.py promotion "$RELEASE_TAG" "$RUNNER_TEMP/releases.json"
+      - name: Validate Android signing secrets
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing Actions secret: $name"
+              exit 1
+            fi
+          done
+
+  checks:
+    needs: version
+    if: needs.version.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      # Requests CI on the tag when no complete run tested its commit.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Wait for successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/release.py wait-for-ci
+
+  android:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      cert_sha256: ${{ steps.key.outputs.cert_sha256 }}
+    env:
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      FETCH_VERSION_NAME: ${{ needs.version.outputs.version }}
+      FETCH_VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      BUILD_TOOLS: build-tools/36.0.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/fetch-release.keystore"
+          printf 'ANDROID_KEYSTORE_PATH=%s\n' "$RUNNER_TEMP/fetch-release.keystore" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Tag builds only read the cache that main's CI writes.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: Install Android SDK packages
+        # compileSdk 37.2 is required by GeckoView 162 (ADR 0001); build-tools 36.0.0 is AGP 9.5's default.
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "$BUILD_TOOLS"'
+      - name: Read the signing certificate
+        id: key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          # Passwords reach keytool through the environment, never its command line.
+          keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD |
+            python3 -I scripts/release.py keytool-sha256 > "$RUNNER_TEMP/cert.sha256"
+          printf 'cert_sha256=%s\n' "$(cat "$RUNNER_TEMP/cert.sha256")" >> "$GITHUB_OUTPUT"
+      # The configuration cache would store the signing inputs, and a signed build should not
+      # reuse task outputs from elsewhere, so release builds go without either cache.
+      - name: Build signed APKs
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./scripts/dev.sh build "$CHANNEL" release --no-daemon --no-configuration-cache --no-build-cache --console=plain
+      - name: Verify, name and checksum APKs
+        run: |
+          python3 -I scripts/release.py package \
+            --channel "$CHANNEL" \
+            --version "$FETCH_VERSION_NAME" \
+            --version-code "$FETCH_VERSION_CODE" \
+            --apk-dir "app/build/outputs/apk/$CHANNEL/release" \
+            --out "$RUNNER_TEMP/release-assets" \
+            --build-tools "$ANDROID_HOME/$BUILD_TOOLS" \
+            --cert-sha256 "$(cat "$RUNNER_TEMP/cert.sha256")"
+          ls -l "$RUNNER_TEMP/release-assets"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-apks-${{ github.ref_name }}
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fetch-release.keystore"
+
+  publish:
+    needs: [version, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+      VERSION_CODE: ${{ needs.version.outputs.version_code }}
+      CERT_SHA256: ${{ needs.android.outputs.cert_sha256 }}
+    steps:
+      # Release notes are derived from tags and history, so a shallow clone is not enough.
+      - name: Checkout release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: android-apks-${{ github.ref_name }}
+          path: release-assets
+      - name: Check the downloaded assets
+        run: |
+          cd release-assets
+          sha256sum --check --strict -- *.apk.sha256
+      - name: Determine whether to advance channel
+        id: promotion
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq '[.[][] | {tagName: .tag_name, isDraft: .draft}]' > "$RUNNER_TEMP/releases.json"
+          python3 -I scripts/release.py promotion "$RELEASE_TAG" "$RUNNER_TEMP/releases.json"
+      - name: Prepare release notes
+        run: |
+          if [[ "$CHANNEL" == stable ]]; then package=org.iloni.fetch; else package=org.iloni.fetch.preview; fi
+          python3 -I scripts/release.py changelog "$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
+          cat >> "$RUNNER_TEMP/release-notes.md" <<EOF
+
+          ## Release details
+
+          Channel: $CHANNEL
+
+          Android package: \`$package\`
+
+          Android version code: $VERSION_CODE
+
+          Signing certificate SHA-256: \`$CERT_SHA256\`
+
+          Source commit: \`$GITHUB_SHA\`
+
+          Download \`fetch-$VERSION-arm64-v8a.apk\` for any 64-bit ARM device, or the universal APK for every other ABI. Each has a \`.sha256\` checksum, and \`fetch-release.json\` describes the release for the in-app updater. Stable and preview install side by side.
+          EOF
+      # The artifacts were built from this run's commit; a tag moved since must not name them.
+      - name: Require the tag at the built commit
+        run: python3 -I scripts/release.py require-tag
+      - name: Create or resume draft release
+        run: |
+          if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "Fetch $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease="$PRERELEASE"
+          else
+            gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+      - name: Publish completed release
+        env:
+          PROMOTE: ${{ steps.promotion.outputs.promote }}
+        run: |
+          python3 -I scripts/release.py require-tag
+          latest=false
+          if [[ "$CHANNEL" == stable && "$PROMOTE" == true ]]; then
+            latest=true
+          fi
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
+          printf 'Published [%s](%s/%s/releases/tag/%s) (%s).\n' "$VERSION" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" "$CHANNEL" >> "$GITHUB_STEP_SUMMARY"
