@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Fetch Stable Adaptive Background">
+  <defs>
+    <linearGradient id="channel-background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B55E6" />
+      <stop offset="55%" stop-color="#3E37BD" />
+      <stop offset="100%" stop-color="#241F7D" />
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="0" fill="url(#channel-background)" />
+</svg>

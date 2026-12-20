@@ -1,0 +1,270 @@
+{
+  "tokenFormatVersion": 1,
+  "brand": "Fetch",
+  "buildTreatment": "stable",
+  "officialReleaseChannel": true,
+  "extends": "../shared/fetch-brand-tokens.json",
+  "scope": "icon and lockup icon paints only",
+  "palette": {
+    "backgroundStart": {
+      "hex": "#5B55E6",
+      "rgb": [
+        91,
+        85,
+        230
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 0% (Royal Iris)"
+    },
+    "backgroundMid": {
+      "hex": "#3E37BD",
+      "rgb": [
+        62,
+        55,
+        189
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 55% (Royal Iris)"
+    },
+    "backgroundEnd": {
+      "hex": "#241F7D",
+      "rgb": [
+        36,
+        31,
+        125
+      ],
+      "alpha": 1,
+      "usage": "stable background gradient stop at 100% (Royal Iris)"
+    },
+    "paneFrontStart": {
+      "hex": "#FFFDF9",
+      "rgb": [
+        255,
+        253,
+        249
+      ],
+      "alpha": 1,
+      "usage": "stable front pane gradient stop at 0%"
+    },
+    "paneFrontMid": {
+      "hex": "#F6F3EC",
+      "rgb": [
+        246,
+        243,
+        236
+      ],
+      "alpha": 1,
+      "usage": "stable front pane gradient stop at 55%"
+    },
+    "paneFrontEnd": {
+      "hex": "#ECE7DC",
+      "rgb": [
+        236,
+        231,
+        220
+      ],
+      "alpha": 1,
+      "usage": "stable front pane gradient stop at 100%"
+    },
+    "paneBackStart": {
+      "hex": "#FFFFFF",
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "alpha": 0.56,
+      "usage": "stable back frosted pane stop at 0%"
+    },
+    "paneBackMid": {
+      "hex": "#E9E7FF",
+      "rgb": [
+        233,
+        231,
+        255
+      ],
+      "alpha": 0.46,
+      "usage": "stable back frosted pane stop at 55%"
+    },
+    "paneBackEnd": {
+      "hex": "#CFCBFF",
+      "rgb": [
+        207,
+        203,
+        255
+      ],
+      "alpha": 0.38,
+      "usage": "stable back frosted pane stop at 100%"
+    },
+    "pillAccentStart": {
+      "hex": "#4F49D6",
+      "rgb": [
+        79,
+        73,
+        214
+      ],
+      "alpha": 1,
+      "usage": "stable floating pill gradient stop at 0%"
+    },
+    "pillAccentMid": {
+      "hex": "#3E37BD",
+      "rgb": [
+        62,
+        55,
+        189
+      ],
+      "alpha": 1,
+      "usage": "stable floating pill gradient stop at 55%"
+    },
+    "pillAccentEnd": {
+      "hex": "#28228A",
+      "rgb": [
+        40,
+        34,
+        138
+      ],
+      "alpha": 1,
+      "usage": "stable floating pill gradient stop at 100%"
+    },
+    "contentLine": {
+      "hex": "#3E37BD",
+      "rgb": [
+        62,
+        55,
+        189
+      ],
+      "alpha": 1,
+      "usage": "stable page content line fill (rendered at 0.22 / 0.14 alpha)"
+    },
+    "tileShadow": {
+      "hex": "#15124A",
+      "rgb": [
+        21,
+        18,
+        74
+      ],
+      "alpha": 0.18,
+      "usage": "tile-attached primary shadow only"
+    },
+    "microUpper": {
+      "hex": "#F7F4ED",
+      "rgb": [
+        247,
+        244,
+        237
+      ],
+      "alpha": 1,
+      "usage": "stable micro front pane flat fill"
+    },
+    "microLower": {
+      "hex": "#B6B2F2",
+      "rgb": [
+        182,
+        178,
+        242
+      ],
+      "alpha": 1,
+      "usage": "stable micro back pane flat fill"
+    },
+    "microAccent": {
+      "hex": "#2E2899",
+      "rgb": [
+        46,
+        40,
+        153
+      ],
+      "alpha": 1,
+      "usage": "stable micro floating pill flat fill"
+    }
+  },
+  "gradientOverrides": {
+    "background": {
+      "gradientId": "channel-background",
+      "vector": {
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1024,
+          1024
+        ]
+      },
+      "stops": [
+        {
+          "offset": 0,
+          "color": "backgroundStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "backgroundMid"
+        },
+        {
+          "offset": 1,
+          "color": "backgroundEnd"
+        }
+      ]
+    },
+    "paneFront": {
+      "gradientId": "fetch-pane-front",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "paneFrontStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "paneFrontMid"
+        },
+        {
+          "offset": 1,
+          "color": "paneFrontEnd"
+        }
+      ]
+    },
+    "paneBack": {
+      "gradientId": "fetch-pane-back",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "paneBackStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "paneBackMid"
+        },
+        {
+          "offset": 1,
+          "color": "paneBackEnd"
+        }
+      ]
+    },
+    "pillAccent": {
+      "gradientId": "fetch-pill-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "pillAccentStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "pillAccentMid"
+        },
+        {
+          "offset": 1,
+          "color": "pillAccentEnd"
+        }
+      ]
+    }
+  },
+  "shadowOverride": {
+    "color": "tileShadow",
+    "opacity": 0.18
+  },
+  "microOverrides": {
+    "upper": "microUpper",
+    "lower": "microLower",
+    "accent": "microAccent"
+  },
+  "applicationUiOverrides": {}
+}

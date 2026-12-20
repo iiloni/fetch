@@ -1,0 +1,50 @@
+# 0003: Responsive tiers and ergonomics
+
+Status: accepted (2026-12-20)
+
+## Context
+
+The same session moves between a phone-shaped cover screen and a near-square inner screen
+every time a Galaxy Z Fold 7 opens, and a Galaxy Tab S8+ is wide in both orientations.
+Material's three window size classes produce layouts that differ in more places than a
+browser needs, and width alone misclassifies a landscape phone or a half-open foldable.
+
+## Decisions
+
+**Two tiers, Compact and Expanded.** Compact is the floating bottom pill; Expanded is a
+single bottom row with a detached URL pill and an inline tab strip ([spec](../spec.md)).
+There is no medium layout.
+
+**The tier is computed from width, height, aspect ratio and the fold.** A pure function in
+the app takes the window size in dp and the `FoldingFeature` list from Jetpack
+WindowManager. The starting thresholds **(default)**: Expanded when the window is at least
+600 dp wide **and** 480 dp tall **and** its aspect ratio (long side over short side) is at
+most 1.7, or when a vertical `FoldingFeature` reports the device flat or half-open in book
+posture. Everything else is Compact, which keeps a landscape phone on the bottom pill. The
+function has unit tests for each target device's screens.
+
+**Fold and unfold never recreate the activity.** `MainActivity` handles size, layout,
+density and orientation changes itself (`android:configChanges` in the manifest), so the
+GeckoSession, its surface and the page keep running; the Compose layout morphs between
+tiers on the bar spring. Browser state lives above the activity (in `AppContainer`-scoped
+holders), so a real recreation (process death) restores it too.
+
+**Bottom-anchored, thumb-first.** All primary controls sit at the bottom in both tiers. The
+Expanded URL pill's side is a setting (`UrlPillSide`, Right by default) so either hand
+reaches it on a tablet. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
+
+**Scroll collapse is a strategy, not a flag.** `CollapseStrategy` (`Center`, `Side`,
+`Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side.
+
+**Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
+mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change
+applies to each tab's next navigation rather than reloading it, so a fold never costs the
+user their page **(default)**.
+
+## Consequences
+
+- A new screen is designed once per tier, never per size class.
+- Thresholds are constants with tests; adjusting them for a new device is a small, safe
+  change.
+- **Revisit trigger:** if users regularly see the wrong tier on a real device, add
+  hysteresis or the posture to the rule before adding a third tier.

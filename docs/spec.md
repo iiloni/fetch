@@ -1,0 +1,162 @@
+# Fetch: product and UX spec
+
+Status: accepted (2026-12-20). This describes the first version (v1).
+
+The product decisions here are locked. Items marked **(default)** were not decided by the
+owner: they are starting points that fit the rest and can change without a new decision.
+The reasons are in [decisions](decisions/).
+
+## Purpose
+
+Fetch is a standalone, open-source Android browser meant to be the owner's daily driver,
+replacing Samsung Internet. It runs on phones, foldables (Galaxy Z Fold 7, both screens)
+and tablets (Galaxy Tab S8+), and must feel native on each.
+
+Fetch is a browser, not a web-app host:
+
+- **Chrome owns installed PWAs.** Fetch does not install web apps or WebAPKs, and offers no
+  "Add to Home screen" for them.
+- **Links open where Android sends them.** Standard Android App Links apply: a link that a
+  native app or an installed PWA has verified opens there, as it would from any browser.
+  Fetch handles the rest, and can be chosen as the default browser.
+
+The name, icon and accent are Fetch's own. It shares a design language with Catch, Throw and
+Bounce but no code, accounts or data.
+
+## The bar
+
+One compact **floating pill**, detached from the screen edges and anchored at the bottom,
+within thumb reach. It has four states, morphing between them on the shared motion springs
+([ADR 0002](decisions/0002-design-system-and-glass.md)):
+
+| State | What it shows |
+| --- | --- |
+| **Browsing** | The page's host (or title), its security state, the tab count and the menu. Tapping the host starts editing. |
+| **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap or an upward scroll restores Browsing. |
+| **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
+| **Find in page** | The query field, match count and previous/next, replacing the address. Closing it returns to Browsing. |
+
+The bar is glass: the page shows blurred through it where the engine's surface allows,
+and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
+
+### Gestures
+
+- **Swipe left or right on the pill** moves to the adjacent tab, following the finger.
+- **Swipe up on the pill** opens the tab switcher.
+- **Pull down at the top of a page** refreshes it.
+- **System back** goes back in the tab's history, then closes a tab that was opened by
+  another app, then leaves the app. Predictive back previews each step.
+
+### Scroll collapse
+
+How the bar gets out of the way while a page scrolls down is a setting, `CollapseStrategy`:
+
+| Strategy | Behavior |
+| --- | --- |
+| `Center` **(default)** | Shrinks to the mini-pill at the bottom center. |
+| `Side` | Shrinks to the mini-pill at the bottom corner on the thumb's side. |
+| `Hide` | Slides off screen until the page scrolls back up. |
+
+### Tab switcher
+
+A **two-column grid** of tab cards, anchored to the bottom so the newest tabs and the New tab
+control sit under the thumb. Cards close by swiping sideways or with their close control.
+Private tabs are a separate set in the same switcher, visually distinct.
+
+### New tab page
+
+Clean: **pinned shortcuts** in a grid, and the bar in Editing state ready for input. No
+feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
+menu ("Pin to new tab") and reordered or removed by long-press.
+
+## Responsive tiers
+
+Fetch has exactly **two tiers**, picked from the window's width, height and aspect ratio and
+from Jetpack WindowManager's `FoldingFeature`
+([ADR 0003](decisions/0003-responsive-tiers-and-ergonomics.md)):
+
+| Tier | Where | Layout |
+| --- | --- | --- |
+| **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a detached URL pill on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
+
+- **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
+  any playing media survive; nothing reloads. The layout morphs between tiers on the shared
+  springs.
+- **Desktop or mobile sites switch automatically**: the Expanded tier requests desktop sites
+  and Compact mobile ones. A per-site override (from the menu) wins over the tier and is
+  remembered. A tier change applies to each tab's next navigation, so continuity is never
+  broken by a reload; the menu reloads the current page in the other mode on request
+  **(default)**.
+
+## Engine and privacy
+
+- **Raw GeckoView** is the engine, behind the `:core:engine` adapter: nothing outside that
+  module depends on it ([ADR 0001](decisions/0001-engine-geckoview.md)).
+- **Tracking Protection** is GeckoView's built-in content blocking, at the Standard level by
+  default **(default)**, with Strict available.
+- **uBlock Origin** is installed on first launch from addons.mozilla.org, its download
+  verified against a SHA-256 hash pinned in the source. It is never committed to this
+  repository or bundled in an APK, which keeps both MIT-clean
+  ([ADR 0004](decisions/0004-ublock-origin-amo-licensing.md)).
+- **Private tabs** are isolated: their cookies, storage, cache and history are kept apart
+  from regular tabs and discarded when the last private tab closes.
+- **Passwords and passkeys** go through Android Autofill and Credential Manager, so the
+  user's own manager (Bitwarden, Google Password Manager) fills logins and passkeys. Fetch
+  keeps no password store of its own.
+- **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app.
+- **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
+  picture-in-picture when leaving the app during playback.
+- **Data stays local.** History, tabs, shortcuts, site overrides and settings live in Room
+  and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
+  added later without changing their callers. Android backup and device transfer exclude
+  browsing data **(default)**.
+
+## Design
+
+- **Palette**: warm graphite neutrals in the family of Catch, Throw and Bounce, with
+  Fetch's own **Royal Iris** accent (`#5B55E6 → #3E37BD → #241F7D`). Every text pair clears
+  WCAG AA in light and dark ([ADR 0002](decisions/0002-design-system-and-glass.md)).
+- **Glass**: Haze backdrop blur over the page when GeckoView renders to a `TextureView`
+  (`BACKEND_TEXTURE_VIEW`); with `BACKEND_SURFACE_VIEW` the bar falls back to a translucent
+  tint without blur.
+- **Type**: Figtree for interface text and Bricolage Grotesque for display text.
+- **Motion and haptics** come from central tokens: springs for every transition, and a small
+  set of haptic patterns for gestures and confirmations.
+- **Icons**: the brand package in `branding/`, one icon per channel, with a themed
+  (monochrome) icon for Android 13+.
+
+## Settings (v1)
+
+Only what v1 needs, beside the engine's privacy and site settings:
+
+- **Scroll collapse**: `Center`, `Side` or `Hide`.
+- **URL pill side** in the Expanded tier: `Right` or `Left`.
+
+The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
+start so a top-anchored bar can come later without reworking layouts, but Settings does not
+offer it.
+
+## Release channels
+
+`stable` (`org.iloni.fetch`), `preview` (`.preview`) and `dev` (`.dev`) install side by
+side, each with its own icon. Stable and preview update themselves from GitHub Releases
+([ADR 0005](decisions/0005-release-pipeline-and-self-updater.md)).
+
+## Not in v1
+
+**Later (v2 or after):**
+
+- Sync of history, tabs, shortcuts and settings (the repository seams are ready).
+- A top-anchored bar (`BarPosition.Top`).
+- Bookmarks beyond pinned shortcuts, with folders **(default)**.
+- Add-ons other than uBlock Origin **(default)**.
+- Reader mode and page translation **(default)**.
+
+**Never:**
+
+- Installing PWAs or WebAPKs: Chrome owns them.
+- A Chromium or Android WebView engine.
+- uBlock Origin, or any other GPL code, in this repository or its APKs.
+- A built-in password manager: Android Autofill and Credential Manager cover it.
+- Telemetry, analytics, ads or sponsored content **(default)**.

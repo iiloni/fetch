@@ -1,0 +1,79 @@
+# Parallel development with Git worktrees
+
+Fetch is a native Gradle project, so a checkout needs no running services: each worktree
+builds into its own `build/` directories and shares Gradle's caches in `~/.gradle`. Several
+agents can work side by side, each in its own worktree.
+
+## Taking turns
+
+Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). With `flock`
+installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `android` run one at a time
+per worktree, and those runs take turns for a host test slot. The slots are shared with
+Catch, Throw and Bounce: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
+default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). A queue
+lock admits waiters in the order they arrived, so a run is never overtaken by one that
+started later, whichever repo it belongs to. A run waiting for a slot lists the occupied
+slots, and exiting releases them. Without `flock`, these commands run immediately.
+
+Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
+four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer
+to change the limit for every repo, or `FETCH_TEST_SLOTS` for Fetch's runs alone;
+`FETCH_TEST_SLOTS` wins over `DEV_TEST_SLOTS`, which wins over detection. Each run counts the
+slots it may use, so keep the value the same in every shell that shares the queue.
+
+Running `./gradlew` directly bypasses the queue. Gradle's own daemon and caches are shared
+between worktrees, which is safe; its per-project locks keep one build per checkout.
+
+## Create a worktree
+
+Agents must work in the checkout or worktree they are started in. They must not create or
+switch to another worktree unless the user explicitly asks them to.
+
+From any checkout:
+
+```bash
+./scripts/worktree.sh create feat/floating-pill
+./scripts/worktree.sh create feat/floating-pill ../somewhere-else
+```
+
+The default location is a sibling of the primary checkout: `fetch-feat-floating-pill` next
+to a primary checkout named `fetch-main` (or `fetch`). The branch is created from `HEAD`
+when it does not exist. Uncommitted changes in the source checkout are not carried over.
+`./scripts/worktree.sh list` shows every worktree.
+
+## Remove a worktree
+
+From another checkout:
+
+```bash
+./scripts/worktree.sh remove feat/floating-pill [-y] [--delete-branch] [--strict]
+```
+
+Or from inside the worktree itself, as an agent's final command:
+
+```bash
+./scripts/worktree.sh self-remove -y [--delete-branch]
+```
+
+Removal refuses the primary checkout, the checkout running the command, and worktrees with
+uncommitted changes, untracked files or unexpected ignored files. Build output and caches
+(`build/`, `.gradle/`, `.kotlin/`, `.cxx/`) are disposable; local configuration and signing
+material (`local.properties`, `.idea/`, keystores) are not, and block removal until moved.
+Pass `--strict` to refuse build output too. Without `-y` it asks before removing. The branch
+is kept unless `--delete-branch` is given, which uses a non-forced `git branch -d`, so
+unmerged work is never deleted. `self-remove` runs the primary checkout's copy of the
+script, so the primary checkout's `main` must include it.
+
+To remove every other worktree, run this from the primary checkout while it is on `main`:
+
+```bash
+./scripts/worktree.sh remove-all [-y] [--delete-branch]
+```
+
+## Parallel schema changes
+
+Worktrees isolate builds, not Git history. Room versions are sequential and each needs a
+migration and an exported schema in `core/data/schemas`, so two branches that each bump the
+database version will conflict. Let one agent own schema changes at a time. If two branches
+both bump it, merge the first, then rebase the second onto it, renumber its version and
+migration, and regenerate its schema.

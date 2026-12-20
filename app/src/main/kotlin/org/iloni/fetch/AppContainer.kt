@@ -1,0 +1,41 @@
+package org.iloni.fetch
+
+import android.content.Context
+import org.iloni.fetch.core.data.DataModule
+import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
+
+/**
+ * The app's object graph, wired by hand (ADR 0001: no DI framework). One instance lives in
+ * [FetchApplication]. Everything is lazy, so launching the app starts neither the engine
+ * nor the database until a screen needs them.
+ */
+class AppContainer(
+    context: Context,
+) {
+    private val appContext = context.applicationContext
+
+    val engine: BrowserEngine by lazy { GeckoBrowserEngine(appContext) }
+
+    private val data by lazy { DataModule.create(appContext) }
+    val shortcuts: ShortcutRepository get() = data.shortcuts
+    val settings: SettingsRepository get() = data.settings
+
+    val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
+}
+
+/** The build's release channel (`dev`, `preview` or `stable` flavor). */
+enum class ReleaseChannel {
+    Dev,
+    Preview,
+    Stable,
+    ;
+
+    companion object {
+        fun fromFlavor(flavor: String): ReleaseChannel =
+            entries.firstOrNull { it.name.equals(flavor, ignoreCase = true) }
+                ?: error("Unknown release channel flavor: $flavor")
+    }
+}
