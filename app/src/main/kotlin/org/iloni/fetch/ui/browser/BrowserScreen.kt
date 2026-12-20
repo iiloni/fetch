@@ -76,6 +76,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
@@ -415,16 +416,25 @@ fun BrowserScreen(
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->
-                    EngineSurface(
-                        session = current,
+                    // The page stays clear of the status bar, which shows the page's top edge
+                    // extended up under it, until the page goes fullscreen.
+                    FetchTopSafeArea(
+                        enabled = !page.isFullScreen && !pictureInPicture,
                         modifier = Modifier.fillMaxSize(),
-                        backend = debug.renderBackend,
-                        // Fetch's own new tab page sits over a blank page: nothing to refresh.
-                        onPull = { distance ->
-                            if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
-                        },
-                        onPullEnd = { released -> if (pull.onPullEnd(released && !page.isBlank)) controller.reload() },
-                    )
+                    ) {
+                        EngineSurface(
+                            session = current,
+                            modifier = Modifier.fillMaxSize(),
+                            backend = debug.renderBackend,
+                            // Fetch's own new tab page sits over a blank page: nothing to refresh.
+                            onPull = { distance ->
+                                if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
+                            },
+                            onPullEnd = { released ->
+                                if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
+                            },
+                        )
+                    }
                 }
                 if (showNewTabPage) {
                     NewTabPage(
@@ -440,7 +450,7 @@ fun BrowserScreen(
                     )
                 }
             }
-            // Fetch's new tab page keeps clear of the status bar, so only pages scroll under it.
+            // Fetch's new tab page paints its own background under the status bar.
             FetchStatusBarEdge(
                 visible = !page.isBlank && !page.isFullScreen && !pictureInPicture,
                 modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),

@@ -29,9 +29,10 @@ Compact, swipe sideways to the adjacent tab, following the finger with rubber-ba
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
-and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the soft
-status bar edge over pages (`FetchStatusBarEdge`; not over the new tab page, in fullscreen or
-in picture-in-picture), the thick-glass
+and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the page
+kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture)
+with its top edge extended up under the status bar and frosted (`FetchStatusBarEdge`, not over
+the new tab page), the thick-glass
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
@@ -93,8 +94,9 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, with tint
 and solid fallbacks, each ending in a layout step of its own so a container's changing layers
-never strand its drawing) and the status bar's top edge (`FetchStatusBarEdge`: the pill's
-material, a progressive blur or scrim fading down from the top), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar, its top
+pixel row stretched up under it) and the status bar's frost (`FetchStatusBarEdge`: the pill's
+material over that extension, or flat glass without a live blur), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of

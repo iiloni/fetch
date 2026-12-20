@@ -51,35 +51,46 @@ class FetchStatusBarEdgeTest {
     private lateinit var host: View
 
     @Test
-    fun liveBlurFadesThinGlassDownFromTheStatusBar() {
+    fun liveBlurFrostsTheStatusBarAndFadesIntoThePage() {
         render(darkTheme = false, blurEnabled = true)
         val colors = LightFetchColors
         // A blurred flat page is the page itself, so the status bar shows the thin tint over it
         // (or, where Haze cannot blur, the equally legible fallback tint).
         val expected = listOf(colors.glassTint, colors.glassFallbackTint).map { it.compositeOver(PAGE_COLOR) }
-        val statusBar = page().at(STATUS_BAR / 2)
-        assertTrue("the status bar drew ${statusBar.hex()}", expected.any { it.distanceTo(statusBar) <= 6 })
-        assertFadesToThePage()
+        val pixels = page()
+        for (y in listOf(1.dp, STATUS_BAR / 4, STATUS_BAR / 2 - 1.dp)) {
+            val frost = pixels.at(y)
+            assertTrue("the status bar drew ${frost.hex()} at $y", expected.any { it.distanceTo(frost) <= 6 })
+        }
+        // The lower half eases out, so the frost meets the page's top edge without a seam.
+        val fade = listOf(0.5f, 0.625f, 0.75f, 0.875f).map { pixels.at(STATUS_BAR * it) }
+        fade.zipWithNext().forEach { (above, below) ->
+            assertTrue(
+                "the fade went from ${above.hex()} to ${below.hex()}",
+                above.distanceTo(PAGE_COLOR) >= below.distanceTo(PAGE_COLOR),
+            )
+        }
+        val bottom = pixels.at(STATUS_BAR - 1.dp)
+        assertTrue("the status bar's bottom drew ${bottom.hex()}", bottom.distanceTo(PAGE_COLOR) <= 3)
+        assertColor(PAGE_COLOR, pixels.at(STATUS_BAR + 1.dp))
     }
 
     @Test
-    fun withoutLiveBlurTheStatusBarGetsTheCrispFallbackTint() {
+    fun withoutLiveBlurTheStatusBarIsFlatFallbackGlass() {
         render(darkTheme = false, blurEnabled = false)
-        assertColor(LightFetchColors.glassFallbackTint.compositeOver(PAGE_COLOR), page().at(STATUS_BAR / 2))
-        assertFadesToThePage()
+        assertFlat(LightFetchColors.glassFallbackTint.compositeOver(PAGE_COLOR))
     }
 
     @Test
     fun reducedTransparencyMakesTheStatusBarSolid() {
         render(darkTheme = true, blurEnabled = true, reducedTransparency = true)
-        assertColor(DarkFetchColors.surfaceElevated, page().at(STATUS_BAR / 2))
-        assertFadesToThePage()
+        assertFlat(DarkFetchColors.surfaceElevated)
     }
 
     @Test
-    fun theEdgeIsAsTallAsTheStatusBarAndItsFeather() {
+    fun theEdgeCoversTheStatusBarAndNotThePage() {
         render(darkTheme = false, blurEnabled = false)
-        compose.onNodeWithTag(EDGE).assertHeightIsEqualTo(EDGE_HEIGHT)
+        compose.onNodeWithTag(EDGE).assertHeightIsEqualTo(STATUS_BAR)
     }
 
     @Test
@@ -110,21 +121,12 @@ class FetchStatusBarEdgeTest {
         compose.runOnIdle { assertEquals(1, pageClicks) }
     }
 
-    /** Below the status bar the edge eases out, and the page is untouched under the feather's end. */
-    private fun assertFadesToThePage() {
+    /** The whole status bar is [fill], and the page below it is untouched. */
+    private fun assertFlat(fill: Color) {
         val pixels = page()
-        val fade = listOf(1f, 1.125f, 1.25f, 1.375f).map { pixels.at(STATUS_BAR * it) }
-        fade.zipWithNext().forEach { (above, below) ->
-            assertTrue(
-                "the fade went from ${above.hex()} to ${below.hex()}",
-                above.distanceTo(PAGE_COLOR) >= below.distanceTo(PAGE_COLOR),
-            )
-        }
-        assertTrue(
-            "the feather's end drew ${pixels.at(EDGE_HEIGHT - 1.dp).hex()}",
-            pixels.at(EDGE_HEIGHT - 1.dp).distanceTo(PAGE_COLOR) <= 3,
-        )
-        assertColor(PAGE_COLOR, pixels.at(EDGE_HEIGHT + 4.dp))
+        assertColor(fill, pixels.at(1.dp))
+        assertColor(fill, pixels.at(STATUS_BAR - 1.dp))
+        assertColor(PAGE_COLOR, pixels.at(STATUS_BAR + 1.dp))
     }
 
     private fun render(
@@ -195,9 +197,6 @@ class FetchStatusBarEdgeTest {
         val PAGE_WIDTH = 240.dp
         val PAGE_HEIGHT = 160.dp
         val STATUS_BAR = 24.dp
-
-        // The status bar and a feather half as tall below it.
-        val EDGE_HEIGHT = STATUS_BAR * 1.5f
 
         // A page that every edge fill shows against, light or dark.
         val PAGE_COLOR = Color.Black

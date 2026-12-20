@@ -44,16 +44,21 @@ layer the glass owns. Without it, a container that adds and removes layout modif
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
 
-**The status bar gets a soft top edge, not a bar.** Pages run edge to edge under the status
-bar. `FetchStatusBarEdge` fades the pill's material down from the top, as Safari does: over
-a `TextureView` a progressive Haze blur under `glassTint`, at full strength over the status
-bar and easing out over a feather half as tall as it; without a live blur the
-`glassFallbackTint` scrim; under reduced transparency `surfaceElevated`. Reusing the glass
-roles keeps one material for all chrome, and their contrast coverage already keeps the
-status bar's icons legible over black and white pages: the system draws them dark in the
-light theme and light in the dark one, as `content` is. It takes no touches, steps aside in
-fullscreen and picture-in-picture, and is not drawn over Fetch's new tab page, which keeps
-clear of the status bar.
+**The page stays clear of the status bar, which shows the page's top edge.** The page
+starts below the status bar (`FetchTopSafeArea`), so its top is always in full view. Over a
+`TextureView` the status bar above it shows the page's top pixel row stretched up under it,
+an extension drawn from a recording of the page, and `FetchStatusBarEdge` frosts that
+extension with the pill's material: a progressive Haze blur under `glassTint`, at full
+strength over the top half of the status bar and easing out to nothing at the page's top
+edge, so the extension meets the page without a seam. A `SurfaceView` cannot be drawn
+again, so without a live blur the status bar is flat `glassFallbackTint`, and under reduced
+transparency `surfaceElevated`. Reusing the glass roles keeps one material for all chrome,
+and their contrast coverage already keeps the status bar's icons legible over black and
+white pages: the system draws them dark in the light theme and light in the dark one, as
+`content` is. The safe area reads the system bars' insets ignoring their visibility, so the
+page keeps its size while the bars animate. In fullscreen and picture-in-picture the page
+takes the whole screen, and Fetch's new tab page paints its own background under the status
+bar.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and

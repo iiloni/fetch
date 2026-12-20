@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -32,6 +34,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +49,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -73,6 +79,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
@@ -424,6 +431,24 @@ class BrowserScreenTest {
     }
 
     @Test
+    fun thePageStaysClearOfTheStatusBarUntilItGoesFullscreen() {
+        show()
+        load()
+        giveTheWindowAStatusBar(shown = true)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(STATUS_BAR)
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertHeightIsEqualTo(STATUS_BAR)
+
+        // In fullscreen the bars hide, but the window still knows where the status bar goes.
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        giveTheWindowAStatusBar(shown = false)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(0.dp)
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        giveTheWindowAStatusBar(shown = true)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(STATUS_BAR)
+    }
+
+    @Test
     fun theStatusBarEdgeStepsAsideForFullscreenAndComesBack() {
         show()
         load("https://video.example/")
@@ -517,6 +542,29 @@ class BrowserScreenTest {
         compose.onNodeWithTag(MENU_DEBUG_TAG).assertDoesNotExist()
     }
 
+    /**
+     * Hands the page the insets of a status bar, [shown] or hidden. Robolectric's window has no
+     * system bars, and redelivers its own insets whenever the bars are shown or hidden, so a test
+     * hands them over again once each change has settled.
+     */
+    private fun giveTheWindowAStatusBar(shown: Boolean) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val bar = Insets.of(0, STATUS_BAR.px().roundToInt(), 0, 0)
+            val statusBars = WindowInsetsCompat.Type.statusBars()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(statusBars, if (shown) bar else Insets.NONE)
+                    .setInsetsIgnoringVisibility(statusBars, bar)
+                    .setVisible(statusBars, shown)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
     // The mini-pill's tap target merges the pill into one button, so tags are found unmerged.
     private fun bounds(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().let {
@@ -544,5 +592,6 @@ class BrowserScreenTest {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val GUTTER = 16.dp
+        val STATUS_BAR = 32.dp
     }
 }

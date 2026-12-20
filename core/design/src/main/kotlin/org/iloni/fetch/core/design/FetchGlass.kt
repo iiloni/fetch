@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -113,8 +112,6 @@ class FetchGlassStyles internal constructor(
     val thick: HazeBlurStyle = blurStyle(colors.glassThickTint, colors.glassFallbackTint, blurRadius = 32)
     internal val edge: HazeBlurStyle =
         blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24, progressive = EdgeProgressive)
-    internal val edgeTint: Brush = edgeScrim(colors.glassFallbackTint)
-    internal val edgeSolid: Brush = edgeScrim(colors.surfaceElevated)
 
     private fun blurStyle(
         tint: Color,
