@@ -1,11 +1,14 @@
 package org.iloni.fetch.core.engine.gecko
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
@@ -17,6 +20,7 @@ import org.iloni.fetch.core.engine.extensions.SharedPreferencesInstallerStore
 import org.iloni.fetch.core.engine.extensions.UBlockOriginInstaller
 import org.mozilla.geckoview.BuildConfig
 import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import java.io.File
@@ -52,8 +56,11 @@ class GeckoBrowserEngine(
                 GeckoContentBlocking.of(changed).applyTo(runtime.settings.contentBlocking)
             }
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
+            runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
+
+    private val activities = ActivityForwarder()
 
     /** Which apps a followed link may open in (spec: Links open where Android sends them). */
     private val externalApps: ExternalApps by lazy { AndroidExternalApps(appContext) }
@@ -65,10 +72,14 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode, externalApps)
+    ): EngineSession = GeckoEngineSession(appContext, runtime, isPrivate, desktopMode, externalApps)
 
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)
+    }
+
+    override fun setActivityLauncher(launcher: EngineActivityLauncher?) {
+        activities.launcher = launcher
     }
 
     companion object {
@@ -170,3 +181,25 @@ internal class LiveTrackingProtection(
         if (level != startedWith) apply(level)
     }
 }
+
+/**
+ * GeckoView's [GeckoRuntime.ActivityDelegate]: Gecko asks for an activity result (Google Play
+ * services' passkey or security key sheet, for WebAuthn where Credential Manager does not
+ * answer) and the visible activity's [launcher] starts it. Without a launcher, or when the
+ * activity is cancelled or returns nothing, the result fails at once and the page's WebAuthn
+ * call rejects instead of hanging.
+ */
+internal class ActivityForwarder {
+    var launcher: EngineActivityLauncher? = null
+
+    fun start(pending: PendingIntent): GeckoResult<Intent> {
+        val current = launcher ?: return GeckoResult.fromException(IllegalStateException("No activity to start from"))
+        val result = GeckoResult<Intent>()
+        current.launch(pending.intentSender) { data ->
+            if (data != null) result.complete(data) else result.completeExceptionally(ActivityCancelledException())
+        }
+        return result
+    }
+}
+
+internal class ActivityCancelledException : Exception("The activity was cancelled or returned no result")

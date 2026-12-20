@@ -119,7 +119,20 @@ from Jetpack WindowManager's `FoldingFeature`
   from regular tabs and discarded when the last private tab closes.
 - **Passwords and passkeys** go through Android Autofill and Credential Manager, so the
   user's own manager (Bitwarden, Google Password Manager) fills logins and passkeys. Fetch
-  keeps no password store of its own.
+  keeps no password store of its own. A manager that only trusts known browsers with
+  passkeys needs Fetch added once ([setup](passwords-and-passkeys.md)).
+- **Page dialogs** are Fetch's own: `alert()`, `confirm()`, `prompt()`, `<select>` lists,
+  HTTP sign-in, leaving a page with unsaved changes and resending a form show as Fetch
+  dialogs headed by the site's host from the address bar, never by text the page chose. File
+  inputs open the system document picker with the input's types.
+- **Site permissions** (location, camera and microphone, protected content, persistent
+  storage, cross-site cookies, local network access) are asked in an Allow / Don't allow
+  dialog naming the site, and Android's own permission is asked only after the user allows
+  a site. Allowing is remembered for the site in regular tabs and lasts only for the private
+  session in private tabs; denying is not remembered, so the site may ask again; camera and
+  microphone are asked for each call **(default)**. Web notifications and WebXR are not
+  offered in v1, and media with sound waits for the user to start it, without a dialog
+  **(default)**.
 - **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during playback.

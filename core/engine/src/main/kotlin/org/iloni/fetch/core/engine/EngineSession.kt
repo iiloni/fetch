@@ -35,6 +35,20 @@ interface EngineSession : AutoCloseable {
      */
     val savedStateVersion: StateFlow<Long>
 
+    /**
+     * The oldest dialog the page is waiting on (`alert()`, a `<select>`, a file input, HTTP
+     * authentication), or null. The page stays paused until it is answered; the next one
+     * follows. Closing the session dismisses whatever is left.
+     */
+    val prompt: StateFlow<EnginePromptRequest?>
+
+    /**
+     * The oldest permission the engine is waiting on: a site asking for a capability, or the
+     * Android permission the engine needs to serve it, or null. Closing the session denies
+     * whatever is left.
+     */
+    val permissionRequest: StateFlow<EnginePermissionRequest?>
+
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
 

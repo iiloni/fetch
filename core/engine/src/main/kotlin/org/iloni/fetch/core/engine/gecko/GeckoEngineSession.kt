@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.engine.gecko
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
@@ -12,6 +13,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EnginePermissionRequest
+import org.iloni.fetch.core.engine.EnginePromptRequest
+import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
@@ -39,8 +43,14 @@ import kotlin.math.roundToInt
  * A private session ([isPrivate]) runs in Gecko's private browsing context: its cookies,
  * storage and cache are kept apart and discarded when the last private session closes. It
  * reports no visits and returns no saved state, so nothing of it can be written to disk.
+ *
+ * Prompts and permission requests queue on [prompt] and [permissionRequest]; closing the
+ * session, or losing its content process, dismisses them so Gecko is never left waiting.
+ * Autofill is GeckoView's own: the [GeckoView] a session is attached to installs its Android
+ * Autofill delegate (`setSession`), so this class must never set `autofillDelegate`.
  */
 internal class GeckoEngineSession(
+    context: Context,
     private val runtime: GeckoRuntime,
     override val isPrivate: Boolean,
     desktopMode: Boolean,
@@ -60,6 +70,12 @@ internal class GeckoEngineSession(
 
     private val mutableSavedStateVersion = MutableStateFlow(0L)
     override val savedStateVersion: StateFlow<Long> = mutableSavedStateVersion.asStateFlow()
+
+    private val prompts = EngineRequestQueue<EnginePromptRequest>()
+    override val prompt: StateFlow<EnginePromptRequest?> = prompts.current
+
+    private val permissions = EngineRequestQueue<EnginePermissionRequest>()
+    override val permissionRequest: StateFlow<EnginePermissionRequest?> = permissions.current
 
     private var view: GeckoView? = null
     private var toolbarMaxHeight = 0
@@ -83,6 +99,8 @@ internal class GeckoEngineSession(
         session.scrollDelegate = Scroll()
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
+        session.promptDelegate = GeckoPromptDelegate(context.applicationContext, prompts)
+        session.permissionDelegate = GeckoPermissionDelegate(context.applicationContext, isPrivate, permissions)
         session.open(runtime)
     }
 
@@ -200,6 +218,7 @@ internal class GeckoEngineSession(
     override fun close() {
         if (closed) return
         closed = true
+        dismissRequests()
         view?.let(::detach)
         if (session.isOpen) session.close()
     }
@@ -212,6 +231,8 @@ internal class GeckoEngineSession(
      */
     private fun onContentProcessGone() {
         if (closed) return
+        // Whatever the page was asking died with its process.
+        dismissRequests()
         if (!session.isOpen) session.open(runtime)
         val now = SystemClock.elapsedRealtime()
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
@@ -227,6 +248,11 @@ internal class GeckoEngineSession(
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
+    }
+
+    private fun dismissRequests() {
+        prompts.dismissAll()
+        permissions.dismissAll()
     }
 
     private inner class Navigation : GeckoSession.NavigationDelegate {
