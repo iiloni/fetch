@@ -251,35 +251,59 @@ class SiteDesktopModeTest {
         }
 
     @Test
-    fun aLinkToAnOverriddenSiteReloadsOnceInItsModeAfterLoading() =
+    fun aLinkToAnotherSiteNeverReloadsAndItsModeAppliesFromTheNextNavigation() =
         runTest {
             start(LayoutTier.Compact)
             val session = open("https://plain.example/")
 
-            // A link the page follows: the engine loads it before the app sees its address.
+            // A link the page follows: the engine loads it before the app sees its address,
+            // and it may be a form or a one-time address, so it is never loaded twice.
             session.loadUrl("$DESKTOP_SITE/article")
-            assertFalse(session.state.value.desktopMode)
-            assertEquals("nothing reloads before the new page commits", 0, session.desktopReloads)
             session.finishLoading()
-            assertTrue(session.state.value.desktopMode)
-            assertEquals(1, session.desktopReloads)
-            session.finishLoading()
-            assertEquals("one reload, no loop", 1, session.desktopReloads)
+            assertFalse("the page keeps the layout it loaded in", session.state.value.desktopMode)
+            assertTrue(session.requestedDesktopMode)
 
             session.loadUrl("$DESKTOP_SITE/next")
             session.finishLoading()
-            assertTrue(session.state.value.desktopMode)
-            assertEquals("the same site loads in its mode directly", 1, session.desktopReloads)
+            assertTrue("the site's next page is a desktop one", session.state.value.desktopMode)
 
             session.loadUrl("https://plain.example/back")
             session.finishLoading()
-            assertFalse("leaving the site returns to the tier's mode", session.state.value.desktopMode)
-            assertEquals(2, session.desktopReloads)
-
+            assertTrue(session.state.value.desktopMode)
+            assertFalse(session.requestedDesktopMode)
             session.loadUrl("https://plain.example/more")
-            session.finishLoading()
-            assertEquals(2, session.desktopReloads)
+            assertFalse(session.state.value.desktopMode)
+
+            assertEquals(0, session.reloads + session.desktopReloads)
             assertTrue(sites.writes.isEmpty())
+        }
+
+    @Test
+    fun hostsThatRedirectBetweenMobileAndDesktopNeverLoop() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://m.shop.example/")
+            controller.toggleDesktopMode()
+            // The desktop reload is redirected to the desktop host.
+            session.loadUrl("https://www.shop.example/")
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals(
+                "the menu's choice follows the reload it started to the other host",
+                mapOf("https://m.shop.example" to true, "https://www.shop.example" to true),
+                sites.desktopModes.filterKeys { "shop" in it },
+            )
+            assertEquals(
+                DesktopSiteState("https://www.shop.example", effectiveDesktopMode = true, isOverridden = true),
+                site,
+            )
+
+            // Later redirects back are ordinary navigations: they are not remembered or reloaded.
+            session.loadUrl("https://m.shop.example/cart")
+            session.loadUrl("https://plain.example/")
+            session.finishLoading()
+            assertEquals(1, session.desktopReloads)
+            assertEquals(2, sites.writes.size)
         }
 
     @Test
@@ -347,5 +371,31 @@ class SiteDesktopModeTest {
             assertEquals(listOf("Could not save the site's desktop setting"), errors)
             assertTrue("the page still reloaded as asked", session.state.value.desktopMode)
             assertFalse(site.isOverridden)
+            assertFalse("the site's next page follows the tier again", session.requestedDesktopMode)
+        }
+
+    @Test
+    fun aPageOpenedBeforeTheOverridesAreReadReloadsInItsSitesMode() =
+        runTest {
+            val slow = MemorySiteOverrideRepository(mapOf(DESKTOP_SITE to true), readDelayMs = 5_000)
+            controller =
+                testBrowserController(
+                    engine = engine,
+                    scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+                    savedTabs = savedTabs,
+                    siteOverrides = slow,
+                    onError = { message, _ -> errors += message },
+                )
+            controller.onTierChanged(LayoutTier.Compact)
+            controller.openFromApp("$DESKTOP_SITE/shared")
+            val session = engine.session
+            val plain = open("https://plain.example/")
+            assertFalse(session.state.value.desktopMode)
+
+            settle()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals(1, session.desktopReloads)
+            assertEquals("pages without an override are left alone", 0, plain.desktopReloads)
+            assertTrue(errors.isEmpty())
         }
 }

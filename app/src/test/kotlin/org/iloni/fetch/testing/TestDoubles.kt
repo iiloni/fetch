@@ -1,8 +1,11 @@
 package org.iloni.fetch.testing
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.AppContainer
@@ -121,10 +124,12 @@ class FakeSavedTabRepository(
 
 /**
  * Site overrides in memory. [writes] keeps every call that would reach the disk, so a test
- * can check that a private tab never made one; [failWrites] makes them throw.
+ * can check that a private tab never made one; [failWrites] makes them throw. [readDelayMs]
+ * holds back the first read of [overrides], like a database still opening.
  */
 class MemorySiteOverrideRepository(
     initial: Map<String, Boolean> = emptyMap(),
+    private val readDelayMs: Long = 0,
 ) : SiteOverrideRepository {
     val state = MutableStateFlow(initial.map { (origin, desktop) -> SiteOverride(origin, desktop, 0) })
     val writes = mutableListOf<Pair<String, Boolean?>>()
@@ -134,7 +139,11 @@ class MemorySiteOverrideRepository(
     val desktopModes: Map<String, Boolean>
         get() = state.value.mapNotNull { row -> row.desktopMode?.let { row.origin to it } }.toMap()
 
-    override fun overrides(): Flow<List<SiteOverride>> = state
+    override fun overrides(): Flow<List<SiteOverride>> =
+        flow {
+            delay(readDelayMs)
+            emitAll(state)
+        }
 
     override fun override(origin: String): Flow<SiteOverride?> =
         state.map { rows ->

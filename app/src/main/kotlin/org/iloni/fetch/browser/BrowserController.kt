@@ -398,10 +398,11 @@ class BrowserController(
         val page = liveTab.session.state.value
         val desktop = !page.desktopMode
         val origin = siteOrigin(page.url)
-        if (origin != null) rememberSiteMode(tab.isPrivate || liveTab.session.isPrivate, origin, desktop)
         liveTab.origin = origin
-        liveTab.pendingMode = null
+        liveTab.choice = MenuChoice(desktop)
+        // Reload first: a failed write points the tab back at the tier, for its next page.
         liveTab.session.setDesktopMode(desktop, reload = true)
+        if (origin != null) rememberSiteMode(tab.isPrivate || liveTab.session.isPrivate, origin, desktop)
         // Other tabs on the site take the choice from their next navigation.
         applySiteModes(except = tab.id)
     }
@@ -435,12 +436,14 @@ class BrowserController(
         /** The site of the last page whose mode was settled. */
         var origin: String? = null
 
-        /**
-         * The mode the page on screen should be in, when a navigation to another site began in
-         * the previous site's mode. It is reloaded in it once it has loaded: reloading before
-         * the new page commits would reload the old one.
-         */
-        var pendingMode: Boolean? = null
+        /** The menu's choice, while the reload it started may still redirect to another site. */
+        var choice: MenuChoice? = null
+    }
+
+    private class MenuChoice(
+        val desktop: Boolean,
+    ) {
+        var sawLoading = false
     }
 
     private class Visit(
@@ -630,15 +633,19 @@ class BrowserController(
         isPrivate: Boolean,
         url: String,
     ) {
+        live.values.firstOrNull { it.session === this }?.choice = null
         setDesktopMode(desktopModeFor(isPrivate, siteOrigin(url)))
         loadUrl(url)
     }
 
     /**
-     * Keeps a tab in its site's mode as it navigates. A page reached from another site (a
-     * link, a redirect, history) started in that site's mode; if its own differs, it reloads
-     * once, after it has loaded. A page on the same site, or one that a fold left in the old
-     * tier's layout, never reloads.
+     * Points a tab's next navigation at its site's mode as it moves between sites. The page
+     * itself is never reloaded: one reached from another site (a link, a redirect, history)
+     * keeps the layout it loaded in, since reloading could repeat a form or a one-time
+     * address, or loop between a site's mobile and desktop hosts.
+     *
+     * When the reload the menu started lands on another site (`m.` redirecting to `www.`),
+     * the menu's choice is remembered for that site too, as the user asked for it there.
      */
     private fun followSiteMode(
         tabId: String,
@@ -647,32 +654,46 @@ class BrowserController(
     ) {
         val liveTab = live[tabId] ?: return
         if (page.isBlank) return
+        val choice = liveTab.choice
         val origin = siteOrigin(page.url)
         if (origin != liveTab.origin) {
             liveTab.origin = origin
-            val wanted = desktopModeFor(isPrivate, origin)
-            liveTab.pendingMode = wanted.takeIf { it != page.desktopMode }
-            liveTab.session.setDesktopMode(wanted)
+            liveTab.choice = null
+            if (choice != null && origin != null) {
+                rememberSiteMode(isPrivate, origin, choice.desktop)
+                applySiteModes(except = tabId)
+            } else {
+                liveTab.session.setDesktopMode(desktopModeFor(isPrivate, origin))
+            }
+            return
         }
-        val pending = liveTab.pendingMode ?: return
-        if (page.isLoading) return
-        liveTab.pendingMode = null
-        if (page.desktopMode != pending) liveTab.session.setDesktopMode(pending, reload = true)
+        when {
+            choice == null -> Unit
+            page.isLoading -> choice.sawLoading = true
+            choice.sawLoading -> liveTab.choice = null
+        }
     }
 
     /**
      * Points every open tab (but [except]) at its site's current mode for its next
-     * navigation. Nothing reloads.
+     * navigation. Nothing reloads, unless [correctOverridden]: then a page that opened before
+     * its site's override was read reloads in it.
      */
-    private fun applySiteModes(except: String? = null) {
+    private fun applySiteModes(
+        except: String? = null,
+        correctOverridden: Boolean = false,
+    ) {
         val tabs = mutableTabs.value
         live.forEach { (id, liveTab) ->
             if (id == except) return@forEach
             val isPrivate = tabs.find(id)?.isPrivate ?: liveTab.session.isPrivate
             val page = liveTab.session.state.value
-            val wanted = desktopModeFor(isPrivate, siteOrigin(page.url))
-            if (liveTab.pendingMode != null) liveTab.pendingMode = wanted.takeIf { it != page.desktopMode }
-            liveTab.session.setDesktopMode(wanted)
+            val origin = siteOrigin(page.url)
+            val wanted = desktopModeFor(isPrivate, origin)
+            val reload =
+                correctOverridden && !page.isBlank && page.desktopMode != wanted &&
+                    overrideFor(isPrivate, origin) != null
+            liveTab.session.setDesktopMode(wanted, reload)
         }
     }
 
@@ -700,6 +721,7 @@ class BrowserController(
                 onError("Could not save the site's desktop setting", e)
                 if (unsavedOverrides[origin] == override) unsavedOverrides.remove(origin)
                 storedOverrides.value = lastStoredOverrides.withUnsaved()
+                applySiteModes()
             }
         }
     }
@@ -710,8 +732,10 @@ class BrowserController(
         lastStoredOverrides = stored
         unsavedOverrides.entries.removeAll { (origin, desktop) -> stored[origin] == desktop }
         storedOverrides.value = stored.withUnsaved()
-        storedOverridesRead.complete(Unit)
-        applySiteModes()
+        // Pages opened before the first read (a link from another app at launch) may have
+        // missed their site's override; they reload in it, early in their first load.
+        val firstRead = storedOverridesRead.complete(Unit)
+        applySiteModes(correctOverridden = firstRead)
     }
 
     private fun Map<String, Boolean>.withUnsaved(): Map<String, Boolean> {

@@ -443,7 +443,7 @@ entry, they may mark it **Reviewed** or delete it.
 - **Merged with FET-15.** The session now uses the package's shared `GeckoResult.await`, and
   the controller runs in `AppContainer`'s app scope.
 
-## FET-13: Auto desktop/mobile sites with per-site overrides (#PR)
+## FET-13: Auto desktop/mobile sites with per-site overrides (#7)
 
 - **Overrides are per origin, not per tab.** The menu's Desktop site writes the active page's
   `siteOrigin` to `SiteOverrideRepository`, so every tab on that site, now and after a
@@ -456,23 +456,35 @@ entry, they may mark it **Reviewed** or delete it.
 - **Private tabs read regular overrides but write only to memory.** Their own choices sit in a
   map that empties when the last private tab closes; a private choice that equals what the
   tab would get anyway (stored override, else tier) removes the private entry.
-- **Links to a site with another mode reload once, after loading.** Typed addresses, new tabs,
-  restored tabs and App Link fallbacks are put in their site's mode before loading, so they
-  never reload. A link, redirect or history step into another site starts in the previous
-  site's mode, because the controller only learns the address from the page state; the tab
-  then reloads in the right mode once the page has loaded. Reloading earlier would reload
-  the old page, since the new one has not committed. Removing this second load needs a hook
-  in `GeckoEngineSession.onLoadRequest` to set the mode before a top-level load; `:core:engine`
-  was off limits for this change (FET-16 runs in parallel), so it is a follow-up.
-- **Folding never reloads, including mid-load.** A tier change re-points every tab's next
-  navigation (sites with overrides keep theirs) and also re-evaluates a pending cross-site
-  fix, so a fold during a load cannot trigger the reload above.
+- **A link to a site with another mode never reloads.** Typed addresses, new tabs, restored
+  tabs and App Link fallbacks are put in their site's mode before loading. A link, redirect
+  or history step into another site starts in the previous site's mode, because the
+  controller only learns the address from the page state: that page keeps its layout, and
+  the site's mode applies from its next navigation. A first version reloaded such pages once
+  after loading; `/code-review` showed that repeats form posts and one-time addresses (an
+  OAuth callback) and loops on sites whose mobile and desktop hosts redirect to each other,
+  so it was removed. Getting the first page right needs a hook in
+  `GeckoEngineSession.onLoadRequest` that sets the mode before a top-level load;
+  `:core:engine` was off limits for this change (FET-16 runs in parallel), so it is a
+  follow-up.
+- **The menu's choice follows its own reload's redirect.** When the reload the toggle starts
+  lands on another origin (`m.` redirecting to `www.`), the same choice is remembered for
+  that origin, which is what the user asked for. Only the first change of origin during
+  that reload counts, and any load the app starts ends it.
+- **Folding never reloads.** A tier change re-points every tab's next navigation; sites with
+  overrides keep theirs.
 - **Overrides are kept in memory** from `overrides()`, so resolving a navigation never waits
   on Room, and a change shows at once while Room catches up; a failed write is dropped and
-  logged. Restoring tabs waits up to two seconds for the first read, so restored pages open
-  in their site's mode. Clearing overrides elsewhere (History's clear data) applies to each
-  tab's next navigation.
+  logged, and the tabs go back to the tier from their next page. Restoring tabs waits up to
+  two seconds for the first read, so restored pages open in their site's mode; a page opened
+  before the first read (a link from another app at a cold start) whose site has an override
+  reloads in it once the read arrives, early in its first load. Clearing overrides elsewhere
+  (History's clear data) applies to each tab's next navigation.
 - **The menu row is unchanged.** `BrowserController.desktopSite` (`DesktopSiteState`:
   origin, effective mode, whether it is overridden) is ready for a subtitle, but
   `BrowserScreen` builds the menu and FET-11 is rewriting it, so the row keeps showing the
   page's current mode with a check until after that lands.
+- **`/code-review` findings and dispositions.** All five fixed: the cross-site reload loop on
+  `m.`/`www.` hosts and the repeated POST or one-time address (the reload is gone, above); a
+  page opened before the overrides were read now reloads in its site's mode; a failed write
+  now points tabs back at the tier; and this entry's PR number was filled in.
