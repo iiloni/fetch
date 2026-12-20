@@ -1,0 +1,86 @@
+package org.iloni.fetch.browser
+
+import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.ExternalLink
+
+/** Regular tabs, or the separate set of private ones (spec: Engine and privacy). */
+enum class BrowsingMode { Normal, Private }
+
+/**
+ * One tab as the browser keeps it, whether or not its engine session is open: a restored tab
+ * opens its session only when it is first shown.
+ */
+data class TabModel(
+    /** Stable for the tab's lifetime, and the key of its saved form. */
+    val id: String,
+    val isPrivate: Boolean,
+    /** The page's address as last known, from its session or saved state; empty for a new tab. */
+    val url: String = "",
+    val title: String = "",
+    /** The tab whose link opened this one: back from its first page returns there. */
+    val parentId: String? = null,
+    /** Another app sent its link: back from its first page closes it and returns to that app. */
+    val openedByApp: Boolean = false,
+) {
+    /** Nothing loaded yet: the new tab page. */
+    val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK
+}
+
+/**
+ * Every open tab: regular tabs in strip order, private tabs in theirs, the active tab of
+ * each set, and which set is showing. Only regular tabs are ever saved.
+ */
+data class BrowserTabsState(
+    val normalTabs: List<TabModel> = emptyList(),
+    val privateTabs: List<TabModel> = emptyList(),
+    val activeNormalTabId: String? = null,
+    val activePrivateTabId: String? = null,
+    val mode: BrowsingMode = BrowsingMode.Normal,
+    /** Saved tabs have been read back; until then only tabs opened meanwhile are here. */
+    val isRestored: Boolean = false,
+) {
+    val isPrivate: Boolean get() = mode == BrowsingMode.Private
+
+    /** The tabs of the set that is showing. */
+    val tabs: List<TabModel> get() = if (isPrivate) privateTabs else normalTabs
+
+    val activeTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
+
+    val activeTab: TabModel? get() = activeTabId?.let(::find)
+
+    fun find(id: String): TabModel? = normalTabs.firstOrNull { it.id == id } ?: privateTabs.firstOrNull { it.id == id }
+
+    /**
+     * What system back does once the active tab's page has no history left (spec: Gestures):
+     * return to the tab whose link opened it, or close it and return to the app that sent it.
+     * Null when back leaves Fetch.
+     */
+    val backFromFirstPage: TabBack?
+        get() {
+            val tab = activeTab ?: return null
+            return when {
+                tab.parentId != null && tabs.any { it.id == tab.parentId } -> TabBack.ReturnToOpener
+                tab.openedByApp -> TabBack.ReturnToApp
+                else -> null
+            }
+        }
+}
+
+enum class TabBack {
+    /** Close the tab and show the tab whose link opened it. */
+    ReturnToOpener,
+
+    /** Close the tab and leave Fetch for the app that sent the link. */
+    ReturnToApp,
+}
+
+/**
+ * A link from the active tab that another app can open, waiting for the screen: started at
+ * once from a regular tab, confirmed first from a private one, since the app sees the link
+ * outside private browsing.
+ */
+data class AppLinkRequest(
+    val tabId: String,
+    val isPrivate: Boolean,
+    val link: ExternalLink,
+)

@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.engine.testing
 
+import android.graphics.Bitmap
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,8 @@ import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -51,7 +54,9 @@ class FakeBrowserEngine(
 /**
  * An [EngineSession] with an in-memory history. [loadUrl] starts a load that stays in
  * progress until [finishLoading]; navigation updates `canGoBack` and `canGoForward` as the
- * engine would.
+ * engine would, and a regular session reports each web page it commits as a visit and a
+ * change to its saved state. [saveState] serializes the history, so a restored fake session
+ * comes back with it, and a private one, like the engine's, returns nothing.
  */
 class FakeEngineSession(
     override val isPrivate: Boolean = false,
@@ -66,6 +71,9 @@ class FakeEngineSession(
     private val mutableEvents =
         MutableSharedFlow<EngineEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val events: SharedFlow<EngineEvent> = mutableEvents.asSharedFlow()
+
+    private val mutableSavedStateVersion = MutableStateFlow(0L)
+    override val savedStateVersion: StateFlow<Long> = mutableSavedStateVersion.asStateFlow()
 
     private val history = mutableListOf<String>()
     private var index = -1
@@ -87,6 +95,14 @@ class FakeEngineSession(
 
     /** The mode the next navigation loads in, as [setDesktopMode] last asked. */
     var requestedDesktopMode = desktopMode
+        private set
+
+    /** Every state [restoreState] accepted, in order. */
+    val restoredStates = mutableListOf<String>()
+
+    /** What [captureThumbnail] returns while the session shows a page. */
+    var thumbnail: Bitmap? = null
+    var thumbnailCaptures = 0
         private set
 
     override fun loadUrl(url: String) {
@@ -151,9 +167,45 @@ class FakeEngineSession(
         mutableState.update { it.copy(isFullScreen = false) }
     }
 
+    override fun saveState(): String? {
+        if (isPrivate || history.isEmpty()) return null
+        return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")
+    }
+
+    override fun restoreState(serialized: String): Boolean {
+        val lines = serialized.split("\n")
+        val restoredIndex = lines.getOrNull(1)?.toIntOrNull()
+        val restoredHistory = lines.drop(2)
+        if (lines.first() != STATE_HEADER || restoredIndex == null || restoredIndex !in restoredHistory.indices) {
+            return false
+        }
+        restoredStates += serialized
+        history.clear()
+        history += restoredHistory
+        index = restoredIndex
+        navigate(record = false)
+        return true
+    }
+
+    override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
+        thumbnailCaptures++
+        return thumbnail.takeUnless { isClosed || state.value.isBlank }
+    }
+
     override fun close() {
         isClosed = true
     }
+
+    /** The page reports [event]: a link for a new tab or another app, or anything else. */
+    fun emit(event: EngineEvent) {
+        mutableEvents.tryEmit(event)
+    }
+
+    /** The user follows a `target="_blank"` link to [url]. */
+    fun openInNewTab(url: String) = emit(EngineEvent.OpenInNewTab(url))
+
+    /** The user follows a link that belongs to another app. */
+    fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))
 
     /** The page finished loading, with [title] if given. */
     fun finishLoading(title: String? = null) {
@@ -180,7 +232,7 @@ class FakeEngineSession(
         mutableState.update { it.copy(isLoading = true, progress = 0, desktopMode = requestedDesktopMode) }
     }
 
-    private fun navigate() {
+    private fun navigate(record: Boolean = true) {
         val url = history[index]
         mutableState.update {
             it.copy(
@@ -195,5 +247,13 @@ class FakeEngineSession(
             )
         }
         mutableScroll.value = EngineScroll()
+        if (!isPrivate) {
+            if (record && LinkKind.of(url) == LinkKind.Web) mutableEvents.tryEmit(EngineEvent.PageVisited(url))
+            mutableSavedStateVersion.update { it + 1 }
+        }
+    }
+
+    private companion object {
+        const val STATE_HEADER = "fake-session-state:1"
     }
 }

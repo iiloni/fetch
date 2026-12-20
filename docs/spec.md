@@ -18,7 +18,10 @@ Fetch is a browser, not a web-app host:
   "Add to Home screen" for them.
 - **Links open where Android sends them.** Standard Android App Links apply: a link that a
   native app or an installed PWA has verified opens there, as it would from any browser.
-  Fetch handles the rest, and can be chosen as the default browser.
+  Fetch handles the rest, and can be chosen as the default browser. Only links the user
+  follows leave Fetch, never ones they type or another app sends, and following links
+  within the site already open stays in Fetch. A private tab asks before a link leaves for
+  an app **(default)**.
 
 The name, icon and accent are Fetch's own. It shares a design language with Catch, Throw and
 Bounce but no code, accounts or data.
@@ -45,7 +48,8 @@ and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-gl
 - **Swipe up on the pill** opens the tab switcher.
 - **Pull down at the top of a page** refreshes it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
-  another app, then leaves the app. Predictive back previews each step.
+  another app (returning to that app) or by a link in another tab (returning to that tab)
+  **(default)**, then leaves the app. Predictive back previews each step.
 
 ### Scroll collapse
 

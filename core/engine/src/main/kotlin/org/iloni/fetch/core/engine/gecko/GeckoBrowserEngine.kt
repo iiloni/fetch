@@ -4,10 +4,12 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
+import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.extensions.HttpAmoClient
@@ -53,6 +55,9 @@ class GeckoBrowserEngine(
         }
     }
 
+    /** Which apps a followed link may open in (spec: Links open where Android sends them). */
+    private val externalApps: ExternalApps by lazy { AndroidExternalApps(appContext) }
+
     override val info: EngineInfo = INFO
 
     override val extensions: ExtensionManager get() = installer
@@ -60,7 +65,7 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode)
+    ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode, externalApps)
 
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)

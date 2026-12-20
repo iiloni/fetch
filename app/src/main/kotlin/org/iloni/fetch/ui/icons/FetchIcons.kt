@@ -116,6 +116,22 @@ object FetchIcons {
         }
     }
 
+    /** A brimmed hat over round glasses: private browsing. */
+    val Private: ImageVector by lazy {
+        icon("Private") {
+            moveTo(3f, 11f)
+            lineTo(21f, 11f)
+            moveTo(6f, 11f)
+            lineTo(8f, 5f)
+            lineTo(16f, 5f)
+            lineTo(18f, 11f)
+            circle(7.5f, 16.5f, 2.5f)
+            circle(16.5f, 16.5f, 2.5f)
+            moveTo(10f, 16.5f)
+            lineTo(14f, 16.5f)
+        }
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,
@@ -146,6 +162,16 @@ object FetchIcons {
         arcTo(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = x + radius, y1 = y)
         arcTo(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = x - radius, y1 = y)
         close()
+    }
+
+    private fun PathBuilder.circle(
+        x: Float,
+        y: Float,
+        radius: Float,
+    ) {
+        moveTo(x - radius, y)
+        arcTo(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = x + radius, y1 = y)
+        arcTo(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = x - radius, y1 = y)
     }
 
     private fun PathBuilder.roundedRect(

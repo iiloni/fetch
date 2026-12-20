@@ -1,0 +1,289 @@
+package org.iloni.fetch.ui.browser
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSavedTabRepository
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
+import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** Tabs end to end on the screen: the count, the strip and list, private mode, back and app links. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w411dp-h914dp")
+class MultiTabScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val savedTabs = FakeSavedTabRepository()
+    private val history = FakeHistoryRepository()
+    private val controller: BrowserController = testBrowserController(engine, scope, savedTabs, history)
+
+    /** Links handed to other apps, and whether the next one opens. */
+    private val launched = mutableListOf<ExternalLink>()
+    private var appOpens = true
+    private var returnedToApp = 0
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
+
+    private fun show(window: WindowGeometry = PHONE) {
+        compose.setContent {
+            FetchTheme {
+                BrowserScreen(
+                    controller = controller,
+                    settings = FakeSettingsRepository(),
+                    engine = engine.info,
+                    channel = ReleaseChannel.Dev,
+                    window = window,
+                    appLauncher = { link -> appOpens.also { launched += link } },
+                    onReturnToApp = { returnedToApp++ },
+                )
+            }
+        }
+    }
+
+    private fun load(
+        url: String,
+        title: String,
+    ): FakeEngineSession {
+        lateinit var session: FakeEngineSession
+        compose.runOnIdle {
+            controller.openSession().loadUrl(url)
+            session = engine.session
+            session.finishLoading(title = title)
+        }
+        return session
+    }
+
+    private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private val tabs get() = controller.tabs.value
+
+    @Test
+    fun theMenuOpensANewTabAndTheCountFollows() {
+        show()
+        load("https://one.example/", "One")
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_NEW_TAB_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        back()
+
+        compose.onNodeWithContentDescription("2 open tabs").assertIsDisplayed()
+        compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
+        assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun theTabListSwitchesAndClosesTabs() {
+        show()
+        load("https://one.example/", "One")
+        compose.runOnIdle {
+            controller.openTab("https://two.example/")
+            engine.session.finishLoading(title = "Two")
+        }
+        compose.onNodeWithText("two.example").assertIsDisplayed()
+
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_LIST_TAG).assertIsDisplayed()
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_LIST_TAG)).performClick()
+        compose.onNodeWithTag(TAB_LIST_TAG).assertDoesNotExist()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithContentDescription("Close Two").performClick()
+        compose.onNodeWithContentDescription("1 open tab").assertExists()
+        assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
+    }
+
+    @Test
+    fun aPrivateTabIsMarkedAndItsSetIsSeparate() {
+        show()
+        load("https://one.example/", "One")
+        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).performClick()
+        back()
+
+        compose.onNodeWithTag(PRIVATE_NEW_TAB_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 private tab").assertIsDisplayed()
+        assertTrue(tabs.isPrivate)
+
+        // The list leads back to the regular set, which kept its tab.
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_LIST_SWITCH_TAG).assertIsDisplayed()
+
+        compose.onNodeWithTag(TAB_LIST_SWITCH_TAG).performClick()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnIdle { controller.switchPrivateMode(true) }
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_CLOSE_PRIVATE_TABS_TAG).performClick()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        assertTrue(tabs.privateTabs.isEmpty())
+        assertTrue(savedTabs.writes.flatten().none { it.id !in tabs.normalTabs.map { tab -> tab.id } })
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theStripShowsEveryTabAndSwitchesOnTap() {
+        show(window = TABLET)
+        load("https://one.example/", "One")
+        compose.runOnIdle {
+            controller.openTab("https://two.example/")
+            engine.session.finishLoading(title = "Two")
+        }
+        compose.onNode(hasText("Two") and hasAncestorTag(TAB_STRIP_TAG)).assertIsSelected()
+
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_STRIP_TAG)).performClick()
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_STRIP_TAG)).assertIsSelected()
+        assertEquals("https://one.example/", tabs.activeTab?.url)
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aPrivateStripWearsTheBadge() {
+        show(window = TABLET)
+        compose.runOnIdle { controller.openTab("https://secret.example/", isPrivate = true) }
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Private tabs").assertIsDisplayed()
+        compose.onAllNodes(hasTestTag(TAB_CHIP_TAG)).fetchSemanticsNodes().let { assertEquals(1, it.size) }
+    }
+
+    @Test
+    fun backFromALinkedTabReturnsToItsOpener() {
+        show()
+        val opener = load("https://news.example/", "News")
+        compose.runOnIdle { opener.openInNewTab("https://story.example/") }
+        compose.onNodeWithContentDescription("2 open tabs").assertIsDisplayed()
+        compose.onNodeWithText("story.example").assertIsDisplayed()
+
+        back()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        compose.onNodeWithText("news.example").assertIsDisplayed()
+        compose.waitForIdle()
+        assertFalse(
+            "back now leaves the app",
+            compose.activity.onBackPressedDispatcher
+                .hasEnabledCallbacks(),
+        )
+    }
+
+    @Test
+    fun backFromATabAnotherAppSentReturnsToThatApp() {
+        show()
+        load("https://one.example/", "One")
+        compose.runOnIdle { controller.openFromApp("https://shared.example/") }
+        compose.onNodeWithText("shared.example").assertIsDisplayed()
+
+        back()
+        compose.runOnIdle {
+            assertEquals(1, returnedToApp)
+            assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
+        }
+    }
+
+    @Test
+    fun aRegularTabHandsALinkToItsAppAtOnce() {
+        show()
+        val session = load("https://news.example/", "News")
+        val link = link("https://video.example/watch")
+        compose.runOnIdle { session.followExternalLink(link) }
+
+        compose.runOnIdle {
+            assertEquals(listOf(link), launched)
+            assertEquals(null, controller.pendingAppLink.value)
+            assertEquals("the tab stays where it was", listOf("https://news.example/"), session.loadedUrls)
+        }
+    }
+
+    @Test
+    fun aLinkNoAppOpensLoadsInTheTab() {
+        appOpens = false
+        show()
+        val session = load("https://news.example/", "News")
+        compose.runOnIdle { session.followExternalLink(link("https://video.example/watch")) }
+        compose.runOnIdle { assertEquals("https://video.example/watch", session.loadedUrls.last()) }
+    }
+
+    @Test
+    fun aPrivateTabAsksBeforeHandingALinkToAnApp() {
+        show()
+        compose.runOnIdle { controller.openTab("https://secret.example/", isPrivate = true) }
+        val session = engine.session
+        compose.runOnIdle { session.followExternalLink(link("https://video.example/watch")) }
+
+        compose.onNodeWithTag(APP_LINK_DIALOG_TAG).assertIsDisplayed()
+        assertTrue("nothing leaves before the user says so", launched.isEmpty())
+        compose.onNodeWithText("Stay here").performClick()
+        compose.onNodeWithTag(APP_LINK_DIALOG_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(launched.isEmpty())
+            assertEquals("https://video.example/watch", session.loadedUrls.last())
+        }
+
+        compose.runOnIdle { session.followExternalLink(link("mailto:someone@example.com", fallback = null)) }
+        compose.onNodeWithText("Open").performClick()
+        compose.runOnIdle { assertEquals(listOf("mailto:someone@example.com"), launched.map { it.uri }) }
+    }
+
+    private fun link(
+        uri: String,
+        fallback: String? = uri,
+    ) = ExternalLink(uri, Intent(Intent.ACTION_VIEW, Uri.parse(uri)), fallback)
+
+    private fun hasAncestorTag(tag: String) = hasAnyAncestor(hasTestTag(tag))
+
+    private companion object {
+        val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+        val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+    }
+}

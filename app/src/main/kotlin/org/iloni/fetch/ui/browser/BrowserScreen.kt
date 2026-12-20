@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
@@ -24,6 +25,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -47,7 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.TabBack
+import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
@@ -72,6 +78,7 @@ import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapse
+import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.debug.DebugPanel
 import org.iloni.fetch.ui.debug.DebugPanelActions
@@ -84,7 +91,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
  * lives in [controller]; what is here is the chrome's own state.
  *
  * [window] decides the tier (ADR 0003). [showDebugTools] adds Milestone 1's debug panel to
- * the menu.
+ * the menu. [appLauncher] starts links that belong to other apps, and [onReturnToApp] leaves
+ * Fetch for the app that sent a tab's link (both default to the activity's).
  */
 @Composable
 fun BrowserScreen(
@@ -95,7 +103,10 @@ fun BrowserScreen(
     window: WindowGeometry,
     modifier: Modifier = Modifier,
     showDebugTools: Boolean = false,
+    appLauncher: ExternalAppLauncher? = null,
+    onReturnToApp: (() -> Unit)? = null,
 ) {
+    val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
     val debug by controller.debug.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
@@ -106,6 +117,9 @@ fun BrowserScreen(
     LaunchedEffect(controller, tier) { controller.onTierChanged(tier) }
 
     val haptics = FetchTheme.haptics
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val launcher = appLauncher ?: remember(context) { contextAppLauncher(context) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -114,6 +128,7 @@ fun BrowserScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var tabListOpen by rememberSaveable { mutableStateOf(false) }
     var debugOpen by rememberSaveable { mutableStateOf(false) }
     val mode =
         when {
@@ -125,8 +140,9 @@ fun BrowserScreen(
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
-        val current = session ?: return@LaunchedEffect
-        collapse = ScrollCollapse(scrollY = current.scroll.value.scrollY)
+        val current = session
+        collapse = ScrollCollapse(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        if (current == null) return@LaunchedEffect
         launch {
             current.scroll.collect { scroll ->
                 val next = collapse.scrolledTo(scroll.scrollY)
@@ -173,6 +189,27 @@ fun BrowserScreen(
         editing = true
         imeFromBar = true
         menuOpen = false
+        tabListOpen = false
+    }
+
+    // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
+    fun openNewTab(isPrivate: Boolean) {
+        controller.openTab(isPrivate = isPrivate)
+        startEditing("")
+    }
+
+    // A link for another app: a regular tab hands it over at once, a private one asks first.
+    fun openApp(request: AppLinkRequest) {
+        val opened = launcher.launch(request.link)
+        if (!opened && request.link.fallbackUrl == null) {
+            Toast.makeText(context, R.string.app_link_none, Toast.LENGTH_SHORT).show()
+        }
+        controller.finishAppLink(request, opened)
+    }
+    val pendingAppLink by controller.pendingAppLink.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAppLink) {
+        val request = pendingAppLink ?: return@LaunchedEffect
+        if (!request.isPrivate) openApp(request)
     }
 
     val pull = remember(density) { PullRefreshState(thresholdPx = with(density) { PULL_THRESHOLD.toPx() }) }
@@ -187,13 +224,30 @@ fun BrowserScreen(
     ToolbarGeometry(session = session, mode = mode, strategy = browserSettings.collapseStrategy, hidden = barHidden)
     FullScreenSystemBars(page.isFullScreen)
 
+    // Back (spec: Gestures): the chrome's own layers, then the page's history, then the tab
+    // that opened this one or the app that sent it, then out of Fetch.
     val backAction: (() -> Unit)? =
         when {
             debugOpen -> ({ debugOpen = false })
+
             menuOpen -> ({ menuOpen = false })
+
+            tabListOpen -> ({ tabListOpen = false })
+
             editing -> ({ stopEditing() })
+
             page.isFullScreen -> ({ session?.exitFullScreen() })
+
             page.canGoBack -> ({ controller.goBack() })
+
+            tabs.backFromFirstPage != null -> (
+                {
+                    if (controller.backFromFirstPage() == TabBack.ReturnToApp) {
+                        if (onReturnToApp != null) onReturnToApp() else activity?.moveTaskToBack(true)
+                    }
+                }
+            )
+
             else -> null
         }
     BackHandler(enabled = backAction != null) { backAction?.invoke() }
@@ -214,6 +268,10 @@ fun BrowserScreen(
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
         )
+    val stripTabs =
+        tabs.tabs.map { tab ->
+            TabStripItem(id = tab.id, title = tab.displayTitle(searchTemplate), isActive = tab.id == tabs.activeTabId)
+        }
 
     CompositionLocalProvider(
         LocalFetchGlassState provides rememberHazeState(),
@@ -223,7 +281,13 @@ fun BrowserScreen(
             (browserSettings.preferLiveBlur && (debug.renderBackend.supportsBackdropBlur || page.isBlank)),
     ) {
         val glass = FetchTheme.glass
-        Box(modifier = modifier.fillMaxSize().background(FetchTheme.colors.background)) {
+        val colors = FetchTheme.colors
+        Box(
+            modifier =
+                modifier.fillMaxSize().background(
+                    if (tabs.isPrivate) colors.privateSurface else colors.background,
+                ),
+        ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->
                     EngineSurface(
@@ -237,7 +301,10 @@ fun BrowserScreen(
                         onPullEnd = { released -> if (pull.onPullEnd(released && !page.isBlank)) controller.reload() },
                     )
                 }
-                if (page.isBlank) NewTabPage(engine, channel, Modifier.fillMaxSize())
+                // Until saved tabs are back, the screen does not know yet whether a page is coming.
+                if (page.isBlank && (tabs.isRestored || tabs.activeTab != null)) {
+                    NewTabPage(engine, channel, Modifier.fillMaxSize(), isPrivate = tabs.isPrivate)
+                }
             }
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
             if (editing) {
@@ -266,23 +333,52 @@ fun BrowserScreen(
                             collapse = collapse.expanded()
                             haptics.pillSnap()
                         },
-                        // Milestone 1 has one tab: nothing to switch to.
-                        onTabs = { haptics.reject() },
-                        onNewTab = { startEditing("") },
-                        onMenu = { menuOpen = true },
+                        onTabs = {
+                            menuOpen = false
+                            tabListOpen = true
+                        },
+                        onNewTab = { openNewTab(tabs.isPrivate) },
+                        onSelectTab = controller::selectTab,
+                        onMenu = {
+                            tabListOpen = false
+                            menuOpen = true
+                        },
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
+                tabCount = tabs.tabs.size.coerceAtLeast(1),
+                isPrivate = tabs.isPrivate,
+                tabs = stripTabs,
                 hidden = barHidden,
             )
+            if (tabListOpen) {
+                TabListMenu(
+                    tabs = stripTabs,
+                    isPrivate = tabs.isPrivate,
+                    otherSetCount = if (tabs.isPrivate) tabs.normalTabs.size else tabs.privateTabs.size,
+                    onSelect = { id ->
+                        tabListOpen = false
+                        controller.selectTab(id)
+                    },
+                    onClose = controller::closeTab,
+                    onNewTab = { openNewTab(tabs.isPrivate) },
+                    onSwitchSet = {
+                        tabListOpen = false
+                        controller.switchPrivateMode(!tabs.isPrivate)
+                    },
+                    onDismiss = { tabListOpen = false },
+                )
+            }
             if (menuOpen) {
                 OverflowMenu(
                     items =
                         menuItems(
                             page = page,
+                            tabs = tabs,
                             hasSession = session != null,
                             showDebugTools = showDebugTools,
                             controller = controller,
                             onClose = { menuOpen = false },
+                            onNewTab = ::openNewTab,
                             onOpenDebug = { debugOpen = true },
                         ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
@@ -311,17 +407,36 @@ fun BrowserScreen(
                         ),
                 )
             }
+            pendingAppLink?.takeIf { it.isPrivate }?.let { request ->
+                AppLinkDialog(
+                    onOpen = { openApp(request) },
+                    onStay = { controller.finishAppLink(request, opened = false) },
+                )
+            }
         }
     }
 }
 
+/** A tab's name in the strip and the tab list: its title, else what the pill would show. */
+private fun TabModel.displayTitle(searchTemplate: String): String =
+    title.ifBlank {
+        when (val label = addressLabel(url, searchTemplate)) {
+            AddressLabel.Empty -> ""
+            is AddressLabel.Host -> label.host
+            is AddressLabel.Search -> label.query
+            is AddressLabel.Raw -> label.text
+        }
+    }
+
 @Composable
 private fun menuItems(
     page: EngineSessionState,
+    tabs: BrowserTabsState,
     hasSession: Boolean,
     showDebugTools: Boolean,
     controller: BrowserController,
     onClose: () -> Unit,
+    onNewTab: (isPrivate: Boolean) -> Unit,
     onOpenDebug: () -> Unit,
 ): List<MenuItem> {
     fun action(run: () -> Unit): () -> Unit =
@@ -368,6 +483,41 @@ private fun menuItems(
                 tag = MENU_DESKTOP_TAG,
             ),
         )
+        add(
+            MenuItem(
+                stringResource(R.string.menu_new_tab),
+                FetchIcons.Plus,
+                action { onNewTab(false) },
+                tag = MENU_NEW_TAB_TAG,
+            ),
+        )
+        add(
+            MenuItem(
+                stringResource(R.string.menu_new_private_tab),
+                FetchIcons.Private,
+                action { onNewTab(true) },
+                tag = MENU_NEW_PRIVATE_TAB_TAG,
+            ),
+        )
+        add(
+            MenuItem(
+                label = stringResource(R.string.menu_close_tab),
+                icon = FetchIcons.Close,
+                onClick = action { tabs.activeTabId?.let { controller.closeTab(it) } },
+                enabled = tabs.activeTab != null,
+                tag = MENU_CLOSE_TAB_TAG,
+            ),
+        )
+        if (tabs.isPrivate) {
+            add(
+                MenuItem(
+                    stringResource(R.string.menu_close_private_tabs),
+                    null,
+                    action(controller::closeAllPrivateTabs),
+                    tag = MENU_CLOSE_PRIVATE_TABS_TAG,
+                ),
+            )
+        }
         if (showDebugTools) {
             add(MenuItem(stringResource(R.string.menu_debug), null, action(onOpenDebug), tag = MENU_DEBUG_TAG))
         }

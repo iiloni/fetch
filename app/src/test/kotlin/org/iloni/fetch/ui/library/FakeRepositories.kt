@@ -107,16 +107,43 @@ internal class FakeHistoryRepository(
                 .take(limit)
         }
 
+    /** Every write, in order, as `visit <url> <title>` or `title <url> <title>`. */
+    val writes = mutableListOf<String>()
+
     override suspend fun recordVisit(
         url: String,
         title: String,
         visitedAtEpochMs: Long?,
-    ) = Unit
+    ) {
+        writes += "visit $url $title".trimEnd()
+        val at = visitedAtEpochMs ?: 0
+        val known = state.value.firstOrNull { it.url == url }
+        state.value =
+            if (known == null) {
+                state.value + HistoryEntry((state.value.maxOfOrNull { it.id } ?: 0) + 1, url, title, at, 1)
+            } else {
+                state.value.map {
+                    if (it.url == url) {
+                        it.copy(
+                            title = title.ifBlank { it.title },
+                            visitedAtEpochMs = at,
+                            visitCount =
+                                it.visitCount + 1,
+                        )
+                    } else {
+                        it
+                    }
+                }
+            }
+    }
 
     override suspend fun updateTitle(
         url: String,
         title: String,
-    ) = Unit
+    ) {
+        writes += "title $url $title"
+        state.value = state.value.map { if (it.url == url) it.copy(title = title) else it }
+    }
 
     override suspend fun delete(id: Long) {
         state.value = state.value.filterNot { it.id == id }

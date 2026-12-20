@@ -1,5 +1,7 @@
 package org.iloni.fetch.core.engine
 
+import android.content.Intent
+import android.graphics.Bitmap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -23,8 +25,15 @@ interface EngineSession : AutoCloseable {
      */
     val scroll: StateFlow<EngineScroll>
 
-    /** One-off requests from the page to its chrome. */
+    /** One-off notices from the page to the app: requests for the chrome, new tabs, visits. */
     val events: Flow<EngineEvent>
+
+    /**
+     * Counts up each time the session's [saved state][saveState] changes: a navigation, a
+     * scroll, a form edit. Collect it to know when to persist; it never changes for a private
+     * session, which is never persisted.
+     */
+    val savedStateVersion: StateFlow<Long>
 
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
@@ -64,7 +73,32 @@ interface EngineSession : AutoCloseable {
     /** Leaves page-requested fullscreen (a video, a game). */
     fun exitFullScreen()
 
+    /**
+     * The engine's serialized state for this session: back and forward history, scroll
+     * positions and form contents, to restore the tab after the process dies. Null before the
+     * first page, and always for a private session, whose state is never written anywhere.
+     */
+    fun saveState(): String?
+
+    /**
+     * Rebuilds the session from [serialized], a value [saveState] returned, possibly in an
+     * earlier process. The page loads from it, and [state] shows its address at once. False
+     * when [serialized] cannot be read, leaving the session as it was.
+     */
+    fun restoreState(serialized: String): Boolean
+
+    /**
+     * A picture of the page as it is shown, scaled to at most [maxWidthPx] wide, for the tab
+     * switcher. Null when the session is not on screen or shows nothing yet.
+     */
+    suspend fun captureThumbnail(maxWidthPx: Int = THUMBNAIL_MAX_WIDTH_PX): Bitmap?
+
     override fun close()
+
+    companion object {
+        /** Wide enough for a tab card in a two-column grid on a large phone. */
+        const val THUMBNAIL_MAX_WIDTH_PX = 480
+    }
 }
 
 /** A session's page and navigation state. */
@@ -116,4 +150,47 @@ enum class ScrollDirection { Up, Down, None }
 sealed interface EngineEvent {
     /** The page wants the chrome back, e.g. it focused an input or scrolled to the top by script. */
     data object ShowToolbarRequested : EngineEvent
+
+    /**
+     * The user followed a link meant for a new window (`target="_blank"`). The engine has not
+     * loaded it: it belongs in a new tab beside this one, in the same browsing mode.
+     */
+    data class OpenInNewTab(
+        val url: String,
+    ) : EngineEvent
+
+    /**
+     * The user followed a link that opens in another app (spec: Links open where Android sends
+     * them). The engine has not loaded it; the app starts [link] or falls back to the tab.
+     */
+    data class ExternalAppLink(
+        val link: ExternalLink,
+    ) : EngineEvent
+
+    /**
+     * A regular session committed a top-level web page: one visit for history. Never sent by a
+     * private session, for a redirect that led elsewhere, or for an error page.
+     */
+    data class PageVisited(
+        val url: String,
+    ) : EngineEvent
+}
+
+/**
+ * A link that leaves the browser for another app. [intent] is safe to start from a page: it
+ * only reaches activities that accept links from browsers, grants no access to Fetch's data,
+ * and never resolves to a browser, so a handoff cannot bounce back into Fetch.
+ */
+data class ExternalLink(
+    /** The address the page asked for. */
+    val uri: String,
+    val intent: Intent,
+    /**
+     * A web address to load in the tab instead, when no app opens the link or the user
+     * chooses to stay: the link itself for a web link, or an `intent:` link's fallback.
+     */
+    val fallbackUrl: String?,
+) {
+    /** A web address an app claimed, rather than a scheme only apps can open. */
+    val isWebLink: Boolean get() = LinkKind.of(uri) == LinkKind.Web
 }

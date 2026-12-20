@@ -61,6 +61,10 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Intent parsing and package manager lookups (AndroidExternalApps) need Android's classes.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
     // The installer parses AMO's answers with org.json, which android.jar only stubs.
     testImplementation(libs.json)
 }
