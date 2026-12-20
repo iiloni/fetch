@@ -4,6 +4,9 @@ import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -208,20 +211,16 @@ fun BrowserBar(
             .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin),
     ) {
         val expanded = tier == LayoutTier.Expanded
-        val urlPillWidth = expandedUrlPillWidth(maxWidth)
+        val urlPillWidth =
+            expandedUrlPillWidth(
+                maxWidth,
+                reserved = spacing.md + tabStripMinWidth(spacing.pillInset, spacing.touchTarget),
+            )
         val compactWidth = minOf(maxWidth, COMPACT_PILL_MAX)
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
-        val browsingWidth by animateDpAsState(
-            if (expanded) urlPillWidth else compactWidth,
-            motion.bar(),
-            label = "pillWidth",
-        )
-        val inputWidth by animateDpAsState(
-            if (expanded) editorWidth else compactWidth,
-            motion.bar(),
-            label = "inputWidth",
-        )
+        val browsingWidth = morphAcrossTiers(if (expanded) urlPillWidth else compactWidth, tier, motion.bar())
+        val inputWidth = morphAcrossTiers(if (expanded) editorWidth else compactWidth, tier, motion.bar())
         // The strip keeps its width while it leaves for the Compact tier, rather than squeezing.
         val strip = remember { StripPlacement() }
         if (expanded) strip.width = (maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)
@@ -236,7 +235,9 @@ fun BrowserBar(
             TabStrip(
                 tabs =
                     tabs.ifEmpty {
-                        listOf(TabStripItem(id = PLACEHOLDER_TAB_ID, title = page.tabTitle, isActive = true))
+                        listOf(
+                            TabStripItem(PLACEHOLDER_TAB_ID, page.tabTitle, isActive = true, closable = false),
+                        )
                     },
                 isPrivate = isPrivate,
                 actions =
@@ -259,9 +260,14 @@ fun BrowserBar(
             }
         val glass = FetchTheme.glass
         val shape = FetchTheme.shapes.pill
+        // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
+        // instead of sliding away with the bar.
         val anchoring =
-            anchor?.let { Modifier.onGloballyPositioned { coordinates -> it.bounds = coordinates.boundsInRoot() } }
-                ?: Modifier
+            anchor?.let {
+                Modifier.onGloballyPositioned { coordinates ->
+                    it.bounds = if (offScreen) Rect.Zero else coordinates.boundsInRoot()
+                }
+            } ?: Modifier
         val expandLabel = stringResource(R.string.bar_expand)
         // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
         val swipes =
@@ -366,9 +372,43 @@ private class StripPlacement {
     var width: Dp = 0.dp
 }
 
-/** The Expanded tier's URL pill: a share of the row, within readable bounds. */
-internal fun expandedUrlPillWidth(rowWidth: Dp): Dp =
-    (rowWidth * URL_PILL_FRACTION).coerceIn(URL_PILL_MIN, URL_PILL_MAX).coerceAtMost(rowWidth)
+/**
+ * The Expanded tier's URL pill: a share of the row, within readable bounds, leaving at least
+ * [reserved] of the row to the strip beside it.
+ */
+internal fun expandedUrlPillWidth(
+    rowWidth: Dp,
+    reserved: Dp = 0.dp,
+): Dp =
+    (rowWidth * URL_PILL_FRACTION)
+        .coerceIn(URL_PILL_MIN, URL_PILL_MAX)
+        .coerceAtMost((rowWidth - reserved).coerceAtLeast(0.dp))
+
+/**
+ * [target], morphed on [spec] when [tier] changes and followed as it is otherwise: a fold
+ * morphs the pill, while a resize within a tier (a split-screen divider) tracks the window
+ * rather than trailing it, which would let the pill overlap the strip beside it.
+ */
+@Composable
+private fun morphAcrossTiers(
+    target: Dp,
+    tier: LayoutTier,
+    spec: AnimationSpec<Dp>,
+): Dp {
+    val morph = remember { Animatable(target, Dp.VectorConverter) }
+    var settledTier by remember { mutableStateOf(tier) }
+    val following = settledTier == tier && !morph.isRunning
+    LaunchedEffect(tier, target) {
+        if (following) {
+            morph.snapTo(target)
+        } else {
+            // Restarted when the target moves mid-morph, it carries on from where the pill is.
+            morph.animateTo(target, spec)
+            settledTier = tier
+        }
+    }
+    return if (following) target else morph.value
+}
 
 /**
  * The Expanded tier opens the tab switcher with a swipe up and has no tab count, so

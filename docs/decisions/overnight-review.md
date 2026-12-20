@@ -790,7 +790,7 @@ entry, they may mark it **Reviewed** or delete it.
   wide, on the sheet spring, with `sheetOpen` on opening; a tap above the sheet or Back
   closes them.
 
-## FET-12: Expanded single-row toolbar, inline tab strip and fold continuity
+## FET-12: Expanded single-row toolbar, inline tab strip and fold continuity (#12)
 
 - **The tier rule got two edge cases tightened** ([ADR 0003](0003-responsive-tiers-and-ergonomics.md),
   `LayoutTierPolicy`). A window whose short side is at least 600 dp (`sw600dp`) is no longer
@@ -861,3 +861,20 @@ entry, they may mark it **Reviewed** or delete it.
   displays), the keyboard coming back while editing across a fold, the strip's scroll and
   close controls by touch, split-screen and pop-up windows crossing the tier thresholds, and the
   menu over the button on both sides.
+- **Code review dispositions.** A `/code-review` of the PR found four issues, all fixed with
+  tests that fail without the fix:
+  - *The narrowest Expanded windows had no room for one chip* (important). A 520 dp book
+    window left the strip 52 dp for chips, so the active chip's close control sat out of view.
+    The URL pill now gives way so the strip always holds its two controls and one 120 dp chip
+    (`tabStripMinWidth`, 224 dp): the pill is 252 dp there instead of 320 dp. A chip is also
+    never wider than the strip, for the debug override's narrower rows.
+  - *An open menu slid away with a leaving bar.* While the bar is off screen (the page's
+    keyboard, fullscreen), it no longer anchors the menu, which keeps to the window's edge as
+    before this change. On the Left side, the menu moves across to that edge at that moment.
+    This is rare: the menu's scrim takes taps while it is open.
+  - *A resize within a tier trailed the window.* The pill's width eased on the bar spring for
+    every change, so narrowing an Expanded split-screen window let it cover the strip's end
+    for the spring's length. Now only a tier change morphs it (`morphAcrossTiers`); within a
+    tier it follows the window, in Compact too, as before this change.
+  - *The stand-in chip shown before saved tabs are back had a close control that did nothing.*
+    It now has none (`TabStripItem.closable`).

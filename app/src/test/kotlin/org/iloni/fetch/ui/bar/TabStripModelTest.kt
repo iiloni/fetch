@@ -18,8 +18,19 @@ class TabStripModelTest {
     @Test
     fun manyTabsStopAtTheirMinimumAndTheStripScrolls() {
         assertEquals(TAB_CHIP_MIN, tabChipWidth(viewport = 700.dp, count = 12, gap = 4.dp))
-        assertEquals(TAB_CHIP_MIN, tabChipWidth(viewport = 80.dp, count = 1, gap = 4.dp))
         assertEquals(TAB_CHIP_MAX, tabChipWidth(viewport = 700.dp, count = 0, gap = 4.dp))
+    }
+
+    @Test
+    fun aChipIsNeverWiderThanTheStrip() {
+        // Narrower than the minimum, so the active chip's close control stays in view.
+        assertEquals(80.dp, tabChipWidth(viewport = 80.dp, count = 1, gap = 4.dp))
+        assertEquals(80.dp, tabChipWidth(viewport = 80.dp, count = 5, gap = 4.dp))
+    }
+
+    @Test
+    fun theStripsMinimumHoldsItsControlsAndOneChip() {
+        assertEquals(224.dp, tabStripMinWidth(inset = 4.dp, control = 48.dp))
     }
 
     @Test
@@ -70,6 +81,15 @@ class TabStripModelTest {
         assertEquals(440.dp, expandedUrlPillWidth(1600.dp))
         // Never wider than the row itself.
         assertEquals(300.dp, expandedUrlPillWidth(300.dp))
+    }
+
+    @Test
+    fun theUrlPillGivesWayToTheStripInANarrowRow() {
+        // The unfolded Fold at its largest display size: a 488 dp row, 236 dp kept for the strip.
+        assertEquals(252.dp, expandedUrlPillWidth(488.dp, reserved = 236.dp))
+        // A roomy row keeps its share.
+        assertEquals(400.dp, expandedUrlPillWidth(1000.dp, reserved = 236.dp))
+        assertEquals(0.dp, expandedUrlPillWidth(200.dp, reserved = 236.dp))
     }
 
     private fun target(

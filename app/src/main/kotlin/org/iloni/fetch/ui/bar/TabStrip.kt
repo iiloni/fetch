@@ -54,12 +54,15 @@ data class TabStripItem(
     val isActive: Boolean,
     /** The page's host, for the chip's monogram; empty when the page has none. */
     val host: String = "",
+    /** False for the stand-in the bar shows before the tabs are back, which has nothing to close. */
+    val closable: Boolean = true,
 )
 
 /**
  * How wide each chip in the strip is: the strip's [viewport] shared out between [count]
  * chips [gap] apart, within [min] and [max]. A few tabs get roomy chips; past the point where
- * they would be narrower than [min], the strip scrolls.
+ * they would be narrower than [min], the strip scrolls. A chip is never wider than the strip,
+ * so the active one's close control stays in view.
  */
 internal fun tabChipWidth(
     viewport: Dp,
@@ -70,8 +73,18 @@ internal fun tabChipWidth(
 ): Dp {
     if (count <= 0) return max
     val share = (viewport - gap * (count - 1)) / count
-    return share.coerceIn(min, max)
+    val width = share.coerceIn(min, max)
+    return if (viewport > 0.dp) width.coerceAtMost(viewport) else width
 }
+
+/**
+ * The narrowest the strip should be: its two controls, each [control] wide, and one chip at
+ * its minimum, inside its [inset]. The URL pill gives way to keep it in a narrow row.
+ */
+internal fun tabStripMinWidth(
+    inset: Dp,
+    control: Dp,
+): Dp = inset * 2 + control * 2 + TAB_CHIP_MIN
 
 /**
  * The scroll position, in pixels from the strip's start, that shows the chip at [index]
@@ -154,7 +167,7 @@ internal fun TabStrip(
                     TabChip(
                         tab = tab,
                         isPrivate = isPrivate,
-                        showClose = tab.isActive || closeOnEveryChip,
+                        showClose = tab.closable && (tab.isActive || closeOnEveryChip),
                         actions = actions,
                         modifier =
                             Modifier
@@ -261,13 +274,15 @@ private fun TabChip(
                     .semantics {
                         selected = tab.isActive
                         // Every tab can be closed, including those whose control is hidden.
-                        customActions =
-                            listOf(
-                                CustomAccessibilityAction(closeLabel) {
-                                    actions.onClose(tab.id)
-                                    true
-                                },
-                            )
+                        if (tab.closable) {
+                            customActions =
+                                listOf(
+                                    CustomAccessibilityAction(closeLabel) {
+                                        actions.onClose(tab.id)
+                                        true
+                                    },
+                                )
+                        }
                     }.padding(start = CHIP_START_PADDING, end = if (showClose) 0.dp else FetchTheme.spacing.md)
                     .testTag(TAB_CHIP_TAG),
             verticalAlignment = Alignment.CenterVertically,

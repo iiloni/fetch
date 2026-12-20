@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -35,6 +40,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -53,10 +59,17 @@ import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.tier.Fold
+import org.iloni.fetch.tier.FoldOrientation
+import org.iloni.fetch.tier.FoldState
+import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.BarActions
+import org.iloni.fetch.ui.bar.BarMode
+import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FIND_CLOSE_TAG
 import org.iloni.fetch.ui.bar.FIND_COUNT_TAG
 import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
@@ -65,6 +78,7 @@ import org.iloni.fetch.ui.bar.GO_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
+import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
@@ -100,6 +114,9 @@ class ExpandedBarScreenTest {
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
 
+    /** A width for the screen narrower than the window, as a split-screen divider leaves it. */
+    private var screenWidth: Dp? by mutableStateOf(null)
+
     @After
     fun stopController() {
         scope.cancel()
@@ -123,6 +140,7 @@ class ExpandedBarScreenTest {
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
                     downloads = testDownloadManager(scope),
+                    modifier = screenWidth?.let { Modifier.width(it) } ?: Modifier,
                 )
             }
         }
@@ -320,6 +338,56 @@ class ExpandedBarScreenTest {
         assertTrue(tabs.normalTabs.none { it.title == "Tab 13" })
     }
 
+    @Test
+    @Config(qualifiers = "w520dp-h800dp")
+    fun inANarrowBookWindowTheUrlPillGivesWaySoTheActiveChipFitsWhole() {
+        show(window = NARROW_BOOK)
+        openTabs("One", "Two", "Three")
+
+        // The row is 488 dp: the strip keeps its two controls and one 120 dp chip (224 dp).
+        assertNear(252.dp.px(), bounds(BAR_TAG).width)
+        assertNear(224.dp.px(), bounds(TAB_STRIP_TAG).width)
+        val close = compose.onNodeWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)
+        close.assertIsDisplayed()
+        assertNear(48.dp.px(), close.boundsPx().width)
+        assertTrue(chipBounds("Three").left >= bounds(TAB_STRIP_PRIVATE_TAG).right - 1f)
+    }
+
+    @Test
+    fun beforeTheTabsAreBackTheStripsStandInHasNothingToClose() {
+        compose.setContent {
+            FetchTheme {
+                BrowserBar(
+                    tier = LayoutTier.Expanded,
+                    mode = BarMode.Browsing,
+                    strategy = CollapseStrategy.Center,
+                    side = UrlPillSide.Right,
+                    page = PageChrome(tabTitle = "Example"),
+                    editor = TextFieldValue(),
+                    actions = BarActions(),
+                )
+            }
+        }
+
+        chip("Example").assertIsSelected()
+        compose.onNodeWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertFalse(SemanticsActions.CustomActions in chip("Example").fetchSemanticsNode().config)
+    }
+
+    @Test
+    fun aResizeWithinTheTierMovesThePillWithTheWindowSoItNeverCoversTheStrip() {
+        show()
+        load("https://example.com/", "Example")
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { screenWidth = 900.dp }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+
+        // At once, not on the spring: the strip beside it already has its new width.
+        val pill = bounds(BAR_TAG)
+        assertNear(((900.dp - GUTTER * 2) * 0.4f).px(), pill.width)
+        assertTrue(bounds(TAB_STRIP_TAG).right <= pill.left)
+    }
+
     // Bar states
 
     @Test
@@ -454,6 +522,24 @@ class ExpandedBarScreenTest {
     }
 
     @Test
+    fun aMenuOpenAsTheBarLeavesStaysWhereItIs() {
+        show()
+        val session = load("https://example.com/", "Example")
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        val menu = bounds(MENU_TAG)
+        val pill = bounds(BAR_TAG)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+
+        // The bar is on its way down; the menu does not follow it.
+        assertTrue(bounds(BAR_TAG).top > pill.top)
+        assertNear(menu.bottom, bounds(MENU_TAG).bottom)
+        assertNear(menu.right, bounds(MENU_TAG).right)
+    }
+
+    @Test
     fun swipingUpOnTheUrlPillOpensTheSwitcherOnEitherSide() {
         show()
         openTabs("One", "Two")
@@ -514,6 +600,14 @@ class ExpandedBarScreenTest {
     private companion object {
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE_LANDSCAPE = WindowGeometry(widthDp = 914f, heightDp = 411f)
+
+        /** The unfolded Fold's inner screen at its largest display size: Expanded by its fold alone. */
+        val NARROW_BOOK =
+            WindowGeometry(
+                widthDp = 520f,
+                heightDp = 800f,
+                folds = listOf(Fold(FoldOrientation.Vertical, FoldState.Flat)),
+            )
         val GUTTER = 16.dp
     }
 }
