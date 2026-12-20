@@ -1,0 +1,158 @@
+package org.iloni.fetch.ui.bar
+
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.tier.LayoutTier
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BarModelTest {
+    private val policy = ScrollCollapsePolicy(collapseAfter = 48, expandAfter = 24, topZone = 16, jump = 2_000)
+
+    private fun ScrollCollapse.scroll(vararg positions: Int) =
+        positions.fold(this) { state, y -> state.scrolledTo(y, policy) }
+
+    @Test
+    fun scrollingDownPastTheThresholdCollapses() {
+        val start = ScrollCollapse(scrollY = 100)
+        assertFalse(start.scroll(120, 140, 147).collapsed)
+        assertTrue(start.scroll(120, 140, 148).collapsed)
+    }
+
+    @Test
+    fun aSmallerScrollUpBringsTheBarBack() {
+        val collapsed = ScrollCollapse().scroll(100, 500)
+        assertTrue(collapsed.collapsed)
+        assertTrue(collapsed.scroll(490).collapsed)
+        assertFalse(collapsed.scroll(490, 476).collapsed)
+    }
+
+    @Test
+    fun turningAroundStartsTheCountOver() {
+        // 40 down, 10 up, 40 down: never 48 in one go.
+        val state = ScrollCollapse(scrollY = 100)
+        assertFalse(state.scroll(140, 130, 170).collapsed)
+        assertTrue(state.scroll(140, 130, 170, 180).collapsed)
+    }
+
+    @Test
+    fun scrollingFurtherInTheCurrentStateCountsNothing() {
+        val collapsed = ScrollCollapse().scroll(100, 1_000)
+        assertEquals(0, collapsed.travel)
+        assertEquals(0, collapsed.scroll(1_500).travel)
+    }
+
+    @Test
+    fun theTopOfThePageAlwaysShowsTheBar() {
+        val collapsed = ScrollCollapse().scroll(100, 400)
+        assertFalse(collapsed.scroll(10).collapsed)
+        assertFalse(collapsed.scroll(0).collapsed)
+    }
+
+    @Test
+    fun aJumpIsNotAScroll() {
+        // A restored position or an anchor link moves thousands of pixels in one report.
+        assertFalse(ScrollCollapse(scrollY = 100).scroll(4_000).collapsed)
+        val collapsed = ScrollCollapse().scroll(100, 5_000)
+        assertTrue(collapsed.collapsed)
+        assertTrue(collapsed.scroll(2_000).collapsed)
+    }
+
+    @Test
+    fun expandingKeepsThePosition() {
+        val expanded = ScrollCollapse().scroll(100, 400).expanded()
+        assertFalse(expanded.collapsed)
+        assertEquals(400, expanded.scrollY)
+        // From there the page has to scroll down a full threshold again.
+        assertFalse(expanded.scroll(440).collapsed)
+    }
+
+    @Test
+    fun pagesShowTheirHostWithoutWww() {
+        assertEquals(AddressLabel.Host("example.com"), label("https://www.example.com/a/b?c=d#e"))
+        assertEquals(AddressLabel.Host("news.example.co.uk"), label("http://news.example.co.uk"))
+        assertEquals(AddressLabel.Host("192.168.1.10"), label("http://192.168.1.10:8080/admin"))
+        // Punycode stays punycode: a look-alike domain shows what it is.
+        assertEquals(AddressLabel.Host("xn--80ak6aa92e.com"), label("https://xn--80ak6aa92e.com/"))
+    }
+
+    @Test
+    fun searchResultsShowTheQuery() {
+        assertEquals(AddressLabel.Search("kotlin flows"), label("https://duckduckgo.com/?q=kotlin+flows"))
+        assertEquals(AddressLabel.Search("c++ & rust"), label("https://duckduckgo.com/?q=c%2B%2B+%26+rust&ia=web"))
+        assertEquals(AddressLabel.Host("duckduckgo.com"), label("https://duckduckgo.com/?q="))
+        assertEquals(AddressLabel.Host("duckduckgo.com"), label("https://duckduckgo.com/settings"))
+    }
+
+    @Test
+    fun otherAddressesShowAsTheyAre() {
+        assertEquals(AddressLabel.Empty, label(""))
+        assertEquals(AddressLabel.Empty, label("about:blank"))
+        assertEquals(AddressLabel.Raw("about:config"), label("about:config"))
+    }
+
+    @Test
+    fun theLabelIsOnlyEverTheRealHost() {
+        // Credentials before the host would let one site pose as another.
+        assertEquals(AddressLabel.Host("evil.example"), label("https://accounts.example.com.verify@evil.example/x|y"))
+        assertEquals(AddressLabel.Host("example.com"), label("https://user:pass@www.example.com:8443/"))
+        assertEquals(AddressLabel.Host("example.com"), label("HTTPS://WWW.Example.COM/{a}^"))
+        assertEquals(AddressLabel.Host("my_site.example"), label("https://my_site.example/"))
+        assertEquals(AddressLabel.Host("[::1]"), label("http://[::1]:8080/"))
+        assertEquals(AddressLabel.Host("example.com"), label("https://example.com?q=a/b"))
+        assertEquals(AddressLabel.Raw("file:///sdcard/a.html"), label("file:///sdcard/a.html"))
+    }
+
+    @Test
+    fun theCompactPillCentersAndCollapsesPerStrategy() {
+        val compact = LayoutTier.Compact
+        assertEquals(
+            PillPlacement(0f, mini = false, hidden = false),
+            place(compact, BarMode.Browsing, CollapseStrategy.Side),
+        )
+        assertEquals(
+            PillPlacement(0f, mini = false, hidden = false),
+            place(compact, BarMode.Editing, CollapseStrategy.Side),
+        )
+        assertEquals(
+            PillPlacement(0f, mini = true, hidden = false),
+            place(compact, BarMode.Collapsed, CollapseStrategy.Center),
+        )
+        assertEquals(
+            PillPlacement(1f, mini = true, hidden = false),
+            place(compact, BarMode.Collapsed, CollapseStrategy.Side),
+        )
+        assertEquals(
+            PillPlacement(-1f, mini = true, hidden = false),
+            place(compact, BarMode.Collapsed, CollapseStrategy.Side, UrlPillSide.Left),
+        )
+        assertEquals(
+            PillPlacement(0f, mini = false, hidden = true),
+            place(compact, BarMode.Collapsed, CollapseStrategy.Hide),
+        )
+    }
+
+    @Test
+    fun theExpandedPillSitsOnItsSide() {
+        val expanded = LayoutTier.Expanded
+        assertEquals(1f, place(expanded, BarMode.Browsing, CollapseStrategy.Center).bias)
+        assertEquals(-1f, place(expanded, BarMode.Browsing, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        assertEquals(-1f, place(expanded, BarMode.Editing, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        assertEquals(0f, place(expanded, BarMode.Collapsed, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        assertEquals(
+            PillPlacement(-1f, mini = false, hidden = true),
+            place(expanded, BarMode.Collapsed, CollapseStrategy.Hide, UrlPillSide.Left),
+        )
+    }
+
+    private fun label(url: String) = addressLabel(url, "https://duckduckgo.com/?q=%s")
+
+    private fun place(
+        tier: LayoutTier,
+        mode: BarMode,
+        strategy: CollapseStrategy,
+        side: UrlPillSide = UrlPillSide.Right,
+    ) = pillPlacement(tier, mode, strategy, side)
+}

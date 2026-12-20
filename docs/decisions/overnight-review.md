@@ -201,3 +201,90 @@ entry, they may mark it **Reviewed** or delete it.
 - **Test note.** Robolectric's `@Config(qualifiers = "w411dp-h914dp")` made Compose never
   go idle once an `AlertDialog` with text fields opened, so the UI tests keep the default
   screen and scroll lazy lists to their nodes instead.
+
+## FET-8: GeckoView adapter, floating pill, scroll collapse and tier preview (#4)
+
+- **Search follows the setting.** Typed text that is not an address goes to the search
+  engine chosen in settings (`BrowserSettings.searchEngine`, Google by default since FET-14),
+  and the pill shows that engine's results pages as their query. An earlier draft of this
+  PR defaulted to DuckDuckGo before the setting existed; it now has no default of its own.
+- **Live blur is honored.** FET-14's `preferLiveBlur` setting turns the bar's blur off
+  everywhere; otherwise blur follows the render backend (and Fetch's own new tab page).
+- **Scroll is its own flow.** `EngineSession.scroll` is separate from `state`, because it
+  changes every frame and a conflated `StateFlow` may drop intermediate values; the
+  collapse logic only needs the latest offset, and nothing that watches the page's title or
+  progress recomposes per frame.
+- **Collapse thresholds.** The bar collapses after 48 dp of continuous downward travel,
+  expands after 24 dp upward, always expands within 16 dp of the top, and treats a jump of
+  more than 2000 px (an anchor link, a restored scroll) as a reset rather than a scroll
+  (`ScrollCollapsePolicy` in `ui/bar/BarModel.kt`). The `pillSnap` haptic plays only when a
+  scroll-up expands the pill, not on every collapse, so reading a long page stays quiet.
+- **Links that open a new window.** With one tab, a `target=_blank` link the user tapped
+  opens in the current tab; a new window without a user gesture (a pop-up) is refused, and
+  only `http`/`https` addresses are reopened, since the app's `loadUri` carries more
+  authority than the page (`loadDecision` in `GeckoEngineSession.kt`). Revisit with tabs.
+- **Per-session tracking protection is on.** `GeckoSessionSettings.useTrackingProtection`
+  defaults to off, which would bypass the runtime's Standard content blocking for every
+  session; Fetch's sessions turn it on.
+- **Content process crashes.** The session reopens and restores its last saved state. A
+  second crash within 15 s keeps the state and waits for the user's reload, so a page that
+  kills the content process cannot loop.
+- **Dynamic toolbar.** The page gets the full pill height (plus the navigation bar) as its
+  dynamic toolbar maximum and, as the pill collapses or hides, a smaller bottom clipping,
+  so fixed-position page footers sit above the pill. **Check on a device** that GeckoView's
+  `setVerticalClipping` sign matches; if footers jump the wrong way, negate it in
+  `GeckoEngineSession.setVisibleToolbarHeight`.
+- **The keyboard.** GeckoView resizes the page for the keyboard itself, so the engine view
+  gets no `imePadding`. The bar rides above its own keyboard while editing, and hides while
+  the page's keyboard (a form field) is open and while a page is fullscreen.
+- **Editing uses thick glass.** The editing pill shows muted placeholder text, which the
+  glass legibility contract (FET-7) only allows over a page on thick glass.
+- **Tab count and the tab strip.** The Compact pill shows "1" with a reject haptic on tap
+  until the tab switcher exists. The Expanded row hides the count, because its strip
+  preview already shows the tab, and the strip's `+` starts editing the address.
+- **Desktop mode.** The tier sets desktop or mobile for the next navigation, never
+  reloading (ADR 0003); `EngineSessionState.desktopMode` is the mode the page on screen was
+  loaded in, so the menu's check and toggle always act on what the user sees. The menu's
+  "Desktop site" overrides the tier for the rest of the session and reloads. Remembering
+  it per site (`SiteOverrideRepository`, which FET-14 landed while this PR was open) is
+  left for the next epic.
+- **Deferred.** Process-death restore (ADR 0003 says browser state survives it; for now
+  only configuration changes and recreation while the process lives keep the page),
+  predictive back, the tab switcher, find in page, and suggestions while editing. The new
+  tab page is a placeholder and does not open the keyboard on launch, which the spec's
+  "bar in Editing state ready for input" will need once shortcuts exist.
+- **Engine start.** The engine (and `GeckoRuntime`) starts with the first session: 300 ms
+  after editing starts, so typing is not blocked by the runtime's start, or at the first
+  load. Launching the app does not start it.
+- **Configuration changes.** `MainActivity` also handles `keyboard`, `keyboardHidden`,
+  `navigation`, `uiMode` and `density`, so a hardware keyboard, a theme switch or a display
+  size change never recreates the activity and its engine view.
+- **Icons are hand-drawn `ImageVector`s** (`ui/icons/FetchIcons.kt`), to avoid a Material
+  icons dependency or another third-party license.
+- **Debug panel.** Shown from the menu in debug builds and the Dev channel. Render backend
+  and tier override are kept in memory only; collapse strategy and URL pill side write the
+  real settings through the existing `SettingsRepository` setters (no `:core:data` change).
+  "Wide or landscape" is Expanded at 700 dp wide or in any landscape window, for comparing
+  against ADR 0003's thresholds.
+- **Test fakes live in `:core:engine`'s `testFixtures`.** `FakeBrowserEngine` and
+  `FakeEngineSession` are shared by the engine's and the app's tests without shipping in
+  the APK.
+- **Device-only checks.** Robolectric cannot render GeckoView, so these need a device:
+  Haze blur over the `TextureView` backend, switching the backend at runtime, the `Hide`
+  strategy with the glass source attached (FET-7's note), pull-to-refresh at the top of
+  scrollable and non-scrollable pages, and the vertical clipping sign above.
+- **AI review recommended, not applied.** The PR touches engine navigation
+  (`onLoadRequest`), which AGENTS.md lists for a cubic review; it needs the owner's
+  approval.
+- **Code review dispositions.** Fixed: the menu's desktop check and toggle after a fold
+  (they followed the mode requested for the next page, not the page shown); the crash-loop
+  guard now covers a page that crashed before any state was saved, a crashed page no longer
+  offers Back, and "Desktop site" after a crash runs the pending recovery; no pull-to-refresh
+  over the new tab page; the pill reads the host by hand instead of `java.net.URI`, so an
+  address it cannot parse never shows its `user@` part, and long hosts elide from the start
+  so the owning domain stays visible; the bar's keyboard flag resets when no soft keyboard
+  came up. Declined: giving the engine view `imePadding`. GeckoView 162 forwards the IME
+  inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
+  shrinks the visual viewport and scrolls the focused field into view; resizing the view
+  as well would subtract the keyboard twice. A device check of a form near the bottom of a
+  page should confirm it.

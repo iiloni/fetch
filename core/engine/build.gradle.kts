@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -30,12 +31,34 @@ android {
         sourceCompatibility = JavaVersion.toVersion(libs.versions.jvmTarget.get())
         targetCompatibility = JavaVersion.toVersion(libs.versions.jvmTarget.get())
     }
+
+    buildFeatures {
+        compose = true
+    }
+
+    // FakeBrowserEngine and FakeEngineSession, for other modules' tests.
+    testFixtures {
+        enable = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     // GeckoView stays behind this module's adapter: nothing else depends on it directly.
     implementation(libs.geckoview)
+    // Session state is exposed as StateFlow.
+    api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    // EngineSurface is a composable.
+    api(platform(libs.compose.bom))
+    api(libs.compose.ui)
+    implementation(libs.compose.foundation)
+
+    testFixturesApi(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
