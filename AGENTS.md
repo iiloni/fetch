@@ -30,8 +30,12 @@ tabs only when shown), routes back from a tab's first page to its opener or the 
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones),
-submits typed input through `AddressResolver` with the search engine setting, and makes
-desktop mode follow the tier per tab. Nothing of a private tab is written to disk. `LayoutTierPolicy` picks
+submits typed input through `AddressResolver` with the search engine setting, and requests
+desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
+menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
+keep theirs in memory), choosing the tier's own mode removes it, a fold changes only each
+tab's next navigation, and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
+whether the active site follows the tier. Nothing of a private tab is written to disk. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`). `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
@@ -65,8 +69,8 @@ saved tabs, each behind a repository interface) and DataStore settings
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
 `DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`) and Settings status card
-(`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. Site overrides
-are not recorded yet; the two-column tab switcher, pill gestures and find in page are
+(`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. The Desktop
+site menu row does not show the override state yet; the two-column tab switcher, pill gestures and find in page are
 still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.

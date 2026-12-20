@@ -165,7 +165,7 @@ class BrowserControllerTest {
         }
 
     @Test
-    fun theMenusChoiceWinsOverTheTierForItsTabOnly() =
+    fun theMenusChoiceWinsOverTheTierForItsSiteOnly() =
         runTest {
             start()
             controller.submit("example.com", SEARCH)
