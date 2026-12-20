@@ -21,7 +21,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -188,7 +189,9 @@ internal fun SwitcherHero(
                     alpha = ramp(fraction, HERO_FADE)
                     shape = RoundedCornerShape(lerp(0.dp, radius, fraction))
                     clip = true
-                }.testTag(TAB_HERO_TAG),
+                }
+                // The card says all of this already; the hero is only a picture in flight.
+                .clearAndSetSemantics { testTag = TAB_HERO_TAG },
     )
 }
 

@@ -236,6 +236,8 @@ class TabSwitcherTest {
         val dock = bounds(TAB_DOCK_TAG)
         val undo = bounds(TAB_UNDO_TAG)
         assertTrue("close all ends above the dock", closeAll.bottom <= dock.top)
+        // All of its glass takes taps, like the buttons below it.
+        assertEquals(bounds(TAB_DONE_TAG).height, closeAll.height, 1f)
         assertTrue("the undo bar floats above both", undo.bottom <= closeAll.top)
     }
 

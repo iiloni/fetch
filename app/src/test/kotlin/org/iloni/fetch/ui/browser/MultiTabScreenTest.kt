@@ -183,6 +183,7 @@ class MultiTabScreenTest {
         val surface = surfaceNode()
         val sessions = engine.sessions.size
         val loads = one.loadedUrls.size to two.loadedUrls.size
+        val captures = two.thumbnailCaptures
 
         // Mid-flight the hero carries the page into its card; the page's surface stays put under it.
         compose.mainClock.autoAdvance = false
@@ -190,6 +191,8 @@ class MultiTabScreenTest {
         frames(HERO_MIDWAY_MS)
         compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
         assertEquals(surface, surfaceNode())
+        // A fresh picture of the page for its card, which may have scrolled since the last one.
+        assertTrue(two.thumbnailCaptures > captures)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 

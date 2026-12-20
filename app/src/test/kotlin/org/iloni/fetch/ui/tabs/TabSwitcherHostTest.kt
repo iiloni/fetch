@@ -61,7 +61,11 @@ class TabSwitcherHostTest {
                                     closed += id
                                     tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id != id })
                                 },
-                                onNewTab = {},
+                                onNewTab = { isPrivate ->
+                                    val new = tab("new", "", isPrivate)
+                                    tabs = tabs.copy(normalTabs = tabs.normalTabs + new, activeNormalTabId = new.id)
+                                    open = false
+                                },
                                 onCloseAllPrivate = {},
                                 onShowPrivate = { showingPrivate = it },
                                 onDismiss = { open = false },
@@ -194,6 +198,61 @@ class TabSwitcherHostTest {
         compose.waitForIdle()
         assertEquals(listOf("one"), closed)
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewTabClosesThroughThePill() {
+        show()
+        open = true
+        compose.waitForIdle()
+
+        // Its card is not there to grow from; the tab that was on screen must not stand in for it.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("New tab").performClick()
+        repeat(HALFWAY_MS.toInt() / FRAME_MS.toInt()) {
+            advance(FRAME_MS)
+            compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLeavingSwitcherIgnoresTaps() {
+        show()
+        open = true
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(HALFWAY_MS)
+        compose.onNode(hasText("One") and hasAnyAncestor(hasTestTag(TAB_GRID_TAG))).performClick()
+        compose.onNodeWithContentDescription("Close Three").performClick()
+        advance(FRAME_MS)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertTrue(selected.isEmpty())
+        assertTrue(closed.isEmpty())
+        assertEquals("two", tabs.activeNormalTabId)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theHeroAddsNothingForTalkBack() {
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(HALFWAY_MS)
+        heroBounds()
+        // What accessibility services read: the card's merged text, and nothing from the hero.
+        val inFlight = compose.onAllNodes(hasText("two.example")).fetchSemanticsNodes().size
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val settled = compose.onAllNodes(hasText("two.example")).fetchSemanticsNodes().size
+        assertEquals(1, settled)
+        assertEquals(settled, inFlight)
     }
 
     @Test

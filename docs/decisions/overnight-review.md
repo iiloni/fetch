@@ -878,3 +878,50 @@ entry, they may mark it **Reviewed** or delete it.
     tier it follows the window, in Compact too, as before this change.
   - *The stand-in chip shown before saved tabs are back had a close control that did nothing.*
     It now has none (`TabStripItem.closable`).
+
+## FET-26: Shared-element switcher transition and detached dock controls
+
+This updates FET-11's *Hero motion* and dock bullets.
+
+- **The hero is a picture in flight, not the page.** Opening the switcher shrinks the tab's
+  picture from the page's bounds (below the status bar) into its card's picture. Done or Back
+  grows it back, and picking a tab grows that tab's card. The movement uses
+  `motion.hero()` in and `motion.sheet()` out (`TabSwitcherTransition`). It is a
+  bounds-driven morph rather than `SharedTransitionLayout`: shared elements render through an
+  overlay, and the page is a GeckoView `TextureView` or `SurfaceView`. So `EngineSurface` stays
+  mounted under the switcher and never moves, and nothing reloads (`MultiTabScreenTest` checks
+  that the surface stays the same node). The hero crossfades with the live page over the first
+  or last fifth of its flight. The switcher's background, cards and dock fade in around it, and
+  the dock rises.
+- **The pill when there is no card to land on.** The hero flies only to a card the grid has
+  laid out in full view, above the dock. That rules out the other set showing, a card
+  scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those
+  cases use FET-11's growth from the pill. The choice is made once at the start of each
+  transition, so a transition never switches between the two mid-flight. While leaving, the
+  switcher ignores taps, so a late pick cannot change the tab under a hero already on its way.
+- **A fresh picture on opening.** Opening the switcher takes a picture of the tab on screen
+  (`BrowserController.refreshActiveThumbnail`), since the one taken when the page settled may
+  predate a scroll. The opening does not wait for it: the hero shows the last picture, and the
+  new one replaces it when it arrives. Waiting for a GPU readback before every opening was judged
+  worse than a crossfade from a slightly older picture.
+- **Detached dock.** New tab, the Tabs / Private toggle and Done are three pieces of thick
+  glass. The toggle is centered between two 56 dp squares at the pill's height, with concentric
+  corners. Done is a check icon labelled "Done": a cross next to every card's close button would
+  read as closing a tab. "Close all private tabs" is its own glass pill above the row. The dock
+  stops at 480 dp (was 560) so the three stay together on tablets, and segment labels ellipsize
+  on 320 dp phones.
+- **Cards start clear of the dock.** Until the dock is measured, the grid pads by its computed
+  height. Before, it padded by 0, and `animateItem` slid every card up on the first frames of
+  each opening, so the hero could not know where to land.
+- **Code review dispositions.** A `/code-review` of the PR found three important issues and
+  three nits. All six were fixed:
+  - *A stale picture in the hero* (important): fixed by the capture on opening, described
+    above.
+  - *New tab could aim the hero at the previous tab* (important): the tabs passed in can lag
+    behind the close. A new tab now always goes through the pill.
+  - *Taps while the switcher was leaving changed the tab but not the hero* (important): the
+    switcher now ignores them.
+  - *The hero's stand-in repeated the card's text for TalkBack* (nit): its semantics are
+    cleared.
+  - *The edge of "Close all private tabs" ignored taps* (nit): the whole pill now takes them.
+  - *This log no longer described the switcher* (nit): fixed by this entry.

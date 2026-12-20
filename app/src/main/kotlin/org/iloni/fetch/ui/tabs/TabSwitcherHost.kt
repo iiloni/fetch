@@ -65,6 +65,8 @@ fun TabSwitcherHost(
     val transition = rememberTabSwitcherTransition()
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
+    // A new tab has no card to grow from yet (and the tabs passed in may not show it yet).
+    var openedNewTab by remember { mutableStateOf(false) }
 
     fun commitPendingClose() {
         val tab = pendingClose ?: return
@@ -76,6 +78,7 @@ fun TabSwitcherHost(
         val progress = transition.progress
         if (open) {
             picked = null
+            openedNewTab = false
             transition.heroTabId = latestTabs.activeTabId
             // Coming in from the page: the grid lays its cards out first, so the hero knows
             // where it lands. Meanwhile nothing of the switcher shows.
@@ -94,7 +97,7 @@ fun TabSwitcherHost(
             if (progress.value == 0f) return@LaunchedEffect
             val id = picked ?: latestTabs.activeTabId
             transition.heroTabId = id
-            transition.flying = transition.canFly(id)
+            transition.flying = !openedNewTab && transition.canFly(id)
             progress.animateTo(0f, motion.sheet())
             progress.snapTo(0f)
             transition.flying = false
@@ -116,6 +119,12 @@ fun TabSwitcherHost(
         val hidden = pendingClose?.id
 
         fun TabModel.toCard(activeId: String?) = TabCard(id, title(this), host(this), isActive = id == activeId)
+
+        // Once the switcher is leaving, its cards and buttons no longer act: the hero is already
+        // on its way back to the page it was given.
+        fun whileOpen(action: () -> Unit) {
+            if (latestOpen) action()
+        }
         TabSwitcher(
             normalTabs = tabs.normalTabs.filter { it.id != hidden }.map { it.toCard(tabs.activeNormalTabId) },
             privateTabs = tabs.privateTabs.map { it.toCard(tabs.activePrivateTabId) },
@@ -130,37 +139,48 @@ fun TabSwitcherHost(
                     // The pick or new tab comes first, then the hidden tab closes: closing it first
                     // would show (and open) its neighbor, or leave a blank tab for the last one.
                     onSelect = { id ->
-                        haptics.tabSwitch()
-                        picked = id
-                        callbacks.onSelect(id)
-                        commitPendingClose()
-                        callbacks.onDismiss()
+                        whileOpen {
+                            haptics.tabSwitch()
+                            picked = id
+                            callbacks.onSelect(id)
+                            commitPendingClose()
+                            callbacks.onDismiss()
+                        }
                     },
                     onClose = { id ->
-                        val tab = tabs.find(id)
-                        if (tab?.isPrivate == true) {
-                            commitPendingClose()
-                            callbacks.onClose(id)
-                        } else if (tab != null) {
-                            commitPendingClose()
-                            pendingClose = tab
+                        whileOpen {
+                            val tab = tabs.find(id)
+                            if (tab?.isPrivate == true) {
+                                commitPendingClose()
+                                callbacks.onClose(id)
+                            } else if (tab != null) {
+                                commitPendingClose()
+                                pendingClose = tab
+                            }
                         }
                     },
                     onNewTab = {
-                        callbacks.onNewTab(showingPrivate)
-                        commitPendingClose()
+                        whileOpen {
+                            openedNewTab = true
+                            callbacks.onNewTab(showingPrivate)
+                            commitPendingClose()
+                        }
                     },
                     onShowPrivate = { private ->
-                        if (private != showingPrivate) haptics.tabSwitch()
-                        callbacks.onShowPrivate(private)
+                        whileOpen {
+                            if (private != showingPrivate) haptics.tabSwitch()
+                            callbacks.onShowPrivate(private)
+                        }
                     },
                     onCloseAllPrivate = {
-                        commitPendingClose()
-                        callbacks.onCloseAllPrivate()
-                        haptics.confirm()
+                        whileOpen {
+                            commitPendingClose()
+                            callbacks.onCloseAllPrivate()
+                            haptics.confirm()
+                        }
                     },
                     onUndo = {
-                        if (pendingClose != null) {
+                        if (latestOpen && pendingClose != null) {
                             pendingClose = null
                             haptics.confirm()
                         }

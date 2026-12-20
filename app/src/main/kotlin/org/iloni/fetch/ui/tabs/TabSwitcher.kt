@@ -608,11 +608,11 @@ private fun Dock(
                     Modifier
                         .fillMaxWidth()
                         .fetchGlassThick(glass, shapes.pill)
-                        .padding(spacing.pillInset)
-                        .heightIn(min = spacing.touchTarget)
-                        .clip(shapes.pillInner)
+                        .clip(shapes.pill)
                         .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
-                        .testTag(TAB_CLOSE_ALL_PRIVATE_TAG),
+                        .testTag(TAB_CLOSE_ALL_PRIVATE_TAG)
+                        .padding(spacing.pillInset)
+                        .heightIn(min = spacing.touchTarget),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
