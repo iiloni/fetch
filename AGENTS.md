@@ -34,9 +34,23 @@ prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, r
 form) and site permissions, the system document picker for file inputs and Android's
 permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
 engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`), which starts WebAuthn's
-Google Play services sheets and returns their results. The manifest declares
-`CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, and camera, microphone and location for
-sites the user allows. `BrowserController` (held by
+Google Play services sheets and returns their results. `MainActivity` also mounts
+`DownloadPromptHost` (`ui/downloads`: a glass "Download file?" dialog before a page's
+download starts, then a toast), starts the media bridge and keeps picture-in-picture
+parameters in step with the active tab (`media/PictureInPicture`: auto-enter during
+fullscreen playback, in the video's aspect ratio clamped to Android's limits; only the page
+shows in the small window, and closing it pauses the media). `AppContainer` holds
+`FetchDownloadManager` (`downloads/`), which hands confirmed requests to Android's
+`DownloadManager` behind `SystemDownloadManager` with a sanitized file name, keeps regular
+downloads in `DownloadRepository` and private ones in memory until private browsing ends,
+and refreshes their state from the system on launch and while `DownloadsSheet` is shown
+(the sheet lists downloads with size, status and progress, opens finished files and cancels
+or removes entries; nothing opens it yet), and `MediaSessionBridge`, which follows the tab
+`MediaPlaybackTracker` picks into a platform `MediaSession`, a media notification
+(`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
+audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
+microphone and location for sites the user allows, and picture-in-picture for the
+activity. `BrowserController` (held by
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
 with its active tab, and the mode showing): it opens, selects (including the adjacent
 tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
@@ -66,7 +80,12 @@ input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state, capture thumbnails, open `target=_blank` links as new-tab
-requests and report visits (never for private sessions). Each session queues what its page
+requests and report visits (never for private sessions). A response the engine will not
+display becomes `EngineEvent.DownloadRequested` (`DownloadRequest`, built by
+`downloadRequestOf`: file name from `Content-Disposition` or the URL, type, length, the
+tab's `User-Agent` and, for regular tabs, an origin `Referer`), and GeckoView's media
+session maps onto `EngineSessionState.media` (`MediaPlaybackState`) with `playMedia`,
+`pauseMedia` and `stopMedia`. Each session queues what its page
 waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
 (`EnginePromptRequest`) and `permissionRequest` (`EnginePermissionRequest`), filled by
 `GeckoPromptDelegate` and `GeckoPermissionDelegate` and dismissed when the session closes or
@@ -84,8 +103,8 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
-them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt` and
-`requestPermission`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
+`requestPermission`, `requestDownload` and `updateMedia`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the

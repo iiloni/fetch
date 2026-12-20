@@ -98,7 +98,7 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * [window] decides the tier (ADR 0003). [showDebugTools] adds Milestone 1's debug panel to
  * the menu. [appLauncher] starts links that belong to other apps, and [onReturnToApp] leaves
  * Fetch for the app that sent a tab's link (both default to the activity's). The new tab
- * page's pinned [shortcuts] default to the app's.
+ * page's pinned [shortcuts] default to the app's. In [pictureInPicture] only the page shows.
  */
 @Composable
 fun BrowserScreen(
@@ -111,6 +111,7 @@ fun BrowserScreen(
     showDebugTools: Boolean = false,
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
+    pictureInPicture: Boolean = false,
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
@@ -182,7 +183,7 @@ fun BrowserScreen(
     LaunchedEffect(Unit) {
         snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
     }
-    val barHidden = page.isFullScreen || (imeVisible && !editing && !imeFromBar)
+    val barHidden = pictureInPicture || page.isFullScreen || (imeVisible && !editing && !imeFromBar)
 
     fun stopEditing() {
         editing = false
