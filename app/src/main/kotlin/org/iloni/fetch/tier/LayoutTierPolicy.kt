@@ -67,6 +67,19 @@ object LayoutTierPolicy {
     const val MIN_EXPANDED_HEIGHT_DP = 480f
     const val MAX_EXPANDED_ASPECT_RATIO = 1.7f
 
+    /**
+     * A window whose short side is at least this (Android's `sw600dp`) is never a phone, so
+     * it is not held to the aspect ratio: a 16:9 desktop or freeform window stays Expanded.
+     */
+    const val MIN_TABLET_SHORT_SIDE_DP = 600f
+
+    /**
+     * A vertical fold expands a window narrower than [MIN_EXPANDED_WIDTH_DP] (the inner
+     * screen at a large display size), but not one this narrow: the larger side of an uneven
+     * split-screen, which the fold also crosses, is a phone-sized column.
+     */
+    const val MIN_FOLD_EXPANDED_WIDTH_DP = 520f
+
     /** The width at which [TierOverride.WideOrLandscape] expands a portrait window. */
     const val WIDE_WIDTH_DP = 700f
 
@@ -82,15 +95,22 @@ object LayoutTierPolicy {
         }
 
     /**
-     * Expanded when the window is wide, tall enough and not elongated, so a landscape phone
-     * stays Compact; or when a vertical fold says an unfolded foldable is open flat or like a book.
+     * Expanded when the window is wide and tall enough and either not elongated (so a
+     * landscape phone stays Compact) or tablet-sized on its short side; or when a vertical
+     * fold says an unfolded foldable is open flat or like a book, in a window tall enough and
+     * not a split-screen column. A short window is always Compact.
      */
     private fun auto(window: WindowGeometry): LayoutTier {
+        val tallEnough = window.heightDp >= MIN_EXPANDED_HEIGHT_DP
+        val shortSide = min(window.widthDp, window.heightDp)
         val roomy =
             window.widthDp >= MIN_EXPANDED_WIDTH_DP &&
-                window.heightDp >= MIN_EXPANDED_HEIGHT_DP &&
-                window.aspectRatio <= MAX_EXPANDED_ASPECT_RATIO
-        val bookPosture = window.folds.any { it.orientation == FoldOrientation.Vertical }
+                tallEnough &&
+                (window.aspectRatio <= MAX_EXPANDED_ASPECT_RATIO || shortSide >= MIN_TABLET_SHORT_SIDE_DP)
+        val bookPosture =
+            tallEnough &&
+                window.widthDp >= MIN_FOLD_EXPANDED_WIDTH_DP &&
+                window.folds.any { it.orientation == FoldOrientation.Vertical }
         return expandedIf(roomy || bookPosture)
     }
 

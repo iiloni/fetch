@@ -36,6 +36,8 @@ class LayoutTierPolicyTest {
         // A narrower inner screen held like a book, e.g. at a larger display size.
         val narrowBook = WindowGeometry(widthDp = 560f, heightDp = 640f, folds = listOf(BOOK))
         assertEquals(Compact, tier(narrowBook.copy(folds = emptyList())))
+        assertEquals(Expanded, tier(narrowBook.copy(widthDp = LayoutTierPolicy.MIN_FOLD_EXPANDED_WIDTH_DP)))
+        assertEquals(Compact, tier(narrowBook.copy(widthDp = LayoutTierPolicy.MIN_FOLD_EXPANDED_WIDTH_DP - 1f)))
         assertEquals(Expanded, tier(narrowBook))
         assertEquals(Expanded, tier(narrowBook.copy(folds = listOf(BOOK.copy(state = FoldState.Flat)))))
         assertEquals(Compact, tier(narrowBook.copy(folds = listOf(TABLETOP))))
@@ -65,8 +67,56 @@ class LayoutTierPolicyTest {
         assertEquals(Expanded, tier(WindowGeometry(widthDp = 600f, heightDp = 480f)))
         assertEquals(Compact, tier(WindowGeometry(widthDp = 599f, heightDp = 480f)))
         assertEquals(Compact, tier(WindowGeometry(widthDp = 600f, heightDp = 479f)))
-        assertEquals(Expanded, tier(WindowGeometry(widthDp = 1020f, heightDp = 600f)))
-        assertEquals(Compact, tier(WindowGeometry(widthDp = 1030f, heightDp = 600f)))
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = 1000f, heightDp = 590f)))
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 1010f, heightDp = 590f)))
+        // From a 600 dp short side the aspect ratio no longer matters.
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = 1030f, heightDp = 600f)))
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 1030f, heightDp = 599f)))
+    }
+
+    @Test
+    fun wideTabletAndDesktopWindowsAreExpandedHoweverElongated() {
+        // A 16:9 external display, and a freeform window on the tablet.
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = 1920f, heightDp = 1080f)))
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = 1280f, heightDp = 640f)))
+        // A large phone held sideways at a small display size is still a phone.
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 1100f, heightDp = 514f)))
+    }
+
+    @Test
+    fun theTabletsSplitScreenFollowsEachWindow() {
+        val landscape = TAB_S8_PLUS_LANDSCAPE
+        // Side by side in landscape: halves are Expanded, a third is a phone-sized column.
+        assertEquals(
+            Expanded,
+            tier(WindowGeometry(widthDp = landscape.widthDp / 2 - 4f, heightDp = landscape.heightDp)),
+        )
+        assertEquals(Compact, tier(WindowGeometry(widthDp = landscape.widthDp / 3, heightDp = landscape.heightDp)))
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = landscape.widthDp * 2 / 3, heightDp = landscape.heightDp)))
+        // Stacked in portrait: halves are Expanded, a third is a short window.
+        val portrait = landscape.rotated()
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = portrait.widthDp, heightDp = portrait.heightDp / 2 - 4f)))
+        assertEquals(Compact, tier(WindowGeometry(widthDp = portrait.widthDp, heightDp = portrait.heightDp / 3)))
+    }
+
+    @Test
+    fun theUnfoldedFoldsSplitScreenIsCompactEvenWhereTheFoldCrossesIt() {
+        // Even halves meet at the hinge; neither is crossed by it, nor wide enough.
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 373f, heightDp = 832f)))
+        // The larger side of an uneven split is crossed by the fold, but is still a column.
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 496f, heightDp = 832f, folds = listOf(BOOK))))
+        assertEquals(
+            Compact,
+            tier(WindowGeometry(widthDp = 496f, heightDp = 832f, folds = listOf(BOOK.copy(state = FoldState.Flat)))),
+        )
+    }
+
+    @Test
+    fun aShortWindowIsCompactEvenWithAFold() {
+        // The inner screen held upright, split top and bottom: the fold runs through both.
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 410f, folds = listOf(BOOK))))
+        assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 479f, folds = listOf(BOOK))))
+        assertEquals(Expanded, tier(WindowGeometry(widthDp = 560f, heightDp = 480f, folds = listOf(BOOK))))
     }
 
     @Test

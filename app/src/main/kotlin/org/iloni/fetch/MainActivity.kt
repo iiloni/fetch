@@ -33,11 +33,12 @@ import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
 
 /**
- * The one activity. It handles size, density, orientation and keyboard changes itself
- * (`android:configChanges`, ADR 0003), so folding, rotating or attaching a keyboard never
- * recreates it; the tabs live in `AppContainer`, so a recreation that does happen still
- * keeps them. It is a single instance (`singleTask`): a link from another app arrives in
- * [onNewIntent] and opens as a new tab.
+ * The one activity. It handles size, density, orientation, color mode and keyboard changes
+ * itself (`android:configChanges`, ADR 0003), so folding, rotating, resizing in multi-window
+ * or attaching a keyboard never recreates it: the page keeps its surface and scroll position,
+ * and the screen keeps what it shows. The tabs live in `AppContainer`, so a recreation that
+ * does happen still keeps them. It is a single instance (`singleTask`): a link from another
+ * app arrives in [onNewIntent] and opens as a new tab.
  *
  * It is also where the engine starts system screens it needs a result from (WebAuthn's
  * passkey and security key sheets), and it shows the active tab's prompts and permission
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
                         window = rememberWindowGeometry(),
                         showDebugTools = container.showDebugTools,
                         pictureInPicture = inPictureInPicture,
+                        shortcuts = container.shortcuts,
+                        library = container.library,
+                        downloads = container.downloadManager,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
                     EnginePromptHost(session = session)

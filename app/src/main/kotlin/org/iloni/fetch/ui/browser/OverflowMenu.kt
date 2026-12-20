@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -23,25 +22,34 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.DismissScrim
+import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
+import kotlin.math.roundToInt
 
 /** One row of the overflow menu. */
 data class MenuItem(
@@ -69,10 +77,12 @@ data class MenuAction(
 )
 
 /**
- * The bar's overflow menu: thick glass over the page, above the menu button, on the side the
- * button is on. A row of icon [actions] (forward, reload, share, bookmark) sits on top of the
- * [items]; the items scroll when the window is too short for all of them. Drawn in the
- * screen's own tree so its glass can blur the page. A tap outside closes it.
+ * The bar's overflow menu: thick glass over the page, just above the bar's pill ([anchor]),
+ * its end lined up with the pill's end, where the menu button is, in either tier and on
+ * either side of the Expanded row. Without an anchor it sits above the bar on [side]. A row
+ * of icon [actions] (forward, reload, share, bookmark) sits on top of the [items]; the items
+ * scroll when the window is too short for all of them. Drawn in the screen's own tree so its
+ * glass can blur the page. A tap outside closes it.
  */
 @Composable
 fun OverflowMenu(
@@ -81,29 +91,50 @@ fun OverflowMenu(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
+    anchor: BarAnchor? = null,
 ) {
     val spacing = FetchTheme.spacing
     val title = stringResource(R.string.bar_menu)
-    Box(modifier = modifier.fillMaxSize()) {
+    val insets = WindowInsets.safeDrawing
+    // Where this layer sits in the root, which the anchor's bounds are measured in.
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    Box(modifier = modifier.fillMaxSize().onPlaced { origin.value = it.positionInRoot() }) {
         DismissScrim(onDismiss)
         Column(
             modifier =
                 Modifier
-                    .align(
-                        if (side ==
-                            UrlPillSide.Left
-                        ) {
-                            AbsoluteAlignment.BottomLeft
-                        } else {
-                            AbsoluteAlignment.BottomRight
-                        },
-                    ).windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(
-                        start = spacing.gutter,
-                        top = spacing.gutter,
-                        end = spacing.gutter,
-                        bottom = spacing.pillHeight + spacing.pillMargin * 2,
-                    ).width(MENU_WIDTH)
+                    .layout { measurable, constraints ->
+                        val gutter = spacing.gutter.roundToPx()
+                        val left = insets.getLeft(this, layoutDirection) + gutter
+                        val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - gutter
+                        val top = insets.getTop(this) + gutter
+                        // Read here, in layout, so the menu follows the pill without recomposing.
+                        val pill = anchor?.bounds?.takeUnless { it.isEmpty }?.translate(-origin.value)
+                        val bottom =
+                            if (pill != null) {
+                                pill.top.roundToInt() - spacing.pillMargin.roundToPx()
+                            } else {
+                                constraints.maxHeight - insets.getBottom(this) -
+                                    (spacing.pillHeight + spacing.pillMargin * 2).roundToPx()
+                            }
+                        val menu =
+                            measurable.measure(
+                                Constraints(
+                                    maxWidth = (right - left).coerceAtLeast(0),
+                                    maxHeight = (bottom - top).coerceAtLeast(0),
+                                ),
+                            )
+                        val x =
+                            when {
+                                pill == null && side == UrlPillSide.Left -> left
+                                pill == null -> right - menu.width
+                                layoutDirection == LayoutDirection.Rtl -> pill.left.roundToInt()
+                                else -> pill.right.roundToInt() - menu.width
+                            }.coerceIn(left, (right - menu.width).coerceAtLeast(left))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            menu.place(x, (bottom - menu.height).coerceAtLeast(top))
+                        }
+                    }.width(MENU_WIDTH)
                     .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
                     .consumeTaps()
                     .semantics { paneTitle = title }

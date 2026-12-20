@@ -449,6 +449,29 @@ class BrowserControllerTest {
         }
 
     @Test
+    fun typingBeforeTheSavedTabsAreBackOpensATabForIt() =
+        runTest {
+            savedTabs.state.value = listOf(saved("one", active = true))
+            // A scope that has not run yet: the saved tabs are still being read, and no tab exists.
+            controller =
+                testBrowserController(
+                    engine,
+                    backgroundScope,
+                    savedTabs,
+                    history,
+                    TabThumbnailStore(thumbnailDirectory),
+                )
+            assertTrue(controller.submit("typed.example", SEARCH))
+            val typed = state.activeTabId!!
+            runCurrent()
+
+            assertEquals(listOf("one", typed), state.normalTabs.map { it.id })
+            assertEquals(typed, state.activeTabId)
+            assertSame(engine.session, controller.session.value)
+            assertEquals(listOf("https://typed.example"), engine.session.loadedUrls)
+        }
+
+    @Test
     fun tabsThatCouldNotBeReadAreNeverReplaced() =
         runTest {
             savedTabs.state.value = listOf(saved("one", active = true), saved("two"))

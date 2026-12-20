@@ -27,14 +27,18 @@ import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
+import org.iloni.fetch.core.data.downloads.DownloadRecord
+import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.downloads.InMemoryDownloadRepository
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
@@ -67,7 +71,8 @@ class OverflowMenuScreenTest {
             listOf(HistoryEntry(1, "https://visited.example/", "Visited page", System.currentTimeMillis(), 1)),
         )
     private var library = fakeLibrary(bookmarks, history)
-    private var downloadsOpened = 0
+    private val downloadRecords = InMemoryDownloadRepository()
+    private val downloads = testDownloadManager(scope, repository = downloadRecords)
     private var settingsOpened = 0
 
     @After
@@ -86,7 +91,7 @@ class OverflowMenuScreenTest {
                     window = PHONE,
                     shortcuts = FakeShortcutRepository(),
                     library = library,
-                    onOpenDownloads = if (withHooks) ({ downloadsOpened++ }) else null,
+                    downloads = downloads.takeIf { withHooks },
                     onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
                 )
             }
@@ -256,7 +261,7 @@ class OverflowMenuScreenTest {
         compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
     }
 
-    // Hooks for later screens
+    // Downloads, and the hook for Settings
 
     @Test
     fun downloadsAndSettingsAppearOnlyOnceTheirScreensExist() {
@@ -268,17 +273,43 @@ class OverflowMenuScreenTest {
     }
 
     @Test
-    fun downloadsAndSettingsHooksOpenTheirScreens() {
+    fun downloadsOpensItsSheetWithTheListAndBackClosesIt() {
+        compose.runOnIdle {
+            downloadRecords.records.value =
+                listOf(
+                    DownloadRecord(
+                        id = 1,
+                        systemDownloadId = 7,
+                        url = "https://example.com/report.pdf",
+                        fileName = "report.pdf",
+                        mimeType = "application/pdf",
+                        destinationUri = null,
+                        totalBytes = 2_000_000,
+                        status = DownloadStatus.Completed,
+                        createdAtEpochMs = 0,
+                    ),
+                )
+        }
+        show(withHooks = true)
+        val session = load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_DOWNLOADS_TAG).performClick()
+
+        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(DOWNLOADS_SHEET_TAG).assertIsDisplayed()
+        compose.onNode(hasText("report.pdf") and hasAnyAncestor(hasTestTag(DOWNLOADS_SHEET_TAG))).assertIsDisplayed()
+        back()
+        compose.onNodeWithTag(DOWNLOADS_SHEET_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("https://example.com/", session.state.value.url) }
+    }
+
+    @Test
+    fun theSettingsHookOpensItsScreen() {
         show(withHooks = true)
         load("https://example.com/")
         openMenu()
-        compose.onNodeWithTag(MENU_DOWNLOADS_TAG).performClick()
-        openMenu()
         compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
-        compose.runOnIdle {
-            assertEquals(1, downloadsOpened)
-            assertEquals(1, settingsOpened)
-        }
+        compose.runOnIdle { assertEquals(1, settingsOpened) }
     }
 
     // The ad blocker banner

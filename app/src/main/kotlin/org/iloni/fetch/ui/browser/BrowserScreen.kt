@@ -85,12 +85,14 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
+import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
@@ -117,12 +119,15 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * menu, pull-to-refresh and back handling around them. State that must outlive the activity
  * lives in [controller]; what is here is the chrome's own state.
  *
- * [window] decides the tier (ADR 0003). [showDebugTools] adds Milestone 1's debug panel to
- * the menu. [appLauncher] starts links that belong to other apps, and [onReturnToApp] leaves
- * Fetch for the app that sent a tab's link (both default to the activity's). The new tab
- * page's pinned [shortcuts] and the menu's Bookmarks and History sheets ([library]) default to
- * the app's. [onOpenDownloads] and [onOpenSettings] add those rows to the menu once their
- * screens exist; without them the rows are left out. In [pictureInPicture] only the page shows.
+ * [window] decides the tier (ADR 0003). A new [window] (a fold, a rotation, a resize in
+ * multi-window) only changes the layout: the page, its scroll position, the address being
+ * typed, a search in the page and any open sheet stay as they are, and no page reloads.
+ * [showDebugTools] adds Milestone 1's debug panel to the menu. [appLauncher] starts links that
+ * belong to other apps, and [onReturnToApp] leaves Fetch for the app that sent a tab's link
+ * (both default to the activity's). The new tab page's pinned [shortcuts] and the menu's
+ * Bookmarks and History sheets ([library]) default to the app's. [downloads] adds the menu's
+ * Downloads sheet, and [onOpenSettings] the Settings row once that screen exists; without
+ * them the rows are left out. In [pictureInPicture] only the page shows.
  */
 @Composable
 fun BrowserScreen(
@@ -138,7 +143,7 @@ fun BrowserScreen(
     pictureInPicture: Boolean = false,
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
-    onOpenDownloads: (() -> Unit)? = null,
+    downloads: FetchDownloadManager? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
@@ -170,6 +175,8 @@ fun BrowserScreen(
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var debugOpen by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // The menu opens from the pill, wherever the tier and side put it.
+    val barAnchor = remember { BarAnchor() }
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
     var finding by remember { mutableStateOf(false) }
@@ -291,6 +298,18 @@ fun BrowserScreen(
         startEditing("")
     }
 
+    // The strip's private browsing switch: a set with no tabs starts with a new one.
+    fun showPrivateTabs(isPrivate: Boolean) {
+        if (isPrivate == tabs.isPrivate) return
+        val target = if (isPrivate) tabs.privateTabs else tabs.normalTabs
+        if (target.isEmpty()) {
+            openNewTab(isPrivate)
+        } else {
+            haptics.tabSwitch()
+            controller.switchPrivateMode(isPrivate)
+        }
+    }
+
     // A link for another app: a regular tab hands it over at once, a private one asks first.
     fun openApp(request: AppLinkRequest) {
         val opened = launcher.launch(request.link)
@@ -369,7 +388,12 @@ fun BrowserScreen(
     val showNewTabPage = page.isBlank && (tabs.isRestored || tabs.activeTab != null)
     val stripTabs =
         tabs.tabs.map { tab ->
-            TabStripItem(id = tab.id, title = tab.displayTitle(searchTemplate), isActive = tab.id == tabs.activeTabId)
+            TabStripItem(
+                id = tab.id,
+                title = tab.displayTitle(searchTemplate),
+                isActive = tab.id == tabs.activeTabId,
+                host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
+            )
         }
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
@@ -444,7 +468,12 @@ fun BrowserScreen(
                         },
                         onTabs = ::openSwitcher,
                         onNewTab = { openNewTab(tabs.isPrivate) },
-                        onSelectTab = controller::selectTab,
+                        onSelectTab = { id ->
+                            if (id != tabs.activeTabId) haptics.tabSwitch()
+                            controller.selectTab(id)
+                        },
+                        onCloseTab = { id -> controller.closeTab(id) },
+                        onShowPrivate = ::showPrivateTabs,
                         onMenu = {
                             switcherOpen = false
                             menuOpen = true
@@ -480,6 +509,7 @@ fun BrowserScreen(
                     ),
                 hasPreviousTab = activeIndex > 0,
                 hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
+                anchor = barAnchor,
             )
             // Over the page, above the pill; it steps aside for the chrome's other layers.
             val chromeAtRest =
@@ -528,6 +558,7 @@ fun BrowserScreen(
                     controller.submit(url, searchTemplate)
                 },
                 onDismiss = { librarySheet = null },
+                downloads = downloads,
             )
             if (menuOpen) {
                 // Null until the repository answers, so the star never acts on a guess.
@@ -564,7 +595,7 @@ fun BrowserScreen(
                         },
                         onOpenSheet = { librarySheet = it },
                         onFind = ::startFinding,
-                        onOpenDownloads = onOpenDownloads,
+                        onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
                         onOpenSettings = onOpenSettings,
                         onOpenDebug = { debugOpen = true }.takeIf { showDebugTools },
                     )
@@ -573,6 +604,7 @@ fun BrowserScreen(
                     items = menuItems(page, tabs, session != null, desktopSite, controller, hooks),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     onDismiss = { menuOpen = false },
+                    anchor = barAnchor,
                 )
             }
             if (debugOpen) {
