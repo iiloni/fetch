@@ -140,7 +140,8 @@ internal data class TabStripActions(
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
- * and across tier changes.
+ * and across tier changes. [swipeable] is false while it leaves, so a swipe on the way out
+ * cannot open the switcher over whatever replaced it.
  */
 @Composable
 internal fun TabStrip(
@@ -149,6 +150,7 @@ internal fun TabStrip(
     actions: TabStripActions,
     list: LazyListState,
     modifier: Modifier = Modifier,
+    swipeable: Boolean = true,
 ) {
     val spacing = FetchTheme.spacing
     val swipes =
@@ -159,7 +161,7 @@ internal fun TabStrip(
         modifier =
             modifier
                 // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
-                .pillSwipes(swipes, enabled = true, pass = PointerEventPass.Initial)
+                .pillSwipes(swipes, enabled = swipeable, pass = PointerEventPass.Initial)
                 .graphicsLayer { translationY = swipes.offsetY }
                 .height(spacing.pillHeight)
                 .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)

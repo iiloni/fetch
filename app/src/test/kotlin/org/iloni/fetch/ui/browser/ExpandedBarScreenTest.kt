@@ -87,6 +87,8 @@ import org.iloni.fetch.ui.bar.TAB_STRIP_NEW_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TAB_SEGMENT_REGULAR_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -288,8 +290,9 @@ class ExpandedBarScreenTest {
         // Back to the regular set from the switcher, the strip follows.
         compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
-        compose.runOnIdle { controller.switchPrivateMode(false) }
-        back()
+        compose.onNodeWithTag(TAB_SEGMENT_REGULAR_TAG).performClick()
+        compose.onNode(hasText("One") and hasAnyAncestor(hasTestTag(TAB_GRID_TAG))).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         chip("One").assertIsSelected()
         chip("Secret").assertDoesNotExist()
     }
@@ -557,6 +560,21 @@ class ExpandedBarScreenTest {
             back()
             compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun aSwipeUpThatWandersSidewaysFirstStillOpensTheSwitcherFromTheUrlPill() {
+        show()
+        openTabs("One", "Two")
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(30.dp.toPx(), 0f))
+            moveBy(Offset(0f, -40.dp.toPx()))
+            moveBy(Offset(0f, -40.dp.toPx()))
+            up()
+        }
+
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 
     @Test

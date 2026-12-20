@@ -62,6 +62,7 @@ class TabStripTest {
     private lateinit var list: LazyListState
     private lateinit var colors: FetchColors
     private var isPrivate by mutableStateOf(false)
+    private var swipeable by mutableStateOf(true)
 
     private fun show(tabs: List<TabStripItem>) {
         compose.setContent {
@@ -80,6 +81,7 @@ class TabStripTest {
                         ),
                     list = list,
                     modifier = Modifier.width(600.dp),
+                    swipeable = swipeable,
                 )
             }
         }
@@ -183,6 +185,35 @@ class TabStripTest {
         assertEquals(1, swipesUp)
         assertEquals(emptyList<String>(), closed)
         assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun aSwipeCommitsOnlyWhenTheLastFingerLifts() {
+        show(tabs(2))
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG)
+        strip.performTouchInput {
+            down(0, Offset(width * 0.3f, centerY))
+            moveBy(0, Offset(0f, -80.dp.toPx()))
+            down(1, Offset(width * 0.6f, centerY))
+            up(0)
+        }
+        // The second finger still holds the swipe, and can take it back.
+        assertEquals(0, swipesUp)
+        strip.performTouchInput {
+            moveBy(1, Offset(0f, 60.dp.toPx()))
+            up(1)
+        }
+        assertEquals(0, swipesUp)
+        assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun aStripOnItsWayOutTakesNoSwipe() {
+        swipeable = false
+        show(tabs(2))
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+
+        assertEquals(0, swipesUp)
     }
 
     @Test

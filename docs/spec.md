@@ -108,7 +108,7 @@ from Jetpack WindowManager's `FoldingFeature`
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs), each with its host's initial and title, and ends
-  with New tab. Regular and private tabs switch in the tab switcher or the menu. Tabs share
+  with New tab. Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in
   view. Each tab is one surface that selects it, with a circular close control over its end
   while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on

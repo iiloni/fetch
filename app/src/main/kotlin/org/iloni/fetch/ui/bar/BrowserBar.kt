@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.bar
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -246,6 +247,7 @@ fun BrowserBar(
                         onSwipeUp = actions.onSwipeUp,
                     ),
                 list = stripList,
+                swipeable = transition.targetState == EnterExitState.Visible,
             )
         }
 

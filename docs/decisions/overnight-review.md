@@ -824,6 +824,8 @@ entry, they may mark it **Reviewed** or delete it.
   when on) moves between the sets, as the switcher's Tabs / Private toggle does; switching to an
   empty private set opens a private tab and starts editing, like the menu's "New private tab".
   The `+` at the strip's end opens a tab in the set showing.
+  *Superseded by FET-27:* the strip has no switch; the sets switch in the tab switcher, which a
+  swipe up on the strip also opens, and the URL pill narrowed to 25% of the row (240–320 dp).
 - **Bar states in the Expanded tier** keep FET-8's shape: the strip steps aside while editing,
   finding in the page or collapsed, the editing and find pill grow from the URL pill's side up
   to 640 dp, and the collapse strategies place the mini-pill as in Compact (`Side` follows the
