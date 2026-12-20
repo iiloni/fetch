@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="48" height="48" role="img" aria-label="Fetch Stable Icon (small)">
+  <defs>
+    <linearGradient id="channel-background" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B55E6" />
+      <stop offset="55%" stop-color="#3E37BD" />
+      <stop offset="100%" stop-color="#241F7D" />
+    </linearGradient>
+    <linearGradient id="fetch-pane-front" x1="15%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="55%" stop-color="#F6F3EC" />
+      <stop offset="100%" stop-color="#ECE7DC" />
+    </linearGradient>
+    <linearGradient id="fetch-pane-back" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56" />
+      <stop offset="55%" stop-color="#E9E7FF" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#CFCBFF" stop-opacity="0.38" />
+    </linearGradient>
+    <linearGradient id="fetch-pill-paint" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#4B45CF" />
+      <stop offset="55%" stop-color="#3A33B5" />
+      <stop offset="100%" stop-color="#241F7D" />
+    </linearGradient>
+    <filter id="fetch-tile-shadow" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#15124A" flood-opacity="0.18" />
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#channel-background)" />
+  <g transform="translate(512 512) scale(1.06) translate(2.6 16.4)" filter="url(#fetch-tile-shadow)">
+    <!-- Back frosted tab pane -->
+    <rect x="-245" y="-268" width="446" height="446" rx="116" transform="rotate(-11)" fill="url(#fetch-pane-back)" />
+    <!-- Front browser pane (slightly bolder pill & lines for 32-48px) -->
+    <rect x="-215" y="-220" width="470" height="470" rx="118" transform="rotate(6)" fill="#15124A" fill-opacity="0.16" />
+    <g transform="rotate(6)">
+      <rect x="-215" y="-235" width="470" height="470" rx="118" fill="url(#fetch-pane-front)" />
+      <rect x="-132" y="-126" width="222" height="40" rx="20" fill="#3E37BD" fill-opacity="0.28" />
+      <rect x="-132" y="-62" width="148" height="40" rx="20" fill="#3E37BD" fill-opacity="0.18" />
+      <rect x="-134" y="94" width="308" height="80" rx="40" fill="url(#fetch-pill-paint)" />
+    </g>
+  </g>
+</svg>

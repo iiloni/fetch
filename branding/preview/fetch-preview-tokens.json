@@ -1,0 +1,280 @@
+{
+  "tokenFormatVersion": 1,
+  "brand": "Fetch",
+  "buildTreatment": "preview",
+  "officialReleaseChannel": true,
+  "extends": "../shared/fetch-brand-tokens.json",
+  "scope": "icon and lockup icon paints only",
+  "palette": {
+    "backgroundStart": {
+      "hex": "#8C68FF",
+      "rgb": [
+        140,
+        104,
+        255
+      ],
+      "alpha": 1,
+      "usage": "preview background gradient stop at 0%, left"
+    },
+    "backgroundMid": {
+      "hex": "#6044CF",
+      "rgb": [
+        96,
+        68,
+        207
+      ],
+      "alpha": 1,
+      "usage": "preview background gradient stop at 55%"
+    },
+    "backgroundEnd": {
+      "hex": "#3B2AA6",
+      "rgb": [
+        59,
+        42,
+        166
+      ],
+      "alpha": 1,
+      "usage": "preview background gradient stop at 100%, right"
+    },
+    "upperHighlightStart": {
+      "hex": "#AD93FF",
+      "rgb": [
+        173,
+        147,
+        255
+      ],
+      "alpha": 1,
+      "usage": "shared preview upper highlight gradient stop at 0%"
+    },
+    "upperHighlightMid": {
+      "hex": "#E5DBFF",
+      "rgb": [
+        229,
+        219,
+        255
+      ],
+      "alpha": 1,
+      "usage": "shared preview upper highlight gradient stop at 48%"
+    },
+    "upperHighlightEnd": {
+      "hex": "#BFA8FF",
+      "rgb": [
+        191,
+        168,
+        255
+      ],
+      "alpha": 1,
+      "usage": "shared preview upper highlight gradient stop at 100%"
+    },
+    "lowerHighlightStart": {
+      "hex": "#9276EC",
+      "rgb": [
+        146,
+        118,
+        236
+      ],
+      "alpha": 1,
+      "usage": "shared preview lower highlight gradient stop at 0%"
+    },
+    "lowerHighlightMid": {
+      "hex": "#C7B4FA",
+      "rgb": [
+        199,
+        180,
+        250
+      ],
+      "alpha": 1,
+      "usage": "shared preview lower highlight gradient stop at 52%"
+    },
+    "lowerHighlightEnd": {
+      "hex": "#9C82E7",
+      "rgb": [
+        156,
+        130,
+        231
+      ],
+      "alpha": 1,
+      "usage": "shared preview lower highlight gradient stop at 100%"
+    },
+    "paneFrontStart": {
+      "hex": "#FFF9F0",
+      "rgb": [
+        255,
+        249,
+        240
+      ],
+      "alpha": 1,
+      "usage": "preview front pane highlight stop at 0%"
+    },
+    "paneFrontMid": {
+      "hex": "#F3EEFF",
+      "rgb": [
+        243,
+        238,
+        255
+      ],
+      "alpha": 1,
+      "usage": "preview front pane highlight stop at 55%"
+    },
+    "paneFrontEnd": {
+      "hex": "#E5DBFF",
+      "rgb": [
+        229,
+        219,
+        255
+      ],
+      "alpha": 1,
+      "usage": "preview front pane highlight stop at 100%"
+    },
+    "fetchAccentStart": {
+      "hex": "#9C7BFF",
+      "rgb": [
+        156,
+        123,
+        255
+      ],
+      "alpha": 1,
+      "usage": "preview fetchAccent gradient stop at 0%"
+    },
+    "fetchAccentMid": {
+      "hex": "#7052E0",
+      "rgb": [
+        112,
+        82,
+        224
+      ],
+      "alpha": 1,
+      "usage": "preview fetchAccent gradient stop at 55%"
+    },
+    "fetchAccentEnd": {
+      "hex": "#5138BE",
+      "rgb": [
+        81,
+        56,
+        190
+      ],
+      "alpha": 1,
+      "usage": "preview fetchAccent gradient stop at 100%"
+    },
+    "tileShadow": {
+      "hex": "#231457",
+      "rgb": [
+        35,
+        20,
+        87
+      ],
+      "alpha": 0.14,
+      "usage": "tile-attached primary shadow only"
+    },
+    "microUpper": {
+      "hex": "#E3D6FF",
+      "rgb": [
+        227,
+        214,
+        255
+      ],
+      "alpha": 1,
+      "usage": "preview micro upper flat fill"
+    },
+    "microLower": {
+      "hex": "#BFA9F5",
+      "rgb": [
+        191,
+        169,
+        245
+      ],
+      "alpha": 1,
+      "usage": "preview micro lower flat fill"
+    }
+  },
+  "gradientOverrides": {
+    "background": {
+      "gradientId": "channel-background",
+      "vector": {
+        "from": [
+          0,
+          512
+        ],
+        "to": [
+          1024,
+          512
+        ]
+      },
+      "stops": [
+        {
+          "offset": 0,
+          "color": "backgroundStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "backgroundMid"
+        },
+        {
+          "offset": 1,
+          "color": "backgroundEnd"
+        }
+      ]
+    },
+    "paneFront": {
+      "gradientId": "fetch-pane-front",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "paneFrontStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "paneFrontMid"
+        },
+        {
+          "offset": 1,
+          "color": "paneFrontEnd"
+        }
+      ]
+    },
+    "upperHighlight": {
+      "gradientId": "fetch-pane-back",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "upperHighlightMid"
+        },
+        {
+          "offset": 0.48,
+          "color": "upperHighlightEnd"
+        },
+        {
+          "offset": 1,
+          "color": "upperHighlightStart"
+        }
+      ]
+    },
+    "fetchAccent": {
+      "gradientId": "fetch-pill-paint",
+      "stops": [
+        {
+          "offset": 0,
+          "color": "fetchAccentStart"
+        },
+        {
+          "offset": 0.55,
+          "color": "fetchAccentMid"
+        },
+        {
+          "offset": 1,
+          "color": "fetchAccentEnd"
+        }
+      ]
+    }
+  },
+  "shadowOverride": {
+    "color": "tileShadow",
+    "opacity": 0.14
+  },
+  "microOverrides": {
+    "upper": "microUpper",
+    "lower": "microLower",
+    "accent": "fetchAccentEnd"
+  },
+  "applicationUiOverrides": {}
+}

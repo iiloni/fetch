@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+    branches: [main]
+    types: [checks_requested]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR updates supersede old commits and label state. An unrelated label gets its own group,
+  # so it neither cancels a run nor replaces the required check. Main and manual runs queue
+  # per commit.
+  group: ci-${{ github.event_name == 'pull_request' && ((!github.event.label || github.event.label.name == 'merge on pass') && format('pr-{0}', github.event.pull_request.number) || github.run_id) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    # Labels other than merge on pass change nothing that CI tests.
+    if: ${{ !github.event.label || github.event.label.name == 'merge on pass' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Caches Gradle's dependencies (GeckoView included) and build cache; only main writes it.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - name: Install Android SDK packages
+        # compileSdk 37.2 is required by GeckoView 162 (ADR 0001); build-tools 36.0.0 is AGP 9.5's default.
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
+      # Robolectric downloads its Android framework jars into the local Maven repository.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      - run: ./scripts/dev.sh check --console=plain
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: reports
+          path: |
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 7
+
+  # Require this check in branch protection. A skipped job named validation would count as
+  # a passing required check, so a run for an unrelated label names it differently.
+  gate:
+    name: ${{ needs.check.result == 'skipped' && 'Unrelated label' || 'validation' }}
+    needs: [check]
+    if: always() && needs.check.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify current approval for the tested head
+        id: approval
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'merge on pass')
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const eventPR = context.payload.pull_request;
+            const { data: pr } = await github.rest.pulls.get({
+              ...context.repo,
+              pull_number: eventPR.number,
+            });
+            core.setOutput('current', pr.state === 'open' && pr.base.ref === eventPR.base.ref &&
+              pr.head.sha === eventPR.head.sha && pr.labels.some(label => label.name === 'merge on pass'));
+      - name: Require completed validation
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
+          PR_APPROVED_NOW: ${{ steps.approval.outputs.current }}
+        run: bash scripts/ci-validation.sh

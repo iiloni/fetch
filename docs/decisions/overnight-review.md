@@ -1,0 +1,86 @@
+# Overnight review log
+
+Agents working on pre-approved epics without the owner append the notable judgment calls
+they made here, so the owner can review them in one place in the morning. This is a log,
+not a decision record: a call that changes architecture still updates the spec or an ADR in
+the same PR, and its entry here points to that change.
+
+## How to add an entry
+
+Append a section per PR, newest last, and mention it in the PR body:
+
+```markdown
+## FET-XX: <PR title> (#<PR number>)
+
+- **<Topic>.** What was decided, the alternatives, and why. Link the file, spec section or
+  ADR that carries it. Say what to change if the owner disagrees.
+```
+
+Record calls the owner would reasonably want to weigh in on: deviations from the brief,
+version or tooling choices with trade-offs, product defaults the spec left open, and
+anything deferred. Skip routine implementation detail. Once the owner has reviewed an
+entry, they may mark it **Reviewed** or delete it.
+
+## FET-6: Repo foundation, 4-module Gradle scaffold, MIT license, spec & CI (#1)
+
+- **compileSdk is 37.2, not 36.** GeckoView 162 declares `minCompileSdk` 37.2, and Compose
+  BOM 2026.12.00 (UI 1.13.1) and androidx.core 1.19.1 at least 37.1, so the build cannot
+  compile against 36 with the pinned versions. `targetSdk` stays 36 as briefed, so runtime
+  behavior is unchanged; `minSdk` is 31. CI installs `platforms;android-37.2`
+  ([ADR 0001](0001-engine-geckoview.md)). To go back to 36, GeckoView and the Compose BOM
+  would both have to move to older releases.
+- **Toolchain.** Gradle 9.9.4 (wrapper, checksum pinned), AGP 9.5.3 with its built-in
+  Kotlin, Kotlin 2.4.21 (what GeckoView 162 is compiled against; 2.5.0 exists but stays
+  out until GeckoView moves), KSP 2.3.16, Room 2.8.5, DataStore 1.3.0, core-ktx 1.20.0,
+  activity-compose 1.13.1, lifecycle 2.11.1, coroutines 1.11.0, WindowManager 1.5.1,
+  Haze 2.3.0, Robolectric 4.18.1. All the latest stable releases compatible with each other.
+- **Formatting is Spotless + ktlint 1.8.0 + the Compose ktlint rules 0.6.10.** Rules 0.7.0
+  need ktlint 2.0, which moved to the `io.github.ktlint.core` group; Spotless 8.12 still
+  resolves ktlint from `com.pinterest.ktlint` and fails on 2.0 (tried). Move both when
+  Spotless supports the new group. ktlint's chain-wrapping rule is off for `*.gradle.kts`
+  only, to keep catalog lookups readable.
+- **Launcher icons are generated now.** `scripts/generate-launcher-icons.py` converts each
+  channel's adaptive background and foreground and the shared monochrome SVG into
+  VectorDrawables; `dev.sh check` fails if they drift from `branding/`. The tile's drop
+  shadow is dropped (VectorDrawable has no filters), as the brand spec anticipates.
+- **Debug APKs carry 64-bit ABIs only.** GeckoView's libraries are about 200 MB per ABI and
+  stored uncompressed, so `devDebug` keeps `arm64-v8a` and `x86_64` (about 460 MB), and
+  `./scripts/dev.sh android` passes `-Pfetch.debugAbi=<device ABI>` so an install carries
+  one copy. ABI splits turn on automatically when a release task is requested
+  (`-Pfetch.abiSplits` overrides). The universal release APK is about 550 MB uncompressed;
+  compressing native libraries in release is left to the release epic
+  ([ADR 0005](0005-release-pipeline-and-self-updater.md)).
+- **Palette values.** Neutrals are Bounce's OKLCH tokens converted to sRGB. The dark-scheme
+  accent is `#9EA4FF` (Royal Iris's hue lifted to OKLCH L 0.75), and light muted text is
+  `#665F58` (Bounce's stricter muted value) because `#6E6860` fell to 4.47:1 on the
+  secondary surface. `FetchColorsTest` enforces AA on every surface and on glass.
+- **Fonts are not bundled yet.** Figtree and Bricolage Grotesque are specified
+  ([ADR 0002](0002-design-system-and-glass.md)); the theme uses the platform font until the
+  design-system epic adds the font files with their OFL licenses.
+- **Spec defaults.** Where the brief left a v1 detail open, `docs/spec.md` marks the
+  starting point **(default)**: the `Center` collapse strategy, the Right URL pill side,
+  Standard Tracking Protection, a tier change applying desktop/mobile mode on the next
+  navigation instead of reloading, backup excluding browsing data, the tier thresholds in
+  ADR 0003, the v2 items beyond sync and the top bar, and the "never" items beyond PWAs,
+  WebView and GPL code.
+- **Address bar input.** `AddressResolver` turns `javascript:`, `data:`, `file:` and any
+  other scheme outside a small web allowlist into a search, gives bare (including
+  internationalized) domains `https://`, gives `localhost`, IPv4 addresses and dotless
+  `host:port` `http://`, and percent-encodes spaces in a pasted `http(s)` URL. Any
+  `label.label` counts as a host, so `node.js` loads instead of searching; the address bar
+  epic should check the TLD against the public suffix list. No default search engine is
+  chosen yet; callers pass a template.
+- **Tracking Protection levels set Gecko's whole configuration.** Standard and Strict each
+  set the anti-tracking categories, the ETP level, strict social tracking and Total Cookie
+  Protection (`ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS`), matching Firefox's modes
+  (`GeckoContentBlocking`, found in code review).
+- **Code review findings declined.** The `validation` gate runs the PR's own
+  `scripts/ci-validation.sh`, so a PR could weaken it; but a `pull_request` run also uses
+  the PR's own `ci.yml`, so moving the script would not close that, and Bounce's gate works
+  the same way. The real protection is the owner's review and repository rules: consider
+  CODEOWNERS or a ruleset for `.github/` and `scripts/ci-validation.sh`.
+- **Android backup is off for browsing data.** `allowBackup="false"` plus data extraction
+  rules that exclude every domain from cloud backup and device transfer.
+- **CI reruns the full check when `merge on pass` is added.** There is no run-reuse logic
+  like Bounce's yet; the label event runs `./scripts/dev.sh check` again (several minutes
+  with a warm cache) so `validation` always reflects a check on the tested commit.

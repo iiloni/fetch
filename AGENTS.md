@@ -1,0 +1,172 @@
+# Fetch — agent guide
+
+Fetch is a standalone, open-source native Android browser for phones, foldables and
+tablets: Kotlin, Jetpack Compose and raw GeckoView. It shares a design language with
+[Catch](https://github.com/iiloni/catch), [Throw](https://github.com/iiloni/throw) and
+[Bounce](https://github.com/iiloni/bounce), but no code, accounts or data.
+
+Read `docs/spec.md` before building a feature: it says what v1 is and what is out of scope.
+Read `docs/decisions/` before changing architecture. If a decision or the spec no longer
+holds, update it in the same change rather than working around it.
+
+## What exists
+
+The foundation only. Four Gradle modules build, test and lint: `:app` with `FetchApplication`,
+the hand-wired `AppContainer` and a Compose shell (`FetchShell`: the page area and a
+placeholder bottom pill); `:core:design` with the color tokens (`FetchPalette`,
+`FetchColors`), `FetchTheme`, `FetchMotion` and `contrastRatio`; `:core:engine` with the
+engine adapter (`BrowserEngine`, `EngineSession`, `GeckoBrowserEngine`) and
+`AddressResolver` (typed input to URL or search); and `:core:data` with Room
+(`FetchDatabase`, pinned shortcuts behind `ShortcutRepository`) and DataStore settings
+(`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, and the fixed `BarPosition`),
+built by `DataModule`. The app does not browse yet. Launcher icons are generated from
+`branding/` for each channel. CI runs `./scripts/dev.sh check` and the `validation` gate.
+Update this section as features land, rather than describing what is planned.
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's icon. |
+| `core/design` | Tokens, theme, motion, Haze glass. No engine or data dependencies. |
+| `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
+| `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
+| `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator and the CI gate. |
+| `docs` | The spec, decisions (ADRs) and the overnight review log. |
+
+## Names
+
+| What | Value |
+| --- | --- |
+| Application ID | `org.iloni.fetch`, plus `.preview` and `.dev` on those channels |
+| Namespaces | `org.iloni.fetch`, `org.iloni.fetch.core.{design,engine,data}` |
+| Release channels | `stable`, `preview`, `dev` (product flavors; `dev` is the default) |
+| Environment variables | `FETCH_*` (`FETCH_VERSION_CODE`, `FETCH_VERSION_NAME`, `FETCH_TEST_SLOTS`) |
+| Gradle properties | `fetch.*` (`fetch.debugAbi`, `fetch.abiSplits`) |
+| Version codes | 1,200,000,000 plus the release run number |
+
+## Commands
+
+Always build through `./scripts/dev.sh` from the checkout you are working in. It sets
+`ANDROID_HOME` (default `~/Android/Sdk`), checks for JDK 21 and queues heavy runs in a
+host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
+
+- `./scripts/dev.sh check`: brand validation, launcher icon drift check, shellcheck, ktlint
+  (Spotless), Android lint, every module's unit tests and `assembleDevDebug`. **Must pass
+  before you finish.**
+- `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
+- `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
+- `./scripts/dev.sh android`: build Fetch Dev for the connected device's ABI, `adb install -r`
+  it and open it. Set `ANDROID_SERIAL` when several devices are connected.
+- `./scripts/dev.sh format`: apply ktlint formatting.
+- `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
+
+### Pull requests and CI
+
+- For new features and code fixes, use a draft PR targeting `main` by default unless the
+  user explicitly requests a different workflow. Work in the assigned checkout; if it is on
+  `main`, create a feature branch there. If the assigned checkout is on a worktree
+  placeholder branch (e.g. `t3/<id>`), rename it to a semantic name,
+  `<type>/<short-description>` with the Conventional Commit type as prefix, before opening
+  the PR, so CI runs once against the final name. Commit and push reviewable changes, open
+  the draft PR and include its link in progress updates. Reuse an existing PR for the branch
+  rather than creating a duplicate. Read-only questions do not require a PR.
+- Put the issue key in the PR title as a suffix, for example
+  `feat(bar): floating pill states (FET-12)`. The title is otherwise a Conventional Commit.
+- Assign the PR to its creator (`gh pr create --assignee @me`). Add a small set of existing
+  descriptive labels: `enhancement`, `bug`, `documentation`, `accessibility` or
+  `maintenance` (CI, build tooling, dependencies, refactoring, test infrastructure). Do not
+  create labels. Label edits neither restart CI nor authorize merging.
+- Write the body with `.github/pull_request_template.md` (`## Change`, `## Validation`,
+  `## Review notes`), for a reviewer who has not seen the conversation: lead with what the
+  change enables, then the validation you actually ran and its results, then material risks.
+  Remove the template's comments and omit empty review notes.
+- Iterate on the draft without `merge on pass`. CI runs `check` on every update; the
+  `validation` job deliberately fails until `merge on pass` is applied.
+- `merge on pass` means functionality and design are approved and authorizes merging once
+  `validation` passes. After approval, mark the PR ready, add the label and watch CI. Fix
+  failures with the label left in place. If a fix changes the approved functionality or
+  design, return the PR to draft, remove the label and obtain renewed approval.
+- **Overnight pre-approval.** When the owner pre-approves epics for unattended work, run a
+  thorough `/code-review` of your PR and address valid findings (re-running
+  `./scripts/dev.sh check` after edits) before adding `merge on pass` yourself. Append the
+  notable judgment calls you made to `docs/decisions/overnight-review.md` and summarize them
+  in the PR body.
+- A PR does not have to be up to date with `main` to merge. Before merging, look at what
+  reached `main` since the branch last included it (`git fetch origin main`, then
+  `git diff --stat HEAD...origin/main`). If none of it touches your files or behavior,
+  squash-merge as it is (`gh pr merge <number> --squash`; only squash merges are allowed).
+  Otherwise merge `main` into the branch, reconcile, run `check` and push.
+- Continue through the squash-merge and verify the PR is merged, then fast-forward the
+  primary checkout's `main` and remove the worktree. Opening a PR alone does not complete
+  the task. Do not watch `main` CI afterwards, and do not fix a failure that comes from
+  `main` inside an unrelated PR; report it instead.
+
+### AI code review
+
+- AI review (cubic) is advisory and never required for merging unless the developer
+  requires it. Recommend one for changes to the engine adapter's security-relevant paths
+  (navigation, downloads, permissions, add-on installation), data migrations, release and
+  signing workflows, and the self-updater. Skip it for docs-only, test-only, formatting and
+  small UI changes.
+- Applying `ai review`, or posting `@cubic-dev-ai review this PR`, needs the developer's
+  explicit approval for that full review. Evaluate each finding against the code and the
+  decisions; explain its disposition (fixed, already addressed, false positive, deferred) in
+  the review discussion. After meaningful fixes, request one incremental review
+  (`@cubic-dev-ai incremental review`). AI feedback never grants merge approval.
+
+### Working in parallel
+
+- Work in the checkout or worktree you are started in. Do not create or switch to other
+  worktrees unless the user asks.
+- Only one agent should change the Room schema at a time: versions are sequential and each
+  needs a migration (see `WORKTREES.md`).
+- When your work is committed and merged, finish with `./scripts/worktree.sh self-remove -y`
+  from inside the worktree. It refuses to delete uncommitted work.
+
+## Conventions
+
+- This repository is public. Keep secrets, private hostnames, personal details, private
+  links and production URLs out of it, including commits and PR text.
+- Use Conventional Commits: `<type>(<optional scope>): <description>`, for example
+  `feat(engine): open private sessions` or `fix(bar): keep the pill above the keyboard`.
+- Kotlin follows ktlint's official style (`.editorconfig`), with the Compose rules: public
+  composables take a `modifier: Modifier = Modifier` parameter, and state is hoisted.
+- Only `:core:engine` imports `org.mozilla.geckoview`. Other modules use its interfaces.
+- Repositories are interfaces in `:core:data`; their Room or DataStore implementations stay
+  `internal`. Callers never see entities or DAOs.
+- Colors, motion and haptics come from `:core:design` tokens (`FetchTheme.colors`,
+  `FetchTheme.motion`). A new color is a semantic role in `FetchColors` with contrast
+  coverage in `FetchColorsTest`; never use a raw color in a screen.
+- Strings live in resources. Design for touch first: targets at least 48 dp, primary
+  controls at the bottom, edge-to-edge with window insets handled.
+- Every module has unit tests next to its code (`src/test/kotlin`); use Robolectric for
+  Android-dependent code.
+- Keep comments for the *why*; do not narrate the code.
+- Versions live only in `gradle/libs.versions.toml`.
+
+## Gotchas
+
+- `compileSdk` is 37.2 because GeckoView declares it; the build fails with a clear message
+  when an AAR needs more. Install the platform with `sdkmanager "platforms;android-37.2"`.
+- Kotlin must stay at or above the version GeckoView is compiled against (its POM's
+  `kotlin-stdlib`). Check it when moving GeckoView.
+- GeckoView allows one `GeckoRuntime` per process. Only `AppContainer` creates the engine,
+  and the runtime starts lazily with the first session; never start it from a test.
+- Debug APKs contain only 64-bit native libraries. A 32-bit device needs
+  `-Pfetch.debugAbi=armeabi-v7a`.
+- Launcher icons in `app/src/*/res` are generated; `check` refuses hand edits. Change
+  `branding/` (the owner's package) and run `./scripts/dev.sh icons`.
+- Room schema changes need a version bump, a migration and the regenerated JSON in
+  `core/data/schemas`.
+- Never install a debug build under the stable or preview application ID: the installer
+  would remove that app and its data. `dev.sh android` always installs Fetch Dev.
+
+## Shipping and operating
+
+There are no releases yet. Release workflows and the self-updater are specified in
+[ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md) but not built.
+Publishing anything, pushing tags, creating repository secrets or variables and changing
+repository settings each require specific owner approval. Collect credentials only through
+private secret entry, never chat; never commit signing keys.

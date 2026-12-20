@@ -1,0 +1,107 @@
+{
+  "tokenFormatVersion": 1,
+  "brand": "Fetch",
+  "category": "Android Browser (GeckoView + Jetpack Compose)",
+  "suiteRelationship": "Sibling icon & channel foundation aligned with Catch, Throw, Bounce, and Dial; standalone app UI.",
+  "wordmark": {
+    "text": "Fetch",
+    "casing": "titlecase",
+    "tagline": null,
+    "fontFamily": "Manrope",
+    "fontWeight": 800,
+    "style": "ExtraBold",
+    "outlinedSvgIncluded": false,
+    "note": "Manrope-ExtraBold.ttf was not bundled in the reference package or build environment. Provide Manrope-ExtraBold.ttf to generate outlined wordmark and lockup SVGs without substituting another font."
+  },
+  "geometry": {
+    "canvas": {
+      "width": 1024,
+      "height": 1024,
+      "unit": "px"
+    },
+    "tileCornerRadius": 228,
+    "concept": "Folded Pane + Pill (Concept 2, dotless)",
+    "opticalCenter": {
+      "x": 514.6,
+      "y": 528.4
+    },
+    "backPane": {
+      "x": -245,
+      "y": -268,
+      "width": 446,
+      "height": 446,
+      "rx": 116,
+      "rotationDeg": -11
+    },
+    "frontPane": {
+      "x": -215,
+      "y": -235,
+      "width": 470,
+      "height": 470,
+      "rx": 118,
+      "rotationDeg": 6
+    },
+    "floatingPill": {
+      "x": -128,
+      "y": 102,
+      "width": 296,
+      "height": 68,
+      "rx": 34,
+      "innerDot": false
+    },
+    "safeZones": {
+      "primaryScale": 1.0,
+      "smallScale": 1.06,
+      "microScale": 1.12,
+      "androidAdaptiveForegroundScale": 0.8,
+      "androidAdaptiveSafeRadiusPx": 312.9,
+      "androidAdaptiveActualMaxRadiusPx": 249.6,
+      "pwaMaskableScale": 0.96,
+      "pwaMaskableSafeRadiusPx": 409.6,
+      "pwaMaskableActualMaxRadiusPx": 299.5
+    }
+  },
+  "stableIdentity": {
+    "name": "Royal Iris",
+    "gradientVector": "diagonal (0,0 -> 1024,1024)",
+    "stops": [
+      {
+        "offset": 0,
+        "hex": "#5B55E6",
+        "oklch": {
+          "L": 0.54,
+          "C": 0.21,
+          "H": 278
+        }
+      },
+      {
+        "offset": 0.55,
+        "hex": "#3E37BD",
+        "oklch": {
+          "L": 0.44,
+          "C": 0.2,
+          "H": 277
+        }
+      },
+      {
+        "offset": 1,
+        "hex": "#241F7D",
+        "oklch": {
+          "L": 0.32,
+          "C": 0.15,
+          "H": 276
+        }
+      }
+    ],
+    "contrast": {
+      "midVsCreamPane": "7.56:1 (AAA)",
+      "midVsWarmWhite": "8.0:1 (AAA)",
+      "topVsDarkSurface121318": "3.4:1"
+    }
+  },
+  "channels": {
+    "stable": "../stable/fetch-stable-tokens.json",
+    "preview": "../preview/fetch-preview-tokens.json",
+    "dev": "../dev/fetch-dev-tokens.json"
+  }
+}

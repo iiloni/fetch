@@ -1,0 +1,24 @@
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration and signing material
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# OS and tooling noise
+.DS_Store
+*.log
+__pycache__/

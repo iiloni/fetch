@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the window before Compose draws; FetchTheme styles everything else. -->
+    <style name="Theme.Fetch" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fetch_paper</item>
+    </style>
+</resources>
