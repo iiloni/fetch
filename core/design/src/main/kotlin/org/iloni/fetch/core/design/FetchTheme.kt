@@ -1,5 +1,7 @@
 package org.iloni.fetch.core.design
 
+import android.content.Context
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -8,28 +10,62 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 val LocalFetchColors = staticCompositionLocalOf { LightFetchColors }
+val LocalFetchTypography = staticCompositionLocalOf { FetchTypography.Default }
+val LocalFetchShapes = staticCompositionLocalOf { FetchShapes() }
+val LocalFetchSpacing = staticCompositionLocalOf { FetchSpacing() }
 val LocalFetchMotion = staticCompositionLocalOf { FetchMotion() }
+val LocalFetchHaptics = staticCompositionLocalOf<FetchHaptics?> { null }
+
+/** Whether glass draws as an opaque surface instead of a translucent one. */
+val LocalFetchReducedTransparency = staticCompositionLocalOf { false }
+
+private val LocalFetchGlassStyles = staticCompositionLocalOf { FetchGlassStyles(LightFetchColors) }
 
 /**
- * Fetch's theme. Material 3 components get a color scheme derived from [FetchColors];
- * Fetch's own components read [FetchTheme.colors] and [FetchTheme.motion] directly.
- * Typography uses the platform font until Figtree and Bricolage Grotesque are bundled
- * (ADR 0002).
+ * Fetch's theme. Fetch's own components read [FetchTheme]'s tokens directly; Material 3
+ * components get a color scheme, typography and shapes derived from them, so they can be
+ * used where they fit without bringing Material's look.
+ *
+ * [reducedMotion] defaults to the system's "Remove animations" setting; [reducedTransparency]
+ * draws glass as an opaque surface. Glass's backdrop is provided separately, by the screen
+ * that owns the page ([LocalFetchGlassState], [LocalFetchGlassBlurEnabled]).
  */
 @Composable
 fun FetchTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    reducedMotion: Boolean = systemReducedMotion(),
+    reducedTransparency: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkFetchColors else LightFetchColors
+    val glassStyles = remember(colors) { FetchGlassStyles(colors) }
+    val motion = remember(reducedMotion) { FetchMotion(reducedMotion = reducedMotion) }
+    val hapticFeedback = LocalHapticFeedback.current
+    val haptics = remember(hapticFeedback) { FetchHaptics(hapticFeedback) }
+    val typography = FetchTypography.Default
+    val shapes = LocalFetchShapes.current
     CompositionLocalProvider(
         LocalFetchColors provides colors,
-        LocalFetchMotion provides FetchMotion(),
+        LocalFetchTypography provides typography,
+        LocalFetchShapes provides shapes,
+        LocalFetchMotion provides motion,
+        LocalFetchHaptics provides haptics,
+        LocalFetchReducedTransparency provides reducedTransparency,
+        LocalFetchGlassStyles provides glassStyles,
     ) {
-        MaterialTheme(colorScheme = colors.toColorScheme(), content = content)
+        MaterialTheme(
+            colorScheme = remember(colors) { colors.toColorScheme() },
+            typography = remember(typography) { typography.toMaterialTypography() },
+            shapes = remember(shapes) { shapes.toMaterialShapes() },
+            content = content,
+        )
     }
 }
 
@@ -39,27 +75,90 @@ object FetchTheme {
         @ReadOnlyComposable
         get() = LocalFetchColors.current
 
+    val typography: FetchTypography
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalFetchTypography.current
+
+    val shapes: FetchShapes
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalFetchShapes.current
+
+    val spacing: FetchSpacing
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalFetchSpacing.current
+
     val motion: FetchMotion
         @Composable
         @ReadOnlyComposable
         get() = LocalFetchMotion.current
+
+    /** Haptics bound to the current view. Outside [FetchTheme], they play nothing. */
+    val haptics: FetchHaptics
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalFetchHaptics.current ?: FetchHaptics(LocalHapticFeedback.current)
+
+    /** Glass resolved for this point in the tree: pass it to `fetchGlass` or `fetchGlassThick`. */
+    val glass: FetchGlass
+        @Composable
+        @ReadOnlyComposable
+        get() {
+            val state = LocalFetchGlassState.current
+            return FetchGlass(
+                mode =
+                    fetchGlassMode(
+                        hasBackdrop = state != null,
+                        blurEnabled = LocalFetchGlassBlurEnabled.current,
+                        reducedTransparency = LocalFetchReducedTransparency.current,
+                    ),
+                state = state,
+                colors = LocalFetchColors.current,
+                styles = LocalFetchGlassStyles.current,
+            )
+        }
 }
+
+/**
+ * The system's "Remove animations" accessibility setting, which sets the animator duration
+ * scale to zero. Compose already skips animations then; this also lets Fetch drop overshoot
+ * from motion it still runs, such as gesture-driven settling.
+ */
+@Composable
+@ReadOnlyComposable
+fun systemReducedMotion(): Boolean = LocalContext.current.animatorDurationScale() == 0f
+
+private fun Context.animatorDurationScale(): Float =
+    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
 private fun FetchColors.toColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = accent,
         onPrimary = onAccent,
+        primaryContainer = accentSubtle.compositeOver(surface),
+        onPrimaryContainer = content,
         secondary = accent,
         onSecondary = onAccent,
+        secondaryContainer = accentSubtle.compositeOver(surface),
+        onSecondaryContainer = content,
+        tertiary = privateAccent,
+        onTertiary = onPrivateAccent,
         background = background,
         onBackground = content,
         surface = surface,
         onSurface = content,
         surfaceVariant = secondary,
         onSurfaceVariant = contentMuted,
+        surfaceContainerLowest = surface,
+        surfaceContainerLow = surface,
         surfaceContainer = surface,
         surfaceContainerHigh = surfaceElevated,
+        surfaceContainerHighest = secondary,
+        error = destructive,
+        onError = onDestructive,
         outline = border,
         outlineVariant = border,
     )

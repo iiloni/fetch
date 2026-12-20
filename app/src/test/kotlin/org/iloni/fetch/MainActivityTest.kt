@@ -1,8 +1,11 @@
 package org.iloni.fetch
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 import org.junit.Assert.assertEquals
@@ -22,6 +25,14 @@ class MainActivityTest {
         compose.onNodeWithText("${engine.name} ${engine.version}").assertIsDisplayed()
         compose.onNodeWithText("Search or type URL").assertIsDisplayed()
         compose.onNodeWithText("Dev").assertIsDisplayed()
+    }
+
+    @Test
+    fun theAddressPillIsAFullTouchTarget() {
+        compose
+            .onNodeWithTag(ADDRESS_PILL_TAG)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
