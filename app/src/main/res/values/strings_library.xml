@@ -27,6 +27,8 @@
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
     <string name="history_earlier">Earlier</string>
+    <!-- A history entry's second line: its address, then when it was visited. -->
+    <string name="history_entry_subtitle">%1$s · %2$s</string>
     <string name="history_delete_one">Remove %1$s from history</string>
     <string name="history_empty">No history yet</string>
     <string name="history_no_matches">No history matches</string>

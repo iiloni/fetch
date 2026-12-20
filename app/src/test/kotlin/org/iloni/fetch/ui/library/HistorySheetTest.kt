@@ -12,7 +12,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.data.history.HistoryEntry
+import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -205,6 +207,25 @@ class HistorySheetTest {
 
         assertTrue(history.state.value.isEmpty())
         assertTrue(sites.state.value.isEmpty())
+        assertEquals(listOf("b"), downloads.state.value.map { it.fileName })
+        assertTrue(engineCleared)
+    }
+
+    @Test
+    fun aFailingStoreDoesNotStopTheOthersFromClearing() {
+        val history = FakeHistoryRepository(entries)
+        val sites =
+            object : SiteOverrideRepository by FakeSiteOverrideRepository() {
+                override suspend fun clearAll(): Unit = throw IllegalStateException("disk full")
+            }
+        val downloads = FakeDownloadRepository()
+        var engineCleared = false
+        val cleaner = BrowsingDataCleaner(history, sites, downloads) { engineCleared = true }
+
+        val error = runCatching { runBlocking { cleaner.clear(ClearBrowsingDataScope.Everything) } }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertTrue(history.state.value.isEmpty())
         assertEquals(listOf("b"), downloads.state.value.map { it.fileName })
         assertTrue(engineCleared)
     }

@@ -28,9 +28,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -43,12 +43,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.history.HistoryEntry
@@ -81,13 +80,28 @@ class BrowsingDataCleaner(
     private val downloads: DownloadRepository,
     private val clearEngineData: suspend () -> Unit,
 ) {
+    /**
+     * Clears [scope]. Every store is attempted even if one fails, so a failure never leaves
+     * cookies behind because history could not be cleared; the first failure is rethrown.
+     */
     suspend fun clear(scope: ClearBrowsingDataScope) {
-        history.clearAll()
-        if (scope == ClearBrowsingDataScope.Everything) {
-            siteOverrides.clearAll()
-            downloads.clearFinished()
-            clearEngineData()
+        val steps: List<suspend () -> Unit> =
+            if (scope == ClearBrowsingDataScope.Everything) {
+                listOf(history::clearAll, siteOverrides::clearAll, downloads::clearFinished, clearEngineData)
+            } else {
+                listOf(history::clearAll)
+            }
+        var failure: Exception? = null
+        for (step in steps) {
+            try {
+                step()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failure?.addSuppressed(error) ?: run { failure = error }
+            }
         }
+        failure?.let { throw it }
     }
 }
 
@@ -106,11 +120,15 @@ fun HistorySheet(
     val entries by remember(history) {
         snapshotFlow { query.value }.flatMapLatest { history.entries(it) }
     }.collectAsStateWithLifecycle(initialValue = null)
-    val scope = rememberCoroutineScope()
-
-    fun write(block: suspend () -> Unit) {
-        scope.launch { withContext(NonCancellable) { block() } }
+    val write = rememberLibraryWriter()
+    // "Today" is worked out again whenever the entries change or the app comes back, so a
+    // sheet left open overnight regroups on return.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose {}
     }
+    val now = remember(entries, resumes) { System.currentTimeMillis() }
     HistorySheetContent(
         entries = entries,
         query = query.value,
@@ -118,6 +136,7 @@ fun HistorySheet(
         onOpen = onOpen,
         onDelete = { entry -> write { history.delete(entry.id) } },
         onClear = { clearScope -> write { cleaner.clear(clearScope) } },
+        nowEpochMs = now,
         modifier = modifier,
     )
 }
@@ -135,8 +154,8 @@ fun HistorySheetContent(
     onOpen: (url: String) -> Unit,
     onDelete: (HistoryEntry) -> Unit,
     onClear: (ClearBrowsingDataScope) -> Unit,
+    nowEpochMs: Long,
     modifier: Modifier = Modifier,
-    nowEpochMs: Long = System.currentTimeMillis(),
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -305,7 +324,7 @@ private fun HistoryRow(
         val swiping = state.dismissDirection != SwipeToDismissBoxValue.Settled
         LibraryRow(
             title = title,
-            subtitle = "${displayUrl(entry.url)} · $time",
+            subtitle = stringResource(R.string.history_entry_subtitle, displayUrl(entry.url), time),
             onClick = { onOpen(entry.url) },
             modifier = if (swiping) Modifier.background(colors.surfaceElevated) else Modifier,
         ) {

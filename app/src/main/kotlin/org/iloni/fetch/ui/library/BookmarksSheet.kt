@@ -21,10 +21,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,9 +36,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
@@ -65,20 +62,15 @@ fun BookmarksSheet(
     onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val items by remember(bookmarks) { bookmarks.bookmarks() }.collectAsStateWithLifecycle(emptyList())
-    val pinnedUrls by remember(shortcuts) { shortcuts.pinnedUrls() }.collectAsStateWithLifecycle(emptySet())
-    val scope = rememberCoroutineScope()
-
-    // Writes finish even if the sheet closes right after a tap.
-    fun write(block: suspend () -> Unit) {
-        scope.launch { withContext(NonCancellable) { block() } }
-    }
+    val items by remember(bookmarks) { bookmarks.bookmarks() }.collectAsStateWithLifecycle(initialValue = null)
+    val pinnedUrls by remember(shortcuts) { shortcuts.pinnedUrls() }.collectAsStateWithLifecycle(initialValue = null)
+    val write = rememberLibraryWriter()
     BookmarksSheetContent(
         bookmarks = items,
         pinnedUrls = pinnedUrls,
         onOpen = onOpen,
         onSave = { previous, draft ->
-            val previousPinned = previous != null && previous.url in pinnedUrls
+            val previousPinned = previous != null && pinnedUrls.orEmpty().contains(previous.url)
             write { saveBookmark(bookmarks, shortcuts, previous, previousPinned, draft) }
         },
         onDelete = { bookmark -> write { bookmarks.delete(bookmark.id) } },
@@ -117,11 +109,13 @@ internal suspend fun saveBookmark(
 /**
  * The Bookmarks sheet's content: folder filters, search, and the list, with a dialog to add,
  * edit or delete a bookmark. Stateless towards data; it reports changes through callbacks.
+ * [bookmarks] and [pinnedUrls] are null until they first load; the list and the dialog wait
+ * for both, so a dialog never starts from a pin state that has not loaded yet.
  */
 @Composable
 fun BookmarksSheetContent(
-    bookmarks: List<Bookmark>,
-    pinnedUrls: Set<String>,
+    bookmarks: List<Bookmark>?,
+    pinnedUrls: Set<String>?,
     onOpen: (url: String) -> Unit,
     onSave: (previous: Bookmark?, draft: BookmarkDraft) -> Unit,
     onDelete: (Bookmark) -> Unit,
@@ -134,7 +128,8 @@ fun BookmarksSheetContent(
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val haptics = FetchTheme.haptics
 
-    val sorted = remember(bookmarks) { bookmarks.sortedWith(bookmarkOrder) }
+    val loaded = bookmarks != null && pinnedUrls != null
+    val sorted = remember(bookmarks) { bookmarks.orEmpty().sortedWith(bookmarkOrder) }
     val folders = remember(sorted) { sorted.mapNotNull { it.folderName }.distinct() }
     val folder = selectedFolder?.takeIf { it in folders }
     val visible =
@@ -157,32 +152,46 @@ fun BookmarksSheetContent(
         if (folders.isNotEmpty()) {
             FolderFilter(folders = folders, selected = folder, onSelect = { selectedFolder = it })
         }
-        BookmarkList(
-            bookmarks = visible,
-            showSections = folder == null && folders.isNotEmpty(),
-            pinnedUrls = pinnedUrls,
-            emptyText =
-                stringResource(
-                    if (bookmarks.isEmpty()) R.string.bookmarks_empty else R.string.bookmarks_no_matches,
-                ),
-            onOpen = onOpen,
-            onEdit = {
-                editingId = it.id
-                editorOpen = true
-            },
-            onPinChange = { bookmark, pinned ->
-                haptics.confirm()
-                onPinChange(bookmark, pinned)
-            },
-        )
+        if (loaded) {
+            BookmarkList(
+                bookmarks = visible,
+                showSections = folder == null && folders.isNotEmpty(),
+                pinnedUrls = pinnedUrls.orEmpty(),
+                emptyText =
+                    stringResource(
+                        if (sorted.isEmpty()) R.string.bookmarks_empty else R.string.bookmarks_no_matches,
+                    ),
+                onOpen = onOpen,
+                onEdit = {
+                    editingId = it.id
+                    editorOpen = true
+                },
+                onPinChange = { bookmark, pinned ->
+                    haptics.confirm()
+                    onPinChange(bookmark, pinned)
+                },
+            )
+        }
     }
 
-    if (editorOpen) {
-        val editing = editingId?.let { id -> bookmarks.firstOrNull { it.id == id } }
-        val close = { editorOpen = false }
+    val editing = editingId?.let { id -> sorted.firstOrNull { it.id == id } }
+    // A bookmark deleted elsewhere while its dialog is open closes the dialog, rather than
+    // turning it into an Add dialog that would save a copy.
+    val editingGone = loaded && editingId != null && editing == null
+    LaunchedEffect(editingGone) {
+        if (editingGone) {
+            editorOpen = false
+            editingId = null
+        }
+    }
+    if (editorOpen && loaded && !editingGone) {
+        val close = {
+            editorOpen = false
+            editingId = null
+        }
         BookmarkEditorDialog(
             initial = editing,
-            initiallyPinned = editing?.url?.let { it in pinnedUrls } ?: false,
+            initiallyPinned = editing?.url?.let { pinnedUrls.orEmpty().contains(it) } ?: false,
             defaultFolder = folder,
             onDismiss = close,
             onSave = { draft ->
@@ -432,13 +441,23 @@ private fun Bookmark.matches(query: String): Boolean {
 
 /**
  * Gives a typed address without a scheme `https://`, so `example.com` saves as a page.
- * Addresses with a scheme (`http://…`, `about:…`) are kept as typed.
+ * Addresses with a hierarchical scheme (`http://…`) or a known opaque one (`about:`,
+ * `mailto:`, …) are kept as typed; `localhost:8080` is a host and port, not a scheme.
  */
 internal fun normalizeUrlInput(input: String): String {
     val trimmed = input.trim()
-    val hasScheme = "://" in trimmed || trimmed.startsWith("about:", ignoreCase = true)
+    val scheme = SCHEME.find(trimmed)
+    val hasScheme =
+        scheme != null &&
+            (
+                trimmed.startsWith("//", startIndex = scheme.range.last + 1) ||
+                    scheme.groupValues[1].lowercase() in OPAQUE_SCHEMES
+            )
     return if (hasScheme) trimmed else "https://$trimmed"
 }
+
+private val SCHEME = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
+private val OPAQUE_SCHEMES = setOf("about", "mailto", "tel", "sms", "data", "view-source")
 
 internal const val BOOKMARK_LIST_TAG = "bookmark_list"
 internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"

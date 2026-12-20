@@ -140,7 +140,7 @@ entry, they may mark it **Reviewed** or delete it.
   through at about 6 %, which darkens light glass by about 1 % (well within the contrast
   margins), only raises contrast for light text in dark mode, and the Blur fill covers it.
 
-## FET-14: Local data layer, v1 Room schema and Bookmarks/History sheets (#PR)
+## FET-14: Local data layer, v1 Room schema and Bookmarks/History sheets (#3)
 
 - **Bookmarks are in v1.** The spec listed bookmarks with folders under "Later"; the brief
   asked for them now, so the spec gains a *Bookmarks and History* section and only nested
@@ -187,6 +187,17 @@ entry, they may mark it **Reviewed** or delete it.
   because the Material icons artifact is not a dependency; strings live in
   `strings_library.xml` to keep `strings.xml` free for parallel work. Material's
   `IconButton` lays out at 40 dp, so library icon buttons are sized to the full 48 dp.
+- **Code review dispositions (all fixed).** The bookmark dialog now waits for both the
+  bookmarks and the pinned URLs to load, so it can no longer start with the pin switch
+  off and unpin a page when saved. If the bookmark being edited is deleted elsewhere, the
+  dialog closes instead of turning into Add. `normalizeUrlInput` now only accepts a
+  scheme at the start of the address. `siteOrigin` reads only the scheme and authority, so
+  `_` hosts and unescaped query characters still have an origin. Sheet writes start
+  undispatched and are not cancelled, and failures are logged instead of crashing the app.
+  `BrowsingDataCleaner` attempts every store even when one fails. The History grouping's
+  idea of "today" is refreshed whenever the entries change and when the app resumes. The
+  entry subtitle comes from a string resource. A failed write gets no visible feedback
+  yet; FET-10 can add a snackbar if it wants one.
 - **Test note.** Robolectric's `@Config(qualifiers = "w411dp-h914dp")` made Compose never
   go idle once an `AlertDialog` with text fields opened, so the UI tests keep the default
   screen and scroll lazy lists to their nodes instead.

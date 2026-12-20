@@ -11,6 +11,16 @@ class SiteOriginTest {
         assertEquals("http://example.com", siteOrigin("http://example.com:80/"))
         assertEquals("http://localhost:8080", siteOrigin("http://localhost:8080/app"))
         assertEquals("https://example.com:8443", siteOrigin(" https://example.com:8443 "))
+        assertEquals("https://example.com", siteOrigin("https://user:pass@example.com/"))
+        assertEquals("http://[::1]:8080", siteOrigin("http://[::1]:8080/"))
+        assertEquals("https://[::1]", siteOrigin("https://[::1]:443"))
+    }
+
+    @Test
+    fun browserUrlsThatUriRejectsStillHaveAnOrigin() {
+        assertEquals("https://my_host.example.com", siteOrigin("https://my_host.example.com/"))
+        assertEquals("https://example.com", siteOrigin("https://example.com/search?q=a|b {c}"))
+        assertEquals("https://xn--bcher-kva.example", siteOrigin("https://Bücher.example/"))
     }
 
     @Test
@@ -19,5 +29,7 @@ class SiteOriginTest {
         assertNull(siteOrigin("data:text/plain,hi"))
         assertNull(siteOrigin("example.com"))
         assertNull(siteOrigin("not a url"))
+        assertNull(siteOrigin("https:///path"))
+        assertNull(siteOrigin("https://example.com:99999/"))
     }
 }

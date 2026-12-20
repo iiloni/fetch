@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.library
 
+import android.util.Log
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
@@ -272,6 +280,31 @@ internal fun LibraryEmptyState(
     )
 }
 
+/**
+ * Runs a sheet's data writes. A write starts on the spot and finishes even if the sheet
+ * leaves composition in the same frame as the tap; a failure is logged instead of crashing
+ * the app.
+ */
+@Composable
+internal fun rememberLibraryWriter(): (suspend () -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    return remember(scope) {
+        { block ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    try {
+                        block()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(LOG_TAG, "Library write failed", error)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** A URL as people read it: no scheme, `www.` or trailing slash. */
 internal fun displayUrl(url: String): String =
     url
@@ -281,6 +314,7 @@ internal fun displayUrl(url: String): String =
         .removeSuffix("/")
 
 internal const val LIBRARY_SEARCH_TAG = "library_search"
+private const val LOG_TAG = "FetchLibrary"
 
 private val ICON_SIZE = 22.dp
 private val SMALL_ICON_SIZE = 20.dp

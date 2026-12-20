@@ -1,7 +1,7 @@
 package org.iloni.fetch.core.data.sites
 
 import kotlinx.coroutines.flow.Flow
-import java.net.URI
+import java.net.IDN
 
 /**
  * Per-site choices that win over the responsive tier (spec: Responsive tiers). A null
@@ -37,12 +37,29 @@ interface SiteOverrideRepository {
 /**
  * The key overrides are stored under: a lowercase `scheme://host[:port]` without a default
  * port, or null for URLs without a host (`about:`, `data:`, …), which have no site settings.
+ *
+ * Only the scheme and authority are read, so characters a browser leaves unescaped in the
+ * path or query (`|`, `{`, spaces) and hostnames with `_` still have an origin, which
+ * `java.net.URI` would reject. Internationalized hosts are stored in their ASCII form.
  */
 fun siteOrigin(url: String): String? {
-    val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
-    val scheme = uri.scheme?.lowercase() ?: return null
-    val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-    val defaultPort = (scheme == "http" && uri.port == 80) || (scheme == "https" && uri.port == 443)
-    val port = if (uri.port == -1 || defaultPort) "" else ":${uri.port}"
-    return "$scheme://$host$port"
+    val match = ORIGIN.find(url.trim()) ?: return null
+    val scheme = match.groupValues[1].lowercase()
+    val authority = match.groupValues[2].substringAfterLast('@')
+    val (rawHost, rawPort) =
+        if (authority.startsWith("[")) {
+            val end = authority.indexOf(']').takeIf { it > 0 } ?: return null
+            authority.substring(0, end + 1) to authority.substring(end + 1).removePrefix(":")
+        } else {
+            authority.substringBefore(':') to authority.substringAfter(':', missingDelimiterValue = "")
+        }
+    val host = asciiHost(rawHost.trimEnd('.').lowercase()).takeIf { it.isNotEmpty() } ?: return null
+    val port = if (rawPort.isEmpty()) null else rawPort.toIntOrNull()?.takeIf { it in 0..65_535 } ?: return null
+    val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+    return if (port == null || defaultPort) "$scheme://$host" else "$scheme://$host:$port"
 }
+
+private val ORIGIN = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*)://([^/?#\\s]*)")
+
+private fun asciiHost(host: String): String =
+    if (host.all { it.code < 128 }) host else runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrDefault(host)

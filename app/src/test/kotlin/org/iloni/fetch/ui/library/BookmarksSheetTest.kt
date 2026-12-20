@@ -170,6 +170,39 @@ class BookmarksSheetTest {
     }
 
     @Test
+    fun theEditorClosesWhenItsBookmarkIsDeletedElsewhere() {
+        showSheet()
+
+        compose.onNodeWithContentDescription("Edit Mozilla").performClick()
+        compose.onNodeWithText("Edit bookmark").assertIsDisplayed()
+        bookmarks.state.value = bookmarks.state.value.filterNot { it.id == 1L }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Edit bookmark").assertDoesNotExist()
+        compose.onNodeWithText("Add bookmark").assertDoesNotExist()
+    }
+
+    @Test
+    fun nothingShowsUntilBookmarksAndPinsLoad() {
+        compose.setContent {
+            FetchTheme {
+                BookmarksSheetContent(
+                    bookmarks = listOf(Bookmark(1, "Mozilla", "https://www.mozilla.org/", null, 0, 0)),
+                    pinnedUrls = null,
+                    onOpen = {},
+                    onSave = { _, _ -> },
+                    onDelete = {},
+                    onPinChange = { _, _ -> },
+                )
+            }
+        }
+
+        compose.onNodeWithText("Bookmarks").assertIsDisplayed()
+        compose.onNodeWithText("Mozilla").assertDoesNotExist()
+        compose.onNodeWithText("No bookmarks yet").assertDoesNotExist()
+    }
+
+    @Test
     fun anEmptyLibrarySaysSo() {
         bookmarks.state.value = emptyList()
         showSheet()
@@ -192,6 +225,12 @@ class BookmarksSheetTest {
         assertEquals("https://example.com", normalizeUrlInput(" example.com "))
         assertEquals("http://localhost:8080/", normalizeUrlInput("http://localhost:8080/"))
         assertEquals("about:config", normalizeUrlInput("about:config"))
+        assertEquals("mailto:someone@example.com", normalizeUrlInput("mailto:someone@example.com"))
+        assertEquals("https://localhost:8080/", normalizeUrlInput("localhost:8080/"))
+        assertEquals(
+            "https://example.com/login?next=https://example.com/home",
+            normalizeUrlInput("example.com/login?next=https://example.com/home"),
+        )
         assertEquals("example.com/docs", displayUrl("https://www.example.com/docs/"))
     }
 }
