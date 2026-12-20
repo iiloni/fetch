@@ -32,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 private val SEARCH = SearchEngines.DuckDuckGo.searchTemplate
 
@@ -322,6 +323,26 @@ class BrowserControllerTest {
         }
 
     @Test
+    fun aTabOpenedInTheBackgroundLoadsWhenFirstShown() =
+        runTest {
+            start()
+            controller.submit("news.example", SEARCH)
+            val opener = engine.session
+            controller.openTab("https://other.example/")
+            val sessions = engine.sessions.size
+
+            opener.openInNewTab("https://story.example/")
+            runCurrent()
+            val story = state.normalTabs.single { it.url == "https://story.example/" }
+            assertNotEquals(story.id, state.activeTabId)
+            assertEquals("no page runs unseen", sessions, engine.sessions.size)
+
+            controller.selectTab(story.id)
+            assertEquals(sessions + 1, engine.sessions.size)
+            assertEquals(listOf("https://story.example/"), engine.session.loadedUrls)
+        }
+
+    @Test
     fun aTabWhoseOpenerClosedLeavesTheAppOnBack() =
         runTest {
             start()
@@ -425,6 +446,38 @@ class BrowserControllerTest {
             assertEquals(listOf("one", shared), state.normalTabs.map { it.id })
             assertEquals(shared, state.activeTabId)
             assertEquals("the restored tab waits in the background", 1, engine.sessions.size)
+        }
+
+    @Test
+    fun tabsThatCouldNotBeReadAreNeverReplaced() =
+        runTest {
+            savedTabs.state.value = listOf(saved("one", active = true), saved("two"))
+            savedTabs.restoreFailure = IOException("disk I/O error")
+            val picture = File(thumbnailDirectory, "one.webp").apply { writeText("picture") }
+            val errors = mutableListOf<String>()
+            controller =
+                testBrowserController(
+                    engine = engine,
+                    scope = controllerScope(),
+                    savedTabs = savedTabs,
+                    history = history,
+                    thumbnails = TabThumbnailStore(thumbnailDirectory, io = StandardTestDispatcher(testScheduler)),
+                    onError = { message, _ -> errors += message },
+                )
+            runCurrent()
+            assertEquals(listOf("Could not restore tabs"), errors)
+            assertTrue(state.isRestored)
+
+            controller.submit("new.example", SEARCH)
+            val new = active.id
+            settle()
+            assertEquals(
+                setOf("one", "two", new),
+                savedTabs.state.value
+                    .map { it.id }
+                    .toSet(),
+            )
+            assertTrue("a saved picture stays", picture.exists())
         }
 
     // Saving

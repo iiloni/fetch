@@ -342,7 +342,7 @@ internal class GeckoEngineSession(
             lastVisitedURL: String?,
             flags: Int,
         ): GeckoResult<Boolean> {
-            val visit = visitToRecord(url, flags, isPrivate) ?: return GeckoResult.fromValue(false)
+            val visit = visitToRecord(url, lastVisitedURL, flags, isPrivate) ?: return GeckoResult.fromValue(false)
             mutableEvents.tryEmit(EngineEvent.PageVisited(visit))
             return GeckoResult.fromValue(true)
         }
@@ -473,10 +473,12 @@ private fun LinkRequest.staysOnSite(): Boolean {
 
 /**
  * The address a visit adds to history, or null: only top-level web pages of a regular
- * session, never a redirect that led elsewhere or an error page.
+ * session, never a redirect that led elsewhere, an error page or a reload of the page
+ * the session last visited ([lastVisitedUrl]).
  */
 internal fun visitToRecord(
     url: String,
+    lastVisitedUrl: String?,
     flags: Int,
     isPrivate: Boolean,
 ): String? {
@@ -486,6 +488,7 @@ internal fun visitToRecord(
             GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR
     return url.takeIf {
         !isPrivate &&
+            url != lastVisitedUrl &&
             flags and GeckoSession.HistoryDelegate.VISIT_TOP_LEVEL != 0 &&
             flags and skipped == 0 &&
             LinkKind.of(url) == LinkKind.Web

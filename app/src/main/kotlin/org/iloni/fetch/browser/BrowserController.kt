@@ -102,6 +102,13 @@ class BrowserController(
     private var stripChanged = false
     private val changedTabs = mutableSetOf<String>()
 
+    /**
+     * The saved tabs could not be read at launch. They are still on disk, so this run only
+     * adds and updates tabs and keeps every saved picture, rather than replacing what it
+     * never saw.
+     */
+    private var savedTabsUnread = false
+
     /** History writes, in order, off the caller's path. */
     private val historyWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
@@ -130,8 +137,9 @@ class BrowserController(
 
     /**
      * Opens a tab, in private mode or not, after its opener ([parentId]) or at the end, and
-     * shows it if [select]. With a [url] its session opens and loads it at once; without one
-     * it is a new tab page whose session waits for the address bar.
+     * shows it if [select]. A shown tab with a [url] loads it at once; one left in the
+     * background loads it when first shown, like a restored tab, so no unseen page runs.
+     * Without a url it is a new tab page whose session waits for the address bar.
      */
     fun openTab(
         url: String? = null,
@@ -148,7 +156,6 @@ class BrowserController(
             val added = state.withTabs(isPrivate, list.toMutableList().apply { add(position, tab) })
             if (select) added.showing(tab) else added
         }
-        if (url != null) openSessionFor(tab)
         if (select) syncActiveSession()
         if (!isPrivate) stripChanged()
         return tab.id
@@ -526,6 +533,7 @@ class BrowserController(
                 throw e
             } catch (e: Exception) {
                 onError("Could not restore tabs", e)
+                savedTabsUnread = true
                 emptyList()
             }
         saved.forEach { tab -> tab.sessionStateJson?.let { pendingStates[tab.id] = it } }
@@ -548,6 +556,7 @@ class BrowserController(
         keepATab()
         syncActiveSession()
         if (openedMeanwhile) stripChanged()
+        if (savedTabsUnread) return
         thumbnails.retainOnly(
             mutableTabs.value.normalTabs
                 .map { it.id }
@@ -585,10 +594,10 @@ class BrowserController(
         persistLock.withLock {
             withContext(NonCancellable) {
                 try {
-                    if (wholeStrip) {
-                        savedTabs.replaceAll(all)
-                    } else {
-                        all.filter { it.id in changed }.forEach { savedTabs.save(it) }
+                    when {
+                        wholeStrip && !savedTabsUnread -> savedTabs.replaceAll(all)
+                        wholeStrip -> all.forEach { savedTabs.save(it) }
+                        else -> all.filter { it.id in changed }.forEach { savedTabs.save(it) }
                     }
                 } catch (e: Exception) {
                     onError("Could not save tabs", e)

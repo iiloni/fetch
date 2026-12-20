@@ -75,10 +75,14 @@ class FakeSavedTabRepository(
     var restores = 0
         private set
 
+    /** Thrown by [restore] instead of reading, like a database that cannot be opened. */
+    var restoreFailure: Exception? = null
+
     override fun tabs(): Flow<List<SavedTab>> = state
 
     override suspend fun restore(): List<SavedTab> {
         restores++
+        restoreFailure?.let { throw it }
         return state.value
     }
 
@@ -119,6 +123,7 @@ fun testBrowserController(
     savedTabs: SavedTabRepository = FakeSavedTabRepository(),
     history: HistoryRepository = FakeHistoryRepository(),
     thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory()),
+    onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
 ): BrowserController =
     BrowserController(
         engine = engine,
@@ -126,7 +131,7 @@ fun testBrowserController(
         history = history,
         thumbnails = thumbnails,
         scope = scope,
-        onError = { message, error -> throw AssertionError(message, error) },
+        onError = onError,
     )
 
 fun temporaryDirectory(): File = Files.createTempDirectory("fetch-test").toFile().apply { deleteOnExit() }

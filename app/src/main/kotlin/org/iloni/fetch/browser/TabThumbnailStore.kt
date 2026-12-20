@@ -93,16 +93,19 @@ class TabThumbnailStore(
 
     /**
      * Keeps the pictures of [tabIds], the restored regular tabs, and deletes every other file:
-     * pictures of tabs that closed while a deletion could not finish.
+     * pictures of tabs that closed while a deletion could not finish. A kept tab's picture
+     * being written (a tab opened before restoring finished) is left to its save.
      */
     suspend fun retainOnly(tabIds: Set<String>) {
         withContext(io) {
             directory.listFiles()?.forEach { file ->
-                val id = file.name.removeSuffix(EXTENSION)
-                if (file.name.endsWith(EXTENSION) && id in tabIds && fileFor(id) != null) {
-                    saved += id
-                } else {
-                    file.delete()
+                val name = file.name.removeSuffix(PARTIAL_SUFFIX)
+                val id = name.removeSuffix(EXTENSION)
+                val kept = name.endsWith(EXTENSION) && id in tabIds && fileFor(id) != null
+                when {
+                    !kept -> file.delete()
+                    name != file.name -> Unit
+                    else -> saved += id
                 }
             }
         }

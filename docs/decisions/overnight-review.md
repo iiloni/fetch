@@ -432,3 +432,13 @@ entry, they may mark it **Reviewed** or delete it.
   (YouTube, Maps) and a Chrome-installed PWA, `intent:` links with a fallback, a `mailto:`
   link with and without a mail app, and that closing the last private tab clears its
   cookies.
+- **`/code-review` findings and dispositions.** Fixed: a failed read of the saved tabs at
+  launch no longer lets the next save replace them with a blank tab or delete their
+  pictures (that run only upserts); a tab a background page opens with `target=_blank`
+  loads when first shown instead of running unseen; a reload (`lastVisitedURL` equal to the
+  URL) is not a new visit; and cleaning pictures at launch leaves a kept tab's picture that
+  is still being written. Kept as is: showing a restored tab again records one visit at that
+  time, since the user is looking at the page again, and history is one row per URL, so
+  nothing is duplicated.
+- **Merged with FET-15.** The session now uses the package's shared `GeckoResult.await`, and
+  the controller runs in `AppContainer`'s app scope.

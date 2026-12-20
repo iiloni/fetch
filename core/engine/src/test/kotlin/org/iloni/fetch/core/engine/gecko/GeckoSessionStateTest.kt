@@ -109,15 +109,17 @@ class GeckoSessionStateTest {
     fun onlyTopLevelPagesOfRegularSessionsAreVisits() {
         val top = HistoryDelegate.VISIT_TOP_LEVEL
         val url = "https://example.com/"
-        assertEquals(url, visitToRecord(url, top, isPrivate = false))
-        assertEquals(url, visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_TEMPORARY, isPrivate = false))
-        assertNull("private", visitToRecord(url, top, isPrivate = true))
-        assertNull("a frame", visitToRecord(url, 0, isPrivate = false))
-        assertNull("an error page", visitToRecord(url, top or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR, false))
-        assertNull("a redirect", visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_SOURCE, false))
-        assertNull(visitToRecord(url, top or HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT, false))
-        assertNull("blank", visitToRecord("about:blank", top, isPrivate = false))
-        assertNull(visitToRecord("data:text/html,hi", top, isPrivate = false))
+        assertEquals(url, visitToRecord(url, null, top, isPrivate = false))
+        assertEquals(url, visitToRecord(url, null, top or HistoryDelegate.VISIT_REDIRECT_TEMPORARY, isPrivate = false))
+        assertNull("private", visitToRecord(url, null, top, isPrivate = true))
+        assertNull("a frame", visitToRecord(url, null, 0, isPrivate = false))
+        assertNull("an error page", visitToRecord(url, null, top or HistoryDelegate.VISIT_UNRECOVERABLE_ERROR, false))
+        assertNull("a redirect", visitToRecord(url, null, top or HistoryDelegate.VISIT_REDIRECT_SOURCE, false))
+        assertNull(visitToRecord(url, null, top or HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT, false))
+        assertNull("blank", visitToRecord("about:blank", null, top, isPrivate = false))
+        assertNull(visitToRecord("data:text/html,hi", null, top, isPrivate = false))
+        assertNull("a reload", visitToRecord(url, url, top, isPrivate = false))
+        assertEquals(url, visitToRecord(url, "https://example.com/before", top, isPrivate = false))
     }
 
     @Test
