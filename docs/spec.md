@@ -37,14 +37,15 @@ within thumb reach. It has four states, morphing between them on the shared moti
 | **Browsing** | The page's host (or title), its security state, the tab count and the menu. Tapping the host starts editing. |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap or an upward scroll restores Browsing. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
-| **Find in page** | The query field, match count and previous/next, replacing the address. Closing it returns to Browsing. |
+| **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
 
 The bar is glass: the page shows blurred through it where the engine's surface allows,
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 
 ### Gestures
 
-- **Swipe left or right on the pill** moves to the adjacent tab, following the finger.
+- **Swipe left or right on the pill** moves to the adjacent tab, following the finger, in
+  the Compact tier (the Expanded tier has its tab strip) **(default)**.
 - **Swipe up on the pill** opens the tab switcher.
 - **Pull down at the top of a page** refreshes it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by

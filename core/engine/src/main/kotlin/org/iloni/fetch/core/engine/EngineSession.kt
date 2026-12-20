@@ -117,6 +117,28 @@ interface EngineSession : AutoCloseable {
      */
     suspend fun captureThumbnail(maxWidthPx: Int = THUMBNAIL_MAX_WIDTH_PX): Bitmap?
 
+    /**
+     * Find in page: what is searched for, which match is selected and how many there are.
+     * Results arrive from the page after each call below, so the counts may trail the query
+     * for a moment.
+     */
+    val findState: StateFlow<EngineFindState>
+
+    /**
+     * Highlights every match of [query] in the page and selects the next one, scrolling it into
+     * view; called again as the query is typed. An empty [query] is the same as [clearFind].
+     */
+    fun findInPage(query: String)
+
+    /** Selects the match after the current one, wrapping at the end of the page. */
+    fun findNext()
+
+    /** Selects the match before the current one, wrapping at the start of the page. */
+    fun findPrevious()
+
+    /** Ends find in page: removes the highlights and resets [findState]. */
+    fun clearFind()
+
     override fun close()
 
     companion object {

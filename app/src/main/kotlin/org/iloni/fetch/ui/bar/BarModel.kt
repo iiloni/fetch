@@ -6,8 +6,24 @@ import org.iloni.fetch.tier.LayoutTier
 import java.net.URLDecoder
 import kotlin.math.abs
 
-/** The bar's states (spec: The bar). Find in page comes with its own epic. */
-enum class BarMode { Browsing, Collapsed, Editing }
+/** The bar's states (spec: The bar). */
+enum class BarMode { Browsing, Collapsed, Editing, FindInPage }
+
+/**
+ * The bar's state from what the chrome is doing: editing the address wins over finding in the
+ * page, and both over scroll collapse, so a page scrolling to a match never shrinks the bar.
+ */
+fun barMode(
+    editing: Boolean,
+    finding: Boolean,
+    collapsed: Boolean,
+): BarMode =
+    when {
+        editing -> BarMode.Editing
+        finding -> BarMode.FindInPage
+        collapsed -> BarMode.Collapsed
+        else -> BarMode.Browsing
+    }
 
 /** When the bar collapses and comes back, in engine scroll pixels. */
 data class ScrollCollapsePolicy(

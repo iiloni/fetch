@@ -13,6 +13,7 @@ import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
@@ -67,6 +68,14 @@ class FakeBrowserEngine(
     override fun releaseActivityLauncher(launcher: EngineActivityLauncher) {
         if (activityLauncher === launcher) activityLauncher = null
     }
+
+    /** How many times [clearBrowsingData] ran. */
+    var browsingDataClears = 0
+        private set
+
+    override suspend fun clearBrowsingData() {
+        browsingDataClears++
+    }
 }
 
 /**
@@ -75,6 +84,8 @@ class FakeBrowserEngine(
  * engine would, and a regular session reports each web page it commits as a visit and a
  * change to its saved state. [saveState] serializes the history, so a restored fake session
  * comes back with it, and a private one, like the engine's, returns nothing.
+ *
+ * Find in page searches [pageText], case-insensitively, and answers at once.
  *
  * The test plays the page asking with [showPrompt] and [requestPermission]; the requests
  * record their own answers through the callbacks the test builds them with. [close]
@@ -246,6 +257,64 @@ class FakeEngineSession(
     override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
         thumbnailCaptures++
         return thumbnail.takeUnless { isClosed || state.value.isBlank }
+    }
+
+    /** What find in page searches. */
+    var pageText: String = ""
+
+    private val mutableFindState = MutableStateFlow(EngineFindState())
+    override val findState: StateFlow<EngineFindState> = mutableFindState.asStateFlow()
+
+    /** How many times [clearFind] removed a search that was showing. */
+    var findClears = 0
+        private set
+
+    override fun findInPage(query: String) {
+        if (query.isEmpty()) {
+            clearFind()
+            return
+        }
+        val total = countMatches(query)
+        mutableFindState.value =
+            EngineFindState(
+                query = query,
+                currentMatch =
+                    if (total >
+                        0
+                    ) {
+                        1
+                    } else {
+                        0
+                    },
+                totalMatches = total,
+                isActive = true,
+            )
+    }
+
+    override fun findNext() = stepFind(1)
+
+    override fun findPrevious() = stepFind(-1)
+
+    override fun clearFind() {
+        if (mutableFindState.value.isActive) findClears++
+        mutableFindState.value = EngineFindState()
+    }
+
+    private fun stepFind(by: Int) {
+        val find = mutableFindState.value
+        if (!find.isActive || !find.hasMatches) return
+        val next = (find.currentMatch - 1 + by).mod(find.totalMatches) + 1
+        mutableFindState.value = find.copy(currentMatch = next)
+    }
+
+    private fun countMatches(query: String): Int {
+        var count = 0
+        var from = pageText.indexOf(query, ignoreCase = true)
+        while (from >= 0) {
+            count++
+            from = pageText.indexOf(query, from + query.length, ignoreCase = true)
+        }
+        return count
     }
 
     override fun close() {

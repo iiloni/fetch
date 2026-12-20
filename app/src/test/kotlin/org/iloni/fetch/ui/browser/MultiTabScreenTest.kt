@@ -38,6 +38,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.PRIVATE_TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.PRIVATE_TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TABS_EMPTY_TAG
@@ -95,6 +96,7 @@ class MultiTabScreenTest {
                     appLauncher = { link -> appOpens.also { launched += link } },
                     onReturnToApp = { returnedToApp++ },
                     shortcuts = shortcuts,
+                    library = fakeLibrary(),
                 )
             }
         }

@@ -7,16 +7,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,15 +49,30 @@ data class MenuItem(
     val icon: ImageVector?,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
-    /** Shown with a check when true; null for plain actions. */
+    /** A switch's state, shown with a check when on; null for plain actions. */
     val checked: Boolean? = null,
+    val tag: String? = null,
+    /** A second line, such as where a setting's value comes from. */
+    val detail: String? = null,
+)
+
+/** One of the icon buttons along the top of the overflow menu. */
+data class MenuAction(
+    /** Read out, since the button shows only its icon. */
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    /** Drawn in the accent, e.g. the star of a page that is bookmarked. */
+    val active: Boolean = false,
     val tag: String? = null,
 )
 
 /**
  * The bar's overflow menu: thick glass over the page, above the menu button, on the side the
- * button is on. Drawn in the screen's own tree so its glass can blur the page. A tap outside
- * closes it.
+ * button is on. A row of icon [actions] (forward, reload, share, bookmark) sits on top of the
+ * [items]; the items scroll when the window is too short for all of them. Drawn in the
+ * screen's own tree so its glass can blur the page. A tap outside closes it.
  */
 @Composable
 fun OverflowMenu(
@@ -62,6 +80,7 @@ fun OverflowMenu(
     side: UrlPillSide,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    actions: List<MenuAction> = emptyList(),
 ) {
     val spacing = FetchTheme.spacing
     val title = stringResource(R.string.bar_menu)
@@ -78,21 +97,62 @@ fun OverflowMenu(
                         } else {
                             AbsoluteAlignment.BottomRight
                         },
-                    ).windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-                    ).padding(
+                    ).windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(
                         start = spacing.gutter,
+                        top = spacing.gutter,
                         end = spacing.gutter,
                         bottom = spacing.pillHeight + spacing.pillMargin * 2,
                     ).width(MENU_WIDTH)
                     .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
                     .consumeTaps()
                     .semantics { paneTitle = title }
-                    .padding(vertical = spacing.xs)
                     .testTag(MENU_TAG),
         ) {
-            items.forEach { item -> MenuRow(item) }
+            if (actions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.xs, vertical = spacing.xs),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    actions.forEach { action -> MenuActionButton(action) }
+                }
+                HorizontalDivider(color = FetchTheme.colors.glassBorder)
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = spacing.xs),
+            ) {
+                items.forEach { item -> MenuRow(item) }
+            }
         }
+    }
+}
+
+@Composable
+private fun MenuActionButton(
+    action: MenuAction,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    Box(
+        modifier =
+            modifier
+                .size(FetchTheme.spacing.touchTarget)
+                .clip(FetchTheme.shapes.control)
+                .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+                .alpha(if (action.enabled) 1f else DISABLED_ALPHA)
+                .then(if (action.tag != null) Modifier.testTag(action.tag) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = action.icon,
+            contentDescription = action.label,
+            tint = if (action.active) colors.accent else colors.content,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -103,15 +163,26 @@ private fun MenuRow(
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
+    val checked = item.checked
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = spacing.touchTarget)
                 .clip(FetchTheme.shapes.control)
-                .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
-                .alpha(if (item.enabled) 1f else DISABLED_ALPHA)
-                .padding(horizontal = spacing.lg)
+                .then(
+                    if (checked != null) {
+                        Modifier.toggleable(
+                            value = checked,
+                            enabled = item.enabled,
+                            role = Role.Switch,
+                            onValueChange = { item.onClick() },
+                        )
+                    } else {
+                        Modifier.clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
+                    },
+                ).alpha(if (item.enabled) 1f else DISABLED_ALPHA)
+                .padding(horizontal = spacing.lg, vertical = spacing.xs)
                 .then(if (item.tag != null) Modifier.testTag(item.tag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
@@ -119,14 +190,16 @@ private fun MenuRow(
         Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
             item.icon?.let { Icon(imageVector = it, contentDescription = null, tint = colors.content) }
         }
-        Text(
-            text = item.label,
-            style = FetchTheme.typography.label,
-            color = colors.content,
-            modifier = Modifier.weight(1f),
-        )
-        if (item.checked != null) {
-            if (item.checked) {
+        Column(Modifier.weight(1f)) {
+            Text(text = item.label, style = FetchTheme.typography.label, color = colors.content)
+            if (item.detail != null) {
+                Spacer(Modifier.height(spacing.xxs))
+                // Thick glass keeps muted text legible over any page (ADR 0002).
+                Text(text = item.detail, style = FetchTheme.typography.caption, color = colors.contentMuted)
+            }
+        }
+        if (checked != null) {
+            if (checked) {
                 Icon(
                     imageVector = FetchIcons.Check,
                     contentDescription = null,
@@ -140,7 +213,7 @@ private fun MenuRow(
     }
 }
 
-private val MENU_WIDTH = 248.dp
+private val MENU_WIDTH = 264.dp
 
 /** Disabled rows dim (WCAG exempts inactive controls from the contrast minimums). */
 private const val DISABLED_ALPHA = 0.55f
@@ -152,3 +225,12 @@ const val MENU_NEW_TAB_TAG = "menu_new_tab"
 const val MENU_NEW_PRIVATE_TAB_TAG = "menu_new_private_tab"
 const val MENU_CLOSE_TAB_TAG = "menu_close_tab"
 const val MENU_CLOSE_PRIVATE_TABS_TAG = "menu_close_private_tabs"
+const val MENU_FORWARD_TAG = "menu_forward"
+const val MENU_RELOAD_TAG = "menu_reload"
+const val MENU_SHARE_TAG = "menu_share"
+const val MENU_BOOKMARK_TAG = "menu_bookmark"
+const val MENU_BOOKMARKS_TAG = "menu_bookmarks"
+const val MENU_HISTORY_TAG = "menu_history"
+const val MENU_DOWNLOADS_TAG = "menu_downloads"
+const val MENU_FIND_TAG = "menu_find"
+const val MENU_SETTINGS_TAG = "menu_settings"

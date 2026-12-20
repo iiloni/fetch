@@ -25,6 +25,7 @@ import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.StorageController
 import java.io.File
 
 /**
@@ -89,6 +90,10 @@ class GeckoBrowserEngine(
 
     override fun releaseActivityLauncher(launcher: EngineActivityLauncher) {
         if (activities.launcher === launcher) activities.launcher = null
+    }
+
+    override suspend fun clearBrowsingData() {
+        runtime.storageController.clearData(StorageController.ClearFlags.ALL).await()
     }
 
     companion object {

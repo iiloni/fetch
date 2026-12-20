@@ -45,6 +45,13 @@ interface BrowserEngine {
      * the launcher of an instance that started before it finished.
      */
     fun releaseActivityLauncher(launcher: EngineActivityLauncher)
+
+    /**
+     * Removes what the engine keeps for every site: cookies, site storage, caches, sign-in
+     * sessions and site permissions (spec: History, Clear browsing data). Open tabs stay open.
+     * Starts the engine if it was not running. Main thread only.
+     */
+    suspend fun clearBrowsingData()
 }
 
 /** Starts an activity for the engine and reports its result. */

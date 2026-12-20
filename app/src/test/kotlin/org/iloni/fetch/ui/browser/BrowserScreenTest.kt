@@ -57,6 +57,7 @@ import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
 import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +102,7 @@ class BrowserScreenTest {
                     window = window,
                     showDebugTools = showDebugTools,
                     shortcuts = FakeShortcutRepository(),
+                    library = fakeLibrary(),
                 )
             }
         }
@@ -404,9 +406,10 @@ class BrowserScreenTest {
         show()
         load("https://one.example/")
         load("https://two.example/")
+        compose.runOnIdle { controller.goBack() }
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithText("Back").performClick()
-        assertEquals("https://one.example/", session.state.value.url)
+        compose.onNodeWithTag(MENU_FORWARD_TAG).performClick()
+        assertEquals("https://two.example/", session.state.value.url)
 
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()

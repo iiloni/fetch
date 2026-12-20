@@ -39,6 +39,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.TierOverride
 import java.util.UUID
@@ -112,6 +113,9 @@ class BrowserController(
 
     /** The tabs' pictures, for the tab switcher to show. */
     val tabThumbnails: TabThumbnailStore get() = thumbnails
+
+    /** The engine's add-ons (uBlock Origin), for the ad blocker banner over the page. */
+    val extensions: ExtensionManager get() = engine.extensions
 
     /** Open sessions by tab id, each with the job that follows it. */
     private val live = mutableMapOf<String, LiveTab>()

@@ -717,3 +717,75 @@ entry, they may mark it **Reviewed** or delete it.
   (expected to fail, above); opening finished files; YouTube fullscreen into
   picture-in-picture by Home and by gesture, then closing and expanding the window; headset
   and Bluetooth play/pause; lock screen controls; a phone call pausing playback.
+
+## FET-10: Pill gestures, the v1 overflow menu and Find in page
+
+- **Sideways swipes are Compact only; swipe up works in both tiers.** Both work on the
+  browsing pill and the collapsed mini-pill. The Expanded tier switches tabs in its strip,
+  so its URL pill leaves sideways drags alone (the spec now says so), but it still opens the
+  switcher on a swipe up, since it has no tab count. The detector sits before the pill's
+  drag translation in the modifier chain, so the finger is measured on a still element, and
+  an interrupted drag (the bar hiding mid-swipe) still springs the pill back. A swipe toward the start
+  (left in a left-to-right layout) brings the next tab, as turning a page does; right-to-left
+  layouts mirror it. Swiping does not wrap past the first or last tab.
+- **Thresholds.** A drag is taken once past the touch slop and locks to the way it mostly
+  went (a perfect diagonal counts as up, so an upward flick is never a tab swipe; a
+  downward drag is left alone). Releasing commits at 72 dp sideways or 48 dp up, or on a
+  flick of 900 dp/s that travelled at least 16 dp the same way. Toward a tab the pill follows
+  the finger; past the last tab and upward it stretches on a rubber band capped at 28 dp.
+  One haptic tick as a swipe crosses the commit point (`tabSwitch` sideways, `pillSnap`
+  up), or at release for a flick that never crossed it; the switcher plays its own
+  `sheetOpen` once it settles (FET-11), so swiping up does not play it twice. After a tab
+  switch the new tab's pill springs in from the side the swipe came from. TalkBack gets
+  "Next tab" and "Previous tab" as custom actions on the address (or the mini-pill), the
+  elements it focuses; the tab count already opens the switcher.
+- **Taps are never stolen.** The detector consumes moves only after the slop, so the address,
+  tab count and menu buttons keep their taps, and a swipe that starts on one of them cancels
+  its tap instead of firing it.
+- **Find in page is not saved across process death.** Its highlights live in the engine
+  session, which does not outlive the screen, so the bar's find state is plain `remember`
+  and leaving the screen clears the search. A new page (a load starting, or the address
+  changing other than by its fragment), switching tabs,
+  Back, starting to edit the address and the close button all end it, and each clears the
+  session that was searched, so highlights never linger in a background tab. Back goes:
+  debug panel, menu, library sheet, tab switcher, editing, find, fullscreen, then page
+  history.
+- **Find runs as you type and keeps only the latest answer.** `PageFinder` numbers each
+  request to GeckoView's `SessionFinder` and drops answers to older ones, so typing quickly
+  or closing mid-search never shows stale counts. While a new query's answer is out,
+  `EngineFindState.isSearching` is set: the previous counts stay on screen, muted, rather
+  than flicker to 0/0, but previous / next wait and the count is not announced until the
+  page answers. Matches are highlighted with a link
+  outline, without dimming the page. The pill uses thick glass, like Editing, because its
+  placeholder and the muted `0/0` need it (ADR 0002).
+- **The menu.** A row of icon actions (forward, reload or stop, share, bookmark star) over
+  the list: new tab, new private tab, Bookmarks, History, Find in page, Desktop site, close
+  tab, close private tabs and the debug entry. Back left the menu: system back does it, and
+  the spec's v1 list does not name it. The star toggles in place and the menu stays open,
+  so the filled star confirms it; every other action closes the menu. The list scrolls
+  when the window is too short. Desktop site is a switch whose second line says "Follows
+  the screen size" or "Chosen for this site" (from `BrowserController.desktopSite`).
+- **Downloads and Settings are hooks, not dead rows.** `BrowserScreen` takes
+  `onOpenDownloads` and `onOpenSettings`; their rows appear only when passed. FET-17 merged
+  while this was in review without mounting its `DownloadsSheet`, and this change kept to its
+  brief (no `MainActivity` edits), so the Downloads row waits for a follow-up that mounts the
+  sheet and passes `onOpenDownloads`; FET-18 does the same for Settings.
+- **Bookmarking from a private tab is allowed.** It is an explicit save the user asks for,
+  as in Firefox and Chrome; nothing is written without that tap. Sharing likewise.
+- **Library wiring without `MainActivity`.** `BrowserScreen`'s new `library`
+  (`LibraryRepositories`: bookmarks, history and the `BrowsingDataCleaner`) defaults to the
+  app container's, like `shortcuts`. The banner reads `BrowserController.extensions`, so
+  screen tests never touch the real engine. Opening a bookmark or history entry loads it in
+  the current tab.
+- **"Clear browsing data" clears the engine for real.** The cleaner needed the engine's
+  cookies, storage and cache cleared, so `BrowserEngine.clearBrowsingData` calls GeckoView's
+  `StorageController.clearData(ALL)`, which also clears site permissions (the spec's "site
+  settings"). It starts the engine only when the user confirms the dialog.
+- **The ad blocker banner** sits above the pill, at most 560 dp wide, and only while the
+  chrome is at rest (Browsing or Collapsed, nothing open over the page, not in FET-17's
+  picture-in-picture). A new `visible`
+  parameter hides it otherwise, keeping it composed, so a dismissal or a running retry
+  survives the menu opening.
+- **Sheets** float at the bottom like the pill, 85% of the window tall and at most 640 dp
+  wide, on the sheet spring, with `sheetOpen` on opening; a tap above the sheet or Back
+  closes them.
