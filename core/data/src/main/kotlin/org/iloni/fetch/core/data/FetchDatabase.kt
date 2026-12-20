@@ -4,22 +4,58 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import org.iloni.fetch.core.data.bookmarks.BookmarkDao
+import org.iloni.fetch.core.data.bookmarks.BookmarkEntity
+import org.iloni.fetch.core.data.downloads.DownloadRecordDao
+import org.iloni.fetch.core.data.downloads.DownloadRecordEntity
+import org.iloni.fetch.core.data.history.HistoryDao
+import org.iloni.fetch.core.data.history.HistoryEntryEntity
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcutDao
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcutEntity
+import org.iloni.fetch.core.data.sites.SiteOverrideDao
+import org.iloni.fetch.core.data.sites.SiteOverrideEntity
+import org.iloni.fetch.core.data.tabs.SavedTabDao
+import org.iloni.fetch.core.data.tabs.SavedTabEntity
 
 /**
  * The app's one local database. Schemas are exported to `core/data/schemas`; every
- * version bump needs a migration and a test against the exported schema.
+ * version bump needs a migration in [FetchMigrations] and a test against the exported schema.
+ *
+ * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data).
  */
-@Database(entities = [PinnedShortcutEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [
+        PinnedShortcutEntity::class,
+        BookmarkEntity::class,
+        HistoryEntryEntity::class,
+        SiteOverrideEntity::class,
+        DownloadRecordEntity::class,
+        SavedTabEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
+)
 internal abstract class FetchDatabase : RoomDatabase() {
     abstract fun pinnedShortcuts(): PinnedShortcutDao
+
+    abstract fun bookmarks(): BookmarkDao
+
+    abstract fun history(): HistoryDao
+
+    abstract fun siteOverrides(): SiteOverrideDao
+
+    abstract fun downloads(): DownloadRecordDao
+
+    abstract fun savedTabs(): SavedTabDao
 
     companion object {
         const val FILE_NAME = "fetch.db"
 
         fun open(context: Context): FetchDatabase =
-            Room.databaseBuilder(context.applicationContext, FetchDatabase::class.java, FILE_NAME).build()
+            Room
+                .databaseBuilder(context.applicationContext, FetchDatabase::class.java, FILE_NAME)
+                .addMigrations(*FetchMigrations.ALL)
+                .build()
 
         fun inMemory(context: Context): FetchDatabase =
             Room.inMemoryDatabaseBuilder(context.applicationContext, FetchDatabase::class.java).build()

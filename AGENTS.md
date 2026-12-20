@@ -19,7 +19,7 @@ Collapsed and Editing states, or the Expanded row with a detached URL pill and a
 preview), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu, a new tab
 placeholder and, in debug and dev builds, the Milestone 1 debug panel. `BrowserController`
 (held by `AppContainer`) owns the session, submits typed input through `AddressResolver`
-with DuckDuckGo search, and makes desktop mode follow the tier. `LayoutTierPolicy` picks
+with the search engine setting, and makes desktop mode follow the tier. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`). `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
@@ -33,10 +33,14 @@ and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all 
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
 `GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh) and `AddressResolver` (typed
 input to URL or search); its `testFixtures` hold `FakeBrowserEngine` and
-`FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase`,
-pinned shortcuts behind `ShortcutRepository`) and DataStore settings (`SettingsRepository`:
-`CollapseStrategy`, `UrlPillSide`, and the fixed `BarPosition`), built by `DataModule`.
-There is one tab, no history or tab persistence yet, and no process-death restore.
+`FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
+saved tabs, each behind a repository interface) and DataStore settings
+(`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
+`SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
+`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, not yet opened
+from anywhere. There is one tab; history, saved tabs and site overrides are not recorded
+yet, and there is no process-death restore.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.

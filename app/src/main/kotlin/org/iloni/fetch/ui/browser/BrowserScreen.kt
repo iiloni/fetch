@@ -198,7 +198,7 @@ fun BrowserScreen(
         }
     BackHandler(enabled = backAction != null) { backAction?.invoke() }
 
-    val searchTemplate = controller.searchEngine.template
+    val searchTemplate = browserSettings.searchEngine.searchTemplate
     val label = addressLabel(page.url, searchTemplate)
     val chrome =
         PageChrome(
@@ -218,7 +218,9 @@ fun BrowserScreen(
     CompositionLocalProvider(
         LocalFetchGlassState provides rememberHazeState(),
         // Fetch's own new tab page can always be blurred; a page only through a TextureView.
-        LocalFetchGlassBlurEnabled provides (debug.renderBackend.supportsBackdropBlur || page.isBlank),
+        // The live blur setting turns it off everywhere, for the plain tint.
+        LocalFetchGlassBlurEnabled provides
+            (browserSettings.preferLiveBlur && (debug.renderBackend.supportsBackdropBlur || page.isBlank)),
     ) {
         val glass = FetchTheme.glass
         Box(modifier = modifier.fillMaxSize().background(FetchTheme.colors.background)) {
@@ -254,7 +256,7 @@ fun BrowserScreen(
                         onStartEditing = { startEditing(if (page.isBlank) "" else page.url) },
                         onEditorChange = { editor = it },
                         onSubmit = {
-                            if (controller.submit(editor.text)) {
+                            if (controller.submit(editor.text, searchTemplate)) {
                                 stopEditing()
                             } else {
                                 haptics.reject()

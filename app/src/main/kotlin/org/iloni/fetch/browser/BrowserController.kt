@@ -11,20 +11,6 @@ import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.TierOverride
 
-/** Where typed searches go, until a setting chooses (spec: Engine and privacy). */
-enum class SearchEngine(
-    /** The results URL, with `%s` for the encoded query. */
-    val template: String,
-) {
-    DuckDuckGo("https://duckduckgo.com/?q=%s"),
-    Google("https://www.google.com/search?q=%s"),
-    ;
-
-    companion object {
-        val Default = DuckDuckGo
-    }
-}
-
 /** Milestone 1 knobs for comparing rendering and layouts live on a device. Not persisted. */
 data class DebugOptions(
     val renderBackend: RenderBackend = RenderBackend.Default,
@@ -41,7 +27,6 @@ data class DebugOptions(
  */
 class BrowserController(
     private val engine: BrowserEngine,
-    val searchEngine: SearchEngine = SearchEngine.Default,
 ) {
     private val mutableSession = MutableStateFlow<EngineSession?>(null)
     val session: StateFlow<EngineSession?> = mutableSession.asStateFlow()
@@ -60,9 +45,15 @@ class BrowserController(
             .createSession(desktopMode = desktopOverride ?: tierWantsDesktop)
             .also { mutableSession.value = it }
 
-    /** Loads what was typed, an address or a search. False when there was nothing to load. */
-    fun submit(input: String): Boolean {
-        val url = AddressResolver.resolve(input, searchEngine.template) ?: return false
+    /**
+     * Loads what was typed: an address, or a search on [searchTemplate] (the search engine
+     * setting's, with `%s` for the query). False when there was nothing to load.
+     */
+    fun submit(
+        input: String,
+        searchTemplate: String,
+    ): Boolean {
+        val url = AddressResolver.resolve(input, searchTemplate) ?: return false
         openSession().loadUrl(url)
         return true
     }

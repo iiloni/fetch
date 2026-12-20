@@ -1,5 +1,6 @@
 package org.iloni.fetch.browser
 
+import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.tier.LayoutTier
@@ -10,6 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private val SEARCH = SearchEngines.DuckDuckGo.searchTemplate
 
 class BrowserControllerTest {
     private val engine = FakeBrowserEngine()
@@ -27,9 +30,9 @@ class BrowserControllerTest {
 
     @Test
     fun typedInputLoadsAnAddressOrASearch() {
-        assertTrue(controller.submit("example.com"))
-        assertTrue(controller.submit("kotlin flows"))
-        assertFalse(controller.submit("   "))
+        assertTrue(controller.submit("example.com", SEARCH))
+        assertTrue(controller.submit("kotlin flows", SEARCH))
+        assertFalse(controller.submit("   ", SEARCH))
 
         assertEquals(
             listOf("https://example.com", "https://duckduckgo.com/?q=kotlin+flows"),
@@ -40,9 +43,9 @@ class BrowserControllerTest {
     @Test
     fun backIsHandledOnlyWithHistory() {
         assertFalse("no session yet", controller.goBack())
-        controller.submit("one.example")
+        controller.submit("one.example", SEARCH)
         assertFalse(controller.goBack())
-        controller.submit("two.example")
+        controller.submit("two.example", SEARCH)
 
         assertTrue(controller.goBack())
         assertEquals("https://one.example", engine.session.state.value.url)
@@ -61,7 +64,7 @@ class BrowserControllerTest {
 
     @Test
     fun aFoldKeepsThePagesLayoutUntilTheNextNavigation() {
-        controller.submit("example.com")
+        controller.submit("example.com", SEARCH)
         val session = engine.session
 
         controller.onTierChanged(LayoutTier.Expanded)
@@ -69,13 +72,13 @@ class BrowserControllerTest {
         assertTrue(session.requestedDesktopMode)
         assertEquals(0, session.desktopReloads)
 
-        controller.submit("example.org")
+        controller.submit("example.org", SEARCH)
         assertTrue(session.state.value.desktopMode)
     }
 
     @Test
     fun afterAFoldTheMenuSwitchesThePageItShows() {
-        controller.submit("example.com")
+        controller.submit("example.com", SEARCH)
         controller.onTierChanged(LayoutTier.Expanded)
 
         // The page is mobile, so "Desktop site" is unchecked and asks for desktop in one tap.
@@ -86,7 +89,7 @@ class BrowserControllerTest {
 
     @Test
     fun theMenusChoiceWinsOverTheTier() {
-        controller.submit("example.com")
+        controller.submit("example.com", SEARCH)
         controller.toggleDesktopMode()
         assertTrue(engine.session.state.value.desktopMode)
         assertEquals("the menu reloads the page in the new mode", 1, engine.session.desktopReloads)
@@ -107,7 +110,7 @@ class BrowserControllerTest {
     fun reloadAndStopReachTheSession() {
         controller.reload()
         controller.stop()
-        controller.submit("example.com")
+        controller.submit("example.com", SEARCH)
         controller.stop()
         controller.reload()
         assertEquals(1, engine.session.stops)

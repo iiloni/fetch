@@ -7,7 +7,10 @@ import org.iloni.fetch.AppContainer
 import org.iloni.fetch.FetchApplication
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 
@@ -24,6 +27,22 @@ class FakeSettingsRepository(
 
     override suspend fun setUrlPillSide(side: UrlPillSide) {
         current.update { it.copy(urlPillSide = side) }
+    }
+
+    override suspend fun setSearchEngine(engine: SearchEngine) {
+        current.update { it.copy(searchEngineId = engine.id) }
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        current.update { it.copy(themeMode = mode) }
+    }
+
+    override suspend fun setTrackingProtectionLevel(level: TrackingProtectionLevel) {
+        current.update { it.copy(trackingProtectionLevel = level) }
+    }
+
+    override suspend fun setPreferLiveBlur(enabled: Boolean) {
+        current.update { it.copy(preferLiveBlur = enabled) }
     }
 }
 

@@ -1,0 +1,78 @@
+package org.iloni.fetch.core.data
+
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.data.bookmarks.RoomBookmarkRepository
+import org.iloni.fetch.core.data.shortcuts.RoomShortcutRepository
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FetchMigrationsTest {
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), FetchDatabase::class.java)
+
+    @Test
+    fun version1To2MatchesTheExportedSchemaAndKeepsShortcuts() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO pinned_shortcuts (title, url, position, created_at) " +
+                    "VALUES ('Example', 'https://example.com/', 0, 1000)",
+            )
+        }
+
+        // Validates every table, column and index against 2.json.
+        helper.runMigrationsAndValidate(DB_NAME, 2, true, FetchMigrations.MIGRATION_1_2).use { db ->
+            db.query("SELECT title, url, position, created_at FROM pinned_shortcuts").use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals("Example", cursor.getString(0))
+                assertEquals("https://example.com/", cursor.getString(1))
+                assertEquals(0, cursor.getInt(2))
+                assertEquals(1000L, cursor.getLong(3))
+            }
+            db.query("SELECT COUNT(*) FROM bookmarks").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun roomOpensAMigratedDatabase() =
+        runTest {
+            helper.createDatabase(DB_NAME, 1).use { db ->
+                db.execSQL(
+                    "INSERT INTO pinned_shortcuts (title, url, position, created_at) " +
+                        "VALUES ('Example', 'https://example.com/', 0, 1000)",
+                )
+            }
+
+            val database =
+                Room
+                    .databaseBuilder(ApplicationProvider.getApplicationContext(), FetchDatabase::class.java, DB_NAME)
+                    .addMigrations(*FetchMigrations.ALL)
+                    .build()
+            try {
+                val shortcuts = RoomShortcutRepository(database.pinnedShortcuts()).shortcuts().first()
+                assertEquals(listOf("https://example.com/"), shortcuts.map { it.url })
+
+                val bookmarks = RoomBookmarkRepository(database.bookmarks(), clock = { 2_000L })
+                bookmarks.add("Kotlin", "https://kotlinlang.org/")
+                assertEquals(listOf("Kotlin"), bookmarks.bookmarks().first().map { it.title })
+            } finally {
+                database.close()
+            }
+        }
+
+    private companion object {
+        const val DB_NAME = "migration-test.db"
+    }
+}

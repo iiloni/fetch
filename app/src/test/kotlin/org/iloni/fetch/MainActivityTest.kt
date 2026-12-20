@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.browser.NEW_TAB_TAG
@@ -55,7 +56,7 @@ class MainActivityTest {
     @Test
     fun recreatingTheActivityKeepsThePageWithoutReloading() {
         val controller = app.container.browser
-        compose.runOnIdle { controller.submit("example.com") }
+        compose.runOnIdle { controller.submit("example.com", SearchEngines.Default.searchTemplate) }
         val session = app.engine.session
         compose.onNodeWithText("example.com").assertIsDisplayed()
 

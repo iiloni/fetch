@@ -39,9 +39,6 @@ within thumb reach. It has four states, morphing between them on the shared moti
 The bar is glass: the page shows blurred through it where the engine's surface allows,
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 
-Text typed into the address field that is not an address searches **DuckDuckGo
-(default)**.
-
 ### Gestures
 
 - **Swipe left or right on the pill** moves to the adjacent tab, following the finger.
@@ -71,6 +68,18 @@ Private tabs are a separate set in the same switcher, visually distinct.
 Clean: **pinned shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
 menu ("Pin to new tab") and reordered or removed by long-press.
+
+### Bookmarks and History
+
+Two sheets opened from the menu, on thick glass:
+
+- **Bookmarks**: a search field, one level of named folders as filters and sections, and a
+  dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
+  from the list or the dialog **(default)**.
+- **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
+  Earlier, with search, delete by button or swipe, and **Clear browsing data**: history
+  alone, or everything (history, the engine's cookies, site data and cache, site settings
+  and finished downloads). Open tabs and pinned shortcuts are never cleared **(default)**.
 
 ## Responsive tiers
 
@@ -110,8 +119,8 @@ from Jetpack WindowManager's `FoldingFeature`
 - **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during playback.
-- **Data stays local.** History, tabs, shortcuts, site overrides and settings live in Room
-  and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
+- **Data stays local.** History, bookmarks, tabs, shortcuts, site overrides, the downloads
+  list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
   added later without changing their callers. Android backup and device transfer exclude
   browsing data **(default)**.
 
@@ -135,6 +144,11 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`.
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
+- **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
+  Kagi, Brave Search and Ecosia. No custom engines in v1.
+- **Theme**: `System` **(default)**, `Light` or `Dark`.
+- **Tracking Protection**: `Standard` **(default)** or `Strict`.
+- **Live blur**: on **(default)**; off, glass is always the translucent tint.
 
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
 start so a top-anchored bar can come later without reworking layouts, but Settings does not
@@ -152,7 +166,7 @@ side, each with its own icon. Stable and preview update themselves from GitHub R
 
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).
 - A top-anchored bar (`BarPosition.Top`).
-- Bookmarks beyond pinned shortcuts, with folders **(default)**.
+- Nested bookmark folders, and bookmark import or export **(default)**.
 - Add-ons other than uBlock Origin **(default)**.
 - Reader mode and page translation **(default)**.
 

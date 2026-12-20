@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.DataModule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -27,6 +28,10 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(CollapseStrategy.Center, settings.collapseStrategy)
             assertEquals(UrlPillSide.Right, settings.urlPillSide)
             assertEquals(BarPosition.Bottom, settings.barPosition)
+            assertEquals(SearchEngines.Default, settings.searchEngine)
+            assertEquals(ThemeMode.System, settings.themeMode)
+            assertEquals(TrackingProtectionLevel.Standard, settings.trackingProtectionLevel)
+            assertTrue(settings.preferLiveBlur)
         }
 
     @Test
@@ -40,6 +45,51 @@ class DataStoreSettingsRepositoryTest {
             val settings = repository.settings.first()
             assertEquals(CollapseStrategy.Hide, settings.collapseStrategy)
             assertEquals(UrlPillSide.Left, settings.urlPillSide)
+        }
+
+    @Test
+    fun v1PreferencesRoundTrip() =
+        runTest {
+            val file = folder.newFolder().resolve("settings.preferences_pb")
+            val repository = DataStoreSettingsRepository(store(file))
+
+            repository.setSearchEngine(SearchEngines.Kagi)
+            repository.setThemeMode(ThemeMode.Dark)
+            repository.setTrackingProtectionLevel(TrackingProtectionLevel.Strict)
+            repository.setPreferLiveBlur(false)
+            repository.setCollapseStrategy(CollapseStrategy.Side)
+
+            val expected =
+                BrowserSettings(
+                    collapseStrategy = CollapseStrategy.Side,
+                    searchEngineId = "kagi",
+                    themeMode = ThemeMode.Dark,
+                    trackingProtectionLevel = TrackingProtectionLevel.Strict,
+                    preferLiveBlur = false,
+                )
+            assertEquals(expected, repository.settings.first())
+            assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
+        }
+
+    @Test
+    fun anUnknownSearchEngineFallsBackToTheDefault() =
+        runTest {
+            val store = store()
+            store.edit { it[stringPreferencesKey("search_engine_id")] = "altavista" }
+
+            assertEquals(SearchEngines.Default.id, DataStoreSettingsRepository(store).settings.first().searchEngineId)
+        }
+
+    @Test
+    fun onlyCatalogEnginesCanBeChosen() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+            val custom = SearchEngine("custom", "Custom", "https://search.example/?q=%s")
+
+            val error = runCatching { repository.setSearchEngine(custom) }.exceptionOrNull()
+
+            assertTrue(error is IllegalArgumentException)
+            assertEquals(SearchEngines.Default, repository.settings.first().searchEngine)
         }
 
     @Test

@@ -140,13 +140,76 @@ entry, they may mark it **Reviewed** or delete it.
   through at about 6 %, which darkens light glass by about 1 % (well within the contrast
   margins), only raises contrast for light text in dark mode, and the Blur fill covers it.
 
+## FET-14: Local data layer, v1 Room schema and Bookmarks/History sheets (#3)
+
+- **Bookmarks are in v1.** The spec listed bookmarks with folders under "Later"; the brief
+  asked for them now, so the spec gains a *Bookmarks and History* section and only nested
+  folders and import/export stay later. Folders are one level of names (`folder_name` on
+  each bookmark), not a folder table: enough for the sheet's filters and sections, and a
+  later folder table can be filled from the distinct names in one migration.
+- **Schema v2 holds every v1 table.** `bookmarks`, `history_entries`, `site_overrides`,
+  `download_records` and `saved_tabs` arrive in one `Migration(1, 2)` whose SQL is frozen
+  in `FetchMigrations` (copied from `2.json`, not derived from the entities), tested with
+  Room's `MigrationTestHelper` against the exported schemas. Columns are snake_case like
+  v1's `created_at`; Kotlin fields keep the brief's `…EpochMs` names.
+- **History keeps one row per URL** (a unique index on `url`): a revisit moves
+  `visited_at` to the latest visit and counts `visit_count` up, and a blank title keeps the
+  known one. The sheet therefore lists each page once at its latest visit, which is what
+  Firefox and Chrome show by default. A per-visit log would need another table.
+- **Saved tabs use the tab manager's own string id** as their key, and `replaceAll` writes
+  the whole strip in one transaction (list order becomes position, at most one active).
+  Private tabs have no representation at all, so they cannot be written by mistake.
+- **Site overrides are keyed by origin** (`siteOrigin(url)`: lowercase scheme and host,
+  default port dropped). Setting desktop mode to `null` deletes the row, so an origin with
+  no override has no row.
+- **Download status is stored as its enum name**; an unknown name (from a newer build)
+  reads as `Failed` so the list can still show and clear it.
+- **Default search engine is Google.** The spec left it open; Google is the least
+  surprising default for someone leaving Samsung Internet. Change `SearchEngines.Default`
+  to switch it (DuckDuckGo would suit the privacy posture). An unknown stored id falls back
+  to the default, and `setSearchEngine` only accepts catalog engines.
+- **"Pin to New Tab Page" helper.** `ShortcutRepository` gained `pinnedUrls()` and
+  `setPinned(title, url, pinned)`, which never duplicates a URL. Editing a pinned
+  bookmark's address moves its pin; deleting a bookmark keeps its shortcut, since the page
+  was pinned, not the bookmark. Adding a bookmark with the switch off never unpins a page
+  pinned separately.
+- **"Clear browsing data" offers two scopes.** *Browsing history*, or *All browsing data*:
+  history, site settings, finished downloads and the engine's cookies, site data and cache.
+  The engine part is a required `clearEngineData` callback on `BrowsingDataCleaner`, since
+  only `:core:engine` may touch GeckoView: **FET-10 must wire it** to the engine when it
+  opens the sheet. Open tabs and pinned shortcuts are never cleared.
+- **The sheets are content, not presentation.** `BookmarksSheet` and `HistorySheet` take
+  repositories (stateless `…Content` variants take lists and callbacks) and draw thick glass
+  with the sheet radius; the host decides whether they sit in a modal bottom sheet, a side
+  pane on the Expanded tier, or elsewhere. Their writes run in `NonCancellable` so closing
+  the sheet right after a tap cannot drop a delete.
+- **Library icons are local vector drawables** (`ic_library_*`, Material symbol paths),
+  because the Material icons artifact is not a dependency; strings live in
+  `strings_library.xml` to keep `strings.xml` free for parallel work. Material's
+  `IconButton` lays out at 40 dp, so library icon buttons are sized to the full 48 dp.
+- **Code review dispositions (all fixed).** The bookmark dialog now waits for both the
+  bookmarks and the pinned URLs to load, so it can no longer start with the pin switch
+  off and unpin a page when saved. If the bookmark being edited is deleted elsewhere, the
+  dialog closes instead of turning into Add. `normalizeUrlInput` now only accepts a
+  scheme at the start of the address. `siteOrigin` reads only the scheme and authority, so
+  `_` hosts and unescaped query characters still have an origin. Sheet writes start
+  undispatched and are not cancelled, and failures are logged instead of crashing the app.
+  `BrowsingDataCleaner` attempts every store even when one fails. The History grouping's
+  idea of "today" is refreshed whenever the entries change and when the app resumes. The
+  entry subtitle comes from a string resource. A failed write gets no visible feedback
+  yet; FET-10 can add a snackbar if it wants one.
+- **Test note.** Robolectric's `@Config(qualifiers = "w411dp-h914dp")` made Compose never
+  go idle once an `AlertDialog` with text fields opened, so the UI tests keep the default
+  screen and scroll lazy lists to their nodes instead.
+
 ## FET-8: GeckoView adapter, floating pill, scroll collapse and tier preview (#4)
 
-- **DuckDuckGo is the default search.** The spec left the search engine open; typed text
-  that is not an address goes to `https://duckduckgo.com/?q=%s` (`SearchEngine` in
-  `BrowserController`, now also a line in the spec's bar section). Google is defined but not
-  offered, and there is no search setting yet. To change the default, change
-  `SearchEngine.Default`.
+- **Search follows the setting.** Typed text that is not an address goes to the search
+  engine chosen in settings (`BrowserSettings.searchEngine`, Google by default since FET-14),
+  and the pill shows that engine's results pages as their query. An earlier draft of this
+  PR defaulted to DuckDuckGo before the setting existed; it now has no default of its own.
+- **Live blur is honored.** FET-14's `preferLiveBlur` setting turns the bar's blur off
+  everywhere; otherwise blur follows the render backend (and Fetch's own new tab page).
 - **Scroll is its own flow.** `EngineSession.scroll` is separate from `state`, because it
   changes every frame and a conflated `StateFlow` may drop intermediate values; the
   collapse logic only needs the latest offset, and nothing that watches the page's title or
@@ -182,8 +245,9 @@ entry, they may mark it **Reviewed** or delete it.
 - **Desktop mode.** The tier sets desktop or mobile for the next navigation, never
   reloading (ADR 0003); `EngineSessionState.desktopMode` is the mode the page on screen was
   loaded in, so the menu's check and toggle always act on what the user sees. The menu's
-  "Desktop site" overrides the tier for the rest of the session and reloads. The per-site override remembered in Room is deferred to a later
-  epic, because FET-14 owns `:core:data` in parallel.
+  "Desktop site" overrides the tier for the rest of the session and reloads. Remembering
+  it per site (`SiteOverrideRepository`, which FET-14 landed while this PR was open) is
+  left for the next epic.
 - **Deferred.** Process-death restore (ADR 0003 says browser state survives it; for now
   only configuration changes and recreation while the process lives keep the page),
   predictive back, the tab switcher, find in page, and suggestions while editing. The new

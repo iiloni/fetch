@@ -31,6 +31,7 @@ import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.RenderBackend
@@ -121,6 +122,17 @@ class BrowserScreenTest {
     @Test
     fun aSearchGoesToTheSearchEngineAndThePillShowsTheQuery() {
         show()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performTextInput("kotlin flows")
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).performImeAction()
+
+        assertEquals(listOf("https://www.google.com/search?q=kotlin+flows"), session.loadedUrls)
+        compose.onNodeWithText("kotlin flows").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchesUseTheSearchEngineSetting() {
+        show(browserSettings = BrowserSettings(searchEngineId = SearchEngines.DuckDuckGo.id))
         compose.onNodeWithTag(ADDRESS_TAG).performClick()
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).performTextInput("kotlin flows")
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).performImeAction()
@@ -409,6 +421,15 @@ class BrowserScreenTest {
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithTag(DEBUG_PANEL_TAG).assertDoesNotExist()
         compose.onNodeWithTag(TAB_STRIP_TAG).assertExists()
+    }
+
+    @Test
+    fun turningLiveBlurOffKeepsTheGlassATint() {
+        show(browserSettings = BrowserSettings(preferLiveBlur = false))
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_DEBUG_TAG).performClick()
+        compose.onNodeWithText("Glass: Tint").assertExists()
     }
 
     @Test
