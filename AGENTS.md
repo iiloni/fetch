@@ -48,15 +48,26 @@ input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state, capture thumbnails, open `target=_blank` links as new-tab
-requests and report visits (never for private sessions); its `testFixtures` hold
-`FakeBrowserEngine` and `FakeEngineSession` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+requests and report visits (never for private sessions). `BrowserEngine.setTrackingProtection`
+changes the running engine's content blocking live (and is remembered until the runtime
+starts); `AppContainer` follows the Tracking Protection setting into it.
+`BrowserEngine.extensions` is the `ExtensionManager`: when the runtime starts,
+`UBlockOriginInstaller` lists GeckoView's add-ons and, if uBlock Origin is missing or older
+than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
+(`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
+(which denies every other add-on prompt), allows it in private tabs and reports
+`AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
+them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` and
+`FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
-`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, not yet opened
-from anywhere. Site overrides are not recorded yet; the two-column tab switcher, pill
-gestures and find in page are still to come.
+`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, and
+`ui/extensions` the ad blocker banner (`AdBlockerBanner`) and Settings status card
+(`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. Site overrides
+are not recorded yet; the two-column tab switcher, pill gestures and find in page are
+still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.

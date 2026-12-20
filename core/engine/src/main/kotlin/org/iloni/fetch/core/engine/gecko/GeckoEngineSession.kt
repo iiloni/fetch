@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.suspendCancellableCoroutine
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
@@ -28,8 +27,6 @@ import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.WebRequestError
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
 /**
@@ -516,14 +513,6 @@ private fun GeckoSession.SessionState.currentPage(): SavedPage? =
     } catch (_: RuntimeException) {
         // History this engine cannot read (from an older version): the session still restores.
         null
-    }
-
-private suspend fun <T> GeckoResult<T>.await(): T? =
-    suspendCancellableCoroutine { continuation ->
-        accept(
-            { value -> continuation.resume(value) },
-            { error -> continuation.resumeWithException(error ?: IllegalStateException("GeckoResult failed")) },
-        )
     }
 
 private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {

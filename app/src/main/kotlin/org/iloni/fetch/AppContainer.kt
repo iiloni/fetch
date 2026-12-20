@@ -16,6 +16,7 @@ import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 import java.io.File
 
@@ -33,7 +34,16 @@ class AppContainer(
 ) {
     private val appContext = context.applicationContext
 
-    val engine: BrowserEngine by lazy { engineFactory(appContext) }
+    /** Work that lives as long as the app, such as following settings into the engine. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The engine, following the Tracking Protection setting live from its creation. */
+    val engine: BrowserEngine by lazy {
+        engineFactory(appContext).also { engine -> appScope.bindTrackingProtection(settings.settings, engine) }
+    }
+
+    /** uBlock Origin's install and status (ADR 0004), for the ad blocker banner and Settings. */
+    val extensions: ExtensionManager get() = engine.extensions
 
     private val data by lazy { DataModule.create(appContext) }
 
@@ -48,7 +58,7 @@ class AppContainer(
             savedTabs = savedTabs,
             history = history,
             thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            scope = appScope,
         )
     }
 
