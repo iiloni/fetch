@@ -12,6 +12,11 @@ data class EngineFindState(
     val totalMatches: Int = 0,
     /** A search is in progress or showing its results, so the page may carry highlights. */
     val isActive: Boolean = false,
+    /**
+     * The page has not answered [query] yet: the counts are still those of the previous query,
+     * kept so a counter need not flicker, but they do not describe [query].
+     */
+    val isSearching: Boolean = false,
 ) {
     val hasMatches: Boolean get() = totalMatches > 0
 }

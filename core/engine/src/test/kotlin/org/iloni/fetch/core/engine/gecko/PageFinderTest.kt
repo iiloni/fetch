@@ -25,7 +25,7 @@ class PageFinderTest {
     @Test
     fun aQueryShowsTheMatchesThePageReports() {
         finder.find("fetch")
-        assertEquals(EngineFindState(query = "fetch", isActive = true), finder.state.value)
+        assertEquals(EngineFindState(query = "fetch", isActive = true, isSearching = true), finder.state.value)
         assertEquals("fetch", searches.single().query)
 
         searches.single().answer(FindResult(found = true, current = 3, total = 12))
@@ -64,6 +64,19 @@ class PageFinderTest {
             EngineFindState(query = "fe", currentMatch = 1, totalMatches = 2, isActive = true),
             finder.state.value,
         )
+    }
+
+    @Test
+    fun aNewQueryKeepsThePreviousCountsMarkedAsSearching() {
+        finder.find("fe")
+        searches.last().answer(FindResult(found = true, current = 1, total = 12))
+        finder.find("fez")
+        assertEquals(
+            EngineFindState(query = "fez", currentMatch = 1, totalMatches = 12, isActive = true, isSearching = true),
+            finder.state.value,
+        )
+        searches.last().answer(FindResult(found = false, current = 0, total = 0))
+        assertEquals(EngineFindState(query = "fez", isActive = true), finder.state.value)
     }
 
     @Test

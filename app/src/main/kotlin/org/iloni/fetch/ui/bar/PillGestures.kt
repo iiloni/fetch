@@ -190,6 +190,8 @@ internal class PillSwipeState(
     private val motion: FetchMotion,
     private val hasPrevious: State<Boolean>,
     private val hasNext: State<Boolean>,
+    /** Whether sideways swipes are taken; when not, sideways drags are left alone. */
+    private val sideways: State<Boolean>,
     private val onSwipe: State<(PillSwipe) -> Unit>,
 ) {
     var offsetX by mutableFloatStateOf(0f)
@@ -199,6 +201,10 @@ internal class PillSwipeState(
 
     private var settling: Job? = null
 
+    /**
+     * Must run on an element the drag does not move (before the [offsetX] translation in the
+     * modifier chain), or the finger's positions would shrink as the pill follows them.
+     */
     suspend fun PointerInputScope.detect() {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -206,55 +212,62 @@ internal class PillSwipeState(
             val dragStart =
                 awaitTouchSlopOrCancellation(down.id) { change, _ ->
                     val way = PillDragAxis.of(change.position - down.position)
-                    if (way != PillDragAxis.None) {
+                    val taken = way == PillDragAxis.Up || (way == PillDragAxis.Horizontal && sideways.value)
+                    if (taken) {
                         axis = way
                         change.consume()
                     }
                 } ?: return@awaitEachGesture
             settling?.cancel()
-            val velocity = VelocityTracker()
-            velocity.addPosition(down.uptimeMillis, down.position)
-            velocity.addPosition(dragStart.uptimeMillis, dragStart.position)
             var total = dragStart.position - down.position
+            var result = PillSwipe.None
+            try {
+                val velocity = VelocityTracker()
+                velocity.addPosition(down.uptimeMillis, down.position)
+                velocity.addPosition(dragStart.uptimeMillis, down.position + total)
 
-            fun outcome(withVelocity: Offset = Offset.Zero) =
-                resolvePillSwipe(
-                    axis,
-                    total,
-                    policy,
-                    hasPrevious.value,
-                    hasNext.value,
-                    layoutDirection,
-                    withVelocity,
-                )
+                fun outcome(withVelocity: Offset = Offset.Zero) =
+                    resolvePillSwipe(
+                        axis,
+                        total,
+                        policy,
+                        hasPrevious.value,
+                        hasNext.value,
+                        layoutDirection,
+                        withVelocity,
+                    )
 
-            fun follow() {
-                val offset = pillDragOffset(axis, total, policy, hasPrevious.value, hasNext.value, layoutDirection)
-                offsetX = offset.x
-                offsetY = offset.y
-            }
-
-            var armed = outcome() != PillSwipe.None
-            if (armed) tick(axis)
-            follow()
-            val released =
-                drag(dragStart.id) { change ->
-                    total += change.positionChange()
-                    change.consume()
-                    velocity.addPosition(change.uptimeMillis, change.position)
-                    val nowArmed = outcome() != PillSwipe.None
-                    if (nowArmed && !armed) tick(axis)
-                    armed = nowArmed
-                    follow()
+                fun follow() {
+                    val offset = pillDragOffset(axis, total, policy, hasPrevious.value, hasNext.value, layoutDirection)
+                    offsetX = offset.x
+                    offsetY = offset.y
                 }
-            val fling = velocity.calculateVelocity().let { Offset(it.x, it.y) }
-            val result = if (released) outcome(fling) else PillSwipe.None
-            // A flick that never reached the distance still gets its tick.
-            if (result != PillSwipe.None && !armed) tick(axis)
-            if (result != PillSwipe.None) onSwipe.value(result)
-            val switchedTab = result == PillSwipe.NextTab || result == PillSwipe.PreviousTab
-            // The new tab's pill comes in from the side the swipe came from.
-            settle(fromX = if (switchedTab) -sign(total.x) * policy.tabDistance * ENTRY_FRACTION else offsetX)
+
+                var armed = outcome() != PillSwipe.None
+                if (armed) tick(axis)
+                follow()
+                val released =
+                    drag(dragStart.id) { change ->
+                        total += change.positionChange()
+                        change.consume()
+                        velocity.addPosition(change.uptimeMillis, down.position + total)
+                        val nowArmed = outcome() != PillSwipe.None
+                        if (nowArmed && !armed) tick(axis)
+                        armed = nowArmed
+                        follow()
+                    }
+                val fling = velocity.calculateVelocity().let { Offset(it.x, it.y) }
+                result = if (released) outcome(fling) else PillSwipe.None
+                // A flick that never reached the distance still gets its tick.
+                if (result != PillSwipe.None && !armed) tick(axis)
+                if (result != PillSwipe.None) onSwipe.value(result)
+            } finally {
+                // Also when the gesture is cut short (the bar hides mid-drag), so the pill never
+                // stays where the finger left it. A new tab's pill comes in from the side the
+                // swipe came from.
+                val switchedTab = result == PillSwipe.NextTab || result == PillSwipe.PreviousTab
+                settle(fromX = if (switchedTab) -sign(total.x) * policy.tabDistance * ENTRY_FRACTION else offsetX)
+            }
         }
     }
 
@@ -278,11 +291,15 @@ internal class PillSwipeState(
     }
 }
 
-/** [PillSwipeState] for the pill, reading the latest tab neighbors and callback at each swipe. */
+/**
+ * [PillSwipeState] for the pill, reading the latest tab neighbors, whether [sideways] swipes
+ * are on, and the callback at each swipe.
+ */
 @Composable
 internal fun rememberPillSwipeState(
     hasPrevious: Boolean,
     hasNext: Boolean,
+    sideways: Boolean,
     onSwipe: (PillSwipe) -> Unit,
 ): PillSwipeState {
     val scope = rememberCoroutineScope()
@@ -292,9 +309,20 @@ internal fun rememberPillSwipeState(
     val motion = FetchTheme.motion
     val previous = rememberUpdatedState(hasPrevious)
     val next = rememberUpdatedState(hasNext)
+    val horizontal = rememberUpdatedState(sideways)
     val swipe = rememberUpdatedState(onSwipe)
     return remember(scope, density, layoutDirection, haptics, motion) {
-        PillSwipeState(scope, PillSwipePolicy.of(density), layoutDirection, haptics, motion, previous, next, swipe)
+        PillSwipeState(
+            scope,
+            PillSwipePolicy.of(density),
+            layoutDirection,
+            haptics,
+            motion,
+            previous,
+            next,
+            horizontal,
+            swipe,
+        )
     }
 }
 

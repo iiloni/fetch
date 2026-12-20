@@ -18,11 +18,11 @@ and opening `http(s)` `ACTION_VIEW` links from other apps as new tabs) showing
 `BrowserScreen`: the active tab's page through `EngineSurface`, the bar (`BrowserBar`: the
 Compact pill in Browsing, Collapsed, Editing and Find in page states with the tab count, a
 filled badge in private mode, or the Expanded row with a detached URL pill and a tab strip
-of the open tabs; `barMode` picks the state), pill gestures in Compact (`PillGestures`:
-swipe sideways to the adjacent tab, following the finger with rubber-band ends, swipe up for
-the switcher, with accessibility actions for the same), Find in page (query field, `3/12`
-count, previous / next, close; a tab switch, a new page, Back or close ends it and clears
-the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the thick-glass
+of the open tabs; `barMode` picks the state), pill gestures (`PillGestures`: in
+Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
+"Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the switcher), Find in page (query field, `3/12`
+count, previous / next, close; a tab switch, a new page or address, Back or close ends it
+and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the thick-glass
 overflow menu (`OverflowMenu`: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
 follows the screen or the site, close tab, close private tabs and the debug entry; Downloads

@@ -56,13 +56,15 @@ const val AD_BLOCKER_STATUS_CARD_TAG = "adBlockerStatusCard"
  * ([AdBlockerStatus.OfflineRetry] or [AdBlockerStatus.Failed]); hidden otherwise. It sits over
  * the page, so it is thick glass (ADR 0002). Retry stays on screen while the retry runs, so a
  * quick second failure does not flash the banner away and back. A dismissed problem stays
- * dismissed while the screen lives; a different problem shows again.
+ * dismissed while the screen lives; a different problem shows again. [visible] false hides it
+ * for a while (the chrome has something else open) without forgetting a dismissal or a retry.
  */
 @Composable
 fun AdBlockerBanner(
     status: AdBlockerStatus,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
 ) {
     var dismissed by rememberSaveable { mutableStateOf<AdBlockerProblem?>(null) }
     var retrying by remember { mutableStateOf(false) }
@@ -82,7 +84,7 @@ fun AdBlockerBanner(
 
     val motion = FetchTheme.motion
     AnimatedVisibility(
-        visible = (problem != null && problem != dismissed) || (retrying && status.isInProgress),
+        visible = visible && ((problem != null && problem != dismissed) || (retrying && status.isInProgress)),
         enter = fadeIn(motion.quick()) + expandVertically(motion.sheet()),
         exit = fadeOut(motion.quick()) + shrinkVertically(motion.sheet()),
         modifier = modifier,

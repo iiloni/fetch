@@ -85,7 +85,6 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.LinkKind
-import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -222,13 +221,22 @@ fun BrowserScreen(
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
-        // A new page ends Find in page: its highlights went with the old document.
+        // A new page ends Find in page: its highlights went with the old document. A load
+        // starting catches reloads; an address change catches loads that overlap (one starting
+        // while another runs) and script navigations. A fragment change stays on the document.
         launch {
             current.state
                 .map { it.isLoading }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { loading -> if (loading) stopFinding() }
+        }
+        launch {
+            current.state
+                .map { it.url.substringBefore('#') }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { stopFinding() }
         }
         launch {
             current.scroll.collect { scroll ->
@@ -464,9 +472,10 @@ fun BrowserScreen(
                 find =
                     FindChrome(
                         query = findQuery,
-                        // Counts belong to the query the field shows, never to a search from before.
-                        currentMatch = findState.currentMatch.takeIf { findState.query == findQuery.text } ?: 0,
-                        totalMatches = findState.totalMatches.takeIf { findState.query == findQuery.text } ?: 0,
+                        currentMatch = findState.currentMatch,
+                        totalMatches = findState.totalMatches,
+                        // Counts that do not answer the query in the field yet are marked as such.
+                        searching = findState.isSearching || findState.query != findQuery.text,
                     ),
                 hasPreviousTab = activeIndex > 0,
                 hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
@@ -476,8 +485,9 @@ fun BrowserScreen(
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
                     !barHidden && !menuOpen && !switcherOpen && librarySheet == null
             AdBlockerBanner(
-                status = if (chromeAtRest) adBlocker else AdBlockerStatus.NotInstalled,
+                status = adBlocker,
                 onRetry = controller.extensions::retryInstall,
+                visible = chromeAtRest,
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -519,21 +529,37 @@ fun BrowserScreen(
                 onDismiss = { librarySheet = null },
             )
             if (menuOpen) {
-                val bookmarked by remember(library, page.url) {
+                // Null until the repository answers, so the star never acts on a guess.
+                val stored by remember(library, page.url) {
                     if (page.isBlank) flowOf(false) else library.bookmarks.isBookmarked(page.url)
-                }.collectAsStateWithLifecycle(initialValue = false)
+                }.collectAsStateWithLifecycle(initialValue = null)
+                // What the last tap asked for, until the repository shows it: the star shows it
+                // at once, and a second tap meanwhile is ignored rather than writing twice.
+                var requested by remember(page.url) { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(stored) { if (requested == stored) requested = null }
+                val bookmarked = requested ?: stored ?: false
                 val writeBookmark = rememberLibraryWriter()
                 val hooks =
                     MenuHooks(
                         onClose = { menuOpen = false },
                         onNewTab = ::openNewTab,
                         onShare = { shareLink(context, page.title, page.url) },
-                        onToggleBookmark = {
+                        onToggleBookmark = toggle@{
+                            val current = stored ?: return@toggle
+                            if (requested != null) return@toggle
                             val url = page.url
                             val title = page.title.ifBlank { chrome.tabTitle }
-                            val wasBookmarked = bookmarked
+                            requested = !current
                             haptics.confirm()
-                            writeBookmark { library.bookmarks.toggle(url, title, wasBookmarked) }
+                            writeBookmark {
+                                try {
+                                    library.bookmarks.toggle(url, title, current)
+                                } catch (error: Exception) {
+                                    // The star goes back to what is stored; the writer logs the failure.
+                                    requested = null
+                                    throw error
+                                }
+                            }
                         },
                         onOpenSheet = { librarySheet = it },
                         onFind = ::startFinding,

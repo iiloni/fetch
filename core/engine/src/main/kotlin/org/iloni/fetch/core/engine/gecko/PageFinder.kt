@@ -37,8 +37,8 @@ internal class PageFinder(
             clear()
             return
         }
-        // The previous counts stay until this query's answer comes, so the counter never flickers.
-        mutableState.update { it.copy(query = query, isActive = true) }
+        // The previous counts stay, marked as searching, until this query's answer comes.
+        mutableState.update { it.copy(query = query, isActive = true, isSearching = true) }
         send(query, backwards = false)
     }
 
@@ -68,10 +68,14 @@ internal class PageFinder(
             if (request != latestRequest) return@search
             mutableState.update { state ->
                 if (result == null || !result.found) {
-                    state.copy(currentMatch = 0, totalMatches = 0)
+                    state.copy(currentMatch = 0, totalMatches = 0, isSearching = false)
                 } else {
                     val total = result.total.coerceAtLeast(0)
-                    state.copy(currentMatch = result.current.coerceIn(0, total), totalMatches = total)
+                    state.copy(
+                        currentMatch = result.current.coerceIn(0, total),
+                        totalMatches = total,
+                        isSearching = false,
+                    )
                 }
             }
         }

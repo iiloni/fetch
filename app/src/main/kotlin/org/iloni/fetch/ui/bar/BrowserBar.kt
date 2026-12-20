@@ -123,6 +123,8 @@ data class FindChrome(
     /** The selected match, from 1; 0 when there is none. */
     val currentMatch: Int = 0,
     val totalMatches: Int = 0,
+    /** The page has not answered the query yet; the counts are the last answer's. */
+    val searching: Boolean = false,
 )
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -235,8 +237,9 @@ fun BrowserBar(
         val glass = FetchTheme.glass
         val shape = FetchTheme.shapes.pill
         val expandLabel = stringResource(R.string.bar_expand)
+        // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
         val swipes =
-            rememberPillSwipeState(hasPreviousTab, hasNextTab) { swipe ->
+            rememberPillSwipeState(hasPreviousTab, hasNextTab, sideways = !expanded) { swipe ->
                 when (swipe) {
                     PillSwipe.NextTab -> actions.onSwipeToTab(1)
                     PillSwipe.PreviousTab -> actions.onSwipeToTab(-1)
@@ -244,55 +247,30 @@ fun BrowserBar(
                     PillSwipe.None -> Unit
                 }
             }
-        val swipeable = !expanded && !offScreen && (content == PillContent.Full || content == PillContent.Mini)
-        val nextTabLabel = stringResource(R.string.bar_next_tab)
-        val previousTabLabel = stringResource(R.string.bar_previous_tab)
+        val swipeable = !offScreen && (content == PillContent.Full || content == PillContent.Mini)
+        // The swipes reached without the gesture, on the element TalkBack focuses.
+        val tabActions = tabSwipeActions(enabled = swipeable && !expanded, hasPreviousTab, hasNextTab, actions)
         Box(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
                     .offset { IntOffset(0, hideOffset.roundToPx()) }
+                    // Before the drag's translation, so the finger is measured on a still element.
+                    .pillSwipes(swipes, enabled = swipeable)
                     .graphicsLayer {
                         translationX = swipes.offsetX
                         translationY = swipes.offsetY
-                    }.pillSwipes(swipes, enabled = swipeable)
-                    // Swipes have to be reachable without the gesture, too.
-                    .then(
-                        if (swipeable) {
-                            Modifier.semantics {
-                                customActions =
-                                    buildList {
-                                        if (hasNextTab) {
-                                            add(
-                                                CustomAccessibilityAction(nextTabLabel) {
-                                                    actions.onSwipeToTab(1)
-                                                    true
-                                                },
-                                            )
-                                        }
-                                        if (hasPreviousTab) {
-                                            add(
-                                                CustomAccessibilityAction(previousTabLabel) {
-                                                    actions.onSwipeToTab(-1)
-                                                    true
-                                                },
-                                            )
-                                        }
-                                    }
-                            }
-                        } else {
-                            Modifier
-                        },
-                    )
+                    }
                     // The mini-pill is drawn smaller than a touch target; its tap area is not.
                     .heightIn(min = spacing.touchTarget)
                     .then(
                         if (content == PillContent.Mini) {
-                            Modifier.clickable(
-                                onClickLabel = expandLabel,
-                                role = Role.Button,
-                                onClick = actions.onExpand,
-                            )
+                            Modifier
+                                .clickable(
+                                    onClickLabel = expandLabel,
+                                    role = Role.Button,
+                                    onClick = actions.onExpand,
+                                ).semantics { customActions = tabActions }
                         } else {
                             Modifier
                         },
@@ -326,10 +304,21 @@ fun BrowserBar(
                         else -> Modifier.width(urlPillWidth)
                     }
                 when (target) {
-                    PillContent.Full -> BrowsingPill(page, tabCount.takeUnless { expanded }, isPrivate, actions, width)
-                    PillContent.Mini -> MiniPill(page)
-                    PillContent.Editing -> EditingPill(editor, actions, width)
-                    PillContent.Find -> FindPill(find, actions, width)
+                    PillContent.Full -> {
+                        BrowsingPill(page, tabCount.takeUnless { expanded }, isPrivate, actions, tabActions, width)
+                    }
+
+                    PillContent.Mini -> {
+                        MiniPill(page)
+                    }
+
+                    PillContent.Editing -> {
+                        EditingPill(editor, actions, width)
+                    }
+
+                    PillContent.Find -> {
+                        FindPill(find, actions, width)
+                    }
                 }
             }
         }
@@ -337,6 +326,37 @@ fun BrowserBar(
 }
 
 private enum class PillContent { Full, Mini, Editing, Find }
+
+/** "Next tab" and "Previous tab" for assistive technology, where there is such a tab. */
+@Composable
+private fun tabSwipeActions(
+    enabled: Boolean,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    actions: BarActions,
+): List<CustomAccessibilityAction> {
+    if (!enabled) return emptyList()
+    val next = stringResource(R.string.bar_next_tab)
+    val previous = stringResource(R.string.bar_previous_tab)
+    return buildList {
+        if (hasNext) {
+            add(
+                CustomAccessibilityAction(next) {
+                    actions.onSwipeToTab(1)
+                    true
+                },
+            )
+        }
+        if (hasPrevious) {
+            add(
+                CustomAccessibilityAction(previous) {
+                    actions.onSwipeToTab(-1)
+                    true
+                },
+            )
+        }
+    }
+}
 
 private const val URL_PILL_FRACTION = 0.4f
 private val URL_PILL_MIN = 320.dp
@@ -352,6 +372,7 @@ private fun BrowsingPill(
     tabCount: Int?,
     isPrivate: Boolean,
     actions: BarActions,
+    tabActions: List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
@@ -360,7 +381,14 @@ private fun BrowsingPill(
             modifier = Modifier.fillMaxSize().padding(spacing.pillInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AddressButton(page, actions.onStartEditing, Modifier.weight(1f).fillMaxHeight())
+            AddressButton(
+                page,
+                actions.onStartEditing,
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .semantics { customActions = tabActions },
+            )
             if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs)
             PillIconButton(
                 icon = FetchIcons.More,
@@ -558,7 +586,8 @@ private fun FindPill(
     }
     val fieldLabel = stringResource(R.string.find_field)
     val hasQuery = find.query.text.isNotEmpty()
-    val hasMatches = find.totalMatches > 0
+    // Stepping waits for the page's answer: the counts until then describe another query.
+    val hasMatches = find.totalMatches > 0 && !find.searching
     Row(
         modifier = modifier.height(spacing.pillHeight).padding(spacing.pillInset),
         verticalAlignment = Alignment.CenterVertically,
@@ -594,14 +623,15 @@ private fun FindPill(
         )
         if (hasQuery) {
             val count =
-                if (hasMatches) {
+                if (find.totalMatches > 0) {
                     stringResource(R.string.find_matches, find.currentMatch, find.totalMatches)
                 } else {
                     stringResource(R.string.find_no_matches)
                 }
             Text(
-                text = "${find.currentMatch}/${find.totalMatches}",
+                text = stringResource(R.string.find_count, find.currentMatch, find.totalMatches),
                 style = FetchTheme.typography.label,
+                // Muted while there is nothing to step to, including while the page searches.
                 color = if (hasMatches) colors.content else colors.contentMuted,
                 maxLines = 1,
                 modifier =
@@ -609,7 +639,8 @@ private fun FindPill(
                         .padding(end = spacing.xs)
                         .semantics {
                             contentDescription = count
-                            liveRegion = LiveRegionMode.Polite
+                            // Announced once the page answers, never a count left from another query.
+                            if (!find.searching) liveRegion = LiveRegionMode.Polite
                         }.testTag(FIND_COUNT_TAG),
             )
         }

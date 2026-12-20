@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -156,12 +157,40 @@ class PillSwipeScreenTest {
     }
 
     @Test
-    fun theExpandedTierHasNoPillSwipes() {
+    fun aShortQuickFlickSwitchesTabs() {
+        show()
+        val ids = threeTabs()
+
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            swipeLeft(startX = centerX, endX = centerX - 40.dp.toPx(), durationMillis = 30)
+        }
+        compose.runOnIdle { assertEquals(ids[2], activeTabId) }
+    }
+
+    @Test
+    fun theSwipesAreReachableWithoutTheGesture() {
+        show()
+        val ids = threeTabs()
+
+        val actions =
+            compose
+                .onNodeWithTag(ADDRESS_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == "Next tab" }.action() }
+        compose.runOnIdle { assertEquals(ids[2], activeTabId) }
+    }
+
+    @Test
+    fun theExpandedTierSwipesUpButNotSideways() {
         show(window = TABLET)
         val ids = threeTabs()
 
         compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(ids[1], activeTabId) }
+
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 
     private companion object {

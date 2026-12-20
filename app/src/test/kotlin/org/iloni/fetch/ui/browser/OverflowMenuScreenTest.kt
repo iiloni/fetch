@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
@@ -64,6 +66,7 @@ class OverflowMenuScreenTest {
         FakeHistoryRepository(
             listOf(HistoryEntry(1, "https://visited.example/", "Visited page", System.currentTimeMillis(), 1)),
         )
+    private var library = fakeLibrary(bookmarks, history)
     private var downloadsOpened = 0
     private var settingsOpened = 0
 
@@ -82,7 +85,7 @@ class OverflowMenuScreenTest {
                     channel = ReleaseChannel.Dev,
                     window = PHONE,
                     shortcuts = FakeShortcutRepository(),
-                    library = fakeLibrary(bookmarks, history),
+                    library = library,
                     onOpenDownloads = if (withHooks) ({ downloadsOpened++ }) else null,
                     onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
                 )
@@ -148,6 +151,22 @@ class OverflowMenuScreenTest {
         compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Remove bookmark").performClick()
         compose.runOnIdle { assertTrue(bookmarks.state.value.isEmpty()) }
         compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Bookmark this page")
+    }
+
+    @Test
+    fun aQuickSecondTapOnTheStarNeverSavesTwice() {
+        val slow = SlowBookmarkRepository()
+        library = fakeLibrary(slow, history)
+        show()
+        load("https://example.com/article", title = "An article")
+        openMenu()
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).performClick()
+        // Shown at once, before the repository has written it.
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Remove bookmark").performClick()
+
+        compose.runOnIdle { slow.release() }
+        compose.runOnIdle { assertEquals(1, slow.state.value.size) }
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Remove bookmark")
     }
 
     @Test
@@ -287,6 +306,44 @@ class OverflowMenuScreenTest {
         compose.onNodeWithTag(AD_BLOCKER_BANNER_TAG).assertDoesNotExist()
         back()
         compose.onNodeWithTag(AD_BLOCKER_BANNER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRetryStaysOnScreenAcrossTheMenu() {
+        show()
+        load("https://example.com/")
+        compose.runOnIdle { engine.extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network) }
+        compose.onNodeWithText("Retry").performClick()
+        compose.runOnIdle { engine.extensions.status.value = AdBlockerStatus.Downloading }
+
+        openMenu()
+        compose.onNodeWithTag(AD_BLOCKER_BANNER_TAG).assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(AD_BLOCKER_BANNER_TAG).assertIsDisplayed()
+    }
+
+    /** Bookmarks whose writes wait until [release], like a slow database. */
+    private class SlowBookmarkRepository(
+        private val delegate: FakeBookmarkRepository = FakeBookmarkRepository(),
+    ) : BookmarkRepository by delegate {
+        private val gate = CompletableDeferred<Unit>()
+        val state get() = delegate.state
+
+        fun release() = gate.complete(Unit)
+
+        override suspend fun add(
+            title: String,
+            url: String,
+            folderName: String?,
+        ): Long {
+            gate.await()
+            return delegate.add(title, url, folderName)
+        }
+
+        override suspend fun delete(id: Long) {
+            gate.await()
+            delegate.delete(id)
+        }
     }
 
     private companion object {

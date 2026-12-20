@@ -223,7 +223,7 @@ internal class FakeDownloadRepository : DownloadRepository {
 
 /** The browser's library on in-memory repositories; [clearEngineData] stands in for the engine. */
 internal fun fakeLibrary(
-    bookmarks: FakeBookmarkRepository = FakeBookmarkRepository(),
+    bookmarks: BookmarkRepository = FakeBookmarkRepository(),
     history: FakeHistoryRepository = FakeHistoryRepository(),
     clearEngineData: suspend () -> Unit = {},
 ): LibraryRepositories =

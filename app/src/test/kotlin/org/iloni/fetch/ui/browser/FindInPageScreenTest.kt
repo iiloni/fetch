@@ -213,6 +213,21 @@ class FindInPageScreenTest {
     }
 
     @Test
+    fun aNavigationWhileStillLoadingEndsFindButAFragmentDoesNot() {
+        show()
+        val session = load("https://one.example/")
+        compose.runOnIdle { session.update { it.copy(isLoading = true) } }
+        openFind()
+        compose.onNodeWithTag(FIND_FIELD_TAG).performTextInput("fetch")
+
+        compose.runOnIdle { session.update { it.copy(url = "https://one.example/#section") } }
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { session.update { it.copy(url = "https://one.example/next") } }
+        compose.onNodeWithTag(FIND_FIELD_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun aBlankPageHasNothingToFind() {
         show()
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
