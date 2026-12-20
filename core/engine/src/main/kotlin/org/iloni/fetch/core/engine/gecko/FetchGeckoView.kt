@@ -14,6 +14,11 @@ import kotlin.math.abs
  * at runtime and reports pull-to-refresh: a downward drag that starts while the page cannot
  * scroll up. The engine itself decides that, per gesture, so pages that handle touch
  * themselves (maps, carousels) or scroll inside a frame never refresh by accident.
+ *
+ * Login forms reach the user's password manager (Bitwarden, Google) through Android
+ * Autofill: GeckoView reports the page's fields as a virtual structure with the site's
+ * domain and forwards focus, edits and submits to `AutofillManager`. The view is marked
+ * important for autofill so services that skip unimportant views still see the page.
  */
 @SuppressLint("ViewConstructor")
 internal class FetchGeckoView(
@@ -31,6 +36,12 @@ internal class FetchGeckoView(
 
     private val tracker = PullGestureTracker(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private var backend: RenderBackend? = null
+
+    init {
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
+        // GeckoView's default, stated so a future change cannot silently drop autofill.
+        autofillEnabled = true
+    }
 
     fun useBackend(backend: RenderBackend) {
         if (this.backend == backend) return

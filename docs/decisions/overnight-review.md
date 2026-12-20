@@ -443,6 +443,145 @@ entry, they may mark it **Reviewed** or delete it.
 - **Merged with FET-15.** The session now uses the package's shared `GeckoResult.await`, and
   the controller runs in `AppContainer`'s app scope.
 
+## FET-13: Auto desktop/mobile sites with per-site overrides (#7)
+
+- **Overrides are per origin, not per tab.** The menu's Desktop site writes the active page's
+  `siteOrigin` to `SiteOverrideRepository`, so every tab on that site, now and after a
+  restart, gets the choice. The earlier per-tab map is gone.
+- **Choosing the tier's own mode removes the override** rather than pinning it, so a site
+  returns to following the tier with the same toggle and there is no separate reset action.
+  The cost: an override made in the other tier (say, mobile while unfolded) is lost if the
+  user toggles the site to its current tier's mode and back. A pinned state with a reset
+  action can replace this once Site settings exist.
+- **Private tabs read regular overrides but write only to memory.** Their own choices sit in a
+  map that empties when the last private tab closes; a private choice that equals what the
+  tab would get anyway (stored override, else tier) removes the private entry.
+- **A link to a site with another mode never reloads.** Typed addresses, new tabs, restored
+  tabs and App Link fallbacks are put in their site's mode before loading. A link, redirect
+  or history step into another site starts in the previous site's mode, because the
+  controller only learns the address from the page state: that page keeps its layout, and
+  the site's mode applies from its next navigation. A first version reloaded such pages once
+  after loading; `/code-review` showed that repeats form posts and one-time addresses (an
+  OAuth callback) and loops on sites whose mobile and desktop hosts redirect to each other,
+  so it was removed. Getting the first page right needs a hook in
+  `GeckoEngineSession.onLoadRequest` that sets the mode before a top-level load;
+  `:core:engine` was off limits for this change (FET-16 runs in parallel), so it is a
+  follow-up.
+- **The menu's choice follows its own reload's redirect.** When the reload the toggle starts
+  lands on another origin (`m.` redirecting to `www.`), the same choice is remembered for
+  that origin, which is what the user asked for. Only the first change of origin during
+  that reload counts, and any load the app starts ends it.
+- **Folding never reloads.** A tier change re-points every tab's next navigation; sites with
+  overrides keep theirs.
+- **Overrides are kept in memory** from `overrides()`, so resolving a navigation never waits
+  on Room, and a change shows at once while Room catches up; a failed write is dropped and
+  logged, and the tabs go back to the tier from their next page. Restoring tabs waits up to
+  two seconds for the first read, so restored pages open in their site's mode; a page opened
+  before the first read (a link from another app at a cold start) whose site has an override
+  reloads in it once the read arrives, early in its first load. Clearing overrides elsewhere
+  (History's clear data) applies to each tab's next navigation.
+- **The menu row is unchanged.** `BrowserController.desktopSite` (`DesktopSiteState`:
+  origin, effective mode, whether it is overridden) is ready for a subtitle, but
+  `BrowserScreen` builds the menu and FET-11 is rewriting it, so the row keeps showing the
+  page's current mode with a check until after that lands.
+- **`/code-review` findings and dispositions.** All five fixed: the cross-site reload loop on
+  `m.`/`www.` hosts and the repeated POST or one-time address (the reload is gone, above); a
+  page opened before the overrides were read now reloads in its site's mode; a failed write
+  now points tabs back at the tier; and this entry's PR number was filled in.
+
+## FET-16: Autofill, passkeys, and page prompt and permission dialogs (#8)
+
+- **Autofill needs no delegate of Fetch's.** GeckoView 162's `GeckoView.setSession` installs
+  its own `AndroidAutofillDelegate` (virtual structure with the site's domain, and
+  `notifyViewEntered`/`Exited`/`ValueChanged`, `commit` and `cancel`) whenever the view's
+  autofill is enabled, and removes it in `releaseSession`. Writing a parallel delegate would
+  only duplicate it, so `GeckoEngineSession` never sets `autofillDelegate`, and
+  `FetchGeckoView` sets `importantForAutofill = YES` and `autofillEnabled = true` explicitly
+  so a later change cannot drop it silently. Autofill stays on in private tabs: filling is
+  what the user expects there, and saving is the password manager's own offer.
+- **Passkeys.** On Android 14+ GeckoView answers WebAuthn through `CredentialManager` with
+  `setOrigin`, which throws without `CREDENTIAL_MANAGER_SET_ORIGIN`; the app manifest now
+  declares it. Its fallback (older Android, security keys) is Google Play services' FIDO2
+  client, whose `PendingIntent` GeckoView hands to `GeckoRuntime.ActivityDelegate`; without
+  a delegate it failed with "No delegate attached". `GeckoBrowserEngine` now sets one
+  (`ActivityForwarder`) that starts it through the visible activity
+  (`ActivityResultEngineLauncher`, `StartIntentSenderForResult`) and fails at once when no
+  activity is set, so the page's call rejects instead of hanging. The result data is passed
+  whatever the result code, since FIDO reports its errors inside it. GeckoView's Credential
+  Manager calls use the application context, which Fetch cannot change.
+- **Bitwarden setup** is a user note ([passwords-and-passkeys.md](passwords-and-passkeys.md),
+  linked from the README and spec): Android's service choice, Bitwarden's Privileged apps
+  entry per channel, and how to read the signing certificate's SHA-256 with `apksigner` or
+  `keytool`. The exact Bitwarden menu path is from its current releases; check it on device.
+- **One request model for prompts and permissions.** `EngineRequest` answers once (first
+  answer wins, later ones are ignored) and every request can be dismissed;
+  `EngineRequestQueue` shows the oldest and `dismissAll` answers the rest. Requests carry their
+  answers as callbacks, so `FakeEngineSession` builds them the same way the Gecko delegates
+  do. Gecko's own `onPromptDismiss` (the page navigated away) dismisses the request, and
+  closing a session or losing its content process dismisses both queues. Prompts show
+  before permissions, one at a time, and only for the session on screen; a background tab's
+  requests wait for it.
+- **Beyond the brief's list.** `Resubmit` (resending a form on reload) was added since
+  GeckoView's default refuses it silently. Folder uploads, colors, dates, login save/select,
+  sharing and identity credential prompts keep GeckoView's default (dismissed); pages fall
+  back to their own controls.
+- **Permission policy (spec updated, marked default).** Allow answers `VALUE_ALLOW`, which
+  Gecko stores for good in a regular tab; in a private tab GeckoView keeps it only for the
+  private session, in memory (Fetch never calls `setPrivateBrowsingPermanentPermission`).
+  Deny and dismissal answer `VALUE_PROMPT`, so nothing is remembered against a site until
+  Fetch has site settings to undo it. Silent autoplay is allowed and audible autoplay waits
+  for the user, both without a dialog (Firefox's default). Web notifications and WebXR are
+  refused without asking or remembering, since v1 has no notification delegate. Camera and
+  microphone grants are per call (GeckoView does not store them); screen sharing, or a
+  request where no camera or microphone matches what was asked, is refused rather than half
+  granted. Change `contentPermissionPolicy` to adjust any of these.
+- **Android runtime permissions.** Camera, microphone and location are declared (with
+  optional `uses-feature`s, so no device is excluded) and asked when GeckoView needs them;
+  already-held ones are granted without UI. GeckoView asks for location after the site is
+  allowed, but for camera and microphone before the site dialog, from its most recently
+  active window (`GeckoViewPermissionProcessParent`), which need not be the tab on screen.
+  So Android permission requests go to one queue the engine shares across sessions, and
+  every session's `permissionRequest` shows them first. Precise location is asked together
+  with approximate, as Android 12+ requires, and approximate counts as granted: GeckoView
+  picks an enabled provider it may use (`getBestProvider`), and a refusal would make it store
+  the site's geolocation denial for good (`EXPIRE_NEVER`). An outright refusal in Android's
+  dialog still does that; only future site settings can clear it.
+- **Dialogs.** Compose `Dialog` windows on `fetchGlassThick` (in its own window the glass
+  has no page to blur, so it draws its tint), 48 dp actions at the bottom, Royal Iris
+  primary actions and a destructive Leave. Headings name the host from the session's URL
+  ("example.com says"), and HTTP sign-in names the host from the engine and never shows the
+  server's realm text, which could imitate another site's sign-in. Sign-in fields carry
+  Autofill content types, so the password manager can fill them. The brief's
+  `EnginePromptHost` is mounted from `MainActivity` in a `Box` over `BrowserScreen`, which is
+  untouched, as are `BrowserController` and `:core:data`.
+- **File chooser.** `OpenDocument` or `OpenMultipleDocuments` with the input's types;
+  `accept` extensions (`.pdf`) are mapped through `MimeTypeMap`, unknown ones dropped, and an
+  empty list becomes any type. `capture` is recorded (`prefersCapture`) but the picker is
+  always the document picker for now. GeckoView reads the chosen `content://` documents
+  itself.
+- **Tests.** Gecko prompts are built in a test file in GeckoView's package (package-private
+  constructors and a protected observer type) and record how they were answered, so the
+  mapping is tested without a runtime. App tests cover each dialog, ordering, session
+  switching, the document picker intent, the runtime permission request and the activity
+  launcher's handover across recreation.
+- **Device-only checks.** Bitwarden filling a login form and the HTTP sign-in dialog; a
+  passkey registration and sign-in through Credential Manager (with Fetch as a privileged
+  app) and through a security key (the Play services path); a file upload from the picker;
+  camera and microphone on a video call site; location with precise and approximate choices.
+- **`/code-review` findings and dispositions.** All seven fixed:
+  - The cross-site cookie dialog named the embedded site twice, because Gecko fills both
+    `uri` and `thirdPartyOrigin` with it. It now names the page on screen.
+  - Approximate location now counts as granted (above).
+  - Camera and microphone Android requests no longer wait in a background tab's queue
+    (above). The spec and manifest comments now state the real order.
+  - `MainActivity.onDestroy` used to clear any launcher. It now releases only its own
+    (`BrowserEngine.releaseActivityLauncher`).
+  - `dismissAll` now also answers requests Gecko adds while it runs. A closed session's queues
+    refuse late requests at once (`EngineRequestQueue.close`).
+  - A document picker or Android dialog result answers only the request that opened it.
+  - Gecko's `onPromptUpdate` (a `<select>` whose options changed) now replaces the dialog in
+    place, answering through the updated prompt.
+
 ## FET-11: Bottom-anchored two-column tab switcher and clean new tab page
 
 - **The switcher is a full-screen layer, not a sheet.** It covers the page on the set's own

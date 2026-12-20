@@ -10,8 +10,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.EnginePermissionRequest
+import org.iloni.fetch.core.engine.EnginePromptRequest
+import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
@@ -49,6 +53,18 @@ class FakeBrowserEngine(
         trackingProtection = level
         trackingProtectionChanges += level
     }
+
+    /** The launcher [setActivityLauncher] last set: the visible activity, or null. */
+    var activityLauncher: EngineActivityLauncher? = null
+        private set
+
+    override fun setActivityLauncher(launcher: EngineActivityLauncher?) {
+        activityLauncher = launcher
+    }
+
+    override fun releaseActivityLauncher(launcher: EngineActivityLauncher) {
+        if (activityLauncher === launcher) activityLauncher = null
+    }
 }
 
 /**
@@ -57,6 +73,10 @@ class FakeBrowserEngine(
  * engine would, and a regular session reports each web page it commits as a visit and a
  * change to its saved state. [saveState] serializes the history, so a restored fake session
  * comes back with it, and a private one, like the engine's, returns nothing.
+ *
+ * The test plays the page asking with [showPrompt] and [requestPermission]; the requests
+ * record their own answers through the callbacks the test builds them with. [close]
+ * dismisses whatever is still pending, as the engine's session does.
  */
 class FakeEngineSession(
     override val isPrivate: Boolean = false,
@@ -74,6 +94,15 @@ class FakeEngineSession(
 
     private val mutableSavedStateVersion = MutableStateFlow(0L)
     override val savedStateVersion: StateFlow<Long> = mutableSavedStateVersion.asStateFlow()
+
+    private val prompts = EngineRequestQueue<EnginePromptRequest>()
+    override val prompt: StateFlow<EnginePromptRequest?> = prompts.current
+
+    private val permissions = EngineRequestQueue<EnginePermissionRequest>()
+    override val permissionRequest: StateFlow<EnginePermissionRequest?> = permissions.current
+
+    /** Prompts and permission requests still waiting for an answer. */
+    val pendingRequests: Int get() = prompts.size + permissions.size
 
     private val history = mutableListOf<String>()
     private var index = -1
@@ -193,8 +222,17 @@ class FakeEngineSession(
     }
 
     override fun close() {
+        if (isClosed) return
         isClosed = true
+        prompts.close()
+        permissions.close()
     }
+
+    /** The page opens [request] (an alert, a `<select>`, a file input), behind any already open. */
+    fun <T : EnginePromptRequest> showPrompt(request: T): T = request.also(prompts::add)
+
+    /** A site, or the engine on its behalf, asks for [request]. */
+    fun <T : EnginePermissionRequest> requestPermission(request: T): T = request.also(permissions::add)
 
     /** The page reports [event]: a link for a new tab or another app, or anything else. */
     fun emit(event: EngineEvent) {

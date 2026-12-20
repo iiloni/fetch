@@ -50,13 +50,15 @@ class AppContainer(
     /**
      * The browser's tabs above any activity, so recreating one never reloads a page. Regular
      * tabs are saved in Room and their pictures in the cache; reading them back starts no
-     * engine work until a tab with a page is shown.
+     * engine work until a tab with a page is shown. Regular tabs' per-site desktop choices are
+     * kept in Room; private tabs' only in memory.
      */
     val browser: BrowserController by lazy {
         BrowserController(
             engine = engine,
             savedTabs = savedTabs,
             history = history,
+            siteOverrides = siteOverrides,
             thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
             scope = appScope,
         )

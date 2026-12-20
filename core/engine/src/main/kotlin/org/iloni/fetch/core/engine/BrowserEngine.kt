@@ -1,5 +1,7 @@
 package org.iloni.fetch.core.engine
 
+import android.content.Intent
+import android.content.IntentSender
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 
 /**
@@ -29,6 +31,32 @@ interface BrowserEngine {
      * engine starts, the level is remembered and the engine starts with it.
      */
     fun setTrackingProtection(level: TrackingProtection)
+
+    /**
+     * Where the engine starts system screens it needs an answer from, such as Google Play
+     * services' passkey and security key sheets for WebAuthn. The visible activity sets
+     * itself here and clears it (null) when it goes away; without one those requests fail
+     * at once, so a page is never left waiting.
+     */
+    fun setActivityLauncher(launcher: EngineActivityLauncher?)
+
+    /**
+     * Clears [launcher] if it is still the one set: an activity going away must not clear
+     * the launcher of an instance that started before it finished.
+     */
+    fun releaseActivityLauncher(launcher: EngineActivityLauncher)
+}
+
+/** Starts an activity for the engine and reports its result. */
+fun interface EngineActivityLauncher {
+    /**
+     * Starts [sender]'s activity and calls [onResult] exactly once, on the main thread, with
+     * the result data, or null when it returned none or could not start.
+     */
+    fun launch(
+        sender: IntentSender,
+        onResult: (Intent?) -> Unit,
+    )
 }
 
 data class EngineInfo(
