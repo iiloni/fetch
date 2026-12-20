@@ -140,7 +140,7 @@ entry, they may mark it **Reviewed** or delete it.
   through at about 6 %, which darkens light glass by about 1 % (well within the contrast
   margins), only raises contrast for light text in dark mode, and the Blur fill covers it.
 
-## FET-8: GeckoView adapter, floating pill, scroll collapse and tier preview (#PR)
+## FET-8: GeckoView adapter, floating pill, scroll collapse and tier preview (#4)
 
 - **DuckDuckGo is the default search.** The spec left the search engine open; typed text
   that is not an address goes to `https://duckduckgo.com/?q=%s` (`SearchEngine` in
