@@ -1,9 +1,10 @@
 package org.iloni.fetch.core.design
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,16 +12,56 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
+ * The page as it last drew, shared by [FetchTopSafeArea], which records the page into it, and
+ * [FetchStatusBarEdge], which draws it again under the status bar. A recording holds the page's
+ * drawing commands rather than its pixels, so drawing it again follows every frame of the page
+ * (a scroll, a video) at no more cost than drawing it: nothing is read back, and nothing lags.
+ */
+@Stable
+class FetchPageEdge internal constructor(
+    internal val layer: GraphicsLayer,
+)
+
+/** A [FetchPageEdge] for one screen, released with it. */
+@Composable
+fun rememberFetchPageEdge(): FetchPageEdge {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { FetchPageEdge(layer) }
+}
+
+/**
  * Keeps [content] (the page) clear of the status bar, so the top of the page is always in full
  * view. [FetchStatusBarEdge] fills the status bar above it.
+ *
+ * With an [edge], the page is recorded into it as it draws, for [FetchStatusBarEdge] to show.
+ * That takes a page Compose can draw again, as a live blur does, so it is recorded only in
+ * [FetchGlassMode.Blur] (a `TextureView` engine).
  *
  * While [enabled] is false, as in fullscreen and picture-in-picture, the content takes the whole
  * area. The top comes from [insets] ignoring their visibility, so the page keeps its size while
@@ -31,23 +72,33 @@ import androidx.compose.ui.unit.dp
 fun FetchTopSafeArea(
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    edge: FetchPageEdge? = null,
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
     content: @Composable () -> Unit,
 ) {
     val top = if (enabled) insets.topDp() else 0.dp
-    Box(modifier.padding(top = top)) {
+    val recording = edge?.takeIf { top > 0.dp && FetchTheme.glass.mode == FetchGlassMode.Blur }
+    Box(
+        modifier
+            .padding(top = top)
+            .then(if (recording != null) Modifier.recordInto(recording.layer) else Modifier),
+    ) {
         content()
     }
 }
 
 /**
- * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]) with [pageColor], the
- * page's background color along its top, so the page appears to run up under the status bar
- * without anything on it being drawn there. A change of color fades across.
+ * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]) with the page's own top
+ * edge, as if the page ran on up under it: the top of [page] mirrored up from the page's top
+ * edge, so whatever color is there continues without a seam, then blurred far enough that its
+ * text and pictures become color alone, under thin glass's tint so the system's icons stay
+ * legible. It follows the page frame by frame. The bottom of it feathers out over the first
+ * [FetchStatusBarEdgeDefaults.Feather] of the page, so the status bar has no hard edge.
  *
- * Until the page's color is known, the status bar is flat glass: [FetchColors.glassFallbackTint],
- * or [FetchColors.surfaceElevated] with reduced transparency. It takes no touches and says
- * nothing to accessibility services. It draws nothing while [insets] have no top.
+ * Without a live blur, or without a [page], the status bar is flat
+ * [FetchColors.glassFallbackTint], feathered alike; with reduced transparency it is flat
+ * [FetchColors.surfaceElevated], with a crisp edge and nothing over the page. It takes no touches
+ * and says nothing to accessibility services. It draws nothing while [insets] have no top.
  *
  * Place it over the page, at the top, and under anything that should stay crisp.
  */
@@ -55,36 +106,122 @@ fun FetchTopSafeArea(
 fun FetchStatusBarEdge(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    pageColor: Color? = null,
+    page: FetchPageEdge? = null,
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
 ) {
     val motion = FetchTheme.motion
     val glass = FetchTheme.glass
-    val fill =
-        animateColorAsState(
-            targetValue = pageColor ?: glass.flatFill(),
-            animationSpec = motion.quick(),
-            label = "statusBarEdge",
-        )
+    val top = insets.topDp()
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
         enter = fadeIn(motion.quick()),
         exit = fadeOut(motion.quick()),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(insets.topDp())
-                // Read while drawing, so a fading color only redraws the strip.
-                .drawBehind { drawRect(fill.value) },
-        )
+        StatusBarFill(glass = glass, top = top, page = page)
     }
 }
 
-/** Glass with nothing behind it to blur: the crisp tint, or the solid surface. */
-private fun FetchGlass.flatFill(): Color =
-    if (mode == FetchGlassMode.Solid) colors.surfaceElevated else colors.glassFallbackTint
+/** The sizes of [FetchStatusBarEdge]. */
+object FetchStatusBarEdgeDefaults {
+    /** How far the status bar's fill feathers out over the top of the page. */
+    val Feather: Dp = 12.dp
+
+    /** The blur over the page's top edge: enough that text and pictures become color alone. */
+    val Blur: Dp = 32.dp
+}
+
+@Composable
+private fun StatusBarFill(
+    glass: FetchGlass,
+    top: Dp,
+    page: FetchPageEdge?,
+) {
+    val colors = glass.colors
+    val live = page?.takeIf { glass.mode == FetchGlassMode.Blur }
+    // Nothing to feather without a status bar, or with a solid one.
+    val feather =
+        if (top == 0.dp || glass.mode == FetchGlassMode.Solid) 0.dp else FetchStatusBarEdgeDefaults.Feather
+    val tint =
+        when {
+            glass.mode == FetchGlassMode.Solid -> colors.surfaceElevated
+            live != null -> colors.glassTint
+            else -> colors.glassFallbackTint
+        }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(top + feather)
+            // Drawn apart, so the feather fades the blur and its tint together.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val mask = featherMask(seam = top.toPx(), height = size.height)
+                onDrawWithContent {
+                    drawContent()
+                    mask?.let { drawRect(it, blendMode = BlendMode.DstIn) }
+                }
+            },
+    ) {
+        if (live != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val radius = FetchStatusBarEdgeDefaults.Blur.toPx()
+                        renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                        clip = true
+                    }.drawBehind { drawMirrored(live.layer, seam = top.toPx()) },
+            )
+        }
+        Box(Modifier.matchParentSize().background(tint))
+    }
+}
+
+/** Draws the content as usual and keeps a recording of it in [layer], to draw again elsewhere. */
+private fun Modifier.recordInto(layer: GraphicsLayer): Modifier =
+    drawWithContent {
+        layer.record { this@drawWithContent.drawContent() }
+        drawLayer(layer)
+    }
+
+/**
+ * Draws [page] from [seam] down, and mirrored above it: the page's top row sits at the seam
+ * and the rows below it rise up from there, so the status bar continues whatever the page shows
+ * at its top edge. Stretching the top row up instead drew its text as streaks.
+ */
+private fun DrawScope.drawMirrored(
+    page: GraphicsLayer,
+    seam: Float,
+) {
+    clipRect(top = seam) {
+        translate(top = seam) { drawLayer(page) }
+    }
+    clipRect(bottom = seam) {
+        translate(top = seam) {
+            scale(scaleX = 1f, scaleY = -1f, pivot = Offset.Zero) { drawLayer(page) }
+        }
+    }
+}
+
+/**
+ * Opaque over the status bar, easing out to clear between the [seam] and [height]. Null when
+ * there is nothing to feather.
+ */
+private fun featherMask(
+    seam: Float,
+    height: Float,
+): Brush? {
+    if (height <= seam) return null
+    val stops =
+        (0..FEATHER_STOPS).map { step ->
+            val t = step / FEATHER_STOPS.toFloat()
+            (seam + (height - seam) * t) / height to Color.Black.copy(alpha = 1f - EaseInOut.transform(t))
+        }
+    return Brush.verticalGradient(0f to Color.Black, *stops.toTypedArray(), startY = 0f, endY = height)
+}
+
+/** Enough stops that the eased feather shows no bands. */
+private const val FEATHER_STOPS = 8
 
 @Composable
 private fun WindowInsets.topDp(): Dp = with(LocalDensity.current) { getTop(this).toDp() }

@@ -44,24 +44,26 @@ layer the glass owns. Without it, a container that adds and removes layout modif
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
 
-**The page stays clear of the status bar, which takes the page's color.** The page starts
-below the status bar (`FetchTopSafeArea`), so its top is always in full view, and
-`FetchStatusBarEdge` fills the status bar with the color behind the page's top edge, the way
-a page's own header would continue up under it. `EngineSession.samplePageTopColor` reads a
-thin strip along the top of the page as it is shown, straight from the view GeckoView
-renders into (`TextureView.getBitmap` scaled down, or `PixelCopy` of a `SurfaceView`), and
-`pageBackgroundColor` takes its most common shade, so the text and icons along the edge drop
-out; a busy image with no common shade gives its average. Stretching the page's top pixel
-row up instead, even frosted, drew its text and icons as streaks. The strip is read only
-once the page settles: after it loads, changes title or stops scrolling, and again a second
-later for headers painted late, never every frame. A new color fades in on the `quick`
-spring. Until a page's color is known the status bar is flat `glassFallbackTint`
-(`surfaceElevated` under reduced transparency), and the system's status bar icons turn dark
-over a light color and light over a dark one, by the luminance (0.179) at which black and
-white contrast equally, and follow the theme otherwise. The safe area reads the system bars'
-insets ignoring their visibility, so the page keeps its size while the bars animate. In
-fullscreen and picture-in-picture the page takes the whole screen, and Fetch's new tab page
-paints its own background under the status bar.
+**The page stays clear of the status bar, which shows the page's top edge under glass.** The
+page starts below the status bar (`FetchTopSafeArea`), so its top is always in full view,
+and `FetchStatusBarEdge` fills the status bar with the page's own top edge, as if the page
+ran on up under it. `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws,
+and the edge draws that recording again: mirrored up from the page's top edge, so whatever
+color is there continues without a seam, then blurred by 32 dp, so text and pictures become
+color alone, under `glassTint`. A recording holds drawing commands, not pixels, so the
+status bar follows every frame of the page, a scroll or a video, with nothing read back. Two
+earlier tries failed on a device: stretching the page's top pixel row up drew its text as
+streaks, and filling the status bar with a color sampled from the page's pixels lagged
+behind every scroll. Below the status bar the edge feathers out over the first 12 dp of the
+page, so there is no hard line. Redrawing the page needs a page Compose can draw, as a live
+blur does: over a `SurfaceView`, or with live blur off, the status bar is flat
+`glassFallbackTint`, feathered alike, and under reduced transparency it is `surfaceElevated`
+with a crisp edge. Reusing the glass roles keeps one material for all chrome, and their
+contrast coverage keeps the system's status bar icons, which follow the theme as `content`
+does, legible over any page. The safe area reads the system bars' insets ignoring their
+visibility, so the page keeps its size while the bars animate. In fullscreen and
+picture-in-picture the page takes the whole screen, and Fetch's new tab page paints its own
+background under the status bar.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and

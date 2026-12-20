@@ -48,6 +48,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
@@ -436,7 +437,11 @@ class BrowserScreenTest {
         load()
         giveTheWindowAStatusBar(shown = true)
         compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(STATUS_BAR)
-        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertHeightIsEqualTo(STATUS_BAR)
+        // The status bar, and the feather over the top of the page.
+        compose
+            .onNodeWithTag(
+                STATUS_BAR_EDGE_TAG,
+            ).assertHeightIsEqualTo(STATUS_BAR + FetchStatusBarEdgeDefaults.Feather)
 
         // In fullscreen the bars hide, but the window still knows where the status bar goes.
         compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }

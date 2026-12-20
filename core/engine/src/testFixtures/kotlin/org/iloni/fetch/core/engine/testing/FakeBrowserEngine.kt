@@ -157,11 +157,6 @@ class FakeEngineSession(
     var thumbnailCaptures = 0
         private set
 
-    /** What [samplePageTopColor] returns while the session shows a page, as an ARGB color. */
-    var pageTopColor: Int? = null
-    var pageTopColorSamples = 0
-        private set
-
     override fun loadUrl(url: String) {
         loadedUrls += url
         while (history.size > index + 1) history.removeAt(history.lastIndex)
@@ -262,11 +257,6 @@ class FakeEngineSession(
     override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
         thumbnailCaptures++
         return thumbnail.takeUnless { isClosed || state.value.isBlank }
-    }
-
-    override suspend fun samplePageTopColor(): Int? {
-        pageTopColorSamples++
-        return pageTopColor.takeUnless { isClosed || state.value.isBlank }
     }
 
     /** What find in page searches. */

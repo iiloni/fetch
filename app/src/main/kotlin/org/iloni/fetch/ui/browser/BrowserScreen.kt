@@ -34,9 +34,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,8 +53,6 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -85,6 +80,7 @@ import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
+import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineInfo
@@ -344,8 +340,7 @@ fun BrowserScreen(
     FullScreenSystemBars(page.isFullScreen)
     // Fetch's new tab page paints its own background under the status bar.
     val statusBarEdge = !page.isBlank && !page.isFullScreen && !pictureInPicture
-    val pageTopColor = rememberPageTopColor(session, sampling = statusBarEdge)
-    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge })
+    val pageEdge = rememberFetchPageEdge()
 
     // Back (spec: Gestures): the chrome's own layers, then the page's history, then the tab
     // that opened this one or the app that sent it, then out of Fetch.
@@ -425,11 +420,12 @@ fun BrowserScreen(
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->
-                    // The page stays clear of the status bar, which takes the color of the
-                    // page's top edge, until the page goes fullscreen.
+                    // The page stays clear of the status bar, which shows the page's top edge
+                    // blurred under glass, until the page goes fullscreen.
                     FetchTopSafeArea(
                         enabled = !page.isFullScreen && !pictureInPicture,
                         modifier = Modifier.fillMaxSize(),
+                        edge = pageEdge,
                     ) {
                         EngineSurface(
                             session = current,
@@ -462,7 +458,7 @@ fun BrowserScreen(
             FetchStatusBarEdge(
                 visible = statusBarEdge,
                 modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
-                pageColor = pageTopColor,
+                page = pageEdge,
             )
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
@@ -922,59 +918,6 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
     }
 }
 
-/**
- * The color behind the top of [session]'s page while [sampling], read back once the page
- * settles (it loads, changes title or stops scrolling) rather than every frame, and again a
- * moment later for headers painted after the load. The last color stays until the next
- * reading, so a tab switch fades from one page's color to the next instead of through glass.
- */
-@Composable
-private fun rememberPageTopColor(
-    session: EngineSession?,
-    sampling: Boolean,
-): Color? {
-    var color by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(session, sampling) {
-        if (session == null || !sampling) return@LaunchedEffect
-        combine(session.state, session.scroll) { state, scroll ->
-            PageSettleKey(state.url, state.title, state.isLoading, scroll.scrollY)
-        }.distinctUntilChanged().collectLatest {
-            delay(PAGE_SETTLE_MS)
-            session.samplePageTopColor()?.let { color = Color(it) }
-            delay(PAGE_REPAINT_MS)
-            session.samplePageTopColor()?.let { color = Color(it) }
-        }
-    }
-    return color
-}
-
-/** What changes the top of a page; its load progress and media do not. */
-private data class PageSettleKey(
-    val url: String,
-    val title: String,
-    val isLoading: Boolean,
-    val scrollY: Int,
-)
-
-/**
- * The status bar's icons dark over a light [over] color and light over a dark one, or as the
- * theme has them without one. Keyed on the configuration too: the activity picks the system
- * bars' style again on every configuration change it handles.
- */
-@Composable
-private fun StatusBarIcons(over: Color?) {
-    val activity = LocalActivity.current ?: return
-    val view = LocalView.current
-    val themeDark = FetchTheme.colors.isDark
-    val darkIcons = over?.let { it.luminance() > EQUAL_CONTRAST_LUMINANCE } ?: !themeDark
-    val configuration = LocalConfiguration.current
-    DisposableEffect(activity, view, darkIcons, themeDark, configuration) {
-        val insets = WindowCompat.getInsetsController(activity.window, view)
-        insets.isAppearanceLightStatusBars = darkIcons
-        onDispose { insets.isAppearanceLightStatusBars = !themeDark }
-    }
-}
-
 private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?) {
     clearFocus(force = true)
     keyboard?.hide()
@@ -985,15 +928,6 @@ private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindStat
 private val BANNER_MAX_WIDTH = 560.dp
 
 private val PULL_THRESHOLD = 72.dp
-
-/** How long the page must stay still before its top edge is read. */
-private const val PAGE_SETTLE_MS = 150L
-
-/** When to read the top edge again, for headers a page paints after it loads. */
-private const val PAGE_REPAINT_MS = 1_000L
-
-/** The luminance at which black and white text contrast equally with a color. */
-private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
 private const val RELOAD_START_TIMEOUT_MS = 2_000L
 
