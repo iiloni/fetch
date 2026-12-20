@@ -13,8 +13,12 @@ holds, update it in the same change rather than working around it.
 
 The foundation only. Four Gradle modules build, test and lint: `:app` with `FetchApplication`,
 the hand-wired `AppContainer` and a Compose shell (`FetchShell`: the page area and a
-placeholder bottom pill); `:core:design` with the color tokens (`FetchPalette`,
-`FetchColors`), `FetchTheme`, `FetchMotion` and `contrastRatio`; `:core:engine` with the
+placeholder glass pill); `:core:design` with the design system: color tokens (`FetchPalette`,
+`FetchColors`, including glass, destructive and private-mode roles) with `contrastRatio`, the
+bundled Figtree and Bricolage Grotesque (`FetchFonts`, `FetchTypography`), concentric shapes and
+spacing (`FetchRadii`, `FetchShapes`, `FetchSpacing`), Haze glass (`fetchGlass`,
+`fetchGlassThick`, `fetchGlassSource`, with tint and solid fallbacks), springs (`FetchMotion`)
+and haptics (`FetchHaptics`), all provided by `FetchTheme`; `:core:engine` with the
 engine adapter (`BrowserEngine`, `EngineSession`, `GeckoBrowserEngine`) and
 `AddressResolver` (typed input to URL or search); and `:core:data` with Room
 (`FetchDatabase`, pinned shortcuts behind `ShortcutRepository`) and DataStore settings
@@ -28,12 +32,13 @@ Update this section as features land, rather than describing what is planned.
 | Path | What lives there |
 | --- | --- |
 | `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's icon. |
-| `core/design` | Tokens, theme, motion, Haze glass. No engine or data dependencies. |
+| `core/design` | Tokens, theme, type (bundled fonts in `res/font`), shapes, motion, haptics, Haze glass. No engine or data dependencies. |
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
 | `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator and the CI gate. |
 | `docs` | The spec, decisions (ADRs) and the overnight review log. |
+| `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
 ## Names
 

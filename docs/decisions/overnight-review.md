@@ -84,3 +84,58 @@ entry, they may mark it **Reviewed** or delete it.
 - **CI reruns the full check when `merge on pass` is added.** There is no run-reuse logic
   like Bounce's yet; the label event runs `./scripts/dev.sh check` again (several minutes
   with a warm cache) so `validation` always reflects a check on the tested commit.
+
+## FET-7: Standalone :core:design tokens, Royal Iris palette, glass & motion layer (#2)
+
+- **Haze 2.3's blur is `hazeBlur` from `haze-blur`, not `hazeEffect`.** Haze 2 moved blur into
+  a separate artifact with a typed modifier; `hazeEffect` is now the generic API for custom
+  effects. `:core:design` adds `dev.chrisbanes.haze:haze-blur` 2.3.0 (same version as `haze`)
+  as an `implementation` dependency and reads `HazeInput.Sources(state)`, not the
+  experimental native backdrop ([ADR 0002](0002-design-system-and-glass.md)).
+- **The glass modifiers take an explicit `FetchGlass`.** The Compose lint rules forbid
+  `@Composable` modifier factories, so callers write
+  `Modifier.fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)`. `FetchTheme.glass` resolves
+  the mode (Blur, Tint, Solid) from `LocalFetchGlassState`, `LocalFetchGlassBlurEnabled` and
+  reduced transparency.
+- **The page is recorded only while glass can blur it (`fetchGlassSource`).** In Robolectric,
+  a `hazeSource` with no blur reading it drew a blank frame once an earlier test in the
+  process had used `hazeBlur`. Attaching the source only in Blur mode avoids that and saves
+  recording the page into a layer under a `SurfaceView` engine or reduced transparency.
+  **FET-8 should check on a device** that hiding the pill (the `Hide` collapse strategy)
+  while the source stays attached doesn't blank the page; if it does, drop the source while
+  no glass is visible.
+- **Glass legibility contract.** Thin glass (pill, tab strip; 72 % light / 78 % dark) keeps
+  primary text at least 4.5:1 over a pure black or white page and every role AA (primary
+  AAA) over Fetch's own background. Thick glass (88 % / 90 %) and the no-blur fallback
+  (94 %) keep every text role AA and primary text AAA over any page. `FetchColorsTest`
+  composites each tint over black, white and the app background. Raising thin glass to make
+  muted text pass over any page would need about 85 % / 91 % opacity, which stops reading
+  as glass.
+- **New color values.** Destructive `#B42318` / `#FFA094` (warm red, OKLCH hue about 29);
+  `accentSubtle` is the accent at 10 % / 14 %; private mode is an iris-cast surface
+  (`#ECEAF5` / `#221E2E`) with Royal Iris End `#241F7D` as its light accent and `#C4C1FF` on
+  dark. Glass border, highlight and shadow follow Catch's glass values, converted from OKLCH.
+- **Reduced transparency is a theme parameter only.** Android has no public "reduce
+  transparency" setting to follow, so `FetchTheme(reducedTransparency = …)` defaults to
+  `false`; a Fetch setting can drive it later. Reduced motion follows the system's "Remove
+  animations" (animator duration scale 0) and removes overshoot from every spring.
+- **Fonts.** Static TTFs from the upstream repos (Figtree Regular to Bold; Bricolage
+  Grotesque SemiBold to ExtraBold at the default optical size, not 96 pt, because mobile
+  display sizes are 22 to 40 sp), with their OFL texts in `THIRD_PARTY_LICENSES/`. About
+  580 KB in all. Bundling variable fonts instead would save a little space but add
+  variation-axis setup.
+- **Pill geometry.** The pill is 56 dp tall with a 22 dp radius (a rounded rectangle like
+  Catch's dock, not a capsule), so 4 dp-inset controls are 48 dp touch targets with 18 dp
+  concentric corners.
+- **Haptic mapping.** `pillSnap` → `GestureThresholdActivate`, `tabSwitch` → `SegmentTick`,
+  `sheetOpen` → `ContextClick`, `confirm` → `Confirm`, `reject` → `Reject`, through Compose's
+  `HapticFeedback`, which falls back by platform release and honors the system setting.
+- **Code review dispositions.** Fixed: blur now fails safe (`LocalFetchGlassBlurEnabled`
+  defaults to `false`, and screens opt in; the shell does, since its page is Compose
+  content); reduced motion observes the system setting live; `FetchGlass` is equal by
+  value; outer typography and spacing overrides are inherited like shapes; Material's
+  remaining roles (`surfaceTint` transparent, error, tertiary and inverse roles) come from
+  Fetch's tokens; the ADR and spec contrast wording now matches the glass contract.
+  Declined: clipping the drop shadow out from under the 94 % fallback glass. It shows
+  through at about 6 %, which darkens light glass by about 1 % (well within the contrast
+  margins), only raises contrast for light text in dark mode, and the Blur fill covers it.

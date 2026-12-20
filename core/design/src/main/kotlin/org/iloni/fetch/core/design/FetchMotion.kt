@@ -1,30 +1,86 @@
 package org.iloni.fetch.core.design
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
+
+/** One spring: its damping ratio (1 is critically damped, below 1 overshoots) and stiffness. */
+@Immutable
+data class FetchSpring(
+    val dampingRatio: Float,
+    val stiffness: Float,
+) {
+    fun <T> spec(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(dampingRatio, stiffness, visibilityThreshold)
+
+    /** The same speed without overshoot, for reduced motion. */
+    fun settled(): FetchSpring = copy(dampingRatio = maxOf(dampingRatio, Spring.DampingRatioNoBouncy))
+}
 
 /**
  * Motion tokens. Every animation in the app takes its spring from here so that the bar,
  * tab switcher and sheets move as one system (ADR 0002). Springs, not durations: they
  * retarget smoothly when a gesture interrupts them.
+ *
+ * With [reducedMotion] (the system's "Remove animations", or a future in-app setting) every
+ * spring keeps its speed but loses its overshoot, so nothing bounces or swings past its
+ * target; the hero transition also drops to the pane's critically damped spring. Haptics
+ * are unaffected.
  */
 @Immutable
 data class FetchMotion(
+    val reducedMotion: Boolean = false,
     /** Bar morphs: browsing, collapsed, editing and find-in-page. */
-    val barStiffness: Float = Spring.StiffnessMediumLow,
-    val barDampingRatio: Float = 0.82f,
-    /** Sheets and the tab switcher, which carry more mass. */
-    val sheetStiffness: Float = Spring.StiffnessLow,
-    val sheetDampingRatio: Float = 0.9f,
+    private val barSpring: FetchSpring = FetchSpring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+    /** Sheets and menus, which carry more mass. */
+    private val sheetSpring: FetchSpring = FetchSpring(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow),
     /** Small state changes: pressed controls, toggles, progress. */
-    val quickStiffness: Float = Spring.StiffnessMedium,
-    val quickDampingRatio: Float = Spring.DampingRatioNoBouncy,
+    private val quickSpring: FetchSpring =
+        FetchSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+    /** The tab switcher opening from and closing into the pill: expressive, a little overshoot. */
+    private val heroSpring: FetchSpring = FetchSpring(dampingRatio = 0.76f, stiffness = 320f),
+    /**
+     * Clipped containers and anything pinned to a screen edge. Critically damped: an
+     * overshoot would pull the surface off its edge or reveal what its clip hides.
+     */
+    private val paneSpring: FetchSpring = FetchSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f),
 ) {
-    fun <T> bar(): FiniteAnimationSpec<T> = spring(barDampingRatio, barStiffness)
+    val bar: FetchSpring get() = barSpring.forMotion()
+    val sheet: FetchSpring get() = sheetSpring.forMotion()
+    val quick: FetchSpring get() = quickSpring.forMotion()
+    val hero: FetchSpring get() = if (reducedMotion) paneSpring else heroSpring
+    val pane: FetchSpring get() = paneSpring
 
-    fun <T> sheet(): FiniteAnimationSpec<T> = spring(sheetDampingRatio, sheetStiffness)
+    fun <T> bar(): FiniteAnimationSpec<T> = bar.spec()
 
-    fun <T> quick(): FiniteAnimationSpec<T> = spring(quickDampingRatio, quickStiffness)
+    fun <T> sheet(): FiniteAnimationSpec<T> = sheet.spec()
+
+    fun <T> quick(): FiniteAnimationSpec<T> = quick.spec()
+
+    fun <T> hero(): FiniteAnimationSpec<T> = hero.spec()
+
+    fun <T> pane(): FiniteAnimationSpec<T> = pane.spec()
+
+    /**
+     * An eased curve for transitions a spring must not overshoot and that no gesture drives:
+     * full-screen changes and surfaces folding to nothing. Prefer a spring everywhere else.
+     */
+    fun <T> emphasized(durationMillis: Int = EMPHASIZED_DURATION_MILLIS): FiniteAnimationSpec<T> =
+        tween(durationMillis = durationMillis, easing = EmphasizedEasing)
+
+    private fun FetchSpring.forMotion() = if (reducedMotion) settled() else this
+
+    companion object {
+        /**
+         * A brief, gentle acceleration, then a long soft landing with no overshoot
+         * (Material's emphasized curve). Calmer off the mark than a plain ease-out.
+         */
+        val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+        const val EMPHASIZED_DURATION_MILLIS = 450
+    }
 }

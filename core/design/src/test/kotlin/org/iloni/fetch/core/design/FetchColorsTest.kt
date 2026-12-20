@@ -1,33 +1,104 @@
 package org.iloni.fetch.core.design
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cbrt
+import kotlin.math.pow
 
 class FetchColorsTest {
     private val schemes = listOf(LightFetchColors, DarkFetchColors)
 
+    /** The page behind glass can be anything; these are its extremes. */
+    private val worstCasePages = listOf(Color.Black, Color.White)
+
     @Test
     fun textClearsAaOnEverySurface() {
         for (colors in schemes) {
-            for (surface in colors.surfaces()) {
-                assertAtLeast(7f, colors.content, surface, "content", colors)
-                assertAtLeast(4.5f, colors.contentMuted, surface, "muted content", colors)
-                assertAtLeast(4.5f, colors.accent, surface, "accent", colors)
+            for ((name, surface) in colors.surfaces()) {
+                colors.assertText(surface, "on $name")
             }
-            assertAtLeast(4.5f, colors.onAccent, colors.accent, "lettering on accent", colors)
         }
     }
 
     @Test
-    fun textClearsAaOnGlass() {
+    fun letteringClearsAaOnFilledControls() {
         for (colors in schemes) {
-            val glass = colors.glassTint.compositeOverOpaque(colors.background)
-            assertAtLeast(7f, colors.content, glass, "content on glass", colors)
-            assertAtLeast(4.5f, colors.accent, glass, "accent on glass", colors)
+            colors.assertPair(4.5f, colors.onAccent, colors.accent, "lettering on accent")
+            colors.assertPair(4.5f, colors.onDestructive, colors.destructive, "lettering on destructive")
+            colors.assertPair(4.5f, colors.onPrivateAccent, colors.privateAccent, "lettering on private accent")
+        }
+    }
+
+    @Test
+    fun selectedTintKeepsItsTextLegible() {
+        for (colors in schemes) {
+            for ((name, surface) in colors.surfaces() - "secondary") {
+                val selected = colors.accentSubtle.compositeOver(surface)
+                colors.assertPair(7f, colors.content, selected, "content on accentSubtle over $name")
+                colors.assertPair(4.5f, colors.contentMuted, selected, "muted on accentSubtle over $name")
+                colors.assertPair(4.5f, colors.accent, selected, "accent on accentSubtle over $name")
+            }
+        }
+    }
+
+    @Test
+    fun thinGlassKeepsContentLegibleOverAnyPage() {
+        for (colors in schemes) {
+            val overApp = colors.glassTint.compositeOver(colors.background)
+            colors.assertText(overApp, "on thin glass over the app background")
+            for (page in worstCasePages) {
+                val glass = colors.glassTint.compositeOver(page)
+                colors.assertPair(4.5f, colors.content, glass, "content on thin glass over ${page.toHex()}")
+            }
+        }
+    }
+
+    @Test
+    fun thickAndFallbackGlassKeepEveryTextRoleLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for ((name, tint) in listOf("thick" to colors.glassThickTint, "fallback" to colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    colors.assertText(tint.compositeOver(page), "on $name glass over ${page.toHex()}")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun privateSurfaceKeepsEveryTextRoleLegible() {
+        for (colors in schemes) {
+            val surface = colors.privateSurface
+            colors.assertPair(7f, colors.content, surface, "content on private surface")
+            colors.assertPair(4.5f, colors.contentMuted, surface, "muted on private surface")
+            colors.assertPair(4.5f, colors.privateAccent, surface, "private accent on private surface")
+            colors.assertPair(4.5f, colors.destructive, surface, "destructive on private surface")
+            for ((name, regular) in colors.surfaces()) {
+                colors.assertPair(4.5f, colors.privateAccent, regular, "private accent on $name")
+            }
+        }
+    }
+
+    @Test
+    fun glassGetsMoreOpaqueAsItCarriesMoreText() {
+        for (colors in schemes) {
+            assertTrue(colors.glassTint.alpha < colors.glassThickTint.alpha)
+            assertTrue(colors.glassThickTint.alpha < colors.glassFallbackTint.alpha)
+            assertTrue("fallback glass stays glass, not a slab", colors.glassFallbackTint.alpha < 1f)
+            for (overlay in listOf(
+                colors.glassBorder,
+                colors.glassHighlight,
+                colors.glassShadow,
+                colors.accentSubtle,
+            )) {
+                assertTrue("${overlay.toHex()} is an overlay", overlay.alpha in 0.01f..0.95f)
+            }
         }
     }
 
@@ -48,6 +119,17 @@ class FetchColorsTest {
                     ?.get(1)
             assertEquals("$token in the brand tokens", hex?.uppercase(), color.toHex())
         }
+        assertEquals(FetchPalette.RoyalIrisMid, LightFetchColors.accent)
+        assertEquals(FetchPalette.RoyalIrisEnd, LightFetchColors.privateAccent)
+    }
+
+    @Test
+    fun liftedIrisesKeepRoyalIrisHue() {
+        val brandHue = FetchPalette.RoyalIrisMid.oklchHue()
+        for (iris in listOf(FetchPalette.IrisOnDark, FetchPalette.PaleIrisOnDark)) {
+            val drift = abs(iris.oklchHue() - brandHue)
+            assertTrue("${iris.toHex()} drifts $drift° from Royal Iris", drift <= 12f)
+        }
     }
 
     @Test
@@ -56,30 +138,50 @@ class FetchColorsTest {
         assertEquals(1f, contrastRatio(Color.White, Color.White), 0.01f)
     }
 
-    private fun FetchColors.surfaces() = listOf(background, surface, surfaceElevated, secondary)
-
-    private fun Color.compositeOverOpaque(background: Color): Color =
-        Color(
-            red = red * alpha + background.red * (1 - alpha),
-            green = green * alpha + background.green * (1 - alpha),
-            blue = blue * alpha + background.blue * (1 - alpha),
+    private fun FetchColors.surfaces() =
+        mapOf(
+            "background" to background,
+            "surface" to surface,
+            "surfaceElevated" to surfaceElevated,
+            "secondary" to secondary,
         )
 
-    private fun Color.toHex() = "#%06X".format(toArgb() and 0xFFFFFF)
+    /** Primary text at AAA, everything else at AA. */
+    private fun FetchColors.assertText(
+        background: Color,
+        where: String,
+    ) {
+        assertPair(7f, content, background, "content $where")
+        assertPair(4.5f, contentMuted, background, "muted $where")
+        assertPair(4.5f, accent, background, "accent $where")
+        assertPair(4.5f, destructive, background, "destructive $where")
+    }
 
-    private fun assertAtLeast(
+    private fun FetchColors.assertPair(
         minimum: Float,
         foreground: Color,
         background: Color,
         what: String,
-        colors: FetchColors,
     ) {
         val ratio = contrastRatio(foreground, background)
-        val scheme = if (colors.isDark) "dark" else "light"
+        val scheme = if (isDark) "dark" else "light"
         assertTrue(
-            "$what ${foreground.toHex()} on ${background.toHex()} is $ratio:1 in $scheme, below $minimum:1",
+            "$what: ${foreground.toHex()} on ${background.toHex()} is $ratio:1 in $scheme, below $minimum:1",
             ratio >= minimum,
         )
+    }
+
+    private fun Color.toHex() = "#%06X".format(toArgb() and 0xFFFFFF)
+
+    private fun Color.oklchHue(): Float {
+        fun linear(c: Float) = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+        val (r, g, b) = listOf(red, green, blue).map(::linear)
+        val l = cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b)
+        val m = cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b)
+        val s = cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b)
+        val a = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s
+        val bb = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s
+        return ((Math.toDegrees(atan2(bb, a).toDouble()) + 360) % 360).toFloat()
     }
 
     private fun brandRoot(): File =

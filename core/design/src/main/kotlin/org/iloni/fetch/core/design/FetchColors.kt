@@ -16,6 +16,9 @@ object FetchPalette {
     /** OKLCH(0.75 0.13 280): Royal Iris lifted for dark surfaces. */
     val IrisOnDark = Color(0xFF9EA4FF)
 
+    /** OKLCH(0.83 0.09 287): a paler iris for private mode on dark surfaces. */
+    val PaleIrisOnDark = Color(0xFFC4C1FF)
+
     val Cream = Color(0xFFFBF8F1)
 
     val PaperLight = Color(0xFFF6F3ED)
@@ -25,6 +28,9 @@ object FetchPalette {
     val InkLight = Color(0xFF241E17)
     val MutedInkLight = Color(0xFF665F58)
 
+    /** Warm paper pulled toward the iris hue: private mode's background on light. */
+    val IrisPaperLight = Color(0xFFECEAF5)
+
     val PaperDark = Color(0xFF1A1612)
     val SurfaceDark = Color(0xFF27221D)
     val ElevatedDark = Color(0xFF2C2721)
@@ -32,9 +38,35 @@ object FetchPalette {
     val BorderDark = Color(0xFF3C3731)
     val InkDark = Color(0xFFF1EEE9)
     val MutedInkDark = Color(0xFFA7A49E)
+
+    /** Graphite pulled toward the iris hue: private mode's background on dark. */
+    val IrisGraphiteDark = Color(0xFF221E2E)
+
+    /** Warm red for destructive actions on light surfaces. */
+    val EmberLight = Color(0xFFB42318)
+
+    /** The same red lifted for dark surfaces. */
+    val EmberDark = Color(0xFFFFA094)
+
+    /** Warm graphite shadow (OKLCH 0.3 0.025 70) for light glass. */
+    val ShadowLight = Color(0xFF362C20)
+
+    /** Near-black shadow (OKLCH 0.08 0.01 70) for dark glass. */
+    val ShadowDark = Color(0xFF030101)
 }
 
-/** Semantic colors. Every pair used for text clears 4.5:1 (see `FetchColorsTest`). */
+/**
+ * Semantic colors. Every pair used for text clears 4.5:1, and primary [content] 7:1, on
+ * the surfaces it is drawn on (`FetchColorsTest` holds the full list).
+ *
+ * Glass comes in three fills. [glassTint] is the thin glass of the floating pill and the tab
+ * strip, drawn over a live blur: [content] on it stays legible over any page, and muted or
+ * accent text only over Fetch's own background (the new tab page). [glassThickTint] is for
+ * menus, popovers and sheets that hold muted or accent text over busy content.
+ * [glassFallbackTint] replaces both when there is no live blur (the engine renders to a
+ * `SurfaceView`), so every text role stays legible over any page without relying on the blur
+ * (ADR 0002).
+ */
 @Immutable
 data class FetchColors(
     val isDark: Boolean,
@@ -47,8 +79,26 @@ data class FetchColors(
     val contentMuted: Color,
     val accent: Color,
     val onAccent: Color,
-    /** Tint laid over Haze's blur for the floating bar and sheets. */
+    /** The selected pill segment or the active tab: [accent] washed over the surface below. */
+    val accentSubtle: Color,
+    val destructive: Color,
+    val onDestructive: Color,
+    /** Thin glass over a live blur: the floating pill and the tab strip. */
     val glassTint: Color,
+    /** Thick glass over a live blur: menus, popovers and sheets. */
+    val glassThickTint: Color,
+    /** Either glass when nothing is blurred behind it: crisp and nearly opaque. */
+    val glassFallbackTint: Color,
+    /** The hairline around glass. */
+    val glassBorder: Color,
+    /** The 1 dp specular line along glass's top inside edge. */
+    val glassHighlight: Color,
+    /** The soft drop shadow that lifts glass off the page. */
+    val glassShadow: Color,
+    /** Private tabs' background, a quiet iris cast on the usual neutrals. */
+    val privateSurface: Color,
+    val privateAccent: Color,
+    val onPrivateAccent: Color,
 )
 
 val LightFetchColors =
@@ -63,7 +113,18 @@ val LightFetchColors =
         contentMuted = FetchPalette.MutedInkLight,
         accent = FetchPalette.RoyalIrisMid,
         onAccent = FetchPalette.Cream,
+        accentSubtle = FetchPalette.RoyalIrisMid.copy(alpha = 0.10f),
+        destructive = FetchPalette.EmberLight,
+        onDestructive = FetchPalette.Cream,
         glassTint = FetchPalette.SurfaceLight.copy(alpha = 0.72f),
+        glassThickTint = FetchPalette.SurfaceLight.copy(alpha = 0.88f),
+        glassFallbackTint = FetchPalette.SurfaceLight.copy(alpha = 0.94f),
+        glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
+        glassHighlight = Color.White.copy(alpha = 0.9f),
+        glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
+        privateSurface = FetchPalette.IrisPaperLight,
+        privateAccent = FetchPalette.RoyalIrisEnd,
+        onPrivateAccent = FetchPalette.Cream,
     )
 
 val DarkFetchColors =
@@ -78,5 +139,16 @@ val DarkFetchColors =
         contentMuted = FetchPalette.MutedInkDark,
         accent = FetchPalette.IrisOnDark,
         onAccent = FetchPalette.PaperDark,
-        glassTint = FetchPalette.SurfaceDark.copy(alpha = 0.72f),
+        accentSubtle = FetchPalette.IrisOnDark.copy(alpha = 0.14f),
+        destructive = FetchPalette.EmberDark,
+        onDestructive = FetchPalette.PaperDark,
+        glassTint = FetchPalette.SurfaceDark.copy(alpha = 0.78f),
+        glassThickTint = FetchPalette.SurfaceDark.copy(alpha = 0.90f),
+        glassFallbackTint = FetchPalette.SurfaceDark.copy(alpha = 0.94f),
+        glassBorder = FetchPalette.InkDark.copy(alpha = 0.10f),
+        glassHighlight = Color.White.copy(alpha = 0.08f),
+        glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),
+        privateSurface = FetchPalette.IrisGraphiteDark,
+        privateAccent = FetchPalette.PaleIrisOnDark,
+        onPrivateAccent = FetchPalette.PaperDark,
     )
