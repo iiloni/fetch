@@ -59,15 +59,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -111,6 +116,15 @@ data class TabStripItem(
 
 enum class PageSecurity { None, Secure, NotSecure }
 
+/** What the Find in page pill shows: the query as typed and the page's answer to it. */
+@Immutable
+data class FindChrome(
+    val query: TextFieldValue = TextFieldValue(),
+    /** The selected match, from 1; 0 when there is none. */
+    val currentMatch: Int = 0,
+    val totalMatches: Int = 0,
+)
+
 /** Callbacks from the bar; the screen decides what each does. */
 @Immutable
 data class BarActions(
@@ -122,15 +136,27 @@ data class BarActions(
     val onNewTab: () -> Unit = {},
     val onSelectTab: (String) -> Unit = {},
     val onMenu: () -> Unit = {},
+    /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
+    val onSwipeToTab: (delta: Int) -> Unit = {},
+    /** A swipe up on the pill: the tab switcher. */
+    val onSwipeUp: () -> Unit = {},
+    val onFindQueryChange: (TextFieldValue) -> Unit = {},
+    val onFindNext: () -> Unit = {},
+    val onFindPrevious: () -> Unit = {},
+    val onFindClose: () -> Unit = {},
 )
 
 /**
  * The bar in either tier (spec: The bar, Responsive tiers). One glass pill morphs between
- * Browsing, the collapsed mini-pill and Editing on the bar spring; in the Expanded tier it is
- * the detached URL pill on the [side] of the row, and the tab strip fills the rest.
+ * Browsing, the collapsed mini-pill, Editing and Find in page on the bar spring; in the
+ * Expanded tier it is the detached URL pill on the [side] of the row, and the tab strip fills
+ * the rest.
  *
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
- * count and the strip. [tabs] fill the Expanded tier's strip.
+ * count and the strip. [tabs] fill the Expanded tier's strip. In the Compact tier the browsing
+ * and collapsed pill take swipes: sideways to the tab before or after the active one, where
+ * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher. [find] is
+ * what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen.
@@ -149,6 +175,9 @@ fun BrowserBar(
     isPrivate: Boolean = false,
     tabs: List<TabStripItem> = emptyList(),
     hidden: Boolean = false,
+    find: FindChrome = FindChrome(),
+    hasPreviousTab: Boolean = false,
+    hasNextTab: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -199,17 +228,62 @@ fun BrowserBar(
         val content =
             when {
                 mode == BarMode.Editing -> PillContent.Editing
+                mode == BarMode.FindInPage -> PillContent.Find
                 placement.mini -> PillContent.Mini
                 else -> PillContent.Full
             }
         val glass = FetchTheme.glass
         val shape = FetchTheme.shapes.pill
         val expandLabel = stringResource(R.string.bar_expand)
+        val swipes =
+            rememberPillSwipeState(hasPreviousTab, hasNextTab) { swipe ->
+                when (swipe) {
+                    PillSwipe.NextTab -> actions.onSwipeToTab(1)
+                    PillSwipe.PreviousTab -> actions.onSwipeToTab(-1)
+                    PillSwipe.TabSwitcher -> actions.onSwipeUp()
+                    PillSwipe.None -> Unit
+                }
+            }
+        val swipeable = !expanded && !offScreen && (content == PillContent.Full || content == PillContent.Mini)
+        val nextTabLabel = stringResource(R.string.bar_next_tab)
+        val previousTabLabel = stringResource(R.string.bar_previous_tab)
         Box(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
                     .offset { IntOffset(0, hideOffset.roundToPx()) }
+                    .graphicsLayer {
+                        translationX = swipes.offsetX
+                        translationY = swipes.offsetY
+                    }.pillSwipes(swipes, enabled = swipeable)
+                    // Swipes have to be reachable without the gesture, too.
+                    .then(
+                        if (swipeable) {
+                            Modifier.semantics {
+                                customActions =
+                                    buildList {
+                                        if (hasNextTab) {
+                                            add(
+                                                CustomAccessibilityAction(nextTabLabel) {
+                                                    actions.onSwipeToTab(1)
+                                                    true
+                                                },
+                                            )
+                                        }
+                                        if (hasPreviousTab) {
+                                            add(
+                                                CustomAccessibilityAction(previousTabLabel) {
+                                                    actions.onSwipeToTab(-1)
+                                                    true
+                                                },
+                                            )
+                                        }
+                                    }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     // The mini-pill is drawn smaller than a touch target; its tap area is not.
                     .heightIn(min = spacing.touchTarget)
                     .then(
@@ -230,9 +304,9 @@ fun BrowserBar(
                 modifier =
                     Modifier
                         .then(
-                            // Editing shows a muted placeholder, which thin glass only carries
-                            // over Fetch's own background (ADR 0002).
-                            if (content == PillContent.Editing) {
+                            // Editing and Find show muted text (a placeholder, no matches),
+                            // which thin glass only carries over Fetch's own background (ADR 0002).
+                            if (content == PillContent.Editing || content == PillContent.Find) {
                                 Modifier.fetchGlassThick(glass, shape)
                             } else {
                                 Modifier.fetchGlass(glass, shape)
@@ -248,20 +322,21 @@ fun BrowserBar(
                 val width =
                     when {
                         !expanded -> Modifier.widthIn(max = COMPACT_PILL_MAX).fillMaxWidth()
-                        target == PillContent.Editing -> Modifier.width(editorWidth)
+                        target == PillContent.Editing || target == PillContent.Find -> Modifier.width(editorWidth)
                         else -> Modifier.width(urlPillWidth)
                     }
                 when (target) {
                     PillContent.Full -> BrowsingPill(page, tabCount.takeUnless { expanded }, isPrivate, actions, width)
                     PillContent.Mini -> MiniPill(page)
                     PillContent.Editing -> EditingPill(editor, actions, width)
+                    PillContent.Find -> FindPill(find, actions, width)
                 }
             }
         }
     }
 }
 
-private enum class PillContent { Full, Mini, Editing }
+private enum class PillContent { Full, Mini, Editing, Find }
 
 private const val URL_PILL_FRACTION = 0.4f
 private val URL_PILL_MIN = 320.dp
@@ -463,6 +538,104 @@ private fun EditingPill(
     }
 }
 
+/**
+ * Find in page (spec: The bar): the query, the match count and previous / next, in place of
+ * the address. The page is searched as the query is typed; the keyboard's action moves on.
+ */
+@Composable
+private fun FindPill(
+    find: FindChrome,
+    actions: BarActions,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusRequester) {
+        focusRequester.requestFocus()
+        keyboard?.show()
+    }
+    val fieldLabel = stringResource(R.string.find_field)
+    val hasQuery = find.query.text.isNotEmpty()
+    val hasMatches = find.totalMatches > 0
+    Row(
+        modifier = modifier.height(spacing.pillHeight).padding(spacing.pillInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = find.query,
+            onValueChange = actions.onFindQueryChange,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = spacing.md)
+                    .focusRequester(focusRequester)
+                    .semantics { contentDescription = fieldLabel }
+                    .testTag(FIND_FIELD_TAG),
+            textStyle = FetchTheme.typography.addressInput.copy(color = colors.content),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { actions.onFindNext() }),
+            singleLine = true,
+            cursorBrush = SolidColor(colors.accent),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (!hasQuery) {
+                        Text(
+                            text = stringResource(R.string.find_placeholder),
+                            style = FetchTheme.typography.addressInput,
+                            color = colors.contentMuted,
+                            maxLines = 1,
+                        )
+                    }
+                    field()
+                }
+            },
+        )
+        if (hasQuery) {
+            val count =
+                if (hasMatches) {
+                    stringResource(R.string.find_matches, find.currentMatch, find.totalMatches)
+                } else {
+                    stringResource(R.string.find_no_matches)
+                }
+            Text(
+                text = "${find.currentMatch}/${find.totalMatches}",
+                style = FetchTheme.typography.label,
+                color = if (hasMatches) colors.content else colors.contentMuted,
+                maxLines = 1,
+                modifier =
+                    Modifier
+                        .padding(end = spacing.xs)
+                        .semantics {
+                            contentDescription = count
+                            liveRegion = LiveRegionMode.Polite
+                        }.testTag(FIND_COUNT_TAG),
+            )
+        }
+        PillIconButton(
+            icon = FetchIcons.ChevronUp,
+            label = stringResource(R.string.find_previous),
+            onClick = actions.onFindPrevious,
+            enabled = hasMatches,
+            modifier = Modifier.testTag(FIND_PREVIOUS_TAG),
+        )
+        PillIconButton(
+            icon = FetchIcons.ChevronDown,
+            label = stringResource(R.string.find_next),
+            onClick = actions.onFindNext,
+            enabled = hasMatches,
+            modifier = Modifier.testTag(FIND_NEXT_TAG),
+        )
+        PillIconButton(
+            icon = FetchIcons.Close,
+            label = stringResource(R.string.find_close),
+            onClick = actions.onFindClose,
+            modifier = Modifier.testTag(FIND_CLOSE_TAG),
+        )
+    }
+}
+
 @Composable
 private fun GoButton(
     onClick: () -> Unit,
@@ -544,13 +717,16 @@ internal fun PillIconButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
                 .clip(FetchTheme.shapes.pillInner)
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                // Inactive controls dim; WCAG exempts them from the contrast minimums.
+                .alpha(if (enabled) 1f else DISABLED_ALPHA),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -613,6 +789,7 @@ private fun LoadProgress(
 }
 
 private const val MIN_VISIBLE_PROGRESS = 5
+private const val DISABLED_ALPHA = 0.45f
 private val PROGRESS_HEIGHT: Dp = 2.dp
 
 /**
@@ -755,3 +932,8 @@ const val PROGRESS_TAG = "bar_progress"
 const val TAB_STRIP_TAG = "tab_strip"
 const val TAB_CHIP_TAG = "tab_chip"
 const val PRIVATE_INDICATOR_TAG = "private_indicator"
+const val FIND_FIELD_TAG = "find_field"
+const val FIND_COUNT_TAG = "find_count"
+const val FIND_PREVIOUS_TAG = "find_previous"
+const val FIND_NEXT_TAG = "find_next"
+const val FIND_CLOSE_TAG = "find_close"

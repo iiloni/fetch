@@ -16,10 +16,20 @@ build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContaine
 `MainActivity` (edge-to-edge, `singleTask`, handling size, fold and keyboard changes itself,
 and opening `http(s)` `ACTION_VIEW` links from other apps as new tabs) showing
 `BrowserScreen`: the active tab's page through `EngineSurface`, the bar (`BrowserBar`: the
-Compact pill in Browsing, Collapsed and Editing states with the tab count, a filled badge
-in private mode, or the Expanded row with a detached URL pill and a tab strip of the open
-tabs), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu (new tab, new
-private tab, close tab, close private tabs), the tab switcher from the tab count
+Compact pill in Browsing, Collapsed, Editing and Find in page states with the tab count, a
+filled badge in private mode, or the Expanded row with a detached URL pill and a tab strip
+of the open tabs; `barMode` picks the state), pill gestures in Compact (`PillGestures`:
+swipe sideways to the adjacent tab, following the finger with rubber-band ends, swipe up for
+the switcher, with accessibility actions for the same), Find in page (query field, `3/12`
+count, previous / next, close; a tab switch, a new page, Back or close ends it and clears
+the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the thick-glass
+overflow menu (`OverflowMenu`: a forward, reload or stop, share and bookmark-star row over
+new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
+follows the screen or the site, close tab, close private tabs and the debug entry; Downloads
+and Settings rows appear once `BrowserScreen`'s `onOpenDownloads` and `onOpenSettings` hooks
+are passed), the Bookmarks and History sheets (`LibrarySheetHost`, over
+`LibraryRepositories`), the ad blocker banner above the pill while the chrome is at rest,
+the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
 thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
@@ -65,7 +75,9 @@ and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all 
 input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
-restore their engine state, capture thumbnails, open `target=_blank` links as new-tab
+restore their engine state, capture thumbnails, find in page (`findState`,
+`findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
+`SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
 requests and report visits (never for private sessions). Each session queues what its page
 waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
 (`EnginePromptRequest`) and `permissionRequest` (`EnginePermissionRequest`), filled by
@@ -75,7 +87,9 @@ requests go to one queue the engine shares, which every session's `permissionReq
 first. Autofill is GeckoView's own
 delegate, installed by the view (`FetchGeckoView` marks itself important for autofill).
 `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
-`ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.setTrackingProtection`
+`ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.clearBrowsingData` clears the engine's
+cookies, site data, caches and site permissions for History's "Clear browsing data".
+`BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection setting into it.
 `BrowserEngine.extensions` is the `ExtensionManager`: when the runtime starts,
@@ -84,17 +98,16 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
-them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt` and
-`requestPermission`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
+`requestPermission` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
-`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, and
-`ui/extensions` the ad blocker banner (`AdBlockerBanner`) and Settings status card
-(`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. The Desktop
-site menu row does not show the override state yet; pill gestures (swipe up for the
-switcher), shortcut reordering and find in page are still to come.
+`DataModule`. `ui/library` holds the Bookmarks and History sheets, and
+`ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
+Settings status card (`AdBlockerStatusCard`, not mounted until Settings exists). Shortcut
+reordering is still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.

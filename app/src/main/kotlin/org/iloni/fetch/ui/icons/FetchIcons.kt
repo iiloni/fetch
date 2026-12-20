@@ -132,9 +132,106 @@ object FetchIcons {
         }
     }
 
+    val ChevronUp: ImageVector by lazy {
+        icon("ChevronUp") {
+            moveTo(6f, 15f)
+            lineTo(12f, 9f)
+            lineTo(18f, 15f)
+        }
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        icon("ChevronDown") {
+            moveTo(6f, 9f)
+            lineTo(12f, 15f)
+            lineTo(18f, 9f)
+        }
+    }
+
+    /** Bookmark this page; [StarFilled] once it is. */
+    val Star: ImageVector by lazy { icon("Star") { star() } }
+
+    /** Filled and stroked, so it is the same size as [Star]. */
+    val StarFilled: ImageVector by lazy { icon("StarFilled", filled = true, stroked = true) { star() } }
+
+    /** Three linked nodes: share. */
+    val Share: ImageVector by lazy {
+        icon("Share") {
+            circle(18f, 5.5f, 2.5f)
+            circle(6f, 12f, 2.5f)
+            circle(18f, 18.5f, 2.5f)
+            moveTo(8.2f, 10.8f)
+            lineTo(15.8f, 6.7f)
+            moveTo(8.2f, 13.2f)
+            lineTo(15.8f, 17.3f)
+        }
+    }
+
+    /** A ribbon: the Bookmarks list. */
+    val Bookmarks: ImageVector by lazy {
+        icon("Bookmarks") {
+            moveTo(7f, 4f)
+            lineTo(17f, 4f)
+            lineTo(17f, 20f)
+            lineTo(12f, 16f)
+            lineTo(7f, 20f)
+            close()
+        }
+    }
+
+    /** A clock: History. */
+    val History: ImageVector by lazy {
+        icon("History") {
+            circle(12f, 12f, 8f)
+            moveTo(12f, 8f)
+            lineTo(12f, 12f)
+            lineTo(15f, 14f)
+        }
+    }
+
+    /** A monitor on its stand: the desktop site. */
+    val Desktop: ImageVector by lazy {
+        icon("Desktop") {
+            roundedRect(3f, 4f, 21f, 16f, radius = 2f)
+            moveTo(12f, 16f)
+            lineTo(12f, 20f)
+            moveTo(8.5f, 20f)
+            lineTo(15.5f, 20f)
+        }
+    }
+
+    val Download: ImageVector by lazy {
+        icon("Download") {
+            moveTo(12f, 4f)
+            lineTo(12f, 15f)
+            moveTo(7f, 10f)
+            lineTo(12f, 15f)
+            lineTo(17f, 10f)
+            moveTo(5f, 19.5f)
+            lineTo(19f, 19.5f)
+        }
+    }
+
+    /** Two sliders: Settings. */
+    val Settings: ImageVector by lazy {
+        icon("Settings") {
+            moveTo(4f, 8f)
+            lineTo(7f, 8f)
+            moveTo(13f, 8f)
+            lineTo(20f, 8f)
+            circle(10f, 8f, 2.5f)
+            moveTo(4f, 16f)
+            lineTo(11f, 16f)
+            moveTo(17f, 16f)
+            lineTo(20f, 16f)
+            circle(14f, 16f, 2.5f)
+        }
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,
+        stroked: Boolean = !filled,
         draw: PathBuilder.() -> Unit,
     ): ImageVector =
         ImageVector
@@ -146,12 +243,26 @@ object FetchIcons {
                 viewportHeight = 24f,
             ).path(
                 fill = if (filled) SolidColor(Color.Black) else null,
-                stroke = if (filled) null else SolidColor(Color.Black),
+                stroke = if (stroked) SolidColor(Color.Black) else null,
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
                 pathBuilder = draw,
             ).build()
+
+    private fun PathBuilder.star() {
+        moveTo(12f, 3.5f)
+        lineTo(14.6f, 8.9f)
+        lineTo(20.5f, 9.7f)
+        lineTo(16.2f, 13.7f)
+        lineTo(17.3f, 19.6f)
+        lineTo(12f, 16.8f)
+        lineTo(6.7f, 19.6f)
+        lineTo(7.8f, 13.7f)
+        lineTo(3.5f, 9.7f)
+        lineTo(9.4f, 8.9f)
+        close()
+    }
 
     private fun PathBuilder.dot(
         x: Float,

@@ -1,14 +1,23 @@
 package org.iloni.fetch.ui.browser
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -44,7 +53,11 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
@@ -53,6 +66,7 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -65,10 +79,13 @@ import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
+import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -77,15 +94,21 @@ import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
+import org.iloni.fetch.ui.bar.FindChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapse
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
+import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.debug.DebugPanel
 import org.iloni.fetch.ui.debug.DebugPanelActions
 import org.iloni.fetch.ui.debug.DebugPanelState
+import org.iloni.fetch.ui.extensions.AdBlockerBanner
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.library.rememberLibraryWriter
+import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
@@ -98,7 +121,9 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * [window] decides the tier (ADR 0003). [showDebugTools] adds Milestone 1's debug panel to
  * the menu. [appLauncher] starts links that belong to other apps, and [onReturnToApp] leaves
  * Fetch for the app that sent a tab's link (both default to the activity's). The new tab
- * page's pinned [shortcuts] default to the app's.
+ * page's pinned [shortcuts] and the menu's Bookmarks and History sheets ([library]) default to
+ * the app's. [onOpenDownloads] and [onOpenSettings] add those rows to the menu once their
+ * screens exist; without them the rows are left out.
  */
 @Composable
 fun BrowserScreen(
@@ -112,6 +137,9 @@ fun BrowserScreen(
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
+    library: LibraryRepositories = LocalContext.current.appContainer.library,
+    onOpenDownloads: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -119,6 +147,9 @@ fun BrowserScreen(
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
     val page by (session?.state ?: NoSession).collectAsStateWithLifecycle()
     val latestPage by rememberUpdatedState(page)
+    val findState by (session?.findState ?: NoFind).collectAsStateWithLifecycle()
+    val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
+    val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
     val tier = LayoutTierPolicy.tier(window, debug.tierOverride)
     LaunchedEffect(controller, tier) { controller.onTierChanged(tier) }
@@ -138,19 +169,67 @@ fun BrowserScreen(
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var debugOpen by rememberSaveable { mutableStateOf(false) }
-    val mode =
-        when {
-            editing -> BarMode.Editing
-            collapse.collapsed -> BarMode.Collapsed
-            else -> BarMode.Browsing
-        }
+    var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // Find in page lives with the session's highlights, which do not outlive this screen, so
+    // it is not saved: leaving the screen clears the search (below).
+    var finding by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf(TextFieldValue()) }
+    val mode = barMode(editing = editing, finding = finding, collapsed = collapse.collapsed)
+
+    // The keyboard the page asked for takes the bar away; the bar's own keyboard does not.
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    var imeFromBar by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
+    }
+    val barHidden = page.isFullScreen || (imeVisible && !editing && !finding && !imeFromBar)
+
+    fun releaseKeyboard() {
+        focusManager.clearFocusQuietly(keyboard)
+        // No soft keyboard came up for the bar (a hardware keyboard): the next one is the page's.
+        if (!imeVisible) imeFromBar = false
+    }
+
+    fun startFinding() {
+        findQuery = TextFieldValue()
+        finding = true
+        imeFromBar = true
+        menuOpen = false
+        collapse = collapse.expanded()
+    }
+
+    // The search itself is cleared by the effect that follows [finding] and the session.
+    fun stopFinding() {
+        if (!finding) return
+        finding = false
+        releaseKeyboard()
+    }
+
+    // Highlights never outlive Find in page: closing it, switching tabs or leaving the screen
+    // clears the search of the session it ran in.
+    DisposableEffect(session, finding) {
+        val searched = session.takeIf { finding }
+        onDispose { searched?.clearFind() }
+    }
 
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
         collapse = ScrollCollapse(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        // Find in page belongs to the tab it was opened in.
+        stopFinding()
         if (current == null) return@LaunchedEffect
+        // A new page ends Find in page: its highlights went with the old document.
+        launch {
+            current.state
+                .map { it.isLoading }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { loading -> if (loading) stopFinding() }
+        }
         launch {
             current.scroll.collect { scroll ->
                 val next = collapse.scrolledTo(scroll.scrollY)
@@ -174,30 +253,27 @@ fun BrowserScreen(
         }
     }
 
-    // The keyboard the page asked for takes the bar away; the bar's own keyboard does not.
-    val density = LocalDensity.current
-    val ime = WindowInsets.ime
-    val imeVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-    var imeFromBar by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
-    }
-    val barHidden = page.isFullScreen || (imeVisible && !editing && !imeFromBar)
-
     fun stopEditing() {
         editing = false
         collapse = collapse.expanded()
-        focusManager.clearFocusQuietly(keyboard)
-        // No soft keyboard came up for the bar (a hardware keyboard): the next one is the page's.
-        if (!imeVisible) imeFromBar = false
+        releaseKeyboard()
     }
 
     fun startEditing(text: String) {
+        finding = false
         editor = TextFieldValue(text, TextRange(0, text.length))
         editing = true
         imeFromBar = true
         menuOpen = false
         switcherOpen = false
+        librarySheet = null
+    }
+
+    fun openSwitcher() {
+        menuOpen = false
+        stopFinding()
+        switcherShowsPrivate = tabs.isPrivate
+        switcherOpen = true
     }
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
@@ -240,9 +316,13 @@ fun BrowserScreen(
 
             menuOpen -> ({ menuOpen = false })
 
+            librarySheet != null -> ({ librarySheet = null })
+
             switcherOpen -> ({ switcherOpen = false })
 
             editing -> ({ stopEditing() })
+
+            finding -> ({ stopFinding() })
 
             page.isFullScreen -> ({ session?.exitFullScreen() })
 
@@ -282,6 +362,7 @@ fun BrowserScreen(
         tabs.tabs.map { tab ->
             TabStripItem(id = tab.id, title = tab.displayTitle(searchTemplate), isActive = tab.id == tabs.activeTabId)
         }
+    val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     CompositionLocalProvider(
         LocalFetchGlassState provides rememberHazeState(),
@@ -352,23 +433,61 @@ fun BrowserScreen(
                             collapse = collapse.expanded()
                             haptics.pillSnap()
                         },
-                        onTabs = {
-                            menuOpen = false
-                            switcherShowsPrivate = tabs.isPrivate
-                            switcherOpen = true
-                        },
+                        onTabs = ::openSwitcher,
                         onNewTab = { openNewTab(tabs.isPrivate) },
                         onSelectTab = controller::selectTab,
                         onMenu = {
                             switcherOpen = false
                             menuOpen = true
                         },
+                        onSwipeToTab = { delta ->
+                            if (controller.selectAdjacentTab(delta)) {
+                                collapse =
+                                    collapse.expanded()
+                            }
+                        },
+                        onSwipeUp = ::openSwitcher,
+                        onFindQueryChange = { value ->
+                            val changed = value.text != findQuery.text
+                            findQuery = value
+                            if (changed) session?.findInPage(value.text)
+                        },
+                        onFindNext = { session?.findNext() },
+                        onFindPrevious = { session?.findPrevious() },
+                        onFindClose = ::stopFinding,
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 tabCount = tabs.tabs.size.coerceAtLeast(1),
                 isPrivate = tabs.isPrivate,
                 tabs = stripTabs,
                 hidden = barHidden,
+                find =
+                    FindChrome(
+                        query = findQuery,
+                        // Counts belong to the query the field shows, never to a search from before.
+                        currentMatch = findState.currentMatch.takeIf { findState.query == findQuery.text } ?: 0,
+                        totalMatches = findState.totalMatches.takeIf { findState.query == findQuery.text } ?: 0,
+                    ),
+                hasPreviousTab = activeIndex > 0,
+                hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
+            )
+            // Over the page, above the pill; it steps aside for the chrome's other layers.
+            val chromeAtRest =
+                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null
+            AdBlockerBanner(
+                status = if (chromeAtRest) adBlocker else AdBlockerStatus.NotInstalled,
+                onRetry = controller.extensions::retryInstall,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        ).padding(
+                            start = FetchTheme.spacing.gutter,
+                            end = FetchTheme.spacing.gutter,
+                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2,
+                        ).widthIn(max = BANNER_MAX_WIDTH),
             )
             val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
             TabSwitcherHost(
@@ -389,19 +508,42 @@ fun BrowserScreen(
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
             )
+            LibrarySheetHost(
+                sheet = librarySheet,
+                library = library,
+                shortcuts = shortcuts,
+                onOpen = { url ->
+                    librarySheet = null
+                    controller.submit(url, searchTemplate)
+                },
+                onDismiss = { librarySheet = null },
+            )
             if (menuOpen) {
+                val bookmarked by remember(library, page.url) {
+                    if (page.isBlank) flowOf(false) else library.bookmarks.isBookmarked(page.url)
+                }.collectAsStateWithLifecycle(initialValue = false)
+                val writeBookmark = rememberLibraryWriter()
+                val hooks =
+                    MenuHooks(
+                        onClose = { menuOpen = false },
+                        onNewTab = ::openNewTab,
+                        onShare = { shareLink(context, page.title, page.url) },
+                        onToggleBookmark = {
+                            val url = page.url
+                            val title = page.title.ifBlank { chrome.tabTitle }
+                            val wasBookmarked = bookmarked
+                            haptics.confirm()
+                            writeBookmark { library.bookmarks.toggle(url, title, wasBookmarked) }
+                        },
+                        onOpenSheet = { librarySheet = it },
+                        onFind = ::startFinding,
+                        onOpenDownloads = onOpenDownloads,
+                        onOpenSettings = onOpenSettings,
+                        onOpenDebug = { debugOpen = true }.takeIf { showDebugTools },
+                    )
                 OverflowMenu(
-                    items =
-                        menuItems(
-                            page = page,
-                            tabs = tabs,
-                            hasSession = session != null,
-                            showDebugTools = showDebugTools,
-                            controller = controller,
-                            onClose = { menuOpen = false },
-                            onNewTab = ::openNewTab,
-                            onOpenDebug = { debugOpen = true },
-                        ),
+                    actions = menuActions(page, bookmarked, controller, hooks),
+                    items = menuItems(page, tabs, session != null, desktopSite, controller, hooks),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     onDismiss = { menuOpen = false },
                 )
@@ -449,66 +591,94 @@ private fun TabModel.displayTitle(searchTemplate: String): String =
         }
     }
 
+/** What the menu's rows do beyond the controller's own calls. A null hook leaves its row out. */
+private class MenuHooks(
+    val onClose: () -> Unit,
+    val onNewTab: (isPrivate: Boolean) -> Unit,
+    val onShare: () -> Unit,
+    val onToggleBookmark: () -> Unit,
+    val onOpenSheet: (LibrarySheet) -> Unit,
+    val onFind: () -> Unit,
+    val onOpenDownloads: (() -> Unit)?,
+    val onOpenSettings: (() -> Unit)?,
+    val onOpenDebug: (() -> Unit)?,
+) {
+    /** Runs [run] after closing the menu. */
+    fun closing(run: () -> Unit): () -> Unit =
+        {
+            onClose()
+            run()
+        }
+}
+
+/** The icon row along the top of the menu: forward, reload or stop, share and the bookmark star. */
+@Composable
+private fun menuActions(
+    page: EngineSessionState,
+    bookmarked: Boolean,
+    controller: BrowserController,
+    hooks: MenuHooks,
+): List<MenuAction> {
+    val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
+    return listOf(
+        MenuAction(
+            label = stringResource(R.string.menu_forward),
+            icon = FetchIcons.ArrowForward,
+            onClick = hooks.closing(controller::goForward),
+            enabled = page.canGoForward,
+            tag = MENU_FORWARD_TAG,
+        ),
+        if (page.isLoading) {
+            MenuAction(
+                label = stringResource(R.string.menu_stop),
+                icon = FetchIcons.Close,
+                onClick = hooks.closing(controller::stop),
+                tag = MENU_RELOAD_TAG,
+            )
+        } else {
+            MenuAction(
+                label = stringResource(R.string.menu_reload),
+                icon = FetchIcons.Refresh,
+                onClick = hooks.closing(controller::reload),
+                enabled = !page.isBlank,
+                tag = MENU_RELOAD_TAG,
+            )
+        },
+        MenuAction(
+            label = stringResource(R.string.menu_share),
+            icon = FetchIcons.Share,
+            onClick = hooks.closing(hooks.onShare),
+            enabled = onWeb,
+            tag = MENU_SHARE_TAG,
+        ),
+        // The star stays open, so the change shows on it.
+        MenuAction(
+            label = stringResource(if (bookmarked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add),
+            icon = if (bookmarked) FetchIcons.StarFilled else FetchIcons.Star,
+            onClick = hooks.onToggleBookmark,
+            enabled = onWeb,
+            active = bookmarked,
+            tag = MENU_BOOKMARK_TAG,
+        ),
+    )
+}
+
 @Composable
 private fun menuItems(
     page: EngineSessionState,
     tabs: BrowserTabsState,
     hasSession: Boolean,
-    showDebugTools: Boolean,
+    desktopSite: DesktopSiteState,
     controller: BrowserController,
-    onClose: () -> Unit,
-    onNewTab: (isPrivate: Boolean) -> Unit,
-    onOpenDebug: () -> Unit,
+    hooks: MenuHooks,
 ): List<MenuItem> {
-    fun action(run: () -> Unit): () -> Unit =
-        {
-            onClose()
-            run()
-        }
+    val hasPage = hasSession && !page.isBlank
     return buildList {
-        add(
-            MenuItem(
-                stringResource(R.string.menu_back),
-                FetchIcons.ArrowBack,
-                action { controller.goBack() },
-                page.canGoBack,
-            ),
-        )
-        add(
-            MenuItem(
-                stringResource(R.string.menu_forward),
-                FetchIcons.ArrowForward,
-                action(controller::goForward),
-                page.canGoForward,
-            ),
-        )
-        if (page.isLoading) {
-            add(MenuItem(stringResource(R.string.menu_stop), FetchIcons.Close, action(controller::stop)))
-        } else {
-            add(
-                MenuItem(
-                    stringResource(R.string.menu_reload),
-                    FetchIcons.Refresh,
-                    action(controller::reload),
-                    !page.isBlank,
-                ),
-            )
-        }
-        add(
-            MenuItem(
-                label = stringResource(R.string.menu_desktop),
-                icon = null,
-                onClick = action(controller::toggleDesktopMode),
-                enabled = hasSession && !page.isBlank,
-                checked = page.desktopMode,
-                tag = MENU_DESKTOP_TAG,
-            ),
-        )
         add(
             MenuItem(
                 stringResource(R.string.menu_new_tab),
                 FetchIcons.Plus,
-                action { onNewTab(false) },
+                hooks.closing { hooks.onNewTab(false) },
                 tag = MENU_NEW_TAB_TAG,
             ),
         )
@@ -516,15 +686,76 @@ private fun menuItems(
             MenuItem(
                 stringResource(R.string.menu_new_private_tab),
                 FetchIcons.Private,
-                action { onNewTab(true) },
+                hooks.closing { hooks.onNewTab(true) },
                 tag = MENU_NEW_PRIVATE_TAB_TAG,
             ),
         )
         add(
             MenuItem(
+                stringResource(R.string.menu_bookmarks),
+                FetchIcons.Bookmarks,
+                hooks.closing { hooks.onOpenSheet(LibrarySheet.Bookmarks) },
+                tag = MENU_BOOKMARKS_TAG,
+            ),
+        )
+        add(
+            MenuItem(
+                stringResource(R.string.menu_history),
+                FetchIcons.History,
+                hooks.closing { hooks.onOpenSheet(LibrarySheet.History) },
+                tag = MENU_HISTORY_TAG,
+            ),
+        )
+        hooks.onOpenDownloads?.let { open ->
+            add(
+                MenuItem(
+                    stringResource(R.string.menu_downloads),
+                    FetchIcons.Download,
+                    hooks.closing(open),
+                    tag = MENU_DOWNLOADS_TAG,
+                ),
+            )
+        }
+        add(
+            MenuItem(
+                stringResource(R.string.menu_find),
+                FetchIcons.Search,
+                hooks.closing(hooks.onFind),
+                enabled = hasPage,
+                tag = MENU_FIND_TAG,
+            ),
+        )
+        add(
+            MenuItem(
+                label = stringResource(R.string.menu_desktop),
+                icon = FetchIcons.Desktop,
+                onClick = hooks.closing(controller::toggleDesktopMode),
+                enabled = hasPage,
+                checked = page.desktopMode,
+                tag = MENU_DESKTOP_TAG,
+                detail =
+                    when {
+                        !hasPage || desktopSite.origin == null -> null
+                        desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
+                        else -> stringResource(R.string.menu_desktop_automatic)
+                    },
+            ),
+        )
+        hooks.onOpenSettings?.let { open ->
+            add(
+                MenuItem(
+                    stringResource(R.string.menu_settings),
+                    FetchIcons.Settings,
+                    hooks.closing(open),
+                    tag = MENU_SETTINGS_TAG,
+                ),
+            )
+        }
+        add(
+            MenuItem(
                 label = stringResource(R.string.menu_close_tab),
                 icon = FetchIcons.Close,
-                onClick = action { tabs.activeTabId?.let { controller.closeTab(it) } },
+                onClick = hooks.closing { tabs.activeTabId?.let { controller.closeTab(it) } },
                 enabled = tabs.activeTab != null,
                 tag = MENU_CLOSE_TAB_TAG,
             ),
@@ -534,14 +765,33 @@ private fun menuItems(
                 MenuItem(
                     stringResource(R.string.menu_close_private_tabs),
                     null,
-                    action(controller::closeAllPrivateTabs),
+                    hooks.closing(controller::closeAllPrivateTabs),
                     tag = MENU_CLOSE_PRIVATE_TABS_TAG,
                 ),
             )
         }
-        if (showDebugTools) {
-            add(MenuItem(stringResource(R.string.menu_debug), null, action(onOpenDebug), tag = MENU_DEBUG_TAG))
+        hooks.onOpenDebug?.let { open ->
+            add(MenuItem(stringResource(R.string.menu_debug), null, hooks.closing(open), tag = MENU_DEBUG_TAG))
         }
+    }
+}
+
+/** Offers the page to other apps through Android's share sheet. */
+private fun shareLink(
+    context: Context,
+    title: String,
+    url: String,
+) {
+    val send =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+            if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+        }
+    try {
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.menu_share_chooser)))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.menu_share_none, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -594,6 +844,8 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
 }
 
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
+private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
+private val BANNER_MAX_WIDTH = 560.dp
 
 private val PULL_THRESHOLD = 72.dp
 private const val ENGINE_WARM_UP_DELAY_MS = 300L

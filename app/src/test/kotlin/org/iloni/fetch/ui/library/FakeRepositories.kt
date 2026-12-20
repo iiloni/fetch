@@ -220,3 +220,15 @@ internal class FakeDownloadRepository : DownloadRepository {
         state.value = state.value.filterNot { it.status.isFinished }
     }
 }
+
+/** The browser's library on in-memory repositories; [clearEngineData] stands in for the engine. */
+internal fun fakeLibrary(
+    bookmarks: FakeBookmarkRepository = FakeBookmarkRepository(),
+    history: FakeHistoryRepository = FakeHistoryRepository(),
+    clearEngineData: suspend () -> Unit = {},
+): LibraryRepositories =
+    LibraryRepositories(
+        bookmarks = bookmarks,
+        history = history,
+        cleaner = BrowsingDataCleaner(history, FakeSiteOverrideRepository(), FakeDownloadRepository(), clearEngineData),
+    )

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
@@ -431,6 +432,28 @@ internal class GeckoEngineSession(
         ) {
             mutableScroll.update { it.scrolledTo(scrollY) }
         }
+    }
+
+    // Find in page, through GeckoView's finder. A closed session has no page to search.
+
+    private val finder = PageFinder.of(session.finder)
+
+    override val findState: StateFlow<EngineFindState> get() = finder.state
+
+    override fun findInPage(query: String) {
+        if (!closed) finder.find(query)
+    }
+
+    override fun findNext() {
+        if (!closed) finder.next()
+    }
+
+    override fun findPrevious() {
+        if (!closed) finder.previous()
+    }
+
+    override fun clearFind() {
+        if (!closed) finder.clear()
     }
 
     companion object {

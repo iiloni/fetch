@@ -18,6 +18,8 @@ import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
+import org.iloni.fetch.ui.library.BrowsingDataCleaner
+import org.iloni.fetch.ui.library.LibraryRepositories
 import java.io.File
 
 /**
@@ -71,6 +73,18 @@ class AppContainer(
     val siteOverrides: SiteOverrideRepository get() = data.siteOverrides
     val downloads: DownloadRepository get() = data.downloads
     val savedTabs: SavedTabRepository get() = data.savedTabs
+
+    /**
+     * The menu's Bookmarks and History sheets. Clearing everything also clears the engine's
+     * site data, which starts the engine only when the user asks for it.
+     */
+    val library: LibraryRepositories by lazy {
+        LibraryRepositories(
+            bookmarks = bookmarks,
+            history = history,
+            cleaner = BrowsingDataCleaner(history, siteOverrides, downloads) { engine.clearBrowsingData() },
+        )
+    }
 
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
 
