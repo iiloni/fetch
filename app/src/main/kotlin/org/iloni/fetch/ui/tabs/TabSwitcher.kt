@@ -1,0 +1,717 @@
+package org.iloni.fetch.ui.tabs
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.R
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
+import org.iloni.fetch.core.design.LocalFetchGlassState
+import org.iloni.fetch.core.design.fetchGlassSource
+import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.ui.bar.PillIconButton
+import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.icons.FetchIcons
+import kotlin.math.abs
+import kotlin.math.sign
+
+/** One tab as the switcher shows it. */
+@Immutable
+data class TabCard(
+    val id: String,
+    /** The page's title, or what the pill would show; empty for a new tab. */
+    val title: String,
+    /** The page's host, for the picture's stand-in; empty when there is none. */
+    val host: String,
+    val isActive: Boolean,
+)
+
+/** Pictures of tabs, read as the switcher shows them. */
+interface TabPictures {
+    /** Counts up whenever a picture changes, so cards read theirs again. */
+    val changes: StateFlow<Long>
+
+    suspend fun load(tabId: String): ImageBitmap?
+}
+
+/** What the switcher's controls do. */
+@Immutable
+data class TabSwitcherActions(
+    val onSelect: (String) -> Unit,
+    val onClose: (String) -> Unit,
+    val onNewTab: () -> Unit,
+    /** Shows the private set (true) or the regular one, without leaving the switcher. */
+    val onShowPrivate: (Boolean) -> Unit,
+    val onCloseAllPrivate: () -> Unit,
+    val onUndo: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+/**
+ * The tab switcher (spec: Tab switcher): a two-column grid of tab cards anchored to the
+ * bottom, so the newest tabs sit under the thumb, above a thick glass dock holding the
+ * Tabs / Private toggle, the new tab button and Done. Cards close with their close button or
+ * by swiping sideways. Stateless: the set showing, the tabs and a closed tab that can still
+ * come back ([undoTitle]) are the caller's.
+ *
+ * The cards scroll under the dock, which blurs them unless [liveBlur] is off.
+ */
+@Composable
+fun TabSwitcher(
+    normalTabs: List<TabCard>,
+    privateTabs: List<TabCard>,
+    showingPrivate: Boolean,
+    actions: TabSwitcherActions,
+    modifier: Modifier = Modifier,
+    pictures: TabPictures? = null,
+    /** The title of the regular tab just closed, while it can still be brought back. */
+    undoTitle: String? = null,
+    liveBlur: Boolean = true,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val density = LocalDensity.current
+    val background by animateColorAsState(
+        targetValue = if (showingPrivate) colors.privateSurface else colors.background,
+        animationSpec = FetchTheme.motion.quick(),
+        label = "switcher background",
+    )
+    val title = stringResource(if (showingPrivate) R.string.tabs_private_title else R.string.tabs_title)
+    var dockHeight by remember { mutableStateOf(0.dp) }
+    val motion = FetchTheme.motion
+
+    CompositionLocalProvider(
+        LocalFetchGlassState provides rememberHazeState(),
+        LocalFetchGlassBlurEnabled provides liveBlur,
+    ) {
+        val glass = FetchTheme.glass
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(background)
+                    .consumeTaps()
+                    .semantics { paneTitle = title }
+                    .testTag(TAB_SWITCHER_TAG),
+        ) {
+            AnimatedContent(
+                targetState = showingPrivate,
+                transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
+                contentAlignment = Alignment.Center,
+                label = "switcher set",
+                modifier = Modifier.fillMaxSize().fetchGlassSource(glass),
+            ) { private ->
+                TabGrid(
+                    tabs = if (private) privateTabs else normalTabs,
+                    isPrivate = private,
+                    pictures = pictures,
+                    onSelect = actions.onSelect,
+                    onClose = actions.onClose,
+                    bottomPadding = dockHeight + spacing.lg,
+                )
+            }
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        // Measured with the system bar and margin below it, all of which the
+                        // cards must scroll clear of.
+                        .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        ).padding(horizontal = spacing.gutter)
+                        .padding(bottom = spacing.pillMargin)
+                        .widthIn(max = DOCK_MAX_WIDTH)
+                        .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                AnimatedVisibility(
+                    visible = undoTitle != null,
+                    enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
+                    exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
+                ) {
+                    // Keeps the last title on the bar while it leaves.
+                    val last = remember { arrayOf("") }
+                    undoTitle?.let { last[0] = it }
+                    UndoBar(title = undoTitle ?: last[0], onUndo = actions.onUndo)
+                }
+                Dock(
+                    normalCount = normalTabs.size,
+                    privateCount = privateTabs.size,
+                    showingPrivate = showingPrivate,
+                    actions = actions,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabGrid(
+    tabs: List<TabCard>,
+    isPrivate: Boolean,
+    pictures: TabPictures?,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+    bottomPadding: Dp,
+) {
+    val spacing = FetchTheme.spacing
+    if (tabs.isEmpty()) {
+        EmptyState(isPrivate = isPrivate, bottomPadding = bottomPadding)
+        return
+    }
+    // Opens on the active tab: the grid lies against the bottom, so a short set sits right above
+    // the dock and a long one starts scrolled to where the user was.
+    val state =
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = tabs.indexOfFirst { it.isActive }.coerceAtLeast(0),
+        )
+    val motion = FetchTheme.motion
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(COLUMNS),
+        state = state,
+        modifier =
+            Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                // Wide windows keep the cards a readable size rather than stretching them.
+                .widthIn(max = GRID_MAX_WIDTH)
+                .fillMaxWidth()
+                .testTag(if (isPrivate) PRIVATE_TAB_GRID_TAG else TAB_GRID_TAG),
+        contentPadding =
+            PaddingValues(
+                start = spacing.gutter,
+                end = spacing.gutter,
+                top = spacing.xl + spacing.xxl,
+                bottom = bottomPadding,
+            ),
+        verticalArrangement = Arrangement.spacedBy(spacing.md, Alignment.Bottom),
+        horizontalArrangement = Arrangement.spacedBy(spacing.md),
+    ) {
+        items(tabs, key = { it.id }) { card ->
+            TabCardView(
+                card = card,
+                isPrivate = isPrivate,
+                pictures = pictures,
+                onSelect = onSelect,
+                onClose = onClose,
+                modifier =
+                    Modifier.animateItem(
+                        fadeInSpec = motion.quick(),
+                        placementSpec = motion.sheet(),
+                        fadeOutSpec = motion.quick(),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabCardView(
+    card: TabCard,
+    isPrivate: Boolean,
+    pictures: TabPictures?,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
+    val haptics = FetchTheme.haptics
+    val shape = FetchTheme.shapes.card
+    val title = card.title.ifEmpty { stringResource(R.string.tab_untitled) }
+    val ring = if (isPrivate) colors.privateAccent else colors.accent
+
+    var width by remember { mutableIntStateOf(0) }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var pastThreshold by remember { mutableStateOf(false) }
+    val threshold = width * DISMISS_FRACTION
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .aspectRatio(CARD_ASPECT)
+                .onSizeChanged { width = it.width }
+                .graphicsLayer {
+                    translationX = offset
+                    alpha = if (width > 0) 1f - (abs(offset) / width).coerceAtMost(1f) * SWIPE_FADE else 1f
+                }.draggable(
+                    orientation = Orientation.Horizontal,
+                    state =
+                        rememberDraggableState { delta ->
+                            offset += delta
+                            val past = threshold > 0 && abs(offset) > threshold
+                            if (past != pastThreshold) {
+                                pastThreshold = past
+                                if (past) haptics.pillSnap()
+                            }
+                        },
+                    onDragStopped = { velocity ->
+                        val flung = abs(velocity) > FLING_VELOCITY && sign(velocity) == sign(offset)
+                        val dismiss = width > 0 && (abs(offset) > threshold || flung)
+                        pastThreshold = false
+                        if (dismiss) {
+                            animate(offset, sign(offset) * width * 1.1f, animationSpec = motion.pane()) { value, _ ->
+                                offset = value
+                            }
+                            onClose(card.id)
+                        } else {
+                            animate(offset, 0f, animationSpec = motion.bar()) { value, _ -> offset = value }
+                        }
+                    },
+                ).clip(shape)
+                .background(colors.surface)
+                .border(if (card.isActive) ACTIVE_RING else 1.dp, if (card.isActive) ring else colors.border, shape)
+                .clickable(role = Role.Tab) { onSelect(card.id) }
+                .semantics { selected = card.isActive }
+                .testTag(TAB_CARD_TAG),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = FetchTheme.typography.tabTitle,
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = spacing.md),
+            )
+            PillIconButton(
+                icon = FetchIcons.Close,
+                label = stringResource(R.string.tab_close, title),
+                onClick = { onClose(card.id) },
+            )
+        }
+        TabPicture(
+            card = card,
+            isPrivate = isPrivate,
+            pictures = pictures,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(start = spacing.xs, end = spacing.xs, bottom = spacing.xs)
+                    .clip(FetchTheme.shapes.control),
+        )
+    }
+}
+
+/** The tab's picture, or a calm stand-in with its host's initial while there is none. */
+@Composable
+private fun TabPicture(
+    card: TabCard,
+    isPrivate: Boolean,
+    pictures: TabPictures?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val version by (pictures?.changes ?: NoPictureChanges).collectAsState()
+    val picture by produceState<ImageBitmap?>(null, pictures, card.id, version) {
+        value = pictures?.load(card.id)
+    }
+    val current = picture
+    if (current != null) {
+        Image(
+            bitmap = current,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = modifier.testTag(TAB_PICTURE_TAG),
+        )
+        return
+    }
+    Column(
+        modifier = modifier.background(if (isPrivate) colors.privateSurface else colors.background),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm, Alignment.CenterVertically),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(MONOGRAM_SIZE)
+                    .clip(CircleShape)
+                    .background(if (isPrivate) colors.privateAccent else colors.accentSubtle),
+            contentAlignment = Alignment.Center,
+        ) {
+            val initial = (card.host.ifEmpty { card.title }).firstOrNull { it.isLetterOrDigit() }?.uppercase()
+            if (initial != null) {
+                Text(
+                    text = initial,
+                    style = FetchTheme.typography.title,
+                    color = if (isPrivate) colors.onPrivateAccent else colors.accent,
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPrivate) FetchIcons.Private else FetchIcons.Plus,
+                    contentDescription = null,
+                    tint = if (isPrivate) colors.onPrivateAccent else colors.accent,
+                )
+            }
+        }
+        if (card.host.isNotEmpty()) {
+            Text(
+                text = card.host,
+                style = FetchTheme.typography.caption,
+                color = colors.contentMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = FetchTheme.spacing.sm),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(
+    isPrivate: Boolean,
+    bottomPadding: Dp,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    Box(Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            modifier =
+                Modifier
+                    .widthIn(max = EMPTY_MAX_WIDTH)
+                    .padding(horizontal = spacing.gutter, vertical = spacing.xxl)
+                    .testTag(if (isPrivate) PRIVATE_TABS_EMPTY_TAG else TABS_EMPTY_TAG),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            if (isPrivate) {
+                Icon(imageVector = FetchIcons.Private, contentDescription = null, tint = colors.privateAccent)
+            }
+            Text(
+                text = stringResource(if (isPrivate) R.string.tabs_private_empty_title else R.string.tabs_empty_title),
+                style = FetchTheme.typography.display,
+                color = colors.content,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(if (isPrivate) R.string.tabs_private_empty_body else R.string.tabs_empty_body),
+                style = FetchTheme.typography.bodySmall,
+                color = colors.contentMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UndoBar(
+    title: String,
+    onUndo: () -> Unit,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.pill)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .padding(start = spacing.lg, end = spacing.xs)
+                .heightIn(min = spacing.touchTarget + spacing.pillInset * 2)
+                .testTag(TAB_UNDO_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.tabs_closed, title.ifEmpty { stringResource(R.string.tab_untitled) }),
+            style = FetchTheme.typography.label,
+            color = colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier =
+                Modifier
+                    .heightIn(min = spacing.touchTarget)
+                    .clip(FetchTheme.shapes.pillInner)
+                    .clickable(role = Role.Button, onClick = onUndo)
+                    .padding(horizontal = spacing.lg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = stringResource(R.string.tabs_undo), style = FetchTheme.typography.label, color = colors.accent)
+        }
+    }
+}
+
+@Composable
+private fun Dock(
+    normalCount: Int,
+    privateCount: Int,
+    showingPrivate: Boolean,
+    actions: TabSwitcherActions,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val dockShape = RoundedCornerShape(FetchTheme.shapes.radii.pill)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .fetchGlassThick(FetchTheme.glass, dockShape)
+                .padding(spacing.pillInset)
+                .testTag(TAB_DOCK_TAG),
+    ) {
+        if (showingPrivate && privateCount > 0) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.touchTarget)
+                        .clip(FetchTheme.shapes.pillInner)
+                        .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
+                        .testTag(TAB_CLOSE_ALL_PRIVATE_TAG),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.tabs_close_all_private),
+                    style = FetchTheme.typography.label,
+                    color = colors.destructive,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            Row(Modifier.weight(1f).selectableGroup()) {
+                Segment(
+                    label = stringResource(R.string.tabs_segment_regular),
+                    count = normalCount,
+                    description =
+                        pluralStringResource(
+                            R.plurals.tabs_segment_regular_description,
+                            normalCount,
+                            normalCount,
+                        ),
+                    selected = !showingPrivate,
+                    isPrivate = false,
+                    onClick = { actions.onShowPrivate(false) },
+                    modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
+                )
+                Segment(
+                    label = stringResource(R.string.tabs_segment_private),
+                    count = privateCount,
+                    description =
+                        pluralStringResource(
+                            R.plurals.tabs_segment_private_description,
+                            privateCount,
+                            privateCount,
+                        ),
+                    selected = showingPrivate,
+                    isPrivate = true,
+                    onClick = { actions.onShowPrivate(true) },
+                    modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
+                )
+            }
+            val newTabLabel =
+                stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab)
+            Box(
+                modifier =
+                    Modifier
+                        .size(spacing.touchTarget)
+                        .clip(FetchTheme.shapes.pillInner)
+                        .background(if (showingPrivate) colors.privateAccent else colors.accent)
+                        .clickable(role = Role.Button, onClick = actions.onNewTab)
+                        .semantics { contentDescription = newTabLabel }
+                        .testTag(TAB_NEW_TAG),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = FetchIcons.Plus,
+                    contentDescription = null,
+                    tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
+                )
+            }
+            Box(
+                modifier =
+                    Modifier
+                        .testTag(TAB_DONE_TAG)
+                        .heightIn(min = spacing.touchTarget)
+                        .widthIn(min = spacing.touchTarget)
+                        .clip(FetchTheme.shapes.pillInner)
+                        .clickable(role = Role.Button, onClick = actions.onDismiss)
+                        .padding(horizontal = spacing.lg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.tabs_done),
+                    style = FetchTheme.typography.label,
+                    color = colors.content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Segment(
+    label: String,
+    count: Int,
+    description: String,
+    selected: Boolean,
+    isPrivate: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
+    val fill by animateColorAsState(
+        targetValue =
+            when {
+                !selected -> colors.accentSubtle.copy(alpha = 0f)
+                isPrivate -> colors.privateAccent
+                else -> colors.accentSubtle
+            },
+        animationSpec = motion.quick(),
+        label = "segment fill",
+    )
+    val content = if (selected && isPrivate) colors.onPrivateAccent else colors.content
+    Row(
+        modifier =
+            modifier
+                .heightIn(min = spacing.touchTarget)
+                .clip(FetchTheme.shapes.pillInner)
+                .background(fill)
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .semantics { contentDescription = description }
+                .padding(horizontal = spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterHorizontally),
+    ) {
+        if (isPrivate) {
+            Icon(
+                imageVector = FetchIcons.Private,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(text = label, style = FetchTheme.typography.label, color = content, maxLines = 1)
+        Text(
+            text = count.toString(),
+            style = FetchTheme.typography.caption,
+            color = if (selected && isPrivate) colors.onPrivateAccent else colors.contentMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+private val NoPictureChanges: StateFlow<Long> = MutableStateFlow(0L)
+
+private const val COLUMNS = 2
+
+/** Taller than wide, like the phone page each card pictures. */
+private const val CARD_ASPECT = 0.74f
+private const val DISMISS_FRACTION = 0.4f
+private const val SWIPE_FADE = 0.7f
+
+/** Pixels per second past which a sideways fling closes a card, whatever its distance. */
+private const val FLING_VELOCITY = 1_800f
+private val ACTIVE_RING = 2.5.dp
+private val MONOGRAM_SIZE = 48.dp
+private val DOCK_MAX_WIDTH = 560.dp
+private val GRID_MAX_WIDTH = 720.dp
+private val EMPTY_MAX_WIDTH = 360.dp
+
+const val TAB_SWITCHER_TAG = "tab_switcher"
+const val TAB_GRID_TAG = "tab_grid"
+const val PRIVATE_TAB_GRID_TAG = "tab_grid_private"
+const val TAB_CARD_TAG = "tab_card"
+const val TAB_PICTURE_TAG = "tab_picture"
+const val TAB_DOCK_TAG = "tab_dock"
+const val TAB_SEGMENT_REGULAR_TAG = "tab_segment_regular"
+const val TAB_SEGMENT_PRIVATE_TAG = "tab_segment_private"
+const val TAB_NEW_TAG = "tab_new"
+const val TAB_DONE_TAG = "tab_done"
+const val TAB_CLOSE_ALL_PRIVATE_TAG = "tab_close_all_private"
+const val TAB_UNDO_TAG = "tab_undo"
+const val TABS_EMPTY_TAG = "tabs_empty"
+const val PRIVATE_TABS_EMPTY_TAG = "tabs_empty_private"

@@ -1,78 +1,419 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.iloni.fetch.R
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
+import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.displayUrl
+import org.iloni.fetch.ui.library.rememberLibraryWriter
 
 /**
- * What a tab shows before its first page: for now the name, engine and channel. Pinned
- * shortcuts come with the library work (spec: New tab page). A private tab says so, on the
- * private surface.
+ * What a tab shows before its first page (spec: New tab page): the wordmark and the pinned
+ * shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]); a long
+ * press edits or removes it, and the `+` tile pins a new one. Pre-release channels also name
+ * the channel and engine, under the wordmark.
+ *
+ * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
+ * regular browsing's, so they are neither shown nor editable there, and the page never reads
+ * them. [onBackgroundTap] reports a tap outside any control, which ends address editing.
  */
 @Composable
 fun NewTabPage(
     engine: EngineInfo,
     channel: ReleaseChannel,
+    shortcuts: ShortcutRepository,
+    searchTemplate: String,
+    onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     isPrivate: Boolean = false,
+    onBackgroundTap: () -> Unit = {},
+) {
+    val source: Flow<List<PinnedShortcut>> =
+        remember(shortcuts, isPrivate) { if (isPrivate) flowOf(emptyList()) else shortcuts.shortcuts() }
+    val pinned by source.collectAsStateWithLifecycle(initialValue = emptyList())
+    val write = rememberLibraryWriter()
+    NewTabPageContent(
+        engine = engine,
+        channel = channel,
+        shortcuts = pinned,
+        searchTemplate = searchTemplate,
+        isPrivate = isPrivate,
+        onOpen = { onOpen(it.url) },
+        // An address already pinned is not pinned twice.
+        onAdd = { title, url -> write { shortcuts.setPinned(title, url, pinned = true) } },
+        onEdit = { shortcut, title, url ->
+            write {
+                // The repository has no edit yet: the shortcut is pinned again, at the end. The
+                // new one comes first, so a failed write never loses the shortcut.
+                shortcuts.pin(title, url)
+                shortcuts.unpin(shortcut.id)
+            }
+        },
+        onRemove = { shortcut -> write { shortcuts.unpin(shortcut.id) } },
+        onBackgroundTap = onBackgroundTap,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun NewTabPageContent(
+    engine: EngineInfo,
+    channel: ReleaseChannel,
+    shortcuts: List<PinnedShortcut>,
+    searchTemplate: String,
+    isPrivate: Boolean,
+    onOpen: (PinnedShortcut) -> Unit,
+    onAdd: (title: String, url: String) -> Unit,
+    onEdit: (PinnedShortcut, title: String, url: String) -> Unit,
+    onRemove: (PinnedShortcut) -> Unit,
+    onBackgroundTap: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
-    val type = FetchTheme.typography
-    Box(
+    val spacing = FetchTheme.spacing
+    val latestBackgroundTap by rememberUpdatedState(onBackgroundTap)
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    BoxWithConstraints(
         modifier =
             modifier
                 .background(if (isPrivate) colors.privateSurface else colors.background)
+                .pointerInput(Unit) { detectTapGestures { latestBackgroundTap() } }
                 .safeDrawingPadding()
+                // The floating bar sits over the bottom of the page.
+                .padding(bottom = spacing.pillHeight + spacing.pillMargin * 2)
                 .testTag(NEW_TAB_TAG),
-        contentAlignment = Alignment.Center,
     ) {
-        if (isPrivate) {
-            PrivateIntro()
-        } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
-            ) {
-                Text(text = stringResource(R.string.app_name), style = type.displayLarge, color = colors.content)
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = spacing.gutter, vertical = spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.xxl, Alignment.CenterVertically),
+        ) {
+            if (isPrivate) {
+                PrivateIntro()
+            } else {
+                Wordmark(engine, channel)
+                FlowRow(
+                    modifier =
+                        Modifier
+                            .widthIn(max = SHORTCUT_GRID_MAX_WIDTH)
+                            .fillMaxWidth()
+                            .testTag(SHORTCUT_GRID_TAG),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                    maxItemsInEachRow = SHORTCUTS_PER_ROW,
+                ) {
+                    shortcuts.forEach { shortcut ->
+                        ShortcutTile(
+                            label = shortcut.title.ifBlank { displayUrl(shortcut.url) },
+                            onClick = { onOpen(shortcut) },
+                            onLongClick = { editingId = shortcut.id },
+                            modifier = Modifier.testTag(SHORTCUT_TAG),
+                        )
+                    }
+                    AddShortcutTile(onClick = { adding = true })
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        ShortcutDialog(
+            initial = null,
+            searchTemplate = searchTemplate,
+            onDismiss = { adding = false },
+            onSave = { title, url ->
+                adding = false
+                onAdd(title, url)
+            },
+            onRemove = null,
+        )
+    }
+    shortcuts.firstOrNull { it.id == editingId }?.let { shortcut ->
+        ShortcutDialog(
+            initial = shortcut,
+            searchTemplate = searchTemplate,
+            onDismiss = { editingId = null },
+            onSave = { title, url ->
+                editingId = null
+                if (title != shortcut.title || url != shortcut.url) onEdit(shortcut, title, url)
+            },
+            onRemove = {
+                editingId = null
+                onRemove(shortcut)
+            },
+        )
+    }
+}
+
+@Composable
+private fun Wordmark(
+    engine: EngineInfo,
+    channel: ReleaseChannel,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val type = FetchTheme.typography
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
+    ) {
+        Text(text = stringResource(R.string.app_name), style = type.display, color = colors.content)
+        channel.labelRes?.let { label ->
+            Row(horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
+                Text(text = stringResource(label), style = type.caption, color = colors.accent)
                 Text(
                     text = stringResource(R.string.engine_version, engine.name, engine.version),
-                    style = type.bodySmall,
+                    style = type.caption,
                     color = colors.contentMuted,
                 )
-                channel.labelRes?.let { label ->
-                    Text(text = stringResource(label), style = type.label, color = colors.accent)
-                }
             }
         }
     }
 }
 
-const val NEW_TAB_TAG = "new_tab"
+@Composable
+private fun ShortcutTile(
+    label: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    Tile(
+        label = label,
+        modifier =
+            modifier.combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = stringResource(R.string.new_tab_shortcut_edit_action),
+            ),
+    ) {
+        Text(
+            text = label.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(),
+            style = FetchTheme.typography.title,
+            color = colors.accent,
+        )
+    }
+}
+
+@Composable
+private fun AddShortcutTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(R.string.new_tab_add_shortcut_description)
+    Tile(
+        label = stringResource(R.string.new_tab_add_shortcut),
+        muted = true,
+        modifier =
+            modifier
+                .combinedClickable(role = Role.Button, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = description }
+                .testTag(ADD_SHORTCUT_TAG),
+    ) {
+        Icon(imageVector = FetchIcons.Plus, contentDescription = null, tint = FetchTheme.colors.contentMuted)
+    }
+}
+
+/** A shortcut's square with its label below: 80 dp wide, the square a full touch target. */
+@Composable
+private fun Tile(
+    label: String,
+    modifier: Modifier = Modifier,
+    muted: Boolean = false,
+    glyph: @Composable () -> Unit,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    Column(
+        modifier = modifier.width(TILE_WIDTH).padding(vertical = spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(TILE_GLYPH)
+                    .background(if (muted) colors.background else colors.surface, FetchTheme.shapes.card)
+                    .border(1.dp, colors.border, FetchTheme.shapes.card),
+            contentAlignment = Alignment.Center,
+        ) {
+            glyph()
+        }
+        Text(
+            text = label,
+            style = FetchTheme.typography.caption,
+            color = if (muted) colors.contentMuted else colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = spacing.xxs),
+        )
+    }
+}
+
+/**
+ * Adds a shortcut, or edits or removes [initial]. The address is resolved as the address bar
+ * would ([AddressResolver]), so `example.com` pins `https://example.com` and words pin a
+ * search; anything that is not a web address is refused.
+ */
+@Composable
+private fun ShortcutDialog(
+    initial: PinnedShortcut?,
+    searchTemplate: String,
+    onDismiss: () -> Unit,
+    onSave: (title: String, url: String) -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    val colors = FetchTheme.colors
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var address by rememberSaveable(initial?.id) { mutableStateOf(initial?.url.orEmpty()) }
+    val resolved = AddressResolver.resolve(address, searchTemplate)?.takeIf { LinkKind.of(it) == LinkKind.Web }
+    val showError = address.isNotBlank() && resolved == null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(SHORTCUT_DIALOG_TAG),
+        shape = FetchTheme.shapes.dialog,
+        containerColor = colors.surfaceElevated,
+        title = {
+            Text(
+                text =
+                    stringResource(
+                        if (initial ==
+                            null
+                        ) {
+                            R.string.shortcut_add_title
+                        } else {
+                            R.string.shortcut_edit_title
+                        },
+                    ),
+                style = FetchTheme.typography.title,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.shortcut_field_title)) },
+                    singleLine = true,
+                    shape = FetchTheme.shapes.control,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth().testTag(SHORTCUT_TITLE_FIELD_TAG),
+                )
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text(stringResource(R.string.shortcut_field_url)) },
+                    singleLine = true,
+                    isError = showError,
+                    supportingText =
+                        if (showError) {
+                            { Text(stringResource(R.string.shortcut_invalid_url)) }
+                        } else {
+                            null
+                        },
+                    shape = FetchTheme.shapes.control,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth().testTag(SHORTCUT_URL_FIELD_TAG),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = resolved != null,
+                onClick = {
+                    val url = resolved ?: return@TextButton
+                    onSave(title.trim().ifEmpty { displayUrl(url) }, url)
+                },
+            ) {
+                Text(stringResource(R.string.shortcut_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (onRemove != null) {
+                    TextButton(onClick = onRemove) {
+                        Text(stringResource(R.string.shortcut_remove), color = colors.destructive)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.shortcut_cancel))
+                }
+            }
+        },
+    )
+}
 
 @Composable
 private fun PrivateIntro(modifier: Modifier = Modifier) {
     val colors = FetchTheme.colors
     val type = FetchTheme.typography
     Column(
-        modifier = modifier.widthIn(max = 360.dp).padding(horizontal = FetchTheme.spacing.gutter),
+        modifier = modifier.widthIn(max = 360.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
     ) {
@@ -84,7 +425,7 @@ private fun PrivateIntro(modifier: Modifier = Modifier) {
         )
         Text(
             text = stringResource(R.string.new_tab_private_title),
-            style = type.displayLarge,
+            style = type.display,
             color = colors.content,
             modifier = Modifier.testTag(PRIVATE_NEW_TAB_TAG),
         )
@@ -97,4 +438,16 @@ private fun PrivateIntro(modifier: Modifier = Modifier) {
     }
 }
 
+private const val SHORTCUTS_PER_ROW = 4
+private val TILE_WIDTH = 80.dp
+private val TILE_GLYPH = 56.dp
+private val SHORTCUT_GRID_MAX_WIDTH = 360.dp
+
+const val NEW_TAB_TAG = "new_tab"
 const val PRIVATE_NEW_TAB_TAG = "new_tab_private"
+const val SHORTCUT_GRID_TAG = "new_tab_shortcuts"
+const val SHORTCUT_TAG = "new_tab_shortcut"
+const val ADD_SHORTCUT_TAG = "new_tab_add_shortcut"
+const val SHORTCUT_DIALOG_TAG = "shortcut_dialog"
+const val SHORTCUT_TITLE_FIELD_TAG = "shortcut_title_field"
+const val SHORTCUT_URL_FIELD_TAG = "shortcut_url_field"

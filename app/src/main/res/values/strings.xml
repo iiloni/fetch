@@ -24,6 +24,19 @@
     <string name="tab_untitled">New tab</string>
     <string name="pull_refresh">Refresh</string>
 
+    <!-- The new tab page -->
+    <string name="new_tab_add_shortcut">Add</string>
+    <string name="new_tab_add_shortcut_description">Add a shortcut</string>
+    <string name="new_tab_shortcut_edit_action">Edit or remove</string>
+    <string name="shortcut_add_title">Add shortcut</string>
+    <string name="shortcut_edit_title">Edit shortcut</string>
+    <string name="shortcut_field_title">Name</string>
+    <string name="shortcut_field_url">Address</string>
+    <string name="shortcut_invalid_url">Enter a web address</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_remove">Remove</string>
+    <string name="shortcut_cancel">Cancel</string>
+
     <!-- The overflow menu -->
     <string name="menu_back">Back</string>
     <string name="menu_forward">Forward</string>

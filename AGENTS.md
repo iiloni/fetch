@@ -19,10 +19,16 @@ and opening `http(s)` `ACTION_VIEW` links from other apps as new tabs) showing
 Compact pill in Browsing, Collapsed and Editing states with the tab count, a filled badge
 in private mode, or the Expanded row with a detached URL pill and a tab strip of the open
 tabs), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu (new tab, new
-private tab, close tab, close private tabs), `TabListMenu` (an interim Compact tab list
-from the tab count until the tab switcher), a new tab placeholder with a private variant,
-the private-tab confirmation before a link leaves for an app (`AppLinkDialog`) and, in
-debug and dev builds, the Milestone 1 debug panel. Over `BrowserScreen`, `MainActivity`
+private tab, close tab, close private tabs), the tab switcher from the tab count
+(`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
+from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
+thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
+tabs"; `TabSwitcherHost` adds the hero enter and exit and a few seconds' undo for a closed
+regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+`ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
+private tab shows only its explanation), the private-tab confirmation before a link leaves
+for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
+Over `BrowserScreen`, `MainActivity`
 mounts `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
@@ -87,8 +93,8 @@ saved tabs, each behind a repository interface) and DataStore settings
 `DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`) and Settings status card
 (`AdBlockerStatusCard`), none of them opened or mounted from anywhere yet. The Desktop
-site menu row does not show the override state yet; the two-column tab switcher, pill gestures and find in page are
-still to come.
+site menu row does not show the override state yet; pill gestures (swipe up for the
+switcher), shortcut reordering and find in page are still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.

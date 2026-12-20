@@ -56,6 +56,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
 import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
+import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +100,7 @@ class BrowserScreenTest {
                     channel = ReleaseChannel.Dev,
                     window = window,
                     showDebugTools = showDebugTools,
+                    shortcuts = FakeShortcutRepository(),
                 )
             }
         }
@@ -182,14 +184,26 @@ class BrowserScreenTest {
     @Test
     fun aTapOutsideOrBackEndsEditingWithoutLoading() {
         show()
+        // On the new tab page, the page itself takes the tap, so its shortcuts stay usable.
         compose.onNodeWithTag(ADDRESS_TAG).performClick()
-        compose.onNodeWithTag(EDITING_SCRIM_TAG).performClick()
+        compose.onNodeWithTag(EDITING_SCRIM_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(NEW_TAB_TAG).performClick()
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
 
         compose.onNodeWithTag(ADDRESS_TAG).performClick()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
         assertTrue(engine.sessions.all { it.loadedUrls.isEmpty() })
+    }
+
+    @Test
+    fun aTapOutsideOverAPageEndsEditing() {
+        show()
+        load()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(EDITING_SCRIM_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        assertEquals(listOf("https://www.example.com/articles/1"), session.loadedUrls)
     }
 
     // Browsing

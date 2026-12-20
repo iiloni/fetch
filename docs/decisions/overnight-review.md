@@ -582,3 +582,62 @@ entry, they may mark it **Reviewed** or delete it.
   - Gecko's `onPromptUpdate` (a `<select>` whose options changed) now replaces the dialog in
     place, answering through the updated prompt.
 
+## FET-11: Bottom-anchored two-column tab switcher and clean new tab page
+
+- **The switcher is a full-screen layer, not a sheet.** It covers the page on the set's own
+  background (regular or private surface), with the cards in a two-column grid laid
+  against the bottom (`Arrangement.Bottom`): a short set sits right above the dock, under
+  the thumb, and a long one opens scrolled to the active tab. The dock is thick glass over
+  the cards, which blur through it (the switcher has its own Haze source, so it blurs on
+  every engine backend unless Live blur is off). On wide windows the grid stops at 720 dp
+  and the dock at 560 dp; the Expanded tier has no tab count, so it only shows there if the
+  window widens while it is open.
+- **The toggle only changes what is listed.** Tabs / Private switches the grid without
+  changing the tab on screen; picking a tab or pressing `+` does, in the set showing. Done
+  and Back return to the page as it was. "Close all private tabs" is a row in the dock,
+  shown only while the private set is listed and not empty.
+- **Undo keeps the closed tab open, hidden.** A regular tab closed in the switcher leaves
+  the grid at once, but the controller closes it only when the undo bar goes (4 s),
+  another tab closes, a tab is picked or opened (after the pick, so the closed tab's
+  neighbor is never opened unseen and closing the last tab leaves no extra blank one), the
+  switcher leaves, or the app stops (so a tab closed just before the process ends never
+  comes back at the next launch). Bringing it back is
+  then exact (history, scroll, form contents) without any controller change; the cost is
+  that its session lives up to 4 s longer. A private tab closes at once and never comes
+  back. Undo ends with the switcher; a toast-style undo after leaving was judged not worth
+  keeping a hidden tab alive behind the page.
+- **Hero motion.** The switcher grows from the bottom center (where the pill is) on
+  `motion.hero()` and settles back on `motion.sheet()`; cards move on `animateItem`
+  springs, and a swiped card settles on `pane()`. Haptics: `sheetOpen` once the switcher
+  has settled open, `pillSnap` as a swipe crosses the close threshold, `tabSwitch` on
+  picking a tab or flipping the toggle, `confirm` on undo and "Close all private tabs".
+- **Cards.** Title row (with a 48 dp close button) over the picture, cropped from the top;
+  without a picture, a warm stand-in with the host's initial and the host. The active card
+  has a 2.5 dp Royal Iris ring, or the private accent in the private set. The picture is
+  read again whenever `TabThumbnailStore.changes` moves.
+- **The private new tab page shows no shortcuts.** Shortcuts belong to regular browsing;
+  showing them in a private tab would invite edits (written to disk) from private mode,
+  and Firefox and Chrome show none there either. The page never reads the repository in
+  private mode.
+- **Editing a shortcut re-pins it at the end.** `ShortcutRepository` has no update or
+  reorder, and `:core:data` was out of bounds for this change, so an edit pins the new
+  shortcut, then unpins the old one (a failed write never loses it). Reordering by
+  long-press (spec) is deferred until the repository can move a shortcut. Adding an address
+  that is already pinned does nothing (`setPinned`). The spec now also names the `+` tile
+  and the private page without shortcuts.
+- **Shortcut addresses are resolved like the address bar** (`AddressResolver` with the
+  search engine setting): `example.com` pins `https://example.com`, words pin a search,
+  and anything that is not a web address is refused with an inline error.
+- **Shortcuts stay tappable while the address bar edits.** A new tab opens with the bar
+  editing, and the editing scrim used to swallow the first tap. On the new tab page the
+  scrim is gone and the page's own background tap ends editing; over a web page the scrim
+  is unchanged.
+- **Wiring without `MainActivity`.** `MainActivity` was out of bounds, so
+  `BrowserScreen`'s new `shortcuts` parameter defaults to the app container's repository,
+  and the switcher reads pictures through `BrowserController.tabThumbnails` (the store the
+  controller already owns). Pass `shortcuts` from `MainActivity` when it is next touched.
+- **Pre-release builds keep their name on the new tab page** (channel and engine version,
+  in a caption under the wordmark); stable shows only the wordmark.
+- **Robolectric quirk.** With window qualifiers (`w411dp-h914dp`), a dialog holding text
+  fields never lets Compose go idle under Robolectric, so `NewTabPageTest` runs without
+  them, as the Bookmarks tests do.
