@@ -60,7 +60,13 @@ class MediaPlaybackStateTest {
 
     @Test
     fun fullscreenReportsTheVideoAndLeavingKeepsItsSize() {
-        val entered = MediaPlaybackState().playing().fullscreen(true, hasVideo = true, videoWidth = 1280, videoHeight = 720)
+        val entered =
+            MediaPlaybackState().playing().fullscreen(
+                true,
+                hasVideo = true,
+                videoWidth = 1280,
+                videoHeight = 720,
+            )
         assertTrue(entered.isFullscreen)
         assertTrue(entered.hasVideo)
         assertEquals(1280, entered.videoWidth)

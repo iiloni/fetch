@@ -106,8 +106,9 @@ internal fun SystemDownloadSpec.toRequest(): DownloadManager.Request =
         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
         .apply { headers.forEach { (name, value) -> addRequestHeader(name, value) } }
 
-private fun Cursor.long(column: String): Long = getColumnIndex(column).let { if (it < 0 || isNull(it)) -1 else getLong(it) }
+// The provider fills every column it lists; a column it lacks reads as unknown.
+private fun Cursor.long(column: String): Long = getColumnIndex(column).let { if (it < 0) -1 else getLong(it) }
 
-private fun Cursor.int(column: String): Int = getColumnIndex(column).let { if (it < 0 || isNull(it)) -1 else getInt(it) }
+private fun Cursor.int(column: String): Int = getColumnIndex(column).let { if (it < 0) -1 else getInt(it) }
 
-private fun Cursor.string(column: String): String? = getColumnIndex(column).let { if (it < 0 || isNull(it)) null else getString(it) }
+private fun Cursor.string(column: String): String? = getColumnIndex(column).let { if (it < 0) null else getString(it) }

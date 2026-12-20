@@ -97,9 +97,13 @@ fun DownloadsSheetContent(
     LibrarySheetSurface(modifier = modifier) {
         LibraryHeader(title = stringResource(R.string.downloads_title)) {}
         when {
-            items == null -> Unit
+            items == null -> {
+                Unit
+            }
 
-            items.isEmpty() -> LibraryEmptyState(text = stringResource(R.string.downloads_empty))
+            items.isEmpty() -> {
+                LibraryEmptyState(text = stringResource(R.string.downloads_empty))
+            }
 
             else -> {
                 val motion = FetchTheme.motion
@@ -241,7 +245,7 @@ private fun FileBadge(
     val extension =
         extensionOf(fileName)
             ?.take(MAX_BADGE_CHARS)
-            ?.uppercase(Locale.getDefault())
+            ?.uppercase(Locale.ROOT)
             .orEmpty()
     Box(
         modifier =

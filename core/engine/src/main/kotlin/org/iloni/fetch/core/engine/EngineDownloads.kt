@@ -1,8 +1,10 @@
 package org.iloni.fetch.core.engine
 
+import java.io.ByteArrayOutputStream
 import java.net.URI
-import java.net.URLDecoder
+import java.nio.ByteBuffer
 import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
@@ -58,16 +60,18 @@ fun downloadRequestOf(
     skipConfirmation: Boolean = false,
 ): DownloadRequest {
     val headers = responseHeaders.mapKeys { it.key.lowercase(Locale.ROOT) }
-    val requestHeaders = buildMap {
-        userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
-        if (!isPrivate) refererFor(pageUrl, url)?.let { put("Referer", it) }
-    }
+    val requestHeaders =
+        buildMap {
+            userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+            if (!isPrivate) refererFor(pageUrl, url)?.let { put("Referer", it) }
+        }
     return DownloadRequest(
         url = url,
         fileName = downloadFileName(headers["content-disposition"], url),
         mimeType = mimeTypeOf(headers["content-type"]),
-        contentLength = headers["content-length"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
-            ?: DownloadRequest.UNKNOWN_LENGTH,
+        contentLength =
+            headers["content-length"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+                ?: DownloadRequest.UNKNOWN_LENGTH,
         requestHeaders = requestHeaders,
         isPrivate = isPrivate,
         skipConfirmation = skipConfirmation,
@@ -167,13 +171,46 @@ private fun decodeExtendedValue(value: String): String? {
 
 private fun fileNameFromUrl(url: String): String? {
     if (LinkKind.of(url) != LinkKind.Web) return null
-    val path = runCatching { URI(url).rawPath }.getOrNull() ?: return null
+    // An address Java's parser refuses (a stray `%`) still names its file.
+    val path =
+        runCatching { URI(url).rawPath }.getOrNull()
+            ?: url
+                .substringBefore('#')
+                .substringBefore('?')
+                .substringAfter("://")
+                .substringAfter('/', "")
     val segment = path.substringAfterLast('/')
     return percentDecode(segment, StandardCharsets.UTF_8)?.takeIf { it.isNotBlank() }
 }
 
-/** Decodes `%XX` escapes only; a `+` stays a plus, as it does in a path. */
+/**
+ * Decodes `%XX` escapes as bytes in [charset]; a `+` stays a plus, as it does in a path, and
+ * a malformed escape is kept as written. Null when the bytes are not valid in [charset].
+ */
 private fun percentDecode(
     value: String,
     charset: Charset,
-): String? = runCatching { URLDecoder.decode(value.replace("+", "%2B"), charset) }.getOrNull()
+): String? {
+    if ('%' !in value) return value
+    val bytes = ByteArrayOutputStream(value.length)
+    var index = 0
+    while (index < value.length) {
+        val char = value[index]
+        val high = if (char == '%' && index + 2 < value.length) Character.digit(value[index + 1], 16) else -1
+        val low = if (high >= 0) Character.digit(value[index + 2], 16) else -1
+        if (high >= 0 && low >= 0) {
+            bytes.write(high * 16 + low)
+            index += 3
+        } else {
+            val end = index + Character.charCount(value.codePointAt(index))
+            bytes.write(value.substring(index, end).toByteArray(StandardCharsets.UTF_8))
+            index = end
+        }
+    }
+    val decoder =
+        charset
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+    return runCatching { decoder.decode(ByteBuffer.wrap(bytes.toByteArray())).toString() }.getOrNull()
+}

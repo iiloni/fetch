@@ -11,9 +11,11 @@ interface FileTypes {
     fun mimeTypeFor(extension: String): String?
 
     object Android : FileTypes {
-        override fun extensionFor(mimeType: String): String? = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+        override fun extensionFor(mimeType: String): String? =
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
 
-        override fun mimeTypeFor(extension: String): String? = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+        override fun mimeTypeFor(extension: String): String? =
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
     }
 }
 
@@ -56,7 +58,8 @@ fun resolveMimeType(
     types: FileTypes = FileTypes.Android,
 ): String {
     if (mimeType.isNotBlank() && mimeType != DownloadRequest.DEFAULT_MIME_TYPE) return mimeType
-    return extensionOf(fileName)?.let { types.mimeTypeFor(it.lowercase(Locale.ROOT)) } ?: DownloadRequest.DEFAULT_MIME_TYPE
+    return extensionOf(fileName)?.let { types.mimeTypeFor(it.lowercase(Locale.ROOT)) }
+        ?: DownloadRequest.DEFAULT_MIME_TYPE
 }
 
 /** The extension after the last dot, or null for none (`.bashrc` has none). */

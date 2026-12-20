@@ -67,15 +67,12 @@ class MediaPlaybackTracker(
         session: EngineSession,
         media: MediaPlaybackState,
     ) {
+        val holder = bound
+        // Media that starts playing takes the controls from a tab that is only paused.
+        val takesOver = holder == null || holder === session || (media.isPlaying && !holder.media.isPlaying)
         when {
-            // Media that starts playing takes the controls from a tab that is only paused.
-            media.isActive && (bound == null || bound === session || media.isPlaying && !bound!!.media.isPlaying) -> {
-                bound = session
-            }
-
-            !media.isActive && bound === session -> {
-                bound = null
-            }
+            media.isActive && takesOver -> bound = session
+            !media.isActive && holder === session -> bound = null
         }
         prune()
         choose()

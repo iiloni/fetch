@@ -36,12 +36,13 @@ import java.io.File
  * nor the database until a screen needs them.
  *
  * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
- * runtime per process, and tests never start it.
+ * runtime per process, and tests never start it. [systemDownloadsFactory] does the same for
+ * Android's `DownloadManager`.
  */
 class AppContainer(
     context: Context,
-    engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
     systemDownloadsFactory: (Context) -> SystemDownloadManager = ::AndroidSystemDownloadManager,
+    engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
     private val appContext = context.applicationContext
 

@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.downloads
 
+import android.content.Context
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.layout.Spacer
@@ -34,13 +35,7 @@ fun DownloadPromptHost(downloads: FetchDownloadManager) {
     val context = LocalContext.current
     LaunchedEffect(downloads, context) {
         downloads.notices.collect { notice ->
-            val text =
-                when (notice) {
-                    is DownloadNotice.Started -> context.getString(R.string.download_started, notice.fileName)
-                    is DownloadNotice.Failed -> context.getString(R.string.download_failed, notice.fileName)
-                    is DownloadNotice.Unsupported -> context.getString(R.string.download_unsupported)
-                }
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, noticeText(context, notice), Toast.LENGTH_SHORT).show()
         }
     }
     val pending by downloads.pending.collectAsStateWithLifecycle()
@@ -112,6 +107,17 @@ fun DownloadConfirmDialog(
         }
     }
 }
+
+/** A toast is its own window, read once: the context's current resources are the right ones. */
+private fun noticeText(
+    context: Context,
+    notice: DownloadNotice,
+): String =
+    when (notice) {
+        is DownloadNotice.Started -> context.getString(R.string.download_started, notice.fileName)
+        is DownloadNotice.Failed -> context.getString(R.string.download_failed, notice.fileName)
+        is DownloadNotice.Unsupported -> context.getString(R.string.download_unsupported)
+    }
 
 /** The host the file comes from, as the address bar would name it; the address itself otherwise. */
 private fun hostOf(url: String): String =

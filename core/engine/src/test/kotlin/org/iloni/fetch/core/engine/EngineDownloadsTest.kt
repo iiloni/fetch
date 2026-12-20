@@ -67,6 +67,12 @@ class EngineDownloadsTest {
     }
 
     @Test
+    fun aMalformedEscapeIsKeptAsWritten() {
+        assertEquals("100%done%zz.txt", downloadFileName(null, "https://example.com/100%25done%zz.txt"))
+        assertEquals("ends%", downloadFileName("attachment; filename*=UTF-8''ends%", "https://e.com/x"))
+    }
+
+    @Test
     fun anAddressWithoutAFileNameGetsTheFallback() {
         assertEquals(DownloadRequest.FALLBACK_FILE_NAME, downloadFileName(null, "https://example.com/"))
         assertEquals(DownloadRequest.FALLBACK_FILE_NAME, downloadFileName("attachment", "blob:https://e.com/1-2"))

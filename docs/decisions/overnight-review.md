@@ -641,3 +641,62 @@ entry, they may mark it **Reviewed** or delete it.
 - **Robolectric quirk.** With window qualifiers (`w411dp-h914dp`), a dialog holding text
   fields never lets Compose go idle under Robolectric, so `NewTabPageTest` runs without
   them, as the Bookmarks tests do.
+
+## FET-17: Downloads, fullscreen video and picture-in-picture (#PR)
+
+- **Downloads are confirmed first.** A page can start a download without a tap, so a glass
+  "Download file?" dialog (file name, host, size; Download or Cancel) comes before anything
+  reaches the Downloads folder, then a short toast says it started. At most three requests
+  wait at once and the same address is not queued twice, so a page cannot pile them up. A
+  response Gecko marks `skipConfirmation` (the PDF viewer's own save button) starts at once.
+  The brief allowed either a dialog or enqueue-and-toast; to download without asking, call
+  `FetchDownloadManager.confirm` from `request` ([spec](../spec.md#engine-and-privacy)).
+- **`DownloadManager` fetches the file again, without cookies.** GeckoView has no API to read
+  its cookie jar, so the handoff sends only the tab's `User-Agent` and, from a regular tab,
+  the page's origin as `Referer` (never an `https` page's to an `http` address). A download
+  behind a sign-in may therefore fail. Gecko's own copy of the body (`WebResponse.body`) is
+  closed at once. Streaming that body into MediaStore ourselves would fix signed-in and
+  `blob:`/`data:` downloads, but means leaving `DownloadManager` (the spec's choice) and
+  writing our own progress notification; `blob:` and `data:` downloads show "Fetch can't
+  save this kind of download yet" for now.
+- **Private downloads.** Fetch writes nothing about them: no Room record, no `Referer`
+  (`DownloadManager` keeps request headers in its own database), and the list entry lives in
+  memory until the last private tab closes. The file itself lands in the public Downloads
+  folder like any download, and the system's download list knows its address; the dialog
+  says so for a private tab. Nothing Fetch can do with `DownloadManager` avoids that.
+- **Status by asking, not by broadcast.** `DownloadManager` answers queries at any time, so
+  the list refreshes on launch, when the sheet opens and every second while it stays open,
+  instead of registering an exported receiver for `ACTION_DOWNLOAD_COMPLETE` (which would
+  also miss completions while the process is dead). A download the system no longer knows
+  (cancelled from its notification or the Files app) shows as Cancelled.
+- **Removing keeps the file.** Removing a finished download only forgets the entry; the file
+  is the user's, and `DownloadManager.remove` would delete it. Cancelling an unfinished one
+  removes it from the system, which deletes the partial file. Completed files open through
+  `DownloadManager.getUriForDownloadedFile` (a grantable `content://` address), so no
+  `FileProvider` was needed.
+- **File names.** The engine takes `filename*` (RFC 5987), then `filename`, then the URL's
+  last segment; the app drops folders, control and reserved characters and leading or
+  trailing dots, adds an extension for the type when there is none, and caps names at 200
+  bytes so the system's " (1)" still fits.
+- **Picture-in-picture only for fullscreen playback.** GeckoView reports whether media is
+  video only when it goes fullscreen, and a whole page shrunk to a thumbnail is not useful,
+  so auto-enter is on only while the page is fullscreen and playing. `BrowserScreen` took a
+  `pictureInPicture` parameter that hides the bar, in case the page leaves fullscreen inside
+  the small window. Closing the window (the activity is stopped when it leaves
+  picture-in-picture) pauses the media; expanding it keeps playing.
+- **Media controls follow the tab that plays.** `MediaPlaybackTracker` keeps the controls on
+  a tab the user switched away from while its media is active, and hands them to another
+  tab only when that one starts playing or the first one's media ends. A private tab's media
+  shows "Playing in a private tab" with no metadata on the lock screen. Fetch requests audio
+  focus while playing and pauses on a real loss (a call, another player), without resuming
+  by itself; ducking is left to the system.
+- **No foreground service yet.** The media notification is posted without one, which works
+  for the lock screen and the system's media controls (media-session notifications are
+  exempt from `POST_NOTIFICATIONS`), but Android may still end the process during long
+  background audio. A `mediaPlayback` foreground service is the follow-up if that shows up
+  on device. A notification left by an ended process clears itself on its next tap.
+- **Fullscreen** was already immersive with Back leaving it (FET-8); this PR leaves it as is.
+- **Device-only checks.** A download with and without a confirmation; a signed-in download
+  (expected to fail, above); opening finished files; YouTube fullscreen into
+  picture-in-picture by Home and by gesture, then closing and expanding the window; headset
+  and Bluetooth play/pause; lock screen controls; a phone call pausing playback.

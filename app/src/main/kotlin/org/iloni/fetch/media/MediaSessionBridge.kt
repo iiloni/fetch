@@ -1,5 +1,6 @@
 package org.iloni.fetch.media
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -110,11 +111,17 @@ class MediaSessionBridge(
     private fun labels(target: MediaTarget): Pair<String, String> {
         if (target.session.isPrivate) return context.getString(R.string.media_private_title) to ""
         val page = target.session.state.value
-        val title = target.media.title.ifBlank { page.title }.ifBlank { hostOf(page.url) }
+        val title =
+            target.media.title
+                .ifBlank { page.title }
+                .ifBlank { hostOf(page.url) }
         val subtitle = target.media.artist.ifBlank { hostOf(page.url) }
         return title to subtitle
     }
 
+    // Notifications tied to a media session (MediaStyle with its token) are exempt from
+    // POST_NOTIFICATIONS on Android 13+, so Fetch asks for no notification permission.
+    @SuppressLint("NotificationPermission")
     private fun post(
         platform: MediaSession,
         media: MediaPlaybackState,
@@ -141,8 +148,9 @@ class MediaSessionBridge(
                 .setOngoing(media.isPlaying)
                 .addAction(toggle)
                 .addAction(action(R.drawable.ic_media_stop, R.string.media_stop, ACTION_STOP))
-                .setStyle(Notification.MediaStyle().setMediaSession(platform.sessionToken).setShowActionsInCompactView(0))
-                .build()
+                .setStyle(
+                    Notification.MediaStyle().setMediaSession(platform.sessionToken).setShowActionsInCompactView(0),
+                ).build()
         notifications.notify(NOTIFICATION_ID, notification)
     }
 
