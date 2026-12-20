@@ -288,3 +288,60 @@ entry, they may mark it **Reviewed** or delete it.
   shrinks the visual viewport and scrolls the focused field into view; resizing the view
   as well would subtract the keyboard twice. A device check of a form near the bottom of a
   page should confirm it.
+
+## FET-15: Tracking Protection and first-launch uBlock Origin AMO installer (#5)
+
+- **The pin governs the install, not AMO's current release.** The brief asked to install
+  AMO's `current_version` verified against the hash AMO reports; the spec (locked) and
+  ADR 0004 say the download is verified against a SHA-256 *pinned in the source*, and that
+  updates follow the pin. Fetch installs `UBlockOrigin.Pinned` (1.77.4, AMO file 5316374,
+  hash copied from AMO's v5 API on 2026-12-20) and checks the download against that hash.
+  AMO's v5 API is still read, parsed (`version`, `file.url`, `file.hash`) and host-checked:
+  once a day, to report a newer release as `Installed.newerOnAmo` (a prompt to move the
+  pin). Following AMO instead is implemented and tested (`UpdatePolicy.FollowAmo`); to switch,
+  pass it in `GeckoBrowserEngine` and update ADR 0004 and the spec.
+- **The install starts with the runtime, not at launch.** ADR 0001 keeps launch from
+  starting GeckoView, so `UBlockOriginInstaller` runs when the first session starts the
+  runtime. The first page of a first launch may load before uBlock Origin is ready; Tracking
+  Protection covers it, as ADR 0004 accepts.
+- **Silent install, strict prompts.** `GeckoExtensionHost` is the controller's prompt
+  delegate. It grants permissions and private browsing only to `uBlock0@raymondhill.net`
+  and only while an install Fetch started is running; every other install or update prompt
+  is denied. Optional-permission prompts are allowed for uBlock Origin only. The data
+  collection grant is always refused. GeckoView also verifies Mozilla's signature.
+- **Failure handling.** No connection, timeouts and AMO 5xx/429 are `OfflineRetry`; other
+  statuses, malformed metadata, a URL outside `https://addons.mozilla.org`, a hash mismatch
+  and a refused install are `Failed`. A failed *upgrade* keeps the older copy as
+  `Installed`. There is no connectivity listener (it would need `ACCESS_NETWORK_STATE` in
+  the manifest, which FET-9 owns): the banner's Retry and the next launch retry.
+  `checkForUpdates()` is ready for FET-10 to call on resume.
+- **Downloads.** `HttpURLConnection` with 15 s/30 s timeouts, no redirects followed (AMO
+  serves files directly, and a redirect could leave the allowlisted host), a 64 MB cap,
+  into `cacheDir/extensions/`, deleted after the install or on any failure, with leftovers
+  of an interrupted run cleared first. The User-Agent is a generic `Fetch (Android)`.
+- **Tracking Protection is live.** `GeckoBrowserEngine.setTrackingProtection` writes the
+  level's whole configuration (`GeckoContentBlocking.applyTo`) to the running runtime's
+  `ContentBlocking.Settings`; before the runtime starts it is remembered and the runtime
+  starts with it, and a change that races the start is applied right after.
+  `AppContainer` follows `BrowserSettings.trackingProtectionLevel` from the engine's
+  creation, so a stored Strict reaches the engine moments after DataStore is read.
+- **The banner.** Thick glass on the card shape, shown only for `OfflineRetry` and
+  `Failed`. Retry stays on screen as "Retrying…" while the retry runs, so a quick second
+  failure does not flash it away and back; dismissing hides that problem for the life of
+  the screen, and a different problem shows again. The status card for Settings sits on
+  the secondary surface. Neither is mounted yet: `BrowserScreen` belongs to FET-9, so FET-10
+  or FET-18 places them. Strings are in `strings_extensions.xml`.
+- **New test dependency.** `org.json:json` 20250517 for `:core:engine`'s JVM tests, because
+  android.jar only stubs `org.json`. It is not packaged.
+- **Code review dispositions.** Fixed: a retry that failed again within one frame (offline)
+  could leave the banner on a disabled "Retrying…", so `OfflineRetry` and `Failed` now carry
+  the run's `attempt` and every failure is a new value; under the pin, AMO's update check
+  now runs after the install instead of delaying it by up to a timeout; a non-forced
+  `checkForUpdates()` that is not due does nothing in any state, and also waits a day after
+  this process's last run, so a failed install is never downloaded again on every resume;
+  a background update check keeps a working install `Installed` (no `Checking`, and a
+  transient `list()` failure does not report a failure); the banner's text follows the
+  current problem, a busy AMO is not called "waiting for a connection", and the body is one
+  format string. Declined: blocking the first session until DataStore has read a stored
+  Strict level. The window is the first DataStore read (milliseconds), the live update
+  closes it, and holding the runtime's start on DataStore would couple the engine to it.

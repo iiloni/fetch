@@ -14,6 +14,7 @@ import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
  * A [BrowserEngine] for tests: no GeckoRuntime, no native code. Sessions record what was
@@ -22,6 +23,7 @@ import org.iloni.fetch.core.engine.EngineSessionState
  */
 class FakeBrowserEngine(
     override val info: EngineInfo = EngineInfo(name = "FakeEngine", version = "1.0"),
+    override val extensions: FakeExtensionManager = FakeExtensionManager(),
 ) : BrowserEngine {
     val sessions = mutableListOf<FakeEngineSession>()
 
@@ -32,6 +34,18 @@ class FakeBrowserEngine(
         isPrivate: Boolean,
         desktopMode: Boolean,
     ): FakeEngineSession = FakeEngineSession(isPrivate, desktopMode).also(sessions::add)
+
+    /** The level [setTrackingProtection] last applied. */
+    var trackingProtection: TrackingProtection = TrackingProtection.Standard
+        private set
+
+    /** Every level passed to [setTrackingProtection], in order. */
+    val trackingProtectionChanges = mutableListOf<TrackingProtection>()
+
+    override fun setTrackingProtection(level: TrackingProtection) {
+        trackingProtection = level
+        trackingProtectionChanges += level
+    }
 }
 
 /**

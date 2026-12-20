@@ -1,37 +1,70 @@
 package org.iloni.fetch.core.engine.gecko
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.TrackingProtection
+import org.iloni.fetch.core.engine.extensions.ExtensionManager
+import org.iloni.fetch.core.engine.extensions.HttpAmoClient
+import org.iloni.fetch.core.engine.extensions.SharedPreferencesInstallerStore
+import org.iloni.fetch.core.engine.extensions.UBlockOriginInstaller
 import org.mozilla.geckoview.BuildConfig
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import java.io.File
 
 /**
  * [BrowserEngine] backed by GeckoView. A process may hold only one [GeckoRuntime], so the
  * app keeps a single instance of this class (`AppContainer`) and the runtime starts on the
- * first session rather than at launch.
+ * first session rather than at launch. Starting it also starts uBlock Origin's check and
+ * install ([extensions]).
  */
 class GeckoBrowserEngine(
     context: Context,
-    private val settings: EngineSettings = EngineSettings(),
+    settings: EngineSettings = EngineSettings(),
 ) : BrowserEngine {
     private val appContext = context.applicationContext
 
+    private val trackingProtection = LiveTrackingProtection(settings.trackingProtection)
+
+    private val installer =
+        UBlockOriginInstaller(
+            amo = HttpAmoClient(),
+            store = SharedPreferencesInstallerStore(appContext),
+            downloadDir = File(appContext.cacheDir, "extensions"),
+            // The engine lives as long as the process; GeckoView's controller wants the main thread.
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            ioDispatcher = Dispatchers.IO,
+        )
+
     private val runtime: GeckoRuntime by lazy {
-        GeckoRuntime.create(appContext, runtimeSettings(settings))
+        val level = trackingProtection.level
+        GeckoRuntime.create(appContext, runtimeSettings(EngineSettings(trackingProtection = level))).also { runtime ->
+            trackingProtection.attach(startedWith = level) { changed ->
+                GeckoContentBlocking.of(changed).applyTo(runtime.settings.contentBlocking)
+            }
+            installer.attach(GeckoExtensionHost(runtime.webExtensionController))
+        }
     }
 
     override val info: EngineInfo = INFO
+
+    override val extensions: ExtensionManager get() = installer
 
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
     ): EngineSession = GeckoEngineSession(runtime, isPrivate, desktopMode)
+
+    override fun setTrackingProtection(level: TrackingProtection) {
+        trackingProtection.set(level)
+    }
 
     companion object {
         val INFO = EngineInfo(name = "GeckoView", version = BuildConfig.MOZ_APP_VERSION)
@@ -86,5 +119,49 @@ internal data class GeckoContentBlocking(
                     )
                 }
             }
+    }
+
+    /** Applies this level to a running engine's settings, which GeckoView applies to every session. */
+    fun applyTo(settings: ContentBlocking.Settings) {
+        settings
+            .setAntiTracking(antiTracking)
+            .setEnhancedTrackingProtectionLevel(etpLevel)
+            .setStrictSocialTrackingProtection(strictSocialTracking)
+            .setCookieBehavior(cookieBehavior)
+    }
+}
+
+/**
+ * The Tracking Protection level, which may change before and after the runtime starts. Until
+ * [attach], [set] only remembers the level the runtime will start with; afterwards each
+ * change goes to the runtime at once.
+ */
+internal class LiveTrackingProtection(
+    initial: TrackingProtection,
+) {
+    @Volatile
+    var level: TrackingProtection = initial
+        private set
+
+    private var apply: ((TrackingProtection) -> Unit)? = null
+
+    @Synchronized
+    fun set(level: TrackingProtection) {
+        if (level == this.level) return
+        this.level = level
+        apply?.invoke(level)
+    }
+
+    /**
+     * The runtime started with [startedWith] and takes later changes through [apply]. A
+     * change made while it was starting is applied now.
+     */
+    @Synchronized
+    fun attach(
+        startedWith: TrackingProtection,
+        apply: (TrackingProtection) -> Unit,
+    ) {
+        this.apply = apply
+        if (level != startedWith) apply(level)
     }
 }

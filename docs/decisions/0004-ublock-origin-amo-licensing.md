@@ -29,6 +29,17 @@ updates the URL and the hash together **(default)**.
 **(default)**, so the installed version is always the reviewed one. The pinned version is
 kept current with uBlock Origin's stable releases.
 
+**How it is built (FET-15).** The pin is `UBlockOrigin.Pinned` in `:core:engine`. The
+install starts with the engine's runtime (the first session), not at launch; an installed
+copy at or above the pin is used as is, an older one is upgraded, and a failed upgrade keeps
+the older copy. GeckoView has no add-on updater of its own and Fetch never calls
+`WebExtensionController.update`, so nothing replaces the pinned copy behind the review.
+Once a day Fetch asks AMO's v5 API (`/api/v5/addons/addon/ublock-origin/`) for uBlock
+Origin's current release and reports a newer one as `AdBlockerStatus.Installed.newerOnAmo`,
+a prompt to move the pin; the installer can also follow AMO's release verified against
+AMO's own hash (`UpdatePolicy.FollowAmo`), which is not used. uBlock Origin updates its
+filter lists itself.
+
 ## Consequences
 
 - The repository and every APK remain MIT plus GeckoView's MPL-2.0; uBlock Origin reaches

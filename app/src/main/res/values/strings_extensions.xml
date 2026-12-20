@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- uBlock Origin, Fetch's built-in ad blocker (ui/extensions). -->
+    <string name="adblock_name">uBlock Origin</string>
+    <string name="adblock_retry">Retry</string>
+    <string name="adblock_retrying">Retrying…</string>
+    <string name="adblock_dismiss">Dismiss</string>
+
+    <!-- The banner, shown only when the install needs attention -->
+    <string name="adblock_banner_offline_title">Ad blocking is waiting for a connection</string>
+    <string name="adblock_banner_busy_title">Ad blocking will be set up a little later</string>
+    <string name="adblock_banner_failed_title">Ad blocking couldn’t be set up</string>
+    <string name="adblock_problem_network">Fetch installs uBlock Origin from addons.mozilla.org once you’re online.</string>
+    <string name="adblock_problem_server_busy">addons.mozilla.org is busy. Fetch will try again on the next launch.</string>
+    <string name="adblock_problem_bad_response">addons.mozilla.org sent an unexpected answer.</string>
+    <string name="adblock_problem_hash_mismatch">The download didn’t match the reviewed uBlock Origin release, so it was discarded.</string>
+    <string name="adblock_problem_install_rejected">The browser engine couldn’t install uBlock Origin.</string>
+    <string name="adblock_still_protected">Tracking Protection still guards every page.</string>
+    <!-- What went wrong (%1$s), then the reassurance (%2$s). -->
+    <string name="adblock_banner_body">%1$s %2$s</string>
+
+    <!-- The compact status card (Settings) -->
+    <string name="adblock_status_not_installed">Installs when the browser first starts</string>
+    <string name="adblock_status_checking">Checking…</string>
+    <string name="adblock_status_downloading">Downloading from addons.mozilla.org…</string>
+    <string name="adblock_status_installing">Installing…</string>
+    <string name="adblock_status_installed">Version %1$s · Blocks ads in private tabs too</string>
+    <string name="adblock_status_installed_regular_only">Version %1$s · Regular tabs only</string>
+    <string name="adblock_status_offline">Waiting for a connection</string>
+    <string name="adblock_status_failed">Couldn’t install</string>
+</resources>
