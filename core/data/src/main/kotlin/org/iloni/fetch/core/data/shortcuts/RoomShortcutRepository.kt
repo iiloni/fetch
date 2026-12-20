@@ -34,12 +34,27 @@ internal abstract class PinnedShortcutDao {
     @Query("DELETE FROM pinned_shortcuts WHERE id = :id")
     abstract suspend fun delete(id: Long)
 
+    @Query("DELETE FROM pinned_shortcuts WHERE url = :url")
+    abstract suspend fun deleteUrl(url: String)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM pinned_shortcuts WHERE url = :url)")
+    protected abstract suspend fun isPinned(url: String): Boolean
+
     @Transaction
     open suspend fun append(
         title: String,
         url: String,
         createdAt: Long,
     ): Long = insert(PinnedShortcutEntity(title = title, url = url, position = nextPosition(), createdAt = createdAt))
+
+    @Transaction
+    open suspend fun appendIfAbsent(
+        title: String,
+        url: String,
+        createdAt: Long,
+    ) {
+        if (!isPinned(url)) append(title, url, createdAt)
+    }
 }
 
 internal class RoomShortcutRepository(
@@ -57,4 +72,12 @@ internal class RoomShortcutRepository(
     ): Long = dao.append(title, url, clock())
 
     override suspend fun unpin(id: Long) = dao.delete(id)
+
+    override suspend fun setPinned(
+        title: String,
+        url: String,
+        pinned: Boolean,
+    ) {
+        if (pinned) dao.appendIfAbsent(title, url, clock()) else dao.deleteUrl(url)
+    }
 }

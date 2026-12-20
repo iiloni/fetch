@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.FetchDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -33,5 +34,19 @@ class RoomShortcutRepositoryTest {
             val shortcuts = repository.shortcuts().first()
             assertEquals(listOf("Example", "Kotlin", "Android"), shortcuts.map { it.title })
             assertEquals(listOf(0, 2, 3), shortcuts.map { it.position })
+        }
+
+    @Test
+    fun setPinnedTogglesAPageWithoutDuplicates() =
+        runTest {
+            val url = "https://example.com/"
+
+            repository.setPinned("Example", url, pinned = true)
+            repository.setPinned("Example again", url, pinned = true)
+            assertEquals(listOf("Example"), repository.shortcuts().first().map { it.title })
+            assertEquals(setOf(url), repository.pinnedUrls().first())
+
+            repository.setPinned("Example", url, pinned = false)
+            assertTrue(repository.pinnedUrls().first().isEmpty())
         }
 }

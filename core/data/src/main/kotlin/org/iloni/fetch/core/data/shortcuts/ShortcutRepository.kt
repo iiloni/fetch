@@ -1,6 +1,7 @@
 package org.iloni.fetch.core.data.shortcuts
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** A site pinned to the new tab page. */
 data class PinnedShortcut(
@@ -26,4 +27,17 @@ interface ShortcutRepository {
     ): Long
 
     suspend fun unpin(id: Long)
+
+    /** The URLs currently pinned, for marking pinned pages in lists. */
+    fun pinnedUrls(): Flow<Set<String>> = shortcuts().map { shortcuts -> shortcuts.mapTo(HashSet()) { it.url } }
+
+    /**
+     * Pins [url] if it is not pinned yet, or unpins every shortcut to it: the "Pin to new tab"
+     * toggle for a page or bookmark.
+     */
+    suspend fun setPinned(
+        title: String,
+        url: String,
+        pinned: Boolean,
+    )
 }

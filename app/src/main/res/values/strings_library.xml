@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bookmarks and History sheets (ui/library). Kept apart from strings.xml so parallel
+     features do not edit the same file. -->
+<resources>
+    <string name="library_search_hint">Search</string>
+    <string name="library_search_clear">Clear search</string>
+    <string name="library_cancel">Cancel</string>
+
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_add">Add bookmark</string>
+    <string name="bookmarks_edit">Edit bookmark</string>
+    <string name="bookmarks_delete">Delete</string>
+    <string name="bookmarks_save">Save</string>
+    <string name="bookmarks_field_title">Name</string>
+    <string name="bookmarks_field_url">Address</string>
+    <string name="bookmarks_field_folder">Folder (optional)</string>
+    <string name="bookmarks_pin_to_new_tab">Pin to New Tab Page</string>
+    <string name="bookmarks_pin">Pin %1$s to New Tab Page</string>
+    <string name="bookmarks_unpin">Unpin %1$s from New Tab Page</string>
+    <string name="bookmarks_edit_one">Edit %1$s</string>
+    <string name="bookmarks_folder_all">All</string>
+    <string name="bookmarks_unfiled">Unfiled</string>
+    <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="bookmarks_no_matches">No bookmarks match</string>
+
+    <string name="history_title">History</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_earlier">Earlier</string>
+    <!-- A history entry's second line: its address, then when it was visited. -->
+    <string name="history_entry_subtitle">%1$s · %2$s</string>
+    <string name="history_delete_one">Remove %1$s from history</string>
+    <string name="history_empty">No history yet</string>
+    <string name="history_no_matches">No history matches</string>
+    <string name="history_clear">Clear browsing data</string>
+    <string name="history_clear_confirm">Clear</string>
+    <string name="history_clear_history">Browsing history</string>
+    <string name="history_clear_history_detail">Pages you visited</string>
+    <string name="history_clear_everything">All browsing data</string>
+    <string name="history_clear_everything_detail">History, cookies and site data, site settings and the downloads list</string>
+</resources>

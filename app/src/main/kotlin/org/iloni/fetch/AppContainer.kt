@@ -3,8 +3,13 @@ package org.iloni.fetch
 import android.content.Context
 import androidx.annotation.StringRes
 import org.iloni.fetch.core.data.DataModule
+import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
+import org.iloni.fetch.core.data.downloads.DownloadRepository
+import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.data.sites.SiteOverrideRepository
+import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 
@@ -23,6 +28,11 @@ class AppContainer(
     private val data by lazy { DataModule.create(appContext) }
     val shortcuts: ShortcutRepository get() = data.shortcuts
     val settings: SettingsRepository get() = data.settings
+    val bookmarks: BookmarkRepository get() = data.bookmarks
+    val history: HistoryRepository get() = data.history
+    val siteOverrides: SiteOverrideRepository get() = data.siteOverrides
+    val downloads: DownloadRepository get() = data.downloads
+    val savedTabs: SavedTabRepository get() = data.savedTabs
 
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
 }
