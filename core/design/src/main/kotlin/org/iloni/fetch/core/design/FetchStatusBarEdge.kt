@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -30,7 +30,8 @@ import dev.chrisbanes.haze.blur.hazeBlur
  * [FetchColors.glassTint], or without a live blur [FetchColors.glassFallbackTint], or with
  * reduced transparency [FetchColors.surfaceElevated], each fading to nothing. It takes no
  * touches and says nothing to accessibility services, so the page under it works as before.
- * It draws nothing while [insets] have no top, such as while the system bars are hidden.
+ * It draws nothing while [insets] have no top, such as while the system bars are hidden. The
+ * default, the system bars, covers a desktop window's caption bar as well as the status bar.
  *
  * Place it at the top of the screen, over the page and under anything that should stay crisp.
  */
@@ -38,7 +39,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 fun FetchStatusBarEdge(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    insets: WindowInsets = WindowInsets.statusBars,
+    insets: WindowInsets = WindowInsets.systemBars,
 ) {
     val motion = FetchTheme.motion
     AnimatedVisibility(
