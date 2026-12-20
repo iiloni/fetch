@@ -114,11 +114,214 @@ capitalize() {
 static_checks() {
     python3 -I "$repo_root/branding/validation/validate.py"
     python3 -I "$repo_root/scripts/generate-launcher-icons.py" --check
+    # The scripts' own tests, including `android` against a fake Gradle and adb.
+    python3 -I -m unittest discover -s "$repo_root/scripts/tests"
     if command -v shellcheck >/dev/null; then
         shellcheck "$repo_root"/scripts/*.sh
     else
         echo "shellcheck not found; skipping shell script lint." >&2
     fi
+}
+
+# --- android -------------------------------------------------------------------------------
+# Always the separate Fetch Dev app: a debug-signed build under a released id would make the
+# installer remove that app and its data.
+dev_activity=org.iloni.fetch.dev/org.iloni.fetch.MainActivity
+# Seconds of quiet after a change before rebuilding, so a multi-file save builds once.
+android_debounce=0.4
+
+# Runs Gradle holding a host slot only while it builds. The subshell closes the lock
+# descriptors wait_for_turn opens as soon as Gradle exits, so the live-reload loop never
+# keeps other runs waiting while it sits in the file watcher.
+android_build() {
+    (
+        wait_for_turn android || exit
+        gradle "$@"
+    )
+}
+
+android_install() {
+    local apk=$1
+    # Fast deploy pushes only what changed in the APK, which matters for GeckoView's 200 MB.
+    if adb install -r --fastdeploy "$apk"; then
+        return 0
+    fi
+    echo "adb install --fastdeploy failed; retrying with a full install." >&2
+    adb install -r "$apk"
+}
+
+android_launch() {
+    adb shell am start -n "$dev_activity" >/dev/null
+}
+
+# Sets ANDROID_SERIAL to the --target device, else ANDROID_SERIAL's, else the only one.
+android_select_device() {
+    local target=${1:-${ANDROID_SERIAL:-}} devices
+    command -v adb >/dev/null || {
+        echo "adb not found; install Android platform-tools." >&2
+        exit 1
+    }
+    mapfile -t devices < <(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')
+    if ((${#devices[@]} == 0)); then
+        echo "No Android device connected. Plug one in over USB or run 'adb connect <ip>:<port>'." >&2
+        exit 1
+    fi
+    if [[ -z $target ]]; then
+        if ((${#devices[@]} > 1)); then
+            echo "Several devices are connected (${devices[*]}); pick one with --target <serial> or ANDROID_SERIAL." >&2
+            exit 1
+        fi
+        target=${devices[0]}
+    elif ! printf '%s\n' "${devices[@]}" | grep -qxF -- "$target"; then
+        echo "Device $target is not connected; connected: ${devices[*]}." >&2
+        exit 1
+    fi
+    export ANDROID_SERIAL=$target
+}
+
+# Whether a watcher path is a build input: module sources and the Gradle files.
+android_build_input() {
+    local path=${1#"$repo_root"/}
+    case ${path##*/} in
+        # Editor swap, backup, probe and safe-write files.
+        .*.sw? | *~ | .#* | '#'*'#' | 4913 | *.tmp | *___jb_tmp___ | *___jb_old___) return 1 ;;
+    esac
+    case $path in
+        app/src/* | core/*/src/*) return 0 ;;
+        build.gradle.kts | settings.gradle.kts | gradle.properties | gradle/libs.versions.toml) return 0 ;;
+        app/build.gradle.kts | core/*/build.gradle.kts) return 0 ;;
+    esac
+    return 1
+}
+
+# Starts a watcher printing changed paths on descriptor $android_watch_fd: inotifywait when
+# installed, otherwise a Python poller. FETCH_WATCHER=poll forces the poller.
+android_start_watcher() {
+    if [[ ${FETCH_WATCHER:-} != poll ]] && command -v inotifywait >/dev/null; then
+        android_watcher=inotifywait
+        exec {android_watch_fd}< <(exec inotifywait -m -r -q --format '%w%f' \
+            -e close_write,create,delete,move \
+            --exclude '/(build|\.gradle|\.git|\.kotlin|\.idea|\.cxx)(/|$)' "$repo_root")
+    else
+        android_watcher="polling (install inotify-tools for instant events)"
+        exec {android_watch_fd}< <(exec python3 -I "$repo_root/scripts/watch-sources.py" "$repo_root")
+    fi
+    android_watcher_pid=$!
+}
+
+# Blocks until a build input changes, then waits out the rest of the burst. Sets
+# android_changed to the first changed path. Fails when the watcher has stopped.
+android_wait_for_change() {
+    local path
+    android_changed=
+    while [[ -z $android_changed ]]; do
+        IFS= read -r -u "$android_watch_fd" path || return 1
+        if android_build_input "$path"; then
+            android_changed=${path#"$repo_root"/}
+        fi
+    done
+    while IFS= read -r -t "$android_debounce" -u "$android_watch_fd" path; do :; done
+    return 0
+}
+
+# One live-reload round. Failures are reported and leave the loop waiting for the next save.
+android_reload() {
+    local apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk"
+    if ! android_build assembleDevDebug "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}"; then
+        echo >&2
+        echo "Build failed; fix the error above and save to try again (Ctrl+C stops)." >&2
+        return 0
+    fi
+    # An edit that leaves the APK alone (a comment, say) should not restart the app.
+    if [[ -e $android_installed && ! $apk -nt $android_installed ]]; then
+        echo "The APK is unchanged; Fetch Dev is up to date."
+        return 0
+    fi
+    echo "Installing Fetch Dev ($android_abi) on $ANDROID_SERIAL."
+    if ! android_install "$apk"; then
+        echo "Install failed; check the device and save again to retry (Ctrl+C stops)." >&2
+        return 0
+    fi
+    touch -r "$apk" "$android_installed"
+    android_launch || echo "Could not open Fetch Dev; open it on the device." >&2
+    echo "Fetch Dev is up to date. Watching for changes (Ctrl+C stops)."
+}
+
+android_stop() {
+    trap - INT TERM EXIT
+    if [[ -n ${android_watcher_pid:-} ]]; then
+        kill "$android_watcher_pid" 2>/dev/null || true
+    fi
+    if [[ -n ${android_state:-} ]]; then
+        rm -rf "$android_state"
+    fi
+}
+
+android() {
+    local static=false target=""
+    android_gradle_args=()
+    while (($#)); do
+        case $1 in
+            --static) static=true ;;
+            --target)
+                if (($# < 2)) || [[ -z $2 ]]; then
+                    echo "--target needs a device serial; see adb devices." >&2
+                    exit 2
+                fi
+                target=$2
+                shift
+                ;;
+            --target=*)
+                target=${1#--target=}
+                if [[ -z $target ]]; then
+                    echo "--target needs a device serial; see adb devices." >&2
+                    exit 2
+                fi
+                ;;
+            --)
+                shift
+                android_gradle_args+=("$@")
+                break
+                ;;
+            *) android_gradle_args+=("$1") ;;
+        esac
+        shift
+    done
+
+    require_toolchain
+    android_select_device "$target"
+    android_abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+    if [[ -z $android_abi ]]; then
+        echo "Could not read the ABI of $ANDROID_SERIAL." >&2
+        exit 1
+    fi
+
+    if $static; then
+        # R8-minified and resource-shrunk like a release, signed with the debug key so it
+        # installs over devDebug and keeps its data. Only the device's ABI is packaged.
+        local apk="$repo_root/app/build/outputs/apk/dev/release/app-dev-release.apk"
+        android_build assembleDevRelease "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}"
+        echo "Installing optimized Fetch Dev ($android_abi) on $ANDROID_SERIAL."
+        android_install "$apk"
+        android_launch
+        return
+    fi
+
+    android_state=$(mktemp -d "${TMPDIR:-/tmp}/fetch-android.XXXXXX")
+    android_installed="$android_state/installed"
+    trap 'android_stop; echo; echo "Stopped watching."; exit 130' INT
+    trap 'android_stop; exit 143' TERM
+    trap android_stop EXIT
+    # Start watching before the first build, so saves made while it runs are not missed.
+    android_start_watcher
+    echo "Live reload of Fetch Dev on $ANDROID_SERIAL; watching sources with $android_watcher."
+    android_reload
+    while android_wait_for_change; do
+        echo "Changed: $android_changed. Rebuilding."
+        android_reload
+    done
+    echo "The file watcher stopped; exiting." >&2
+    exit 1
 }
 
 command=${1:-help}
@@ -162,33 +365,7 @@ case "$command" in
         echo "APKs: $repo_root/app/build/outputs/apk/$channel/$build_type/"
         ;;
     android)
-        # Always the separate Fetch Dev app: a debug build under a released id would make the
-        # installer remove that app and its data.
-        require_toolchain
-        command -v adb >/dev/null || {
-            echo "adb not found; install Android platform-tools." >&2
-            exit 1
-        }
-        mapfile -t devices < <(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')
-        if ((${#devices[@]} == 0)); then
-            echo "No Android device connected. Plug one in over USB or run 'adb connect <ip>:<port>'." >&2
-            exit 1
-        fi
-        if [[ -z "${ANDROID_SERIAL:-}" ]]; then
-            if ((${#devices[@]} > 1)); then
-                echo "Several devices are connected (${devices[*]}); set ANDROID_SERIAL to pick one." >&2
-                exit 1
-            fi
-            export ANDROID_SERIAL=${devices[0]}
-        fi
-        abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
-        wait_for_turn android
-        # Package only the device's ABI: GeckoView's libraries are about 200 MB per ABI.
-        gradle assembleDevDebug "-Pfetch.debugAbi=$abi" "$@"
-        apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk"
-        echo "Installing Fetch Dev ($abi) on $ANDROID_SERIAL."
-        adb install -r "$apk"
-        adb shell am start -n org.iloni.fetch.dev/org.iloni.fetch.MainActivity >/dev/null
+        android "$@"
         ;;
     format)
         require_toolchain
@@ -208,17 +385,26 @@ case "$command" in
         cat <<'USAGE'
 Usage: ./scripts/dev.sh <command>
 
-  check [gradle args]  Brand and icon validation, shellcheck, ktlint (Spotless), Android lint,
-                       every module's unit tests and the devDebug APK. Must pass before a PR.
+  check [gradle args]  Brand and icon validation, script tests, shellcheck, ktlint (Spotless),
+                       Android lint, every module's unit tests and the devDebug APK. Must pass
+                       before a PR.
   test [gradle args]   Unit tests of every module
   lint [gradle args]   ktlint (Spotless) and Android lint
   build [channel] [type] [gradle args]
                        Assemble an APK: channel dev (default), preview or stable; type debug
                        (default) or release. Release builds split into arm64-v8a and universal
-                       APKs and are unsigned outside the release workflow
-  android [gradle args]
-                       Build Fetch Dev for the connected device's ABI, install it with
-                       adb install -r and open it (ANDROID_SERIAL picks among several devices)
+                       APKs (-Pfetch.abi=<abi> packages one ABI instead). Preview and stable
+                       release APKs are unsigned outside the release workflow; dev release
+                       APKs are signed with the debug key
+  android [--static] [--target <serial>] [gradle args]
+                       Fetch Dev on the connected device, for its ABI only. By default a
+                       live-reload loop: build devDebug, install it (adb install -r
+                       --fastdeploy), open it, then rebuild, reinstall and reopen on every
+                       saved change to app/src, core/*/src or the Gradle files until Ctrl+C.
+                       A failed build waits for the next save. --static builds, installs
+                       and opens an R8-optimized devRelease once, signed with the debug key so
+                       it replaces devDebug and keeps its data. --target (or ANDROID_SERIAL)
+                       picks among several devices; FETCH_WATCHER=poll skips inotifywait
   format               Apply ktlint formatting (spotlessApply)
   icons [--check]      Regenerate launcher icons from branding/
   brand                Validate the brand source package
@@ -227,7 +413,8 @@ Usage: ./scripts/dev.sh <command>
 ANDROID_HOME defaults to ~/Android/Sdk. JDK 21 or newer is required.
 
 check, test, lint, build and android queue for a host-wide pool of dev test slots shared
-with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>).
+with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>);
+android holds a slot only while Gradle builds, never while it waits for changes.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. Set DEV_TEST_SLOTS (or FETCH_TEST_SLOTS, which wins) to override.
 USAGE

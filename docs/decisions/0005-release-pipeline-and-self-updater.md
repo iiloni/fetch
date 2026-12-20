@@ -42,6 +42,10 @@ builds do not check for updates.
 
 - Publishing, tagging, creating secrets and changing repository settings each need the
   owner's explicit approval.
+- Because dev builds are never published, `devRelease` is signed with the local debug key,
+  so `./scripts/dev.sh android --static` can install an optimized build over `devDebug`
+  without losing its data. Preview and stable release builds stay unsigned outside the
+  workflow.
 - The updater needs `REQUEST_INSTALL_PACKAGES` and the user's one-time "install unknown
   apps" permission for Fetch.
 - **Revisit trigger:** if Fetch is published on F-Droid or Play, that store's updater
