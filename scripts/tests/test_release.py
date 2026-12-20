@@ -225,6 +225,11 @@ class ChangelogTest(GitRepoTest):
     def test_escapes_markup_outside_code(self):
         self.assertEqual(release.inline("a <b> [c](d) `<e>`"), "a &lt;b> \\[c\\](d) `<e>`")
 
+    def test_annotations_and_handles_never_mention_anyone(self):
+        self.assertEqual(release.inline("hoist @Composable state"), "hoist `@Composable` state")
+        self.assertEqual(release.inline("thanks @some-one and @org/team"), "thanks `@some-one` and `@org/team`")
+        self.assertEqual(release.inline("mail a@b.com, `@Keep` stays"), "mail a@b.com, `@Keep` stays")
+
     def test_renders_sections_in_reading_order(self):
         self.commit("chore: initial")
         self.git("tag", "-a", "-m", "x", "v0.1.0-preview")
@@ -381,7 +386,7 @@ class ApkVerificationTest(unittest.TestCase):
             "cert_sha256": CERT,
             "badging": badging(),
             "signature": APKSIGNER,
-            "abis": set(abis),
+            "abis": abis if isinstance(abis, dict) else {abi: {"libxul.so", "libmozglue.so"} for abi in abis},
         }
         options.update(overrides)
         release.verify_apk(Path("fetch.apk"), abi, **options)
@@ -410,13 +415,21 @@ class ApkVerificationTest(unittest.TestCase):
             "two signers": {"signature": APKSIGNER.replace("signers: 1", "signers: 2")},
             "missing abi": {"abi": "universal"},
             "extra abi": {"abis": ("arm64-v8a", "x86_64")},
+            "x86 without the engine": {
+                "abi": "universal",
+                "abis": {**{abi: {"libxul.so"} for abi in release.GECKO_ABIS}, "x86": {"libandroidx.graphics.path.so"}},
+            },
+            "abi without the engine": {"abis": {"arm64-v8a": {"libandroidx.graphics.path.so"}}},
         }
         for name, overrides in cases.items():
             with self.subTest(name), self.assertRaises(release.ReleaseError):
                 self.verify(**overrides)
 
     def test_reads_packaged_abis(self):
-        self.assertEqual(release.apk_abis(self.apk("a.apk", ["arm64-v8a", "x86"])), {"arm64-v8a", "x86"})
+        self.assertEqual(
+            release.apk_abis(self.apk("a.apk", ["arm64-v8a", "x86"])),
+            {"arm64-v8a": {"libxul.so"}, "x86": {"libxul.so"}},
+        )
 
     def test_checksum_line_matches_sha256sum(self):
         path = self.root / "fetch-1.0.0-universal.apk"

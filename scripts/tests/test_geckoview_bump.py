@@ -251,6 +251,23 @@ class MainTest(unittest.TestCase):
             bump.main(["--toml", str(self.toml), "--body", str(self.root / "b.md")], text=self.text, aar=broken)
         self.assertIn("Could not read the AAR's `minCompileSdk` (connection reset)", (self.root / "b.md").read_text())
 
+    def test_any_aar_failure_still_opens_the_bump(self):
+        def no_length(url):
+            raise TypeError("int() argument must be a string, not 'NoneType'")
+
+        with mock.patch("sys.stdout", io.StringIO()):
+            bump.main(["--toml", str(self.toml), "--body", str(self.root / "b.md")], text=self.text, aar=no_length)
+        self.assertIn("Could not read the AAR's `minCompileSdk`", (self.root / "b.md").read_text())
+
+    def test_the_body_is_the_change_section_only(self):
+        body = self.root / "b.md"
+        self.main("--body", str(body))
+        text = body.read_text()
+        self.assertTrue(text.startswith("## Change\n"))
+        self.assertIn("### Compatibility", text)
+        self.assertNotIn("## Validation", text)
+        self.assertNotIn("## Review notes", text)
+
 
 if __name__ == "__main__":
     unittest.main()

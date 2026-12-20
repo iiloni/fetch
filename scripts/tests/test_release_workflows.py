@@ -92,6 +92,12 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(gate["env"]["ENABLED"], "${{ vars.RELEASES_ENABLED }}")
         self.assertIn('if [[ "$ENABLED" == true ]]', gate["run"])
 
+    def test_releases_only_commits_on_the_default_branch(self):
+        names = [step.get("name") for step in self.jobs["version"]["steps"]]
+        gate = self.jobs["version"]["steps"][names.index("Require a commit on the default branch")]
+        self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH"', gate["run"])
+        self.assertLess(names.index("Require a commit on the default branch"), names.index("Validate Android signing secrets"))
+
     def test_requires_all_four_signing_secrets(self):
         validate = next(step for _, step in steps(self.release) if step.get("name") == "Validate Android signing secrets")
         names = {"ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"}
@@ -158,10 +164,16 @@ class TaggingWorkflowsTest(unittest.TestCase):
         workflow = load("tag-release.yml")
         prepare = workflow["jobs"]["prepare"]
         self.assertNotIn("permissions", prepare)
-        checkout = prepare["steps"][2]
+        checkout = next(step for step in prepare["steps"] if step.get("name") == "Checkout trusted release helper")
         self.assertEqual(checkout["with"]["ref"], "${{ steps.trusted.outputs.sha }}")
         self.assertEqual(workflow["jobs"]["tag"]["permissions"], {"contents": "write", "actions": "write"})
         self.assertNotIn("actions/checkout", str(workflow["jobs"]["tag"]))
+
+    def test_tag_release_runs_only_on_the_default_branch(self):
+        steps_ = load("tag-release.yml")["jobs"]["prepare"]["steps"]
+        gate = next(step for step in steps_ if step.get("name") == "Require the default branch")
+        self.assertEqual(gate["env"]["REF"], "${{ github.ref }}")
+        self.assertIn('[[ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]]', gate["run"])
 
     def test_tags_follow_the_release_tag_grammar(self):
         for name in ("tag-release.yml", "promote-release.yml"):
@@ -195,6 +207,13 @@ class GeckoViewBumpWorkflowTest(unittest.TestCase):
         runs = [step.get("run", "") for step in self.jobs["check"]["steps"]]
         self.assertIn("./scripts/dev.sh check --console=plain", runs)
         self.assertTrue(any("geckoview-bump.py" in run and "--set" in run for run in runs))
+
+    def test_never_overwrites_the_branch_or_reopens_a_declined_version(self):
+        steps_ = {step.get("id") or step.get("name"): step for step in self.jobs["pr"]["steps"]}
+        self.assertIn("--force-with-lease", steps_["Push the branch"]["run"])
+        self.assertNotRegex(steps_["Push the branch"]["run"], r"--force(?!-with-lease)")
+        self.assertIn("--state closed", steps_["declined"]["run"])
+        self.assertEqual(steps_["commit"]["if"], "steps.declined.outputs.skip == 'false'")
 
     def test_opens_the_conventional_maintenance_pr(self):
         text = (WORKFLOWS / "geckoview-bump.yml").read_text()

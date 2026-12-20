@@ -37,7 +37,7 @@ updater find them by name.
 | Asset | What it is |
 | --- | --- |
 | `fetch-<version>-arm64-v8a.apk` | The APK for 64-bit ARM, every supported phone and tablet |
-| `fetch-<version>-universal.apk` | Every ABI GeckoView ships (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) |
+| `fetch-<version>-universal.apk` | Every ABI GeckoView ships: `arm64-v8a`, `armeabi-v7a` and `x86_64` (there is no x86 GeckoView) |
 | `<apk>.sha256` | `sha256sum` format: 64 lowercase hex digits, two spaces, the APK name, a newline |
 | `fetch-release.json` | The release description below |
 
@@ -132,7 +132,8 @@ change a setting.
 
 ## Workflows and recovery
 
-`tag-release.yml` takes `channel` and `version_type` (patch, minor, major). A read-only job runs
+`tag-release.yml` runs only on the default branch and takes `channel` and `version_type`
+(patch, minor, major). A read-only job runs
 the default branch's `scripts/release.py` at an immutable commit against a separate checkout of
 the selected target and computes the next tag from the highest reachable one. A separate job
 creates the annotated tag through GitHub's API without running checked-out code, then
@@ -142,9 +143,9 @@ tag at its commit and dispatches Release. Both share the `fetch-tag-release` que
 overwrites a tag.
 
 `release.yml` takes a pushed `v*` tag, or a dispatch on an existing release tag; it rejects
-branches. It validates the version and the four signing secrets, then waits for CI's **check**
+branches, and tags on commits that are not on the default branch. It validates the version and the four signing secrets, then waits for CI's **check**
 and **validation** jobs to have passed on that exact commit, as a push to `main` or a dispatch.
-A PR run does not count. With no complete run, it requests CI on the tag and waits up to 45
+A PR run does not count. With no complete run, it requests CI on the tag and waits up to 75
 minutes; failed CI needs an explicit rerun. Then it builds `assemble<Channel>Release` through
 `./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before
 naming it: `apksigner` verifies a single v2+ signer whose certificate is the keystore's (never

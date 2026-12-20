@@ -41,8 +41,10 @@ VERSION_CODE_BASE = 1_200_000_000
 MAX_RELEASE_RUN_NUMBER = 99_999_999
 APPLICATION_IDS = {"stable": "org.iloni.fetch", "preview": "org.iloni.fetch.preview"}
 GRADLE_TASKS = {"stable": "assembleStableRelease", "preview": "assemblePreviewRelease"}
-# The ABIs app/build.gradle.kts packages: the arm64-v8a split carries one, the universal APK all.
-GECKO_ABIS = ("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
+# The ABIs GeckoView ships and app/build.gradle.kts packages: the arm64-v8a split carries one,
+# the universal APK all. Each packaged ABI must carry the engine itself.
+GECKO_ABIS = ("arm64-v8a", "x86_64", "armeabi-v7a")
+ENGINE_LIBRARY = "libxul.so"
 APK_ABIS = {"arm64-v8a": {"arm64-v8a"}, "universal": set(GECKO_ABIS)}
 MANIFEST_NAME = f"{ASSET_PREFIX}-release.json"
 MANIFEST_SCHEMA_VERSION = 1
@@ -373,16 +375,19 @@ def build_release(repository: str, target: dict, reachable: list[dict], commits:
 
 
 def inline(text: str) -> str:
-    """Commit text is not ours to trust with markup: outside code spans, `<` would start HTML
-    and brackets a link or image."""
+    """Commit text is not ours to trust with markup: outside code spans, `<` would start HTML,
+    brackets a link or image, and `@name` (an annotation such as `@Composable`) would notify
+    whoever owns that GitHub account, so it becomes code."""
 
     def escape(match: re.Match) -> str:
         found = match[0]
         if found == "<":
             return "&lt;"
+        if found.startswith("@"):
+            return f"`{found}`"
         return "\\" + found if len(found) == 1 else found
 
-    return re.sub(r"(`+)[^`]*\1|[<\[\]]", escape, text)
+    return re.sub(r"(`+)[^`]*\1|[<\[\]]|(?<![\w`])@[A-Za-z0-9][\w-]*(?:/[\w-]+)?", escape, text)
 
 
 def render_entry(entry: dict, section: str) -> str:
@@ -542,7 +547,7 @@ def wait_for_ci(
     start: Callable[[], None] | None = None,
     now: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
-    timeout: float = 45 * 60,
+    timeout: float = 75 * 60,
 ) -> str:
     """Waits for successful CI on `sha`, requesting it once when no run tested it."""
     if not SHA_PATTERN.fullmatch(sha):
@@ -675,9 +680,15 @@ def parse_keytool_sha256(text: str) -> str:
     return normalize_sha256(found[0])
 
 
-def apk_abis(path: Path) -> set[str]:
+def apk_abis(path: Path) -> dict[str, set[str]]:
+    """The native libraries an APK packages, by ABI."""
+    abis: dict[str, set[str]] = {}
     with zipfile.ZipFile(path) as apk:
-        return {name.split("/")[1] for name in apk.namelist() if name.startswith("lib/") and name.count("/") >= 2}
+        for name in apk.namelist():
+            parts = name.split("/")
+            if len(parts) == 3 and parts[0] == "lib" and parts[2]:
+                abis.setdefault(parts[1], set()).add(parts[2])
+    return abis
 
 
 def sha256_file(path: Path) -> str:
@@ -703,7 +714,7 @@ def verify_apk(
     cert_sha256: str,
     badging: str,
     signature: str,
-    abis: set[str],
+    abis: dict[str, set[str]],
 ) -> None:
     """Fails unless the APK is the channel's, at this version, signed by the release key alone
     with a v2+ signature, and packaging exactly its ABIs."""
@@ -726,8 +737,11 @@ def verify_apk(
         raise ReleaseError(f"{name} is signed with an Android debug key.")
     if signed["digests"][0] != normalize_sha256(cert_sha256):
         raise ReleaseError(f"{name} is not signed with the configured release key.")
-    if abis != APK_ABIS[abi]:
+    if set(abis) != APK_ABIS[abi]:
         raise ReleaseError(f"{name} packages {sorted(abis)}, expected {sorted(APK_ABIS[abi])}.")
+    engineless = sorted(found for found, libraries in abis.items() if ENGINE_LIBRARY not in libraries)
+    if engineless:
+        raise ReleaseError(f"{name} packages {engineless} without GeckoView's {ENGINE_LIBRARY}.")
 
 
 def release_manifest(meta: dict, apks: list[dict]) -> dict:

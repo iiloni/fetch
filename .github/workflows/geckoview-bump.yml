@@ -128,22 +128,46 @@ jobs:
         with:
           name: geckoview-bump-body
           path: ${{ runner.temp }}/body
+      # Closing a bump PR unmerged declines that version; a newer release opens a new PR.
+      - name: Skip a declined version
+        id: declined
+        run: |
+          title="chore(engine): bump GeckoView to $VERSION"
+          declined=$(gh pr list --head "$BRANCH" --base main --state closed --limit 100 --json title,mergedAt |
+            jq --arg title "$title" '[.[] | select(.title == $title and .mergedAt == null)] | length')
+          if [[ "$declined" != 0 ]]; then
+            echo "A closed PR already declined GeckoView $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'skip=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Commit the bump
         id: commit
+        if: steps.declined.outputs.skip == 'false'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if git fetch --quiet origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+          # The push below is leased on the branch tip seen here (none when absent), so work
+          # pushed meanwhile is never overwritten either.
+          lease=
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null || status=$?
+          if [[ $status == 0 ]]; then
+            git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            lease=$(git rev-parse "refs/remotes/origin/$BRANCH")
             # Never overwrite work someone added to the bump branch.
-            if git log --format=%ae "$SHA..origin/$BRANCH" | grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com'; then
+            if git log --format=%ae "$SHA..$lease" | grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com'; then
               echo "::error::$BRANCH has commits from someone other than this workflow; update it by hand."
               exit 1
             fi
-            if git show "origin/$BRANCH:gradle/libs.versions.toml" | grep -qxF "geckoview = \"$VERSION\"" &&
-              git merge-base --is-ancestor "$SHA" "origin/$BRANCH"; then
+            if git show "$lease:gradle/libs.versions.toml" | grep -qxF "geckoview = \"$VERSION\"" &&
+              git merge-base --is-ancestor "$SHA" "$lease"; then
               echo 'push=false' >> "$GITHUB_OUTPUT"
               exit 0
             fi
+          elif [[ $status != 2 ]]; then
+            echo "::error::Could not read $BRANCH from origin."
+            exit 1
           fi
           sed -i -E "s/^geckoview = \"[^\"]*\"$/geckoview = \"$VERSION\"/" gradle/libs.versions.toml
           if [[ "$(git diff --numstat | awk '{print $1 "+" $2 " " $3}')" != "1+1 gradle/libs.versions.toml" ]]; then
@@ -152,11 +176,14 @@ jobs:
           fi
           git switch --quiet -C "$BRANCH"
           git commit --quiet -am "chore(engine): bump GeckoView to $VERSION"
-          echo 'push=true' >> "$GITHUB_OUTPUT"
+          printf 'push=true\nlease=%s\n' "$lease" >> "$GITHUB_OUTPUT"
       - name: Push the branch
         if: steps.commit.outputs.push == 'true'
-        run: git push --force origin "HEAD:refs/heads/$BRANCH"
+        env:
+          LEASE: ${{ steps.commit.outputs.lease }}
+        run: git push --force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"
       - name: Open or update the pull request
+        if: steps.declined.outputs.skip == 'false'
         run: |
           body="$RUNNER_TEMP/body/pr-body.md"
           {
@@ -169,6 +196,12 @@ jobs:
               echo "- \`./scripts/dev.sh check\` **failed** with the bump ([run]($CHECK_URL)); fix it on this branch."
             fi
             echo "- PR CI runs when the PR is labeled or updated; \`validation\` needs \`merge on pass\`."
+            echo
+            echo '## Review notes'
+            echo
+            echo "Opened by the weekly GeckoView bump workflow (\`.github/workflows/geckoview-bump.yml\`)."
+            echo 'Check uBlock Origin, downloads, prompts and media on a device before approving.'
+            echo 'Closing this PR unmerged declines this version; a newer GeckoView opens a new PR.'
           } >> "$body"
           title="chore(engine): bump GeckoView to $VERSION"
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')

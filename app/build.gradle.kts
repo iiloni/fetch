@@ -43,8 +43,11 @@ val releaseKeystorePath =
 // should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
 // variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
 // --static, devRelease. Without it, debug builds keep the 64-bit ABIs every supported device
-// and the emulator use, and release builds keep them all.
-val geckoAbis = listOf("arm64-v8a", "x86_64", "armeabi-v7a", "x86")
+// and the emulator use, and release builds keep them all. GeckoView ships no x86 (or other)
+// libraries, so those ABIs, which some AndroidX libraries still carry, are always dropped:
+// otherwise Android could install the universal APK on an x86 device the engine cannot run on.
+val geckoAbis = listOf("arm64-v8a", "x86_64", "armeabi-v7a")
+val engineLessAbis = listOf("x86", "armeabi", "mips", "mips64", "riscv64")
 require(!providers.gradleProperty("fetch.debugAbi").isPresent) {
     "fetch.debugAbi was renamed to fetch.abi, which applies to release builds too."
 }
@@ -194,7 +197,7 @@ androidComponents {
                 if (variant.buildType == "debug") debugAbis else geckoAbis.toSet(),
             )
         variant.packaging.jniLibs.excludes
-            .addAll(geckoAbis.filterNot { it in keep }.map { "lib/$it/**" })
+            .addAll((geckoAbis.filterNot { it in keep } + engineLessAbis).map { "lib/$it/**" })
     }
 }
 

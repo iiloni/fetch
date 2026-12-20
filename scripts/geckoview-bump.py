@@ -4,7 +4,8 @@
 .github/workflows/geckoview-bump.yml runs it weekly. It reads the version catalog, picks the
 newest release of org.mozilla.geckoview:geckoview newer than the pinned one, reads that
 release's POM (the kotlin-stdlib it is compiled against) and AAR metadata (minCompileSdk), and
-writes the pull request body with what else the bump needs (AGENTS.md, "Gotchas").
+writes the pull request body's Change section with what else the bump needs (AGENTS.md,
+"Gotchas").
 
     geckoview-bump.py --toml gradle/libs.versions.toml [--write] [--body FILE]
     geckoview-bump.py --toml gradle/libs.versions.toml --set VERSION
@@ -195,7 +196,9 @@ class RangeReader(io.RawIOBase):
         with self.open_url(ranged, timeout=60) as response:
             if response.status != 206:
                 raise BumpError(f"{self.url} does not serve byte ranges.")
-            data = response.read()
+            data = response.read(len(buffer))
+        if not data:
+            raise BumpError(f"{self.url} ended early.")
         buffer[: len(data)] = data
         self.position += len(data)
         return len(data)
@@ -223,7 +226,9 @@ def requirements_of(version: str, text: Callable[[str], str], aar: Callable[[str
     problems = []
     try:
         compile_sdk = min_compile_sdk(parse_properties(aar(f"{base}.aar")))
-    except (BumpError, OSError, KeyError, zipfile.BadZipFile) as error:
+    # Whatever goes wrong here (a CDN without byte ranges or lengths, a changed AAR layout), the
+    # bump is still worth proposing; CI's build checks compileSdk anyway.
+    except Exception as error:  # noqa: BLE001
         compile_sdk = None
         problems.append(f"Could not read the AAR's `minCompileSdk` ({error}); CI's build will tell.")
     return Requirements(kotlin, compile_sdk, problems)
@@ -247,20 +252,14 @@ def render_body(current: str, version: str, actions: list[str], passed: list[str
             f"{version_key(current)[0]} (`gradle/libs.versions.toml`, ADR 0001, `ci.yml`).",
             "",
         ]
-    lines += ["## Compatibility", ""]
+    lines += ["### Compatibility", ""]
     if actions:
         lines += ["**Needs attention before merging:**", "", *[f"- {action}" for action in actions], ""]
     else:
         lines += ["No other change is needed.", ""]
     lines += [*[f"- {item}" for item in passed], ""] if passed else []
-    lines += [
-        "## Review notes",
-        "",
-        "Opened by the weekly GeckoView bump workflow (`.github/workflows/geckoview-bump.yml`). "
-        "Check uBlock Origin, downloads, prompts and media on a device before approving; "
-        "`merge on pass` stays the owner's.",
-    ]
-    return "\n".join(lines) + "\n"
+    # The workflow adds Validation (the check's result) and Review notes after this.
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 def write_outputs(values: dict[str, str]) -> None:
