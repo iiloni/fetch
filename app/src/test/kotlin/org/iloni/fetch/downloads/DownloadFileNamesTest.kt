@@ -31,6 +31,12 @@ class DownloadFileNamesTest {
     }
 
     @Test
+    fun invisibleFormattingCannotDisguiseTheExtension() {
+        assertEquals("photogpj.apk", sanitize("photo\u202Egpj.apk"))
+        assertEquals("ab.txt", sanitize("a\u200Bb\u2066.txt"))
+    }
+
+    @Test
     fun leadingAndTrailingDotsAndSpacesGo() {
         assertEquals("hidden", sanitize(" .hidden. "))
     }

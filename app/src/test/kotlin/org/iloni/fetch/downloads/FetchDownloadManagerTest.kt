@@ -52,7 +52,9 @@ class FetchDownloadManagerTest {
             manager.request(pdf)
             advanceUntilIdle()
 
-            assertEquals(pdf, manager.pending.value)
+            val pending = manager.pending.value!!
+            assertEquals(pdf.url, pending.url)
+            assertEquals("the user confirms the name that will be saved", "Q4_ report.pdf", pending.fileName)
             assertTrue(system.enqueued.isEmpty())
         }
 
@@ -64,7 +66,7 @@ class FetchDownloadManagerTest {
             val collector = launch(UnconfinedTestDispatcher(testScheduler)) { manager.notices.toList(notices) }
 
             manager.request(pdf)
-            manager.confirm(pdf)
+            manager.confirm(manager.pending.value!!)
             advanceUntilIdle()
 
             assertNull(manager.pending.value)
@@ -90,10 +92,10 @@ class FetchDownloadManagerTest {
 
             manager.request(pdf)
             manager.request(other)
-            manager.decline(pdf)
+            manager.decline(manager.pending.value!!)
             advanceUntilIdle()
 
-            assertEquals(other, manager.pending.value)
+            assertEquals(other.url, manager.pending.value?.url)
             assertTrue(system.enqueued.isEmpty())
         }
 
@@ -134,9 +136,9 @@ class FetchDownloadManagerTest {
             val blob = DownloadRequest("blob:https://example.com/1-2", "export.csv", "text/csv")
 
             manager.request(blob)
-            manager.confirm(blob)
             advanceUntilIdle()
 
+            assertNull("nothing to confirm that cannot be saved", manager.pending.value)
             assertTrue(system.enqueued.isEmpty())
             assertTrue(repository.records.value.isEmpty())
             assertEquals(listOf<DownloadNotice>(DownloadNotice.Unsupported("export.csv")), notices)
@@ -245,6 +247,27 @@ class FetchDownloadManagerTest {
             assertEquals(listOf(100L), system.removed)
             assertEquals(
                 DownloadStatus.Cancelled,
+                repository.records.value
+                    .single()
+                    .status,
+            )
+        }
+
+    @Test
+    fun cancellingADownloadThatJustFinishedKeepsItsFile() =
+        runTest {
+            val manager = manager()
+            manager.request(pdf.copy(skipConfirmation = true))
+            advanceUntilIdle()
+            val shown = manager.items.first().single()
+            system.states[100] = SystemDownloadInfo(SystemDownloadState.Successful, 4_096, 4_096)
+
+            manager.cancel(shown)
+            advanceUntilIdle()
+
+            assertTrue(system.removed.isEmpty())
+            assertEquals(
+                DownloadStatus.Completed,
                 repository.records.value
                     .single()
                     .status,

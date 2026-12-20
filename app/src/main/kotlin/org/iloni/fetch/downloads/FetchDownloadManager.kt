@@ -110,10 +110,17 @@ class FetchDownloadManager(
         }
 
     /**
-     * A page asked to download [request]. It waits for the user unless the page already asked
-     * them; a page cannot pile up more than [MAX_WAITING] requests, or the same one twice.
+     * A page asked to download [suggested]. Its name is made safe first, so the user confirms
+     * the name that will be saved. It waits for the user unless the page already asked them;
+     * no more than [MAX_WAITING] requests wait at once, and never the same address twice. A
+     * download the system cannot fetch is refused at once.
      */
-    fun request(request: DownloadRequest) {
+    fun request(suggested: DownloadRequest) {
+        val request = suggested.cleaned()
+        if (!request.isFetchable) {
+            mutableNotices.tryEmit(DownloadNotice.Unsupported(request.fileName))
+            return
+        }
         if (request.skipConfirmation) {
             start(request)
             return
@@ -199,12 +206,15 @@ class FetchDownloadManager(
         }
     }
 
-    /** Stops an unfinished download and deletes what it saved; the entry stays as cancelled. */
+    /**
+     * Stops an unfinished download and deletes what it saved; the entry stays as cancelled. A
+     * download that finished meanwhile is kept, and shows as done.
+     */
     fun cancel(item: DownloadItem) {
         if (item.status.isFinished) return
         scope.launch {
-            stopSystemDownload(item)
-            setStatus(item, DownloadStatus.Cancelled)
+            // Under the refresh's lock, so a refresh already running cannot write the old state back.
+            refreshLock.withLock { setStatus(item, stopSystemDownload(item)) }
         }
     }
 
@@ -214,11 +224,13 @@ class FetchDownloadManager(
      */
     fun remove(item: DownloadItem) {
         scope.launch {
-            if (!item.status.isFinished) stopSystemDownload(item)
-            if (item.isPrivate) {
-                privateItems.update { items -> items.filterNot { it.id == item.id } }
-            } else {
-                write { repository.delete(item.id) }
+            refreshLock.withLock {
+                if (!item.status.isFinished) stopSystemDownload(item)
+                if (item.isPrivate) {
+                    privateItems.update { items -> items.filterNot { it.id == item.id } }
+                } else {
+                    write { repository.delete(item.id) }
+                }
             }
         }
     }
@@ -245,13 +257,15 @@ class FetchDownloadManager(
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+    /** [this] with a name safe to save and the best type for it. */
+    private fun DownloadRequest.cleaned(): DownloadRequest {
+        val name = sanitizeFileName(fileName, mimeType, types)
+        return copy(fileName = name, mimeType = resolveMimeType(mimeType, name, types))
+    }
+
     private fun start(request: DownloadRequest) {
-        val fileName = sanitizeFileName(request.fileName, request.mimeType, types)
-        if (!request.isFetchable) {
-            mutableNotices.tryEmit(DownloadNotice.Unsupported(fileName))
-            return
-        }
-        val mimeType = resolveMimeType(request.mimeType, fileName, types)
+        val fileName = request.fileName
+        val mimeType = request.mimeType
         val spec = SystemDownloadSpec(request.url, fileName, mimeType, request.requestHeaders)
         scope.launch {
             val systemId =
@@ -292,14 +306,27 @@ class FetchDownloadManager(
         }
     }
 
-    private suspend fun stopSystemDownload(item: DownloadItem) {
-        val id = item.systemDownloadId ?: return
-        try {
-            withContext(io) { system.remove(id) }
+    /**
+     * Removes [item]'s unfinished download from the system and returns its new status:
+     * cancelled, or completed if it finished since the list last looked, in which case it is
+     * left alone, since removing a finished download deletes its file.
+     */
+    private suspend fun stopSystemDownload(item: DownloadItem): DownloadStatus {
+        val id = item.systemDownloadId ?: return DownloadStatus.Cancelled
+        return try {
+            withContext(io) {
+                if (system.query(listOf(id))[id]?.state == SystemDownloadState.Successful) {
+                    DownloadStatus.Completed
+                } else {
+                    system.remove(id)
+                    DownloadStatus.Cancelled
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             onError("Could not cancel a download", e)
+            DownloadStatus.Cancelled
         }
     }
 

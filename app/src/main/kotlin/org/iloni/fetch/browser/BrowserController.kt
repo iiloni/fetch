@@ -551,8 +551,9 @@ class BrowserController(
                 if (!isPrivate) recordVisit(tabId, event.url)
             }
 
+            // Only the tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
-                if (mutableTabs.value.find(tabId) != null) {
+                if (active) {
                     val request = event.request
                     // A private tab's download carries nothing the system would keep about the page.
                     onDownload(

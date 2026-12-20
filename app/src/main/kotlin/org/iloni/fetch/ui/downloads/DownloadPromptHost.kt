@@ -31,7 +31,10 @@ import java.net.URI
  * system's notification then shows the progress.
  */
 @Composable
-fun DownloadPromptHost(downloads: FetchDownloadManager) {
+fun DownloadPromptHost(
+    downloads: FetchDownloadManager,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     LaunchedEffect(downloads, context) {
         downloads.notices.collect { notice ->
@@ -44,6 +47,7 @@ fun DownloadPromptHost(downloads: FetchDownloadManager) {
             request = request,
             onDownload = { downloads.confirm(request) },
             onCancel = { downloads.decline(request) },
+            modifier = modifier,
         )
     }
 }

@@ -46,6 +46,28 @@ class BrowserDownloadsTest {
         }
 
     @Test
+    fun aBackgroundTabCannotAskForADownload() =
+        runTest {
+            val controller =
+                testBrowserController(
+                    engine = engine,
+                    scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+                    onDownload = downloads::add,
+                )
+            runCurrent()
+            controller.openTab("https://first.example/")
+            runCurrent()
+            val background = engine.session
+            controller.openTab("https://second.example/")
+            runCurrent()
+
+            background.requestDownload(request)
+            runCurrent()
+
+            assertTrue(downloads.isEmpty())
+        }
+
+    @Test
     fun aPrivateTabsDownloadIsMarkedPrivateAndCarriesNoReferer() =
         runTest {
             val controller =

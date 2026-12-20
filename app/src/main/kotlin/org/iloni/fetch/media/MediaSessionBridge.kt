@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -17,6 +18,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -31,7 +33,7 @@ import java.net.URI
  * Hands the tab media [tracker] picks to Android (spec: Media): a platform [MediaSession] that
  * headset, Bluetooth and lock screen buttons reach, a media notification whose controls the
  * lock screen and the system's media player show, and audio focus, so a call or another
- * player pauses the page.
+ * player pauses the page, as does unplugging headphones.
  *
  * A private tab's media shows a generic title, never the page's metadata, on the lock screen.
  * The notification goes when the media does. Runs on the main thread.
@@ -202,22 +204,45 @@ class MediaSessionBridge(
                         .build(),
                 ).setOnAudioFocusChangeListener(::onFocusChange, Handler(Looper.getMainLooper()))
                 .build()
+        if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            // A call holds the audio: the page waits rather than play over it.
+            current?.session?.pauseMedia()
+            return
+        }
         focus = request
-        audio.requestAudioFocus(request)
+        ContextCompat.registerReceiver(
+            context,
+            becomingNoisy,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     private fun abandonFocus() {
-        focus?.let(audio::abandonAudioFocusRequest)
+        val request = focus ?: return
         focus = null
+        audio.abandonAudioFocusRequest(request)
+        context.unregisterReceiver(becomingNoisy)
     }
 
     // Ducking is the system's (Android 8+); a real loss pauses, and the user resumes.
     private fun onFocusChange(change: Int) {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            focus = null
+            abandonFocus()
             current?.session?.pauseMedia()
         }
     }
+
+    /** Headphones unplugged or Bluetooth gone: the page must not carry on out loud. */
+    private val becomingNoisy =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) current?.session?.pauseMedia()
+            }
+        }
 
     private fun release() {
         abandonFocus()

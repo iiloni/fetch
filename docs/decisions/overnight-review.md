@@ -642,12 +642,12 @@ entry, they may mark it **Reviewed** or delete it.
   fields never lets Compose go idle under Robolectric, so `NewTabPageTest` runs without
   them, as the Bookmarks tests do.
 
-## FET-17: Downloads, fullscreen video and picture-in-picture (#PR)
+## FET-17: Downloads, fullscreen video and picture-in-picture (#10)
 
 - **Downloads are confirmed first.** A page can start a download without a tap, so a glass
   "Download file?" dialog (file name, host, size; Download or Cancel) comes before anything
-  reaches the Downloads folder, then a short toast says it started. At most three requests
-  wait at once and the same address is not queued twice, so a page cannot pile them up. A
+  reaches the Downloads folder, then a short toast says it started. Only the tab on screen may
+  ask; at most three requests wait at once and the same address is not queued twice. A
   response Gecko marks `skipConfirmation` (the PDF viewer's own save button) starts at once.
   The brief allowed either a dialog or enqueue-and-toast; to download without asking, call
   `FetchDownloadManager.confirm` from `request` ([spec](../spec.md#engine-and-privacy)).
@@ -696,6 +696,23 @@ entry, they may mark it **Reviewed** or delete it.
   background audio. A `mediaPlayback` foreground service is the follow-up if that shows up
   on device. A notification left by an ended process clears itself on its next tap.
 - **Fullscreen** was already immersive with Back leaving it (FET-8); this PR leaves it as is.
+- **`/code-review` findings and dispositions.** Nine fixed, one kept:
+  - The dialog showed the site's raw name while a sanitized one was saved (an `.apk` could
+    be added by type). Requests are now sanitized when they arrive, so the dialog shows the
+    exact name.
+  - Invisible format characters (bidirectional overrides, zero-width marks) could disguise an
+    extension; the sanitizer now drops every `Character.FORMAT` character.
+  - Only the tab on screen may ask for a download, as with links for other apps, so a
+    background page cannot put a dialog over another site.
+  - Cancelling a download that finished since the last refresh would have deleted its file;
+    cancel now asks the system first and keeps a finished file (shown as done). Cancel and
+    remove take the refresh's lock, so a running refresh cannot write the old state back.
+  - `blob:` and `data:` downloads are refused at once rather than after a confirmation.
+  - Audio focus: a refused request pauses the page, a lost request is abandoned, and
+    unplugging headphones (`ACTION_AUDIO_BECOMING_NOISY`) pauses it.
+  - `DownloadPromptHost` takes a `modifier`.
+  - Kept: the three waiting requests are shared across tabs rather than per tab. Now that only
+    the visible tab can ask, one page filling the queue blocks only itself.
 - **Device-only checks.** A download with and without a confirmation; a signed-in download
   (expected to fail, above); opening finished files; YouTube fullscreen into
   picture-in-picture by Home and by gesture, then closing and expanding the window; headset

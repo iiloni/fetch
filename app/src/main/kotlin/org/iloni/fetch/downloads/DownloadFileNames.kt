@@ -21,7 +21,7 @@ interface FileTypes {
 
 /**
  * A name the site suggested made safe to save in the Downloads folder: no folders, control
- * characters or characters file systems refuse, no leading dot (a hidden file) or trailing
+ * or invisible formatting characters, or characters file systems refuse, no leading dot (a hidden file) or trailing
  * dot, an extension for its type when it had none, and at most [MAX_FILE_NAME_BYTES] bytes
  * with the extension kept. An unusable name becomes [DownloadRequest.FALLBACK_FILE_NAME].
  */
@@ -36,7 +36,12 @@ fun sanitizeFileName(
             for (char in lastSegment) {
                 when {
                     char.code < 0x20 || char.code == 0x7f -> Unit
+
+                    // Bidirectional overrides and other invisible marks could disguise the extension.
+                    Character.getType(char) == Character.FORMAT.toInt() -> Unit
+
                     char in RESERVED -> append('_')
+
                     else -> append(char)
                 }
             }
