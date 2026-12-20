@@ -103,7 +103,9 @@ from Jetpack WindowManager's `FoldingFeature`
   and Compact mobile ones. A per-site override (from the menu) wins over the tier and is
   remembered. A tier change applies to each tab's next navigation, so continuity is never
   broken by a reload; the menu reloads the current page in the other mode on request
-  **(default)**.
+  **(default)**. Choosing the mode the tier would pick removes the site's override, so it
+  follows the tier again. Private tabs keep their overrides in memory until private browsing
+  ends.
 
 ## Engine and privacy
 

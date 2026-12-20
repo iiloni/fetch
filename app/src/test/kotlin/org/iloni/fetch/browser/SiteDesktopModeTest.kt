@@ -1,0 +1,351 @@
+package org.iloni.fetch.browser
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.tabs.SavedTab
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSavedTabRepository
+import org.iloni.fetch.testing.MemorySiteOverrideRepository
+import org.iloni.fetch.testing.temporaryDirectory
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.IOException
+
+private val SEARCH = SearchEngines.DuckDuckGo.searchTemplate
+private const val DESKTOP_SITE = "https://desk.example"
+private const val MOBILE_SITE = "https://phone.example"
+
+/** Desktop or mobile pages: the tier's choice, per-site overrides and private tabs (FET-13). */
+@RunWith(AndroidJUnit4::class)
+class SiteDesktopModeTest {
+    private val engine = FakeBrowserEngine()
+    private val savedTabs = FakeSavedTabRepository()
+    private val sites = MemorySiteOverrideRepository(mapOf(DESKTOP_SITE to true, MOBILE_SITE to false))
+    private val errors = mutableListOf<String>()
+
+    private lateinit var controller: BrowserController
+
+    private fun TestScope.start(
+        tier: LayoutTier = LayoutTier.Compact,
+        vararg saved: SavedTab,
+    ): BrowserController {
+        savedTabs.state.value = saved.toList()
+        controller =
+            testBrowserController(
+                engine = engine,
+                scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+                savedTabs = savedTabs,
+                history = FakeHistoryRepository(),
+                siteOverrides = sites,
+                thumbnails = TabThumbnailStore(temporaryDirectory(), io = StandardTestDispatcher(testScheduler)),
+                onError = { message, _ -> errors += message },
+            )
+        controller.onTierChanged(tier)
+        runCurrent()
+        return controller
+    }
+
+    private fun TestScope.settle() {
+        advanceTimeBy(10_000)
+        runCurrent()
+    }
+
+    /** Opens a shown tab on [url] and returns its session, its page finished. */
+    private fun open(
+        url: String,
+        isPrivate: Boolean = false,
+    ): FakeEngineSession {
+        controller.openTab(url, isPrivate = isPrivate)
+        return engine.session.also { it.finishLoading() }
+    }
+
+    private val site get() = controller.desktopSite.value
+
+    @Test
+    fun compactRequestsMobilePagesAndExpandedDesktopOnes() =
+        runTest {
+            start(LayoutTier.Compact)
+            assertFalse(open("https://plain.example/").state.value.desktopMode)
+            assertEquals(
+                DesktopSiteState("https://plain.example", effectiveDesktopMode = false, isOverridden = false),
+                site,
+            )
+
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertTrue(open("https://other.example/").state.value.desktopMode)
+            assertEquals(
+                DesktopSiteState("https://other.example", effectiveDesktopMode = true, isOverridden = false),
+                site,
+            )
+        }
+
+    @Test
+    fun aSiteOverrideWinsOverTheTier() =
+        runTest {
+            start(LayoutTier.Compact)
+            assertTrue(open("$DESKTOP_SITE/page").state.value.desktopMode)
+            assertEquals(DesktopSiteState(DESKTOP_SITE, effectiveDesktopMode = true, isOverridden = true), site)
+
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertFalse(open("$MOBILE_SITE/page").state.value.desktopMode)
+            assertEquals(DesktopSiteState(MOBILE_SITE, effectiveDesktopMode = false, isOverridden = true), site)
+            assertTrue("reading overrides writes nothing", sites.writes.isEmpty())
+        }
+
+    @Test
+    fun aFoldChangesOnlyTheNextNavigationAndLeavesOverriddenSitesAlone() =
+        runTest {
+            start(LayoutTier.Compact)
+            val plain = open("https://plain.example/")
+            val pinned = open("$MOBILE_SITE/")
+            val desktopPinned = open("$DESKTOP_SITE/")
+
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertFalse("the page on screen keeps its layout", plain.state.value.desktopMode)
+            assertTrue("its next navigation is a desktop one", plain.requestedDesktopMode)
+            assertFalse(pinned.requestedDesktopMode)
+            assertTrue(desktopPinned.requestedDesktopMode)
+            for (session in listOf(plain, pinned, desktopPinned)) {
+                assertEquals("folding never reloads", 0, session.reloads + session.desktopReloads)
+            }
+            assertEquals(DesktopSiteState(DESKTOP_SITE, effectiveDesktopMode = true, isOverridden = true), site)
+
+            controller.selectTab(
+                controller.tabs.value.normalTabs[1]
+                    .id,
+            )
+            controller.submit("https://plain.example/next", SEARCH)
+            plain.finishLoading()
+            assertTrue(plain.state.value.desktopMode)
+            assertEquals(0, plain.desktopReloads)
+
+            controller.onTierChanged(LayoutTier.Compact)
+            assertTrue("unfolding back keeps the desktop page too", plain.state.value.desktopMode)
+            assertEquals(0, plain.reloads + plain.desktopReloads)
+        }
+
+    @Test
+    fun desktopSiteOnARegularTabIsRememberedForTheSiteAndReloads() =
+        runTest {
+            start(LayoutTier.Compact)
+            controller.submit("example.com", SEARCH)
+            val session = engine.session.also { it.finishLoading() }
+
+            controller.toggleDesktopMode()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals("the menu reloads the page in the new mode", 1, session.desktopReloads)
+            assertEquals(listOf("https://example.com" to true), sites.writes)
+            assertEquals(true, sites.desktopModes["https://example.com"])
+            assertEquals(
+                DesktopSiteState("https://example.com", effectiveDesktopMode = true, isOverridden = true),
+                site,
+            )
+
+            assertTrue(
+                "another tab on the site opens in desktop mode",
+                open("https://example.com/other").state.value.desktopMode,
+            )
+            assertFalse("other sites still follow the tier", open("https://plain.example/").state.value.desktopMode)
+        }
+
+    @Test
+    fun choosingTheTiersModeAgainReturnsTheSiteToTheTier() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://example.com/")
+            controller.toggleDesktopMode()
+            session.finishLoading()
+
+            controller.toggleDesktopMode()
+            assertFalse(session.state.value.desktopMode)
+            assertEquals(2, session.desktopReloads)
+            assertEquals(listOf("https://example.com" to true, "https://example.com" to null), sites.writes)
+            assertFalse("https://example.com" in sites.desktopModes)
+            assertEquals(
+                DesktopSiteState("https://example.com", effectiveDesktopMode = false, isOverridden = false),
+                site,
+            )
+
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertTrue("the site follows the tier again", session.requestedDesktopMode)
+        }
+
+    @Test
+    fun choosingTheTiersModeForASiteWithoutAnOverrideWritesNothing() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            controller.onTierChanged(LayoutTier.Expanded)
+
+            controller.toggleDesktopMode()
+            assertTrue("the mobile page a fold left reloads as the tier's desktop one", session.state.value.desktopMode)
+            assertEquals(1, session.desktopReloads)
+            assertTrue(sites.writes.isEmpty())
+            assertFalse(site.isOverridden)
+        }
+
+    @Test
+    fun privateTabsKeepTheirOverridesInMemoryOnly() =
+        runTest {
+            start(LayoutTier.Compact)
+            val private = open("https://secret.example/", isPrivate = true)
+            controller.toggleDesktopMode()
+            assertTrue(private.state.value.desktopMode)
+            assertEquals(1, private.desktopReloads)
+            assertEquals(
+                DesktopSiteState("https://secret.example", effectiveDesktopMode = true, isOverridden = true),
+                site,
+            )
+
+            assertTrue(
+                "other private tabs share it",
+                open("https://secret.example/2", isPrivate = true).state.value.desktopMode,
+            )
+            assertFalse("regular tabs never see it", open("https://secret.example/3").state.value.desktopMode)
+
+            controller.switchPrivateMode(true)
+            controller.toggleDesktopMode()
+            controller.toggleDesktopMode()
+            settle()
+            assertTrue("a private tab never writes an override", sites.writes.isEmpty())
+            assertEquals(mapOf(DESKTOP_SITE to true, MOBILE_SITE to false), sites.desktopModes)
+
+            controller.closeAllPrivateTabs()
+            assertFalse(
+                "private overrides end with private browsing",
+                open("https://secret.example/", isPrivate = true).state.value.desktopMode,
+            )
+        }
+
+    @Test
+    fun privateTabsFollowStoredOverridesAndCanOverrideThemInMemory() =
+        runTest {
+            start(LayoutTier.Compact)
+            val private = open("$DESKTOP_SITE/", isPrivate = true)
+            assertTrue(private.state.value.desktopMode)
+
+            controller.toggleDesktopMode()
+            assertFalse(private.state.value.desktopMode)
+            assertEquals(DesktopSiteState(DESKTOP_SITE, effectiveDesktopMode = false, isOverridden = true), site)
+
+            controller.toggleDesktopMode()
+            assertTrue(private.state.value.desktopMode)
+            assertEquals("back to the stored override", DesktopSiteState(DESKTOP_SITE, true, isOverridden = true), site)
+            assertTrue(sites.writes.isEmpty())
+            assertEquals(true, sites.desktopModes[DESKTOP_SITE])
+        }
+
+    @Test
+    fun aLinkToAnOverriddenSiteReloadsOnceInItsModeAfterLoading() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+
+            // A link the page follows: the engine loads it before the app sees its address.
+            session.loadUrl("$DESKTOP_SITE/article")
+            assertFalse(session.state.value.desktopMode)
+            assertEquals("nothing reloads before the new page commits", 0, session.desktopReloads)
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals(1, session.desktopReloads)
+            session.finishLoading()
+            assertEquals("one reload, no loop", 1, session.desktopReloads)
+
+            session.loadUrl("$DESKTOP_SITE/next")
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals("the same site loads in its mode directly", 1, session.desktopReloads)
+
+            session.loadUrl("https://plain.example/back")
+            session.finishLoading()
+            assertFalse("leaving the site returns to the tier's mode", session.state.value.desktopMode)
+            assertEquals(2, session.desktopReloads)
+
+            session.loadUrl("https://plain.example/more")
+            session.finishLoading()
+            assertEquals(2, session.desktopReloads)
+            assertTrue(sites.writes.isEmpty())
+        }
+
+    @Test
+    fun typedAddressesAndNewTabsLoadInTheirSitesModeDirectly() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            controller.submit("desk.example", SEARCH)
+            assertTrue(session.state.value.desktopMode)
+            session.finishLoading()
+
+            session.openInNewTab("$MOBILE_SITE/")
+            engine.session.finishLoading()
+            controller.onTierChanged(LayoutTier.Expanded)
+            val fromLink = open("$MOBILE_SITE/x")
+            assertFalse(fromLink.state.value.desktopMode)
+            assertEquals(0, engine.sessions.sumOf { it.desktopReloads })
+        }
+
+    @Test
+    fun aFoldDuringALoadFromAnotherSiteDoesNotReloadIt() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("$DESKTOP_SITE/")
+            session.loadUrl("https://plain.example/")
+            controller.onTierChanged(LayoutTier.Expanded)
+            session.finishLoading()
+            assertTrue("the desktop page is now the tier's", session.state.value.desktopMode)
+            assertEquals(0, session.desktopReloads)
+        }
+
+    @Test
+    fun restoredTabsOpenInTheirSitesMode() =
+        runTest {
+            val saved =
+                SavedTab("a", "$DESKTOP_SITE/", "A", 0, true, "fake-session-state:1\n0\n$DESKTOP_SITE/", null, 0)
+            start(LayoutTier.Compact, saved)
+            val session = engine.session
+            assertTrue(session.state.value.desktopMode)
+            session.finishLoading()
+            assertEquals(0, session.desktopReloads)
+        }
+
+    @Test
+    fun overridesClearedElsewhereApplyFromTheNextNavigation() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("$DESKTOP_SITE/")
+            backgroundScope.launch { sites.clearAll() }
+            runCurrent()
+            assertTrue("the page keeps its layout", session.state.value.desktopMode)
+            assertFalse(session.requestedDesktopMode)
+            assertEquals(0, session.desktopReloads)
+            assertFalse(site.isOverridden)
+        }
+
+    @Test
+    fun anOverrideThatCannotBeSavedIsDropped() =
+        runTest {
+            sites.failWrites = IOException("disk full")
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            controller.toggleDesktopMode()
+            settle()
+            assertEquals(listOf("Could not save the site's desktop setting"), errors)
+            assertTrue("the page still reloaded as asked", session.state.value.desktopMode)
+            assertFalse(site.isOverridden)
+        }
+}
