@@ -50,6 +50,12 @@ The three install side by side. Release builds produce an `arm64-v8a` APK and a 
 one; they are signed only by the release workflow
 ([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md)).
 
+### Passwords and passkeys
+
+Fetch fills logins and passkeys from your own password manager through Android Autofill
+and Credential Manager. Bitwarden needs a one-time step to trust Fetch with passkeys:
+[docs/passwords-and-passkeys.md](docs/passwords-and-passkeys.md).
+
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md) for conventions and the pull request workflow. Commits follow

@@ -13,6 +13,8 @@ import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.browser.NEW_TAB_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,6 +55,18 @@ class MainActivityTest {
         assertEquals(ReleaseChannel.Dev, compose.activity.appContainer.channel)
         assertEquals(ReleaseChannel.Stable, ReleaseChannel.fromFlavor("stable"))
         assertTrue(compose.activity.appContainer.showDebugTools)
+    }
+
+    @Test
+    fun theActivityStartsTheEnginesActivitiesWhileItLives() {
+        val launcher = app.engine.activityLauncher
+        assertNotNull(launcher)
+
+        compose.activityRule.scenario.recreate()
+
+        // The recreated activity took over; the old one let go before it.
+        assertNotNull(app.engine.activityLauncher)
+        assertNotSame(launcher, app.engine.activityLauncher)
     }
 
     @Test

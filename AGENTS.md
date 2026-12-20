@@ -22,7 +22,15 @@ tabs), scroll collapse (`ScrollCollapse`), pull-to-refresh, an overflow menu (ne
 private tab, close tab, close private tabs), `TabListMenu` (an interim Compact tab list
 from the tab count until the tab switcher), a new tab placeholder with a private variant,
 the private-tab confirmation before a link leaves for an app (`AppLinkDialog`) and, in
-debug and dev builds, the Milestone 1 debug panel. `BrowserController` (held by
+debug and dev builds, the Milestone 1 debug panel. Over `BrowserScreen`, `MainActivity`
+mounts `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
+prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
+form) and site permissions, the system document picker for file inputs and Android's
+permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
+engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`), which starts WebAuthn's
+Google Play services sheets and returns their results. The manifest declares
+`CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, and camera, microphone and location for
+sites the user allows. `BrowserController` (held by
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
 with its active tab, and the mode showing): it opens, selects (including the adjacent
 tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
@@ -52,7 +60,16 @@ input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state, capture thumbnails, open `target=_blank` links as new-tab
-requests and report visits (never for private sessions). `BrowserEngine.setTrackingProtection`
+requests and report visits (never for private sessions). Each session queues what its page
+waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
+(`EnginePromptRequest`) and `permissionRequest` (`EnginePermissionRequest`), filled by
+`GeckoPromptDelegate` and `GeckoPermissionDelegate` and dismissed when the session closes or
+its content process dies, so no `GeckoResult` is left pending. Android runtime permission
+requests go to one queue the engine shares, which every session's `permissionRequest` shows
+first. Autofill is GeckoView's own
+delegate, installed by the view (`FetchGeckoView` marks itself important for autofill).
+`BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
+`ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection setting into it.
 `BrowserEngine.extensions` is the `ExtensionManager`: when the runtime starts,
@@ -61,8 +78,8 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
-them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` and
-`FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt` and
+`requestPermission`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
@@ -86,7 +103,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
 | `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator and the CI gate. |
-| `docs` | The spec, decisions (ADRs) and the overnight review log. |
+| `docs` | The spec, decisions (ADRs), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
 ## Names

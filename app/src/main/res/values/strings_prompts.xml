@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Page dialogs: alert(), confirm(), prompt(). %1$s is the page's host. -->
+    <string name="prompt_site_says">%1$s says</string>
+    <string name="prompt_page_says">This page says</string>
+    <string name="prompt_ok">OK</string>
+    <string name="prompt_cancel">Cancel</string>
+    <string name="prompt_done">Done</string>
+    <string name="prompt_text_label">Answer</string>
+
+    <!-- HTTP authentication. %1$s is the host asking. -->
+    <string name="prompt_auth_title">Sign in to %1$s</string>
+    <string name="prompt_auth_proxy_title">Sign in to the proxy %1$s</string>
+    <string name="prompt_auth_failed">The user name or password was not accepted.</string>
+    <string name="prompt_auth_username">User name</string>
+    <string name="prompt_auth_password">Password</string>
+    <string name="prompt_auth_sign_in">Sign in</string>
+
+    <!-- Leaving a page with unsaved changes, and resending a form. -->
+    <string name="prompt_leave_title">Leave this page?</string>
+    <string name="prompt_leave_body">Changes you made may not be saved.</string>
+    <string name="prompt_leave">Leave</string>
+    <string name="prompt_stay">Stay</string>
+    <string name="prompt_resubmit_title">Send the form again?</string>
+    <string name="prompt_resubmit_body">Reloading repeats whatever the form did, such as a payment or a post.</string>
+    <string name="prompt_resubmit">Send again</string>
+
+    <!-- A <select> or page menu with no title of its own. -->
+    <string name="prompt_choice_title">Choose an option</string>
+
+    <!-- Site permissions. %1$s is the site's host. -->
+    <string name="permission_location">Allow %1$s to use your location?</string>
+    <string name="permission_camera">Allow %1$s to use your camera?</string>
+    <string name="permission_microphone">Allow %1$s to use your microphone?</string>
+    <string name="permission_camera_microphone">Allow %1$s to use your camera and microphone?</string>
+    <string name="permission_notifications">Allow %1$s to send notifications?</string>
+    <string name="permission_persistent_storage">Allow %1$s to keep its data on this device?</string>
+    <string name="permission_protected_media">Allow %1$s to play protected content?</string>
+    <string name="permission_autoplay">Allow %1$s to play media with sound?</string>
+    <!-- %1$s is the site in the address bar, %2$s the embedded site asking. -->
+    <string name="permission_storage_access">Allow %2$s to use its cookies on %1$s?</string>
+    <string name="permission_local_network">Allow %1$s to reach devices on your local network?</string>
+    <string name="permission_local_device">Allow %1$s to reach apps and services on this device?</string>
+    <string name="permission_generic">Allow %1$s to use this feature?</string>
+    <string name="permission_remembered">Fetch remembers it if you allow this.</string>
+    <string name="permission_private">Allowed only until you close your private tabs.</string>
+    <string name="permission_allow">Allow</string>
+    <string name="permission_deny">Don’t allow</string>
+</resources>
