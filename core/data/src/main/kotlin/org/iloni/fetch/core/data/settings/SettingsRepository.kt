@@ -2,6 +2,7 @@ package org.iloni.fetch.core.data.settings
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -31,11 +32,28 @@ enum class UrlPillSide { Right, Left }
  */
 enum class BarPosition { Bottom, Top }
 
+/** Light or dark appearance; [System] follows the device. */
+enum class ThemeMode { System, Light, Dark }
+
+/** GeckoView's Enhanced Tracking Protection level (spec: Engine and privacy). */
+enum class TrackingProtectionLevel { Standard, Strict }
+
 data class BrowserSettings(
     val collapseStrategy: CollapseStrategy = CollapseStrategy.Center,
     val urlPillSide: UrlPillSide = UrlPillSide.Right,
+    /** A [SearchEngines] id; [searchEngine] resolves it, falling back to the default. */
+    val searchEngineId: String = SearchEngines.Default.id,
+    val themeMode: ThemeMode = ThemeMode.System,
+    val trackingProtectionLevel: TrackingProtectionLevel = TrackingProtectionLevel.Standard,
+    /**
+     * Whether glass blurs the page behind it where the engine's surface allows. Off, glass
+     * is always the translucent tint, which costs less GPU time (ADR 0002).
+     */
+    val preferLiveBlur: Boolean = true,
 ) {
     val barPosition: BarPosition get() = BarPosition.Bottom
+
+    val searchEngine: SearchEngine get() = SearchEngines.byId(searchEngineId)
 }
 
 interface SettingsRepository {
@@ -44,6 +62,15 @@ interface SettingsRepository {
     suspend fun setCollapseStrategy(strategy: CollapseStrategy)
 
     suspend fun setUrlPillSide(side: UrlPillSide)
+
+    /** Stores [engine]'s id; only [SearchEngines.all] are accepted. */
+    suspend fun setSearchEngine(engine: SearchEngine)
+
+    suspend fun setThemeMode(mode: ThemeMode)
+
+    suspend fun setTrackingProtectionLevel(level: TrackingProtectionLevel)
+
+    suspend fun setPreferLiveBlur(enabled: Boolean)
 }
 
 /**
@@ -61,6 +88,10 @@ internal class DataStoreSettingsRepository(
                 BrowserSettings(
                     collapseStrategy = prefs[COLLAPSE].toEnum(defaults.collapseStrategy),
                     urlPillSide = prefs[PILL_SIDE].toEnum(defaults.urlPillSide),
+                    searchEngineId = SearchEngines.byId(prefs[SEARCH_ENGINE]).id,
+                    themeMode = prefs[THEME_MODE].toEnum(defaults.themeMode),
+                    trackingProtectionLevel = prefs[TRACKING_PROTECTION].toEnum(defaults.trackingProtectionLevel),
+                    preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                 )
             }
 
@@ -72,9 +103,30 @@ internal class DataStoreSettingsRepository(
         store.edit { it[PILL_SIDE] = side.name }
     }
 
+    override suspend fun setSearchEngine(engine: SearchEngine) {
+        require(engine in SearchEngines.all) { "Unknown search engine: ${engine.id}" }
+        store.edit { it[SEARCH_ENGINE] = engine.id }
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        store.edit { it[THEME_MODE] = mode.name }
+    }
+
+    override suspend fun setTrackingProtectionLevel(level: TrackingProtectionLevel) {
+        store.edit { it[TRACKING_PROTECTION] = level.name }
+    }
+
+    override suspend fun setPreferLiveBlur(enabled: Boolean) {
+        store.edit { it[LIVE_BLUR] = enabled }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
+        val SEARCH_ENGINE = stringPreferencesKey("search_engine_id")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val TRACKING_PROTECTION = stringPreferencesKey("tracking_protection_level")
+        val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default

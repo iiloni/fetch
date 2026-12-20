@@ -139,3 +139,54 @@ entry, they may mark it **Reviewed** or delete it.
   Declined: clipping the drop shadow out from under the 94 % fallback glass. It shows
   through at about 6 %, which darkens light glass by about 1 % (well within the contrast
   margins), only raises contrast for light text in dark mode, and the Blur fill covers it.
+
+## FET-14: Local data layer, v1 Room schema and Bookmarks/History sheets (#PR)
+
+- **Bookmarks are in v1.** The spec listed bookmarks with folders under "Later"; the brief
+  asked for them now, so the spec gains a *Bookmarks and History* section and only nested
+  folders and import/export stay later. Folders are one level of names (`folder_name` on
+  each bookmark), not a folder table: enough for the sheet's filters and sections, and a
+  later folder table can be filled from the distinct names in one migration.
+- **Schema v2 holds every v1 table.** `bookmarks`, `history_entries`, `site_overrides`,
+  `download_records` and `saved_tabs` arrive in one `Migration(1, 2)` whose SQL is frozen
+  in `FetchMigrations` (copied from `2.json`, not derived from the entities), tested with
+  Room's `MigrationTestHelper` against the exported schemas. Columns are snake_case like
+  v1's `created_at`; Kotlin fields keep the brief's `…EpochMs` names.
+- **History keeps one row per URL** (a unique index on `url`): a revisit moves
+  `visited_at` to the latest visit and counts `visit_count` up, and a blank title keeps the
+  known one. The sheet therefore lists each page once at its latest visit, which is what
+  Firefox and Chrome show by default. A per-visit log would need another table.
+- **Saved tabs use the tab manager's own string id** as their key, and `replaceAll` writes
+  the whole strip in one transaction (list order becomes position, at most one active).
+  Private tabs have no representation at all, so they cannot be written by mistake.
+- **Site overrides are keyed by origin** (`siteOrigin(url)`: lowercase scheme and host,
+  default port dropped). Setting desktop mode to `null` deletes the row, so an origin with
+  no override has no row.
+- **Download status is stored as its enum name**; an unknown name (from a newer build)
+  reads as `Failed` so the list can still show and clear it.
+- **Default search engine is Google.** The spec left it open; Google is the least
+  surprising default for someone leaving Samsung Internet. Change `SearchEngines.Default`
+  to switch it (DuckDuckGo would suit the privacy posture). An unknown stored id falls back
+  to the default, and `setSearchEngine` only accepts catalog engines.
+- **"Pin to New Tab Page" helper.** `ShortcutRepository` gained `pinnedUrls()` and
+  `setPinned(title, url, pinned)`, which never duplicates a URL. Editing a pinned
+  bookmark's address moves its pin; deleting a bookmark keeps its shortcut, since the page
+  was pinned, not the bookmark. Adding a bookmark with the switch off never unpins a page
+  pinned separately.
+- **"Clear browsing data" offers two scopes.** *Browsing history*, or *All browsing data*:
+  history, site settings, finished downloads and the engine's cookies, site data and cache.
+  The engine part is a required `clearEngineData` callback on `BrowsingDataCleaner`, since
+  only `:core:engine` may touch GeckoView: **FET-10 must wire it** to the engine when it
+  opens the sheet. Open tabs and pinned shortcuts are never cleared.
+- **The sheets are content, not presentation.** `BookmarksSheet` and `HistorySheet` take
+  repositories (stateless `…Content` variants take lists and callbacks) and draw thick glass
+  with the sheet radius; the host decides whether they sit in a modal bottom sheet, a side
+  pane on the Expanded tier, or elsewhere. Their writes run in `NonCancellable` so closing
+  the sheet right after a tap cannot drop a delete.
+- **Library icons are local vector drawables** (`ic_library_*`, Material symbol paths),
+  because the Material icons artifact is not a dependency; strings live in
+  `strings_library.xml` to keep `strings.xml` free for parallel work. Material's
+  `IconButton` lays out at 40 dp, so library icon buttons are sized to the full 48 dp.
+- **Test note.** Robolectric's `@Config(qualifiers = "w411dp-h914dp")` made Compose never
+  go idle once an `AlertDialog` with text fields opened, so the UI tests keep the default
+  screen and scroll lazy lists to their nodes instead.

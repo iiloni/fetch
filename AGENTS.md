@@ -21,9 +21,12 @@ spacing (`FetchRadii`, `FetchShapes`, `FetchSpacing`), Haze glass (`fetchGlass`,
 and haptics (`FetchHaptics`), all provided by `FetchTheme`; `:core:engine` with the
 engine adapter (`BrowserEngine`, `EngineSession`, `GeckoBrowserEngine`) and
 `AddressResolver` (typed input to URL or search); and `:core:data` with Room
-(`FetchDatabase`, pinned shortcuts behind `ShortcutRepository`) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, and the fixed `BarPosition`),
-built by `DataModule`. The app does not browse yet. Launcher icons are generated from
+(`FetchDatabase` v2, holding every v1 table: pinned shortcuts, bookmarks, history, site
+overrides, downloads and saved tabs, each behind a repository interface) and DataStore
+settings (`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`,
+the `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
+`DataModule`. `ui/library` holds the standalone Bookmarks and History sheets, not yet opened
+from anywhere. The app does not browse yet. Launcher icons are generated from
 `branding/` for each channel. CI runs `./scripts/dev.sh check` and the `validation` gate.
 Update this section as features land, rather than describing what is planned.
 
