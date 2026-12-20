@@ -29,7 +29,11 @@ Compact, swipe sideways to the adjacent tab, following the finger with rubber-ba
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
-and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the thick-glass
+and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the page
+kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
+the status bar taking the page's color at its very top (read while the page sits there, kept per
+tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
+page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
@@ -90,7 +94,12 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, with tint
-and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+and solid fallbacks, each ending in a layout step of its own so a container's changing layers
+never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
+recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
+with glass fading in as the page's content covers it: that recording mirrored up from the page's
+top edge, blurred under thin glass and feathered into the page, or flat glass without a live
+blur), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
@@ -99,7 +108,9 @@ and solid fallbacks), springs (`FetchMotion`) and haptics (`FetchHaptics`), all 
 input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
-restore their engine state, capture thumbnails, find in page (`findState`,
+restore their engine state, capture thumbnails, read the color behind the top of the page
+(`samplePageTopColor`: a strip read back from the render view, `pageBackgroundColor` taking its
+most common shade), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
 requests and report visits (never for private sessions). A response the engine will not

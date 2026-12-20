@@ -1,0 +1,282 @@
+package org.iloni.fetch.ui.browser
+
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.LightFetchColors
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * At the very top of a page the status bar takes the page's own color, read once the top has
+ * settled, with icons to suit it; once the page's content scrolls under it, it is glass with the
+ * theme's icons.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h914dp")
+class StatusBarColorTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller: BrowserController = testBrowserController(engine, scope)
+    private val settings = FakeSettingsRepository()
+    private lateinit var host: View
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
+
+    private val session: FakeEngineSession get() = engine.session
+
+    @Test
+    fun atTheTopTheStatusBarTakesThePagesColor() {
+        show()
+        load(color = DARK)
+
+        assertTrue("the page was never read", session.pageTopColorSamples > 0)
+        assertColor(Color(DARK), edgeColor())
+        assertFalse("dark icons over a dark page", darkStatusIcons())
+    }
+
+    @Test
+    fun overALightPageTheIconsTurnDark() {
+        show()
+        load(color = LIGHT)
+        assertColor(Color(LIGHT), edgeColor())
+        assertTrue("light icons over a light page", darkStatusIcons())
+    }
+
+    @Test
+    fun contentScrolledUnderTheStatusBarGetsGlassAndTheThemesIcons() {
+        show()
+        load(color = DARK)
+
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        // The fake engine draws no page, so the glass is its tint over the page's color.
+        assertColor(LightFetchColors.glassTint.compositeOver(Color(DARK)), edgeColor())
+        assertTrue("the light theme's icons over glass", darkStatusIcons())
+    }
+
+    @Test
+    fun backAtTheTopThePagesColorReturnsAtOnce() {
+        show()
+        load(color = DARK)
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        val samples = session.pageTopColorSamples
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { session.scrollTo(0) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals("not read again yet", samples, session.pageTopColorSamples)
+        assertColor(Color(DARK), edgeColor())
+        assertFalse(darkStatusIcons())
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun nothingIsReadWhileThePageIsScrolledDown() {
+        show()
+        load(color = DARK)
+        val samples = session.pageTopColorSamples
+
+        scrollTo(400, 600, 900)
+        assertEquals(samples, session.pageTopColorSamples)
+
+        scrollTo(0)
+        assertTrue("read again back at the top", session.pageTopColorSamples > samples)
+    }
+
+    @Test
+    fun aNewPageIsNotGivenTheLastPagesColor() {
+        show()
+        load(color = DARK)
+        assertFalse(darkStatusIcons())
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            session.pageTopColor = LIGHT
+            session.loadUrl("https://www.example.org/")
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("the theme's icons until the new page is read", darkStatusIcons())
+        compose.mainClock.autoAdvance = true
+
+        settle()
+        assertTrue(darkStatusIcons())
+        assertColor(Color(LIGHT), edgeColor())
+    }
+
+    @Test
+    fun eachTabKeepsItsPagesColor() {
+        show()
+        load(color = DARK)
+        val first = compose.runOnIdle { controller.tabs.value.activeTabId!! }
+        compose.runOnIdle {
+            controller.openTab("https://two.example/")
+            session.pageTopColor = LIGHT
+            session.finishLoading(title = "Two")
+        }
+        settle()
+        assertTrue(darkStatusIcons())
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { controller.selectTab(first) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        assertFalse("the first tab's dark color, known at once", darkStatusIcons())
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun theNewTabPageAndFullscreenHandTheIconsBackToTheTheme() {
+        show()
+        load(color = DARK)
+        assertFalse(darkStatusIcons())
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        compose.waitForIdle()
+        assertTrue("the light theme's icons in fullscreen", darkStatusIcons())
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        // Robolectric hands the window its own insets, without a status bar, as the bars return.
+        giveTheWindowAStatusBar()
+        settle()
+        assertFalse(darkStatusIcons())
+
+        compose.runOnIdle { controller.openTab() }
+        compose.waitForIdle()
+        assertTrue("the light theme's icons over the new tab page", darkStatusIcons())
+    }
+
+    private fun show() {
+        compose.setContent {
+            FetchTheme(darkTheme = false) {
+                BrowserScreen(
+                    controller = controller,
+                    settings = settings,
+                    engine = engine.info,
+                    channel = ReleaseChannel.Dev,
+                    window = PHONE,
+                    shortcuts = FakeShortcutRepository(),
+                    library = fakeLibrary(),
+                )
+            }
+        }
+        compose.waitForIdle()
+        host = compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        giveTheWindowAStatusBar()
+    }
+
+    private fun load(color: Int?) {
+        compose.runOnIdle {
+            controller.openSession().loadUrl("https://www.example.com/")
+            session.pageTopColor = color
+            session.finishLoading(title = "A page")
+        }
+        settle()
+    }
+
+    private fun scrollTo(vararg positions: Int) {
+        positions.forEach { y -> compose.runOnIdle { session.scrollTo(y) } }
+        settle()
+    }
+
+    /** Past the page's settle and its second look, and the status bar's fades. */
+    private fun settle() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(SETTLE_MS + REPAINT_MS)
+        compose.waitForIdle()
+    }
+
+    /** Robolectric's window has no status bar; this one is 32 dp. */
+    private fun giveTheWindowAStatusBar() {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val height = (STATUS_BAR.value * compose.activity.resources.displayMetrics.density).roundToInt()
+            val statusBars = WindowInsetsCompat.Type.statusBars()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(statusBars, Insets.of(0, height, 0, 0))
+                    .setInsetsIgnoringVisibility(statusBars, Insets.of(0, height, 0, 0))
+                    .build()
+            ViewCompat.dispatchApplyWindowInsets(host, insets)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun darkStatusIcons(): Boolean =
+        compose.runOnUiThread {
+            WindowCompat.getInsetsController(compose.activity.window, host).isAppearanceLightStatusBars
+        }
+
+    /** The middle of the status bar. Robolectric can hand back a stale picture until a redraw. */
+    private fun edgeColor(): Color {
+        compose.runOnUiThread { host.invalidate() }
+        val pixels = compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).captureToImage().toPixelMap()
+        val y = (STATUS_BAR.value / 2 * compose.activity.resources.displayMetrics.density).roundToInt()
+        return pixels[pixels.width / 2, y]
+    }
+
+    private fun assertColor(
+        expected: Color,
+        actual: Color,
+    ) {
+        val channels = { c: Color -> listOf(c.red, c.green, c.blue).map { (it * 255).roundToInt() } }
+        val distance = channels(expected).zip(channels(actual)).maxOf { (a, b) -> abs(a - b) }
+        assertTrue("expected ${channels(expected)}, drew ${channels(actual)}", distance <= 4)
+    }
+
+    private companion object {
+        val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+        val STATUS_BAR = 32.dp
+
+        // Page scrolls are CSS pixels, about a dp each.
+        const val STATUS_BAR_CSS_PX = 32
+        const val DARK = 0xFF1F2A44.toInt()
+        const val LIGHT = 0xFFF4EBD0.toInt()
+        const val SETTLE_MS = 200L
+        const val REPAINT_MS = 1_000L
+    }
+}

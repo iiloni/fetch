@@ -15,6 +15,15 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
@@ -195,6 +204,60 @@ private fun Modifier.glassSurface(
             shape,
             Shadow(radius = 0.dp, color = colors.glassHighlight, offset = DpOffset(0.dp, HAIRLINE + 1.dp)),
         ).border(HAIRLINE, colors.glassBorder, shape)
+        .then(GlassBoundaryElement)
 }
 
 private val HAIRLINE = 1.dp
+
+/**
+ * Ends glass with a layout step of its own, so its fill, highlight and border always draw in a
+ * layer the glass owns.
+ *
+ * Compose draws a draw modifier in the layer of the next layout modifier after it. Without
+ * this boundary, glass would draw in a layer owned by whatever the caller's chain puts after
+ * it. A container that adds and removes layout modifiers would then move the glass into
+ * another layer without re-recording that layer. `AnimatedContent` is one: it adds
+ * `clipToBounds()` while its size animates and removes it when the animation settles. The
+ * glass would vanish until something else redrew that layer (FET-23).
+ */
+private data object GlassBoundaryElement : ModifierNodeElement<GlassBoundaryNode>() {
+    override fun create() = GlassBoundaryNode()
+
+    override fun update(node: GlassBoundaryNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "fetchGlassBoundary"
+    }
+}
+
+private class GlassBoundaryNode :
+    Modifier.Node(),
+    LayoutModifierNode {
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.minIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurable: IntrinsicMeasurable,
+        height: Int,
+    ) = measurable.maxIntrinsicWidth(height)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.minIntrinsicHeight(width)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurable: IntrinsicMeasurable,
+        width: Int,
+    ) = measurable.maxIntrinsicHeight(width)
+}

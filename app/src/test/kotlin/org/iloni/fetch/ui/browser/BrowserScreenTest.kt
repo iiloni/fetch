@@ -3,16 +3,24 @@ package org.iloni.fetch.ui.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,6 +34,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +48,9 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -67,6 +80,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
@@ -78,6 +92,7 @@ class BrowserScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
+    private var pictureInPicture by mutableStateOf(false)
 
     @After
     fun stopController() {
@@ -103,6 +118,7 @@ class BrowserScreenTest {
                     showDebugTools = showDebugTools,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
+                    pictureInPicture = pictureInPicture,
                 )
             }
         }
@@ -399,6 +415,67 @@ class BrowserScreenTest {
         compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
     }
 
+    // Status bar edge
+
+    @Test
+    fun aPageGetsAStatusBarEdgeButTheNewTabPageDoesNot() {
+        show()
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+
+        load()
+        compose
+            .onNodeWithTag(STATUS_BAR_EDGE_TAG)
+            .assertExists()
+            .assertTopPositionInRootIsEqualTo(0.dp)
+            .assertWidthIsEqualTo(PHONE.widthDp.dp)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+    }
+
+    @Test
+    fun thePageStaysClearOfTheStatusBarUntilItGoesFullscreen() {
+        show()
+        load()
+        giveTheWindowAStatusBar(shown = true)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(STATUS_BAR)
+        // The status bar, and the feather over the top of the page.
+        compose
+            .onNodeWithTag(
+                STATUS_BAR_EDGE_TAG,
+            ).assertHeightIsEqualTo(STATUS_BAR + FetchStatusBarEdgeDefaults.Feather)
+
+        // In fullscreen the bars hide, but the window still knows where the status bar goes.
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        giveTheWindowAStatusBar(shown = false)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(0.dp)
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        giveTheWindowAStatusBar(shown = true)
+        compose.onNodeWithTag(ENGINE_SURFACE_TAG).assertTopPositionInRootIsEqualTo(STATUS_BAR)
+    }
+
+    @Test
+    fun theStatusBarEdgeStepsAsideForFullscreenAndComesBack() {
+        show()
+        load("https://video.example/")
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertExists()
+    }
+
+    @Test
+    fun pictureInPictureShowsThePageWithoutTheStatusBarEdge() {
+        show()
+        load()
+        compose.runOnIdle { pictureInPicture = true }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+
+        compose.runOnIdle { pictureInPicture = false }
+        compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertExists()
+    }
+
     // Menu and debug panel
 
     @Test
@@ -470,6 +547,29 @@ class BrowserScreenTest {
         compose.onNodeWithTag(MENU_DEBUG_TAG).assertDoesNotExist()
     }
 
+    /**
+     * Hands the page the insets of a status bar, [shown] or hidden. Robolectric's window has no
+     * system bars, and redelivers its own insets whenever the bars are shown or hidden, so a test
+     * hands them over again once each change has settled.
+     */
+    private fun giveTheWindowAStatusBar(shown: Boolean) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val bar = Insets.of(0, STATUS_BAR.px().roundToInt(), 0, 0)
+            val statusBars = WindowInsetsCompat.Type.statusBars()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(statusBars, if (shown) bar else Insets.NONE)
+                    .setInsetsIgnoringVisibility(statusBars, bar)
+                    .setVisible(statusBars, shown)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
     // The mini-pill's tap target merges the pill into one button, so tags are found unmerged.
     private fun bounds(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().let {
@@ -497,5 +597,6 @@ class BrowserScreenTest {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val GUTTER = 16.dp
+        val STATUS_BAR = 32.dp
     }
 }
