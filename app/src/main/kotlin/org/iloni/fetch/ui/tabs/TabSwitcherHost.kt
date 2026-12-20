@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.browser.BrowserTabsState
@@ -43,8 +45,8 @@ data class TabSwitcherCallbacks(
  * changes what is listed: the tab on screen changes when one is picked or opened.
  *
  * A regular tab closed here can be brought back for a few seconds: it stays open, hidden, and
- * really closes when the undo bar goes, another tab closes, a tab is picked or opened, or the
- * switcher leaves. Keeping it open, rather than reopening it, brings it back exactly as it
+ * really closes when the undo bar goes, another tab closes, a tab is picked or opened, the
+ * switcher leaves or the app goes to the background. Keeping it open, rather than reopening it, brings it back exactly as it
  * was, history and form contents included. A private tab closes at once and never comes back.
  */
 @Composable
@@ -71,6 +73,9 @@ fun TabSwitcherHost(
     }
 
     LaunchedEffect(open) { if (!open) commitPendingClose() }
+    // Android may end the process once the app is in the background, and the tabs are saved
+    // then: a tab the user closed must not come back at the next launch.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commitPendingClose() }
     LaunchedEffect(pendingClose) {
         if (pendingClose == null) return@LaunchedEffect
         delay(UNDO_TIMEOUT_MS)
@@ -105,15 +110,18 @@ fun TabSwitcherHost(
             liveBlur = liveBlur,
             actions =
                 TabSwitcherActions(
+                    // The pick or new tab comes first, then the hidden tab closes: closing it first
+                    // would show (and open) its neighbor, or leave a blank tab for the last one.
                     onSelect = { id ->
-                        commitPendingClose()
                         haptics.tabSwitch()
                         callbacks.onSelect(id)
+                        commitPendingClose()
                         callbacks.onDismiss()
                     },
                     onClose = { id ->
                         val tab = tabs.find(id)
                         if (tab?.isPrivate == true) {
+                            commitPendingClose()
                             callbacks.onClose(id)
                         } else if (tab != null) {
                             commitPendingClose()
@@ -121,14 +129,15 @@ fun TabSwitcherHost(
                         }
                     },
                     onNewTab = {
-                        commitPendingClose()
                         callbacks.onNewTab(showingPrivate)
+                        commitPendingClose()
                     },
                     onShowPrivate = { private ->
                         if (private != showingPrivate) haptics.tabSwitch()
                         callbacks.onShowPrivate(private)
                     },
                     onCloseAllPrivate = {
+                        commitPendingClose()
                         callbacks.onCloseAllPrivate()
                         haptics.confirm()
                     },

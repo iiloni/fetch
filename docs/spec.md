@@ -71,7 +71,9 @@ Private tabs are a separate set in the same switcher, visually distinct.
 
 Clean: **pinned shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
-menu ("Pin to new tab") and reordered or removed by long-press.
+menu ("Pin to new tab") or the grid's `+` tile **(default)**, and edited, reordered or
+removed by long-press. A private tab shows no shortcuts, only what private browsing keeps
+**(default)**.
 
 ### Bookmarks and History
 

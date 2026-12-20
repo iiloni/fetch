@@ -459,7 +459,10 @@ entry, they may mark it **Reviewed** or delete it.
   shown only while the private set is listed and not empty.
 - **Undo keeps the closed tab open, hidden.** A regular tab closed in the switcher leaves
   the grid at once, but the controller closes it only when the undo bar goes (4 s),
-  another tab closes, a tab is picked or opened, or the switcher leaves. Bringing it back is
+  another tab closes, a tab is picked or opened (after the pick, so the closed tab's
+  neighbor is never opened unseen and closing the last tab leaves no extra blank one), the
+  switcher leaves, or the app stops (so a tab closed just before the process ends never
+  comes back at the next launch). Bringing it back is
   then exact (history, scroll, form contents) without any controller change; the cost is
   that its session lives up to 4 s longer. A private tab closes at once and never comes
   back. Undo ends with the switcher; a toast-style undo after leaving was judged not worth
@@ -478,9 +481,11 @@ entry, they may mark it **Reviewed** or delete it.
   and Firefox and Chrome show none there either. The page never reads the repository in
   private mode.
 - **Editing a shortcut re-pins it at the end.** `ShortcutRepository` has no update or
-  reorder, and `:core:data` was out of bounds for this change, so an edit unpins and pins
-  again. Reordering by long-press (spec) is deferred until the repository can move a
-  shortcut.
+  reorder, and `:core:data` was out of bounds for this change, so an edit pins the new
+  shortcut, then unpins the old one (a failed write never loses it). Reordering by
+  long-press (spec) is deferred until the repository can move a shortcut. Adding an address
+  that is already pinned does nothing (`setPinned`). The spec now also names the `+` tile
+  and the private page without shortcuts.
 - **Shortcut addresses are resolved like the address bar** (`AddressResolver` with the
   search engine setting): `example.com` pins `https://example.com`, words pin a search,
   and anything that is not a web address is refused with an inline error.

@@ -25,7 +25,6 @@
     <string name="pull_refresh">Refresh</string>
 
     <!-- The new tab page -->
-    <string name="new_tab_shortcuts">Pinned shortcuts</string>
     <string name="new_tab_add_shortcut">Add</string>
     <string name="new_tab_add_shortcut_description">Add a shortcut</string>
     <string name="new_tab_shortcut_edit_action">Edit or remove</string>

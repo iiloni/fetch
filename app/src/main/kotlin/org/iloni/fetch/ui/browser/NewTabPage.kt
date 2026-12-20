@@ -92,12 +92,14 @@ fun NewTabPage(
         searchTemplate = searchTemplate,
         isPrivate = isPrivate,
         onOpen = { onOpen(it.url) },
-        onAdd = { title, url -> write { shortcuts.pin(title, url) } },
+        // An address already pinned is not pinned twice.
+        onAdd = { title, url -> write { shortcuts.setPinned(title, url, pinned = true) } },
         onEdit = { shortcut, title, url ->
             write {
-                // The repository has no edit yet: the shortcut is pinned again, at the end.
-                shortcuts.unpin(shortcut.id)
+                // The repository has no edit yet: the shortcut is pinned again, at the end. The
+                // new one comes first, so a failed write never loses the shortcut.
                 shortcuts.pin(title, url)
+                shortcuts.unpin(shortcut.id)
             }
         },
         onRemove = { shortcut -> write { shortcuts.unpin(shortcut.id) } },

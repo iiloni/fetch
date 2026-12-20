@@ -40,6 +40,7 @@ import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.tabs.PRIVATE_TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.PRIVATE_TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.TAB_CLOSE_ALL_PRIVATE_TAG
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
@@ -182,6 +183,38 @@ class MultiTabScreenTest {
         assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
         compose.onNodeWithTag(TAB_UNDO_TAG).assertDoesNotExist()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun closingTheOnlyTabThenOpeningANewOneLeavesOneTab() {
+        show()
+        load("https://one.example/", "One")
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithContentDescription("Close One").performClick()
+        compose.onNodeWithTag(TABS_EMPTY_TAG).assertIsDisplayed()
+
+        compose.onNodeWithTag(TAB_NEW_TAG).performClick()
+        compose.runOnIdle {
+            assertEquals(1, tabs.normalTabs.size)
+            assertTrue(tabs.activeTab!!.isBlank)
+        }
+    }
+
+    @Test
+    fun pickingATabAfterClosingTheActiveOneOpensNothingElse() {
+        show()
+        load("https://one.example/", "One")
+        compose.runOnIdle { controller.openTab("https://two.example/", select = false) }
+        compose.runOnIdle { controller.openTab("https://three.example/", select = false) }
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithContentDescription("Close One").performClick()
+        compose.onNode(hasText("three.example") and hasAncestorTag(TAB_GRID_TAG)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("https://two.example/", "https://three.example/"), tabs.normalTabs.map { it.url })
+            assertEquals("https://three.example/", tabs.activeTab?.url)
+            // Two, the closed tab's neighbor, never opened a session.
+            assertTrue(engine.sessions.none { "https://two.example/" in it.loadedUrls })
+        }
     }
 
     @Test

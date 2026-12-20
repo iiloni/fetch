@@ -192,13 +192,15 @@ fun TabSwitcher(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
+                        // Measured with the system bar and margin below it, all of which the
+                        // cards must scroll clear of.
+                        .onSizeChanged { dockHeight = with(density) { it.height.toDp() } }
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ).padding(horizontal = spacing.gutter)
                         .padding(bottom = spacing.pillMargin)
                         .widthIn(max = DOCK_MAX_WIDTH)
-                        .fillMaxWidth()
-                        .onSizeChanged { dockHeight = with(density) { it.height.toDp() } + spacing.pillMargin },
+                        .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 AnimatedVisibility(
