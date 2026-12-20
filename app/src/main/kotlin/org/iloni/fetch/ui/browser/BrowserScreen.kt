@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.appContainer
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
@@ -58,6 +59,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
@@ -84,6 +86,9 @@ import org.iloni.fetch.ui.debug.DebugPanel
 import org.iloni.fetch.ui.debug.DebugPanelActions
 import org.iloni.fetch.ui.debug.DebugPanelState
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
+import org.iloni.fetch.ui.tabs.TabSwitcherHost
+import org.iloni.fetch.ui.tabs.asTabPictures
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -92,7 +97,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
  *
  * [window] decides the tier (ADR 0003). [showDebugTools] adds Milestone 1's debug panel to
  * the menu. [appLauncher] starts links that belong to other apps, and [onReturnToApp] leaves
- * Fetch for the app that sent a tab's link (both default to the activity's).
+ * Fetch for the app that sent a tab's link (both default to the activity's). The new tab
+ * page's pinned [shortcuts] default to the app's.
  */
 @Composable
 fun BrowserScreen(
@@ -105,6 +111,7 @@ fun BrowserScreen(
     showDebugTools: Boolean = false,
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
+    shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -128,7 +135,8 @@ fun BrowserScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    var tabListOpen by rememberSaveable { mutableStateOf(false) }
+    var switcherOpen by rememberSaveable { mutableStateOf(false) }
+    var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var debugOpen by rememberSaveable { mutableStateOf(false) }
     val mode =
         when {
@@ -189,7 +197,7 @@ fun BrowserScreen(
         editing = true
         imeFromBar = true
         menuOpen = false
-        tabListOpen = false
+        switcherOpen = false
     }
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
@@ -232,7 +240,7 @@ fun BrowserScreen(
 
             menuOpen -> ({ menuOpen = false })
 
-            tabListOpen -> ({ tabListOpen = false })
+            switcherOpen -> ({ switcherOpen = false })
 
             editing -> ({ stopEditing() })
 
@@ -268,6 +276,8 @@ fun BrowserScreen(
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
         )
+    // Until saved tabs are back, the screen does not know yet whether a page is coming.
+    val showNewTabPage = page.isBlank && (tabs.isRestored || tabs.activeTab != null)
     val stripTabs =
         tabs.tabs.map { tab ->
             TabStripItem(id = tab.id, title = tab.displayTitle(searchTemplate), isActive = tab.id == tabs.activeTabId)
@@ -301,13 +311,22 @@ fun BrowserScreen(
                         onPullEnd = { released -> if (pull.onPullEnd(released && !page.isBlank)) controller.reload() },
                     )
                 }
-                // Until saved tabs are back, the screen does not know yet whether a page is coming.
-                if (page.isBlank && (tabs.isRestored || tabs.activeTab != null)) {
-                    NewTabPage(engine, channel, Modifier.fillMaxSize(), isPrivate = tabs.isPrivate)
+                if (showNewTabPage) {
+                    NewTabPage(
+                        engine = engine,
+                        channel = channel,
+                        shortcuts = shortcuts,
+                        searchTemplate = searchTemplate,
+                        onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+                        modifier = Modifier.fillMaxSize(),
+                        isPrivate = tabs.isPrivate,
+                        // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                        onBackgroundTap = { if (editing) stopEditing() },
+                    )
                 }
             }
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
-            if (editing) {
+            if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
@@ -335,12 +354,13 @@ fun BrowserScreen(
                         },
                         onTabs = {
                             menuOpen = false
-                            tabListOpen = true
+                            switcherShowsPrivate = tabs.isPrivate
+                            switcherOpen = true
                         },
                         onNewTab = { openNewTab(tabs.isPrivate) },
                         onSelectTab = controller::selectTab,
                         onMenu = {
-                            tabListOpen = false
+                            switcherOpen = false
                             menuOpen = true
                         },
                     ),
@@ -350,24 +370,25 @@ fun BrowserScreen(
                 tabs = stripTabs,
                 hidden = barHidden,
             )
-            if (tabListOpen) {
-                TabListMenu(
-                    tabs = stripTabs,
-                    isPrivate = tabs.isPrivate,
-                    otherSetCount = if (tabs.isPrivate) tabs.normalTabs.size else tabs.privateTabs.size,
-                    onSelect = { id ->
-                        tabListOpen = false
-                        controller.selectTab(id)
-                    },
-                    onClose = controller::closeTab,
-                    onNewTab = { openNewTab(tabs.isPrivate) },
-                    onSwitchSet = {
-                        tabListOpen = false
-                        controller.switchPrivateMode(!tabs.isPrivate)
-                    },
-                    onDismiss = { tabListOpen = false },
-                )
-            }
+            val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
+            TabSwitcherHost(
+                open = switcherOpen,
+                tabs = tabs,
+                showingPrivate = switcherShowsPrivate,
+                callbacks =
+                    TabSwitcherCallbacks(
+                        onSelect = controller::selectTab,
+                        onClose = { id -> controller.closeTab(id) },
+                        onNewTab = ::openNewTab,
+                        onCloseAllPrivate = controller::closeAllPrivateTabs,
+                        onShowPrivate = { switcherShowsPrivate = it },
+                        onDismiss = { switcherOpen = false },
+                    ),
+                title = { it.displayTitle(searchTemplate) },
+                host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
+                pictures = pictures,
+                liveBlur = browserSettings.preferLiveBlur,
+            )
             if (menuOpen) {
                 OverflowMenu(
                     items =
@@ -417,7 +438,7 @@ fun BrowserScreen(
     }
 }
 
-/** A tab's name in the strip and the tab list: its title, else what the pill would show. */
+/** A tab's name in the strip and the switcher: its title, else what the pill would show. */
 private fun TabModel.displayTitle(searchTemplate: String): String =
     title.ifBlank {
         when (val label = addressLabel(url, searchTemplate)) {

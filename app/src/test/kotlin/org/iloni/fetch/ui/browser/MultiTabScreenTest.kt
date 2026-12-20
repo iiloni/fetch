@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -36,6 +37,18 @@ import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.tabs.PRIVATE_TABS_EMPTY_TAG
+import org.iloni.fetch.ui.tabs.PRIVATE_TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TAB_CLOSE_ALL_PRIVATE_TAG
+import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
+import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
+import org.iloni.fetch.ui.tabs.TAB_SEGMENT_PRIVATE_TAG
+import org.iloni.fetch.ui.tabs.TAB_SEGMENT_REGULAR_TAG
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
+import org.iloni.fetch.ui.tabs.TAB_UNDO_TAG
+import org.iloni.fetch.ui.tabs.UNDO_TIMEOUT_MS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +70,7 @@ class MultiTabScreenTest {
     private val savedTabs = FakeSavedTabRepository()
     private val history = FakeHistoryRepository()
     private val controller: BrowserController = testBrowserController(engine, scope, savedTabs, history)
+    private val shortcuts = FakeShortcutRepository()
 
     /** Links handed to other apps, and whether the next one opens. */
     private val launched = mutableListOf<ExternalLink>()
@@ -79,6 +93,7 @@ class MultiTabScreenTest {
                     window = window,
                     appLauncher = { link -> appOpens.also { launched += link } },
                     onReturnToApp = { returnedToApp++ },
+                    shortcuts = shortcuts,
                 )
             }
         }
@@ -118,7 +133,7 @@ class MultiTabScreenTest {
     }
 
     @Test
-    fun theTabListSwitchesAndClosesTabs() {
+    fun theSwitcherSwitchesAndClosesTabs() {
         show()
         load("https://one.example/", "One")
         compose.runOnIdle {
@@ -128,15 +143,85 @@ class MultiTabScreenTest {
         compose.onNodeWithText("two.example").assertIsDisplayed()
 
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
-        compose.onNodeWithTag(TAB_LIST_TAG).assertIsDisplayed()
-        compose.onNode(hasText("One") and hasAncestorTag(TAB_LIST_TAG)).performClick()
-        compose.onNodeWithTag(TAB_LIST_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.onNode(hasText("Two") and hasAncestorTag(TAB_SWITCHER_TAG)).assertIsSelected()
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_SWITCHER_TAG)).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         compose.onNodeWithText("one.example").assertIsDisplayed()
 
+        // A closed regular tab waits for the undo bar before it really closes.
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
         compose.onNodeWithContentDescription("Close Two").performClick()
+        compose.onNodeWithTag(TAB_UNDO_TAG).assertIsDisplayed()
+        assertEquals(2, tabs.normalTabs.size)
+        compose.onNodeWithText("Undo").performClick()
+        compose.onNode(hasText("Two") and hasAncestorTag(TAB_SWITCHER_TAG)).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Close Two").performClick()
+        compose.onNodeWithTag(TAB_DONE_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("1 open tab").assertExists()
         assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
+    }
+
+    @Test
+    fun theClosedTabClosesWhenTheUndoBarGoes() {
+        show()
+        load("https://one.example/", "One")
+        compose.runOnIdle {
+            controller.openTab("https://two.example/")
+            engine.session.finishLoading(title = "Two")
+        }
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Close Two").performClick()
+        compose.mainClock.advanceTimeBy(UNDO_TIMEOUT_MS + 1_000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf("https://one.example/"), tabs.normalTabs.map { it.url })
+        compose.onNodeWithTag(TAB_UNDO_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun backClosesTheSwitcherAndKeepsThePage() {
+        show()
+        load("https://one.example/", "One")
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        back()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithText("one.example").assertIsDisplayed()
+        assertEquals(1, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun theSwitchersNewTabOpensInTheSetShowing() {
+        show()
+        load("https://one.example/", "One")
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SEGMENT_PRIVATE_TAG).performClick()
+        compose.onNodeWithTag(PRIVATE_TABS_EMPTY_TAG).assertIsDisplayed()
+        assertFalse("looking at the private set changes nothing yet", tabs.isPrivate)
+
+        compose.onNodeWithTag(TAB_NEW_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        compose.runOnIdle {
+            assertTrue(tabs.isPrivate)
+            assertEquals(1, tabs.privateTabs.size)
+        }
+    }
+
+    @Test
+    fun aShortcutOnTheNewTabPageLoadsInTheTab() {
+        compose.runOnIdle { shortcuts.state.value = listOf(PinnedShortcut(1, "Docs", "https://docs.example/", 0)) }
+        show()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Docs").performClick()
+        compose.runOnIdle { assertEquals(listOf("https://docs.example/"), engine.session.loadedUrls) }
+        compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -154,11 +239,14 @@ class MultiTabScreenTest {
         compose.onNodeWithContentDescription("1 private tab").assertIsDisplayed()
         assertTrue(tabs.isPrivate)
 
-        // The list leads back to the regular set, which kept its tab.
+        // The switcher opens on the private set and leads back to the regular one, which kept its tab.
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
-        compose.onNodeWithTag(TAB_LIST_SWITCH_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PRIVATE_TAB_GRID_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertIsDisplayed()
 
-        compose.onNodeWithTag(TAB_LIST_SWITCH_TAG).performClick()
+        compose.onNodeWithTag(TAB_SEGMENT_REGULAR_TAG).performClick()
+        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertDoesNotExist()
+        compose.onNode(hasText("One") and hasAncestorTag(TAB_GRID_TAG)).performClick()
         compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
         compose.onNodeWithText("one.example").assertIsDisplayed()
         compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
