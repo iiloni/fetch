@@ -346,7 +346,7 @@ entry, they may mark it **Reviewed** or delete it.
   Strict level. The window is the first DataStore read (milliseconds), the live update
   closes it, and holding the runtime's start on DataStore would couple the engine to it.
 
-## FET-9: Multi-tab engine lifecycle, private browsing and external App Links (#PR_NUMBER)
+## FET-9: Multi-tab engine lifecycle, private browsing and external App Links (#6)
 
 - **Sessions open lazily.** A tab is a `TabModel` whether or not it has an engine session.
   A new tab opens its session on the address bar's first use (as in FET-8); a restored tab
