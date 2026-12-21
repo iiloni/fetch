@@ -359,6 +359,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - Debug APKs contain only 64-bit native libraries. `-Pfetch.abi=<abi>` packages a single ABI
   in any variant and turns release ABI splits off; `dev.sh android` passes the device's, so a
   32-bit device works there, while a hand-run build for one needs `-Pfetch.abi=armeabi-v7a`.
+- Debug APKs store native libraries and dex compressed, for faster installs; release APKs
+  keep them uncompressed, so the installed app holds one copy (ADR 0005). Keep `omni.ja`
+  stored in both: GeckoView reads it in place.
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
