@@ -43,9 +43,10 @@ import org.iloni.fetch.ui.library.ClearBrowsingDataScope
  * Settings over the browser, bound to the app's settings, ad blocker and browsing data, laid out
  * for the window's [tier]. It fades in while [open], with its dock where the browser's bar is, so
  * the bar turns into the dock in place, and Back (predictive: the screen follows the gesture) or
- * its Back button calls [onClose]. It opens on its first page and keeps the open page across a
+ * its Back button calls [onClose]. It keeps the open page across a
  * fold, a tier change or a recreation. The browser underneath keeps its tab, page and chrome, so
- * closing Settings returns to exactly what was there.
+ * closing Settings returns to exactly what was there. It opens on [openPage], the first page
+ * unless something asks for another, such as the update prompt for the Updates page.
  *
  * Each change is written to [settings] at once and shown when the repository has it; the
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
@@ -64,13 +65,14 @@ fun SettingsHost(
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
     updatesContent: (@Composable () -> Unit)? = null,
+    openPage: SettingsPage = SettingsPage.First,
 ) {
-    var page by rememberSaveable { mutableStateOf(SettingsPage.First) }
+    var page by rememberSaveable { mutableStateOf(openPage) }
     // Saved too, so a recreation while open is not taken for opening again.
     var shownOpen by rememberSaveable { mutableStateOf(open) }
     // Settled while composing, so the first frame of an opening already shows the first page.
     if (open != shownOpen) {
-        if (open) page = SettingsPage.First
+        if (open) page = openPage
         shownOpen = open
     }
     // Everything Settings reads and runs lives here, outside the part that leaves when it

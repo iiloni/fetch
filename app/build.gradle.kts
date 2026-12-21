@@ -45,9 +45,9 @@ val releaseKeystorePath =
             }
         }
 
-// GeckoView's native libraries are stored uncompressed (about 200 MB per ABI), so an APK
-// should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
-// variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
+// GeckoView's native libraries are about 180 MB per ABI (debug builds compress them; see the
+// packaging below), so an APK should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages
+// that ABI alone in any variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
 // --static, devRelease. Without it, debug builds keep the 64-bit ABIs every supported device
 // and the emulator use, and release builds keep them all. GeckoView ships no x86 (or other)
 // libraries, so those ABIs, which some AndroidX libraries still carry, are always dropped:
@@ -180,6 +180,13 @@ android {
         resValues = true
     }
 
+    androidResources {
+        // GeckoView reads omni.ja (its chrome and JavaScript, 15 MB) in place from the APK; a
+        // deflated copy would have to be inflated before the engine starts. Its entries are
+        // already compressed, so storing it costs about 0.6 MB. Firefox for Android does the same.
+        noCompress += ".ja"
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -204,6 +211,18 @@ androidComponents {
             )
         variant.packaging.jniLibs.excludes
             .addAll((geckoAbis.filterNot { it in keep } + engineLessAbis).map { "lib/$it/**" })
+        // Debug builds deflate GeckoView's libraries (about 180 MB per ABI, to about 75 MB) and
+        // their unminified dex (about 50 MB), so every `dev.sh android` push and install is
+        // about half as long; Android extracts them at install. Release builds keep AGP's
+        // default and store both uncompressed: Android maps them from the APK, so the installed
+        // app holds one copy (about 205 MB for arm64-v8a) instead of the APK plus an extracted
+        // one (about 275 MB). The libraries are stripped and their ELF segments 16 KB aligned,
+        // so either way loads on 16 KB page devices.
+        val compressCode = variant.buildType == "debug"
+        variant.packaging.jniLibs.useLegacyPackaging
+            .set(compressCode)
+        variant.packaging.dex.useLegacyPackaging
+            .set(compressCode)
     }
 }
 

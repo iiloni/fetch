@@ -137,8 +137,8 @@ class SettingsActions(
  * Either way the page's content keeps to a comfortable reading width.
  *
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
- * blocker's update check is going. [updatesContent] is where the self-updater's controls go
- * (FET-20), on the About page under the build's version.
+ * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
+ * page.
  */
 @Composable
 fun SettingsScreen(

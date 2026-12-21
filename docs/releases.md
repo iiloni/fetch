@@ -60,19 +60,26 @@ updater find them by name.
 }
 ```
 
-The **self-updater** (ADR 0005) lists its channel's releases (`prerelease` true for preview),
-reads `fetch-release.json` from the newest, compares `versionCode` with the installed one,
+The **self-updater** (ADR 0005) lists its channel's releases through GitHub's API
+(`prerelease` true and a `-preview` tag for preview, neither for stable; drafts skipped), reads
+`fetch-release.json` from the newest by version, compares `versionCode` with the installed one,
 downloads the APK for the device's ABI (`arm64-v8a`, otherwise `universal`), checks it against
-both its `.sha256` file and the description, and installs it through `PackageInstaller`, which
-refuses an APK signed with another key. `schemaVersion` changes only incompatibly.
+both its `.sha256` file and the description and against the installed app's package, version and
+signing certificate, and hands it to Android's installer, which refuses an APK signed with
+another key. It builds every download address from the tag and asset name under
+`https://github.com/iiloni/fetch/releases/download/`, never from a URL in an API answer. While the
+API rate-limits anonymous requests, stable falls back to
+`releases/latest/download/fetch-release.json`, without release notes; preview waits for the next
+check. Every field of the description is checked, so `schemaVersion` changes only incompatibly.
 
 **Obtainium**: add `https://github.com/iiloni/fetch` as a GitHub source, set *Filter APKs by
 regular expression* to `arm64-v8a\.apk$` (or `universal\.apk$`), and turn on *Include
 prereleases* only for Fetch Preview. Stable and preview are separate apps and install side by
 side.
 
-Native libraries stay uncompressed in release APKs, as in every build (ADR 0005's default): a
-larger download, no extraction at install.
+Native libraries and dex stay uncompressed in release APKs (ADR 0005): the `arm64-v8a` APK is
+about 205 MB, and Android runs the libraries from it, so the installed app is about that size
+too. Debug builds compress them for faster installs.
 
 ## One-time setup
 

@@ -291,6 +291,18 @@ object FetchIcons {
         }
     }
 
+    /** An arrow down in a circle: updates. */
+    val Update: ImageVector by lazy {
+        icon("Update") {
+            circle(12f, 12f, 8.5f)
+            moveTo(12f, 7.5f)
+            lineTo(12f, 16f)
+            moveTo(8.5f, 12.5f)
+            lineTo(12f, 16f)
+            lineTo(15.5f, 12.5f)
+        }
+    }
+
     /** An i in a circle: about. */
     val Info: ImageVector by lazy {
         icon("Info") {

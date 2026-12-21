@@ -90,6 +90,7 @@ class SettingsScreenTest {
             engineClearFailure?.let { throw it }
         }
     private var open by mutableStateOf(true)
+    private var openPage by mutableStateOf(SettingsPage.First)
     private var tier by mutableStateOf(LayoutTier.Compact)
     private var closes = 0
     private val openedLinks = mutableListOf<String>()
@@ -116,6 +117,7 @@ class SettingsScreenTest {
                         onOpenLink = { openedLinks += it },
                         tier = tier,
                         updatesContent = updatesContent,
+                        openPage = openPage,
                     )
                 }
             }
@@ -422,12 +424,33 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theUpdatesSlotSitsInAbout() {
+    fun theUpdaterHasAPageOfItsOwnNotAbout() {
         show(updatesContent = { Text("Up to date") })
         page(SettingsPage.About)
-        compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Up to date"))
+        compose.onNodeWithTag(SETTINGS_UPDATES_TAG).assertDoesNotExist()
+
+        page(SettingsPage.Updates)
         compose.onNodeWithTag(SETTINGS_UPDATES_TAG).assertIsDisplayed()
         compose.onNode(hasText("Up to date") and hasAnyAncestor(hasTestTag(SETTINGS_UPDATES_TAG))).assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsCanOpenOnTheUpdatesPage() {
+        open = false
+        show(updatesContent = { Text("Up to date") })
+
+        openPage = SettingsPage.Updates
+        open = true
+        compose.waitForIdle()
+        assertOnPage(SettingsPage.Updates)
+
+        // Opened from the menu again, it starts on the first page.
+        open = false
+        compose.waitForIdle()
+        openPage = SettingsPage.First
+        open = true
+        compose.waitForIdle()
+        assertOnPage(SettingsPage.First)
     }
 
     @Test

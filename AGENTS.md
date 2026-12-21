@@ -82,7 +82,7 @@ app sends; it fades in, closes by its Back button or a predictive Back that the 
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
 `SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
-Appearance, Tracking, Ad blocker, Browsing data, About, under `SettingsSection` headings), with
+Appearance, Tracking, Ad blocker, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
@@ -92,9 +92,12 @@ under a glass Back pill (`SettingsPageList`, whose selection slides). The pages 
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme and live blur (which Settings' own
 glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
-(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`: version,
-channel, engine, license and the source link, which opens in a tab) with an `updatesContent` slot
-for the self-updater; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
+`MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
+`UpdatesPage`: a status card with the next step as a full-width `UpdateButton`, the release's
+`ReleaseNotes` and the installed version), and About (`AboutInfo`: version, channel, engine,
+license and the source link, which opens in a tab); `SettingsHost`'s `openPage` opens it on a page
+other than the first; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
@@ -105,7 +108,21 @@ Google Play services sheets and returns their results. `MainActivity` also mount
 download starts, then a toast), starts the media bridge and keeps picture-in-picture
 parameters in step with the active tab (`media/PictureInPicture`: auto-enter during
 fullscreen playback, in the video's aspect ratio clamped to Android's limits; only the page
-shows in the small window, and closing it pauses the media). `AppContainer` holds
+shows in the small window, and closing it pauses the media). `AppContainer` also holds the
+self-updater (`updates/`, ADR 0005): `AppUpdater` checks the channel's GitHub Releases at launch
+(at most daily, through `SharedPreferencesUpdateStore`) and from Settings, reads
+`fetch-release.json` (`ReleaseManifests`, `GitHubReleases`), picks the `arm64-v8a` or universal
+APK (`selectApk`), downloads it through `HttpUpdateClient` (only from `UpdateUrls`' release
+assets, redirects only to GitHub's asset storage over HTTPS), checks it with
+`UpdateVerification` (size and SHA-256 against both the description and the `.sha256` file, then
+the package, version and signing certificates `AndroidPackageInspector` reads, against the
+installed app) and hands it to Android's installer (`AndroidUpdateInstaller`: the
+`REQUEST_INSTALL_PACKAGES` permission, the "install unknown apps" screen when Fetch may not
+install yet, and a `FileProvider` scoped to the `updates` cache directory). It reports
+`UpdateState`, deletes failed or cancelled downloads, announces each release the launch check
+finds once (`UpdatePromptHost`, mounted by `MainActivity`: a glass "Update available" dialog over
+the browser, held back while Settings is open, whose View update opens Settings on Updates), and
+stays `Unsupported`, never going online, on dev builds. `AppContainer` holds
 `FetchDownloadManager` (`downloads/`), which hands confirmed requests to Android's
 `DownloadManager` behind `SystemDownloadManager` with a sanitized file name, keeps regular
 downloads in `DownloadRepository` and private ones in memory until private browsing ends,
@@ -198,8 +215,8 @@ Launcher icons are generated from `branding/` for each channel. CI runs
 `promote-release.yml`, `release.yml`, over `scripts/release.py`; `docs/releases.md`) tag,
 build, verify and publish signed stable and preview APKs, all gated on `RELEASES_ENABLED` and
 the four `ANDROID_KEY*` secrets: `fetch-<version>-arm64-v8a.apk` and
-`fetch-<version>-universal.apk`, each with a `.sha256`, and `fetch-release.json` for the
-self-updater. `app/build.gradle.kts` signs preview and stable release builds only when
+`fetch-<version>-universal.apk`, each with a `.sha256`, and `fetch-release.json`, which the
+self-updater reads. `app/build.gradle.kts` signs preview and stable release builds only when
 `ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
 `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
@@ -352,6 +369,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - Debug APKs contain only 64-bit native libraries. `-Pfetch.abi=<abi>` packages a single ABI
   in any variant and turns release ABI splits off; `dev.sh android` passes the device's, so a
   32-bit device works there, while a hand-run build for one needs `-Pfetch.abi=armeabi-v7a`.
+- Debug APKs store native libraries and dex compressed, for faster installs; release APKs
+  keep them uncompressed, so the installed app holds one copy (ADR 0005). Keep `omni.ja`
+  stored in both: GeckoView reads it in place.
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
@@ -369,8 +389,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 There are no releases yet. The signing secrets are configured; the release workflows stay off
 until the owner sets `RELEASES_ENABLED` ([docs/releases.md](docs/releases.md), which
 also fixes the asset names and `fetch-release.json` the self-updater reads); the self-updater
-is specified in [ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md) but not
-built. Publishing anything, pushing tags, running the tag or promote workflows, creating
+([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md)) finds nothing to install
+until a release is published. Publishing anything, pushing tags, running the tag or promote workflows, creating
 repository secrets or variables and changing repository settings each require specific owner
 approval. Collect credentials only through private secret entry, never chat; never commit
 signing keys. `./scripts/release.sh` only tags locally and prints changelogs; pushing a tag

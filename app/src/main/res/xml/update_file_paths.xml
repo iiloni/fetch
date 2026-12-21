@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-updater's FileProvider shares only its own cache directory, for the installer. -->
+<paths>
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>
