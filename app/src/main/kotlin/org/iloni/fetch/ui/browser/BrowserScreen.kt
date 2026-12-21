@@ -302,6 +302,7 @@ fun BrowserScreen(
         stopFinding()
         switcherShowsPrivate = tabs.isPrivate
         switcherOpen = true
+        controller.refreshActiveThumbnail()
     }
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
@@ -572,6 +573,7 @@ fun BrowserScreen(
                 host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
+                bar = barAnchor,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
