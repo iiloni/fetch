@@ -84,7 +84,8 @@ the tab strip slides off the bottom edge as the switcher opens and back up as it
 
 ### New tab page
 
-Clean: **pinned shortcuts** in a grid, and the bar in Editing state ready for input. No
+Clean: the **stacked wordmark** (the channel's icon over the "Fetch" lettering), **pinned
+shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
 menu ("Pin to new tab") or the grid's `+` tile **(default)**, and edited, reordered or
 removed by long-press. A private tab shows no shortcuts, only what private browsing keeps

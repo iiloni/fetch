@@ -74,7 +74,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
@@ -96,7 +95,6 @@ import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
-import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
@@ -155,8 +153,6 @@ import org.iloni.fetch.ui.tabs.asTabPictures
 fun BrowserScreen(
     controller: BrowserController,
     settings: SettingsRepository,
-    engine: EngineInfo,
-    channel: ReleaseChannel,
     window: WindowGeometry,
     modifier: Modifier = Modifier,
     showDebugTools: Boolean = false,
@@ -477,8 +473,6 @@ fun BrowserScreen(
                 }
                 if (showNewTabPage) {
                     NewTabPage(
-                        engine = engine,
-                        channel = channel,
                         shortcuts = shortcuts,
                         searchTemplate = searchTemplate,
                         onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },

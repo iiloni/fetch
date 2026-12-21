@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineFindState
@@ -65,8 +64,6 @@ class FindInPageScreenTest {
                 BrowserScreen(
                     controller = controller,
                     settings = FakeSettingsRepository(),
-                    engine = engine.info,
-                    channel = ReleaseChannel.Dev,
                     window = window,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),

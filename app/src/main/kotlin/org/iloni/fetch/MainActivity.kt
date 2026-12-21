@@ -114,8 +114,6 @@ class MainActivity : ComponentActivity() {
                     BrowserScreen(
                         controller = container.browser,
                         settings = container.settings,
-                        engine = container.engine.info,
-                        channel = container.channel,
                         window = window,
                         showDebugTools = container.showDebugTools,
                         pictureInPicture = inPictureInPicture,

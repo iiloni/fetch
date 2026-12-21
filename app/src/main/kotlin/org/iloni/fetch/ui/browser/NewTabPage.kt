@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -34,11 +35,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,12 +55,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.iloni.fetch.R
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.AddressResolver
-import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
@@ -63,8 +67,7 @@ import org.iloni.fetch.ui.library.rememberLibraryWriter
 /**
  * What a tab shows before its first page (spec: New tab page): the wordmark and the pinned
  * shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]); a long
- * press edits or removes it, and the `+` tile pins a new one. Pre-release channels also name
- * the channel and engine, under the wordmark.
+ * press edits or removes it, and the `+` tile pins a new one.
  *
  * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
  * regular browsing's, so they are neither shown nor editable there, and the page never reads
@@ -72,8 +75,6 @@ import org.iloni.fetch.ui.library.rememberLibraryWriter
  */
 @Composable
 fun NewTabPage(
-    engine: EngineInfo,
-    channel: ReleaseChannel,
     shortcuts: ShortcutRepository,
     searchTemplate: String,
     onOpen: (url: String) -> Unit,
@@ -86,8 +87,6 @@ fun NewTabPage(
     val pinned by source.collectAsStateWithLifecycle(initialValue = emptyList())
     val write = rememberLibraryWriter()
     NewTabPageContent(
-        engine = engine,
-        channel = channel,
         shortcuts = pinned,
         searchTemplate = searchTemplate,
         isPrivate = isPrivate,
@@ -110,8 +109,6 @@ fun NewTabPage(
 
 @Composable
 internal fun NewTabPageContent(
-    engine: EngineInfo,
-    channel: ReleaseChannel,
     shortcuts: List<PinnedShortcut>,
     searchTemplate: String,
     isPrivate: Boolean,
@@ -151,7 +148,7 @@ internal fun NewTabPageContent(
             if (isPrivate) {
                 PrivateIntro()
             } else {
-                Wordmark(engine, channel)
+                Wordmark()
                 FlowRow(
                     modifier =
                         Modifier
@@ -205,30 +202,37 @@ internal fun NewTabPageContent(
     }
 }
 
+/**
+ * The brand's stacked wordmark: the channel's icon over the "Fetch" lettering, in the
+ * proportions Catch, Throw and Bounce use. The icon tells the channels apart; the version and
+ * engine are in Settings, under About.
+ */
 @Composable
-private fun Wordmark(
-    engine: EngineInfo,
-    channel: ReleaseChannel,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    val type = FetchTheme.typography
+private fun Wordmark(modifier: Modifier = Modifier) {
+    val name = stringResource(R.string.app_name)
     Column(
-        modifier = modifier,
+        modifier =
+            modifier
+                .testTag(WORDMARK_TAG)
+                .clearAndSetSemantics {
+                    contentDescription = name
+                    heading()
+                },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(WORDMARK_ICON * WORDMARK_GAP),
     ) {
-        Text(text = stringResource(R.string.app_name), style = type.display, color = colors.content)
-        channel.labelRes?.let { label ->
-            Row(horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
-                Text(text = stringResource(label), style = type.caption, color = colors.accent)
-                Text(
-                    text = stringResource(R.string.engine_version, engine.name, engine.version),
-                    style = type.caption,
-                    color = colors.contentMuted,
-                )
-            }
-        }
+        Image(
+            painter = painterResource(R.drawable.ic_brand),
+            contentDescription = null,
+            modifier = Modifier.size(WORDMARK_ICON),
+        )
+        Image(
+            painter = painterResource(R.drawable.fetch_lettering),
+            contentDescription = null,
+            modifier = Modifier.width(WORDMARK_ICON * WORDMARK_LETTERING),
+            contentScale = ContentScale.FillWidth,
+            colorFilter = ColorFilter.tint(FetchTheme.colors.content),
+        )
     }
 }
 
@@ -443,7 +447,15 @@ private val TILE_WIDTH = 80.dp
 private val TILE_GLYPH = 56.dp
 private val SHORTCUT_GRID_MAX_WIDTH = 360.dp
 
+/** The wordmark's icon; its small detail tier (`ic_brand`) is drawn for 48 to 128 dp. */
+private val WORDMARK_ICON = 88.dp
+
+/** The stacked lockup's proportions, in icon widths: the lettering's width and the gap above it. */
+private const val WORDMARK_LETTERING = 1.5f
+private const val WORDMARK_GAP = 0.1875f
+
 const val NEW_TAB_TAG = "new_tab"
+const val WORDMARK_TAG = "new_tab_wordmark"
 const val PRIVATE_NEW_TAB_TAG = "new_tab_private"
 const val SHORTCUT_GRID_TAG = "new_tab_shortcuts"
 const val SHORTCUT_TAG = "new_tab_shortcut"

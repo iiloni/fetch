@@ -76,7 +76,8 @@ controls growing in at their own pace once the glass has passed them, and going 
 off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
-for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+for a closed regular tab), the new tab page (`NewTabPage`: the stacked wordmark (the channel's icon, `ic_brand`, over the tinted
+`fetch_lettering` outline) and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
@@ -216,7 +217,7 @@ saved tabs, each behind a repository interface) and DataStore settings
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
-Launcher icons are generated from `branding/` for each channel. CI runs
+Launcher icons and the wordmark's icon (`ic_brand`) are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,
 `promote-release.yml`, `release.yml`, over `scripts/release.py`; `docs/releases.md`) tag,
 build, verify and publish signed stable and preview APKs, all gated on `RELEASES_ENABLED` and

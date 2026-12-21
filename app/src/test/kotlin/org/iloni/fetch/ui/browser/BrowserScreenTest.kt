@@ -49,7 +49,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -131,8 +130,6 @@ class BrowserScreenTest {
                     BrowserScreen(
                         controller = controller,
                         settings = settings,
-                        engine = engine.info,
-                        channel = ReleaseChannel.Dev,
                         window = window,
                         showDebugTools = showDebugTools,
                         shortcuts = FakeShortcutRepository(),

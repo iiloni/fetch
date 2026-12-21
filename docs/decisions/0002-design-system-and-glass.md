@@ -96,6 +96,13 @@ bundled as static font resources in `:core:design`, with their licenses in
 `THIRD_PARTY_LICENSES/`, never fetched at runtime. `FetchTypography` names styles for where
 they are used (address, tab title, caption, ...) and maps them onto Material 3's roles.
 
+**The new tab page shows the stacked wordmark.** It follows the companion apps' lockup: the
+channel's icon with "Fetch" under it, 1.5 icon widths wide and 0.1875 below. The icon
+(`ic_brand`) is generated from `branding/`'s small tier with the launcher icons. The lettering
+(`fetch_lettering`) is a frozen Manrope ExtraBold outline, the typeface the brand spec names,
+tinted `content`; `branding/` has no lettering yet, and this should come from it once it does.
+Manrope is not bundled and sets no interface text.
+
 **Motion is springs from one place.** `FetchMotion` defines the springs for bar morphs,
 sheets, quick state changes and critically damped panes.
 Components take them from `FetchTheme.motion`, never their own `tween`s, so interruptions

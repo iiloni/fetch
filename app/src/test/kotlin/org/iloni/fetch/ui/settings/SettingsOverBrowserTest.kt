@@ -83,8 +83,6 @@ class SettingsOverBrowserTest {
                     BrowserScreen(
                         controller = controller,
                         settings = settings,
-                        engine = engine.info,
-                        channel = ReleaseChannel.Dev,
                         window = window,
                         shortcuts = FakeShortcutRepository(),
                         library = library,
