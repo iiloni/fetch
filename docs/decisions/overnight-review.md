@@ -885,18 +885,20 @@ This updates FET-11's *Hero motion* and dock bullets.
 
 - **The hero is a picture in flight, not the page.** Opening the switcher shrinks the tab's
   picture from the page's bounds (below the status bar) into its card's picture. Done or Back
-  grows it back, and picking a tab grows that tab's card. The movement uses
-  `motion.hero()` in and `motion.sheet()` out (`TabSwitcherTransition`). It is a
+  grows it back, and picking a tab grows that tab's card (`TabSwitcherTransition`). The
+  movement uses `FetchMotion.zoom` both ways (see *Follow-through* below). It is a
   bounds-driven morph rather than `SharedTransitionLayout`: shared elements render through an
   overlay, and the page is a GeckoView `TextureView` or `SurfaceView`. So `EngineSurface` stays
   mounted under the switcher and never moves, and nothing reloads (`MultiTabScreenTest` checks
-  that the surface stays the same node). The hero crossfades with the live page over the first
-  or last tenth of its flight, where it is all but on the page, so the two never show doubled.
-  The switcher's background is behind the hero for the rest of the flight, so the page never
-  shows around it. The other cards and the dock fade in around it, and the dock rises.
+  that the surface stays the same node). On the way in, the hero crossfades with the live page
+  over the first twentieth of its flight. On the way out it stays opaque until it lies exactly on
+  the page, and then the switcher goes. The switcher's background is behind the hero for the
+  whole flight except its last moments, so the page never shows around it. The other cards and
+  the dock fade in around it, and the dock rises.
 - **A zoom, without overshoot.** The owner asked for the hero to land at its size rather than
-  dip under it, and for the app to look as if it zooms out of the tab. Both directions now use
-  their springs' settled form (`FetchSpring.settled()`: same speed, no overshoot). The grid is
+  dip under it, and for the app to look as if it zooms out of the tab. Both directions first
+  used their springs' settled form (`FetchSpring.settled()`: same speed, no overshoot), and
+  then the zoom curve. The grid is
   scaled about the hero's card: at the start that card is as wide as the page, with its top at
   the page's top, so its neighbors lie mostly off screen. The scale eases geometrically back to
   1 as the card reaches its place, so the camera seems to pull back steadily. Cards are
@@ -912,6 +914,23 @@ This updates FET-11's *Hero motion* and dock bullets.
   large title and a pale panel while the page came back. `TabSwitcherHostTest` checks frame by
   frame that the hero keeps its place on the card. It also fixes an earlier test that passed
   without checking a single frame.
+- **Follow-through.** On a device, both directions looked lazy at the end and then seemed to
+  snap into place. There were two causes:
+  - The critically damped springs did 84% of the distance in the first half of their time and
+    crawled through the rest. Then they jumped the last 1% when they reached their visibility
+    threshold.
+  - On the way out, the hero faded into the page over the last tenth of the flight. Because
+    the zoom is geometric, it was still about 8% smaller than the page then, so it showed
+    doubled.
+
+  Fixes:
+  - Both directions use `FetchMotion.zoom`: a 400 ms tween on `CubicBezier(0.4, 0, 0.4, 1)`.
+    It eases out of the start, is 64% of the way at half time and still moving in its last
+    tenth. A reversal midway takes only its share of the time.
+  - ADR 0002 now names it alongside `emphasized`. `emphasized` lands even more slowly than the
+    springs, so it does not suit this zoom.
+  - The hero stays opaque all the way out, and the background fades over the last 3%, where
+    the hero is within a few pixels of the page.
 - **The pill when there is no card to land on.** The hero flies only to a card the grid has
   laid out in full view, above the dock. That rules out the other set showing, a card
   scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those
@@ -923,12 +942,17 @@ This updates FET-11's *Hero motion* and dock bullets.
   predate a scroll. The opening does not wait for it: the hero shows the last picture, and the
   new one replaces it when it arrives. Waiting for a GPU readback before every opening was judged
   worse than a crossfade from a slightly older picture.
-- **Detached dock.** New tab, the Tabs / Private toggle and Done are three pieces of thick
-  glass. The toggle is centered between two 56 dp squares at the pill's height, with concentric
-  corners. Done is a check icon labelled "Done": a cross next to every card's close button would
-  read as closing a tab. "Close all private tabs" is its own glass pill above the row. The dock
-  stops at 480 dp (was 560) so the three stay together on tablets, and segment labels ellipsize
-  on 320 dp phones.
+- **Detached dock.** The row is the Tabs / Private toggle, then New tab, then Done, as the
+  owner asked after trying the first layout (New tab, toggle, Done).
+  - The toggle and Done are thick glass.
+  - New tab is a floating action button: a 56 dp square in the set's accent, with no glass or
+    outline.
+  - Both buttons are at the pill's height, with corners concentric to it.
+  - Done is a caret down labelled "Done", which reads as putting the switcher away. A cross
+    next to every card's close button would read as closing a tab.
+  - "Close all private tabs" is its own glass pill above the row.
+  - The dock stops at 480 dp (was 560) so the three stay together on tablets, and segment
+    labels ellipsize on 320 dp phones.
 - **Cards start clear of the dock.** Until the dock is measured, the grid pads by its computed
   height. Before, it padded by 0, and `animateItem` slid every card up on the first frames of
   each opening, so the hero could not know where to land.

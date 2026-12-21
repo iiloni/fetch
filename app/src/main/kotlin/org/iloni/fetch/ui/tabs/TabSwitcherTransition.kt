@@ -29,8 +29,9 @@ import kotlin.math.roundToInt
 
 /**
  * The switcher coming in over the page and going again: [fraction] runs from 0 (only the page)
- * to 1 (the switcher settled), on the hero spring in and the sheet spring out (ADR 0002), both
- * without overshoot: the card lands at its size rather than dipping under it.
+ * to 1 (the switcher settled), on [FetchMotion.zoom] both ways (ADR 0002): no overshoot, so the
+ * card lands at its size rather than dipping under it, and no spring's tail, so it keeps moving
+ * to its last frame rather than crawling in.
  *
  * When the card of the tab the transition is about ([heroTabId]: the tab on screen, or the one
  * just picked) is in full view, a hero carries the page into that card and back: the tab's
@@ -49,6 +50,9 @@ class TabSwitcherTransition internal constructor() {
 
     /** The hero carries this transition, and its card's picture hides meanwhile. */
     internal var flying by mutableStateOf(false)
+
+    /** Whether the flight is into the switcher, rather than back to the page. */
+    private var opening by mutableStateOf(true)
 
     /**
      * Where each card on screen shows its picture, in the switcher's coordinates. Not snapshot
@@ -81,10 +85,21 @@ class TabSwitcherTransition internal constructor() {
     internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
 
     /**
-     * The switcher's background during a hero flight: there as soon as the hero leaves the page,
-     * so the page never shows around it, and gone only as the hero settles onto the page.
+     * The hero. On the way in it crossfades with the live page over the first frames, so a
+     * picture from a moment ago (a new one is on its way) does not jump; it has hardly moved by
+     * then. On the way out it stays whole until it lies exactly on the page and the switcher
+     * goes: fading out any earlier shows it and the page doubled, a little apart, and reads as
+     * a snap at the very end.
      */
-    internal val backdropAlpha: Float get() = if (flying) ramp(fraction, HERO_FADE) else 1f
+    internal val heroAlpha: Float get() = if (opening) ramp(fraction, OPEN_FADE) else 1f
+
+    /**
+     * The switcher's background during a hero flight: behind the hero as soon as it leaves the
+     * page, so the page never shows around it, and gone only in the last moment before the hero
+     * covers the page, when the page shows a few pixels around it at most.
+     */
+    internal val backdropAlpha: Float
+        get() = if (flying) ramp(fraction, if (opening) OPEN_FADE else CLOSE_BACKDROP_FADE) else 1f
 
     internal fun hides(tabId: String): Boolean = flying && heroTabId == tabId
 
@@ -96,7 +111,11 @@ class TabSwitcherTransition internal constructor() {
         if (hides(tabId)) ramp(fraction - HERO_CARD_FROM, 1f - HERO_CARD_FROM) else 1f
 
     /** Flies the hero to or from [tabId]'s card if it [canFly], else leaves it to the pill. */
-    internal fun startFlight(tabId: String?) {
+    internal fun startFlight(
+        tabId: String?,
+        opening: Boolean,
+    ) {
+        this.opening = opening
         heroTabId = tabId
         restBounds = tabId?.takeIf(::canFly)?.let(cardBounds::get)
         flying = restBounds != null
@@ -281,7 +300,7 @@ internal fun SwitcherHero(
                     layout(width, height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
                 }.graphicsLayer {
                     val fraction = transition.fraction.coerceIn(0f, 1f)
-                    alpha = ramp(fraction, HERO_FADE)
+                    alpha = transition.heroAlpha
                     shape = RoundedCornerShape(lerp(0.dp, radius, fraction))
                     clip = true
                 }
@@ -299,11 +318,11 @@ private fun ramp(
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
 
-/**
- * The hero crossfades with the live page over the first or last stretch of its flight, short
- * enough that it is all but on the page by then, so the two never show doubled.
- */
-private const val HERO_FADE = 0.1f
+/** The hero and the background come in over this much of the way in ([heroAlpha]). */
+private const val OPEN_FADE = 0.05f
+
+/** The background goes over this last stretch of the way out ([backdropAlpha]). */
+private const val CLOSE_BACKDROP_FADE = 0.03f
 
 /** The hero's own card comes in over the last half of the way in, and is gone by halfway out. */
 private const val HERO_CARD_FROM = 0.5f

@@ -204,16 +204,16 @@ class TabSwitcherTest {
     }
 
     @Test
-    fun newTabAndDoneFlankTheToggleOnTheirOwn() {
+    fun theToggleLeadsThenNewTabThenDone() {
         show()
-        assertFlankedToggle()
+        assertDockInOrder()
     }
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
     fun aNarrowPhoneKeepsTheDockInOneRow() {
         show(private = PRIVATE, showingPrivate = true)
-        assertFlankedToggle()
+        assertDockInOrder()
         listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_PRIVATE_TAG)
             .forEach { tag -> assertTouchTarget(bounds(tag), tag) }
     }
@@ -222,11 +222,11 @@ class TabSwitcherTest {
     @Config(qualifiers = "w1280dp-h800dp")
     fun aTabletKeepsTheDockTogetherInTheMiddle() {
         show()
-        assertFlankedToggle()
+        assertDockInOrder()
         val root = compose.onNodeWithTag(TAB_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
-        val dockWidth = with(compose.density) { (bounds(TAB_DONE_TAG).right - bounds(TAB_NEW_TAG).left).toDp() }
+        val dockWidth = with(compose.density) { (bounds(TAB_DONE_TAG).right - bounds(TAB_SEGMENTS_TAG).left).toDp() }
         assertTrue("the dock is $dockWidth wide", dockWidth <= 480.dp)
-        assertTrue(bounds(TAB_NEW_TAG).left > root.width / 4)
+        assertTrue(bounds(TAB_SEGMENTS_TAG).left > root.width / 4)
     }
 
     @Test
@@ -276,18 +276,20 @@ class TabSwitcherTest {
         )
     }
 
-    /** New tab, the toggle and Done side by side in one row, apart, with the toggle centered. */
-    private fun assertFlankedToggle() {
-        val add = bounds(TAB_NEW_TAG)
+    /** The toggle, New tab and Done in one row, in that order, apart, the row centered. */
+    private fun assertDockInOrder() {
         val toggle = bounds(TAB_SEGMENTS_TAG)
+        val add = bounds(TAB_NEW_TAG)
         val done = bounds(TAB_DONE_TAG)
-        assertTrue("new tab is left of the toggle", add.right < toggle.left)
-        assertTrue("done is right of the toggle", toggle.right < done.left)
+        val root = bounds(TAB_SWITCHER_TAG)
+        assertTrue("new tab is right of the toggle", toggle.right < add.left)
+        assertTrue("done is right of new tab", add.right < done.left)
         assertEquals(add.center.y, toggle.center.y, 1f)
         assertEquals(done.center.y, toggle.center.y, 1f)
         assertEquals(add.height, toggle.height, 1f)
         assertEquals(add.width, done.width, 1f)
-        assertEquals((add.left + done.right) / 2, toggle.center.x, 1f)
+        assertEquals(add.width, add.height, 1f)
+        assertEquals(root.center.x, (toggle.left + done.right) / 2, 1f)
         // The segments sit inside the toggle, not beside it.
         listOf(TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG).forEach { tag ->
             val segment = bounds(tag)

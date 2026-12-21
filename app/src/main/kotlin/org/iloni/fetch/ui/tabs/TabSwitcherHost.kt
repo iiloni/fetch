@@ -33,8 +33,8 @@ data class TabSwitcherCallbacks(
 )
 
 /**
- * The [TabSwitcher] over the browser while [open]. It comes in on the hero spring and goes on
- * the sheet spring (ADR 0002), the page shrinking into its tab's card and the card growing back
+ * The [TabSwitcher] over the browser while [open]. It comes and goes on the zoom curve
+ * (`FetchMotion.zoom`, ADR 0002), the page shrinking into its tab's card and the card growing back
  * into the page, or the tab just picked growing into its page; when that card is out of view
  * the switcher grows out of the pill instead (see [TabSwitcherTransition]). The page is never
  * moved or detached for it. It shows the set [showingPrivate] picks, which only changes what is
@@ -88,15 +88,15 @@ fun TabSwitcherHost(
                     if (transition.canFly(id)) break
                 }
             }
-            transition.startFlight(id)
-            progress.animateTo(1f, motion.hero.settled().spec())
+            transition.startFlight(id, opening = true)
+            progress.animateTo(1f, motion.zoom(1f - progress.value))
             transition.endFlight()
             haptics.sheetOpen()
         } else {
             commitPendingClose()
             if (progress.value == 0f) return@LaunchedEffect
-            transition.startFlight(if (openedNewTab) null else picked ?: latestTabs.activeTabId)
-            progress.animateTo(0f, motion.sheet.settled().spec())
+            transition.startFlight(if (openedNewTab) null else picked ?: latestTabs.activeTabId, opening = false)
+            progress.animateTo(0f, motion.zoom(progress.value))
             transition.endFlight()
         }
     }

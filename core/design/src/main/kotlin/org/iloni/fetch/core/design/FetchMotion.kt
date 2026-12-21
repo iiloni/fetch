@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
+import kotlin.math.roundToInt
 
 /** One spring: its damping ratio (1 is critically damped, below 1 overshoots) and stiffness. */
 @Immutable
@@ -28,8 +29,8 @@ data class FetchSpring(
  *
  * With [reducedMotion] (the system's "Remove animations", or a future in-app setting) every
  * spring keeps its speed but loses its overshoot, so nothing bounces or swings past its
- * target; the hero transition also drops to the pane's critically damped spring. Haptics
- * are unaffected.
+ * target; the hero transition also drops to the pane's critically damped spring. The eased
+ * curves ([emphasized], [zoom]) never overshoot. Haptics are unaffected.
  */
 @Immutable
 data class FetchMotion(
@@ -72,6 +73,20 @@ data class FetchMotion(
     fun <T> emphasized(durationMillis: Int = EMPHASIZED_DURATION_MILLIS): FiniteAnimationSpec<T> =
         tween(durationMillis = durationMillis, easing = EmphasizedEasing)
 
+    /**
+     * The tab switcher zooming out of a tab and back into it: a full-screen change no gesture
+     * drives, which must land on its target rather than overshoot it. It eases out of the start
+     * and keeps moving until its last frames, so the switcher arrives rather than drifts in: a
+     * critically damped spring, or [emphasized]'s long landing, crawls through its last few
+     * percent and then reads as a snap. [distance] (of 0 to 1) takes that share of the time,
+     * so turning back midway is no slower than the way there.
+     */
+    fun <T> zoom(distance: Float = 1f): FiniteAnimationSpec<T> =
+        tween(
+            durationMillis = (ZOOM_DURATION_MILLIS * distance.coerceIn(0f, 1f)).roundToInt(),
+            easing = ZoomEasing,
+        )
+
     private fun FetchSpring.forMotion() = if (reducedMotion) settled() else this
 
     companion object {
@@ -82,5 +97,10 @@ data class FetchMotion(
         val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
         const val EMPHASIZED_DURATION_MILLIS = 450
+
+        /** Out of the start and through to the end, nearly symmetric: [zoom]'s curve. */
+        val ZoomEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
+
+        const val ZOOM_DURATION_MILLIS = 400
     }
 }

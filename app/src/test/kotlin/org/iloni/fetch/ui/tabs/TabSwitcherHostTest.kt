@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.BrowsingMode
 import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -173,6 +174,29 @@ class TabSwitcherHostTest {
             assertEquals("the hero drifted down its card", top, t, PLACE_TOLERANCE)
             assertEquals("the hero changed width on its card", width, w, PLACE_TOLERANCE)
         }
+    }
+
+    @Test
+    fun theZoomKeepsMovingToItsLastFrames() {
+        val card = cardsAtRest().getValue("Two")
+        compose.mainClock.autoAdvance = false
+        open = true
+        // Just before the end the hero is still on its way to the card, not parked short of it.
+        advance(NEARLY_DONE_MS)
+        val landing = heroBounds()
+        assertTrue("the hero ($landing) is still landing on the card ($card)", landing.width > card.width + 0.5f)
+        advance(LANDED_MS - NEARLY_DONE_MS)
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(NEARLY_DONE_MS)
+        val page = bounds(TAB_SWITCHER_TAG)
+        val leaving = heroBounds()
+        assertTrue("the hero ($leaving) is still growing into the page ($page)", leaving.width < page.width - 1f)
+        // Then it is gone, right on time, the page in its place.
+        advance(LANDED_MS - NEARLY_DONE_MS)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
     }
 
     @Test
@@ -425,8 +449,17 @@ class TabSwitcherHostTest {
         /** Long enough for the hero spring to settle, frame by frame. */
         const val SETTLE_FRAMES = 90
 
-        /** Into the hero spring's flight, well before it settles. */
-        const val HALFWAY_MS = 80L
+        /** Into the zoom, well before it lands. */
+        const val HALFWAY_MS = FetchMotion.ZOOM_DURATION_MILLIS / 2L
+
+        /** A few frames before the zoom lands. */
+        const val NEARLY_DONE_MS = FetchMotion.ZOOM_DURATION_MILLIS - 3 * FRAME_MS
+
+        /**
+         * Past the zoom's last frame: opening first waits up to two frames for the grid's
+         * layout, and each way starts on the frame after the change.
+         */
+        const val LANDED_MS = FetchMotion.ZOOM_DURATION_MILLIS + 5 * FRAME_MS
 
         /** How far, as a share of its card's width, the hero may stray from its place on it. */
         const val PLACE_TOLERANCE = 0.01f

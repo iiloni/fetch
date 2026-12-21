@@ -76,6 +76,27 @@ class FetchMotionTest {
         assertSame(FetchMotion.EmphasizedEasing, spec.easing)
     }
 
+    @Test
+    fun zoomFollowsThroughToItsLastFrames() {
+        val ease = FetchMotion.ZoomEasing
+        assertEquals(0f, ease.transform(0f), 0.0001f)
+        assertEquals(1f, ease.transform(1f), 0.0001f)
+        assertTrue("eases out of the start", ease.transform(0.1f) < 0.05f)
+        assertTrue("not front-loaded", ease.transform(0.5f) < 0.7f)
+        assertTrue("still moving in its last tenth", 1f - ease.transform(0.9f) > 0.008f)
+        var last = 0f
+        for (step in 1..100) {
+            val value = ease.transform(step / 100f)
+            assertTrue("never overshoots or reverses", value >= last && value <= 1.0001f)
+            last = value
+        }
+        val spec = motion.zoom<Float>() as TweenSpec<Float>
+        assertEquals(FetchMotion.ZOOM_DURATION_MILLIS, spec.durationMillis)
+        assertSame(FetchMotion.ZoomEasing, spec.easing)
+        val half = motion.zoom<Float>(distance = 0.5f) as TweenSpec<Float>
+        assertEquals(FetchMotion.ZOOM_DURATION_MILLIS / 2, half.durationMillis)
+    }
+
     /** The furthest a 0 to 1 animation on this spring travels. */
     private fun FetchSpring.peak(): Float {
         val animation = TargetBasedAnimation(spec<Float>(), Float.VectorConverter, 0f, 1f)

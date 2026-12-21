@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -132,8 +133,9 @@ data class TabSwitcherActions(
 
 /**
  * The tab switcher (spec: Tab switcher): a two-column grid of tab cards anchored to the
- * bottom, so the newest tabs sit under the thumb, above a dock of detached thick glass
- * controls: New tab, the Tabs / Private toggle between them, and Done. Cards close with their
+ * bottom, so the newest tabs sit under the thumb, above a dock of detached controls: the
+ * Tabs / Private toggle and Done on thick glass, with New tab as an action button between
+ * them. Cards close with their
  * close button or by swiping sideways. Stateless: the set showing, the tabs and a closed tab
  * that can still come back ([undoTitle]) are the caller's.
  *
@@ -591,9 +593,10 @@ private fun UndoBar(
 }
 
 /**
- * New tab, the Tabs / Private toggle and Done, each its own piece of thick glass: the toggle in
- * the middle, the two buttons flanking it at the pill's height, with corners concentric to it.
- * "Close all private tabs" sits above them while the private set has tabs.
+ * The Tabs / Private toggle on thick glass, then New tab as a floating action button in the
+ * set's accent, then Done (a caret down, back to the page) on its own glass, the two buttons at
+ * the toggle's height with corners concentric to it. "Close all private tabs" sits above them
+ * while the private set has tabs.
  */
 @Composable
 private fun Dock(
@@ -636,24 +639,6 @@ private fun Dock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            val accent = if (showingPrivate) colors.privateAccent else colors.accent
-            DockButton(
-                label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
-                onClick = actions.onNewTab,
-                size = controlHeight,
-                modifier = Modifier.testTag(TAB_NEW_TAG),
-            ) {
-                Box(
-                    modifier = Modifier.size(spacing.touchTarget).clip(shapes.pillInner).background(accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = FetchIcons.Plus,
-                        contentDescription = null,
-                        tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
-                    )
-                }
-            }
             Row(
                 modifier =
                     Modifier
@@ -693,24 +678,41 @@ private fun Dock(
                 )
             }
             DockButton(
+                label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
+                onClick = actions.onNewTab,
+                size = controlHeight,
+                fill = if (showingPrivate) colors.privateAccent else colors.accent,
+                modifier = Modifier.testTag(TAB_NEW_TAG),
+            ) {
+                Icon(
+                    imageVector = FetchIcons.Plus,
+                    contentDescription = null,
+                    tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
+                )
+            }
+            DockButton(
                 label = stringResource(R.string.tabs_done),
                 onClick = actions.onDismiss,
                 size = controlHeight,
                 modifier = Modifier.testTag(TAB_DONE_TAG),
             ) {
-                Icon(imageVector = FetchIcons.Check, contentDescription = null, tint = colors.content)
+                Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
             }
         }
     }
 }
 
-/** A square of thick glass at the pill's height, tappable all over. */
+/**
+ * A square at the toggle's height, tappable all over: thick glass, or solid [fill] with no glass
+ * or outline for the one action that stands out.
+ */
 @Composable
 private fun DockButton(
     label: String,
     onClick: () -> Unit,
     size: Dp,
     modifier: Modifier = Modifier,
+    fill: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val shape = FetchTheme.shapes.pill
@@ -718,8 +720,13 @@ private fun DockButton(
         modifier =
             modifier
                 .size(size)
-                .fetchGlassThick(FetchTheme.glass, shape)
-                .clip(shape)
+                .then(
+                    if (fill == null) {
+                        Modifier.fetchGlassThick(FetchTheme.glass, shape)
+                    } else {
+                        Modifier.clip(shape).background(fill)
+                    },
+                ).clip(shape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
