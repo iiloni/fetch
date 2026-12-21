@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -194,10 +195,50 @@ class TabSwitcherTest {
     @Test
     fun theDockOpensANewTabAndIsDone() {
         show()
-        compose.onNodeWithTag(TAB_NEW_TAG).performClick()
-        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithContentDescription("New tab").performClick()
+        // Done is an icon, named for what it does.
+        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Done").assertHasClickAction().performClick()
         assertEquals(1, newTabs)
         assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun theToggleLeadsThenNewTabThenDone() {
+        show()
+        assertDockInOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun aNarrowPhoneKeepsTheDockInOneRow() {
+        show(private = PRIVATE, showingPrivate = true)
+        assertDockInOrder()
+        listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_PRIVATE_TAG)
+            .forEach { tag -> assertTouchTarget(bounds(tag), tag) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aTabletKeepsTheDockTogetherInTheMiddle() {
+        show()
+        assertDockInOrder()
+        val root = compose.onNodeWithTag(TAB_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
+        val dockWidth = with(compose.density) { (bounds(TAB_DONE_TAG).right - bounds(TAB_SEGMENTS_TAG).left).toDp() }
+        assertTrue("the dock is $dockWidth wide", dockWidth <= 480.dp)
+        assertTrue(bounds(TAB_SEGMENTS_TAG).left > root.width / 4)
+    }
+
+    @Test
+    fun closingEveryPrivateTabSitsAboveTheDock() {
+        show(private = PRIVATE, showingPrivate = true, undoTitle = "Three")
+        val closeAll = bounds(TAB_CLOSE_ALL_PRIVATE_TAG)
+        val dock = bounds(TAB_DOCK_TAG)
+        val undo = bounds(TAB_UNDO_TAG)
+        assertTrue("close all ends above the dock", closeAll.bottom <= dock.top)
+        // All of its glass takes taps, like the buttons below it.
+        assertEquals(bounds(TAB_DONE_TAG).height, closeAll.height, 1f)
+        assertTrue("the undo bar floats above both", undo.bottom <= closeAll.top)
     }
 
     @Test
@@ -234,6 +275,29 @@ class TabSwitcherTest {
             "close",
         )
     }
+
+    /** The toggle, New tab and Done in one row, in that order, apart, the row centered. */
+    private fun assertDockInOrder() {
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        val add = bounds(TAB_NEW_TAG)
+        val done = bounds(TAB_DONE_TAG)
+        val root = bounds(TAB_SWITCHER_TAG)
+        assertTrue("new tab is right of the toggle", toggle.right < add.left)
+        assertTrue("done is right of new tab", add.right < done.left)
+        assertEquals(add.center.y, toggle.center.y, 1f)
+        assertEquals(done.center.y, toggle.center.y, 1f)
+        assertEquals(add.height, toggle.height, 1f)
+        assertEquals(add.width, done.width, 1f)
+        assertEquals(add.width, add.height, 1f)
+        assertEquals(root.center.x, (toggle.left + done.right) / 2, 1f)
+        // The segments sit inside the toggle, not beside it.
+        listOf(TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG).forEach { tag ->
+            val segment = bounds(tag)
+            assertTrue("$tag sits in the toggle", segment.left >= toggle.left && segment.right <= toggle.right)
+        }
+    }
+
+    private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     private fun assertTouchTarget(
         bounds: Rect,

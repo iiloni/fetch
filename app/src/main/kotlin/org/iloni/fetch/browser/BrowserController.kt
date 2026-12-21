@@ -419,6 +419,15 @@ class BrowserController(
     }
 
     /**
+     * Takes a fresh picture of the tab on screen, as the tab switcher opens: the one taken when
+     * its page settled may be from before it scrolled. Its card, and the hero carrying the page
+     * into it, take the picture up when it comes in.
+     */
+    fun refreshActiveThumbnail() {
+        captureThumbnail(mutableTabs.value.activeTabId)
+    }
+
+    /**
      * The app left the screen, where Android may end its process: saves the tabs now rather
      * than after the usual delay, then once more if a fresh picture of the page came in.
      */

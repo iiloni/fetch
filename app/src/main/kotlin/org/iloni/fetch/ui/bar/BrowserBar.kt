@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,11 +59,15 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -148,14 +153,26 @@ data class BarActions(
 )
 
 /**
- * Where the bar's pill is, in the root's pixels, for what opens from it (the overflow menu).
- * It is state, so a reader in layout follows the pill as it moves; while nothing reads it
- * (no menu is open), its writes cost nothing.
+ * Where the bar's pill is, in the root's pixels, for what opens from it (the overflow menu and
+ * the tab switcher). It is state, so a reader in layout follows the pill as it moves; while
+ * nothing reads it (no menu is open), its writes cost nothing.
+ *
+ * The tab switcher also borrows the pill: while [lent], the bar draws neither its glass nor
+ * what is on it, and the switcher draws [face] (what the pill shows, without its glass) on a
+ * glass of its own that morphs from the pill into the switcher's dock, so there is only ever
+ * one pill on screen.
  */
 @Stable
 class BarAnchor {
     var bounds: Rect by mutableStateOf(Rect.Zero)
         internal set
+
+    /** What the pill shows, recorded every time the bar draws it; null until it first does. */
+    var face: GraphicsLayer? = null
+        internal set
+
+    /** Read while drawing, so the bar and its stand-in trade places on the same frame. */
+    var lent: Boolean by mutableStateOf(false)
 }
 
 /**
@@ -260,6 +277,22 @@ fun BrowserBar(
             }
         val glass = FetchTheme.glass
         val shape = FetchTheme.shapes.pill
+        val face = rememberGraphicsLayer()
+        // Lent to the tab switcher, the pill still draws, into a layer nothing shows, so its
+        // face stays current (a tab picked in the switcher shows its address as the pill returns).
+        val unseen = rememberGraphicsLayer()
+        val lending =
+            anchor?.let {
+                SideEffect { it.face = face }
+                Modifier.drawWithContent {
+                    if (it.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
+                }
+            } ?: Modifier
+        val recordingFace =
+            Modifier.drawWithContent {
+                face.record { this@drawWithContent.drawContent() }
+                drawLayer(face)
+            }
         // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
         // instead of sliding away with the bar.
         val anchoring =
@@ -318,6 +351,7 @@ fun BrowserBar(
                 targetState = content,
                 modifier =
                     Modifier
+                        .then(lending)
                         .then(
                             // Editing and Find show muted text (a placeholder, no matches),
                             // which thin glass only carries over Fetch's own background (ADR 0002).
@@ -327,7 +361,8 @@ fun BrowserBar(
                                 Modifier.fetchGlass(glass, shape)
                             },
                         ).then(anchoring)
-                        .testTag(BAR_TAG),
+                        .testTag(BAR_TAG)
+                        .then(recordingFace),
                 transitionSpec = {
                     (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
                         .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
