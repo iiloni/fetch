@@ -4,6 +4,7 @@ import importlib.util
 import io
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -14,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "geckoview-bump.py"
 spec = importlib.util.spec_from_file_location("geckoview_bump", SCRIPT)
 bump = importlib.util.module_from_spec(spec)
+# Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
+sys.modules[spec.name] = bump
 spec.loader.exec_module(bump)
 
 CATALOG = (ROOT / "gradle" / "libs.versions.toml").read_text(encoding="utf-8")

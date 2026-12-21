@@ -5,6 +5,7 @@ docs/releases.md and the self-updater rely on."""
 import importlib.util
 import os
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -12,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 spec = importlib.util.spec_from_file_location("release", ROOT / "scripts" / "release.py")
 release = importlib.util.module_from_spec(spec)
+# Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
+sys.modules[spec.name] = release
 spec.loader.exec_module(release)
 
 try:

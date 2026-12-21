@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import stat
 import subprocess
 import tempfile
@@ -17,6 +18,8 @@ from unittest import mock
 SCRIPT = Path(__file__).resolve().parents[1] / "release.py"
 spec = importlib.util.spec_from_file_location("release", SCRIPT)
 release = importlib.util.module_from_spec(spec)
+# Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
+sys.modules[spec.name] = release
 spec.loader.exec_module(release)
 
 CERT = "6e360b0d8a01a82026079d24e3292a4e477e7b663d7aeaba8f4d6dc3242b49eb"
