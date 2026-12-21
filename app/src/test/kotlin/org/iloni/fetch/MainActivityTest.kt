@@ -44,7 +44,7 @@ class MainActivityTest {
         compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
         compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()
-        compose.onNodeWithText("Search or type URL").assertIsDisplayed()
+        compose.onNodeWithText("Search or URL").assertIsDisplayed()
         compose.onNodeWithText("Dev").assertIsDisplayed()
         assertTrue(app.engine.sessions.isEmpty())
     }

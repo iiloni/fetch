@@ -99,6 +99,8 @@ data class FetchColors(
     val privateSurface: Color,
     val privateAccent: Color,
     val onPrivateAccent: Color,
+    /** The active private tab: [privateAccent] washed over the surface below, as [accentSubtle]. */
+    val privateAccentSubtle: Color,
 )
 
 val LightFetchColors =
@@ -125,6 +127,7 @@ val LightFetchColors =
         privateSurface = FetchPalette.IrisPaperLight,
         privateAccent = FetchPalette.RoyalIrisEnd,
         onPrivateAccent = FetchPalette.Cream,
+        privateAccentSubtle = FetchPalette.RoyalIrisEnd.copy(alpha = 0.12f),
     )
 
 val DarkFetchColors =
@@ -151,4 +154,5 @@ val DarkFetchColors =
         privateSurface = FetchPalette.IrisGraphiteDark,
         privateAccent = FetchPalette.PaleIrisOnDark,
         onPrivateAccent = FetchPalette.PaperDark,
+        privateAccentSubtle = FetchPalette.PaleIrisOnDark.copy(alpha = 0.16f),
     )

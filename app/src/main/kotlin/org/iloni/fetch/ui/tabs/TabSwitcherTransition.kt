@@ -1,31 +1,48 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import org.iloni.fetch.core.design.FetchTheme
@@ -60,7 +77,8 @@ class TabSwitcherTransition internal constructor() {
     internal var flying by mutableStateOf(false)
 
     /** Whether the flight is into the switcher, rather than back to the page. */
-    private var opening by mutableStateOf(true)
+    internal var opening by mutableStateOf(true)
+        private set
 
     /**
      * Where each card on screen shows its picture, in the switcher's coordinates. Not snapshot
@@ -227,13 +245,54 @@ class TabSwitcherTransition internal constructor() {
         val fraction = fraction.coerceIn(0f, 1f)
         val toggle = toggleBounds ?: return null
         val root = switcher?.takeIf { it.isAttached } ?: return null
-        val pill =
-            bar
-                ?.bounds
-                ?.takeIf { it != Rect.Zero }
-                ?.translate(-root.positionInRoot())
-                ?: toggle.translate(0f, root.size.height - toggle.top)
-        return lerp(pill, toggle, fraction)
+        return lerp(pillIn(root, toggle), toggle, fraction)
+    }
+
+    /** Where the shell starts: the bar's pill, or below the screen without one on it. */
+    private fun pillIn(
+        root: LayoutCoordinates,
+        toggle: Rect,
+    ): Rect =
+        bar
+            ?.bounds
+            ?.takeIf { it != Rect.Zero }
+            ?.translate(-root.positionInRoot())
+            ?: toggle.translate(0f, root.size.height - toggle.top)
+
+    /** [coordinates]' bounds in the switcher's coordinates, once both are placed. */
+    internal fun placedInSwitcher(coordinates: LayoutCoordinates): Rect? {
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        if (!coordinates.isAttached) return null
+        return root.localBoundingBoxOf(coordinates, clipBounds = false)
+    }
+
+    /**
+     * How far in the shell has passed [control] for good: from there on its glass, on its way
+     * from the pill to the toggle, never crosses it. 0 for a control it never crosses.
+     */
+    private fun clearOf(control: Rect): Float {
+        val toggle = toggleBounds ?: return 0f
+        val root = switcher?.takeIf { it.isAttached } ?: return 0f
+        val pill = pillIn(root, toggle)
+        var clear = 0f
+        for (step in 0..CLEAR_STEPS) {
+            if (lerp(pill, toggle, step / CLEAR_STEPS.toFloat()).overlaps(control)) {
+                clear = ((step + 1) / CLEAR_STEPS.toFloat()).coerceAtMost(1f)
+            }
+        }
+        return clear
+    }
+
+    /**
+     * Where the bar's tab strip shows now, in the switcher's coordinates, or null without one:
+     * at rest at 0, and by 1 dropped by its distance from the bottom edge, so it slides off
+     * the screen as the switcher comes in and back up into place as it goes.
+     */
+    internal fun stripBounds(): Rect? {
+        val fraction = fraction.coerceIn(0f, 1f)
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        val strip = bar?.stripBounds?.takeIf { !it.isEmpty }?.translate(-root.positionInRoot()) ?: return null
+        return strip.translate(0f, (root.size.height - strip.top) * fraction)
     }
 
     /** The pill's face fades as the shell leaves it and comes back as the shell returns. */
@@ -248,8 +307,21 @@ class TabSwitcherTransition internal constructor() {
     /** The toggle's segments come in once the pill's face has mostly gone. */
     internal val segmentsAlpha: Float get() = ramp(fraction - SEGMENTS_FROM, 1f - SEGMENTS_FROM)
 
-    /** New tab, Done and "Close all private tabs" grow in beside the shell as it narrows. */
-    internal val arrival: Float get() = ramp(fraction - ARRIVAL_FROM, 1f - ARRIVAL_FROM)
+    /** Where the toggle rests, which the segments are laid out at, in the switcher's coordinates. */
+    internal val toggle: Rect? get() = toggleBounds
+
+    /**
+     * Whether New tab, Done or "Close all private tabs" should be in: on the way in, once the
+     * shell has passed where it sits ([control], or the usual timing before it is placed), and
+     * never on the way out, so each goes as the shell sets off rather than under it. They then
+     * grow in and out at their own pace ([rememberDockSpot]), not squeezed into what is left
+     * of the morph.
+     */
+    internal fun arrives(control: Rect?): Boolean {
+        if (!opening) return false
+        val from = maxOf(ARRIVAL_FROM, control?.let(::clearOf) ?: 0f).coerceAtMost(1f)
+        return fraction >= from
+    }
 
     internal fun cardPlaced(
         tabId: String,
@@ -341,13 +413,41 @@ internal fun Modifier.dockWithoutBar(transition: TabSwitcherTransition?): Modifi
         }
     }
 
+/** Where a dock control rests, for [dockArrival] to wait till the shell has passed it. */
+internal class DockSpot {
+    var bounds by mutableStateOf<Rect?>(null)
+
+    /** How far in the control has grown, from 0 to 1. */
+    var arrival: State<Float> = mutableFloatStateOf(1f)
+}
+
+/** A dock control's [DockSpot], growing in once [transition]'s shell has passed it. */
+@Composable
+internal fun rememberDockSpot(transition: TabSwitcherTransition?): DockSpot {
+    val spot = remember { DockSpot() }
+    val shown by remember(transition) {
+        derivedStateOf { transition?.bar == null || transition.arrives(spot.bounds) }
+    }
+    val motion = FetchTheme.motion
+    spot.arrival =
+        animateFloatAsState(
+            targetValue = if (shown) 1f else 0f,
+            animationSpec = motion.emphasized(if (shown) ARRIVAL_IN_MILLIS else ARRIVAL_OUT_MILLIS),
+            label = "dockArrival",
+        )
+    return spot
+}
+
 /** A dock control growing in beside the shell as it narrows into the toggle. */
-internal fun Modifier.dockArrival(transition: TabSwitcherTransition?): Modifier =
+internal fun Modifier.dockArrival(
+    transition: TabSwitcherTransition?,
+    spot: DockSpot,
+): Modifier =
     if (transition?.bar == null) {
         this
     } else {
-        graphicsLayer {
-            val arrival = transition.arrival
+        onPlaced { spot.bounds = transition.placedInSwitcher(it) }.graphicsLayer {
+            val arrival = spot.arrival.value
             alpha = arrival
             val scale = ARRIVAL_SCALE + (1f - ARRIVAL_SCALE) * arrival
             scaleX = scale
@@ -355,9 +455,63 @@ internal fun Modifier.dockArrival(transition: TabSwitcherTransition?): Modifier 
         }
     }
 
-/** The toggle's segments, coming in on the shell once the pill's face has gone. */
-internal fun Modifier.dockSegments(transition: TabSwitcherTransition?): Modifier =
-    if (transition?.bar == null) this else graphicsLayer { alpha = transition.segmentsAlpha }
+/**
+ * The toggle's segments, inside the shell (with corners of [radius]) wherever it is on its way between the pill and the
+ * toggle: centered in it, clipped to it and coming into focus out of a blur as the pill's face
+ * blurs away ([DockShell]), so they arrive with the glass rather than waiting where it ends up.
+ */
+internal fun Modifier.dockSegments(
+    transition: TabSwitcherTransition?,
+    radius: Dp,
+): Modifier =
+    if (transition?.bar == null) {
+        this
+    } else {
+        graphicsLayer {
+            val segments = transition.segmentsAlpha
+            alpha = segments
+            val shell = transition.shellBounds()
+            val toggle = transition.toggle
+            if (shell == null || toggle == null || segments >= 1f) {
+                translationX = 0f
+                translationY = 0f
+                clip = false
+                renderEffect = null
+                return@graphicsLayer
+            }
+            translationX = shell.center.x - toggle.center.x
+            translationY = shell.center.y - toggle.center.y
+            shape = CenteredRoundRect(shell.size, radius.toPx())
+            clip = true
+            renderEffect = morphBlur((1f - segments) * MORPH_BLUR.toPx())
+        }
+    }
+
+/** A rounded rect [inner] in size, centered in whatever it shapes: the shell, seen from the toggle. */
+private class CenteredRoundRect(
+    private val inner: Size,
+    private val radius: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val left = (size.width - inner.width) / 2f
+        val top = (size.height - inner.height) / 2f
+        return Outline.Rounded(RoundRect(left, top, left + inner.width, top + inner.height, CornerRadius(radius)))
+    }
+}
+
+/** A blur of [radius] pixels, or none once it is too small to see. */
+private fun morphBlur(radius: Float): RenderEffect? =
+    if (radius <
+        MIN_BLUR_PX
+    ) {
+        null
+    } else {
+        BlurEffect(radius, radius, TileMode.Decal)
+    }
 
 /** The switcher's background, behind the hero as soon as it leaves the page. */
 internal fun Modifier.switcherBackdrop(transition: TabSwitcherTransition?): Modifier =
@@ -470,12 +624,59 @@ internal fun DockShell(
             Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = transition.faceAlpha
+                    val face = transition.faceAlpha
+                    alpha = face
+                    // Blurring away as it fades, while the toggle's segments come into focus.
+                    renderEffect = morphBlur((1f - face) * MORPH_BLUR.toPx())
                     this.shape = shape
                     clip = true
-                }.drawBehind { transition.bar?.face?.let { face -> drawLayer(face) } },
+                }.drawBehind {
+                    transition.bar?.face?.let { face ->
+                        // Centered in the shell as it widens or narrows, as the segments are.
+                        translate((size.width - face.size.width) / 2f, (size.height - face.size.height) / 2f) {
+                            drawLayer(face)
+                        }
+                    }
+                },
         )
     }
+}
+
+/**
+ * The Expanded tier's tab strip while the switcher stands over the bar, which lends it with
+ * the pill: its glass, with [BarAnchor.stripFace] on it, at
+ * [TabSwitcherTransition.stripBounds]. Over the switcher's background, it slides away and comes
+ * back with the transition instead of waiting under the switcher and appearing at the end.
+ */
+@Composable
+internal fun StripStandIn(
+    transition: TabSwitcherTransition,
+    modifier: Modifier = Modifier,
+) {
+    val glass = FetchTheme.glass
+    val shape = FetchTheme.shapes.pill
+    Box(
+        modifier
+            .layout { measurable, constraints ->
+                val bounds = transition.stripBounds() ?: Rect.Zero
+                val placeable =
+                    measurable.measure(
+                        Constraints.fixed(
+                            bounds.width.roundToInt().coerceAtLeast(0),
+                            bounds.height.roundToInt().coerceAtLeast(0),
+                        ),
+                    )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt())
+                }
+            }
+            // As with the pill: never two strips, never none.
+            .graphicsLayer { alpha = if (transition.bar?.lent == true) 1f else 0f }
+            .fetchGlass(glass, shape)
+            .drawBehind { transition.bar?.stripFace?.let { face -> drawLayer(face) } }
+            // A picture of the strip while it comes and goes; the real one is the bar's.
+            .clearAndSetSemantics { testTag = TAB_STRIP_STAND_IN_TAG },
+    )
 }
 
 /** 0 at [fraction] 0 (or below), rising to 1 by [over]. */
@@ -502,12 +703,24 @@ private const val FACE_FADE = 0.35f
 /** The shell's glass is the toggle's by this much of the way in. */
 private const val SHELL_THICKEN = 0.5f
 
+/** How blurred the pill's face and the toggle's segments are as each fades all the way out. */
+private val MORPH_BLUR = 10.dp
+
+private const val MIN_BLUR_PX = 0.5f
+
 /** The toggle's segments start to come in here. */
 private const val SEGMENTS_FROM = 0.25f
 
 /** New tab, Done and "Close all private tabs" start to grow in here, from this scale. */
 private const val ARRIVAL_FROM = 0.3f
+
+/** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
+private const val CLEAR_STEPS = 48
 private const val ARRIVAL_SCALE = 0.5f
+
+/** How long a dock control takes to grow in, and to go. */
+private const val ARRIVAL_IN_MILLIS = 350
+private const val ARRIVAL_OUT_MILLIS = 200
 
 /** The pill sits at the bottom center: the switcher grows from there and returns to it. */
 private val FromThePill = TransformOrigin(0.5f, 1f)
@@ -516,3 +729,4 @@ private const val PILL_LIFT_FRACTION = 8
 
 const val TAB_HERO_TAG = "tab_hero"
 const val TAB_DOCK_SHELL_TAG = "tab_dock_shell"
+const val TAB_STRIP_STAND_IN_TAG = "tab_strip_stand_in"

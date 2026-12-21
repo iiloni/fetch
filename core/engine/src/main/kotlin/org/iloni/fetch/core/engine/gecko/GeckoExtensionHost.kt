@@ -118,11 +118,26 @@ internal fun allowsExtensionPrompt(
     installInProgress: Boolean,
 ): Boolean = installInProgress && extensionId == UBlockOrigin.ID
 
-/** Waits for a [GeckoResult] on its own looper thread. GeckoView may complete it with null. */
+/**
+ * Waits for a [GeckoResult] on its own looper thread. GeckoView may complete it with null.
+ * A failure arrives as an [Exception] ([geckoFailure]), so callers' `catch (Exception)` holds.
+ */
 internal suspend fun <T> GeckoResult<T>.await(): T? =
     suspendCancellableCoroutine { continuation ->
         accept(
             { value -> continuation.resume(value) },
-            { error -> continuation.resumeWithException(error ?: IllegalStateException("GeckoResult failed")) },
+            { error -> continuation.resumeWithException(geckoFailure(error)) },
         )
+    }
+
+/**
+ * GeckoView fails some results with a bare [Throwable] (a screenshot of a view with no size
+ * fails with `Throwable("Failed to create bitmap")`), which slips past `catch (Exception)` and
+ * crashed the app. Wrapped in an exception; an [Error] stays as it is.
+ */
+internal fun geckoFailure(error: Throwable?): Throwable =
+    when (error) {
+        null -> IllegalStateException("GeckoResult failed")
+        is Exception, is Error -> error
+        else -> IllegalStateException(error.message, error)
     }

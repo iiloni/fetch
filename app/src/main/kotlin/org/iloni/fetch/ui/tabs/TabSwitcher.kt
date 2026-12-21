@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
@@ -132,12 +134,11 @@ data class TabSwitcherActions(
 )
 
 /**
- * The tab switcher (spec: Tab switcher): a two-column grid of tab cards anchored to the
- * bottom, so the newest tabs sit under the thumb, above a dock of detached controls: the
+ * The tab switcher (spec: Tab switcher): a grid of tab cards, two to four columns, anchored to
+ * the bottom, so the newest tabs sit under the thumb, above a dock of detached controls: the
  * Tabs / Private toggle and Done on thick glass, with New tab as an action button between
- * them. Cards close with their
- * close button or by swiping sideways. Stateless: the set showing, the tabs and a closed tab
- * that can still come back ([undoTitle]) are the caller's.
+ * them. Cards close with their close button or by swiping sideways. Stateless: the set
+ * showing, the tabs and a closed tab that can still come back ([undoTitle]) are the caller's.
  *
  * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
  * brings the switcher in and out (see [TabSwitcherTransition]); without one it is simply there.
@@ -233,7 +234,10 @@ fun TabSwitcher(
                     if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
                 }
             }
-            if (transition?.bar != null) DockShell(transition)
+            if (transition?.bar != null) {
+                StripStandIn(transition)
+                DockShell(transition)
+            }
             Column(
                 modifier =
                     Modifier
@@ -303,13 +307,15 @@ private fun TabGrid(
         }
     }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(COLUMNS),
+        columns = SwitcherColumns,
         state = state,
         modifier =
             Modifier
                 .fillMaxHeight()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                // Wide windows keep the cards a readable size rather than stretching them.
+                // Wide windows add columns, up to four, rather than stretching the cards. The
+                // switcher hands the grid an exact width, which only a wrap lets the cap narrow.
+                .wrapContentWidth()
                 .widthIn(max = GRID_MAX_WIDTH)
                 .fillMaxWidth()
                 .testTag(if (isPrivate) PRIVATE_TAB_GRID_TAG else TAB_GRID_TAG),
@@ -621,13 +627,16 @@ private fun Dock(
     // Over a bar, the toggle's glass is the shell that grows out of the bar's pill.
     val shell = transition?.bar != null
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
+    val closeAllSpot = rememberDockSpot(transition)
+    val newTabSpot = rememberDockSpot(transition)
+    val doneSpot = rememberDockSpot(transition)
     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
         if (showingPrivate && privateCount > 0) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .dockArrival(transition)
+                        .dockArrival(transition, closeAllSpot)
                         .fetchGlassThick(glass, shapes.pill)
                         .clip(shapes.pill)
                         .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
@@ -662,7 +671,7 @@ private fun Dock(
                             } else {
                                 Modifier.fetchGlassThick(glass, shapes.pill)
                             },
-                        ).dockSegments(transition)
+                        ).dockSegments(transition, shapes.radii.pill)
                         .padding(spacing.pillInset)
                         .selectableGroup(),
             ) {
@@ -700,7 +709,7 @@ private fun Dock(
                 onClick = actions.onNewTab,
                 size = controlHeight,
                 fill = if (showingPrivate) colors.privateAccent else colors.accent,
-                modifier = Modifier.dockArrival(transition).testTag(TAB_NEW_TAG),
+                modifier = Modifier.dockArrival(transition, newTabSpot).testTag(TAB_NEW_TAG),
             ) {
                 Icon(
                     imageVector = FetchIcons.Plus,
@@ -712,7 +721,7 @@ private fun Dock(
                 label = stringResource(R.string.tabs_done),
                 onClick = actions.onDismiss,
                 size = controlHeight,
-                modifier = Modifier.dockArrival(transition).testTag(TAB_DONE_TAG),
+                modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
             ) {
                 Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
             }
@@ -816,7 +825,34 @@ private fun Segment(
 
 private val NoPictureChanges: StateFlow<Long> = MutableStateFlow(0L)
 
-private const val COLUMNS = 2
+/**
+ * How many columns of cards fit [available] width with [gap] between them: as many as stay at
+ * least [CARD_MIN_WIDTH] wide, two on a phone and up to four on an unfolded Fold or a tablet,
+ * so cards never grow to the size of the screen they picture. The grid fills from the bottom
+ * whatever the count; a short set leaves the top empty.
+ */
+internal fun switcherColumns(
+    available: Dp,
+    gap: Dp,
+): Int = ((available + gap) / (CARD_MIN_WIDTH + gap)).toInt().coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+/** [switcherColumns] of the grid's width, as equal columns (as [GridCells.Fixed] shares them). */
+private data object SwitcherColumns : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(
+        availableSize: Int,
+        spacing: Int,
+    ): List<Int> {
+        val count = switcherColumns(availableSize.toDp(), spacing.toDp())
+        val cells = availableSize - spacing * (count - 1)
+        val size = cells / count
+        val remainder = cells % count
+        return List(count) { size + if (it < remainder) 1 else 0 }
+    }
+}
+
+private const val MIN_COLUMNS = 2
+private const val MAX_COLUMNS = 4
+internal val CARD_MIN_WIDTH = 180.dp
 
 /** Taller than wide, like the phone page each card pictures. */
 private const val CARD_ASPECT = 0.74f
@@ -828,7 +864,9 @@ private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
 private val DOCK_MAX_WIDTH = 480.dp
-private val GRID_MAX_WIDTH = 720.dp
+
+/** Four cards of about 240 dp across, with their gaps and the gutters. */
+private val GRID_MAX_WIDTH = 1040.dp
 private val EMPTY_MAX_WIDTH = 360.dp
 
 const val TAB_SWITCHER_TAG = "tab_switcher"

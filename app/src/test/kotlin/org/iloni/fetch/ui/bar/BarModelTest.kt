@@ -155,4 +155,27 @@ class BarModelTest {
         strategy: CollapseStrategy,
         side: UrlPillSide = UrlPillSide.Right,
     ) = pillPlacement(tier, mode, strategy, side)
+
+    // The site a long host keeps whole
+
+    @Test
+    fun theSiteIsTheEndThatNamesWhoOwnsTheHost() {
+        assertEquals("wikipedia.org", siteOf("en.wikipedia.org"))
+        assertEquals("evil.test", siteOf("paypal.com.account-verify.evil.test"))
+        assertEquals("bbc.co.uk", siteOf("news.bbc.co.uk"))
+        assertEquals("github.io", siteOf("someone.github.io"))
+        assertEquals("example.com", siteOf("example.com"))
+        assertEquals("localhost", siteOf("localhost"))
+    }
+
+    @Test
+    fun theSiteErrsLongNeverShort() {
+        // Without a suffix list, a short label before a country code may be a suffix: keep it.
+        assertEquals("example.com.au", siteOf("shop.example.com.au"))
+        assertEquals("foo.bar.io", siteOf("foo.bar.io"))
+        // An address is all site.
+        assertEquals("192.168.1.20", siteOf("192.168.1.20"))
+        assertEquals("[::1]", siteOf("[::1]"))
+        assertEquals("example.com.", siteOf("www2.example.com."))
+    }
 }

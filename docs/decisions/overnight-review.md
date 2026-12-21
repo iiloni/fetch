@@ -282,7 +282,9 @@ entry, they may mark it **Reviewed** or delete it.
   offers Back, and "Desktop site" after a crash runs the pending recovery; no pull-to-refresh
   over the new tab page; the pill reads the host by hand instead of `java.net.URI`, so an
   address it cannot parse never shows its `user@` part, and long hosts elide from the start
-  so the owning domain stays visible; the bar's keyboard flag resets when no soft keyboard
+  so the owning domain stays visible (*refined by FET-27:* a long host now reads from its
+  start and loses its middle, keeping its site, roughly the registrable domain, whole:
+  `en.…wikipedia.org`, `paypal.co…evil.test`); the bar's keyboard flag resets when no soft keyboard
   came up. Declined: giving the engine view `imePadding`. GeckoView 162 forwards the IME
   inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
   shrinks the visual viewport and scrolls the focused field into view; resizing the view
@@ -824,6 +826,8 @@ entry, they may mark it **Reviewed** or delete it.
   when on) moves between the sets, as the switcher's Tabs / Private toggle does; switching to an
   empty private set opens a private tab and starts editing, like the menu's "New private tab".
   The `+` at the strip's end opens a tab in the set showing.
+  *Superseded by FET-27:* the strip has no switch; the sets switch in the tab switcher, which a
+  swipe up on the strip also opens, and the URL pill narrowed to 25% of the row (240–320 dp).
 - **Bar states in the Expanded tier** keep FET-8's shape: the strip steps aside while editing,
   finding in the page or collapsed, the editing and find pill grow from the URL pill's side up
   to 640 dp, and the collapse strategies place the mini-pill as in Compact (`Side` follows the

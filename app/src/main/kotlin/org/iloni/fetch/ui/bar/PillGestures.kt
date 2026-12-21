@@ -3,8 +3,6 @@ package org.iloni.fetch.ui.bar
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -16,7 +14,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -175,8 +178,9 @@ internal fun rubberBand(
 private const val RUBBER_BAND = 0.55f
 
 /**
- * Swipes on the pill: sideways to the adjacent tab, up to the tab switcher. The pill follows
- * the finger ([offsetX], [offsetY]), ticks once as the swipe passes the point where releasing
+ * Swipes on the pill: sideways to the adjacent tab, up to the tab switcher; the Expanded
+ * tier's tab strip takes the same swipe up. The pill follows the finger ([offsetX],
+ * [offsetY]), ticks once as the swipe passes the point where releasing
  * commits, and settles on the bar spring. Only a drag past the touch slop is taken, and it then
  * consumes its moves, so the address, the tab count and the menu still get their taps, and a
  * swipe that starts on one of them cancels its tap instead of firing it.
@@ -204,22 +208,19 @@ internal class PillSwipeState(
     /**
      * Must run on an element the drag does not move (before the [offsetX] translation in the
      * modifier chain), or the finger's positions would shrink as the pill follows them.
+     *
+     * On [PointerEventPass.Main] the element's children see each move first, which suits the
+     * pill, whose controls only tap. On [PointerEventPass.Initial] the drag is claimed before
+     * the children see it, so a scrolling child (the tab strip's list) never takes a swipe the
+     * element has locked onto, and its taps are cancelled; a drag the element does not take is
+     * left to the children whole.
      */
-    suspend fun PointerInputScope.detect() {
+    suspend fun PointerInputScope.detect(pass: PointerEventPass = PointerEventPass.Main) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            var axis = PillDragAxis.None
-            val dragStart =
-                awaitTouchSlopOrCancellation(down.id) { change, _ ->
-                    val way = PillDragAxis.of(change.position - down.position)
-                    val taken = way == PillDragAxis.Up || (way == PillDragAxis.Horizontal && sideways.value)
-                    if (taken) {
-                        axis = way
-                        change.consume()
-                    }
-                } ?: return@awaitEachGesture
+            val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
+            val (dragStart, axis, travelled) = awaitSwipeSlop(down, pass) ?: return@awaitEachGesture
             settling?.cancel()
-            var total = dragStart.position - down.position
+            var total = travelled
             var result = PillSwipe.None
             try {
                 val velocity = VelocityTracker()
@@ -247,7 +248,7 @@ internal class PillSwipeState(
                 if (armed) tick(axis)
                 follow()
                 val released =
-                    drag(dragStart.id) { change ->
+                    followDrag(dragStart.id, pass) { change ->
                         total += change.positionChange()
                         change.consume()
                         velocity.addPosition(change.uptimeMillis, down.position + total)
@@ -268,6 +269,78 @@ internal class PillSwipeState(
                 val switchedTab = result == PillSwipe.NextTab || result == PillSwipe.PreviousTab
                 settle(fromX = if (switchedTab) -sign(total.x) * policy.tabDistance * ENTRY_FRACTION else offsetX)
             }
+        }
+    }
+
+    /**
+     * Waits for the drag that began at [down] to pass the touch slop a way this element takes,
+     * and returns the move that passed it, consumed, with the way it went and how far it has
+     * come; null when the fingers lift first or another handler takes the drag.
+     *
+     * On [PointerEventPass.Main] a drag that passes the slop a way the element does not take
+     * is measured afresh from there, so one that wanders before going up still opens the
+     * switcher. On [PointerEventPass.Initial] the element shares the drag with a scrolling
+     * child, so a drag that first goes another way is the child's for the whole gesture.
+     */
+    private suspend fun AwaitPointerEventScope.awaitSwipeSlop(
+        down: PointerInputChange,
+        pass: PointerEventPass,
+    ): SwipeStart? {
+        val slop = viewConfiguration.touchSlop
+        val firstWayOnly = pass == PointerEventPass.Initial
+        var pointer = down.id
+        var total = Offset.Zero
+        var sinceReset = Offset.Zero
+        while (true) {
+            val event = awaitPointerEvent(pass)
+            val change = event.changes.firstOrNull { it.id == pointer } ?: return null
+            if (change.isConsumed) return null
+            if (change.changedToUpIgnoreConsumed()) {
+                // Another finger still down carries the drag on.
+                pointer = event.changes.firstOrNull { it.pressed }?.id ?: return null
+                continue
+            }
+            val delta = change.positionChange()
+            total += delta
+            sinceReset += delta
+            if (sinceReset.getDistance() >= slop) {
+                val way = PillDragAxis.of(total)
+                val taken = way == PillDragAxis.Up || (way == PillDragAxis.Horizontal && sideways.value)
+                if (taken) {
+                    change.consume()
+                    return SwipeStart(change, way, total)
+                }
+                if (firstWayOnly) return null
+                sinceReset = Offset.Zero
+            }
+            // A move an ancestor takes after the children have seen it cancels the swipe too.
+            if (pass == PointerEventPass.Main) {
+                awaitPointerEvent(PointerEventPass.Final)
+                if (change.isConsumed) return null
+            }
+        }
+    }
+
+    /**
+     * Calls [onDrag] for each move of the drag led by [pointer] on [pass], passing the lead to
+     * another finger when it lifts, until the last finger lifts (true) or another handler takes
+     * the drag first (false).
+     */
+    private suspend fun AwaitPointerEventScope.followDrag(
+        pointer: PointerId,
+        pass: PointerEventPass,
+        onDrag: (PointerInputChange) -> Unit,
+    ): Boolean {
+        var lead = pointer
+        while (true) {
+            val event = awaitPointerEvent(pass)
+            val change = event.changes.firstOrNull { it.id == lead } ?: return false
+            if (change.changedToUpIgnoreConsumed()) {
+                lead = event.changes.firstOrNull { it.pressed }?.id ?: return true
+                continue
+            }
+            if (change.isConsumed) return false
+            if (change.positionChange() != Offset.Zero) onDrag(change)
         }
     }
 
@@ -326,11 +399,19 @@ internal fun rememberPillSwipeState(
     }
 }
 
-/** Detects [state]'s swipes on this element while [enabled]. */
+/** Detects [state]'s swipes on this element while [enabled], on [pass] (see [PillSwipeState.detect]). */
 internal fun Modifier.pillSwipes(
     state: PillSwipeState,
     enabled: Boolean,
-): Modifier = if (enabled) pointerInput(state) { with(state) { detect() } } else this
+    pass: PointerEventPass = PointerEventPass.Main,
+): Modifier = if (enabled) pointerInput(state, pass) { with(state) { detect(pass) } } else this
+
+/** The move that took a swipe past the touch slop, the way it went and how far it had come. */
+private data class SwipeStart(
+    val change: PointerInputChange,
+    val axis: PillDragAxis,
+    val travelled: Offset,
+)
 
 /** How far to the side the new tab's pill starts, as a share of the switch distance. */
 private const val ENTRY_FRACTION = 0.6f

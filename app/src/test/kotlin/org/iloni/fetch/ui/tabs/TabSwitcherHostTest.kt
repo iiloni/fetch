@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** The switcher coming and going: the hero between the page and a card, or the pill when it cannot fly. */
 @RunWith(AndroidJUnit4::class)
@@ -234,6 +235,107 @@ class TabSwitcherHostTest {
         advance(LANDED_MS - NEARLY_DONE_MS)
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         assertFalse("the bar has its pill back as the switcher goes", pill.lent)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun theTogglesSegmentsArriveInsideTheShellNotAheadOfIt() {
+        barAt(::pillAtTheBottom)
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(2 * FRAME_MS)
+        advance(HALFWAY_MS)
+
+        // Midway the shell is still between the pill and the toggle, and the segments are in it.
+        val shell = shellBounds()
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        assertTrue("the shell ($shell) is not at the toggle ($toggle) yet", abs(shell.center.x - toggle.center.x) > 1f)
+        for (segment in listOf(TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG)) {
+            val center = bounds(segment).center
+            assertTrue("$segment ($center) rides in the shell ($shell)", abs(center.y - shell.center.y) <= 1f)
+        }
+        val regular = bounds(TAB_SEGMENT_REGULAR_TAG)
+        val private = bounds(TAB_SEGMENT_PRIVATE_TAG)
+        assertEquals("the segments are centered in the shell", shell.center.x, (regular.left + private.right) / 2f, 1f)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        // At rest they are simply the toggle's.
+        val settled = bounds(TAB_SEGMENTS_TAG)
+        assertEquals(
+            settled.center.x,
+            (bounds(TAB_SEGMENT_REGULAR_TAG).left + bounds(TAB_SEGMENT_PRIVATE_TAG).right) / 2f,
+            1f,
+        )
+    }
+
+    @Test
+    fun newTabAndDoneGrowInOnceTheShellHasPassedThemAndGoAsItSetsOff() {
+        val pill = barAt(::pillAtTheBottom)
+        show()
+        open = true
+        compose.waitForIdle()
+        val rest = listOf(TAB_NEW_TAG, TAB_DONE_TAG).associateWith(::bounds)
+        // As the Expanded tier's URL pill: on the right, level with the dock, so the shell
+        // narrowing from it into the toggle sweeps across where New tab and Done sit.
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        val right = rest.getValue(TAB_DONE_TAG).right
+        pill.bounds = Rect(right - with(compose.density) { 240.dp.toPx() }, toggle.top, right, toggle.bottom)
+        open = false
+        compose.waitForIdle()
+
+        /** Each frame's shell and how wide each control is drawn (half its width before it grows). */
+        fun frames(): List<Pair<Rect, Map<String, Float>>> {
+            val seen = mutableListOf<Pair<Rect, Map<String, Float>>>()
+            repeat(40) {
+                compose.mainClock.advanceTimeByFrame()
+                // Not there yet on the way in; gone at the end of the way out.
+                if (!present(TAB_DOCK_SHELL_TAG) || !present(TAB_NEW_TAG)) {
+                    if (seen.isNotEmpty()) return seen
+                } else {
+                    seen += shellBounds() to rest.keys.associateWith { bounds(it).width }
+                }
+            }
+            return seen
+        }
+
+        fun assertGrowsInClearOfTheShell(frames: List<Pair<Rect, Map<String, Float>>>) {
+            for ((tag, at) in rest) {
+                // The pill spans the row, so the shell does cross each control on its way.
+                assertTrue("the shell crosses $tag", frames.any { (shell, _) -> shell.overlaps(at) })
+                for ((shell, widths) in frames) {
+                    val growing = widths.getValue(tag) > at.width / 2f + 1f
+                    assertFalse("$tag grows in under the shell ($shell)", growing && shell.overlaps(at))
+                }
+                // At a calm pace, not squeezed into the end of the morph: still growing ten
+                // frames after it starts.
+                val start = frames.indexOfFirst { (_, widths) -> widths.getValue(tag) > at.width / 2f + 1f }
+                assertTrue("$tag grows in", start >= 0)
+                assertTrue("$tag grows in calmly", frames[start + 10].second.getValue(tag) < at.width - 1f)
+            }
+        }
+
+        fun assertGoesAsTheShellSetsOff(frames: List<Pair<Rect, Map<String, Float>>>) {
+            for ((tag, at) in rest) {
+                val reached = frames.indexOfFirst { (shell, _) -> shell.overlaps(at) }
+                assertTrue("the shell crosses $tag", reached >= 0)
+                // Already more than half gone (its scale runs from 1/2 to 1 as it fades) by the
+                // time the glass gets to it, so it fades away under the glass, not in its way.
+                val width = frames[reached].second.getValue(tag)
+                assertTrue("$tag is $width wide as the shell reaches it", width < at.width * 0.75f)
+            }
+        }
+
+        compose.mainClock.autoAdvance = false
+        open = true
+        assertGrowsInClearOfTheShell(frames())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        open = false
+        assertGoesAsTheShellSetsOff(frames())
         compose.mainClock.autoAdvance = true
     }
 
@@ -466,6 +568,9 @@ class TabSwitcherHostTest {
         compose.waitForIdle()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
     }
+
+    private fun present(tag: String): Boolean =
+        compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /** Lets the last change reach composition, then runs [ms] of frames. */
     private fun advance(ms: Long) {

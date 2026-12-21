@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.bar
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -45,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -63,12 +65,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -80,12 +84,17 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -139,12 +148,10 @@ data class BarActions(
     val onSelectTab: (String) -> Unit = {},
     /** The strip's close control on a tab. */
     val onCloseTab: (String) -> Unit = {},
-    /** The strip's private browsing switch: true shows the private tabs. */
-    val onShowPrivate: (Boolean) -> Unit = {},
     val onMenu: () -> Unit = {},
     /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
     val onSwipeToTab: (delta: Int) -> Unit = {},
-    /** A swipe up on the pill: the tab switcher. */
+    /** A swipe up on the pill, or on the Expanded tier's tab strip: the tab switcher. */
     val onSwipeUp: () -> Unit = {},
     val onFindQueryChange: (TextFieldValue) -> Unit = {},
     val onFindNext: () -> Unit = {},
@@ -160,7 +167,8 @@ data class BarActions(
  * The tab switcher also borrows the pill: while [lent], the bar draws neither its glass nor
  * what is on it, and the switcher draws [face] (what the pill shows, without its glass) on a
  * glass of its own that morphs from the pill into the switcher's dock, so there is only ever
- * one pill on screen.
+ * one pill on screen. The Expanded tier's tab strip is lent with it ([stripFace] at
+ * [stripBounds]), which the switcher slides off the bottom edge and back.
  */
 @Stable
 class BarAnchor {
@@ -173,7 +181,34 @@ class BarAnchor {
 
     /** Read while drawing, so the bar and its stand-in trade places on the same frame. */
     var lent: Boolean by mutableStateOf(false)
+
+    /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
+    var stripBounds: Rect by mutableStateOf(Rect.Zero)
+        internal set
+
+    /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
+    var stripFace: GraphicsLayer? = null
+        internal set
 }
+
+/**
+ * Lent to the tab switcher ([BarAnchor.lent]), what this draws still draws, into [unseen], a
+ * layer nothing shows, so its face stays current while the switcher shows it instead.
+ */
+private fun Modifier.lentTo(
+    anchor: BarAnchor,
+    unseen: GraphicsLayer,
+): Modifier =
+    drawWithContent {
+        if (anchor.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
+    }
+
+/** Draws what is inside through [face], so the switcher can show the same. */
+internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
+    drawWithContent {
+        face.record { this@drawWithContent.drawContent() }
+        drawLayer(face)
+    }
 
 /**
  * The bar in either tier (spec: The bar, Responsive tiers). One glass pill morphs between
@@ -186,7 +221,7 @@ class BarAnchor {
  * count and the strip. [tabs] fill the Expanded tier's strip. In the Compact tier the browsing
  * and collapsed pill take swipes: sideways to the tab before or after the active one, where
  * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher, which the
- * Expanded tier's pill also opens on a swipe up. [find] is what the Find in page pill shows.
+ * Expanded tier's pill and tab strip also open on a swipe up. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds.
@@ -243,6 +278,8 @@ fun BrowserBar(
         if (expanded) strip.width = (maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)
         val stripList = rememberLazyListState()
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+        val stripFace = rememberGraphicsLayer()
+        val stripUnseen = rememberGraphicsLayer()
         AnimatedVisibility(
             visible = expanded && mode == BarMode.Browsing && !offScreen,
             modifier = Modifier.align(stripSide).width(strip.width),
@@ -262,9 +299,22 @@ fun BrowserBar(
                         onSelect = actions.onSelectTab,
                         onClose = actions.onCloseTab,
                         onNewTab = actions.onNewTab,
-                        onShowPrivate = actions.onShowPrivate,
+                        onSwipeUp = actions.onSwipeUp,
                     ),
                 list = stripList,
+                modifier =
+                    anchor?.let {
+                        SideEffect { it.stripFace = stripFace }
+                        DisposableEffect(it) { onDispose { it.stripBounds = Rect.Zero } }
+                        Modifier
+                            .onGloballyPositioned { coordinates ->
+                                // Only where it rests: leaving, it has nothing for the switcher to lend.
+                                val resting = transition.targetState == EnterExitState.Visible
+                                it.stripBounds = if (resting) coordinates.boundsInRoot() else Rect.Zero
+                            }.lentTo(it, stripUnseen)
+                    } ?: Modifier,
+                swipeable = transition.targetState == EnterExitState.Visible,
+                face = stripFace,
             )
         }
 
@@ -284,15 +334,9 @@ fun BrowserBar(
         val lending =
             anchor?.let {
                 SideEffect { it.face = face }
-                Modifier.drawWithContent {
-                    if (it.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
-                }
+                Modifier.lentTo(it, unseen)
             } ?: Modifier
-        val recordingFace =
-            Modifier.drawWithContent {
-                face.record { this@drawWithContent.drawContent() }
-                drawLayer(face)
-            }
+        val recordingFace = Modifier.recordingInto(face)
         // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
         // instead of sliding away with the bar.
         val anchoring =
@@ -408,8 +452,9 @@ private class StripPlacement {
 }
 
 /**
- * The Expanded tier's URL pill: a share of the row, within readable bounds, leaving at least
- * [reserved] of the row to the strip beside it.
+ * The Expanded tier's URL pill: a modest share of the row, within bounds that still show the
+ * lock, a host and the menu button, leaving at least [reserved] of the row to the strip beside
+ * it. The strip, which holds every tab, gets the rest.
  */
 internal fun expandedUrlPillWidth(
     rowWidth: Dp,
@@ -495,9 +540,11 @@ private fun tabSwipeActions(
     }
 }
 
-private const val URL_PILL_FRACTION = 0.4f
-private val URL_PILL_MIN = 320.dp
-private val URL_PILL_MAX = 440.dp
+private const val URL_PILL_FRACTION = 0.25f
+
+/** The lock, about 16 characters of host and the menu button. */
+private val URL_PILL_MIN = 240.dp
+private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
 private val MINI_PILL_HEIGHT = 36.dp
@@ -574,13 +621,7 @@ private fun AddressButton(
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
-            Text(
-                text = label.text(),
-                style = FetchTheme.typography.address,
-                color = colors.content,
-                maxLines = 1,
-                overflow = label.overflow,
-            )
+            AddressText(label, FetchTheme.typography.address, colors.content)
         }
     }
 }
@@ -598,13 +639,17 @@ private fun MiniPill(
         ) {
             PageGlyph(page, Modifier.size(14.dp))
             val label = page.label
-            Text(
-                text = if (label == AddressLabel.Empty) stringResource(R.string.tab_untitled) else label.text(),
-                style = FetchTheme.typography.label,
-                color = FetchTheme.colors.content,
-                maxLines = 1,
-                overflow = label.overflow,
-            )
+            if (label == AddressLabel.Empty) {
+                Text(
+                    text = stringResource(R.string.tab_untitled),
+                    style = FetchTheme.typography.label,
+                    color = FetchTheme.colors.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                AddressText(label, FetchTheme.typography.label, FetchTheme.colors.content)
+            }
         }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
@@ -965,12 +1010,73 @@ private const val MIN_VISIBLE_PROGRESS = 5
 private const val DISABLED_ALPHA = 0.45f
 private val PROGRESS_HEIGHT: Dp = 2.dp
 
+/** The page's [label] on one line, a host by [HostText] and anything else cut at its end. */
+@Composable
+private fun AddressText(
+    label: AddressLabel,
+    style: TextStyle,
+    color: Color,
+) {
+    if (label is AddressLabel.Host) {
+        HostText(label, style, color)
+    } else {
+        Text(text = label.text(), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /**
- * A host too long for the pill loses its start, never its end: the end names who owns the
- * site, so `login.bank.example.evil.test` cannot show as `login.bank.example…`.
+ * A host reads from its start, and one too long for the pill is cut before its [site]
+ * ([AddressLabel.Host.site]), which always stays whole: `en.…wikipedia.org`, never
+ * `en.wikipedia.o…`. The site names who owns the page, so `paypal.com.verify.evil.test`
+ * shows as `paypal.co…evil.test` and cannot pass for PayPal. Only a site too long on its own
+ * loses its start. Hosts are left to right in every locale.
  */
-private val AddressLabel.overflow: TextOverflow
-    get() = if (this is AddressLabel.Host) TextOverflow.StartEllipsis else TextOverflow.Ellipsis
+@Composable
+internal fun HostText(
+    label: AddressLabel.Host,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val site = label.site
+    val start = label.host.removeSuffix(site)
+    Layout(
+        content = {
+            // Read as one host, not two pieces of text.
+            Text(
+                text = start,
+                modifier = Modifier.clearAndSetSemantics { testTag = HOST_START_TAG },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = site,
+                modifier = Modifier.clearAndSetSemantics { testTag = HOST_SITE_TAG },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+            )
+        },
+        modifier = modifier.semantics { text = AnnotatedString(label.host) },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0)
+        val siteText = measurables[1]
+        val siteFits = siteText.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+        val sitePlaced = siteText.measure(loose)
+        // A site cut short is narrower than the room it had; none of that is the start's.
+        val room = if (siteFits) (constraints.maxWidth - sitePlaced.width).coerceAtLeast(0) else 0
+        val startPlaced = measurables[0].measure(loose.copy(maxWidth = room))
+        val shown = if (start.isEmpty()) 0 else startPlaced.width
+        val height = maxOf(startPlaced.height, sitePlaced.height)
+        layout((shown + sitePlaced.width).coerceAtLeast(constraints.minWidth), height) {
+            if (shown > 0) startPlaced.place(0, 0)
+            sitePlaced.place(shown, 0)
+        }
+    }
+}
 
 private fun AddressLabel.text(): String =
     when (this) {
@@ -983,6 +1089,8 @@ private fun AddressLabel.text(): String =
 const val BAR_TAG = "bar"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"
+internal const val HOST_START_TAG = "bar_host_start"
+internal const val HOST_SITE_TAG = "bar_host_site"
 const val ADDRESS_FIELD_TAG = "address_field"
 const val GO_BUTTON_TAG = "address_go"
 const val TAB_COUNT_TAG = "bar_tabs"

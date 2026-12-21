@@ -49,6 +49,21 @@ class FetchColorsTest {
     }
 
     @Test
+    fun theActiveTabsWashKeepsItsTitleLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for ((name, wash) in listOf(
+                "accent" to colors.accentSubtle,
+                "private accent" to colors.privateAccentSubtle,
+            )) {
+                for (page in worstCasePages + colors.background) {
+                    val backing = wash.compositeOver(colors.glassFallbackTint.compositeOver(page))
+                    colors.assertPair(7f, colors.content, backing, "content on the $name wash over ${page.toHex()}")
+                }
+            }
+        }
+    }
+
+    @Test
     fun thinGlassKeepsContentLegibleOverAnyPage() {
         for (colors in schemes) {
             val overApp = colors.glassTint.compositeOver(colors.background)
@@ -96,6 +111,7 @@ class FetchColorsTest {
                 colors.glassHighlight,
                 colors.glassShadow,
                 colors.accentSubtle,
+                colors.privateAccentSubtle,
             )) {
                 assertTrue("${overlay.toHex()} is an overlay", overlay.alpha in 0.01f..0.95f)
             }

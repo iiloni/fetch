@@ -318,18 +318,6 @@ fun BrowserScreen(
         startEditing("")
     }
 
-    // The strip's private browsing switch: a set with no tabs starts with a new one.
-    fun showPrivateTabs(isPrivate: Boolean) {
-        if (isPrivate == tabs.isPrivate) return
-        val target = if (isPrivate) tabs.privateTabs else tabs.normalTabs
-        if (target.isEmpty()) {
-            openNewTab(isPrivate)
-        } else {
-            haptics.tabSwitch()
-            controller.switchPrivateMode(isPrivate)
-        }
-    }
-
     // A link for another app: a regular tab hands it over at once, a private one asks first.
     fun openApp(request: AppLinkRequest) {
         val opened = launcher.launch(request.link)
@@ -532,7 +520,6 @@ fun BrowserScreen(
                             controller.selectTab(id)
                         },
                         onCloseTab = { id -> controller.closeTab(id) },
-                        onShowPrivate = ::showPrivateTabs,
                         onMenu = {
                             switcherOpen = false
                             menuOpen = true

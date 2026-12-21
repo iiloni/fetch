@@ -3,6 +3,8 @@ package org.iloni.fetch.ui.browser
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -395,12 +397,14 @@ class MultiTabScreenTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun aPrivateStripWearsTheBadge() {
+    fun aPrivateStripMarksItsTabsAsPrivate() {
         show(window = TABLET)
         compose.runOnIdle { controller.openTab("https://secret.example/", isPrivate = true) }
         compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
-        compose.onNodeWithContentDescription("Private tabs").assertIsDisplayed()
-        compose.onAllNodes(hasTestTag(TAB_CHIP_TAG)).fetchSemanticsNodes().let { assertEquals(1, it.size) }
+        compose.onAllNodes(hasTestTag(TAB_CHIP_TAG)).fetchSemanticsNodes().let { chips ->
+            assertEquals(1, chips.size)
+            assertEquals("Private", chips.single().config.getOrNull(SemanticsProperties.StateDescription))
+        }
     }
 
     @Test
