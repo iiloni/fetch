@@ -109,13 +109,13 @@ import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
+import org.iloni.fetch.ui.bar.BarCollapse
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
-import org.iloni.fetch.ui.bar.ScrollCollapse
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
@@ -190,7 +190,7 @@ fun BrowserScreen(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    var collapse by remember { mutableStateOf(ScrollCollapse()) }
+    val collapse = remember { BarCollapse() }
     val collapsePolicy by rememberUpdatedState(
         ScrollCollapsePolicy.of(browserSettings.collapseStrategy, browserSettings.expandOnlyOnTap),
     )
@@ -230,7 +230,7 @@ fun BrowserScreen(
         finding = true
         imeFromBar = true
         menuOpen = false
-        collapse = collapse.expanded()
+        collapse.expand()
     }
 
     // The search itself is cleared by the effect that follows [finding] and the session.
@@ -251,7 +251,7 @@ fun BrowserScreen(
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
-        collapse = ScrollCollapse(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        collapse.reset(scrollY = current?.scroll?.value?.scrollY ?: 0)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -274,11 +274,11 @@ fun BrowserScreen(
         }
         // The bar comes back quietly: no haptic, however it expands.
         launch {
-            current.scroll.collect { scroll -> collapse = collapse.scrolledTo(scroll.scrollY, collapsePolicy) }
+            current.scroll.collect { scroll -> collapse.scrolledTo(scroll.scrollY, collapsePolicy) }
         }
         launch {
             current.events.collect { event ->
-                if (event == EngineEvent.ShowToolbarRequested) collapse = collapse.expanded()
+                if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
             }
         }
     }
@@ -294,7 +294,7 @@ fun BrowserScreen(
 
     fun stopEditing() {
         editing = false
-        collapse = collapse.expanded()
+        collapse.expand()
         releaseKeyboard()
     }
 
@@ -525,7 +525,7 @@ fun BrowserScreen(
                                 haptics.reject()
                             }
                         },
-                        onExpand = { collapse = collapse.expanded() },
+                        onExpand = collapse::expand,
                         onTabs = ::openSwitcher,
                         onNewTab = { openNewTab(tabs.isPrivate) },
                         onSelectTab = { id ->
@@ -538,10 +538,7 @@ fun BrowserScreen(
                             menuOpen = true
                         },
                         onSwipeToTab = { delta ->
-                            if (controller.selectAdjacentTab(delta)) {
-                                collapse =
-                                    collapse.expanded()
-                            }
+                            if (controller.selectAdjacentTab(delta)) collapse.expand()
                         },
                         onSwipeUp = ::openSwitcher,
                         onFindQueryChange = { value ->

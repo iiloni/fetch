@@ -60,6 +60,17 @@ sent it). The engine is told the pill covers the bottom of the page, so fixed co
 stays above it. It steps aside with the pill (collapsed, editing, finding, fullscreen,
 picture-in-picture, the page's keyboard) and while a menu, sheet or the switcher is open.
 
+**Edge to edge, with every surface clear of what the system draws over it.** The window
+draws behind the system bars from its first frame (transparent bars in the theme, then
+`enableEdgeToEdge`), and each surface keeps clear of them through window insets: the bar,
+the switcher's dock, menus, sheets and Settings through `safeDrawing`, which also lifts them
+over the keyboard, and the page through `FetchTopSafeArea`. The page clears the status bar,
+and in landscape whatever stands at its sides, a navigation bar's buttons or a camera
+cutout (the Fold 7's cover screen, turned), with Fetch's background showing beside it, so
+nothing hides the page's edge or takes its taps; at the bottom it runs under the bar,
+which the engine is told covers it. In fullscreen and picture-in-picture the page takes the
+whole screen. The tab switcher's hero flies from where the page sits, inside those insets.
+
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change
 applies to each tab's next navigation rather than reloading it, so a fold never costs the

@@ -14,7 +14,11 @@ holds, update it in the same change rather than working around it.
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
 `MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
-`FetchTheme` and the system bars' icons follow `ThemeMode` live, from `AppContainer.themeMode`),
+`FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` live, from
+`AppContainer.themeMode`), opened from a splash in the palette's paper around the channel's icon
+(`Theme.Fetch`, with `Theme.Fetch.Splash.Light` and `.Dark` handed to `setSplashScreenTheme`
+for a Theme setting other than the device's, and held until the setting is read, at most
+400 ms),
 `singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
@@ -43,10 +47,11 @@ Compact, swipe sideways to the adjacent tab, following the finger with rubber-ba
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
-and clears the highlights), scroll collapse (`ScrollCollapse`, with `ScrollCollapsePolicy.of` turning the Expand only on
+and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
+state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
 bar expands without a haptic), pull-to-refresh, the page
-kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
+kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read while the page sits there, kept per
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
 page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
@@ -157,11 +162,12 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
 glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
 feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
-never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
+never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar and clear of side bars and cutouts,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
 top edge, blurred under thin glass and feathered into the page, or flat glass without a live
-blur), springs and eased curves (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+blur), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
+that crosses the screen) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of

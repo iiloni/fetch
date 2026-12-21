@@ -115,6 +115,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchShapes
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
@@ -274,7 +275,7 @@ fun BrowserBar(
     val motion = FetchTheme.motion
     val placement = pillPlacement(tier, mode, strategy, side)
     val offScreen = placement.hidden || hidden
-    val bias by animateFloatAsState(placement.bias, motion.bar(), label = "pillBias")
+    val bias by animateFractionAsState(placement.bias, motion.bar, label = "pillBias")
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hideOffset by animateDpAsState(
         if (offScreen) spacing.pillHeight + spacing.pillMargin * 2 + bottomInset else 0.dp,
@@ -397,7 +398,7 @@ fun BrowserBar(
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
         val navOnLeft = if (expanded) side == UrlPillSide.Right else LocalLayoutDirection.current == LayoutDirection.Ltr
-        val navSide by animateFloatAsState(if (navOnLeft) -1f else 1f, motion.bar(), label = "navSide")
+        val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
         val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
         Box(
             modifier =
@@ -1062,9 +1063,9 @@ private fun LoadProgress(
 ) {
     val motion = FetchTheme.motion
     // A load shows a sliver at once, so a slow first byte still reads as progress.
-    val fraction by animateFloatAsState(
+    val fraction by animateFractionAsState(
         if (page.isLoading) page.progress.coerceAtLeast(MIN_VISIBLE_PROGRESS) / 100f else 1f,
-        motion.quick(),
+        motion.quick,
         label = "progress",
     )
     val alpha by animateFloatAsState(if (page.isLoading) 1f else 0f, motion.quick(), label = "progressAlpha")

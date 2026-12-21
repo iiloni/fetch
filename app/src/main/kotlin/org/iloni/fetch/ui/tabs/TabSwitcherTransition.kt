@@ -108,8 +108,11 @@ class TabSwitcherTransition internal constructor() {
     /** The height of the dock and what sits on it, which cards scroll clear of. */
     internal var dockHeightPx: Int = 0
 
-    /** Where the page starts below the status bar, in the switcher's coordinates. */
-    internal var pageTopPx: Int = 0
+    /**
+     * Where the page sits in the switcher's coordinates: below the status bar and, in landscape,
+     * clear of a side navigation bar or cutout (`FetchTopSafeArea`).
+     */
+    internal var pageInsetsPx: PageInsets = PageInsets()
 
     /** The hero's card at rest, as the flight started: what the zoom and the hero land on. */
     private var restBounds: Rect? = null
@@ -171,7 +174,7 @@ class TabSwitcherTransition internal constructor() {
     internal fun page(
         width: Float,
         height: Float,
-    ): Rect = Rect(0f, pageTopPx.toFloat(), width, height)
+    ): Rect = with(pageInsetsPx) { Rect(left.toFloat(), top.toFloat(), width - right, height) }
 
     /**
      * The zoom of the grid during a flight, or null without one: as if the camera pulls back out
@@ -730,3 +733,10 @@ private const val PILL_LIFT_FRACTION = 8
 const val TAB_HERO_TAG = "tab_hero"
 const val TAB_DOCK_SHELL_TAG = "tab_dock_shell"
 const val TAB_STRIP_STAND_IN_TAG = "tab_strip_stand_in"
+
+/** The page's insets from the switcher's edges, in pixels. */
+internal data class PageInsets(
+    val left: Int = 0,
+    val top: Int = 0,
+    val right: Int = 0,
+)

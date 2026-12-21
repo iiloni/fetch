@@ -1,0 +1,62 @@
+package org.iloni.fetch.ui.bar
+
+import androidx.compose.runtime.snapshots.Snapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BarCollapseTest {
+    private val policy = ScrollCollapsePolicy()
+
+    /** How many snapshot writes [block] makes: each one would recompose whoever read the state. */
+    private fun writesDuring(block: () -> Unit): Int {
+        var writes = 0
+        Snapshot.observe(writeObserver = { writes++ }, block = block)
+        return writes
+    }
+
+    @Test
+    fun followsTheScrollCollapseMachine() {
+        val collapse = BarCollapse()
+        var machine = ScrollCollapse()
+        for (y in listOf(10, 40, 90, 200, 180, 170, 150, 400, 5)) {
+            collapse.scrolledTo(y, policy)
+            machine = machine.scrolledTo(y, policy)
+            assertEquals("at $y", machine.collapsed, collapse.collapsed)
+        }
+    }
+
+    @Test
+    fun aScrollWritesStateOnlyWhenTheBarFlips() {
+        val collapse = BarCollapse()
+        // Frame by frame down a long page: the bar collapses once, then nothing changes.
+        val down = writesDuring { for (y in 20..3_000 step 8) collapse.scrolledTo(y, policy) }
+        assertTrue(collapse.collapsed)
+        assertEquals(1, down)
+        // And back up, past the expand threshold, then on up the page.
+        val up = writesDuring { for (y in 3_000 downTo 2_000 step 4) collapse.scrolledTo(y, policy) }
+        assertFalse(collapse.collapsed)
+        assertEquals(1, up)
+    }
+
+    @Test
+    fun expandAndResetShowTheBarAndKeepCounting() {
+        val collapse = BarCollapse()
+        collapse.scrolledTo(500, policy)
+        assertTrue(collapse.collapsed)
+        collapse.expand()
+        assertFalse(collapse.collapsed)
+        // The position was kept: a further small scroll down counts from 500.
+        collapse.scrolledTo(530, policy)
+        assertFalse(collapse.collapsed)
+        collapse.scrolledTo(560, policy)
+        assertTrue(collapse.collapsed)
+
+        collapse.reset(scrollY = 1_000)
+        assertFalse(collapse.collapsed)
+        collapse.scrolledTo(1_040, policy)
+        assertFalse("counts from the reset position", collapse.collapsed)
+        assertEquals(0, writesDuring { collapse.expand() })
+    }
+}

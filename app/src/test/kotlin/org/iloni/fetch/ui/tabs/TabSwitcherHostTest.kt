@@ -679,7 +679,7 @@ class TabSwitcherHostTest {
     private companion object {
         const val FRAME_MS = 16L
 
-        /** Long enough for the hero spring to settle, frame by frame. */
+        /** Long enough for the zoom and the switcher's springs to settle, frame by frame. */
         const val SETTLE_FRAMES = 90
 
         /** Into the zoom, well before it lands. */

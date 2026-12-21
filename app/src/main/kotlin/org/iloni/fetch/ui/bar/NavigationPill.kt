@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import org.iloni.fetch.R
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.ui.icons.FetchIcons
@@ -56,7 +57,10 @@ internal fun NavigationPill(
         exit = ExitTransition.None,
     ) {
         // 0 at rest, 1 off screen; the visibility waits for it before the pill goes.
-        val away by transition.animateFloat({ motion.bar() }, label = "navFlight") { state ->
+        val away by transition.animateFloat(
+            { motion.bar(FetchMotion.FRACTION_THRESHOLD) },
+            label = "navFlight",
+        ) { state ->
             if (state == EnterExitState.Visible) 0f else 1f
         }
         val shape = FetchTheme.shapes.pill

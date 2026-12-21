@@ -9,18 +9,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class FetchMotionTest {
     private val motion = FetchMotion()
     private val reduced = FetchMotion(reducedMotion = true)
 
-    private fun FetchMotion.springs() =
-        mapOf("bar" to bar, "sheet" to sheet, "quick" to quick, "hero" to hero, "pane" to pane)
+    private fun FetchMotion.springs() = mapOf("bar" to bar, "sheet" to sheet, "quick" to quick, "pane" to pane)
 
     @Test
     fun expressiveSpringsOvershootAndContainedOnesDoNot() {
         assertTrue("the bar morph has a little life", motion.bar.peak() > 1.001f)
-        assertTrue("the tab switcher is the most expressive", motion.hero.peak() > motion.bar.peak())
         assertEquals("panes never leave their edge", 1f, motion.pane.peak(), 0.0005f)
         assertEquals("quick changes land without a bounce", 1f, motion.quick.peak(), 0.0005f)
     }
@@ -37,7 +36,7 @@ class FetchMotionTest {
         assertEquals(motion.bar.stiffness, reduced.bar.stiffness)
         assertEquals(motion.sheet.stiffness, reduced.sheet.stiffness)
         assertEquals(motion.quick, reduced.quick)
-        assertEquals(motion.pane, reduced.hero)
+        assertEquals(motion.pane, reduced.pane)
     }
 
     @Test
@@ -47,7 +46,6 @@ class FetchMotionTest {
                 "bar" to (motion.bar<Float>() to motion.bar),
                 "sheet" to (motion.sheet<Float>() to motion.sheet),
                 "quick" to (motion.quick<Float>() to motion.quick),
-                "hero" to (motion.hero<Float>() to motion.hero),
                 "pane" to (motion.pane<Float>() to motion.pane),
             )
         for ((name, pair) in specs) {
@@ -95,6 +93,31 @@ class FetchMotionTest {
         assertSame(FetchMotion.ZoomEasing, spec.easing)
         val half = motion.zoom<Float>(distance = 0.5f) as TweenSpec<Float>
         assertEquals(FetchMotion.ZOOM_DURATION_MILLIS / 2, half.durationMillis)
+    }
+
+    @Test
+    fun fractionSpringsLandWithinAboutAPixelAcrossALargeScreen() {
+        // The pill's bias or the nav pill's flight, carrying something across a tablet.
+        val travelPx = 2_000f
+
+        // What is left when the spring is declared finished: the last frame jumps it at once.
+        fun lastFrameJumpPx(spec: FiniteAnimationSpec<Float>): Float {
+            val animation = TargetBasedAnimation(spec, Float.VectorConverter, 0f, 1f)
+            val atEnd = animation.getValueFromNanos(animation.durationNanos - 1)
+            return abs(1f - atEnd) * travelPx
+        }
+        for (spring in listOf(motion.bar, motion.sheet, motion.quick, motion.pane)) {
+            val fine = spring.spec(FetchMotion.FRACTION_THRESHOLD) as SpringSpec<Float>
+            assertEquals(FetchMotion.FRACTION_THRESHOLD, fine.visibilityThreshold)
+            val jump = lastFrameJumpPx(fine)
+            assertTrue("$spring ends with a $jump px jump", jump < 1.5f)
+        }
+        assertTrue(
+            "Compose's default threshold leaves a visible jump on a fraction",
+            lastFrameJumpPx(motion.bar<Float>()) > 5f,
+        )
+        val bar = motion.bar<Float>(FetchMotion.FRACTION_THRESHOLD) as SpringSpec<Float>
+        assertEquals(FetchMotion.FRACTION_THRESHOLD, bar.visibilityThreshold)
     }
 
     /** The furthest a 0 to 1 animation on this spring travels. */

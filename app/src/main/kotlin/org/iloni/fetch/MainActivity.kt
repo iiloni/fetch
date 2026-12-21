@@ -1,12 +1,18 @@
 package org.iloni.fetch
 
 import android.content.Intent
+import android.content.res.Resources
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StyleRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -50,7 +57,9 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * opened from the menu), then the active tab's prompts and permission requests
  * ([EnginePromptHost]) and the download confirmation ([DownloadPromptHost]) over both, so a
  * page that asks while Settings is open is still answered. Everything is drawn in the Theme
- * setting ([FetchAppTheme]).
+ * setting ([FetchAppTheme]), from a cold start's splash on: the system draws that before Fetch
+ * runs, so the activity hands it the setting's theme for next time and holds it until the
+ * setting is read.
  *
  * The self-updater checks at launch (at most daily, stable and preview only), lives on Settings'
  * Updates page and, the first time it finds a release, offers it in a dialog over the browser
@@ -66,6 +75,9 @@ class MainActivity : ComponentActivity() {
 
     private var inPictureInPicture by mutableStateOf(false)
 
+    // Whether a composition has drawn in the Theme setting rather than the device's mode yet.
+    private var themeComposed = false
+
     // The activity's, not the composition's: a link from another app closes Settings so its tab
     // shows, and a recreation keeps it open (saved below).
     private var settingsOpen by mutableStateOf(false)
@@ -80,6 +92,8 @@ class MainActivity : ComponentActivity() {
         val container = appContainer
         // Starts reading the Theme setting now, so it is usually known by the first frame.
         container.themeMode
+        holdSplashUntilThemeIsKnown()
+        followThemeInSplash()
         container.engine.setActivityLauncher(engineActivities)
         // A recreated activity is handed the intent that first started it; its link is a tab already.
         if (savedInstanceState == null) openLink(intent)
@@ -89,6 +103,9 @@ class MainActivity : ComponentActivity() {
         container.updater.checkOnLaunch()
         setContent {
             val themeMode by container.themeMode.collectAsStateWithLifecycle()
+            // After the composition applies the setting and before that frame draws: the splash
+            // may go once the frame it uncovers is in the setting's theme.
+            SideEffect { if (themeMode != null) themeComposed = true }
             // Until the setting is read (usually before the first frame), the device's mode.
             FetchAppTheme(mode = themeMode ?: ThemeMode.System) {
                 Box(Modifier.fillMaxSize()) {
@@ -168,6 +185,43 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /**
+     * Keeps the splash up until the composition has the Theme setting (usually well before the
+     * first frame is ready anyway), so the first frame is drawn in it rather than in the device's
+     * mode and then redrawn. Never longer than [SPLASH_HOLD_MAX_MS]: a slow read shows the device's mode.
+     */
+    private fun holdSplashUntilThemeIsKnown() {
+        val content = findViewById<View>(android.R.id.content)
+        val start = SystemClock.uptimeMillis()
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val ready =
+                        splashMayEnd(
+                            themeKnown = themeComposed,
+                            heldMillis = SystemClock.uptimeMillis() - start,
+                        )
+                    if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return ready
+                }
+            },
+        )
+    }
+
+    /**
+     * The system draws the splash before Fetch runs, from a theme it keeps: the manifest's, in
+     * the device's mode, unless the app hands it another. Handing it the Theme setting's means
+     * the next cold start opens in that theme, with no flash of the device's.
+     */
+    private fun followThemeInSplash() {
+        lifecycleScope.launch {
+            appContainer.themeMode
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { mode -> splashScreen.setSplashScreenTheme(splashThemeFor(mode)) }
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun followPictureInPicture() {
         val browser = appContainer.browser
@@ -204,6 +258,23 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val STATE_SETTINGS_OPEN = "settingsOpen"
+
+/** The longest the splash waits for the Theme setting. */
+internal const val SPLASH_HOLD_MAX_MS = 400L
+
+internal fun splashMayEnd(
+    themeKnown: Boolean,
+    heldMillis: Long,
+): Boolean = themeKnown || heldMillis >= SPLASH_HOLD_MAX_MS
+
+/** The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. */
+@StyleRes
+internal fun splashThemeFor(mode: ThemeMode): Int =
+    when (mode) {
+        ThemeMode.System -> Resources.ID_NULL
+        ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light
+        ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark
+    }
 
 /**
  * The web address another app asked Fetch to open (`ACTION_VIEW`), or null. The activity is
