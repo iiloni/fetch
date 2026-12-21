@@ -62,9 +62,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -76,12 +78,17 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -542,13 +549,7 @@ private fun AddressButton(
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
-            Text(
-                text = label.text(),
-                style = FetchTheme.typography.address,
-                color = colors.content,
-                maxLines = 1,
-                overflow = label.overflow,
-            )
+            AddressText(label, FetchTheme.typography.address, colors.content)
         }
     }
 }
@@ -566,13 +567,17 @@ private fun MiniPill(
         ) {
             PageGlyph(page, Modifier.size(14.dp))
             val label = page.label
-            Text(
-                text = if (label == AddressLabel.Empty) stringResource(R.string.tab_untitled) else label.text(),
-                style = FetchTheme.typography.label,
-                color = FetchTheme.colors.content,
-                maxLines = 1,
-                overflow = label.overflow,
-            )
+            if (label == AddressLabel.Empty) {
+                Text(
+                    text = stringResource(R.string.tab_untitled),
+                    style = FetchTheme.typography.label,
+                    color = FetchTheme.colors.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                AddressText(label, FetchTheme.typography.label, FetchTheme.colors.content)
+            }
         }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
@@ -933,12 +938,73 @@ private const val MIN_VISIBLE_PROGRESS = 5
 private const val DISABLED_ALPHA = 0.45f
 private val PROGRESS_HEIGHT: Dp = 2.dp
 
+/** The page's [label] on one line, a host by [HostText] and anything else cut at its end. */
+@Composable
+private fun AddressText(
+    label: AddressLabel,
+    style: TextStyle,
+    color: Color,
+) {
+    if (label is AddressLabel.Host) {
+        HostText(label, style, color)
+    } else {
+        Text(text = label.text(), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /**
- * A host too long for the pill loses its start, never its end: the end names who owns the
- * site, so `login.bank.example.evil.test` cannot show as `login.bank.example…`.
+ * A host reads from its start, and one too long for the pill is cut before its [site]
+ * ([AddressLabel.Host.site]), which always stays whole: `en.…wikipedia.org`, never
+ * `en.wikipedia.o…`. The site names who owns the page, so `paypal.com.verify.evil.test`
+ * shows as `paypal.co…evil.test` and cannot pass for PayPal. Only a site too long on its own
+ * loses its start. Hosts are left to right in every locale.
  */
-private val AddressLabel.overflow: TextOverflow
-    get() = if (this is AddressLabel.Host) TextOverflow.StartEllipsis else TextOverflow.Ellipsis
+@Composable
+internal fun HostText(
+    label: AddressLabel.Host,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val site = label.site
+    val start = label.host.removeSuffix(site)
+    Layout(
+        content = {
+            // Read as one host, not two pieces of text.
+            Text(
+                text = start,
+                modifier = Modifier.clearAndSetSemantics { testTag = HOST_START_TAG },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = site,
+                modifier = Modifier.clearAndSetSemantics { testTag = HOST_SITE_TAG },
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.StartEllipsis,
+            )
+        },
+        modifier = modifier.semantics { text = AnnotatedString(label.host) },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0)
+        val siteText = measurables[1]
+        val siteFits = siteText.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth
+        val sitePlaced = siteText.measure(loose)
+        // A site cut short is narrower than the room it had; none of that is the start's.
+        val room = if (siteFits) (constraints.maxWidth - sitePlaced.width).coerceAtLeast(0) else 0
+        val startPlaced = measurables[0].measure(loose.copy(maxWidth = room))
+        val shown = if (start.isEmpty()) 0 else startPlaced.width
+        val height = maxOf(startPlaced.height, sitePlaced.height)
+        layout((shown + sitePlaced.width).coerceAtLeast(constraints.minWidth), height) {
+            if (shown > 0) startPlaced.place(0, 0)
+            sitePlaced.place(shown, 0)
+        }
+    }
+}
 
 private fun AddressLabel.text(): String =
     when (this) {
@@ -951,6 +1017,8 @@ private fun AddressLabel.text(): String =
 const val BAR_TAG = "bar"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"
+internal const val HOST_START_TAG = "bar_host_start"
+internal const val HOST_SITE_TAG = "bar_host_site"
 const val ADDRESS_FIELD_TAG = "address_field"
 const val GO_BUTTON_TAG = "address_go"
 const val TAB_COUNT_TAG = "bar_tabs"

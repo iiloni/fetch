@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -184,20 +185,19 @@ internal fun TabStrip(
                 .graphicsLayer { translationY = swipes.offsetY }
                 .height(spacing.pillHeight)
                 .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
-                .testTag(TAB_STRIP_TAG)
-                .padding(spacing.pillInset),
+                .testTag(TAB_STRIP_TAG),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        val endZone = spacing.touchTarget + NEW_TAB_FEATHER
+        val chips = rememberGraphicsLayer()
+        BoxWithConstraints(Modifier.fillMaxSize().padding(spacing.pillInset)) {
             val gap = spacing.xs
             // The list runs under the new tab button to the strip's end; chips are sized for,
             // and kept in view within, the part of it clear of the button and its feather.
-            val endZone = spacing.touchTarget + NEW_TAB_FEATHER
             val viewport = (maxWidth - endZone).coerceAtLeast(0.dp)
             val chipWidth = tabChipWidth(viewport, tabs.size, gap)
             val closeOnEveryChip = chipWidth >= CLOSE_ON_EVERY_CHIP_FROM
             RevealActiveTab(tabs, list, chipWidth, gap, viewport)
             val motion = FetchTheme.motion
-            val chips = rememberGraphicsLayer()
             LazyRow(
                 state = list,
                 modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone),
@@ -222,11 +222,18 @@ internal fun TabStrip(
                     )
                 }
             }
-            if (FetchTheme.glass.mode != FetchGlassMode.Solid) {
-                BlurredEnd(chips, list, Modifier.align(Alignment.CenterEnd).width(endZone).fillMaxHeight())
-            }
-            NewTabButton(actions.onNewTab, Modifier.align(Alignment.CenterEnd))
         }
+        if (FetchTheme.glass.mode != FetchGlassMode.Solid) {
+            // Out to the strip's own edges and corners, not the inset the chips sit in, so the
+            // blur fills the strip's end rather than floating in a box inside it.
+            BlurredEnd(
+                chips = chips,
+                list = list,
+                inset = spacing.pillInset,
+                modifier = Modifier.align(Alignment.CenterEnd).width(endZone + spacing.pillInset).fillMaxHeight(),
+            )
+        }
+        NewTabButton(actions.onNewTab, Modifier.align(Alignment.CenterEnd).padding(end = spacing.pillInset))
     }
 }
 
@@ -250,14 +257,19 @@ private fun Modifier.fadeUnder(
 
 /**
  * The chips under the strip's end, blurred and feathering in where [fadeUnder] fades them out:
- * a chip scrolling toward the new tab button softens into the glass and passes under it.
+ * a chip scrolling toward the new tab button softens into the glass and passes under it. It
+ * spans the strip's end to its outer edges, clipped to the strip's end corners, and [chips]
+ * (recorded [inset] inside the strip) is drawn where the chips really are.
  */
 @Composable
 private fun BlurredEnd(
     chips: GraphicsLayer,
     list: LazyListState,
+    inset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val corner = FetchTheme.shapes.radii.pill
+    val end = RoundedCornerShape(topEnd = corner, bottomEnd = corner)
     Box(
         modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -274,15 +286,18 @@ private fun BlurredEnd(
                 .matchParentSize()
                 .graphicsLayer {
                     val radius = NEW_TAB_BLUR.toPx()
-                    renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                    // Decal: past the chips is clear, never their edge pixels smeared to the box.
+                    renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+                    shape = end
                     clip = true
                 }.drawBehind {
                     // Read so a scroll redraws the blur along with the chips it copies.
                     list.firstVisibleItemIndex
                     list.firstVisibleItemScrollOffset
-                    // The recording spans the whole list; line its end up with this box's.
-                    val shift = if (layoutDirection == LayoutDirection.Ltr) size.width - chips.size.width else 0f
-                    translate(left = shift) { drawLayer(chips) }
+                    // The recording spans the whole list, which ends [inset] before this box does.
+                    val pad = inset.toPx()
+                    val shift = if (layoutDirection == LayoutDirection.Ltr) size.width - pad - chips.size.width else pad
+                    translate(left = shift, top = pad) { drawLayer(chips) }
                 },
         )
     }

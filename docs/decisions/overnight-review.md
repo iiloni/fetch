@@ -282,7 +282,9 @@ entry, they may mark it **Reviewed** or delete it.
   offers Back, and "Desktop site" after a crash runs the pending recovery; no pull-to-refresh
   over the new tab page; the pill reads the host by hand instead of `java.net.URI`, so an
   address it cannot parse never shows its `user@` part, and long hosts elide from the start
-  so the owning domain stays visible; the bar's keyboard flag resets when no soft keyboard
+  so the owning domain stays visible (*refined by FET-27:* a long host now reads from its
+  start and loses its middle, keeping its site, roughly the registrable domain, whole:
+  `en.…wikipedia.org`, `paypal.co…evil.test`); the bar's keyboard flag resets when no soft keyboard
   came up. Declined: giving the engine view `imePadding`. GeckoView 162 forwards the IME
   inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
   shrinks the visual viewport and scrolls the focused field into view; resizing the view

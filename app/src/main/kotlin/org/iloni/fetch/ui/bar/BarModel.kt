@@ -95,7 +95,10 @@ sealed interface AddressLabel {
     /** A web page: its host, without `www.`. */
     data class Host(
         val host: String,
-    ) : AddressLabel
+    ) : AddressLabel {
+        /** The end of [host] that names who owns the site, kept whole however short the pill. */
+        val site: String get() = siteOf(host)
+    }
 
     /** A results page of the search engine: the query. */
     data class Search(
@@ -106,6 +109,23 @@ sealed interface AddressLabel {
     data class Raw(
         val text: String,
     ) : AddressLabel
+}
+
+/**
+ * The end of [host] that names who owns it: roughly the registrable domain (`wikipedia.org`
+ * for `en.wikipedia.org`, `bbc.co.uk` for `news.bbc.co.uk`) without a public suffix list. It
+ * errs long, never short: a two-letter country code takes a third label whenever the one
+ * before it could be a second-level suffix (three letters or fewer). An IP address or a host
+ * of two labels or fewer is all site.
+ */
+internal fun siteOf(host: String): String {
+    val bare = host.removeSuffix(".")
+    val labels = bare.split('.')
+    val numeric = labels.all { label -> label.isNotEmpty() && label.all(Char::isDigit) }
+    if (bare.startsWith('[') || numeric || labels.size <= 2) return host
+    val countryCode = labels.last().length == 2 && labels[labels.size - 2].length <= 3
+    val kept = if (countryCode) 3 else 2
+    return labels.takeLast(kept).joinToString(".") + host.substring(bare.length)
 }
 
 /**
