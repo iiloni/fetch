@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -172,6 +173,10 @@ fun TabSwitcher(
                     if (showingPrivate && privateTabs.isNotEmpty()) controlHeight + spacing.sm else 0.dp
             )
     val motion = FetchTheme.motion
+    if (transition != null) {
+        val pageTop = WindowInsets.systemBarsIgnoringVisibility.getTop(density)
+        SideEffect { transition.pageTopPx = pageTop }
+    }
 
     CompositionLocalProvider(
         LocalFetchGlassState provides rememberHazeState(),
@@ -196,7 +201,7 @@ fun TabSwitcher(
                     transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
                     contentAlignment = Alignment.Center,
                     label = "switcher set",
-                    modifier = Modifier.fillMaxSize().switcherChrome(transition),
+                    modifier = Modifier.fillMaxSize().switcherZoom(transition),
                 ) { private ->
                     TabGrid(
                         tabs = if (private) privateTabs else normalTabs,

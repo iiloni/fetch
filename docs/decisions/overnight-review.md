@@ -893,6 +893,14 @@ This updates FET-11's *Hero motion* and dock bullets.
   that the surface stays the same node). The hero crossfades with the live page over the first
   or last fifth of its flight. The switcher's background, cards and dock fade in around it, and
   the dock rises.
+- **A zoom, without overshoot.** The owner asked for the hero to land at its size rather than
+  dip under it, and for the app to look as if it zooms out of the tab. Both directions now use
+  their springs' settled form (`FetchSpring.settled()`: same speed, no overshoot). The grid is
+  scaled about the hero's card: at the start that card is as wide as the page, with its top at
+  the page's top, so its neighbors lie mostly off screen. The scale eases geometrically back to
+  1 as the card reaches its place, so the camera seems to pull back steadily. The hero morphs
+  between the page and the card where the zoom has it. Cards are measured only at rest (not in
+  flight), and the zoom is worked out from those positions, so it never feeds back on itself.
 - **The pill when there is no card to land on.** The hero flies only to a card the grid has
   laid out in full view, above the dock. That rules out the other set showing, a card
   scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those

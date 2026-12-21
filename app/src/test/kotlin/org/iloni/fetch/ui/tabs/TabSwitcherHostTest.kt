@@ -80,21 +80,61 @@ class TabSwitcherHostTest {
 
     @Test
     fun thePageShrinksIntoItsCardAndTheCardShowsWhenItLands() {
-        show()
+        val rest = cardsAtRest()
         compose.mainClock.autoAdvance = false
         open = true
         advance(HALFWAY_MS)
 
-        val root = bounds(TAB_SWITCHER_TAG)
-        val hero = heroBounds()
-        val card = pictureOf("Two")
-        assertBetween(hero, page = root, card = card)
+        assertBetween(heroBounds(), page = bounds(TAB_SWITCHER_TAG), card = rest.getValue("Two"))
         assertSwitcherStaysTillSettled()
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+    }
+
+    @Test
+    fun theHeroLandsWithoutDippingUnderTheCard() {
+        val card = cardsAtRest().getValue("Two")
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(FRAME_MS * 2)
+
+        // Frame by frame the hero only shrinks, and never past the card it lands on.
+        var last = Float.MAX_VALUE
+        repeat(SETTLE_FRAMES) {
+            val hero = compose.onAllNodes(hasTestTag(TAB_HERO_TAG), useUnmergedTree = true).fetchSemanticsNodes()
+            if (hero.isEmpty()) return@repeat
+            val width = hero.single().boundsInRoot.width
+            assertTrue("the hero grew back, from $last to $width", width <= last + 0.5f)
+            assertTrue("the hero ($width) dipped under the card (${card.width})", width >= card.width - 1f)
+            last = width
+            advance(FRAME_MS)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theGridZoomsOutOfTheTab() {
+        val rest = cardsAtRest()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(FRAME_MS * 3)
+
+        // Early on the camera is still close in: the cards around the tab are shown larger and
+        // pushed out from it, then settle back to their places.
+        val one = pictureOf("One")
+        val restOne = rest.getValue("One")
+        assertTrue("One ($one) is zoomed past its size at rest ($restOne)", one.width > restOne.width * 1.2f)
+        assertTrue("One ($one) is pushed out to the left of where it rests ($restOne)", one.left < restOne.left)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val settled = pictureOf("One")
+        assertEquals(restOne.width, settled.width, 1f)
+        assertEquals(restOne.left, settled.left, 1f)
     }
 
     @Test
@@ -288,6 +328,18 @@ class TabSwitcherHostTest {
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
     }
 
+    /** Where the cards show their pictures once the switcher has settled, by title. */
+    private fun cardsAtRest(): Map<String, Rect> {
+        show()
+        open = true
+        compose.waitForIdle()
+        val rest = NORMAL.associate { it.title to pictureOf(it.title) }
+        open = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        return rest
+    }
+
     private fun heroBounds(): Rect =
         compose
             .onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true)
@@ -321,6 +373,9 @@ class TabSwitcherHostTest {
 
     private companion object {
         const val FRAME_MS = 16L
+
+        /** Long enough for the hero spring to settle, frame by frame. */
+        const val SETTLE_FRAMES = 90
 
         /** Into the hero spring's flight, well before it settles. */
         const val HALFWAY_MS = 80L

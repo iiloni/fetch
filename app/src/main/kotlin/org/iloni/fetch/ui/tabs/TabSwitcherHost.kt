@@ -79,28 +79,25 @@ fun TabSwitcherHost(
         if (open) {
             picked = null
             openedNewTab = false
-            transition.heroTabId = latestTabs.activeTabId
+            val id = latestTabs.activeTabId
             // Coming in from the page: the grid lays its cards out first, so the hero knows
             // where it lands. Meanwhile nothing of the switcher shows.
             if (progress.value == 0f) {
                 for (frame in 0 until LAYOUT_FRAMES) {
                     withFrameNanos { }
-                    if (transition.canFly(transition.heroTabId)) break
+                    if (transition.canFly(id)) break
                 }
             }
-            transition.flying = transition.canFly(transition.heroTabId)
-            progress.animateTo(1f, motion.hero())
-            transition.flying = false
+            transition.startFlight(id)
+            progress.animateTo(1f, motion.hero.settled().spec())
+            transition.endFlight()
             haptics.sheetOpen()
         } else {
             commitPendingClose()
             if (progress.value == 0f) return@LaunchedEffect
-            val id = picked ?: latestTabs.activeTabId
-            transition.heroTabId = id
-            transition.flying = !openedNewTab && transition.canFly(id)
-            progress.animateTo(0f, motion.sheet())
-            progress.snapTo(0f)
-            transition.flying = false
+            transition.startFlight(if (openedNewTab) null else picked ?: latestTabs.activeTabId)
+            progress.animateTo(0f, motion.sheet.settled().spec())
+            transition.endFlight()
         }
     }
     val latestOpen by rememberUpdatedState(open)

@@ -1,8 +1,6 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -13,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
@@ -20,18 +19,19 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import org.iloni.fetch.core.design.FetchTheme
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
  * The switcher coming in over the page and going again: [fraction] runs from 0 (only the page)
- * to 1 (the switcher settled), on the hero spring in and the sheet spring out (ADR 0002).
+ * to 1 (the switcher settled), on the hero spring in and the sheet spring out (ADR 0002), both
+ * without overshoot: the card lands at its size rather than dipping under it.
  *
  * When the card of the tab the transition is about ([heroTabId]: the tab on screen, or the one
  * just picked) is in full view, a hero carries the page into that card and back: the tab's
@@ -69,6 +69,12 @@ class TabSwitcherTransition internal constructor() {
     /** The height of the dock and what sits on it, which cards scroll clear of. */
     internal var dockHeightPx: Int = 0
 
+    /** Where the page starts below the status bar, in the switcher's coordinates. */
+    internal var pageTopPx: Int = 0
+
+    /** The hero's card at rest, as the flight started: what the zoom and the hero land on. */
+    private var restBounds: Rect? = null
+
     /** Read while drawing or laying out: it changes every frame. */
     internal val fraction: Float get() = progress.value
 
@@ -76,6 +82,46 @@ class TabSwitcherTransition internal constructor() {
     internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
 
     internal fun hides(tabId: String): Boolean = flying && heroTabId == tabId
+
+    /** Flies the hero to or from [tabId]'s card if it [canFly], else leaves it to the pill. */
+    internal fun startFlight(tabId: String?) {
+        heroTabId = tabId
+        restBounds = tabId?.takeIf(::canFly)?.let(cardBounds::get)
+        flying = restBounds != null
+    }
+
+    internal fun endFlight() {
+        flying = false
+        restBounds = null
+    }
+
+    /** Where the page shows in a switcher [width] by [height]. */
+    internal fun page(
+        width: Float,
+        height: Float,
+    ): Rect = Rect(0f, pageTopPx.toFloat(), width, height)
+
+    /**
+     * The zoom of the grid during a flight, or null without one: as if the camera pulls back out
+     * of the tab. At [fraction] 0 the hero's card is as wide as the page with its top at the
+     * page's top, and the rest of the grid lies around it, mostly off screen; by 1 it is at rest.
+     * The scale eases geometrically, so the pull-back reads as steady rather than slowing.
+     */
+    internal fun zoom(page: Rect): Zoom? {
+        val rest = restBounds?.takeIf { flying && it.width > 0f } ?: return null
+        val fraction = fraction.coerceIn(0f, 1f)
+        val scale = (page.width / rest.width).pow(1f - fraction)
+        val anchorX = page.center.x + (rest.center.x - page.center.x) * fraction
+        val anchorY = page.top + (rest.top - page.top) * fraction
+        return Zoom(scale, anchorX - rest.center.x * scale, anchorY - rest.top * scale)
+    }
+
+    /** The hero's card where the zoom shows it now. */
+    internal fun zoomedCard(page: Rect): Rect? {
+        val rest = restBounds ?: return null
+        val zoom = zoom(page) ?: return rest
+        return Rect(zoom.apply(rest.topLeft), zoom.apply(rest.bottomRight))
+    }
 
     internal fun placed(coordinates: LayoutCoordinates) {
         switcher = coordinates
@@ -85,6 +131,9 @@ class TabSwitcherTransition internal constructor() {
         tabId: String,
         picture: LayoutCoordinates,
     ) {
+        // Cards are measured at rest: in flight the zoom moves them, and the zoom is worked out
+        // from where they rest.
+        if (flying) return
         val root = switcher ?: return
         if (!root.isAttached || !picture.isAttached) return
         cardBounds[tabId] = root.localBoundingBoxOf(picture, clipBounds = false)
@@ -103,8 +152,6 @@ class TabSwitcherTransition internal constructor() {
         pictures.remove(tabId)
     }
 
-    internal fun boundsOf(tabId: String): Rect? = cardBounds[tabId]
-
     /** Whether [tabId]'s card shows its whole picture, clear of the screen's top and the dock. */
     internal fun canFly(tabId: String?): Boolean {
         val bounds = tabId?.let(cardBounds::get) ?: return false
@@ -119,6 +166,15 @@ class TabSwitcherTransition internal constructor() {
             bounds.top >= viewport.top - EDGE_SLOP &&
             bounds.bottom <= viewport.bottom + EDGE_SLOP
     }
+}
+
+/** A scale about the switcher's top left corner, then a move. */
+internal class Zoom(
+    val scale: Float,
+    val translationX: Float,
+    val translationY: Float,
+) {
+    fun apply(point: Offset): Offset = Offset(point.x * scale + translationX, point.y * scale + translationY)
 }
 
 @Composable
@@ -148,10 +204,26 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
 internal fun Modifier.switcherChrome(transition: TabSwitcherTransition?): Modifier =
     if (transition == null) this else graphicsLayer { alpha = transition.chromeAlpha }
 
+/** The cards fading in and zooming out around the hero ([TabSwitcherTransition.zoom]). */
+internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier =
+    if (transition == null) {
+        this
+    } else {
+        graphicsLayer {
+            alpha = transition.chromeAlpha
+            val zoom = transition.zoom(transition.page(size.width, size.height)) ?: return@graphicsLayer
+            transformOrigin = TransformOrigin(0f, 0f)
+            scaleX = zoom.scale
+            scaleY = zoom.scale
+            translationX = zoom.translationX
+            translationY = zoom.translationY
+        }
+    }
+
 /**
  * The hero: [card]'s picture, laid out between the page (the switcher's bounds below the status
- * bar, where the page shows) and its card's picture as [TabSwitcherTransition.fraction] runs,
- * its corners rounding to the card's as it lands.
+ * bar, where the page shows) and its card's picture, where the grid's zoom has it, as
+ * [TabSwitcherTransition.fraction] runs, its corners rounding to the card's as it lands.
  */
 @Composable
 internal fun SwitcherHero(
@@ -160,8 +232,6 @@ internal fun SwitcherHero(
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val statusBar = WindowInsets.systemBarsIgnoringVisibility
     val radius = FetchTheme.shapes.radii.control
     TabPictureContent(
         card = card,
@@ -172,10 +242,9 @@ internal fun SwitcherHero(
                 .layout { measurable, constraints ->
                     val width = constraints.maxWidth
                     val height = constraints.maxHeight
-                    val page = Rect(0f, statusBar.getTop(density).toFloat(), width.toFloat(), height.toFloat())
-                    val target = transition.boundsOf(card.id) ?: page
-                    // The sheet spring's settle may dip under 0; the page is as large as it gets.
-                    val bounds = lerp(page, target, transition.fraction.coerceAtLeast(0f))
+                    val page = transition.page(width.toFloat(), height.toFloat())
+                    val target = transition.zoomedCard(page) ?: page
+                    val bounds = lerp(page, target, transition.fraction.coerceIn(0f, 1f))
                     val placeable =
                         measurable.measure(
                             Constraints.fixed(
