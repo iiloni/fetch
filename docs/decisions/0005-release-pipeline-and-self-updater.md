@@ -44,7 +44,8 @@ release signer. [docs/releases.md](../releases.md) is the reference.
 
 **A self-updater for stable and preview.** The app checks its channel's GitHub Releases
 (at launch, at most daily **(default)**, and from Settings), compares version codes, and
-offers the update on Settings' About page and, once per release, with a quiet toast. It
+offers the update on Settings' own Updates page and, once per release, in a dialog over the
+browser (Later, or View update to open that page), as Catch's and Throw's update prompts do. It
 downloads the APK for the device's ABI (`arm64-v8a` when `Build.SUPPORTED_ABIS` has it,
 otherwise universal) only from `https://github.com/iiloni/fetch/releases/download/`, following
 redirects only to GitHub's asset storage over HTTPS. Before anything reaches the installer, the

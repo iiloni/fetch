@@ -30,6 +30,9 @@ object UpdateUrls {
     const val LATEST_STABLE_MANIFEST =
         "https://github.com/$OWNER_REPO/releases/latest/download/${ReleaseManifests.NAME}"
 
+    /** The releases as people browse them on GitHub. */
+    const val RELEASES_PAGE = "https://github.com/$OWNER_REPO/releases"
+
     private const val GITHUB = "github.com"
     private val RELEASE_PATH = Regex("/$OWNER_REPO/releases/download/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)")
 
@@ -50,6 +53,12 @@ object UpdateUrls {
             "Unsafe release asset $tag/$name"
         }
         return "$DOWNLOAD_PREFIX$tag/$name"
+    }
+
+    /** One release's page on GitHub, with its full notes. */
+    fun releasePage(tag: String): String {
+        require(SAFE_PART.matches(tag) && tag != "." && tag != "..") { "Unsafe release tag $tag" }
+        return "$RELEASES_PAGE/tag/$tag"
     }
 
     /** Whether [url] is exactly one of Fetch's release assets on github.com. */

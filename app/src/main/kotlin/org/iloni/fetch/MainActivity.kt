@@ -2,7 +2,6 @@ package org.iloni.fetch
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,10 +15,8 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -36,6 +33,8 @@ import org.iloni.fetch.ui.downloads.DownloadPromptHost
 import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
 import org.iloni.fetch.ui.settings.SettingsHost
+import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.updates.UpdatePromptHost
 import org.iloni.fetch.ui.updates.UpdatesHost
 
 /**
@@ -53,9 +52,9 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * page that asks while Settings is open is still answered. Everything is drawn in the Theme
  * setting ([FetchAppTheme]).
  *
- * The self-updater checks at launch (at most daily, stable and preview only), shows its controls
- * on Settings' About page and, the first time it finds a release, says so in a toast: a quiet
- * prompt that never interrupts the page.
+ * The self-updater checks at launch (at most daily, stable and preview only), lives on Settings'
+ * Updates page and, the first time it finds a release, offers it in a dialog over the browser
+ * ([UpdatePromptHost]) whose View update opens that page.
  *
  * Fullscreen playback goes to picture-in-picture when the user leaves (spec: Media): the
  * activity keeps its parameters in step with the tab on screen, shows only the page while
@@ -71,6 +70,9 @@ class MainActivity : ComponentActivity() {
     // shows, and a recreation keeps it open (saved below).
     private var settingsOpen by mutableStateOf(false)
 
+    // The page Settings opens on: the first, or Updates from the update prompt.
+    private var settingsOpenPage by mutableStateOf(SettingsPage.First)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsOpen = savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN) ?: false
@@ -83,7 +85,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openLink(intent)
         container.media.start()
         followPictureInPicture()
-        announceUpdates()
+        // At most daily, on stable and preview only; what it finds is offered by the prompt below.
+        container.updater.checkOnLaunch()
         setContent {
             val themeMode by container.themeMode.collectAsStateWithLifecycle()
             // Until the setting is read (usually before the first frame), the device's mode.
@@ -102,7 +105,10 @@ class MainActivity : ComponentActivity() {
                         shortcuts = container.shortcuts,
                         library = container.library,
                         downloads = container.downloadManager,
-                        onOpenSettings = { settingsOpen = true },
+                        onOpenSettings = {
+                            settingsOpenPage = SettingsPage.First
+                            settingsOpen = true
+                        },
                         covered = settingsOpen && !inPictureInPicture,
                     )
                     SettingsHost(
@@ -115,15 +121,24 @@ class MainActivity : ComponentActivity() {
                         about = container.about,
                         // The browser's tier, so Settings' dock takes the place of the bar it shows.
                         tier = LayoutTierPolicy.tier(window, debug.tierOverride),
-                        onOpenLink = { url ->
-                            settingsOpen = false
-                            container.browser.openTab(url, isPrivate = false)
+                        onOpenLink = ::openFromSettings,
+                        updatesContent = {
+                            UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
-                        updatesContent = { UpdatesHost(container.updater) },
+                        openPage = settingsOpenPage,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
                     EnginePromptHost(session = session)
                     DownloadPromptHost(downloads = container.downloadManager)
+                    UpdatePromptHost(
+                        updater = container.updater,
+                        // Held back while Settings is open, so it never covers the Updates page.
+                        enabled = !settingsOpen && !inPictureInPicture,
+                        onViewUpdate = {
+                            settingsOpenPage = SettingsPage.Updates
+                            settingsOpen = true
+                        },
+                    )
                 }
             }
         }
@@ -153,24 +168,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun announceUpdates() {
-        val updater = appContainer.updater
-        updater.checkOnLaunch()
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                updater.announcement.filterNotNull().collect { update ->
-                    Toast
-                        .makeText(
-                            this@MainActivity,
-                            getString(R.string.updates_announcement, update.version),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    updater.announced()
-                }
-            }
-        }
-    }
-
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun followPictureInPicture() {
         val browser = appContainer.browser
@@ -192,6 +189,12 @@ class MainActivity : ComponentActivity() {
             appContainer.browser.session.value
                 ?.pauseMedia()
         }
+    }
+
+    /** A link in Settings (the source, a release's notes) opens in a tab, which Settings closes for. */
+    private fun openFromSettings(url: String) {
+        settingsOpen = false
+        appContainer.browser.openTab(url, isPrivate = false)
     }
 
     private fun openLink(intent: Intent?) {

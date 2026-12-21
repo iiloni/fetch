@@ -73,7 +73,7 @@ app sends; it fades in, closes by its Back button or a predictive Back that the 
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
 `SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
-Appearance, Tracking, Ad blocker, Browsing data, About, under `SettingsSection` headings), with
+Appearance, Tracking, Ad blocker, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
@@ -83,10 +83,12 @@ under a glass Back pill (`SettingsPageList`, whose selection slides). The pages 
 engine, scroll collapse and the Expanded URL pill side, theme and live blur (which Settings' own
 glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
-(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`: version,
-channel, engine, license and the source link, which opens in a tab) with an `updatesContent` slot,
-which `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
-`UpdatesSection`); `BarPosition` is not offered. Every change goes to `SettingsRepository` at
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
+`MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
+`UpdatesPage`: a status card with the next step as a full-width `UpdateButton`, the release's
+`ReleaseNotes` and the installed version), and About (`AboutInfo`: version, channel, engine,
+license and the source link, which opens in a tab); `SettingsHost`'s `openPage` opens it on a page
+other than the first; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
@@ -108,8 +110,10 @@ the package, version and signing certificates `AndroidPackageInspector` reads, a
 installed app) and hands it to Android's installer (`AndroidUpdateInstaller`: the
 `REQUEST_INSTALL_PACKAGES` permission, the "install unknown apps" screen when Fetch may not
 install yet, and a `FileProvider` scoped to the `updates` cache directory). It reports
-`UpdateState`, deletes failed or cancelled downloads, announces each release once in a toast
-(`MainActivity`), and stays `Unsupported`, never going online, on dev builds. `AppContainer` holds
+`UpdateState`, deletes failed or cancelled downloads, announces each release the launch check
+finds once (`UpdatePromptHost`, mounted by `MainActivity`: a glass "Update available" dialog over
+the browser, held back while Settings is open, whose View update opens Settings on Updates), and
+stays `Unsupported`, never going online, on dev builds. `AppContainer` holds
 `FetchDownloadManager` (`downloads/`), which hands confirmed requests to Android's
 `DownloadManager` behind `SystemDownloadManager` with a sanitized file name, keeps regular
 downloads in `DownloadRepository` and private ones in memory until private browsing ends,
