@@ -71,6 +71,18 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 
+/** How the ad blocker's update check that Settings can start is going. */
+enum class AdBlockerCheck {
+    /** Not asked for while Settings has been up. */
+    None,
+
+    /** A check, install or update check is running. */
+    Running,
+
+    /** The check Settings asked for has finished. */
+    Done,
+}
+
 /** What the About section says about this build. */
 @Immutable
 data class AboutInfo(
@@ -102,8 +114,9 @@ class SettingsActions(
  *
  * It fills the window on Fetch's background, with its rows in one column no wider than a
  * comfortable reading width, so it reads the same on a phone, an unfolded Fold and a tablet.
- * [clearing] mutes the clear row while a clear runs. [updatesContent] is where the
- * self-updater's controls go (FET-20), under the build's version.
+ * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
+ * blocker's update check is going. [updatesContent] is where the self-updater's controls go
+ * (FET-20), under the build's version.
  */
 @Composable
 fun SettingsScreen(
@@ -114,6 +127,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     clearing: Boolean = false,
+    adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = FetchTheme.colors
@@ -169,7 +183,7 @@ fun SettingsScreen(
                 SearchSettings(settings, actions)
                 BarSettings(settings, actions)
                 AppearanceSettings(settings, actions)
-                PrivacySettings(settings, adBlocker, actions)
+                PrivacySettings(settings, adBlocker, adBlockerCheck, actions)
                 SettingsGroup(title = stringResource(R.string.settings_data_title)) {
                     SettingsActionRow(
                         title = stringResource(if (clearing) R.string.settings_clearing else R.string.history_clear),
@@ -321,6 +335,8 @@ private fun BarSettings(
             },
             onSelect = actions.onUrlPillSide,
             optionTag = ::pillSideTag,
+            // Sides of the screen, not of the reading direction, as the bar places the pill.
+            physical = true,
         )
     }
 }
@@ -362,6 +378,7 @@ private fun AppearanceSettings(
 private fun PrivacySettings(
     settings: BrowserSettings,
     adBlocker: AdBlockerStatus,
+    check: AdBlockerCheck,
     actions: SettingsActions,
 ) {
     SettingsGroup(title = stringResource(R.string.settings_tracking_title)) {
@@ -382,8 +399,10 @@ private fun PrivacySettings(
         AdBlockerStatusCard(status = adBlocker, onRetry = actions.onRetryAdBlocker)
         val installed = adBlocker as? AdBlockerStatus.Installed
         val newer = installed?.newerOnAmo
+        // A working install stays Installed while it is rechecked, so the run itself is followed.
         val checking =
-            adBlocker == AdBlockerStatus.Checking ||
+            check == AdBlockerCheck.Running ||
+                adBlocker == AdBlockerStatus.Checking ||
                 adBlocker == AdBlockerStatus.Downloading ||
                 adBlocker == AdBlockerStatus.Installing
         val shape = FetchTheme.shapes.card
@@ -409,6 +428,10 @@ private fun PrivacySettings(
 
                         newer != null -> {
                             stringResource(R.string.settings_adblock_check_newer, newer)
+                        }
+
+                        check == AdBlockerCheck.Done -> {
+                            stringResource(R.string.settings_adblock_check_done)
                         }
 
                         else -> {

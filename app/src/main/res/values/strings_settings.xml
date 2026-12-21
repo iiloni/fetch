@@ -41,6 +41,7 @@
     <string name="settings_adblock_check_checking">Checking…</string>
     <string name="settings_adblock_check_unavailable">Available once uBlock Origin is installed</string>
     <string name="settings_adblock_check_current">Fetch also checks addons.mozilla.org once a day</string>
+    <string name="settings_adblock_check_done">Checked just now. Fetch also checks once a day.</string>
     <!-- %1$s: a uBlock Origin version, such as 1.62.0. -->
     <string name="settings_adblock_check_newer">Version %1$s is on addons.mozilla.org. Fetch moves to it once that release is verified.</string>
 

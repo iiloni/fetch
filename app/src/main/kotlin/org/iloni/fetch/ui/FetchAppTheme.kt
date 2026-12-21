@@ -12,7 +12,7 @@ import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.design.FetchTheme
 
 /** Whether this mode draws dark, given whether the device is in dark mode now. */
-fun ThemeMode.isDark(systemDark: Boolean): Boolean =
+internal fun ThemeMode.isDark(systemDark: Boolean): Boolean =
     when (this) {
         ThemeMode.System -> systemDark
         ThemeMode.Light -> false
@@ -28,7 +28,7 @@ fun ThemeMode.isDark(systemDark: Boolean): Boolean =
  * for what it shows (the browser, over a page's own color) applies its choice after this one.
  */
 @Composable
-fun FetchAppTheme(
+internal fun FetchAppTheme(
     mode: ThemeMode,
     content: @Composable () -> Unit,
 ) {

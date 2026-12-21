@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -32,10 +34,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
-import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
+import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 
@@ -62,73 +64,16 @@ fun SettingsHost(
     modifier: Modifier = Modifier,
     updatesContent: (@Composable () -> Unit)? = null,
 ) {
-    val motion = FetchTheme.motion
-    // Toward the end of the screen in the reading direction.
-    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    var backFromLeft by remember { mutableStateOf(true) }
-    // Reset as it opens again, not as it closes: the exit starts from where the gesture left it.
-    LaunchedEffect(open) { if (open) backProgress = 0f }
-
-    AnimatedVisibility(
-        visible = open,
-        enter = slideInHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeIn(motion.quick()),
-        exit = slideOutHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeOut(motion.quick()),
-        modifier = modifier,
-    ) {
-        PredictiveBackHandler(enabled = open) { events ->
-            try {
-                events.collect { event ->
-                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
-                    backProgress = event.progress
-                }
-                onClose()
-            } catch (cancelled: CancellationException) {
-                backProgress = 0f
-                throw cancelled
-            }
-        }
-        val cornerRadius = FetchTheme.shapes.radii.dialog
-        BoundSettings(
-            settings = settings,
-            extensions = extensions,
-            cleaner = cleaner,
-            about = about,
-            onBack = onClose,
-            onOpenLink = onOpenLink,
-            updatesContent = updatesContent,
-            modifier =
-                Modifier.fillMaxSize().graphicsLayer {
-                    // The screen shrinks back from the edge the gesture started at, as
-                    // Android's own predictive back previews do.
-                    val progress = backProgress
-                    val scale = 1f - BACK_SCALE * progress
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = (if (backFromLeft) 1 else -1) * BACK_SHIFT_FRACTION * size.width * progress
-                    shape = RoundedCornerShape(cornerRadius * progress)
-                    clip = progress > 0f
-                },
-        )
-    }
-}
-
-@Composable
-private fun BoundSettings(
-    settings: SettingsRepository,
-    extensions: ExtensionManager,
-    cleaner: BrowsingDataCleaner,
-    about: AboutInfo,
-    onBack: () -> Unit,
-    onOpenLink: (String) -> Unit,
-    updatesContent: (@Composable () -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
+    // Everything Settings reads and runs lives here, outside the part that leaves when it
+    // closes: it is read before Settings first opens, and a clear started in it is still
+    // known as running if Settings closes and opens again meanwhile.
     val current by settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val adBlocker by extensions.adBlocker.collectAsStateWithLifecycle()
+    val adBlockerRunning by extensions.isRunning.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clearsRunning by remember { mutableIntStateOf(0) }
+    var updatesChecked by remember { mutableStateOf(false) }
 
     // A write starts on the spot and finishes even if Settings closes in the same frame.
     fun write(block: suspend SettingsRepository.() -> Unit) {
@@ -168,8 +113,6 @@ private fun BoundSettings(
         }
     }
 
-    // Shown once the repository answers, at once in practice: the browser has read it already.
-    val shown: BrowserSettings = current ?: return
     val actions =
         SettingsActions(
             onSearchEngine = { engine -> write { setSearchEngine(engine) } },
@@ -179,20 +122,76 @@ private fun BoundSettings(
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
             onTrackingProtection = { level -> write { setTrackingProtectionLevel(level) } },
             onRetryAdBlocker = extensions::retryInstall,
-            onCheckAdBlockerUpdates = { extensions.checkForUpdates(force = true) },
+            onCheckAdBlockerUpdates = {
+                updatesChecked = true
+                extensions.checkForUpdates(force = true)
+            },
             onClearBrowsingData = ::clear,
             onOpenLink = onOpenLink,
         )
-    SettingsScreen(
-        settings = shown,
-        adBlocker = adBlocker,
-        about = about,
-        actions = actions,
-        onBack = onBack,
-        clearing = clearsRunning > 0,
-        updatesContent = updatesContent,
+
+    val motion = FetchTheme.motion
+    // Toward the end of the screen in the reading direction.
+    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    var backFromLeft by remember { mutableStateOf(true) }
+    // Reset as it opens again, not as it closes: the exit starts from where the gesture left it.
+    LaunchedEffect(open) { if (open) backProgress = 0f }
+
+    AnimatedVisibility(
+        visible = open,
+        enter = slideInHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeIn(motion.quick()),
+        exit = slideOutHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeOut(motion.quick()),
         modifier = modifier,
-    )
+    ) {
+        PredictiveBackHandler(enabled = open) { events ->
+            try {
+                events.collect { event ->
+                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                    backProgress = event.progress
+                }
+                onClose()
+            } catch (cancelled: CancellationException) {
+                backProgress = 0f
+                throw cancelled
+            }
+        }
+        val cornerRadius = FetchTheme.shapes.radii.dialog
+        val screen =
+            Modifier.fillMaxSize().graphicsLayer {
+                // The screen shrinks back from the edge the gesture started at, as Android's
+                // own predictive back previews do.
+                val progress = backProgress
+                val scale = 1f - BACK_SCALE * progress
+                scaleX = scale
+                scaleY = scale
+                translationX = (if (backFromLeft) 1 else -1) * BACK_SHIFT_FRACTION * size.width * progress
+                shape = RoundedCornerShape(cornerRadius * progress)
+                clip = progress > 0f
+            }
+        val shown = current
+        if (shown == null) {
+            // Not read yet (only if opened at once): still a solid screen that keeps taps.
+            Box(screen.background(FetchTheme.colors.background).consumeTaps())
+        } else {
+            SettingsScreen(
+                settings = shown,
+                adBlocker = adBlocker,
+                about = about,
+                actions = actions,
+                onBack = onClose,
+                clearing = clearsRunning > 0,
+                adBlockerCheck =
+                    when {
+                        adBlockerRunning -> AdBlockerCheck.Running
+                        updatesChecked -> AdBlockerCheck.Done
+                        else -> AdBlockerCheck.None
+                    },
+                updatesContent = updatesContent,
+                modifier = screen,
+            )
+        }
+    }
 }
 
 /** Settings enters from a fifth of the screen away, fading in, so it arrives without a sweep. */

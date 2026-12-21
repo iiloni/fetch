@@ -3,12 +3,20 @@ package org.iloni.fetch
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.testing.TestFetchApplication
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
+import org.iloni.fetch.ui.settings.SETTINGS_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -19,6 +27,9 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(application = TestFetchApplication::class, qualifiers = "w411dp-h914dp")
 class IncomingLinksTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
     private val app get() = ApplicationProvider.getApplicationContext<TestFetchApplication>()
     private val tabs get() = app.container.browser.tabs.value
 
@@ -33,6 +44,21 @@ class IncomingLinksTest {
         assertEquals("https://shared.example/post", tab.url)
         assertTrue(tab.openedByApp)
         assertEquals(listOf("https://shared.example/post"), app.engine.session.loadedUrls)
+    }
+
+    @Test
+    fun aLinkWhileSettingsIsOpenClosesItSoItsTabShows() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+
+        activity.newIntent(view("https://shared.example/post"))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals("https://shared.example/post", tabs.activeTab?.url)
+        activity.pause().stop().destroy()
     }
 
     @Test

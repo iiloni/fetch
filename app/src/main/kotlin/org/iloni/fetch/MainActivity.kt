@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -59,8 +58,13 @@ class MainActivity : ComponentActivity() {
 
     private var inPictureInPicture by mutableStateOf(false)
 
+    // The activity's, not the composition's: a link from another app closes Settings so its tab
+    // shows, and a recreation keeps it open (saved below).
+    private var settingsOpen by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settingsOpen = savedInstanceState?.getBoolean(STATE_SETTINGS_OPEN) ?: false
         enableEdgeToEdge()
         val container = appContainer
         // Starts reading the Theme setting now, so it is usually known by the first frame.
@@ -75,8 +79,6 @@ class MainActivity : ComponentActivity() {
             // Until the setting is read (usually before the first frame), the device's mode.
             FetchAppTheme(mode = themeMode ?: ThemeMode.System) {
                 Box(Modifier.fillMaxSize()) {
-                    // Saved, so Settings stays open across a recreation as well as a fold.
-                    var settingsOpen by rememberSaveable { mutableStateOf(false) }
                     BrowserScreen(
                         controller = container.browser,
                         settings = container.settings,
@@ -110,6 +112,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SETTINGS_OPEN, settingsOpen)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -155,9 +162,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
-        incomingWebUrl(intent)?.let(appContainer.browser::openFromApp)
+        val url = incomingWebUrl(intent) ?: return
+        if (appContainer.browser.openFromApp(url) != null) settingsOpen = false
     }
 }
+
+private const val STATE_SETTINGS_OPEN = "settingsOpen"
 
 /**
  * The web address another app asked Fetch to open (`ACTION_VIEW`), or null. The activity is

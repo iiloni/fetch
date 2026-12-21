@@ -53,12 +53,14 @@ private tab shows only its explanation), the private-tab confirmation before a l
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu and kept open across a
-fold, a tier change or a recreation; it slides in from the end, closes by its back button or
+fold, a tier change or a recreation, and closed by a link another app sends; it slides in from the end, closes by its back button or
 a predictive Back that the screen follows, and covers the browser (`BrowserScreen`'s
-`covered`: hidden from accessibility, status bar icons by theme, no ad blocker banner) without
+`covered`: hidden from accessibility, no keyboard or focus, status bar icons by theme, no ad
+blocker banner) without
 touching its tab or page. `SettingsScreen` is stateless, one column at most 640 dp wide: the
 search engine, scroll collapse, the Expanded URL pill side, theme and live blur, Tracking
-Protection, the `AdBlockerStatusCard` with retry and a forced update check, Clear browsing data
+Protection, the `AdBlockerStatusCard` with retry and a forced update check (followed through
+`ExtensionManager.isRunning`), Clear browsing data
 with History's dialog (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`:
 version, channel, engine, license and the source link, which opens in a tab) with an
 `updatesContent` slot for the self-updater; `BarPosition` is not offered. Every change goes to
@@ -148,8 +150,8 @@ starts); `AppContainer` follows the Tracking Protection setting into it.
 than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
-`AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
-them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
+`AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
+for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings

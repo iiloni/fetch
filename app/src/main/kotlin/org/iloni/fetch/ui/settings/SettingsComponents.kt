@@ -28,15 +28,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.icons.FetchIcons
@@ -257,7 +260,8 @@ internal fun SettingsInfoRow(
 
 /**
  * A row naming a setting with a few short options beside each other, the chosen one on an
- * accent thumb that slides to it on the quick spring.
+ * accent thumb that slides to it on the quick spring. [physical] lays the options out left
+ * to right whatever the reading direction, for options that name sides of the screen.
  */
 @Composable
 internal fun <T> SettingsSegmentedRow(
@@ -268,6 +272,7 @@ internal fun <T> SettingsSegmentedRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     optionTag: (T) -> String? = { null },
+    physical: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
     Column(
@@ -275,7 +280,13 @@ internal fun <T> SettingsSegmentedRow(
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         Text(text = title, style = FetchTheme.typography.body, color = FetchTheme.colors.content)
-        SegmentedControl(options, selected, label, onSelect, optionTag)
+        if (physical) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                SegmentedControl(options, selected, label, onSelect, optionTag)
+            }
+        } else {
+            SegmentedControl(options, selected, label, onSelect, optionTag)
+        }
     }
 }
 

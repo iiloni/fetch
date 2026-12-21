@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -38,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -142,7 +144,8 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
- * lets the status bar's icons follow the theme and holds back its ad blocker banner.
+ * gives up the keyboard and focus, lets the status bar's icons follow the theme and holds
+ * back its ad blocker banner.
  */
 @Composable
 fun BrowserScreen(
@@ -392,6 +395,10 @@ fun BrowserScreen(
         }
     BackHandler(enabled = backAction != null) { backAction?.invoke() }
 
+    // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
+    // go to the screen on top, not to the bar or a page field out of sight.
+    LaunchedEffect(covered) { if (covered) releaseKeyboard() }
+
     val searchTemplate = browserSettings.searchEngine.searchTemplate
     val label = addressLabel(page.url, searchTemplate)
     val chrome =
@@ -435,7 +442,16 @@ fun BrowserScreen(
                 modifier
                     .fillMaxSize()
                     .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
-                    .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
+                    .then(
+                        if (covered) {
+                            Modifier
+                                .clearAndSetSemantics {}
+                                .focusProperties { onEnter = { cancelFocusChange() } }
+                                .focusGroup()
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->

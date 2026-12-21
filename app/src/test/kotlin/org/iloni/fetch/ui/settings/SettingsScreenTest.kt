@@ -3,11 +3,13 @@ package org.iloni.fetch.ui.settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,7 +29,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -73,9 +77,11 @@ class SettingsScreenTest {
     private val downloads = FakeDownloadRepository()
     private var engineClears = 0
     private var engineClearFailure: Exception? = null
+    private var engineClearGate: CompletableDeferred<Unit>? = null
     private val cleaner =
         BrowsingDataCleaner(history, sites, downloads) {
             engineClears++
+            engineClearGate?.await()
             engineClearFailure?.let { throw it }
         }
     private var open by mutableStateOf(true)
@@ -217,6 +223,19 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun aCheckOfACurrentInstallShowsItRunsAndThatItFinished() {
+        show()
+        row(SETTINGS_ADBLOCK_CHECK_TAG).performClick()
+        // The installer keeps a working copy Installed while it checks, and says it is running.
+        compose.runOnIdle { extensions.running.value = true }
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsNotEnabled().assertTextContains("Checking", substring = true)
+
+        compose.runOnIdle { extensions.running.value = false }
+        row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsEnabled().assertTextContains("Checked just now", substring = true)
+        compose.runOnIdle { assertEquals(listOf(true), extensions.updateChecks) }
+    }
+
+    @Test
     fun aFailedInstallOffersRetryAndNoUpdateCheck() {
         extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network)
         show()
@@ -261,6 +280,49 @@ class SettingsScreenTest {
         }
         assertEquals("Browsing data cleared", ShadowToast.getTextOfLatestToast())
         row(SETTINGS_CLEAR_DATA_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun aClearStillRunningIsShownAfterSettingsClosesAndOpensAgain() {
+        val gate = CompletableDeferred<Unit>()
+        engineClearGate = gate
+        show()
+        row(SETTINGS_CLEAR_DATA_TAG).performClick()
+        compose.onNodeWithText("All browsing data").performClick()
+        compose.onNodeWithText("Clear").performClick()
+        row(SETTINGS_CLEAR_DATA_TAG).assertIsNotEnabled()
+
+        compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
+        compose.runOnIdle { open = true }
+        row(SETTINGS_CLEAR_DATA_TAG).assertIsNotEnabled().assertTextContains("Clearing", substring = true)
+
+        compose.runOnIdle { gate.complete(Unit) }
+        row(SETTINGS_CLEAR_DATA_TAG).assertIsEnabled()
+        assertEquals("Browsing data cleared", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun theAddressSideReadsLeftToRightInARightToLeftLanguage() {
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                FetchTheme {
+                    SettingsScreen(
+                        settings = BrowserSettings(),
+                        adBlocker = AdBlockerStatus.NotInstalled,
+                        about = ABOUT,
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        val left = row(pillSideTag(UrlPillSide.Left)).fetchSemanticsNode().boundsInRoot
+        val right = compose.onNodeWithTag(pillSideTag(UrlPillSide.Right)).fetchSemanticsNode().boundsInRoot
+        assertTrue(left.left < right.left)
+        // Options that are not sides follow the reading direction.
+        val system = row(themeTag(ThemeMode.System)).fetchSemanticsNode().boundsInRoot
+        val dark = compose.onNodeWithTag(themeTag(ThemeMode.Dark)).fetchSemanticsNode().boundsInRoot
+        assertTrue(system.left > dark.left)
     }
 
     @Test
