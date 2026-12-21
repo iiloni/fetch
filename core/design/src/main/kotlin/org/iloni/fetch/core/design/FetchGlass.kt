@@ -109,6 +109,12 @@ class FetchGlassStyles internal constructor(
     val thin: HazeBlurStyle = blurStyle(colors.glassTint, colors.glassFallbackTint, blurRadius = 24)
     val thick: HazeBlurStyle = blurStyle(colors.glassThickTint, colors.glassFallbackTint, blurRadius = 32)
 
+    /** Thin glass feathered out from the top of the screen ([fetchGlassEdge]). */
+    val topEdge: HazeBlurStyle = thin.then { mask(edgeBrush(Color.Black, FetchGlassEdge.Top)) }
+
+    /** Thin glass feathered out from the bottom of the screen ([fetchGlassEdge]). */
+    val bottomEdge: HazeBlurStyle = thin.then { mask(edgeBrush(Color.Black, FetchGlassEdge.Bottom)) }
+
     private fun blurStyle(
         tint: Color,
         fallback: Color,
@@ -220,7 +226,7 @@ private val HAIRLINE = 1.dp
  * `clipToBounds()` while its size animates and removes it when the animation settles. The
  * glass would vanish until something else redrew that layer (FET-23).
  */
-private data object GlassBoundaryElement : ModifierNodeElement<GlassBoundaryNode>() {
+internal data object GlassBoundaryElement : ModifierNodeElement<GlassBoundaryNode>() {
     override fun create() = GlassBoundaryNode()
 
     override fun update(node: GlassBoundaryNode) = Unit
@@ -230,7 +236,7 @@ private data object GlassBoundaryElement : ModifierNodeElement<GlassBoundaryNode
     }
 }
 
-private class GlassBoundaryNode :
+internal class GlassBoundaryNode :
     Modifier.Node(),
     LayoutModifierNode {
     override fun MeasureScope.measure(

@@ -7,8 +7,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,12 +19,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -37,15 +34,18 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
+import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 
 /**
- * Settings over the browser, bound to the app's settings, ad blocker and browsing data. It
- * slides in from the end while [open], and Back (predictive: the screen follows the gesture)
- * or its back button calls [onClose]. The browser underneath keeps its tab, page and chrome,
- * so closing Settings returns to exactly what was there.
+ * Settings over the browser, bound to the app's settings, ad blocker and browsing data, laid out
+ * for the window's [tier]. It fades in while [open], with its dock where the browser's bar is, so
+ * the bar turns into the dock in place, and Back (predictive: the screen follows the gesture) or
+ * its Back button calls [onClose]. It opens on its first page and keeps the open page across a
+ * fold, a tier change or a recreation. The browser underneath keeps its tab, page and chrome, so
+ * closing Settings returns to exactly what was there.
  *
  * Each change is written to [settings] at once and shown when the repository has it; the
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
@@ -62,8 +62,17 @@ fun SettingsHost(
     about: AboutInfo,
     onOpenLink: (url: String) -> Unit,
     modifier: Modifier = Modifier,
+    tier: LayoutTier = LayoutTier.Compact,
     updatesContent: (@Composable () -> Unit)? = null,
 ) {
+    var page by rememberSaveable { mutableStateOf(SettingsPage.First) }
+    // Saved too, so a recreation while open is not taken for opening again.
+    var shownOpen by rememberSaveable { mutableStateOf(open) }
+    // Settled while composing, so the first frame of an opening already shows the first page.
+    if (open != shownOpen) {
+        if (open) page = SettingsPage.First
+        shownOpen = open
+    }
     // Everything Settings reads and runs lives here, outside the part that leaves when it
     // closes: it is read before Settings first opens, and a clear started in it is still
     // known as running if Settings closes and opens again meanwhile.
@@ -131,8 +140,6 @@ fun SettingsHost(
         )
 
     val motion = FetchTheme.motion
-    // Toward the end of the screen in the reading direction.
-    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backFromLeft by remember { mutableStateOf(true) }
     // Reset as it opens again, not as it closes: the exit starts from where the gesture left it.
@@ -140,8 +147,9 @@ fun SettingsHost(
 
     AnimatedVisibility(
         visible = open,
-        enter = slideInHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeIn(motion.quick()),
-        exit = slideOutHorizontally(motion.pane()) { towardEnd * it / ENTER_FRACTION } + fadeOut(motion.quick()),
+        // A fade alone: the dock stands where the bar does, so the bar seems to turn into it.
+        enter = fadeIn(motion.quick()),
+        exit = fadeOut(motion.quick()),
         modifier = modifier,
     ) {
         PredictiveBackHandler(enabled = open) { events ->
@@ -175,11 +183,14 @@ fun SettingsHost(
             Box(screen.background(FetchTheme.colors.background).consumeTaps())
         } else {
             SettingsScreen(
+                page = page,
+                onPageChange = { page = it },
                 settings = shown,
                 adBlocker = adBlocker,
                 about = about,
                 actions = actions,
                 onBack = onClose,
+                tier = tier,
                 clearing = clearsRunning > 0,
                 adBlockerCheck =
                     when {
@@ -193,9 +204,6 @@ fun SettingsHost(
         }
     }
 }
-
-/** Settings enters from a fifth of the screen away, fading in, so it arrives without a sweep. */
-private const val ENTER_FRACTION = 5
 
 /** How far the screen shrinks, and moves toward the far edge, at the end of a back gesture. */
 private const val BACK_SCALE = 0.1f

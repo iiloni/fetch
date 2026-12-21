@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -46,6 +50,7 @@ import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeExtensionManager
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_STATUS_CARD_TAG
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
@@ -85,6 +90,7 @@ class SettingsScreenTest {
             engineClearFailure?.let { throw it }
         }
     private var open by mutableStateOf(true)
+    private var tier by mutableStateOf(LayoutTier.Compact)
     private var closes = 0
     private val openedLinks = mutableListOf<String>()
 
@@ -108,6 +114,7 @@ class SettingsScreenTest {
                         cleaner = cleaner,
                         about = ABOUT,
                         onOpenLink = { openedLinks += it },
+                        tier = tier,
                         updatesContent = updatesContent,
                     )
                 }
@@ -118,6 +125,12 @@ class SettingsScreenTest {
     private val current: BrowserSettings get() = settings.current.value
 
     private fun row(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
+
+    private fun page(page: SettingsPage) = compose.openSettingsPage(page)
+
+    private fun assertOnPage(page: SettingsPage) {
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals(compose.activity.getString(page.label))
+    }
 
     @Test
     fun choosingASearchEngineStoresItAndChecksIt() {
@@ -138,6 +151,7 @@ class SettingsScreenTest {
     @Test
     fun theScrollCollapseStrategyIsStored() {
         show()
+        page(SettingsPage.Toolbar)
         row(collapseTag(CollapseStrategy.Center)).assertIsSelected()
 
         for (strategy in listOf(CollapseStrategy.Hide, CollapseStrategy.Side, CollapseStrategy.Center)) {
@@ -150,6 +164,7 @@ class SettingsScreenTest {
     @Test
     fun theUrlPillSideIsStoredButTheBarStaysAtTheBottom() {
         show()
+        page(SettingsPage.Toolbar)
         row(pillSideTag(UrlPillSide.Right)).assertIsSelected()
 
         row(pillSideTag(UrlPillSide.Left)).performClick()
@@ -165,6 +180,7 @@ class SettingsScreenTest {
     @Test
     fun theThemeIsStoredAndTheWholeThemeFollowsIt() {
         show()
+        page(SettingsPage.Appearance)
         row(themeTag(ThemeMode.System)).assertIsSelected()
         compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
 
@@ -184,6 +200,7 @@ class SettingsScreenTest {
     @Test
     fun liveBlurTogglesFromTheWholeRow() {
         show()
+        page(SettingsPage.Appearance)
         row(SETTINGS_LIVE_BLUR_TAG).assertIsOn().performClick()
         compose.runOnIdle { assertFalse(current.preferLiveBlur) }
         row(SETTINGS_LIVE_BLUR_TAG).assertIsOff().performClick()
@@ -194,6 +211,7 @@ class SettingsScreenTest {
     @Test
     fun trackingProtectionLevelIsStored() {
         show()
+        page(SettingsPage.Tracking)
         row(trackingTag(TrackingProtectionLevel.Standard)).assertIsSelected()
 
         row(trackingTag(TrackingProtectionLevel.Strict)).performClick()
@@ -206,6 +224,7 @@ class SettingsScreenTest {
     @Test
     fun theAdBlockerCardShowsItsStatusAndChecksForUpdatesOnRequest() {
         show()
+        page(SettingsPage.AdBlocker)
         row(AD_BLOCKER_STATUS_CARD_TAG).assertTextContains("1.62.0", substring = true)
         row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf(true), extensions.updateChecks) }
@@ -225,6 +244,7 @@ class SettingsScreenTest {
     @Test
     fun aCheckOfACurrentInstallShowsItRunsAndThatItFinished() {
         show()
+        page(SettingsPage.AdBlocker)
         row(SETTINGS_ADBLOCK_CHECK_TAG).performClick()
         // The installer keeps a working copy Installed while it checks, and says it is running.
         compose.runOnIdle { extensions.running.value = true }
@@ -239,6 +259,7 @@ class SettingsScreenTest {
     fun aFailedInstallOffersRetryAndNoUpdateCheck() {
         extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network)
         show()
+        page(SettingsPage.AdBlocker)
         row(AD_BLOCKER_STATUS_CARD_TAG)
         compose.onNodeWithText("Retry").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, extensions.retries) }
@@ -249,6 +270,7 @@ class SettingsScreenTest {
     @Test
     fun clearingBrowsingHistoryAsksFirstAndKeepsTheRest() {
         show()
+        page(SettingsPage.BrowsingData)
         row(SETTINGS_CLEAR_DATA_TAG).performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(1, history.state.value.size) }
@@ -268,6 +290,7 @@ class SettingsScreenTest {
     @Test
     fun clearingEverythingAlsoClearsSiteDataAndFinishedDownloads() {
         show()
+        page(SettingsPage.BrowsingData)
         row(SETTINGS_CLEAR_DATA_TAG).performClick()
         compose.onNodeWithText("All browsing data").performClick()
         compose.onNodeWithText("Clear").performClick()
@@ -287,6 +310,7 @@ class SettingsScreenTest {
         val gate = CompletableDeferred<Unit>()
         engineClearGate = gate
         show()
+        page(SettingsPage.BrowsingData)
         row(SETTINGS_CLEAR_DATA_TAG).performClick()
         compose.onNodeWithText("All browsing data").performClick()
         compose.onNodeWithText("Clear").performClick()
@@ -294,6 +318,7 @@ class SettingsScreenTest {
 
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.runOnIdle { open = true }
+        page(SettingsPage.BrowsingData)
         row(SETTINGS_CLEAR_DATA_TAG).assertIsNotEnabled().assertTextContains("Clearing", substring = true)
 
         compose.runOnIdle { gate.complete(Unit) }
@@ -306,7 +331,10 @@ class SettingsScreenTest {
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 FetchTheme {
+                    var shown by remember { mutableStateOf(SettingsPage.Toolbar) }
                     SettingsScreen(
+                        page = shown,
+                        onPageChange = { shown = it },
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
@@ -320,6 +348,7 @@ class SettingsScreenTest {
         val right = compose.onNodeWithTag(pillSideTag(UrlPillSide.Right)).fetchSemanticsNode().boundsInRoot
         assertTrue(left.left < right.left)
         // Options that are not sides follow the reading direction.
+        page(SettingsPage.Appearance)
         val system = row(themeTag(ThemeMode.System)).fetchSemanticsNode().boundsInRoot
         val dark = compose.onNodeWithTag(themeTag(ThemeMode.Dark)).fetchSemanticsNode().boundsInRoot
         assertTrue(system.left > dark.left)
@@ -329,6 +358,7 @@ class SettingsScreenTest {
     fun aClearThatFailsSaysSo() {
         engineClearFailure = IllegalStateException("engine is gone")
         show()
+        page(SettingsPage.BrowsingData)
         row(SETTINGS_CLEAR_DATA_TAG).performClick()
         compose.onNodeWithText("All browsing data").performClick()
         compose.onNodeWithText("Clear").performClick()
@@ -340,6 +370,7 @@ class SettingsScreenTest {
     @Test
     fun aboutNamesTheBuildItsChannelEngineAndLicense() {
         show()
+        page(SettingsPage.About)
         row(SETTINGS_VERSION_TAG).assertTextContains("0.1.0-dev (1200000042)", substring = true)
         row(SETTINGS_CHANNEL_TAG).assertTextContains("Preview", substring = true)
         row(SETTINGS_ENGINE_TAG).assertTextContains("GeckoView 146.0", substring = true)
@@ -354,7 +385,10 @@ class SettingsScreenTest {
     fun theStableChannelIsNamedToo() {
         compose.setContent {
             FetchTheme {
+                var shown by remember { mutableStateOf(SettingsPage.About) }
                 SettingsScreen(
+                    page = shown,
+                    onPageChange = { shown = it },
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
@@ -365,12 +399,14 @@ class SettingsScreenTest {
         }
         row(SETTINGS_CHANNEL_TAG).assertTextContains("Stable", substring = true)
         // Before the engine starts, there is no installed copy to check.
+        page(SettingsPage.AdBlocker)
         row(SETTINGS_ADBLOCK_CHECK_TAG).assertIsNotEnabled()
     }
 
     @Test
     fun theUpdatesSlotSitsInAbout() {
         show(updatesContent = { Text("Up to date") })
+        page(SettingsPage.About)
         compose.onNodeWithTag(SETTINGS_LIST_TAG).performScrollToNode(hasText("Up to date"))
         compose.onNodeWithTag(SETTINGS_UPDATES_TAG).assertIsDisplayed()
         compose.onNode(hasText("Up to date") and hasAnyAncestor(hasTestTag(SETTINGS_UPDATES_TAG))).assertIsDisplayed()
@@ -399,6 +435,164 @@ class SettingsScreenTest {
         compose.runOnIdle {
             assertFalse(compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
         }
+    }
+
+    @Test
+    fun eachPageShowsOnlyItsOwnSettings() {
+        show()
+        assertOnPage(SettingsPage.Search)
+        row(searchEngineTag(SearchEngines.Google)).assertIsDisplayed()
+        for (other in listOf(
+            collapseTag(CollapseStrategy.Center),
+            themeTag(ThemeMode.System),
+            trackingTag(TrackingProtectionLevel.Standard),
+            SETTINGS_ADBLOCK_CHECK_TAG,
+            SETTINGS_CLEAR_DATA_TAG,
+            SETTINGS_VERSION_TAG,
+        )) {
+            compose.onNodeWithTag(other).assertDoesNotExist()
+        }
+
+        page(SettingsPage.Toolbar)
+        assertOnPage(SettingsPage.Toolbar)
+        row(collapseTag(CollapseStrategy.Center)).assertIsDisplayed()
+        compose.onNodeWithTag(searchEngineTag(SearchEngines.Google)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theDockPicksPagesFromACardAboveIt() {
+        show()
+        compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Search").performClick()
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
+        for (each in SettingsPage.entries) compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
+        // The picker sits above the dock, not over it.
+        val picker = compose.onNodeWithTag(SETTINGS_PICKER_TAG).fetchSemanticsNode().boundsInRoot
+        val dock = compose.onNodeWithTag(SETTINGS_DOCK_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(picker.bottom <= dock.top)
+
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Tracking)).performClick()
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+        assertOnPage(SettingsPage.Tracking)
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Tracking")
+        row(trackingTag(TrackingProtectionLevel.Standard)).assertIsDisplayed()
+    }
+
+    @Test
+    fun backPutsThePickerAwayBeforeItClosesSettings() {
+        show()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        assertEquals(0, closes)
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun aTapBesideThePickerPutsItAwayAndDoesNothingElse() {
+        show()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
+
+        // Over a search engine near the top, which the tap must not choose.
+        val engine = compose.onNodeWithTag(searchEngineTag(SearchEngines.DuckDuckGo)).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(SETTINGS_TAG).performTouchInput { click(engine.center) }
+
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(SearchEngines.Google, current.searchEngine) }
+        assertOnPage(SettingsPage.Search)
+    }
+
+    @Test
+    fun holdingThePageNameAndSlidingPicksThePageLetGoOn() {
+        show()
+        val selector = compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG)
+        selector.performTouchInput {
+            down(center)
+            moveBy(Offset.Zero, delayMillis = viewConfiguration.longPressTimeoutMillis + 100)
+        }
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
+
+        val from = selector.fetchSemanticsNode().boundsInRoot
+        val target = compose.onNodeWithTag(settingsPageTag(SettingsPage.AdBlocker)).fetchSemanticsNode().boundsInRoot
+        selector.performTouchInput {
+            moveTo(target.center - from.topLeft)
+            up()
+        }
+
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+        assertOnPage(SettingsPage.AdBlocker)
+    }
+
+    @Test
+    fun aWideWindowListsThePagesInAColumnBesideTheOpenOne() {
+        tier = LayoutTier.Expanded
+        show()
+        compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertDoesNotExist()
+        for (each in SettingsPage.entries) compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
+        val column = compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue(column.right <= title.left)
+
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).performClick()
+        assertOnPage(SettingsPage.About)
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).assertIsSelected()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsNotSelected()
+
+        compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun aTierChangeKeepsTheOpenPage() {
+        show()
+        page(SettingsPage.Appearance)
+
+        compose.runOnIdle { tier = LayoutTier.Expanded }
+        assertOnPage(SettingsPage.Appearance)
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Appearance)).assertIsSelected()
+
+        compose.runOnIdle { tier = LayoutTier.Compact }
+        assertOnPage(SettingsPage.Appearance)
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Appearance")
+    }
+
+    @Test
+    fun settingsOpensAgainOnItsFirstPage() {
+        show()
+        page(SettingsPage.About)
+        compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
+        compose.runOnIdle { open = true }
+        assertOnPage(SettingsPage.Search)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h480dp")
+    fun theTitleSettlesIntoAPillThatScrollsBackUp() {
+        show()
+        page(SettingsPage.About)
+        compose.onNodeWithTag(SETTINGS_TITLE_PILL_TAG).assertDoesNotExist()
+
+        compose.onNodeWithTag(SETTINGS_SOURCE_TAG).performScrollTo()
+        compose
+            .onNodeWithTag(SETTINGS_TITLE_PILL_TAG)
+            .assertIsDisplayed()
+            .assertTextEquals("About")
+            .performClick()
+
+        compose.onNodeWithTag(SETTINGS_TITLE_PILL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertIsDisplayed()
     }
 
     private companion object {

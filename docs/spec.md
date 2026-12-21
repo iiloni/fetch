@@ -200,6 +200,14 @@ engine version and license, with room for the self-updater's controls **(default
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**.
 
+Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
+Appearance under Browsing; Tracking, Ad blocker and Browsing data under Privacy; and About. It
+has no top bar: each page's large title settles into a small glass pill in the top corner as the
+page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
+Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
+in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
+Settings opens on its first page **(default)**.
+
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
 start so a top-anchored bar can come later without reworking layouts, but Settings does not
 offer it.

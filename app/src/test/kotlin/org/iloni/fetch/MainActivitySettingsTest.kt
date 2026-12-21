@@ -3,6 +3,7 @@ package org.iloni.fetch
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -17,7 +18,10 @@ import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_BACK_TAG
+import org.iloni.fetch.ui.settings.SETTINGS_PAGE_SELECTOR_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_TAG
+import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.settings.openSettingsPage
 import org.iloni.fetch.ui.settings.themeTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,6 +81,7 @@ class MainActivitySettingsTest {
     @Test
     fun theThemeSettingDarkensTheAppAndItsSystemBarsAtOnce() {
         openSettings()
+        compose.openSettingsPage(SettingsPage.Appearance)
         eventually { app.container.themeMode.value != null }
         compose.runOnIdle { assertEquals(true to true, lightSystemBars()) }
 
@@ -96,12 +101,14 @@ class MainActivitySettingsTest {
     }
 
     @Test
-    fun settingsStaysOpenWhenTheActivityIsRecreated() {
+    fun settingsStaysOpenOnItsPageWhenTheActivityIsRecreated() {
         openSettings()
+        compose.openSettingsPage(SettingsPage.Tracking)
 
         compose.activityRule.scenario.recreate()
 
         compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Tracking")
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
         assertTrue(

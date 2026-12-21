@@ -52,19 +52,26 @@ regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortc
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
-mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu and kept open across a
-fold, a tier change or a recreation, and closed by a link another app sends; it slides in from the end, closes by its back button or
-a predictive Back that the screen follows, and covers the browser (`BrowserScreen`'s
-`covered`: hidden from accessibility, no keyboard or focus, status bar icons by theme, no ad
-blocker banner) without
-touching its tab or page. `SettingsScreen` is stateless, one column at most 640 dp wide: the
-search engine, scroll collapse, the Expanded URL pill side, theme and live blur, Tracking
-Protection, the `AdBlockerStatusCard` with retry and a forced update check (followed through
-`ExtensionManager.isRunning`), Clear browsing data
-with History's dialog (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`:
-version, channel, engine, license and the source link, which opens in a tab) with an
-`updatesContent` slot for the self-updater; `BarPosition` is not offered. Every change goes to
-`SettingsRepository` at once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
+mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
+open on the same page across a fold, a tier change or a recreation, and closed by a link another
+app sends; it fades in, closes by its Back button or a predictive Back that the screen follows,
+and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
+focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
+`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
+Appearance, Tracking, Ad blocker, Browsing data, About, under `SettingsSection` headings), with
+no top bar: the page's large title settles into a glass title pill as it scrolls, under
+`fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
+`SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
+`SettingsPicker`, a thick glass card of the pages, by tap or by holding and sliding; Back closes
+the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
+under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
+engine, scroll collapse and the Expanded URL pill side, theme and live blur (which Settings' own
+glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
+check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`: version,
+channel, engine, license and the source link, which opens in a tab) with an `updatesContent` slot
+for the self-updater; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
+once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
 permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
@@ -106,8 +113,8 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
-`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, with tint
-and solid fallbacks, each ending in a layout step of its own so a container's changing layers
+`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
+feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's

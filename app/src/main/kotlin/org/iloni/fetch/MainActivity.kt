@@ -25,6 +25,7 @@ import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.media.applyPictureInPicture
 import org.iloni.fetch.media.pictureInPictureSpec
+import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.browser.BrowserScreen
@@ -79,12 +80,14 @@ class MainActivity : ComponentActivity() {
             // Until the setting is read (usually before the first frame), the device's mode.
             FetchAppTheme(mode = themeMode ?: ThemeMode.System) {
                 Box(Modifier.fillMaxSize()) {
+                    val window = rememberWindowGeometry()
+                    val debug by container.browser.debug.collectAsStateWithLifecycle()
                     BrowserScreen(
                         controller = container.browser,
                         settings = container.settings,
                         engine = container.engine.info,
                         channel = container.channel,
-                        window = rememberWindowGeometry(),
+                        window = window,
                         showDebugTools = container.showDebugTools,
                         pictureInPicture = inPictureInPicture,
                         shortcuts = container.shortcuts,
@@ -101,6 +104,8 @@ class MainActivity : ComponentActivity() {
                         extensions = container.extensions,
                         cleaner = container.library.cleaner,
                         about = container.about,
+                        // The browser's tier, so Settings' dock takes the place of the bar it shows.
+                        tier = LayoutTierPolicy.tier(window, debug.tierOverride),
                         onOpenLink = { url ->
                             settingsOpen = false
                             container.browser.openTab(url, isPrivate = false)

@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -31,6 +32,7 @@ import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.Fold
 import org.iloni.fetch.tier.FoldOrientation
 import org.iloni.fetch.tier.FoldState
+import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
@@ -101,6 +103,7 @@ class SettingsOverBrowserTest {
                             settingsOpen = false
                             controller.openTab(url, isPrivate = false)
                         },
+                        tier = LayoutTierPolicy.tier(window),
                     )
                 }
             }
@@ -178,7 +181,9 @@ class SettingsOverBrowserTest {
         moveTo(INNER)
         openSettings()
 
+        compose.openSettingsPage(SettingsPage.Toolbar)
         compose.onNodeWithTag(pillSideTag(UrlPillSide.Left)).performScrollTo().performClick()
+        compose.openSettingsPage(SettingsPage.Search)
         compose.onNodeWithTag(searchEngineTag(SearchEngines.DuckDuckGo)).performScrollTo().performClick()
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
 
@@ -203,13 +208,20 @@ class SettingsOverBrowserTest {
         val session = load("https://example.com/article")
         val surface = surfaceId()
         openSettings()
+        // On the cover screen, the dock picks the page.
+        compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertIsDisplayed()
+        compose.openSettingsPage(SettingsPage.Appearance)
         compose.onNodeWithTag(themeTag(ThemeMode.Dark)).performScrollTo()
 
+        // Unfolded, the pages are listed beside the same one.
         moveTo(INNER)
         compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Appearance)).assertIsSelected()
         compose.onNodeWithTag(themeTag(ThemeMode.System)).performScrollTo().assertIsSelected()
         moveTo(COVER)
         compose.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Appearance")
         moveTo(INNER)
 
         back()
@@ -229,6 +241,7 @@ class SettingsOverBrowserTest {
         show()
         load("https://example.com/")
         openSettings()
+        compose.openSettingsPage(SettingsPage.About)
 
         compose.onNodeWithTag(SETTINGS_SOURCE_TAG).performScrollTo().performClick()
 

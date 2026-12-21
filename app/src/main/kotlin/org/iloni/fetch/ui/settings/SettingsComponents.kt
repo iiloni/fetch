@@ -45,14 +45,14 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.icons.FetchIcons
 
 /**
- * One group of settings: a heading, its rows on a card of [FetchTheme.colors.surface], and an
- * optional [footer] explaining them. [card] false lays the rows on the screen's background,
+ * One group of settings: an optional heading, its rows on a card of [FetchTheme.colors.surface],
+ * and an optional [footer] explaining them. [card] false lays the rows on the screen's background,
  * for content that brings its own surface.
  */
 @Composable
 internal fun SettingsGroup(
-    title: String,
     modifier: Modifier = Modifier,
+    title: String? = null,
     footer: String? = null,
     card: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
@@ -61,12 +61,14 @@ internal fun SettingsGroup(
     val spacing = FetchTheme.spacing
     val shape = FetchTheme.shapes.card
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-        Text(
-            text = title,
-            style = FetchTheme.typography.label,
-            color = colors.contentMuted,
-            modifier = Modifier.padding(horizontal = spacing.lg).semantics { heading() },
-        )
+        if (title != null) {
+            Text(
+                text = title,
+                style = FetchTheme.typography.label,
+                color = colors.contentMuted,
+                modifier = Modifier.padding(horizontal = spacing.lg).semantics { heading() },
+            )
+        }
         if (card) {
             Column(
                 modifier =
