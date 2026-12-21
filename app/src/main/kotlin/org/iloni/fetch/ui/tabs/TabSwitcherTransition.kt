@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -10,7 +11,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -438,8 +438,18 @@ internal fun DockShell(
             // The toggle over it says what it is; the shell is only its glass.
             .clearAndSetSemantics { testTag = TAB_DOCK_SHELL_TAG },
     ) {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - transition.shellThickness }.fetchGlass(glass, shape))
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = transition.shellThickness }.fetchGlassThick(glass, shape))
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = 1f - transition.shellThickness }
+                .fetchGlass(glass, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = transition.shellThickness }
+                .fetchGlassThick(glass, shape),
+        )
         Box(
             Modifier
                 .matchParentSize()

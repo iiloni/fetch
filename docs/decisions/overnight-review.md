@@ -931,6 +931,29 @@ This updates FET-11's *Hero motion* and dock bullets.
     springs, so it does not suit this zoom.
   - The hero stays opaque all the way out, and the background fades over the last 3%, where
     the hero is within a few pixels of the page.
+- **The bar becomes the dock.** The owner asked for the URL pill to turn into the Tabs /
+  Private toggle, as Catch's dock turns into a note's toolbar. As in Catch, it is one surface
+  that changes size and what it shows, and the actions beside it grow in. How it works:
+  - *One shell.* `BrowserScreen` passes its `BarAnchor` to the switcher. The switcher draws
+    one glass shell (`DockShell`) from the pill's live bounds into the toggle's, on the zoom's
+    progress.
+  - *The pill's own face.* The bar records what its pill shows into a `GraphicsLayer`
+    (`BarAnchor.face`), and the shell draws it, fading out over the first 35% of the way while
+    the toggle's segments fade in. It is the bar's real drawing, load bar and private badge
+    included, not a copy. While lent, the bar keeps drawing into a layer nothing shows, so a
+    tab picked in the switcher already shows its address as the shell comes back.
+  - *One pill on screen.* While the switcher is present the bar is lent (`BarAnchor.lent`)
+    and draws nothing. Both sides read that while drawing, and the host sets it before the
+    frame draws, so they trade places on the same frame with no gap and no doubled glass.
+  - *Glass.* The shell crossfades from the pill's thin glass to the toggle's thick glass over
+    the first half. The toggle stays thick because its counts are muted text over the cards.
+  - *The rest of the dock.* New tab, Done and "Close all private tabs" fade and grow in from
+    half size beside the narrowing shell.
+  - *Fallbacks.* With the bar off screen (fullscreen, keyboard), the toggle rises from below
+    the screen. Without a bar at all, the dock behaves as before.
+  - *Layering.* The growth from the pill now scales the background and the cards rather than
+    the whole switcher, so the dock never moves under the shell. Cards are measured inside
+    that scale, so a card measured while the switcher grows is where it will rest.
 - **The pill when there is no card to land on.** The hero flies only to a card the grid has
   laid out in full view, above the dock. That rules out the other set showing, a card
   scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those
