@@ -887,8 +887,8 @@ entry, they may mark it **Reviewed** or delete it.
   first open in a fresh JVM took longer than the activity launch's own idling, the resumed
   restore sat in the queue until the 5-second wait gave up. Slowing the read by 3.5 seconds
   made it fail every time (480 polls, restore run only after the timeout). Each poll now runs
-  `shadowOf(Looper.getMainLooper()).idle()`, as `IncomingLinksTest` and
-  `MainActivityConfigurationTest` already do. The same 3.5-second delay then passes, and 15
+  `shadowOf(Looper.getMainLooper()).idle()`, the call `IncomingLinksTest` and
+  `MainActivityConfigurationTest` use once after setup. The same 3.5-second delay then passes, and 15
   runs under full CPU load passed. The timeout stays at 5 seconds, and no product code
   changed. A longer timeout would only have hidden the problem, and making the restore
   synchronous for tests would have changed launch behavior.
