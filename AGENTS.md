@@ -184,7 +184,16 @@ saved tabs, each behind a repository interface) and DataStore settings
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
-`./scripts/dev.sh check` and the `validation` gate.
+`./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,
+`promote-release.yml`, `release.yml`, over `scripts/release.py`; `docs/releases.md`) tag,
+build, verify and publish signed stable and preview APKs, all gated on `RELEASES_ENABLED` and
+the four `ANDROID_KEY*` secrets: `fetch-<version>-arm64-v8a.apk` and
+`fetch-<version>-universal.apk`, each with a `.sha256`, and `fetch-release.json` for the
+self-updater. `app/build.gradle.kts` signs preview and stable release builds only when
+`ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
+`geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
+tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
+any Kotlin or compileSdk raise it needs.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout
@@ -196,8 +205,8 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate and the scripts' tests (`scripts/tests`). |
-| `docs` | The spec, decisions (ADRs), the overnight review log and user setup notes (passwords and passkeys). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
+| `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
 ## Names
@@ -334,7 +343,10 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   in any variant and turns release ABI splits off; `dev.sh android` passes the device's, so a
   32-bit device works there, while a hand-run build for one needs `-Pfetch.abi=armeabi-v7a`.
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
-  and `stableRelease` stay unsigned outside the release workflow (ADR 0005).
+  and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
+  signing config on the release build type: it would override the flavors'.
+- The Android SDK packages are installed in `ci.yml`, `release.yml` and `geckoview-bump.yml`;
+  move all three with `compileSdk` or the build tools.
 - Launcher icons in `app/src/*/res` are generated; `check` refuses hand edits. Change
   `branding/` (the owner's package) and run `./scripts/dev.sh icons`.
 - Room schema changes need a version bump, a migration and the regenerated JSON in
@@ -344,8 +356,12 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 
 ## Shipping and operating
 
-There are no releases yet. Release workflows and the self-updater are specified in
-[ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md) but not built.
-Publishing anything, pushing tags, creating repository secrets or variables and changing
-repository settings each require specific owner approval. Collect credentials only through
-private secret entry, never chat; never commit signing keys.
+There are no releases yet. The signing secrets are configured; the release workflows stay off
+until the owner sets `RELEASES_ENABLED` ([docs/releases.md](docs/releases.md), which
+also fixes the asset names and `fetch-release.json` the self-updater reads); the self-updater
+is specified in [ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md) but not
+built. Publishing anything, pushing tags, running the tag or promote workflows, creating
+repository secrets or variables and changing repository settings each require specific owner
+approval. Collect credentials only through private secret entry, never chat; never commit
+signing keys. `./scripts/release.sh` only tags locally and prints changelogs; pushing a tag
+publishes.

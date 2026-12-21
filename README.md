@@ -49,7 +49,8 @@ testDebugUnitTest`. The script adds a host-wide queue so parallel checkouts take
 
 The three install side by side. Release builds produce an `arm64-v8a` APK and a universal
 one; they are signed only by the release workflow
-([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md)).
+([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md),
+[releases](docs/releases.md)).
 
 ### Passwords and passkeys
 
