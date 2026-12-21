@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -36,6 +38,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.NAV_BACK_TAG
 import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
@@ -424,6 +427,19 @@ class MultiTabScreenTest {
             compose.activity.onBackPressedDispatcher
                 .hasEnabledCallbacks(),
         )
+    }
+
+    @Test
+    fun theFloatingBackAlsoReturnsToTheOpener() {
+        show()
+        val opener = load("https://news.example/", "News")
+        compose.runOnIdle { opener.openInNewTab("https://story.example/") }
+        compose.onNodeWithText("story.example").assertIsDisplayed()
+
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        compose.onNodeWithText("news.example").assertIsDisplayed()
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsNotEnabled()
     }
 
     @Test

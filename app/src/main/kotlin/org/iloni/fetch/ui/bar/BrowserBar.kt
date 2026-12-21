@@ -66,6 +66,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -105,6 +106,8 @@ import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
+import org.iloni.fetch.core.design.FetchShapes
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
@@ -879,7 +882,10 @@ private fun GoButton(
     }
 }
 
-/** The open tabs; in private mode a filled iris badge, so the mode is never missed. */
+/**
+ * The open tabs, counted on a rounded square concentric with the button around it
+ * ([FetchShapes.pillBadge]); in private mode a filled iris badge, so the mode is never missed.
+ */
 @Composable
 private fun TabCountButton(
     count: Int,
@@ -894,6 +900,7 @@ private fun TabCountButton(
         } else {
             pluralStringResource(R.plurals.bar_tab_count, count, count)
         }
+    val badge = FetchTheme.shapes.pillBadge
     Box(
         modifier =
             modifier
@@ -907,15 +914,15 @@ private fun TabCountButton(
         Box(
             modifier =
                 Modifier
-                    .size(22.dp)
+                    .size(TAB_BADGE_SIZE)
+                    .testTag(TAB_BADGE_TAG)
                     .then(
                         if (isPrivate) {
                             Modifier
-                                .clip(FetchTheme.shapes.control)
+                                .clip(badge)
                                 .background(colors.privateAccent)
-                                .testTag(PRIVATE_INDICATOR_TAG)
                         } else {
-                            Modifier.border(1.75.dp, colors.content, FetchTheme.shapes.control)
+                            Modifier.border(TAB_BADGE_BORDER, colors.content, badge)
                         },
                     ),
             contentAlignment = Alignment.Center,
@@ -924,6 +931,7 @@ private fun TabCountButton(
                 text = count.toString(),
                 style = FetchTheme.typography.caption,
                 color = if (isPrivate) colors.onPrivateAccent else colors.content,
+                modifier = if (isPrivate) Modifier.testTag(PRIVATE_INDICATOR_TAG) else Modifier,
             )
         }
     }
@@ -936,12 +944,16 @@ internal fun PillIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Concentric with what holds the button: [FetchShapes.pillInner] inset in the pill. */
+    shape: Shape = FetchTheme.shapes.pillInner,
+    /** Flips the icon sideways, for arrows in a right-to-left layout. */
+    mirrored: Boolean = false,
 ) {
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
-                .clip(FetchTheme.shapes.pillInner)
+                .clip(shape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 // Inactive controls dim; WCAG exempts them from the contrast minimums.
                 .alpha(if (enabled) 1f else DISABLED_ALPHA),
@@ -951,7 +963,7 @@ internal fun PillIconButton(
             imageVector = icon,
             contentDescription = label,
             tint = FetchTheme.colors.content,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = if (mirrored) -1f else 1f },
         )
     }
 }
@@ -1005,6 +1017,10 @@ private fun LoadProgress(
                 ),
     )
 }
+
+/** The tab count's badge, centered in its button: [FetchRadii.pillBadge] is concentric with it. */
+internal val TAB_BADGE_SIZE = 24.dp
+private val TAB_BADGE_BORDER = 1.75.dp
 
 private const val MIN_VISIBLE_PROGRESS = 5
 private const val DISABLED_ALPHA = 0.45f
@@ -1097,6 +1113,7 @@ const val TAB_COUNT_TAG = "bar_tabs"
 const val MENU_BUTTON_TAG = "bar_menu"
 const val PROGRESS_TAG = "bar_progress"
 const val PRIVATE_INDICATOR_TAG = "private_indicator"
+const val TAB_BADGE_TAG = "bar_tabs_badge"
 const val FIND_FIELD_TAG = "find_field"
 const val FIND_COUNT_TAG = "find_count"
 const val FIND_PREVIOUS_TAG = "find_previous"

@@ -98,6 +98,21 @@ private fun ToolbarPage(
             }
         }
     }
+    // A hidden bar has nothing to tap, so with Hide it always comes back on scrolling up.
+    val hiding = settings.collapseStrategy == CollapseStrategy.Hide
+    SettingsGroup {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_expand_on_tap),
+            detail =
+                stringResource(
+                    if (hiding) R.string.settings_expand_on_tap_hidden else R.string.settings_expand_on_tap_detail,
+                ),
+            checked = settings.expandOnlyOnTap && !hiding,
+            onCheckedChange = actions.onExpandOnlyOnTap,
+            enabled = !hiding,
+            modifier = Modifier.testTag(SETTINGS_EXPAND_ON_TAP_TAG),
+        )
+    }
     SettingsGroup(
         title = stringResource(R.string.settings_pill_side_title),
         footer = stringResource(R.string.settings_pill_side_footer),

@@ -38,13 +38,34 @@ data class ScrollCollapsePolicy(
      * position), not the user scrolling, and leaves the bar as it is.
      */
     val jump: Int = 2_000,
-)
+    /**
+     * Whether scrolling back up brings a collapsed bar back. Without it only a tap, the top of
+     * the page or the page's own request does.
+     */
+    val expandOnScrollUp: Boolean = true,
+) {
+    companion object {
+        /**
+         * The policy for the user's settings: [expandOnlyOnTap] stops an upward scroll from
+         * bringing the bar back, except under [CollapseStrategy.Hide], which leaves nothing to tap.
+         */
+        fun of(
+            strategy: CollapseStrategy,
+            expandOnlyOnTap: Boolean,
+        ): ScrollCollapsePolicy =
+            ScrollCollapsePolicy(
+                expandOnScrollUp =
+                    !expandOnlyOnTap || strategy == CollapseStrategy.Hide,
+            )
+    }
+}
 
 /**
  * Scroll collapse as a pure state machine (spec: Scroll collapse): it counts how far the page
  * scrolled toward the other state and flips once past that state's threshold; scrolling the
  * other way starts the count over. Positions arrive conflated, which is safe because only
- * the distance between them matters.
+ * the distance between them matters. With [ScrollCollapsePolicy.expandOnScrollUp] off, scrolling
+ * up never counts toward expanding: only the top of the page or [expanded] brings the bar back.
  */
 data class ScrollCollapse(
     val collapsed: Boolean = false,
@@ -57,7 +78,7 @@ data class ScrollCollapse(
         policy: ScrollCollapsePolicy = ScrollCollapsePolicy(),
     ): ScrollCollapse {
         val delta = newScrollY - scrollY
-        val towardOtherState = if (collapsed) delta < 0 else delta > 0
+        val towardOtherState = if (collapsed) delta < 0 && policy.expandOnScrollUp else delta > 0
         return when {
             newScrollY <= policy.topZone -> {
                 ScrollCollapse(collapsed = false, scrollY = newScrollY)

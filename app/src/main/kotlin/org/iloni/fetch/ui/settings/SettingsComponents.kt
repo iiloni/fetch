@@ -145,7 +145,10 @@ internal fun SettingsChoiceRow(
     }
 }
 
-/** A setting that is on or off, the whole row toggling it. */
+/**
+ * A setting that is on or off, the whole row toggling it. [enabled] false mutes it while the
+ * setting does not apply.
+ */
 @Composable
 internal fun SettingsSwitchRow(
     title: String,
@@ -153,6 +156,7 @@ internal fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    enabled: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -161,16 +165,22 @@ internal fun SettingsSwitchRow(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = ROW_MIN_HEIGHT)
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
                 .padding(horizontal = spacing.lg, vertical = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowText(title = title, detail = detail, modifier = Modifier.weight(1f))
+        RowText(
+            title = title,
+            detail = detail,
+            titleColor = if (enabled) colors.content else colors.contentMuted,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(spacing.md))
         Switch(
             checked = checked,
             // The row toggles; the switch only shows the state.
             onCheckedChange = null,
+            enabled = enabled,
             colors =
                 SwitchDefaults.colors(
                     checkedThumbColor = colors.onAccent,

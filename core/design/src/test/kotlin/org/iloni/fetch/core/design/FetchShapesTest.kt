@@ -31,6 +31,15 @@ class FetchShapesTest {
     }
 
     @Test
+    fun theTabBadgeIsARoundedSquareConcentricWithItsButton() {
+        val badge = 24.dp
+        assertEquals(radii.pillBadge, FetchRadii.concentric(radii.pillInner, (spacing.touchTarget - badge) / 2))
+        // Less than half its side: a rounded square, never a circle.
+        assertTrue(radii.pillBadge < badge / 2)
+        assertEquals(RoundedCornerShape(radii.pillBadge), shapes.pillBadge)
+    }
+
+    @Test
     fun controlsInsideThePillAreFullTouchTargets() {
         assertTrue(spacing.pillHeight - spacing.pillInset * 2 >= spacing.touchTarget)
     }

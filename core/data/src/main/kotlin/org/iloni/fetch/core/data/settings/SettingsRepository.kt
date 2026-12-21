@@ -50,6 +50,12 @@ data class BrowserSettings(
      * is always the translucent tint, which costs less GPU time (ADR 0002).
      */
     val preferLiveBlur: Boolean = true,
+    /**
+     * Whether a collapsed bar comes back only when tapped, never on an upward scroll. Apart
+     * from [CollapseStrategy], so each strategy keeps its stored value; [CollapseStrategy.Hide]
+     * leaves nothing on screen to tap, so it always comes back on an upward scroll.
+     */
+    val expandOnlyOnTap: Boolean = false,
 ) {
     val barPosition: BarPosition get() = BarPosition.Bottom
 
@@ -71,6 +77,8 @@ interface SettingsRepository {
     suspend fun setTrackingProtectionLevel(level: TrackingProtectionLevel)
 
     suspend fun setPreferLiveBlur(enabled: Boolean)
+
+    suspend fun setExpandOnlyOnTap(enabled: Boolean)
 }
 
 /**
@@ -92,6 +100,7 @@ internal class DataStoreSettingsRepository(
                     themeMode = prefs[THEME_MODE].toEnum(defaults.themeMode),
                     trackingProtectionLevel = prefs[TRACKING_PROTECTION].toEnum(defaults.trackingProtectionLevel),
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
+                    expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
                 )
             }
 
@@ -120,6 +129,10 @@ internal class DataStoreSettingsRepository(
         store.edit { it[LIVE_BLUR] = enabled }
     }
 
+    override suspend fun setExpandOnlyOnTap(enabled: Boolean) {
+        store.edit { it[EXPAND_ONLY_ON_TAP] = enabled }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -127,6 +140,7 @@ internal class DataStoreSettingsRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val TRACKING_PROTECTION = stringPreferencesKey("tracking_protection_level")
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
+        val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default

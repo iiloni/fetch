@@ -66,6 +66,10 @@ class FakeSettingsRepository(
     override suspend fun setPreferLiveBlur(enabled: Boolean) {
         current.update { it.copy(preferLiveBlur = enabled) }
     }
+
+    override suspend fun setExpandOnlyOnTap(enabled: Boolean) {
+        current.update { it.copy(expandOnlyOnTap = enabled) }
+    }
 }
 
 /** The app on [FakeBrowserEngine], for tests that launch `MainActivity`. */

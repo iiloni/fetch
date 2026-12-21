@@ -42,7 +42,19 @@ Expanded URL pill's side is a setting (`UrlPillSide`, Right by default) so eithe
 reaches it on a tablet. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
 
 **Scroll collapse is a strategy, not a flag.** `CollapseStrategy` (`Center`, `Side`,
-`Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side.
+`Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side. How the bar
+comes back is a separate boolean, `expandOnlyOnTap`: it applies to `Center` and `Side` alike,
+and keeping it apart from the strategy leaves every stored strategy valid. With it on, an upward
+scroll never expands the bar; a tap, the top of the page or the page's own request does. `Hide`
+ignores it, since a hidden bar leaves nothing to tap.
+
+**Back and Forward float by the thumb in Compact.** While the Compact pill is browsing a page, a
+small glass pill with Back and Forward floats above its start, above any banner over the pill
+so the two never overlap. Back takes system Back's steps in the tab (the page's history, then
+the opener tab or the app that sent it). The engine is told the pill covers the bottom of the
+page, so fixed content there stays above it. It steps aside with the pill (collapsed, editing,
+finding, fullscreen, picture-in-picture, the page's keyboard) and while a menu, sheet or the
+switcher is open. Expanded keeps Forward in the menu and Back to the system gesture.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change

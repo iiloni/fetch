@@ -26,6 +26,9 @@
     <string name="settings_collapse_center">Shrink to the center</string>
     <string name="settings_collapse_side">Shrink to the side</string>
     <string name="settings_collapse_hide">Hide</string>
+    <string name="settings_expand_on_tap">Expand only on tap</string>
+    <string name="settings_expand_on_tap_detail">Scrolling back up leaves the bar small until you tap it.</string>
+    <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
 
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>

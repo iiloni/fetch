@@ -89,9 +89,12 @@ zoom out of a tab and back, which must keep moving to its last frame rather than
 a spring's tail. Reduced motion keeps each
 spring's speed but removes its overshoot. Haptics follow the same rule: `FetchHaptics` plays
 a small set of intents (`pillSnap`, `tabSwitch`, `sheetOpen`, `confirm`, `reject`) by name.
+They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a
+scroll or a tap, is silent.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
-18 dp and 16 dp, so nested curves share a center; sheets and cards are 16 dp, controls 12 dp,
+18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp
+button 6 dp, a rounded square rather than a circle; sheets and cards are 16 dp, controls 12 dp,
 dialogs 24 dp, and nothing tappable is under 48 dp.
 
 ## Consequences
