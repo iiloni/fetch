@@ -16,6 +16,10 @@ class FakeExtensionManager(
     val status = MutableStateFlow(initial)
     override val adBlocker: StateFlow<AdBlockerStatus> = status.asStateFlow()
 
+    /** Set by the test to play a running check. */
+    val running = MutableStateFlow(false)
+    override val isRunning: StateFlow<Boolean> = running.asStateFlow()
+
     var retries = 0
         private set
 

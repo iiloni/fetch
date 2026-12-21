@@ -13,6 +13,13 @@ interface ExtensionManager {
     val adBlocker: StateFlow<AdBlockerStatus>
 
     /**
+     * Whether a check, install or update check is running. A working install stays
+     * [AdBlockerStatus.Installed] while it is rechecked, so this is how Settings tells that
+     * a check it asked for has finished, even when nothing changed.
+     */
+    val isRunning: StateFlow<Boolean>
+
+    /**
      * Tries the install again now, as the banner's Retry does. Does nothing while a check is
      * running, once uBlock Origin is installed, or before the engine has started (which runs
      * the check itself).

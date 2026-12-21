@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The bar's glyphs, drawn here on a 24-unit grid with 2-unit round strokes, so they share one
@@ -225,6 +227,78 @@ object FetchIcons {
             moveTo(17f, 16f)
             lineTo(20f, 16f)
             circle(14f, 16f, 2.5f)
+        }
+    }
+
+    /** A phone with its pill along the bottom: the toolbar. */
+    val Toolbar: ImageVector by lazy {
+        icon("Toolbar") {
+            roundedRect(6f, 3f, 18f, 21f, radius = 2.5f)
+            moveTo(9.5f, 17f)
+            lineTo(14.5f, 17f)
+        }
+    }
+
+    /** A sun: appearance. */
+    val Appearance: ImageVector by lazy {
+        icon("Appearance") {
+            circle(12f, 12f, 3.5f)
+            for (step in 0 until 8) {
+                val angle = Math.toRadians(step * 45.0)
+                val x = cos(angle).toFloat()
+                val y = sin(angle).toFloat()
+                moveTo(12f + x * 6.5f, 12f + y * 6.5f)
+                lineTo(12f + x * 8.5f, 12f + y * 8.5f)
+            }
+        }
+    }
+
+    /** A shield: tracking protection. */
+    val Shield: ImageVector by lazy {
+        icon("Shield") {
+            moveTo(12f, 3f)
+            lineTo(19f, 6f)
+            lineTo(19f, 11.5f)
+            curveTo(19f, 15.8f, 16f, 19.2f, 12f, 21f)
+            curveTo(8f, 19.2f, 5f, 15.8f, 5f, 11.5f)
+            lineTo(5f, 6f)
+            close()
+        }
+    }
+
+    /** A circle struck through: blocking. */
+    val Block: ImageVector by lazy {
+        icon("Block") {
+            circle(12f, 12f, 8.5f)
+            moveTo(6f, 6f)
+            lineTo(18f, 18f)
+        }
+    }
+
+    /** A bin: clearing data. */
+    val Delete: ImageVector by lazy {
+        icon("Delete") {
+            moveTo(4f, 7f)
+            lineTo(20f, 7f)
+            moveTo(9f, 7f)
+            lineTo(9f, 4.5f)
+            lineTo(15f, 4.5f)
+            lineTo(15f, 7f)
+            moveTo(6.5f, 7f)
+            lineTo(7.5f, 20f)
+            lineTo(16.5f, 20f)
+            lineTo(17.5f, 7f)
+        }
+    }
+
+    /** An i in a circle: about. */
+    val Info: ImageVector by lazy {
+        icon("Info") {
+            circle(12f, 12f, 8.5f)
+            moveTo(12f, 11f)
+            lineTo(12f, 16.5f)
+            moveTo(12f, 7.75f)
+            lineTo(12f, 7.85f)
         }
     }
 

@@ -5,10 +5,13 @@ import androidx.annotation.StringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.TabThumbnailStore
@@ -17,6 +20,7 @@ import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
@@ -30,6 +34,7 @@ import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.settings.AboutInfo
 import java.io.File
 
 /**
@@ -126,7 +131,28 @@ class AppContainer(
         )
     }
 
+    /**
+     * The Theme setting, read from when the first screen asks for it, and null until it has
+     * been read. The read starts before the first frame, which it usually beats.
+     */
+    val themeMode: StateFlow<ThemeMode?> by lazy {
+        settings.settings
+            .map { it.themeMode }
+            .distinctUntilChanged()
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
+
+    /** What Settings' About section shows. */
+    val about: AboutInfo
+        get() =
+            AboutInfo(
+                versionName = BuildConfig.VERSION_NAME,
+                versionCode = BuildConfig.VERSION_CODE.toLong(),
+                channel = channel,
+                engine = engine.info,
+            )
 
     /** Milestone tooling (the debug panel) shows in dev and debug builds only. */
     val showDebugTools: Boolean = BuildConfig.DEBUG || channel == ReleaseChannel.Dev
