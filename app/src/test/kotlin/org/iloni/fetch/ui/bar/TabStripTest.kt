@@ -65,14 +65,19 @@ class TabStripTest {
     private lateinit var colors: FetchColors
     private var isPrivate by mutableStateOf(false)
     private var swipeable by mutableStateOf(true)
+    private var shown by mutableStateOf(emptyList<TabStripItem>())
+
+    /** Dark glass over the light window, so the active backing stands out from the strip. */
+    private var dark = false
 
     private fun show(tabs: List<TabStripItem>) {
+        shown = tabs
         compose.setContent {
-            FetchTheme {
+            FetchTheme(darkTheme = dark) {
                 colors = FetchTheme.colors
                 list = rememberLazyListState()
                 TabStrip(
-                    tabs = tabs,
+                    tabs = shown,
                     isPrivate = isPrivate,
                     actions =
                         TabStripActions(
@@ -140,6 +145,51 @@ class TabStripTest {
         assertEquals(listOf("t1"), closed)
         assertEquals(listOf("t1"), selected)
     }
+
+    // The active tab
+
+    @Test
+    fun theActiveBackingSlidesFromTheOldTabToTheNewOneThroughTheTabsBetween() {
+        dark = true
+        show(tabs(3, active = 0))
+        val backed = backingSample(0)
+        val bare = backingSample(2)
+        assertTrue("the backing shows", distance(backed, bare) > 0.02f)
+
+        compose.mainClock.autoAdvance = false
+        shown = tabs(3, active = 2)
+        val middle = mutableListOf<Color>()
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            middle += backingSample(1)
+        }
+        // On its way from the first tab to the last, the backing passes behind the middle one.
+        assertTrue("it slides through", middle.any { distance(it, backed) < 0.02f })
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertSameColor(backed, backingSample(2))
+        assertSameColor(bare, backingSample(0))
+        assertSameColor(bare, backingSample(1))
+    }
+
+    /** The strip's color just inside [index]'s chip, clear of its monogram, title and close. */
+    private fun backingSample(index: Int): Color {
+        val chips =
+            compose
+                .onAllNodesWithTag(TAB_CHIP_TAG)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .sortedBy { it.left }
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val pixels = compose.onNode(hasTestTag(TAB_STRIP_TAG)).captureToImage().toPixelMap()
+        val chip = chips[index]
+        return pixels[(chip.center.x - strip.left).toInt(), (chip.top + 4.dp.px() - strip.top).toInt()]
+    }
+
+    private fun distance(
+        a: Color,
+        b: Color,
+    ) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
 
     // The new tab end
 

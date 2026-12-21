@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -166,7 +167,8 @@ data class BarActions(
  * The tab switcher also borrows the pill: while [lent], the bar draws neither its glass nor
  * what is on it, and the switcher draws [face] (what the pill shows, without its glass) on a
  * glass of its own that morphs from the pill into the switcher's dock, so there is only ever
- * one pill on screen.
+ * one pill on screen. The Expanded tier's tab strip is lent with it ([stripFace] at
+ * [stripBounds]), which the switcher slides off the bottom edge and back.
  */
 @Stable
 class BarAnchor {
@@ -179,7 +181,34 @@ class BarAnchor {
 
     /** Read while drawing, so the bar and its stand-in trade places on the same frame. */
     var lent: Boolean by mutableStateOf(false)
+
+    /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
+    var stripBounds: Rect by mutableStateOf(Rect.Zero)
+        internal set
+
+    /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
+    var stripFace: GraphicsLayer? = null
+        internal set
 }
+
+/**
+ * Lent to the tab switcher ([BarAnchor.lent]), what this draws still draws, into [unseen], a
+ * layer nothing shows, so its face stays current while the switcher shows it instead.
+ */
+private fun Modifier.lentTo(
+    anchor: BarAnchor,
+    unseen: GraphicsLayer,
+): Modifier =
+    drawWithContent {
+        if (anchor.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
+    }
+
+/** Draws what is inside through [face], so the switcher can show the same. */
+internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
+    drawWithContent {
+        face.record { this@drawWithContent.drawContent() }
+        drawLayer(face)
+    }
 
 /**
  * The bar in either tier (spec: The bar, Responsive tiers). One glass pill morphs between
@@ -249,6 +278,8 @@ fun BrowserBar(
         if (expanded) strip.width = (maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)
         val stripList = rememberLazyListState()
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
+        val stripFace = rememberGraphicsLayer()
+        val stripUnseen = rememberGraphicsLayer()
         AnimatedVisibility(
             visible = expanded && mode == BarMode.Browsing && !offScreen,
             modifier = Modifier.align(stripSide).width(strip.width),
@@ -271,7 +302,19 @@ fun BrowserBar(
                         onSwipeUp = actions.onSwipeUp,
                     ),
                 list = stripList,
+                modifier =
+                    anchor?.let {
+                        SideEffect { it.stripFace = stripFace }
+                        DisposableEffect(it) { onDispose { it.stripBounds = Rect.Zero } }
+                        Modifier
+                            .onGloballyPositioned { coordinates ->
+                                // Only where it rests: leaving, it has nothing for the switcher to lend.
+                                val resting = transition.targetState == EnterExitState.Visible
+                                it.stripBounds = if (resting) coordinates.boundsInRoot() else Rect.Zero
+                            }.lentTo(it, stripUnseen)
+                    } ?: Modifier,
                 swipeable = transition.targetState == EnterExitState.Visible,
+                face = stripFace,
             )
         }
 
@@ -291,15 +334,9 @@ fun BrowserBar(
         val lending =
             anchor?.let {
                 SideEffect { it.face = face }
-                Modifier.drawWithContent {
-                    if (it.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
-                }
+                Modifier.lentTo(it, unseen)
             } ?: Modifier
-        val recordingFace =
-            Modifier.drawWithContent {
-                face.record { this@drawWithContent.drawContent() }
-                drawLayer(face)
-            }
+        val recordingFace = Modifier.recordingInto(face)
         // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
         // instead of sliding away with the bar.
         val anchoring =

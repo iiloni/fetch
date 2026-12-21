@@ -89,6 +89,7 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TAB_SEGMENT_REGULAR_TAG
+import org.iloni.fetch.ui.tabs.TAB_STRIP_STAND_IN_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -592,6 +593,62 @@ class ExpandedBarScreenTest {
         chip("One").performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
         assertEquals("Two", tabs.activeTab?.title)
+    }
+
+    @Test
+    fun theStripSlidesOffTheBottomEdgeWithTheSwitcherAndBackUpAsItCloses() {
+        show()
+        openTabs("One", "Two")
+        val rest = compose.onNodeWithTag(TAB_STRIP_TAG).getBoundsInRoot()
+        val screenBottom = compose.onRoot().getBoundsInRoot().bottom
+
+        fun standIn() = compose.onNodeWithTag(TAB_STRIP_STAND_IN_TAG, useUnmergedTree = true)
+
+        /** The stand-in's top each frame until the switcher settles, opening or closing. */
+        fun tops(): List<Float> {
+            val seen = mutableListOf<Float>()
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                if (compose
+                        .onAllNodesWithTag(
+                            TAB_STRIP_STAND_IN_TAG,
+                            useUnmergedTree = true,
+                        ).fetchSemanticsNodes()
+                        .isEmpty()
+                ) {
+                    return seen
+                }
+                seen += standIn().getBoundsInRoot().top.value
+            }
+            return seen
+        }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        val opening = tops()
+        // It keeps the strip's place across the row and goes down, through the frames between.
+        assertTrue(opening.any { it > rest.top.value + 4f && it < screenBottom.value - 4f })
+        assertEquals(opening.sorted(), opening)
+        assertTrue(opening.last() >= screenBottom.value - 1f)
+        standIn().getBoundsInRoot().let {
+            assertNear(rest.left.value, it.left.value)
+            assertNear((rest.right - rest.left).value, (it.right - it.left).value)
+        }
+
+        back()
+        val closing = tops()
+        assertTrue(closing.any { it > rest.top.value + 4f && it < screenBottom.value - 4f })
+        assertEquals(closing.sortedDescending(), closing)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertNear(
+            rest.top.value,
+            compose
+                .onNodeWithTag(TAB_STRIP_TAG)
+                .getBoundsInRoot()
+                .top.value,
+        )
     }
 
     @Test

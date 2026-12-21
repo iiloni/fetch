@@ -234,7 +234,10 @@ fun TabSwitcher(
                     if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
                 }
             }
-            if (transition?.bar != null) DockShell(transition)
+            if (transition?.bar != null) {
+                StripStandIn(transition)
+                DockShell(transition)
+            }
             Column(
                 modifier =
                     Modifier

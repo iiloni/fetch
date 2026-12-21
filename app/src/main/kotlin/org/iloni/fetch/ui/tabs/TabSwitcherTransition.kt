@@ -236,6 +236,18 @@ class TabSwitcherTransition internal constructor() {
         return lerp(pill, toggle, fraction)
     }
 
+    /**
+     * Where the bar's tab strip shows now, in the switcher's coordinates, or null without one:
+     * at rest at 0, and by 1 dropped by its distance from the bottom edge, so it slides off
+     * the screen as the switcher comes in and back up into place as it goes.
+     */
+    internal fun stripBounds(): Rect? {
+        val fraction = fraction.coerceIn(0f, 1f)
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        val strip = bar?.stripBounds?.takeIf { !it.isEmpty }?.translate(-root.positionInRoot()) ?: return null
+        return strip.translate(0f, (root.size.height - strip.top) * fraction)
+    }
+
     /** The pill's face fades as the shell leaves it and comes back as the shell returns. */
     internal val faceAlpha: Float get() = 1f - ramp(fraction, FACE_FADE)
 
@@ -478,6 +490,43 @@ internal fun DockShell(
     }
 }
 
+/**
+ * The Expanded tier's tab strip while the switcher stands over the bar, which lends it with
+ * the pill: its glass, with [BarAnchor.stripFace] on it, at
+ * [TabSwitcherTransition.stripBounds]. Over the switcher's background, it slides away and comes
+ * back with the transition instead of waiting under the switcher and appearing at the end.
+ */
+@Composable
+internal fun StripStandIn(
+    transition: TabSwitcherTransition,
+    modifier: Modifier = Modifier,
+) {
+    val glass = FetchTheme.glass
+    val shape = FetchTheme.shapes.pill
+    Box(
+        modifier
+            .layout { measurable, constraints ->
+                val bounds = transition.stripBounds() ?: Rect.Zero
+                val placeable =
+                    measurable.measure(
+                        Constraints.fixed(
+                            bounds.width.roundToInt().coerceAtLeast(0),
+                            bounds.height.roundToInt().coerceAtLeast(0),
+                        ),
+                    )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt())
+                }
+            }
+            // As with the pill: never two strips, never none.
+            .graphicsLayer { alpha = if (transition.bar?.lent == true) 1f else 0f }
+            .fetchGlass(glass, shape)
+            .drawBehind { transition.bar?.stripFace?.let { face -> drawLayer(face) } }
+            // A picture of the strip while it comes and goes; the real one is the bar's.
+            .clearAndSetSemantics { testTag = TAB_STRIP_STAND_IN_TAG },
+    )
+}
+
 /** 0 at [fraction] 0 (or below), rising to 1 by [over]. */
 private fun ramp(
     fraction: Float,
@@ -516,3 +565,4 @@ private const val PILL_LIFT_FRACTION = 8
 
 const val TAB_HERO_TAG = "tab_hero"
 const val TAB_DOCK_SHELL_TAG = "tab_dock_shell"
+const val TAB_STRIP_STAND_IN_TAG = "tab_strip_stand_in"

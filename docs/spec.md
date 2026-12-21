@@ -75,7 +75,8 @@ A **grid** of tab cards, anchored to the bottom so the newest tabs and the New t
 sit under the thumb: two columns on a phone, and as many more as keep each card at least
 180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
 rather than growing its cards. Cards close by swiping sideways or with their close control.
-Private tabs are a separate set in the same switcher, visually distinct.
+Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
+the tab strip slides off the bottom edge as the switcher opens and back up as it closes.
 
 ### New tab page
 
@@ -109,7 +110,8 @@ from Jetpack WindowManager's `FoldingFeature`
 | **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
-  (the private accent for private tabs), each with its host's initial and title, and ends
+  (the private accent for private tabs) on a backing that slides from tab to tab, as a
+  segmented control's does, each with its host's initial and title, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in

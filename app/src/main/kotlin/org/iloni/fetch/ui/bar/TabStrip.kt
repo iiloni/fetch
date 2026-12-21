@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,18 +30,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -160,7 +166,8 @@ internal data class TabStripActions(
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
- * and across tier changes. [swipeable] is false while it leaves, so a swipe on the way out
+ * and across tier changes. [face], when given, records what is on the strip's glass, for the
+ * tab switcher to show while the bar lends it the strip. [swipeable] is false while it leaves, so a swipe on the way out
  * cannot open the switcher over whatever replaced it.
  */
 @Composable
@@ -171,6 +178,7 @@ internal fun TabStrip(
     list: LazyListState,
     modifier: Modifier = Modifier,
     swipeable: Boolean = true,
+    face: GraphicsLayer? = null,
 ) {
     val spacing = FetchTheme.spacing
     val swipes =
@@ -185,6 +193,7 @@ internal fun TabStrip(
                 .graphicsLayer { translationY = swipes.offsetY }
                 .height(spacing.pillHeight)
                 .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
+                .then(if (face != null) Modifier.recordingInto(face) else Modifier)
                 .testTag(TAB_STRIP_TAG),
     ) {
         val endZone = spacing.touchTarget + NEW_TAB_FEATHER
@@ -198,9 +207,10 @@ internal fun TabStrip(
             val closeOnEveryChip = chipWidth >= CLOSE_ON_EVERY_CHIP_FROM
             RevealActiveTab(tabs, list, chipWidth, gap, viewport)
             val motion = FetchTheme.motion
+            val indicator = rememberActiveIndicator(tabs, chipWidth, gap)
             LazyRow(
                 state = list,
-                modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone),
+                modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone).activeIndicator(list, indicator),
                 contentPadding = PaddingValues(end = endZone),
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
@@ -236,6 +246,85 @@ internal fun TabStrip(
         NewTabButton(actions.onNewTab, Modifier.align(Alignment.CenterEnd).padding(end = spacing.pillInset))
     }
 }
+
+/**
+ * Where the active tab's backing stands, in pixels from the start of the list's content (so
+ * scrolling never moves it), and how wide a chip is. A switch slides it from the old tab to the
+ * new one on the bar spring, as a segmented control's thumb moves, and the chips' own placement
+ * shares that spring as tabs open and close around it.
+ */
+private class ActiveIndicator(
+    val position: State<Float>,
+    val chipPx: Int,
+    val stepPx: Int,
+    val active: Boolean,
+    val fill: Color,
+    val border: Color,
+    val radius: Dp,
+)
+
+@Composable
+private fun rememberActiveIndicator(
+    tabs: List<TabStripItem>,
+    chipWidth: Dp,
+    gap: Dp,
+): ActiveIndicator {
+    val density = LocalDensity.current
+    val chipPx = with(density) { chipWidth.roundToPx() }
+    val stepPx = chipPx + with(density) { gap.roundToPx() }
+    val index = tabs.indexOfFirst { it.isActive }
+    val position =
+        animateFloatAsState((index.coerceAtLeast(0) * stepPx).toFloat(), FetchTheme.motion.bar(), label = "activeTab")
+    val colors = FetchTheme.colors
+    return ActiveIndicator(
+        position = position,
+        chipPx = chipPx,
+        stepPx = stepPx,
+        active = index >= 0,
+        fill = colors.glassFallbackTint,
+        border = colors.glassBorder,
+        radius = FetchTheme.shapes.radii.pillInner,
+    )
+}
+
+/**
+ * The active tab's backing, behind the chips: nearly opaque, so the title over it keeps full
+ * contrast over any page. One backing for the strip rather than one per chip, so it can slide.
+ */
+private fun Modifier.activeIndicator(
+    list: LazyListState,
+    indicator: ActiveIndicator,
+): Modifier =
+    drawWithCache {
+        val radius = CornerRadius(indicator.radius.toPx())
+        val stroke = Stroke(1.dp.toPx())
+        onDrawBehind {
+            if (!indicator.active) return@onDrawBehind
+            val scrolled = list.firstVisibleItemIndex * indicator.stepPx + list.firstVisibleItemScrollOffset
+            val fromStart = indicator.position.value - scrolled
+            val left =
+                if (layoutDirection ==
+                    LayoutDirection.Ltr
+                ) {
+                    fromStart
+                } else {
+                    size.width - fromStart - indicator.chipPx
+                }
+            val chip = Size(indicator.chipPx.toFloat(), size.height)
+            translate(left = left) {
+                drawRoundRect(indicator.fill, size = chip, cornerRadius = radius)
+                // Inside the chip's edge, as a border on it would be.
+                val inset = stroke.width / 2
+                drawRoundRect(
+                    indicator.border,
+                    topLeft = Offset(inset, inset),
+                    size = Size(chip.width - stroke.width, chip.height - stroke.width),
+                    cornerRadius = CornerRadius(radius.x - inset),
+                    style = stroke,
+                )
+            }
+        }
+    }
 
 /**
  * Draws the chips as usual, recording them into [chips] for [BlurredEnd], and fades them out
@@ -431,17 +520,8 @@ private fun TabChip(
         modifier =
             modifier
                 .fillMaxHeight()
-                .clip(shape)
-                .then(
-                    if (tab.isActive) {
-                        // Nearly opaque, so the title keeps full contrast over any page.
-                        Modifier
-                            .background(colors.glassFallbackTint)
-                            .border(1.dp, colors.glassBorder, shape)
-                    } else {
-                        Modifier
-                    },
-                ),
+                // The active tab's backing is the strip's, which slides between tabs.
+                .clip(shape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(

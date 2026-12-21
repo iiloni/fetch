@@ -20,7 +20,8 @@ other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count, a filled badge in private mode, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
-monogram, the active one in the accent or private accent, that share the strip down to a
+monogram, the active one in the accent or private accent on one backing that slides
+between tabs on the bar spring, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
 active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
@@ -53,7 +54,8 @@ a New tab action button between them, and "Close all private tabs" above them; `
 (`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
 grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
 `FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
-the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back, over the page's surface, which stays mounted; the switcher grows
+the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back, and the
+Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
 for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
