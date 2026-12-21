@@ -87,20 +87,21 @@ needs the owner's specific approval for each and collects nothing through chat.
    mkdir -p ~/.local/share/fetch-signing
    keytool -genkeypair -storetype PKCS12 \
      -keystore ~/.local/share/fetch-signing/release.keystore \
-     -alias fetch-release -keyalg RSA -keysize 3072 -validity 10000
+     -alias fetch -keyalg RSA -keysize 3072 -validity 10000
    ```
 
    With PKCS12, the key password is the store password. Losing this key prevents updating
    existing installs. Use a key of Fetch's own, not a companion app's. The alias is a secret,
-   and GitHub masks a secret's value in every log, so `fetch-release` keeps the word "fetch"
-   readable in logs where an alias of `fetch` would not.
+   and GitHub masks a secret's value in the logs of the jobs that use it, so those logs show
+   `***` where "fetch" appears, as Bounce's and Throw's do for theirs. That is cosmetic: GitHub
+   also drops any job output containing a secret, so the workflow keeps "fetch" out of them.
 2. Configure four **repository Actions secrets**:
 
    | Secret | Value |
    | --- | --- |
    | `ANDROID_KEYSTORE_BASE64` | Base64 of the keystore file |
    | `ANDROID_KEYSTORE_PASSWORD` | Store password |
-   | `ANDROID_KEY_ALIAS` | `fetch-release` for the example above |
+   | `ANDROID_KEY_ALIAS` | `fetch` for the example above |
    | `ANDROID_KEY_PASSWORD` | Key password (the store password for PKCS12) |
 
    Enter them through GitHub's settings, or from a terminal (the last three prompt without
