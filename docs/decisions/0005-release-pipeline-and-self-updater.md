@@ -30,8 +30,28 @@ releases. The workflows do nothing until the owner configures signing secrets an
 **Two APKs per release.** An `arm64-v8a` APK (every supported device) and a universal one.
 Both channels are signed with the one release key, only inside the Release workflow; keys
 never enter the repository. `app/build.gradle.kts` signs preview and stable release builds only when the
-workflow provides `ANDROID_KEYSTORE_PATH`, its passwords and alias. Native libraries stay
-uncompressed in release APKs (larger download, no extraction at install), as in every build.
+workflow provides `ANDROID_KEYSTORE_PATH`, its passwords and alias.
+
+**Compressed native libraries in every APK.** GeckoView's libraries are about 180 MB per ABI
+(`libxul.so` alone 156 MB on `arm64-v8a`). AGP stores them uncompressed by default so Android
+can map them from the APK, which made the `arm64-v8a` release APK 205 MB and a two-ABI
+`devDebug` 452 MB. Every variant now sets `jniLibs.useLegacyPackaging`, so they are deflated
+and Android extracts them once at install, as Firefox for Android ships them. Debug builds also
+deflate their unminified dex (about 50 MB); release dex, a few MB after R8, stays uncompressed
+so ART maps it in place. `omni.ja` stays stored, as in Firefox, because GeckoView reads it from
+the APK. Measured on GeckoView 162 (2026-12-21; an arm64 foldable on Android 17, adb over Wi-Fi):
+
+| Build | Before | After |
+| --- | --- | --- |
+| `stableRelease` `arm64-v8a` (also `devRelease -Pfetch.abi=arm64-v8a`) | 204.6 MB | 99.6 MB |
+| `stableRelease` universal | 549.0 MB | 256.8 MB |
+| `devDebug` (`arm64-v8a` and `x86_64`) | 451.8 MB | 210.7 MB |
+| `devDebug -Pfetch.abi=arm64-v8a` (`dev.sh android`) | 249.2 MB | 120.2 MB |
+| `adb install -r` of that `devDebug`, two runs | 11.8 s, 8.9 s | 5.5 s, 6.7 s |
+
+The libraries are already stripped and their ELF segments 16 KB aligned, so extracted copies
+load on 16 KB page devices; zip alignment only matters for libraries mapped from the APK.
+Locale filters, fonts and `META-INF` together come to under 1 MB and are left alone.
 
 **A fixed asset contract.** Each release publishes `fetch-<version>-arm64-v8a.apk`,
 `fetch-<version>-universal.apk`, a `sha256sum`-format `.sha256` file for each, and
@@ -61,6 +81,13 @@ one `chore(engine)` PR naming the Kotlin and compileSdk it needs. Merging stays 
   so `./scripts/dev.sh android --static` can install an optimized build over `devDebug`
   without losing its data. Preview and stable release builds stay unsigned outside the
   workflow.
+- Compressed libraries cost space on the device: the installed `arm64-v8a` app holds the
+  100 MB APK plus about 175 MB of extracted libraries, against 205 MB before, and installs
+  spend a few seconds extracting them. The download and the `adb` push halve. Packaging
+  deflates the libraries on every build that repackages them: about 20 seconds more for the
+  two stable release APKs here. **Revisit
+  trigger:** if Fetch ships as an App Bundle, the store compresses the download itself, so
+  bundle builds should go back to uncompressed libraries, as Firefox's do.
 - The updater needs `REQUEST_INSTALL_PACKAGES` and the user's one-time "install unknown
   apps" permission for Fetch.
 - **Revisit trigger:** if Fetch is published on F-Droid or Play, that store's updater

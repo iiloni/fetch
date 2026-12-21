@@ -45,8 +45,8 @@ val releaseKeystorePath =
             }
         }
 
-// GeckoView's native libraries are stored uncompressed (about 200 MB per ABI), so an APK
-// should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
+// GeckoView's native libraries are about 180 MB per ABI (about 75 MB compressed; see the
+// packaging below), so an APK should carry as few ABIs as it needs. -Pfetch.abi=<abi> packages that ABI alone in any
 // variant: `./scripts/dev.sh android` passes the connected device's, for devDebug and, with
 // --static, devRelease. Without it, debug builds keep the 64-bit ABIs every supported device
 // and the emulator use, and release builds keep them all. GeckoView ships no x86 (or other)
@@ -180,6 +180,13 @@ android {
         resValues = true
     }
 
+    androidResources {
+        // GeckoView reads omni.ja (its chrome and JavaScript, 15 MB) in place from the APK; a
+        // deflated copy would have to be inflated before the engine starts. Its entries are
+        // already compressed, so storing it costs about 0.6 MB. Firefox for Android does the same.
+        noCompress += ".ja"
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -204,6 +211,19 @@ androidComponents {
             )
         variant.packaging.jniLibs.excludes
             .addAll((geckoAbis.filterNot { it in keep } + engineLessAbis).map { "lib/$it/**" })
+        // GeckoView's libraries (about 180 MB per ABI, libxul.so alone 156 MB on arm64) deflate
+        // to well under half. AGP stores them uncompressed by default so Android can map them
+        // from the APK, which is what made release APKs 200 MB and devDebug 450 MB. Compressed,
+        // Android extracts them once at install: a much smaller download and adb push for more
+        // space on the device, as Firefox for Android ships them. They are already stripped
+        // and their ELF segments 16 KB aligned, so extraction is fine on 16 KB page devices.
+        variant.packaging.jniLibs.useLegacyPackaging
+            .set(true)
+        // Unminified debug code is about 46 MB of dex across many files; deflating it shortens
+        // every `dev.sh android` push. R8 leaves release dex at a few MB, which stays
+        // uncompressed so ART maps it from the APK instead of keeping an extracted copy.
+        variant.packaging.dex.useLegacyPackaging
+            .set(variant.buildType == "debug")
     }
 }
 
