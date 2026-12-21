@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,8 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchHaptics
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -82,6 +86,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
 import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
+import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
@@ -464,10 +469,42 @@ class BrowserScreenTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun theExpandedTierHasNoFloatingBackAndForward() {
+    fun theExpandedTierFloatsBackAndForwardAboveTheUrlPill() {
         show(window = TABLET)
         load()
-        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+        val nav = bounds(NAV_PILL_TAG)
+        val pill = bounds(BAR_TAG)
+        assertTrue("above the pill", nav.bottom < pill.top)
+        assertNear(pill.left, nav.left)
+        assertTrue("clear of the tab strip", nav.left > bounds(TAB_STRIP_TAG).right)
+    }
+
+    @Test
+    fun backAndForwardRiseWithThePillAsASwipeLiftsIt() {
+        show()
+        load()
+        val navAtRest = bounds(NAV_PILL_TAG)
+        val pillAtRest = bounds(BAR_TAG)
+
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+            moveBy(Offset(0f, -40f))
+        }
+        val lift = pillAtRest.top - bounds(BAR_TAG).top
+        assertTrue("the pill lifts, by $lift", lift > 8.dp.px())
+        assertNear(navAtRest.top - lift, bounds(NAV_PILL_TAG).top)
+        assertTrue("never underneath", bounds(NAV_PILL_TAG).bottom < bounds(BAR_TAG).top)
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { cancel() }
+    }
+
+    @Test
+    fun theAdBlockerBannerSitsAboveBackAndForward() {
+        show()
+        load()
+        compose.runOnIdle { engine.extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network) }
+        compose.waitForIdle()
+        assertTrue(bounds(AD_BLOCKER_BANNER_TAG).bottom <= bounds(NAV_PILL_TAG).top)
     }
 
     // Tiers

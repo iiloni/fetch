@@ -6,15 +6,13 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -114,7 +112,7 @@ import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
-import org.iloni.fetch.ui.bar.NavigationPill
+import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapse
@@ -347,15 +345,13 @@ fun BrowserScreen(
         pull.onRefreshFinished()
     }
 
-    val compact = tier == LayoutTier.Compact
     ToolbarGeometry(
         session = session,
         mode = mode,
         strategy = browserSettings.collapseStrategy,
         hidden = barHidden,
-        compact = compact,
         // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
-        navigation = navigationPillVisible(compact, mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+        navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
     )
     FullScreenSystemBars(page.isFullScreen)
     // Fetch's new tab page paints its own background under the status bar.
@@ -505,6 +501,12 @@ fun BrowserScreen(
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+            // Over the page, above the pill, the banner and Back / Forward step aside for the
+            // chrome's other layers.
+            val chromeAtRest =
+                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
+            val navigationShown = navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             BrowserBar(
                 tier = tier,
                 mode = mode,
@@ -550,6 +552,8 @@ fun BrowserScreen(
                         onFindNext = { session?.findNext() },
                         onFindPrevious = { session?.findPrevious() },
                         onFindClose = ::stopFinding,
+                        onBack = { tabBack?.invoke() },
+                        onForward = controller::goForward,
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 tabCount = tabs.tabs.size.coerceAtLeast(1),
@@ -567,14 +571,23 @@ fun BrowserScreen(
                 hasPreviousTab = activeIndex > 0,
                 hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
                 anchor = barAnchor,
+                navigation =
+                    NavigationChrome(
+                        shown = navigationShown,
+                        canGoBack = tabBack != null,
+                        canGoForward = page.canGoForward,
+                    ),
             )
-            // Over the page, above the pill; they step aside for the chrome's other layers.
-            val chromeAtRest =
-                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
-            // Stacked, so Back / Forward and the banner never overlap: Back / Forward, which
-            // comes and goes with every collapse, sits above the banner and moves nothing else.
-            Column(
+            // Above Back / Forward while they show, so the two never overlap.
+            val bannerLift by animateDpAsState(
+                if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
+                FetchTheme.motion.bar(),
+                label = "bannerLift",
+            )
+            AdBlockerBanner(
+                status = adBlocker,
+                onRetry = controller.extensions::retryInstall,
+                visible = chromeAtRest,
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -583,30 +596,9 @@ fun BrowserScreen(
                         ).padding(
                             start = FetchTheme.spacing.gutter,
                             end = FetchTheme.spacing.gutter,
-                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2,
-                        ).widthIn(max = BANNER_MAX_WIDTH)
-                        .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
-            ) {
-                NavigationPill(
-                    visible =
-                        navigationPillVisible(
-                            compact = compact,
-                            mode = mode,
-                            hasPage = session != null && !page.isBlank,
-                            chromeAtRest = chromeAtRest,
-                        ),
-                    canGoBack = tabBack != null,
-                    canGoForward = page.canGoForward,
-                    onBack = { tabBack?.invoke() },
-                    onForward = controller::goForward,
-                )
-                AdBlockerBanner(
-                    status = adBlocker,
-                    onRetry = controller.extensions::retryInstall,
-                    visible = chromeAtRest,
-                )
-            }
+                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
+                        ).widthIn(max = BANNER_MAX_WIDTH),
+            )
             val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
             TabSwitcherHost(
                 open = switcherOpen,
@@ -936,8 +928,8 @@ private fun shareLink(
 
 /**
  * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
- * content at the bottom stays above it: the full bar at most, with the Compact tier's Back /
- * Forward pill above it while that shows ([navigation]), less while collapsed.
+ * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
+ * above it while that shows ([navigation]), less while collapsed.
  */
 @Composable
 private fun ToolbarGeometry(
@@ -945,7 +937,6 @@ private fun ToolbarGeometry(
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
-    compact: Boolean,
     navigation: Boolean,
 ) {
     if (session == null) return
@@ -954,7 +945,7 @@ private fun ToolbarGeometry(
     val navigationBar = WindowInsets.navigationBars.getBottom(density)
     val bar = navigationBar + with(density) { (spacing.pillHeight + spacing.pillMargin * 2).roundToPx() }
     val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
-    val full = bar + if (compact) navigationPill else 0
+    val full = bar + navigationPill
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
     val visible =
         when {

@@ -20,10 +20,7 @@ its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` l
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
-private mode, and, while it browses a loaded page, `NavigationPill`'s Back and Forward floating
-on glass above its start (Back taking system Back's steps in the tab, each dimmed where there is
-nowhere to go, sitting above the ad blocker banner, counted in the toolbar height the engine is
-told, and stepping aside with the pill and for the menu, sheets and switcher), or the Expanded row
+private mode, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
 monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
@@ -34,7 +31,12 @@ active one, a "Close" accessibility action on every chip, and New tab, a bare pl
 strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
-the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in
+the bar spring; `barMode` picks the state), Back and Forward (`NavigationPill`, from
+`NavigationChrome`: in either tier, while the pill browses a loaded page, a glass pill above its
+start, Back taking system Back's steps in the tab, each dimmed where there is nowhere to go,
+lifted with the pill by a swipe up, the ad blocker banner moving up above it, counted in the
+toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
+and switcher), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
@@ -135,6 +137,7 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
+glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
 feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,

@@ -34,8 +34,8 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 | State | What it shows |
 | --- | --- |
-| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. In the Compact tier, over a loaded page, Back and Forward float on a small glass pill above the pill's start, each dimmed while there is nowhere to go **(default)**. |
-| **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap or an upward scroll restores Browsing, without a haptic. |
+| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill above the pill's start, in both tiers, rising with the pill when a swipe up lifts it, each dimmed while there is nowhere to go **(default)**. |
+| **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
 

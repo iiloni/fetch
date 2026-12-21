@@ -36,7 +36,9 @@ renders through `BACKEND_TEXTURE_VIEW`, whose frames are part of the view hierar
 reports which backend is in use and the screen sets `LocalFetchGlassBlurEnabled`; the glass
 modifier picks the treatment (`FetchGlassMode`: Blur, Tint, or Solid under reduced
 transparency). Every mode keeps the same hairline border, 1 dp top specular highlight and
-soft drop shadow. Thin glass (`fetchGlass`: the pill, the tab strip) keeps primary text
+soft drop shadow, which `softShadow` blurs straight onto the canvas: Compose's `dropShadow`
+renders into a bitmap too small for a shadow drawn in by a negative spread, which cut it off
+in a straight line. Thin glass (`fetchGlass`: the pill, the tab strip) keeps primary text
 legible over any page; thick glass (`fetchGlassThick`: menus, popovers, sheets) and the
 fallback keep every text role legible over any page. Legibility never depends on the blur.
 Glass ends in a layout step of its own, so its fill, highlight and border always draw in a

@@ -15,12 +15,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -139,6 +143,17 @@ data class FindChrome(
     val searching: Boolean = false,
 )
 
+/**
+ * Back and Forward on their own pill above the browsing pill: [shown] when the screen has
+ * nothing else over the bar, and each enabled while there is somewhere to go that way.
+ */
+@Immutable
+data class NavigationChrome(
+    val shown: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+)
+
 /** Callbacks from the bar; the screen decides what each does. */
 @Immutable
 data class BarActions(
@@ -160,6 +175,8 @@ data class BarActions(
     val onFindNext: () -> Unit = {},
     val onFindPrevious: () -> Unit = {},
     val onFindClose: () -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onForward: () -> Unit = {},
 )
 
 /**
@@ -227,7 +244,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * Expanded tier's pill and tab strip also open on a swipe up. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
- * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds.
+ * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
+ * floats Back and Forward above the start of the browsing pill in either tier; they rise with
+ * the pill as a swipe up lifts it.
  */
 @Composable
 fun BrowserBar(
@@ -247,6 +266,7 @@ fun BrowserBar(
     hasPreviousTab: Boolean = false,
     hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
+    navigation: NavigationChrome = NavigationChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -360,6 +380,10 @@ fun BrowserBar(
                 }
             }
         val swipeable = !offScreen && (content == PillContent.Full || content == PillContent.Mini)
+        // The mini-pill's tap area is a touch target, taller than the pill; its press shows on
+        // the pill alone.
+        val miniPress = remember { MutableInteractionSource() }
+        val pressIndication = LocalIndication.current
         // The swipes reached without the gesture, on the element TalkBack focuses.
         val tabActions =
             if (expanded) {
@@ -367,79 +391,110 @@ fun BrowserBar(
             } else {
                 tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions)
             }
-        Box(
+        // Back and Forward stack on the pill's start, so they move with it between tiers and sides.
+        Column(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
-                    .offset { IntOffset(0, hideOffset.roundToPx()) }
-                    // Before the drag's translation, so the finger is measured on a still element.
-                    .pillSwipes(swipes, enabled = swipeable)
-                    .graphicsLayer {
-                        translationX = swipes.offsetX
-                        translationY = swipes.offsetY
-                    }
-                    // The mini-pill is drawn smaller than a touch target; its tap area is not.
-                    .heightIn(min = spacing.touchTarget)
-                    .then(
-                        if (content == PillContent.Mini) {
-                            Modifier
-                                .clickable(
-                                    onClickLabel = expandLabel,
-                                    role = Role.Button,
-                                    onClick = actions.onExpand,
-                                ).semantics { customActions = tabActions }
-                        } else {
-                            Modifier
-                        },
-                    ),
-            contentAlignment = Alignment.BottomCenter,
+                    .offset { IntOffset(0, hideOffset.roundToPx()) },
+            horizontalAlignment = Alignment.Start,
         ) {
-            AnimatedContent(
-                targetState = content,
+            NavigationPill(
+                visible = navigation.shown && mode == BarMode.Browsing && !offScreen,
+                canGoBack = navigation.canGoBack,
+                canGoForward = navigation.canGoForward,
+                onBack = actions.onBack,
+                onForward = actions.onForward,
                 modifier =
                     Modifier
-                        .then(lending)
+                        // Lifted with the pill by a swipe up, never pushed down into it.
+                        .graphicsLayer { translationY = minOf(swipes.offsetY, 0f) }
+                        .padding(bottom = spacing.pillMargin),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        // Before the drag's translation, so the finger is measured on a still element.
+                        .pillSwipes(swipes, enabled = swipeable)
+                        .graphicsLayer {
+                            translationX = swipes.offsetX
+                            translationY = swipes.offsetY
+                        }
+                        // The mini-pill is drawn smaller than a touch target; its tap area is not.
+                        .heightIn(min = spacing.touchTarget)
                         .then(
-                            // Editing and Find show muted text (a placeholder, no matches),
-                            // which thin glass only carries over Fetch's own background (ADR 0002).
-                            if (content == PillContent.Editing || content == PillContent.Find) {
-                                Modifier.fetchGlassThick(glass, shape)
+                            if (content == PillContent.Mini) {
+                                Modifier
+                                    .clickable(
+                                        interactionSource = miniPress,
+                                        indication = null,
+                                        onClickLabel = expandLabel,
+                                        role = Role.Button,
+                                        onClick = actions.onExpand,
+                                    ).semantics { customActions = tabActions }
                             } else {
-                                Modifier.fetchGlass(glass, shape)
+                                Modifier
                             },
-                        ).then(anchoring)
-                        .testTag(BAR_TAG)
-                        .then(recordingFace),
-                transitionSpec = {
-                    (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
-                        .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
-                },
-                contentAlignment = Alignment.Center,
-                label = "pill",
-            ) { target ->
-                when (target) {
-                    PillContent.Full -> {
-                        BrowsingPill(
-                            page,
-                            tabCount.takeUnless { expanded },
-                            isPrivate,
-                            actions,
-                            tabActions,
-                            Modifier.width(browsingWidth),
-                        )
-                    }
+                        ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                AnimatedContent(
+                    targetState = content,
+                    modifier =
+                        Modifier
+                            .then(lending)
+                            .then(
+                                // Editing and Find show muted text (a placeholder, no matches),
+                                // which thin glass only carries over Fetch's own background (ADR 0002).
+                                if (content == PillContent.Editing || content == PillContent.Find) {
+                                    Modifier.fetchGlassThick(glass, shape)
+                                } else {
+                                    Modifier.fetchGlass(glass, shape)
+                                },
+                            )
+                            // Inside the glass's clip, so the press keeps to the pill's shape.
+                            .then(
+                                if (content ==
+                                    PillContent.Mini
+                                ) {
+                                    Modifier.indication(miniPress, pressIndication)
+                                } else {
+                                    Modifier
+                                },
+                            ).then(anchoring)
+                            .testTag(BAR_TAG)
+                            .then(recordingFace),
+                    transitionSpec = {
+                        (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
+                            .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "pill",
+                ) { target ->
+                    when (target) {
+                        PillContent.Full -> {
+                            BrowsingPill(
+                                page,
+                                tabCount.takeUnless { expanded },
+                                isPrivate,
+                                actions,
+                                tabActions,
+                                Modifier.width(browsingWidth),
+                            )
+                        }
 
-                    PillContent.Mini -> {
-                        MiniPill(page)
-                    }
+                        PillContent.Mini -> {
+                            MiniPill(page)
+                        }
 
-                    // Keyed to the tier: after a fold the field takes the keyboard back.
-                    PillContent.Editing -> {
-                        EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
-                    }
+                        // Keyed to the tier: after a fold the field takes the keyboard back.
+                        PillContent.Editing -> {
+                            EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
 
-                    PillContent.Find -> {
-                        FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        PillContent.Find -> {
+                            FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
                     }
                 }
             }

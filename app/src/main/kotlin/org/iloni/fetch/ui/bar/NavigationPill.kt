@@ -21,15 +21,15 @@ import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.ui.icons.FetchIcons
 
 /**
- * Back and Forward on a small glass pill of their own, floating above the start of the
- * Compact pill while it is browsing a page (spec: The bar), so the page's history is a thumb
- * away rather than in the menu. Each button dims while there is nowhere to go that way.
+ * Back and Forward on a small glass pill of their own, which [BrowserBar] floats above the
+ * start of the browsing pill (spec: The bar), so the page's history is a thumb away rather than
+ * in the menu. Each button dims while there is nowhere to go that way.
  *
  * It grows in from its bottom corner, next to the pill, on the bar spring, and shrinks back
  * there when [visible] turns off.
  */
 @Composable
-fun NavigationPill(
+internal fun NavigationPill(
     visible: Boolean,
     canGoBack: Boolean,
     canGoForward: Boolean,
@@ -80,13 +80,12 @@ fun NavigationPill(
     }
 }
 
-/** Whether the Back / Forward pill shows: only over a page the Compact pill is browsing. */
+/** Whether the Back / Forward pill shows: only over a page the pill is browsing. */
 fun navigationPillVisible(
-    compact: Boolean,
     mode: BarMode,
     hasPage: Boolean,
     chromeAtRest: Boolean,
-): Boolean = compact && mode == BarMode.Browsing && hasPage && chromeAtRest
+): Boolean = mode == BarMode.Browsing && hasPage && chromeAtRest
 
 private const val HIDDEN_SCALE = 0.6f
 

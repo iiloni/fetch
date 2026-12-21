@@ -8,7 +8,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -177,9 +176,9 @@ private fun Modifier.glassSurface(
     val colors = glass.colors
     val shadow =
         if (thick) {
-            Shadow(radius = 40.dp, color = colors.glassShadow, spread = (-12).dp, offset = DpOffset(0.dp, 16.dp))
+            SoftShadow(blur = 40.dp, color = colors.glassShadow, spread = (-12).dp, offsetY = 16.dp)
         } else {
-            Shadow(radius = 30.dp, color = colors.glassShadow, spread = (-10).dp, offset = DpOffset(0.dp, 10.dp))
+            SoftShadow(blur = 30.dp, color = colors.glassShadow, spread = (-10).dp, offsetY = 10.dp)
         }
     val fill =
         when (glass.mode) {
@@ -201,7 +200,7 @@ private fun Modifier.glassSurface(
             }
         }
     return this
-        .dropShadow(shape, shadow)
+        .softShadow(shape, shadow)
         .clip(shape)
         .then(fill)
         // The highlight band is the hairline plus 1 dp, so it shows just inside the border, as

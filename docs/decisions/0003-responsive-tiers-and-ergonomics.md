@@ -48,13 +48,14 @@ and keeping it apart from the strategy leaves every stored strategy valid. With 
 scroll never expands the bar; a tap, the top of the page or the page's own request does. `Hide`
 ignores it, since a hidden bar leaves nothing to tap.
 
-**Back and Forward float by the thumb in Compact.** While the Compact pill is browsing a page, a
-small glass pill with Back and Forward floats above its start, above any banner over the pill
-so the two never overlap. Back takes system Back's steps in the tab (the page's history, then
-the opener tab or the app that sent it). The engine is told the pill covers the bottom of the
-page, so fixed content there stays above it. It steps aside with the pill (collapsed, editing,
-finding, fullscreen, picture-in-picture, the page's keyboard) and while a menu, sheet or the
-switcher is open. Expanded keeps Forward in the menu and Back to the system gesture.
+**Back and Forward float by the thumb.** While the pill is browsing a page, in either tier, a
+small glass pill with Back and Forward floats above its start (the Expanded URL pill's, on
+whichever side it is), part of the bar: a swipe up that lifts the pill lifts it too, so the pill
+never slides under it. A banner over the pill moves up above it, so the two never overlap. Back
+takes system Back's steps in the tab (the page's history, then the opener tab or the app that
+sent it). The engine is told the pill covers the bottom of the page, so fixed content there
+stays above it. It steps aside with the pill (collapsed, editing, finding, fullscreen,
+picture-in-picture, the page's keyboard) and while a menu, sheet or the switcher is open.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change
