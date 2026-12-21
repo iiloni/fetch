@@ -926,9 +926,10 @@ This updates FET-11's *Hero motion* and dock bullets.
     doubled.
 
   Fixes:
-  - Both directions use `FetchMotion.zoom`: a 400 ms tween on `CubicBezier(0.4, 0, 0.4, 1)`.
-    It eases out of the start, is 64% of the way at half time and still moving in its last
-    tenth. A reversal midway takes only its share of the time.
+  - Both directions use `FetchMotion.zoom`: a tween on `CubicBezier(0.4, 0, 0.4, 1)`, first
+    400 ms, then 320 ms when the owner asked for it a little faster. It eases out of the start,
+    is 64% of the way at half time and still moving in its last tenth. A reversal midway takes
+    only its share of the time.
   - ADR 0002 now names it alongside `emphasized`. `emphasized` lands even more slowly than the
     springs, so it does not suit this zoom.
   - The hero stays opaque all the way out, and the background fades over the last 3%, where

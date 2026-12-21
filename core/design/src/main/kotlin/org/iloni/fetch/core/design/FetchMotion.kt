@@ -101,6 +101,6 @@ data class FetchMotion(
         /** Out of the start and through to the end, nearly symmetric: [zoom]'s curve. */
         val ZoomEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 
-        const val ZOOM_DURATION_MILLIS = 400
+        const val ZOOM_DURATION_MILLIS = 320
     }
 }
