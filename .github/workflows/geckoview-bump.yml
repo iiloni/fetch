@@ -26,19 +26,31 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      branch: ${{ steps.main.outputs.branch }}
       sha: ${{ steps.main.outputs.sha }}
       current: ${{ steps.plan.outputs.current }}
       version: ${{ steps.plan.outputs.version }}
       compatible: ${{ steps.plan.outputs.compatible }}
+      declined: ${{ steps.declined.outputs.declined }}
     steps:
-      # A dispatch from any ref still bumps the default branch, with its helper.
+      # A dispatch from any ref still bumps the default branch, with its helper. Scheduled runs
+      # carry no repository in their event, so the branch comes from the API.
       - name: Resolve the default branch
         id: main
         env:
           GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: printf 'sha=%s\n' "$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEFAULT_BRANCH" --jq .sha)" >> "$GITHUB_OUTPUT"
+        run: |
+          branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          if [[ ! "$branch" =~ ^[A-Za-z0-9._/-]{1,255}$ ]]; then
+            echo '::error::Could not read the default branch.'
+            exit 1
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" --jq .sha)
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.main.outputs.sha }}
@@ -46,6 +58,25 @@ jobs:
       - name: Look for a newer GeckoView
         id: plan
         run: python3 -I scripts/geckoview-bump.py --toml gradle/libs.versions.toml --body "$RUNNER_TEMP/pr-body.md"
+      # Closing a bump PR unmerged declines that version; a newer release opens a new PR. Look
+      # before testing, so a declined version is not rebuilt every week.
+      - name: Skip a declined version
+        id: declined
+        if: steps.plan.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.main.outputs.branch }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          title="chore(engine): bump GeckoView to $VERSION"
+          declined=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE" --state closed --limit 100 \
+            --json title,mergedAt | jq --arg title "$title" '[.[] | select(.title == $title and .mergedAt == null)] | length')
+          if [[ "$declined" != 0 ]]; then
+            echo "A closed PR already declined GeckoView $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            echo 'declined=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'declined=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Summarize
         env:
           CURRENT: ${{ steps.plan.outputs.current }}
@@ -57,7 +88,7 @@ jobs:
             cat "$RUNNER_TEMP/pr-body.md" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: steps.plan.outputs.version != ''
+        if: steps.declined.outputs.declined == 'false'
         with:
           name: geckoview-bump-body
           path: ${{ runner.temp }}/pr-body.md
@@ -68,7 +99,7 @@ jobs:
   # write access, and the result goes in the PR body. PR CI runs once the owner labels it.
   check:
     needs: plan
-    if: needs.plan.outputs.version != ''
+    if: needs.plan.outputs.declined == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -100,7 +131,7 @@ jobs:
   pr:
     needs: [plan, check]
     # Open the PR when the check fails too: a security update that needs work should be seen.
-    if: always() && needs.plan.outputs.version != '' && (needs.check.result == 'success' || needs.check.result == 'failure')
+    if: always() && needs.plan.outputs.declined == 'false' && (needs.check.result == 'success' || needs.check.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -108,6 +139,7 @@ jobs:
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
+      BASE: ${{ needs.plan.outputs.branch }}
       SHA: ${{ needs.plan.outputs.sha }}
       VERSION: ${{ needs.plan.outputs.version }}
       CHECK: ${{ needs.check.result }}
@@ -119,6 +151,10 @@ jobs:
             echo "::error::Unexpected GeckoView version from the plan."
             exit 1
           fi
+          if [[ ! "$BASE" =~ ^[A-Za-z0-9._/-]{1,255}$ ]]; then
+            echo "::error::Unexpected default branch from the plan."
+            exit 1
+          fi
       # This job runs no checked-out code: the bump is one line, applied with sed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,22 +164,8 @@ jobs:
         with:
           name: geckoview-bump-body
           path: ${{ runner.temp }}/body
-      # Closing a bump PR unmerged declines that version; a newer release opens a new PR.
-      - name: Skip a declined version
-        id: declined
-        run: |
-          title="chore(engine): bump GeckoView to $VERSION"
-          declined=$(gh pr list --head "$BRANCH" --base main --state closed --limit 100 --json title,mergedAt |
-            jq --arg title "$title" '[.[] | select(.title == $title and .mergedAt == null)] | length')
-          if [[ "$declined" != 0 ]]; then
-            echo "A closed PR already declined GeckoView $VERSION." >> "$GITHUB_STEP_SUMMARY"
-            echo 'skip=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'skip=false' >> "$GITHUB_OUTPUT"
-          fi
       - name: Commit the bump
         id: commit
-        if: steps.declined.outputs.skip == 'false'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -156,7 +178,10 @@ jobs:
             git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
             lease=$(git rev-parse "refs/remotes/origin/$BRANCH")
             # Never overwrite work someone added to the bump branch.
-            if git log --format=%ae "$SHA..$lease" | grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com'; then
+            # Read the log first: under pipefail, grep -q quitting early could SIGPIPE git log
+            # and turn a match into a pass.
+            authors=$(git log --format=%ae "$SHA..$lease")
+            if [[ -n "$authors" ]] && grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com' <<< "$authors"; then
               echo "::error::$BRANCH has commits from someone other than this workflow; update it by hand."
               exit 1
             fi
@@ -183,7 +208,6 @@ jobs:
           LEASE: ${{ steps.commit.outputs.lease }}
         run: git push --force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"
       - name: Open or update the pull request
-        if: steps.declined.outputs.skip == 'false'
         run: |
           body="$RUNNER_TEMP/body/pr-body.md"
           {
@@ -204,10 +228,10 @@ jobs:
             echo 'Closing this PR unmerged declines this version; a newer GeckoView opens a new PR.'
           } >> "$body"
           title="chore(engine): bump GeckoView to $VERSION"
-          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
           if [[ -n "$number" ]]; then
             gh pr edit "$number" --title "$title" --body-file "$body"
           else
-            gh pr create --base main --head "$BRANCH" --title "$title" --body-file "$body" \
+            gh pr create --base "$BASE" --head "$BRANCH" --title "$title" --body-file "$body" \
               --label maintenance --assignee "$GITHUB_REPOSITORY_OWNER"
           fi

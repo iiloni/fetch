@@ -28,8 +28,8 @@ releases. The workflows do nothing until the owner configures signing secrets an
 `RELEASES_ENABLED`.
 
 **Two APKs per release.** An `arm64-v8a` APK (every supported device) and a universal one.
-Both are signed with the channel's key only inside the Release workflow; keys never enter
-the repository. `app/build.gradle.kts` signs preview and stable release builds only when the
+Both channels are signed with the one release key, only inside the Release workflow; keys
+never enter the repository. `app/build.gradle.kts` signs preview and stable release builds only when the
 workflow provides `ANDROID_KEYSTORE_PATH`, its passwords and alias. Native libraries stay
 uncompressed in release APKs (larger download, no extraction at install), as in every build.
 

@@ -144,8 +144,8 @@ overwrites a tag.
 
 `release.yml` takes a pushed `v*` tag, or a dispatch on an existing release tag; it rejects
 branches, and tags on commits that are not on the default branch. It validates the version and the four signing secrets, then waits for CI's **check**
-and **validation** jobs to have passed on that exact commit, as a push to `main` or a dispatch.
-A PR run does not count. With no complete run, it requests CI on the tag and waits up to 75
+and **validation** jobs to have passed on that exact commit, as a push to the default branch or a dispatch.
+A PR run does not count. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
 minutes; failed CI needs an explicit rerun. Then it builds `assemble<Channel>Release` through
 `./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before
 naming it: `apksigner` verifies a single v2+ signer whose certificate is the keystore's (never
@@ -194,7 +194,8 @@ release assets persist.
 preview or stable build needs `ANDROID_KEYSTORE_PATH` (the keystore file),
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`,
 `FETCH_VERSION_CODE` (in Fetch's range) and `FETCH_VERSION_NAME`, and
-`--no-configuration-cache`. A partial set fails the build. Debug builds of every channel keep
+`--no-configuration-cache`. A partial set fails a preview or stable release build; builds that
+request none ignore these variables. Debug builds of every channel keep
 the debug key, and a debug stable or preview APK cannot replace a release-signed one.
 
 ## GeckoView security updates

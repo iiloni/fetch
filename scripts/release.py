@@ -50,12 +50,15 @@ MANIFEST_NAME = f"{ASSET_PREFIX}-release.json"
 MANIFEST_SCHEMA_VERSION = 1
 # The CI jobs whose success on the exact tagged commit lets a release build (ci.yml).
 REQUIRED_CI_JOBS = ("check", "validation")
+# Run conclusions that neither prove nor disprove a commit; failure, timed_out and the rest do.
+UNDECIDED_CONCLUSIONS = ("success", "cancelled", "skipped")
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 
 TAG_PATTERN = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-preview)?")
 REPOSITORY_PATTERN = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
+BRANCH_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,255}")
 
 
 class ReleaseError(Exception):
@@ -503,9 +506,10 @@ def default_repository(cwd: Path) -> str:
 # --- the CI gate --------------------------------------------------------------------------------
 
 
-def matching_runs(sha: str, runs: list[dict]) -> list[dict]:
-    """CI runs that tested exactly `sha` as main or on request, newest first. PR runs never
-    count: they test a merge preview, not the tagged commit."""
+def matching_runs(sha: str, runs: list[dict], branch: str = "main") -> list[dict]:
+    """CI runs that tested exactly `sha` as a push to `branch` (the default branch) or on
+    request, newest first. PR runs never count: they test a merge preview, not the tagged
+    commit."""
     return sorted(
         (
             run
@@ -513,7 +517,7 @@ def matching_runs(sha: str, runs: list[dict]) -> list[dict]:
             if run.get("head_sha") == sha
             and run.get("path") == ".github/workflows/ci.yml"
             and (
-                (run.get("event") == "push" and run.get("head_branch") == "main")
+                (run.get("event") == "push" and run.get("head_branch") == branch)
                 or run.get("event") == "workflow_dispatch"
             )
         ),
@@ -522,8 +526,10 @@ def matching_runs(sha: str, runs: list[dict]) -> list[dict]:
     )
 
 
-def passed_ci(sha: str, runs: list[dict], read_jobs: Callable[[int], list[dict]]) -> str | None:
-    for run in matching_runs(sha, runs):
+def passed_ci(
+    sha: str, runs: list[dict], read_jobs: Callable[[int], list[dict]], branch: str = "main"
+) -> str | None:
+    for run in matching_runs(sha, runs, branch):
         if run.get("status") != "completed" or run.get("conclusion") != "success":
             continue
         jobs = read_jobs(run["id"])
@@ -548,6 +554,7 @@ def wait_for_ci(
     now: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     timeout: float = 75 * 60,
+    branch: str = "main",
 ) -> str:
     """Waits for successful CI on `sha`, requesting it once when no run tested it."""
     if not SHA_PATTERN.fullmatch(sha):
@@ -558,21 +565,22 @@ def wait_for_ci(
     earlier: set[int] | None = None
     while now() < deadline:
         found = runs()
-        url = passed_ci(sha, found, jobs)
+        url = passed_ci(sha, found, jobs, branch)
         if url:
             return url
-        matching = [run for run in matching_runs(sha, found) if earlier is None or run["id"] not in earlier]
+        matching = [run for run in matching_runs(sha, found, branch) if earlier is None or run["id"] not in earlier]
         finished = bool(matching) and all(run.get("status") == "completed" for run in matching)
-        # A green run missing a required job (one cancelled by a newer push, say) is not proof
-        # the commit passed: test it on the tag, once. A failed run needs an explicit rerun.
-        untested = finished and all(run.get("conclusion") == "success" for run in matching)
+        # A cancelled or skipped run, or a green one missing a required job (cancelled by a
+        # newer push, say), is not proof the commit passed: test it on the tag, once. A failed
+        # run needs an explicit rerun.
+        untested = finished and all(run.get("conclusion") in UNDECIDED_CONCLUSIONS for run in matching)
         if finished and not (untested and start and earlier is None):
             raise ReleaseError(f"CI did not pass for {sha}. Fix or rerun CI: {matching[0]['html_url']}")
         # Give the push event a minute to create its run before requesting one on the tag.
         unseen = not matching and earlier is None and now() - started >= 60
         if (untested or unseen) and start and earlier is None:
             start()
-            earlier = {run["id"] for run in matching_runs(sha, found)}
+            earlier = {run["id"] for run in matching_runs(sha, found, branch)}
         sleep(max(0.0, min(15.0, deadline - now())))
     raise ReleaseError(f"Timed out waiting for CI on {sha}. Let CI finish, then rerun the release.")
 
@@ -595,6 +603,7 @@ def wait_for_ci_command() -> None:
     repository = required_env("GITHUB_REPOSITORY", REPOSITORY_PATTERN)
     sha = required_env("GITHUB_SHA", SHA_PATTERN)
     tag = required_env("GITHUB_REF_NAME", TAG_PATTERN)
+    branch = required_env("DEFAULT_BRANCH", BRANCH_PATTERN)
 
     def runs() -> list[dict]:
         pages = gh_api(
@@ -612,7 +621,7 @@ def wait_for_ci_command() -> None:
         gh_api("--method", "POST", f"repos/{repository}/actions/workflows/ci.yml/dispatches", "-f", f"ref={tag}")
 
     print(f"Waiting for CI on {sha}.")
-    url = wait_for_ci(sha, runs, jobs, start)
+    url = wait_for_ci(sha, runs, jobs, start, branch=branch)
     print(f"Successful CI: {url}")
     append_summary(f"Release builds follow [successful CI]({url}) on `{sha}`.\n")
 

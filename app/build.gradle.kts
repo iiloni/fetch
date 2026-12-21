@@ -15,15 +15,21 @@ val fetchVersionCode =
         }.orElse(1_200_000_001)
 val fetchVersionName = providers.environmentVariable("FETCH_VERSION_NAME").orElse("0.1.0")
 
-// The Release workflow decodes the channel's key to ANDROID_KEYSTORE_PATH and passes its
+// The Release workflow decodes the release key to ANDROID_KEYSTORE_PATH and passes its
 // passwords and alias (docs/releases.md). Only then are preview and stable release builds
 // signed; without it they stay unsigned, and dev keeps the debug key (ADR 0005). A signed build
-// must carry a released version, in Fetch's version code range.
+// must carry a released version, in Fetch's version code range. The companion apps read the
+// same variables, so a shell that exports them for one of those leaves every build here that
+// requests no preview or stable release task alone.
+val requestsSignedRelease =
+    gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true) && !it.contains("devrelease", ignoreCase = true)
+    }
 val releaseKeystorePath =
     providers
         .environmentVariable("ANDROID_KEYSTORE_PATH")
         .orNull
-        ?.takeIf { it.isNotBlank() }
+        ?.takeIf { it.isNotBlank() && requestsSignedRelease }
         ?.also { path ->
             val missing =
                 listOf("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")

@@ -155,9 +155,10 @@ build, verify and publish signed stable and preview APKs, all gated on `RELEASES
 the four `ANDROID_KEY*` secrets: `fetch-<version>-arm64-v8a.apk` and
 `fetch-<version>-universal.apk`, each with a `.sha256`, and `fetch-release.json` for the
 self-updater. `app/build.gradle.kts` signs preview and stable release builds only when
-`ANDROID_KEYSTORE_PATH` and its passwords and alias are set. `geckoview-bump.yml`
-(`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a tested
-`chore(engine): bump GeckoView to <version>` PR with the Kotlin and compileSdk it needs.
+`ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
+`geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
+tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
+any Kotlin or compileSdk raise it needs.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout

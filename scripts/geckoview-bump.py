@@ -158,7 +158,7 @@ def compatibility(catalog: dict[str, str], requirements: Requirements) -> tuple[
             actions.append(
                 f"The AAR declares `minCompileSdk` {needed}, above Fetch's compileSdk "
                 f"{current[0]}.{current[1]}. Raise `compileSdk`/`compileSdkMinor`, install "
-                f"`platforms;android-{needed}` in CI (`ci.yml`, `release.yml`) and update ADR 0001."
+                f"`platforms;android-{needed}` in `ci.yml`, `release.yml` and `geckoview-bump.yml` and update ADR 0001."
             )
         else:
             passed.append(f"`minCompileSdk` {needed}: Fetch compiles against {current[0]}.{current[1]}.")
@@ -249,7 +249,7 @@ def render_body(current: str, version: str, actions: list[str], passed: list[str
             f"This is a new major ({version_key(version)[0]}): read the "
             "[API changelog](https://firefox-source-docs.mozilla.org/mobile/android/geckoview/consumer/"
             "api-changelog.html) and update the comments that name GeckoView "
-            f"{version_key(current)[0]} (`gradle/libs.versions.toml`, ADR 0001, `ci.yml`).",
+            f"{version_key(current)[0]} (`gradle/libs.versions.toml`, ADR 0001, `ci.yml`, `release.yml`, `geckoview-bump.yml`).",
             "",
         ]
     lines += ["### Compatibility", ""]

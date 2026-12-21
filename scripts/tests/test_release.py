@@ -307,7 +307,7 @@ class Clock:
 
 
 class WaitForCiTest(unittest.TestCase):
-    def wait(self, sequence, jobs=lambda _: GREEN_JOBS, start=True, timeout=600):
+    def wait(self, sequence, jobs=lambda _: GREEN_JOBS, start=True, timeout=600, branch="main"):
         clock = Clock()
         calls = iter(sequence)
         last = []
@@ -326,6 +326,7 @@ class WaitForCiTest(unittest.TestCase):
             now=clock.now,
             sleep=clock.sleep,
             timeout=timeout,
+            branch=branch,
         )
         return url, started
 
@@ -361,6 +362,21 @@ class WaitForCiTest(unittest.TestCase):
     def test_a_failed_requested_run_stops_the_release(self):
         with self.assertRaisesRegex(release.ReleaseError, "https://ci/6"):
             self.wait([[]] * 10 + [[run(6, event="workflow_dispatch", conclusion="failure")]])
+
+    def test_follows_the_default_branch(self):
+        self.assertEqual(self.wait([[run(5, branch="trunk")]], branch="trunk"), ("https://ci/5", []))
+        with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
+            self.wait([[run(5)]], start=False, timeout=30, branch="trunk")
+
+    def test_requests_ci_once_after_a_cancelled_run(self):
+        url, started = self.wait(
+            [[run(5, conclusion="cancelled")], [run(6, event="workflow_dispatch"), run(5, conclusion="cancelled")]]
+        )
+        self.assertEqual((url, len(started)), ("https://ci/6", 1))
+
+    def test_a_cancelled_requested_run_stops_the_release(self):
+        with self.assertRaisesRegex(release.ReleaseError, "https://ci/6"):
+            self.wait([[run(5, conclusion="cancelled")], [run(6, event="workflow_dispatch", conclusion="cancelled"), run(5, conclusion="cancelled")]])
 
     def test_rejects_short_shas(self):
         with self.assertRaises(release.ReleaseError):

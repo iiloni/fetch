@@ -70,6 +70,17 @@ jobs:
               target = annotation.object;
             }
             if (target.type !== 'commit') throw new Error('Preview tag must point to a commit.');
+            // Release refuses commits off the default branch; check before the stable version
+            // is burned by a tag that can never be built.
+            const branch = context.payload.repository.default_branch;
+            const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
+              ...context.repo,
+              basehead: `${branch}...${target.sha}`,
+              per_page: 1,
+            });
+            if (comparison.status !== 'behind' && comparison.status !== 'identical') {
+              throw new Error(`${preview} names ${target.sha}, which is not on ${branch}.`);
+            }
             const { data: object } = await github.rest.git.createTag({
               ...context.repo,
               tag,

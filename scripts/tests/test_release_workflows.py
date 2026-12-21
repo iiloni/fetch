@@ -178,6 +178,11 @@ class TaggingWorkflowsTest(unittest.TestCase):
         self.assertEqual(gate["env"]["REF"], "${{ github.ref }}")
         self.assertIn('[[ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]]', gate["run"])
 
+    def test_promotion_requires_a_default_branch_commit_before_tagging(self):
+        text = (WORKFLOWS / "promote-release.yml").read_text()
+        self.assertLess(text.index("compareCommitsWithBasehead"), text.index("git.createTag"))
+        self.assertIn("basehead: `${branch}...${target.sha}`", text)
+
     def test_tags_follow_the_release_tag_grammar(self):
         for name in ("tag-release.yml", "promote-release.yml"):
             text = (WORKFLOWS / name).read_text()
@@ -198,7 +203,7 @@ class GeckoViewBumpWorkflowTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", self.workflow["on"])
 
     def test_only_the_pr_job_can_write_and_it_runs_no_repository_code(self):
-        self.assertNotIn("permissions", self.jobs["plan"])
+        self.assertEqual(self.jobs["plan"]["permissions"], {"contents": "read", "pull-requests": "read"})
         self.assertNotIn("permissions", self.jobs["check"])
         self.assertEqual(self.jobs["pr"]["permissions"], {"contents": "write", "pull-requests": "write"})
         for step in self.jobs["pr"]["steps"]:
@@ -215,8 +220,12 @@ class GeckoViewBumpWorkflowTest(unittest.TestCase):
         steps_ = {step.get("id") or step.get("name"): step for step in self.jobs["pr"]["steps"]}
         self.assertIn("--force-with-lease", steps_["Push the branch"]["run"])
         self.assertNotRegex(steps_["Push the branch"]["run"], r"--force(?!-with-lease)")
-        self.assertIn("--state closed", steps_["declined"]["run"])
-        self.assertEqual(steps_["commit"]["if"], "steps.declined.outputs.skip == 'false'")
+        plan = {step.get("id"): step for step in self.jobs["plan"]["steps"]}
+        self.assertIn("--state closed", plan["declined"]["run"])
+        for job in ("check", "pr"):
+            self.assertIn("needs.plan.outputs.declined == 'false'", self.jobs[job]["if"])
+        self.assertIn('authors=$(git log', steps_["commit"]["run"])
+        self.assertNotRegex(self.jobs["pr"]["steps"][-1]["run"], r"--base main\b")
 
     def test_opens_the_conventional_maintenance_pr(self):
         text = (WORKFLOWS / "geckoview-bump.yml").read_text()
