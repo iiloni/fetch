@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.bar
 
+import android.graphics.BlurMaskFilter
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
@@ -31,27 +32,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -71,6 +85,7 @@ import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.ui.icons.FetchIcons
+import kotlin.math.abs
 
 /** A tab as the Expanded tier's strip shows it. */
 @Immutable
@@ -207,7 +222,7 @@ internal fun TabStrip(
             val closeOnEveryChip = chipWidth >= CLOSE_ON_EVERY_CHIP_FROM
             RevealActiveTab(tabs, list, chipWidth, gap, viewport)
             val motion = FetchTheme.motion
-            val indicator = rememberActiveIndicator(tabs, chipWidth, gap)
+            val indicator = rememberActiveIndicator(tabs, isPrivate, chipWidth, gap)
             LazyRow(
                 state = list,
                 modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone).activeIndicator(list, indicator),
@@ -232,6 +247,13 @@ internal fun TabStrip(
                     )
                 }
             }
+            ActiveLens(
+                chips = chips,
+                list = list,
+                indicator = indicator,
+                blur = FetchTheme.glass.mode != FetchGlassMode.Solid,
+                modifier = Modifier.matchParentSize(),
+            )
         }
         if (FetchTheme.glass.mode != FetchGlassMode.Solid) {
             // Out to the strip's own edges and corners, not the inset the chips sit in, so the
@@ -248,48 +270,80 @@ internal fun TabStrip(
 }
 
 /**
- * Where the active tab's backing stands, in pixels from the start of the list's content (so
- * scrolling never moves it), and how wide a chip is. A switch slides it from the old tab to the
- * new one on the bar spring, as a segmented control's thumb moves, and the chips' own placement
- * shares that spring as tabs open and close around it.
+ * The active tab's backing, in pixels from the start of the list's content (so scrolling never
+ * moves it), and how wide a chip is. A switch slides it from the old tab to the new one on the
+ * bar spring, as a segmented control's thumb moves, and the chips' own placement shares that
+ * spring as tabs open and close around it. While it slides it is a glass lens ([lift] toward
+ * 1) over the chips, which settles back into the quieter backing once it stops.
  */
 private class ActiveIndicator(
     val position: State<Float>,
+    val lift: State<Float>,
     val chipPx: Int,
     val stepPx: Int,
     val active: Boolean,
     val fill: Color,
+    val wash: Color,
     val border: Color,
+    val lensTint: Color,
+    val lensHighlight: Color,
+    val lensShadow: Color,
     val radius: Dp,
-)
+    val reach: Dp,
+) {
+    /** Where the backing's start edge stands in a list [width] wide, scrolled as [list] is. */
+    fun left(
+        list: LazyListState,
+        width: Float,
+        direction: LayoutDirection,
+    ): Float {
+        val scrolled = list.firstVisibleItemIndex * stepPx + list.firstVisibleItemScrollOffset
+        val fromStart = position.value - scrolled
+        return if (direction == LayoutDirection.Ltr) fromStart else width - fromStart - chipPx
+    }
+}
 
 @Composable
 private fun rememberActiveIndicator(
     tabs: List<TabStripItem>,
+    isPrivate: Boolean,
     chipWidth: Dp,
     gap: Dp,
 ): ActiveIndicator {
     val density = LocalDensity.current
+    val motion = FetchTheme.motion
+    val colors = FetchTheme.colors
     val chipPx = with(density) { chipWidth.roundToPx() }
     val stepPx = chipPx + with(density) { gap.roundToPx() }
     val index = tabs.indexOfFirst { it.isActive }
-    val position =
-        animateFloatAsState((index.coerceAtLeast(0) * stepPx).toFloat(), FetchTheme.motion.bar(), label = "activeTab")
-    val colors = FetchTheme.colors
+    val target = (index.coerceAtLeast(0) * stepPx).toFloat()
+    val position = animateFloatAsState(target, motion.bar(), label = "activeTab")
+    val latestTarget by rememberUpdatedState(target)
+    val latestStep by rememberUpdatedState(stepPx)
+    // Settling as soon as it is nearly there, rather than through the spring's last few pixels.
+    val moving by remember { derivedStateOf { abs(position.value - latestTarget) > latestStep * SETTLE_FRACTION } }
+    val lift = animateFloatAsState(if (moving) 1f else 0f, motion.quick(), label = "activeLens")
     return ActiveIndicator(
         position = position,
+        lift = lift,
         chipPx = chipPx,
         stepPx = stepPx,
         active = index >= 0,
         fill = colors.glassFallbackTint,
+        wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle,
         border = colors.glassBorder,
+        lensTint = colors.glassTint,
+        lensHighlight = colors.glassHighlight,
+        lensShadow = colors.glassShadow,
         radius = FetchTheme.shapes.radii.pillInner,
+        reach = FetchTheme.spacing.pillInset,
     )
 }
 
 /**
- * The active tab's backing, behind the chips: nearly opaque, so the title over it keeps full
- * contrast over any page. One backing for the strip rather than one per chip, so it can slide.
+ * The active tab's backing at rest, behind the chips: nearly opaque, so the title over it keeps
+ * full contrast over any page, and washed in the accent. One backing for the strip rather than
+ * one per chip, so it can slide.
  */
 private fun Modifier.activeIndicator(
     list: LazyListState,
@@ -298,21 +352,12 @@ private fun Modifier.activeIndicator(
     drawWithCache {
         val radius = CornerRadius(indicator.radius.toPx())
         val stroke = Stroke(1.dp.toPx())
+        val chip = Size(indicator.chipPx.toFloat(), size.height)
         onDrawBehind {
             if (!indicator.active) return@onDrawBehind
-            val scrolled = list.firstVisibleItemIndex * indicator.stepPx + list.firstVisibleItemScrollOffset
-            val fromStart = indicator.position.value - scrolled
-            val left =
-                if (layoutDirection ==
-                    LayoutDirection.Ltr
-                ) {
-                    fromStart
-                } else {
-                    size.width - fromStart - indicator.chipPx
-                }
-            val chip = Size(indicator.chipPx.toFloat(), size.height)
-            translate(left = left) {
+            translate(left = indicator.left(list, size.width, layoutDirection)) {
                 drawRoundRect(indicator.fill, size = chip, cornerRadius = radius)
+                drawRoundRect(indicator.wash, size = chip, cornerRadius = radius)
                 // Inside the chip's edge, as a border on it would be.
                 val inset = stroke.width / 2
                 drawRoundRect(
@@ -325,6 +370,97 @@ private fun Modifier.activeIndicator(
             }
         }
     }
+
+/**
+ * The backing while it slides: a lens of glass over the chips, which blurs what passes under
+ * it and swells out to the strip's own edge, concentric with it, then fades into the backing
+ * as it comes to rest. [chips] is what it blurs; without a live blur it is tint alone.
+ */
+@Composable
+private fun ActiveLens(
+    chips: GraphicsLayer,
+    list: LazyListState,
+    indicator: ActiveIndicator,
+    blur: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .drawWithContent {
+                val lift = indicator.lift.value
+                if (!indicator.active || lift <= 0f) return@drawWithContent
+                val swell = indicator.reach.toPx() * lift
+                // Faded as a whole, shadow included, as it rises and settles; reaching past this
+                // box to the strip's edge and the shadow beyond it.
+                val reach = indicator.reach.toPx() + LENS_SHADOW.toPx() * 2
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(
+                        Rect(-reach, -reach, size.width + reach, size.height + reach),
+                        Paint().apply { alpha = lift },
+                    )
+                }
+                val left = indicator.left(list, size.width, layoutDirection)
+                val lens =
+                    RoundRect(
+                        left = left - swell,
+                        top = -swell,
+                        right = left + indicator.chipPx + swell,
+                        bottom = size.height + swell,
+                        cornerRadius = CornerRadius(indicator.radius.toPx() + swell),
+                    )
+                val shape = Path().apply { addRoundRect(lens) }
+                // Lifted off the strip: a soft shadow around it, never under its glass.
+                clipPath(shape, ClipOp.Difference) {
+                    drawIntoCanvas { canvas ->
+                        val paint =
+                            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = indicator.lensShadow.toArgb()
+                                maskFilter = BlurMaskFilter(LENS_SHADOW.toPx(), BlurMaskFilter.Blur.NORMAL)
+                            }
+                        val drop = LENS_SHADOW_DROP.toPx()
+                        canvas.nativeCanvas.drawRoundRect(
+                            lens.left,
+                            lens.top + drop,
+                            lens.right,
+                            lens.bottom + drop,
+                            lens.topLeftCornerRadius.x,
+                            lens.topLeftCornerRadius.y,
+                            paint,
+                        )
+                    }
+                }
+                clipPath(shape) {
+                    this@drawWithContent.drawContent()
+                    drawRect(indicator.lensTint)
+                    drawRect(indicator.wash)
+                    // The specular line along glass's top inside edge.
+                    drawRect(
+                        indicator.lensHighlight,
+                        topLeft = Offset(lens.left, lens.top),
+                        size = Size(lens.width, 1.dp.toPx()),
+                    )
+                }
+                drawPath(shape, indicator.border, style = Stroke(1.dp.toPx()))
+                drawIntoCanvas { it.restore() }
+            },
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    if (blur) {
+                        val radius = LENS_BLUR.toPx()
+                        renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+                    }
+                }.drawBehind {
+                    // Read so a scroll redraws the lens along with the chips it copies.
+                    list.firstVisibleItemIndex
+                    list.firstVisibleItemScrollOffset
+                    drawLayer(chips)
+                },
+        )
+    }
+}
 
 /**
  * Draws the chips as usual, recording them into [chips] for [BlurredEnd], and fades them out
@@ -528,7 +664,12 @@ private fun TabChip(
             modifier =
                 Modifier
                     .matchParentSize()
-                    .clickable(role = Role.Tab) { actions.onSelect(tab.id) }
+                    // No press tint: the backing sliding to the tab is the answer to the tap.
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Tab,
+                    ) { actions.onSelect(tab.id) }
                     .semantics {
                         selected = tab.isActive
                         // The accent marks the private set to the eye; this, to assistive technology.
@@ -668,6 +809,16 @@ private val REVEAL_PEEK = 32.dp
 
 /** How far before the new tab button the chips start to slip under it. */
 internal val NEW_TAB_FEATHER = 16.dp
+
+/** How soft the chips look through the sliding lens. */
+private val LENS_BLUR = 6.dp
+
+/** The lens's shadow: how soft, and how far below it. */
+private val LENS_SHADOW = 6.dp
+private val LENS_SHADOW_DROP = 2.dp
+
+/** The backing counts as sliding while it is more than this share of a chip from its tab. */
+private const val SETTLE_FRACTION = 1f / 16
 
 /** Enough that a chip's title becomes color alone as it passes under the button. */
 private val NEW_TAB_BLUR = 12.dp

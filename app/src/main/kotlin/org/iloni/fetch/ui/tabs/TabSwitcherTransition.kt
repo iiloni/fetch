@@ -13,11 +13,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -26,6 +35,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import org.iloni.fetch.core.design.FetchTheme
@@ -260,6 +272,9 @@ class TabSwitcherTransition internal constructor() {
     /** The toggle's segments come in once the pill's face has mostly gone. */
     internal val segmentsAlpha: Float get() = ramp(fraction - SEGMENTS_FROM, 1f - SEGMENTS_FROM)
 
+    /** Where the toggle rests, which the segments are laid out at, in the switcher's coordinates. */
+    internal val toggle: Rect? get() = toggleBounds
+
     /** New tab, Done and "Close all private tabs" grow in beside the shell as it narrows. */
     internal val arrival: Float get() = ramp(fraction - ARRIVAL_FROM, 1f - ARRIVAL_FROM)
 
@@ -367,9 +382,63 @@ internal fun Modifier.dockArrival(transition: TabSwitcherTransition?): Modifier 
         }
     }
 
-/** The toggle's segments, coming in on the shell once the pill's face has gone. */
-internal fun Modifier.dockSegments(transition: TabSwitcherTransition?): Modifier =
-    if (transition?.bar == null) this else graphicsLayer { alpha = transition.segmentsAlpha }
+/**
+ * The toggle's segments, inside the shell (with corners of [radius]) wherever it is on its way between the pill and the
+ * toggle: centered in it, clipped to it and coming into focus out of a blur as the pill's face
+ * blurs away ([DockShell]), so they arrive with the glass rather than waiting where it ends up.
+ */
+internal fun Modifier.dockSegments(
+    transition: TabSwitcherTransition?,
+    radius: Dp,
+): Modifier =
+    if (transition?.bar == null) {
+        this
+    } else {
+        graphicsLayer {
+            val segments = transition.segmentsAlpha
+            alpha = segments
+            val shell = transition.shellBounds()
+            val toggle = transition.toggle
+            if (shell == null || toggle == null || segments >= 1f) {
+                translationX = 0f
+                translationY = 0f
+                clip = false
+                renderEffect = null
+                return@graphicsLayer
+            }
+            translationX = shell.center.x - toggle.center.x
+            translationY = shell.center.y - toggle.center.y
+            shape = CenteredRoundRect(shell.size, radius.toPx())
+            clip = true
+            renderEffect = morphBlur((1f - segments) * MORPH_BLUR.toPx())
+        }
+    }
+
+/** A rounded rect [inner] in size, centered in whatever it shapes: the shell, seen from the toggle. */
+private class CenteredRoundRect(
+    private val inner: Size,
+    private val radius: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val left = (size.width - inner.width) / 2f
+        val top = (size.height - inner.height) / 2f
+        return Outline.Rounded(RoundRect(left, top, left + inner.width, top + inner.height, CornerRadius(radius)))
+    }
+}
+
+/** A blur of [radius] pixels, or none once it is too small to see. */
+private fun morphBlur(radius: Float): RenderEffect? =
+    if (radius <
+        MIN_BLUR_PX
+    ) {
+        null
+    } else {
+        BlurEffect(radius, radius, TileMode.Decal)
+    }
 
 /** The switcher's background, behind the hero as soon as it leaves the page. */
 internal fun Modifier.switcherBackdrop(transition: TabSwitcherTransition?): Modifier =
@@ -482,10 +551,20 @@ internal fun DockShell(
             Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = transition.faceAlpha
+                    val face = transition.faceAlpha
+                    alpha = face
+                    // Blurring away as it fades, while the toggle's segments come into focus.
+                    renderEffect = morphBlur((1f - face) * MORPH_BLUR.toPx())
                     this.shape = shape
                     clip = true
-                }.drawBehind { transition.bar?.face?.let { face -> drawLayer(face) } },
+                }.drawBehind {
+                    transition.bar?.face?.let { face ->
+                        // Centered in the shell as it widens or narrows, as the segments are.
+                        translate((size.width - face.size.width) / 2f, (size.height - face.size.height) / 2f) {
+                            drawLayer(face)
+                        }
+                    }
+                },
         )
     }
 }
@@ -550,6 +629,11 @@ private const val FACE_FADE = 0.35f
 
 /** The shell's glass is the toggle's by this much of the way in. */
 private const val SHELL_THICKEN = 0.5f
+
+/** How blurred the pill's face and the toggle's segments are as each fades all the way out. */
+private val MORPH_BLUR = 10.dp
+
+private const val MIN_BLUR_PX = 0.5f
 
 /** The toggle's segments start to come in here. */
 private const val SEGMENTS_FROM = 0.25f

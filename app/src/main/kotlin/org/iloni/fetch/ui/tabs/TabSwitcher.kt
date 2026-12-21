@@ -668,7 +668,7 @@ private fun Dock(
                             } else {
                                 Modifier.fetchGlassThick(glass, shapes.pill)
                             },
-                        ).dockSegments(transition)
+                        ).dockSegments(transition, shapes.radii.pill)
                         .padding(spacing.pillInset)
                         .selectableGroup(),
             ) {

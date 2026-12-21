@@ -149,40 +149,69 @@ class TabStripTest {
     // The active tab
 
     @Test
-    fun theActiveBackingSlidesFromTheOldTabToTheNewOneThroughTheTabsBetween() {
+    fun theActiveBackingSlidesAsAGlassLensThatSettlesBackIntoTheBacking() {
         dark = true
         show(tabs(3, active = 0))
         val backed = backingSample(0)
         val bare = backingSample(2)
         assertTrue("the backing shows", distance(backed, bare) > 0.02f)
+        val edgeAtRest = edgeSample(1)
 
         compose.mainClock.autoAdvance = false
         shown = tabs(3, active = 2)
         val middle = mutableListOf<Color>()
+        val edge = mutableListOf<Color>()
         repeat(60) {
             compose.mainClock.advanceTimeByFrame()
             middle += backingSample(1)
+            edge += edgeSample(1)
         }
-        // On its way from the first tab to the last, the backing passes behind the middle one.
-        assertTrue("it slides through", middle.any { distance(it, backed) < 0.02f })
+        // On its way from the first tab to the last, it passes over the middle one, swollen
+        // out to the strip's own edge as a lens.
+        assertTrue("it slides through", middle.any { distance(it, bare) > 0.02f })
+        assertTrue("it swells while it moves", edge.any { distance(it, edgeAtRest) > 0.02f })
+
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+        // At rest it is the backing again, behind the new tab only.
         assertSameColor(backed, backingSample(2))
         assertSameColor(bare, backingSample(0))
         assertSameColor(bare, backingSample(1))
+        assertSameColor(edgeAtRest, edgeSample(1))
     }
+
+    @Test
+    fun pressingAChipTintsNothing() {
+        dark = true
+        show(tabs(3, active = 0))
+        val before = backingSample(1)
+        chip("Tab 1").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(300)
+        assertSameColor(before, backingSample(1))
+        chip("Tab 1").performTouchInput { up() }
+        assertEquals(listOf("t1"), selected)
+    }
+
+    /** The strip's color in the inset between [index]'s chip and the strip's top edge. */
+    private fun edgeSample(index: Int): Color {
+        val chip = chips()[index]
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val pixels = compose.onNode(hasTestTag(TAB_STRIP_TAG)).captureToImage().toPixelMap()
+        return pixels[(chip.center.x - strip.left).toInt(), (strip.top + 2.dp.px() - strip.top).toInt()]
+    }
+
+    private fun chips() =
+        compose
+            .onAllNodesWithTag(TAB_CHIP_TAG)
+            .fetchSemanticsNodes()
+            .map { it.boundsInRoot }
+            .sortedBy { it.left }
 
     /** The strip's color just inside [index]'s chip, clear of its monogram, title and close. */
     private fun backingSample(index: Int): Color {
-        val chips =
-            compose
-                .onAllNodesWithTag(TAB_CHIP_TAG)
-                .fetchSemanticsNodes()
-                .map { it.boundsInRoot }
-                .sortedBy { it.left }
         val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
         val pixels = compose.onNode(hasTestTag(TAB_STRIP_TAG)).captureToImage().toPixelMap()
-        val chip = chips[index]
+        val chip = chips()[index]
         return pixels[(chip.center.x - strip.left).toInt(), (chip.top + 4.dp.px() - strip.top).toInt()]
     }
 

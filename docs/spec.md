@@ -110,8 +110,9 @@ from Jetpack WindowManager's `FoldingFeature`
 | **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
-  (the private accent for private tabs) on a backing that slides from tab to tab, as a
-  segmented control's does, each with its host's initial and title, and ends
+  (the private accent for private tabs) on an accent-washed backing that slides from tab to
+  tab as a segmented control's does, lifting into a glass lens while it moves (tabs show no
+  press tint of their own), each with its host's initial and title, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in

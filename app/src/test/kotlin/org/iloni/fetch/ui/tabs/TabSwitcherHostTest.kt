@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** The switcher coming and going: the hero between the page and a card, or the pill when it cannot fly. */
 @RunWith(AndroidJUnit4::class)
@@ -235,6 +236,38 @@ class TabSwitcherHostTest {
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         assertFalse("the bar has its pill back as the switcher goes", pill.lent)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun theTogglesSegmentsArriveInsideTheShellNotAheadOfIt() {
+        barAt(::pillAtTheBottom)
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(2 * FRAME_MS)
+        advance(HALFWAY_MS)
+
+        // Midway the shell is still between the pill and the toggle, and the segments are in it.
+        val shell = shellBounds()
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        assertTrue("the shell ($shell) is not at the toggle ($toggle) yet", abs(shell.center.x - toggle.center.x) > 1f)
+        for (segment in listOf(TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG)) {
+            val center = bounds(segment).center
+            assertTrue("$segment ($center) rides in the shell ($shell)", abs(center.y - shell.center.y) <= 1f)
+        }
+        val regular = bounds(TAB_SEGMENT_REGULAR_TAG)
+        val private = bounds(TAB_SEGMENT_PRIVATE_TAG)
+        assertEquals("the segments are centered in the shell", shell.center.x, (regular.left + private.right) / 2f, 1f)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        // At rest they are simply the toggle's.
+        val settled = bounds(TAB_SEGMENTS_TAG)
+        assertEquals(
+            settled.center.x,
+            (bounds(TAB_SEGMENT_REGULAR_TAG).left + bounds(TAB_SEGMENT_PRIVATE_TAG).right) / 2f,
+            1f,
+        )
     }
 
     @Test
