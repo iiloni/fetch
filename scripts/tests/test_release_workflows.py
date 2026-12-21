@@ -5,6 +5,7 @@ docs/releases.md and the self-updater rely on."""
 import importlib.util
 import os
 import re
+import shlex
 import sys
 import unittest
 from pathlib import Path
@@ -39,6 +40,24 @@ def steps(workflow):
             yield job_name, step
 
 
+def expand(text, env):
+    """Resolves the `$NAME` references `env` defines, leaving the runner's own (ANDROID_HOME)."""
+    return re.sub(r"\$\{?(\w+)\}?", lambda match: str(env.get(match[1], match[0])), text)
+
+
+def sdk_packages(workflow):
+    """The packages each sdkmanager step installs, as the shell passes them, by job."""
+    packages = {}
+    for job, step in steps(workflow):
+        env = {**workflow.get("env", {}), **workflow["jobs"][job].get("env", {}), **step.get("env", {})}
+        for line in step.get("run", "").replace("\\\n", " ").splitlines():
+            words = shlex.split(line, comments=True) if "sdkmanager" in line else []
+            if words and words[0].endswith("/sdkmanager"):
+                found = [expand(word, env) for word in words[1:] if not word.startswith("--")]
+                packages.setdefault(job, []).extend(found)
+    return packages
+
+
 @unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
 class AllWorkflowsTest(unittest.TestCase):
     def setUp(self):
@@ -66,6 +85,15 @@ class AllWorkflowsTest(unittest.TestCase):
                 if "run" in step:
                     with self.subTest(workflow=name, job=job, step=step.get("name", step["run"][:40])):
                         self.assertNotIn("${{", step["run"])
+
+    def test_sdkmanager_installs_packages_by_semicolon_id(self):
+        # sdkmanager finds no package named by its directory, such as build-tools/36.0.0.
+        for name in ("ci.yml", "geckoview-bump.yml", "release.yml"):
+            packages = [package for found in sdk_packages(self.workflows[name]).values() for package in found]
+            with self.subTest(workflow=name):
+                self.assertTrue(any(package.startswith("build-tools;") for package in packages), packages)
+                for package in packages:
+                    self.assertRegex(package, r"^[a-z][a-z-]*(;[\w.-]+)+$")
 
     def test_secrets_appear_only_in_step_environments(self):
         for name in self.workflows:
@@ -135,6 +163,14 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn('./scripts/dev.sh build "$CHANNEL" release', build["run"])
         package = next(step for _, step in steps(self.release) if step.get("name") == "Verify, name and checksum APKs")
         self.assertIn("scripts/release.py package", package["run"])
+
+    def test_packages_with_the_installed_build_tools(self):
+        android = self.jobs["android"]
+        installed = [package for package in sdk_packages(self.release)["android"] if package.startswith("build-tools;")]
+        self.assertEqual(len(installed), 1)
+        package = next(step for step in android["steps"] if step.get("name") == "Verify, name and checksum APKs")
+        path = re.search(r'--build-tools "([^"]+)"', package["run"])[1]
+        self.assertEqual(expand(path, android["env"]), "$ANDROID_HOME/" + installed[0].replace(";", "/"))
 
     def test_publishes_only_while_the_tag_names_the_built_commit(self):
         publish = [step for step in self.jobs["publish"]["steps"] if "run" in step]
