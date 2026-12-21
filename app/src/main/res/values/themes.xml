@@ -1,7 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Only the window before Compose draws; FetchTheme styles everything else. -->
+    <!--
+        Only the window before Compose draws; FetchTheme styles everything else. The splash
+        (Android 12+) is the channel's adaptive launcher icon on the app's background, so it
+        hands over to the first frame without a change of color. Edge-to-edge from the start:
+        transparent bars, with icons that suit the background.
+    -->
     <style name="Theme.Fetch" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fetch_paper</item>
+        <item name="android:windowSplashScreenBackground">@color/fetch_paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!--
+        The splash for a Theme setting other than the device's (MainActivity hands one to
+        SplashScreen.setSplashScreenTheme), so a cold start in that theme shows no flash of the other.
+    -->
+    <style name="Theme.Fetch.Splash.Light" parent="Theme.Fetch">
+        <item name="android:windowBackground">@color/fetch_paper_light</item>
+        <item name="android:windowSplashScreenBackground">@color/fetch_paper_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.Fetch.Splash.Dark" parent="Theme.Fetch">
+        <item name="android:windowBackground">@color/fetch_paper_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/fetch_paper_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

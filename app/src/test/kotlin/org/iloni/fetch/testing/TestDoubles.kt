@@ -210,7 +210,8 @@ fun testBrowserController(
     scope: CoroutineScope,
     savedTabs: SavedTabRepository = FakeSavedTabRepository(),
     history: HistoryRepository = FakeHistoryRepository(),
-    thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory()),
+    // Reads its files at once: restoring waits for them, and must not resume on another thread.
+    thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory(), io = Dispatchers.Unconfined),
     siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
     onDownload: (DownloadRequest) -> Unit = {},

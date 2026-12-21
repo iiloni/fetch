@@ -26,8 +26,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +76,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
@@ -96,7 +97,6 @@ import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
-import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
@@ -109,13 +109,13 @@ import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
+import org.iloni.fetch.ui.bar.BarCollapse
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
-import org.iloni.fetch.ui.bar.ScrollCollapse
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
@@ -129,6 +129,7 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
+import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
@@ -149,14 +150,13 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard and focus, lets the status bar's icons follow the theme and holds
- * back its ad blocker banner.
+ * back its ad blocker banner. A cold start's [splash] is told when the first screen is settled,
+ * and hands its icon to the new tab page's wordmark.
  */
 @Composable
 fun BrowserScreen(
     controller: BrowserController,
     settings: SettingsRepository,
-    engine: EngineInfo,
-    channel: ReleaseChannel,
     window: WindowGeometry,
     modifier: Modifier = Modifier,
     showDebugTools: Boolean = false,
@@ -168,6 +168,7 @@ fun BrowserScreen(
     downloads: FetchDownloadManager? = null,
     onOpenSettings: (() -> Unit)? = null,
     covered: Boolean = false,
+    splash: SplashHandoff? = null,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -190,7 +191,7 @@ fun BrowserScreen(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
 
-    var collapse by remember { mutableStateOf(ScrollCollapse()) }
+    val collapse = remember { BarCollapse() }
     val collapsePolicy by rememberUpdatedState(
         ScrollCollapsePolicy.of(browserSettings.collapseStrategy, browserSettings.expandOnlyOnTap),
     )
@@ -230,7 +231,7 @@ fun BrowserScreen(
         finding = true
         imeFromBar = true
         menuOpen = false
-        collapse = collapse.expanded()
+        collapse.expand()
     }
 
     // The search itself is cleared by the effect that follows [finding] and the session.
@@ -251,7 +252,7 @@ fun BrowserScreen(
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
-        collapse = ScrollCollapse(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        collapse.reset(scrollY = current?.scroll?.value?.scrollY ?: 0)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -274,11 +275,20 @@ fun BrowserScreen(
         }
         // The bar comes back quietly: no haptic, however it expands.
         launch {
-            current.scroll.collect { scroll -> collapse = collapse.scrolledTo(scroll.scrollY, collapsePolicy) }
+            var placements = current.scroll.value.placements
+            current.scroll.collect { scroll ->
+                if (scroll.placements == placements) {
+                    collapse.scrolledTo(scroll.scrollY, collapsePolicy)
+                } else {
+                    // A page put where it was left (reopened, gone back to) was not scrolled there.
+                    placements = scroll.placements
+                    collapse.reset(scroll.scrollY)
+                }
+            }
         }
         launch {
             current.events.collect { event ->
-                if (event == EngineEvent.ShowToolbarRequested) collapse = collapse.expanded()
+                if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
             }
         }
     }
@@ -294,7 +304,7 @@ fun BrowserScreen(
 
     fun stopEditing() {
         editing = false
-        collapse = collapse.expanded()
+        collapse.expand()
         releaseKeyboard()
     }
 
@@ -354,10 +364,31 @@ fun BrowserScreen(
         navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
     )
     FullScreenSystemBars(page.isFullScreen)
+    // The tab has a page on the way whose session has not reported it yet (a link from another app).
+    val onItsWay = tabs.activeTab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
+    var openingFailed by remember(tabs.activeTabId, onItsWay) { mutableStateOf(false) }
+    LaunchedEffect(tabs.activeTabId, onItsWay) {
+        if (onItsWay == null) return@LaunchedEffect
+        // One that never starts (an address the engine cannot read) leaves the new tab page.
+        delay(OPENING_TIMEOUT_MS)
+        openingFailed = true
+    }
+    val openingUrl = onItsWay.takeUnless { openingFailed }
+    val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
+    val pageCover = rememberPageCover(tabs.activeTabId, page, opening = openingUrl != null, pictures)
+    val settled = tabs.isRestored && pageCover.isSettled
+    SideEffect { splash?.screenReady = settled }
     // Fetch's new tab page paints its own background under the status bar.
     val statusBarEdge = !page.isBlank && !page.isFullScreen && !pictureInPicture
     val pageEdge = rememberFetchPageEdge()
-    val pageTopColor = rememberPageTopColor(session, tab = tabs.activeTabId, url = page.url, sampling = statusBarEdge)
+    val pageTopColor =
+        rememberPageTopColor(
+            session,
+            tab = tabs.activeTabId,
+            url = page.url,
+            sampling =
+                statusBarEdge && !pageCover.visible,
+        )
     val statusBarCovered = rememberStatusBarCovered(session)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page's own color the icons suit it; over glass they follow the theme.
@@ -399,7 +430,7 @@ fun BrowserScreen(
     LaunchedEffect(covered) { if (covered) releaseKeyboard() }
 
     val searchTemplate = browserSettings.searchEngine.searchTemplate
-    val label = addressLabel(page.url, searchTemplate)
+    val label = addressLabel(openingUrl ?: page.url, searchTemplate)
     val chrome =
         PageChrome(
             label = label,
@@ -415,7 +446,7 @@ fun BrowserScreen(
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
         )
     // Until saved tabs are back, the screen does not know yet whether a page is coming.
-    val showNewTabPage = page.isBlank && (tabs.isRestored || tabs.activeTab != null)
+    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
     val stripTabs =
         tabs.tabs.map { tab ->
             TabStripItem(
@@ -473,12 +504,11 @@ fun BrowserScreen(
                                 if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
                             },
                         )
+                        PageCover(pageCover, isPrivate = tabs.isPrivate, modifier = Modifier.fillMaxSize())
                     }
                 }
                 if (showNewTabPage) {
                     NewTabPage(
-                        engine = engine,
-                        channel = channel,
                         shortcuts = shortcuts,
                         searchTemplate = searchTemplate,
                         onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
@@ -486,6 +516,7 @@ fun BrowserScreen(
                         isPrivate = tabs.isPrivate,
                         // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
                         onBackgroundTap = { if (editing) stopEditing() },
+                        splash = splash,
                     )
                 }
             }
@@ -507,77 +538,79 @@ fun BrowserScreen(
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
                     !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
             val navigationShown = navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
-            BrowserBar(
-                tier = tier,
-                mode = mode,
-                strategy = browserSettings.collapseStrategy,
-                side = browserSettings.urlPillSide,
-                page = chrome,
-                editor = editor,
-                actions =
-                    BarActions(
-                        onStartEditing = { startEditing(if (page.isBlank) "" else page.url) },
-                        onEditorChange = { editor = it },
-                        onSubmit = {
-                            if (controller.submit(editor.text, searchTemplate)) {
-                                stopEditing()
-                            } else {
-                                haptics.reject()
-                            }
-                        },
-                        onExpand = { collapse = collapse.expanded() },
-                        onTabs = ::openSwitcher,
-                        onNewTab = { openNewTab(tabs.isPrivate) },
-                        onSelectTab = { id ->
-                            if (id != tabs.activeTabId) haptics.tabSwitch()
-                            controller.selectTab(id)
-                        },
-                        onCloseTab = { id -> controller.closeTab(id) },
-                        onMenu = {
-                            switcherOpen = false
-                            menuOpen = true
-                        },
-                        onSwipeToTab = { delta ->
-                            if (controller.selectAdjacentTab(delta)) {
-                                collapse =
-                                    collapse.expanded()
-                            }
-                        },
-                        onSwipeUp = ::openSwitcher,
-                        onFindQueryChange = { value ->
-                            val changed = value.text != findQuery.text
-                            findQuery = value
-                            if (changed) session?.findInPage(value.text)
-                        },
-                        onFindNext = { session?.findNext() },
-                        onFindPrevious = { session?.findPrevious() },
-                        onFindClose = ::stopFinding,
-                        onBack = { tabBack?.invoke() },
-                        onForward = controller::goForward,
-                    ),
-                modifier = Modifier.align(Alignment.BottomCenter),
-                tabCount = tabs.tabs.size.coerceAtLeast(1),
-                isPrivate = tabs.isPrivate,
-                tabs = stripTabs,
-                hidden = barHidden,
-                find =
-                    FindChrome(
-                        query = findQuery,
-                        currentMatch = findState.currentMatch,
-                        totalMatches = findState.totalMatches,
-                        // Counts that do not answer the query in the field yet are marked as such.
-                        searching = findState.isSearching || findState.query != findQuery.text,
-                    ),
-                hasPreviousTab = activeIndex > 0,
-                hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
-                anchor = barAnchor,
-                navigation =
-                    NavigationChrome(
-                        shown = navigationShown,
-                        canGoBack = tabBack != null,
-                        canGoForward = page.canGoForward,
-                    ),
-            )
+            // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
+            // sliding over from the empty strip before them. Not under the user's typing, though.
+            val barInUse = remember(tabs.isRestored) { editing || finding }
+            key(tabs.isRestored && !barInUse) {
+                BrowserBar(
+                    tier = tier,
+                    mode = mode,
+                    strategy = browserSettings.collapseStrategy,
+                    side = browserSettings.urlPillSide,
+                    page = chrome,
+                    editor = editor,
+                    actions =
+                        BarActions(
+                            onStartEditing = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.url) },
+                            onEditorChange = { editor = it },
+                            onSubmit = {
+                                if (controller.submit(editor.text, searchTemplate)) {
+                                    stopEditing()
+                                } else {
+                                    haptics.reject()
+                                }
+                            },
+                            onExpand = collapse::expand,
+                            onTabs = ::openSwitcher,
+                            onNewTab = { openNewTab(tabs.isPrivate) },
+                            onSelectTab = { id ->
+                                if (id != tabs.activeTabId) haptics.tabSwitch()
+                                controller.selectTab(id)
+                            },
+                            onCloseTab = { id -> controller.closeTab(id) },
+                            onMenu = {
+                                switcherOpen = false
+                                menuOpen = true
+                            },
+                            onSwipeToTab = { delta ->
+                                if (controller.selectAdjacentTab(delta)) collapse.expand()
+                            },
+                            onSwipeUp = ::openSwitcher,
+                            onFindQueryChange = { value ->
+                                val changed = value.text != findQuery.text
+                                findQuery = value
+                                if (changed) session?.findInPage(value.text)
+                            },
+                            onFindNext = { session?.findNext() },
+                            onFindPrevious = { session?.findPrevious() },
+                            onFindClose = ::stopFinding,
+                            onBack = { tabBack?.invoke() },
+                            onForward = controller::goForward,
+                        ),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    tabCount = tabs.tabs.size.coerceAtLeast(1),
+                    isPrivate = tabs.isPrivate,
+                    tabs = stripTabs,
+                    hidden = barHidden,
+                    find =
+                        FindChrome(
+                            query = findQuery,
+                            currentMatch = findState.currentMatch,
+                            totalMatches = findState.totalMatches,
+                            // Counts that do not answer the query in the field yet are marked as such.
+                            searching = findState.isSearching || findState.query != findQuery.text,
+                        ),
+                    hasPreviousTab = activeIndex > 0,
+                    hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
+                    anchor = barAnchor,
+                    navigation =
+                        NavigationChrome(
+                            shown = navigationShown,
+                            canGoBack = tabBack != null,
+                            canGoForward = page.canGoForward,
+                        ),
+                )
+            }
             // Above Back / Forward while they show, so the two never overlap.
             val bannerLift by animateDpAsState(
                 if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
@@ -599,7 +632,6 @@ fun BrowserScreen(
                             bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
             )
-            val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
             TabSwitcherHost(
                 open = switcherOpen,
                 tabs = tabs,
@@ -1085,6 +1117,9 @@ private const val HALF_COVERED = 0.5f
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
 private const val RELOAD_START_TIMEOUT_MS = 2_000L
+
+/** How long a link may take to start loading before the tab shows as the new tab it still is. */
+private const val OPENING_TIMEOUT_MS = 10_000L
 
 const val EDITING_SCRIM_TAG = "editing_scrim"
 const val STATUS_BAR_EDGE_TAG = "status_bar_edge"

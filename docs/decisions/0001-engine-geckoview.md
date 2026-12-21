@@ -53,11 +53,33 @@ android`), since GeckoView's native libraries are about 180 MB per ABI (debug bu
 compress them to about 75 MB, ADR 0005).
 Release builds split into an `arm64-v8a` APK and a universal one.
 
+**The page renders through a `TextureView` by default (v1).** GeckoView can render to a
+`SurfaceView`, its own surface composited by the system, or to a `TextureView`, whose frames
+the app's render thread draws like any view. Only the second lets Compose sample the page, so
+it is what makes the bar, sheets and status bar edge real glass over the page (ADR 0002); the
+`SurfaceView` would punch a hole that glass can only tint. Its cost is one extra GPU copy of
+each frame and the page's frames riding the app's render thread. Measured on the Galaxy Z Fold
+7's cover screen (release build, scrolling a long article in quick flings, December 2026), the
+display stayed at 120 Hz throughout, with 1,030 frames at a median of 5 ms, 90% under 8 ms and
+1.6% janky, so v1 keeps `TextureView` and its live blur. `RenderBackend.SurfaceView` stays a
+working fallback, chosen in the debug panel, with glass falling back to its tint.
+
+**120 Hz is the system's to give.** Fetch requests no refresh rate or display mode: Android
+raises the rate while the user touches or anything animates and lowers it when the page is
+still, which an app's request could only override for worse. Fetch's part is to keep frames
+inside 8 ms: the page's scroll position, which arrives every frame, is never snapshot state
+that recomposes the screen (only whether the bar collapses is), bitmaps are read only when a
+page settles at its top or a tab is left, and springs end within a pixel rather than jumping
+the last of their travel (ADR 0002).
+
 ## Consequences
 
 - A GeckoView update is a one-line change, but must be checked against Kotlin, compileSdk
   and the AAR's declared minimums; the build fails loudly when they disagree.
 - Features that Android Components would have provided (download handling, prompts,
   media) are Fetch's own code, inside `:core:engine` or behind its interfaces.
+- **Revisit trigger (backend):** default to `SurfaceView` if the `TextureView` costs
+  measurable battery or frame time on a target device (ADR 0002 keeps glass legible without
+  the blur).
 - **Revisit trigger:** reconsider Android Components if more than a third of the adapter
   ends up reimplementing one of its modules unchanged.

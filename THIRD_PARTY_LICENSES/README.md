@@ -10,3 +10,7 @@ Assets bundled in Fetch under licenses other than the repository's MIT license.
 The font files are unmodified apart from their file names, which Android resources require
 to be lowercase. Each file also carries its copyright and license in its `name` table. Fetch
 never downloads fonts at runtime.
+
+The "Fetch" lettering (`app/src/main/res/drawable/fetch_lettering.xml`) is artwork outlined from
+[Manrope](https://github.com/google/fonts/tree/main/ofl/manrope) ExtraBold, which is under the SIL
+Open Font License 1.1. The font itself is not bundled.

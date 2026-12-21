@@ -1,0 +1,126 @@
+package org.iloni.fetch
+
+import android.content.Context
+import android.content.res.Resources
+import androidx.annotation.StyleRes
+import androidx.compose.ui.graphics.toArgb
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.design.DarkFetchColors
+import org.iloni.fetch.core.design.LightFetchColors
+import org.iloni.fetch.testing.TestFetchApplication
+import org.iloni.fetch.ui.windowBackground
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * The window and splash before Compose draws: the same background as the first frame, in the
+ * device's mode or in the Theme setting's, so a cold start never flashes another color.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(application = TestFetchApplication::class)
+class SplashThemeTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    private val light = LightFetchColors.background.toArgb()
+    private val dark = DarkFetchColors.background.toArgb()
+
+    private class Window(
+        val background: Int,
+        val splashBackground: Int,
+        val lightStatusBar: Boolean,
+        val lightNavigationBar: Boolean,
+    )
+
+    private fun window(
+        @StyleRes theme: Int,
+    ): Window {
+        val attrs =
+            intArrayOf(
+                android.R.attr.windowBackground,
+                android.R.attr.windowSplashScreenBackground,
+                android.R.attr.windowLightStatusBar,
+                android.R.attr.windowLightNavigationBar,
+            )
+        // obtainStyledAttributes wants its attributes sorted; read them back by position.
+        val order = attrs.sortedArray()
+        val values = context.obtainStyledAttributes(theme, order)
+        try {
+            fun at(attr: Int) = order.indexOf(attr)
+            return Window(
+                background = values.getColor(at(android.R.attr.windowBackground), 0),
+                splashBackground = values.getColor(at(android.R.attr.windowSplashScreenBackground), 0),
+                lightStatusBar = values.getBoolean(at(android.R.attr.windowLightStatusBar), false),
+                lightNavigationBar = values.getBoolean(at(android.R.attr.windowLightNavigationBar), false),
+            )
+        } finally {
+            values.recycle()
+        }
+    }
+
+    @Test
+    fun thePapersAreThePalettesBackgrounds() {
+        assertEquals(light, context.getColor(R.color.fetch_paper_light))
+        assertEquals(dark, context.getColor(R.color.fetch_paper_dark))
+        assertEquals(light, windowBackground(dark = false).toArgb())
+        assertEquals(dark, windowBackground(dark = true).toArgb())
+    }
+
+    @Test
+    fun inLightModeTheSplashIsLightPaperWithDarkIcons() {
+        val window = window(R.style.Theme_Fetch)
+        assertEquals(light, window.background)
+        assertEquals(light, window.splashBackground)
+        assertTrue(window.lightStatusBar)
+        assertTrue(window.lightNavigationBar)
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun inDarkModeTheSplashIsDarkPaperWithLightIcons() {
+        val window = window(R.style.Theme_Fetch)
+        assertEquals(dark, window.background)
+        assertEquals(dark, window.splashBackground)
+        assertFalse(window.lightStatusBar)
+        assertFalse(window.lightNavigationBar)
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun theLightSettingsSplashIsLightWhateverTheDevicesMode() {
+        val window = window(R.style.Theme_Fetch_Splash_Light)
+        assertEquals(light, window.background)
+        assertEquals(light, window.splashBackground)
+        assertTrue(window.lightStatusBar)
+    }
+
+    @Test
+    fun theDarkSettingsSplashIsDarkWhateverTheDevicesMode() {
+        val window = window(R.style.Theme_Fetch_Splash_Dark)
+        assertEquals(dark, window.background)
+        assertEquals(dark, window.splashBackground)
+        assertFalse(window.lightStatusBar)
+    }
+
+    @Test
+    fun eachThemeSettingPicksItsSplash() {
+        assertEquals(Resources.ID_NULL, splashThemeFor(ThemeMode.System))
+        assertEquals(R.style.Theme_Fetch_Splash_Light, splashThemeFor(ThemeMode.Light))
+        assertEquals(R.style.Theme_Fetch_Splash_Dark, splashThemeFor(ThemeMode.Dark))
+    }
+
+    @Test
+    fun theSplashWaitsForTheThemeAndTheFirstScreenOnlyBriefly() {
+        assertTrue(splashMayEnd(themeKnown = true, screenReady = true, heldMillis = 0))
+        for ((theme, screen) in listOf(false to false, true to false, false to true)) {
+            assertFalse(splashMayEnd(theme, screen, heldMillis = 0))
+            assertFalse(splashMayEnd(theme, screen, heldMillis = SPLASH_HOLD_MAX_MS - 1))
+            assertTrue(splashMayEnd(theme, screen, heldMillis = SPLASH_HOLD_MAX_MS))
+        }
+    }
+}

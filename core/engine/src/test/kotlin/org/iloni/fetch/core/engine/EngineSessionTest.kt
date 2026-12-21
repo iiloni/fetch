@@ -28,6 +28,19 @@ class EngineSessionTest {
     }
 
     @Test
+    fun aPagePutSomewhereDidNotScrollThere() {
+        val placed = EngineScroll().scrolledTo(120).placedAt(900)
+        assertEquals(900, placed.scrollY)
+        assertEquals(ScrollDirection.None, placed.direction)
+        assertEquals(1, placed.placements)
+        assertEquals("put at the same place again", 2, placed.placedAt(900).placements)
+
+        val scrolled = placed.scrolledTo(930)
+        assertEquals(30, scrolled.deltaY)
+        assertEquals("scrolling is not a placement", 1, scrolled.placements)
+    }
+
+    @Test
     fun aSessionIsBlankUntilItLoadsARealPage() {
         assertTrue(EngineSessionState().isBlank)
         assertTrue(EngineSessionState(url = "about:blank").isBlank)

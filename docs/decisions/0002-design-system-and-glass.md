@@ -25,8 +25,33 @@ on every surface it is used on. On glass over a web page, thick and fallback gla
 that for every text role, and thin glass (the pill) carries primary text only, at 4.5:1 or
 more over any page (see the glass decision below). `FetchColorsTest` enforces all of it,
 compositing glass over black, white and the app background, and checks the Royal Iris stops
-against `branding/`. Channel colors (preview, dev) identify builds in their icons only; the
-interface accent is the same on every channel.
+against `branding/`. Accent fills that carry meaning without text (the filled tab count, the active tab's
+monogram, the load progress line) stand out 3:1 from the glass under them over any page
+(WCAG 1.4.11), and the test checks that too. Channel colors (preview, dev) identify builds in
+their icons only; the interface accent is the same on every channel. The v1 audit (FET-21)
+found every pair clear with margin, so no shade moved: the dark scheme stays warm graphite
+rather than black, which keeps glass and shadows readable and avoids OLED smear.
+
+**The window before the first frame is the app's background.** `Theme.Fetch` paints the
+window and the Android 12+ splash in the palette's paper (`fetch_paper`, light or dark with
+the device), around the channel's adaptive launcher icon, with transparent bars and icons to
+suit, so the splash hands over to the first frame with no change of color. When the Theme
+setting differs from the device's mode, `MainActivity` hands the system
+`Theme.Fetch.Splash.Light` or `.Dark` (`SplashScreen.setSplashScreenTheme`, kept by the
+system for the next cold start), holds the splash until the setting and the saved tabs are read
+(at most 400 ms), and `FetchAppTheme` sets the window's background to the theme's. The app's own configuration
+is not overridden: pages keep following the device's mode (spec: Settings).
+
+**The splash becomes the first screen.** On the new tab page the splash's icon flies to the
+wordmark's and turns into it (`SplashHandoff`, on `FetchMotion.emphasized`). The launcher
+masks the splash's icon and the wordmark's is the brand's own tile, so the two are never the
+same drawing: both make one flight, the wordmark's growing solid under the splash's before that
+one fades, and its corners opening from a circle, the roundest mask, to the tile's own. The
+lettering waits until the icon has passed. Over a page or Settings, and with reduced motion, the
+splash fades. A page opening in a new session is covered until the engine's first contentful
+paint, by the tab's last picture when it was taken in the same layout and by the app's
+background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
+color, and a `TextureView` ignores part of it.
 
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView
@@ -82,13 +107,24 @@ bundled as static font resources in `:core:design`, with their licenses in
 `THIRD_PARTY_LICENSES/`, never fetched at runtime. `FetchTypography` names styles for where
 they are used (address, tab title, caption, ...) and maps them onto Material 3's roles.
 
+**The new tab page shows the stacked wordmark.** It follows the companion apps' lockup: the
+channel's icon with "Fetch" under it, 1.5 icon widths wide and 0.1875 below. The icon
+(`ic_brand`) is generated from `branding/`'s small tier with the launcher icons. The lettering
+(`fetch_lettering`) is a frozen Manrope ExtraBold outline, the typeface the brand spec names,
+tinted `content`; `branding/` has no lettering yet, and this should come from it once it does.
+Manrope is not bundled and sets no interface text.
+
 **Motion is springs from one place.** `FetchMotion` defines the springs for bar morphs,
-sheets, quick state changes, the expressive tab-switcher hero and critically damped panes.
+sheets, quick state changes and critically damped panes.
 Components take them from `FetchTheme.motion`, never their own `tween`s, so interruptions
 retarget smoothly and the app moves as one system. The eased curves are for transitions no
 gesture drives and a spring must not overshoot: `emphasized`, and `zoom` for the tab switcher's
 zoom out of a tab and back, which must keep moving to its last frame rather than crawl through
-a spring's tail. Reduced motion keeps each
+a spring's tail. A spring on a fraction that carries something across the screen (the pill's
+side, the Back and Forward pill's flight, the load progress line) settles within
+`FetchMotion.FRACTION_THRESHOLD` (`animateFractionAsState`):
+Compose's default ends it with a jump of 1% of the distance, several pixels on a tablet, which
+a 120 Hz screen shows as a hitch on the last frame. Reduced motion keeps each
 spring's speed but removes its overshoot. Haptics follow the same rule: `FetchHaptics` plays
 a small set of intents (`pillSnap`, `tabSwitch`, `sheetOpen`, `confirm`, `reject`) by name.
 They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a

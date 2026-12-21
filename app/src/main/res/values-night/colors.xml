@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- FetchPalette.PaperDark -->
-    <color name="fetch_paper">#FF1A1612</color>
+    <color name="fetch_paper">@color/fetch_paper_dark</color>
 </resources>

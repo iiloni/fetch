@@ -17,10 +17,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
-import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,15 +37,10 @@ class NewTabPageTest {
     private var backgroundTaps = 0
     private val appName get() = compose.activity.getString(R.string.app_name)
 
-    private fun show(
-        isPrivate: Boolean = false,
-        channel: ReleaseChannel = ReleaseChannel.Stable,
-    ) {
+    private fun show(isPrivate: Boolean = false) {
         compose.setContent {
             FetchTheme {
                 NewTabPage(
-                    engine = EngineInfo(name = "FakeEngine", version = "1.0"),
-                    channel = channel,
                     shortcuts = shortcuts,
                     searchTemplate = SEARCH,
                     onOpen = { opened += it },
@@ -67,28 +60,23 @@ class NewTabPageTest {
     fun showsThePinnedShortcutsInOrderUnderTheWordmark() {
         pin("Mail" to "https://mail.example/", "News" to "https://news.example/")
         show()
-        compose.onNodeWithText(appName).assertIsDisplayed()
+        compose.onNodeWithTag(WORDMARK_TAG).assertIsDisplayed()
         compose.onNodeWithText("Mail").assertIsDisplayed()
         compose.onNodeWithText("News").assertIsDisplayed()
         val tiles = compose.onAllNodesWithTag(SHORTCUT_TAG).fetchSemanticsNodes()
         assertEquals(2, tiles.size)
         assertTrue(tiles[0].boundsInRoot.left < tiles[1].boundsInRoot.left)
-        val wordmark = compose.onNodeWithText(appName).fetchSemanticsNode().boundsInRoot
+        val wordmark = compose.onNodeWithTag(WORDMARK_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(wordmark.bottom <= tiles[0].boundsInRoot.top)
     }
 
     @Test
-    fun stableShowsOnlyTheWordmark() {
+    fun theWordmarkIsAPictureThatNamesTheApp() {
         show()
-        compose.onNodeWithText(appName).assertIsDisplayed()
-        compose.onNodeWithText("FakeEngine 1.0").assertDoesNotExist()
-    }
-
-    @Test
-    fun aPreReleaseNamesItsBuild() {
-        show(channel = ReleaseChannel.Preview)
-        compose.onNodeWithText("Preview").assertIsDisplayed()
-        compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()
+        compose.onNodeWithContentDescription(appName).assertIsDisplayed()
+        // The channel shows in the icon, and the build in Settings: neither is spelled out here.
+        compose.onNodeWithText(appName).assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.channel_dev)).assertDoesNotExist()
     }
 
     @Test
@@ -172,6 +160,7 @@ class NewTabPageTest {
         compose.onNodeWithTag(PRIVATE_NEW_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithText("Private tab").assertIsDisplayed()
         compose.onNodeWithText("Mail").assertDoesNotExist()
+        compose.onNodeWithTag(WORDMARK_TAG).assertDoesNotExist()
         compose.onNodeWithTag(ADD_SHORTCUT_TAG).assertDoesNotExist()
         compose.onNodeWithTag(SHORTCUT_GRID_TAG).assertDoesNotExist()
     }

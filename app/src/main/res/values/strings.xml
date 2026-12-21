@@ -2,7 +2,6 @@
 <resources>
     <!-- app_name comes from each channel's flavor (app/build.gradle.kts). -->
     <string name="address_placeholder">Search or URL</string>
-    <string name="engine_version">%1$s %2$s</string>
     <string name="channel_dev">Dev</string>
     <string name="channel_preview">Preview</string>
 

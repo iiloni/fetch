@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -42,10 +43,8 @@ class MainActivityTest {
             app.container.browser.tabs.value.isRestored
         }
         compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
-        compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Fetch Dev").assertIsDisplayed()
         compose.onNodeWithText("Search or URL").assertIsDisplayed()
-        compose.onNodeWithText("Dev").assertIsDisplayed()
         assertTrue(app.engine.sessions.isEmpty())
     }
 

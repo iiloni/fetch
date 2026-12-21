@@ -37,6 +37,35 @@ class GeckoSessionStateTest {
     }
 
     @Test
+    fun aPageLoadingAgainKeepsItsTitleUntilItGivesOne() {
+        val again = loaded.pageStarted(loaded.url, desktopMode = false)
+        assertEquals("Example", again.title)
+        assertEquals("not come to its title yet", "Example", again.titled("").title)
+        assertEquals("New", again.titled("New").title)
+        assertEquals("a page may clear its title", "", loaded.titled("").title)
+        assertEquals("it loaded without one after all", "", again.pageStopped(keepTitle = false).title)
+        assertEquals("Example", again.pageStopped(keepTitle = true).title)
+    }
+
+    @Test
+    fun aPagePaintsOnceForItsSession() {
+        val painted = loaded.copy(hasPainted = true)
+        assertTrue(
+            "the old page shows until the next paints",
+            painted.pageStarted("https://b.example/", false).hasPainted,
+        )
+        assertFalse("a new process starts from nothing", painted.contentProcessGone().hasPainted)
+    }
+
+    @Test
+    fun aCaptureOfALostSurfaceIsNoPicture() {
+        assertTrue("clear", isEmptyCapture(IntArray(8)))
+        assertTrue("black", isEmptyCapture(IntArray(8) { 0xFF000000.toInt() }))
+        assertFalse(isEmptyCapture(IntArray(8) { if (it == 3) 0xFFEEEEEE.toInt() else 0xFF000000.toInt() }))
+        assertFalse("a dark page", isEmptyCapture(IntArray(8) { 0xFF1A1512.toInt() }))
+    }
+
+    @Test
     fun aDocumentTakesTheModeItWasLoadedIn() {
         assertTrue(loaded.pageStarted("https://example.com/", desktopMode = true).desktopMode)
         assertFalse(

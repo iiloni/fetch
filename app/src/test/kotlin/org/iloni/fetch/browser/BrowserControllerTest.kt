@@ -437,7 +437,7 @@ class BrowserControllerTest {
                     backgroundScope,
                     savedTabs,
                     history,
-                    TabThumbnailStore(thumbnailDirectory),
+                    TabThumbnailStore(thumbnailDirectory, io = StandardTestDispatcher(testScheduler)),
                 )
             val shared = controller.openFromApp("https://shared.example/")!!
             runCurrent()
@@ -459,7 +459,7 @@ class BrowserControllerTest {
                     backgroundScope,
                     savedTabs,
                     history,
-                    TabThumbnailStore(thumbnailDirectory),
+                    TabThumbnailStore(thumbnailDirectory, io = StandardTestDispatcher(testScheduler)),
                 )
             assertTrue(controller.submit("typed.example", SEARCH))
             val typed = state.activeTabId!!
@@ -758,6 +758,53 @@ class BrowserControllerTest {
             controller.closeTab(tab)
             settle()
             assertFalse(file.exists())
+        }
+
+    @Test
+    fun leavingTheAppKeepsThePageAsItWasLeft() =
+        runTest {
+            start()
+            controller.submit("example.com", SEARCH)
+            engine.session.finishLoading()
+            settle()
+            val before = engine.session.thumbnailCaptures
+
+            controller.onLeaving()
+            assertEquals("while the page is still on screen", before + 1, engine.session.thumbnailCaptures)
+            assertEquals(1, engine.session.stateFlushes)
+
+            controller.onBackground()
+            settle()
+            assertEquals("its surface is gone by then", before + 1, engine.session.thumbnailCaptures)
+        }
+
+    @Test
+    fun aPageThatHasNotPaintedKeepsTheTabsLastPicture() =
+        runTest {
+            val file = File(thumbnailDirectory, "one.webp").apply { writeText("last time") }
+            start(saved("one", active = true))
+            engine.session.thumbnail = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            controller.onLeaving()
+            settle()
+            assertEquals("last time", file.readText())
+
+            engine.session.finishLoading()
+            settle()
+            assertTrue(file.readText() != "last time")
+        }
+
+    @Test
+    fun aPageThatPaintsAfterLoadingStillGetsItsPicture() =
+        runTest {
+            start()
+            controller.submit("example.com", SEARCH)
+            engine.session.update { it.copy(isLoading = false) }
+            settle()
+            assertEquals(0, engine.session.thumbnailCaptures)
+
+            engine.session.paint()
+            settle()
+            assertEquals(1, engine.session.thumbnailCaptures)
         }
 
     @Test

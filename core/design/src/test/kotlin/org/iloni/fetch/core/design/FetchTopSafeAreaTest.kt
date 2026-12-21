@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -83,7 +85,30 @@ class FetchTopSafeAreaTest {
         assertColor(LEFT_EDGE, page().at(LEFT, 1.dp))
     }
 
-    private fun render(statusBar: Dp = STATUS_BAR) {
+    @Test
+    fun aSideNavigationBarOrCutoutKeepsThePageClearInLandscape() {
+        render(sides = WindowInsets(left = CUTOUT, right = SIDE_BAR))
+        compose
+            .onNodeWithTag(CONTENT)
+            .assertTopPositionInRootIsEqualTo(STATUS_BAR)
+            .assertLeftPositionInRootIsEqualTo(CUTOUT)
+            .assertWidthIsEqualTo(PAGE_WIDTH - CUTOUT - SIDE_BAR)
+        val pixels = page()
+        assertColor(BEHIND, pixels.at(CUTOUT / 2, STATUS_BAR + 12.dp))
+        assertColor(BEHIND, pixels.at(PAGE_WIDTH - SIDE_BAR / 2, STATUS_BAR + 12.dp))
+        assertColor(BODY, pixels.at(CUTOUT + 2.dp, STATUS_BAR + 12.dp))
+
+        compose.runOnIdle { enabled = false }
+        compose
+            .onNodeWithTag(CONTENT)
+            .assertLeftPositionInRootIsEqualTo(0.dp)
+            .assertWidthIsEqualTo(PAGE_WIDTH)
+    }
+
+    private fun render(
+        statusBar: Dp = STATUS_BAR,
+        sides: WindowInsets = WindowInsets(0.dp),
+    ) {
         compose.setContent {
             FetchTheme(darkTheme = false, reducedMotion = false) {
                 host = LocalView.current
@@ -92,6 +117,7 @@ class FetchTopSafeAreaTest {
                         enabled = enabled,
                         modifier = Modifier.fillMaxSize(),
                         insets = WindowInsets(top = statusBar),
+                        sides = sides,
                     ) {
                         Page()
                     }
@@ -148,6 +174,8 @@ class FetchTopSafeAreaTest {
         val PAGE_WIDTH = 240.dp
         val PAGE_HEIGHT = 160.dp
         val STATUS_BAR = 24.dp
+        val CUTOUT = 32.dp
+        val SIDE_BAR = 48.dp
 
         // The page's top edge, which must start right below the status bar.
         val EDGE_ROW = 2.dp

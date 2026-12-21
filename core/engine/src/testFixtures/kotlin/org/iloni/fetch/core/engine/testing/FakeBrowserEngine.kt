@@ -244,6 +244,14 @@ class FakeEngineSession(
         return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")
     }
 
+    /** How many times [flushState] was asked for. */
+    var stateFlushes = 0
+        private set
+
+    override fun flushState() {
+        stateFlushes++
+    }
+
     override fun restoreState(serialized: String): Boolean {
         val lines = serialized.split("\n")
         val restoredIndex = lines.getOrNull(1)?.toIntOrNull()
@@ -360,9 +368,21 @@ class FakeEngineSession(
     /** The user follows a link that belongs to another app. */
     fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))
 
-    /** The page finished loading, with [title] if given. */
+    /** The page drew for the first time, still loading. */
+    fun paint() {
+        mutableState.update { it.copy(hasPainted = true) }
+    }
+
+    /** The page finished loading (having drawn), with [title] if given. */
     fun finishLoading(title: String? = null) {
-        mutableState.update { it.copy(isLoading = false, progress = 100, title = title ?: it.title) }
+        mutableState.update {
+            it.copy(isLoading = false, progress = 100, title = title ?: it.title, hasPainted = true)
+        }
+    }
+
+    /** The page was put at [scrollY] without scrolling there, as a restored one is. */
+    fun placeAt(scrollY: Int) {
+        mutableScroll.update { it.placedAt(scrollY) }
     }
 
     /** The page scrolled to [scrollY], as GeckoView's scroll delegate reports it. */
@@ -390,7 +410,7 @@ class FakeEngineSession(
         mutableState.update {
             it.copy(
                 url = url,
-                title = "",
+                title = if (url == it.url) it.title else "",
                 isLoading = true,
                 progress = 10,
                 isSecure = url.startsWith("https://"),
@@ -399,7 +419,7 @@ class FakeEngineSession(
                 desktopMode = requestedDesktopMode,
             )
         }
-        mutableScroll.value = EngineScroll()
+        mutableScroll.update { it.placedAt(0) }
         if (!isPrivate) {
             if (record && LinkKind.of(url) == LinkKind.Web) mutableEvents.tryEmit(EngineEvent.PageVisited(url))
             mutableSavedStateVersion.update { it + 1 }

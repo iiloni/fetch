@@ -428,14 +428,24 @@ class BrowserController(
     }
 
     /**
+     * The app is about to leave the screen: keeps the page as it was left, to come back to. Its
+     * picture has to be taken now, since the page's surface goes with the window, and its
+     * scroll position asked for.
+     */
+    fun onLeaving() {
+        mutableSession.value?.flushState()
+        captureThumbnail(mutableTabs.value.activeTabId)
+    }
+
+    /**
      * The app left the screen, where Android may end its process: saves the tabs now rather
-     * than after the usual delay, then once more if a fresh picture of the page came in.
+     * than after the usual delay, then once more for what [onLeaving] asked for.
      */
     fun onBackground() {
         scope.launch {
             persist()
-            val id = mutableTabs.value.activeTabId ?: return@launch
-            if (captureThumbnailNow(id)) persist()
+            delay(LEAVING_GRACE_MS)
+            persist()
         }
     }
 
@@ -511,9 +521,9 @@ class BrowserController(
         // A picture of each page once it has loaded and painted, while it is on screen.
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.state
-                .map { it.isLoading to it.url }
+                .map { Triple(it.isLoading, it.url, it.hasPainted) }
                 .distinctUntilChanged()
-                .collectLatest { (loading, _) ->
+                .collectLatest { (loading, _, _) ->
                     if (loading || tabId != mutableTabs.value.activeTabId) return@collectLatest
                     delay(THUMBNAIL_SETTLE_MS)
                     captureThumbnailNow(tabId)
@@ -803,6 +813,10 @@ class BrowserController(
             }
         // Restored pages open in their site's mode, so the overrides are needed first.
         withTimeoutOrNull(OVERRIDES_READ_TIMEOUT_MS) { storedOverridesRead.await() }
+        // Their pictures too: the active one covers its page until the engine has drawn it.
+        if (!savedTabsUnread) {
+            thumbnails.retainOnly((saved.map { it.id } + mutableTabs.value.normalTabs.map { it.id }).toSet())
+        }
         saved.forEach { tab -> tab.sessionStateJson?.let { pendingStates[tab.id] = it } }
         val savedActive = (saved.firstOrNull { it.isActive } ?: saved.lastOrNull())?.id
         val openedMeanwhile = mutableTabs.value.normalTabs.isNotEmpty()
@@ -823,12 +837,6 @@ class BrowserController(
         keepATab()
         syncActiveSession()
         if (openedMeanwhile) stripChanged()
-        if (savedTabsUnread) return
-        thumbnails.retainOnly(
-            mutableTabs.value.normalTabs
-                .map { it.id }
-                .toSet(),
-        )
     }
 
     private fun stripChanged() {
@@ -904,7 +912,8 @@ class BrowserController(
     /** True if a new picture was kept. */
     private suspend fun captureThumbnailNow(tabId: String): Boolean {
         val session = live[tabId]?.session ?: return false
-        if (session.state.value.isBlank) return false
+        // Until the page paints, the picture kept from last time is the better one.
+        if (session.state.value.isBlank || !session.state.value.hasPainted) return false
         val picture = withTimeoutOrNull(THUMBNAIL_TIMEOUT_MS) { session.captureThumbnail() } ?: return false
         // A tab closed while its picture was taken keeps nothing, private ones above all.
         val tab = mutableTabs.value.find(tabId)
@@ -921,6 +930,9 @@ class BrowserController(
     private companion object {
         /** How long changes gather before they are saved. */
         const val PERSIST_DELAY_MS = 1_000L
+
+        /** How long the page's last picture and state may take to come in once the app has left. */
+        const val LEAVING_GRACE_MS = 300L
 
         /** How long after a page stops loading its picture is taken, so it has painted. */
         const val THUMBNAIL_SETTLE_MS = 600L

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate Android launcher icons from the brand source package.
+"""Generate Android launcher icons and the in-app brand icon from the brand source package.
 
-Converts each channel's adaptive background and foreground SVG, and the shared monochrome
-SVG, in branding/ into VectorDrawables under app/src/. Only the SVG subset the package
+Converts each channel's adaptive background and foreground SVG, its small icon (48 to 128 px,
+for the new tab page's wordmark) and the shared monochrome SVG in branding/ into
+VectorDrawables under app/src/. Only the SVG subset the package
 uses is supported (linear gradients, rects, paths, groups with translate/scale/rotate);
 anything else fails loudly so a brand update cannot be converted wrongly in silence.
 VectorDrawable has no filters, so the tile's drop shadow is dropped, as the brand spec
@@ -188,6 +189,9 @@ def outputs() -> dict[Path, str]:
         for layer in ("background", "foreground"):
             svg = BRAND / channel / f"fetch-adaptive-{layer}-{channel}.svg"
             files[RES / channel / f"res/drawable/ic_launcher_{layer}.xml"] = Converter(svg).convert()
+        files[RES / channel / "res/drawable/ic_brand.xml"] = Converter(
+            BRAND / channel / f"fetch-icon-{channel}-small.svg"
+        ).convert()
     return files
 
 

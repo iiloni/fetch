@@ -8,11 +8,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -65,14 +71,20 @@ fun rememberFetchPageEdge(): FetchPageEdge {
  * Keeps [content] (the page) clear of the status bar, so the top of the page is always in full
  * view. [FetchStatusBarEdge] fills the status bar above it.
  *
+ * It also keeps the page clear of what stands at its sides: in landscape, a navigation bar's
+ * buttons or a camera cutout, which would hide the page's edge and take its taps (and, on the
+ * rare screen that curves over its sides, its waterfall edges, in any orientation). Fetch's
+ * background shows beside it there, as the bar and the new tab page already keep clear of them.
+ *
  * With an [edge], the page is recorded into it as it draws, for [FetchStatusBarEdge] to show.
  * That takes a page Compose can draw again, as a live blur does, so it is recorded only in
- * [FetchGlassMode.Blur] (a `TextureView` engine).
+ * [FetchGlassMode.Blur] (a `TextureView` engine). The recording spans the whole width, so the
+ * status bar's glass lines up with the page beneath it.
  *
  * While [enabled] is false, as in fullscreen and picture-in-picture, the content takes the whole
- * area. The top comes from [insets] ignoring their visibility, so the page keeps its size while
- * the system bars animate in and out. The default, the system bars, covers a desktop window's
- * caption bar as well as the status bar.
+ * area. The top comes from [insets] and the sides from [sides], both ignoring the system bars'
+ * visibility, so the page keeps its size while the bars animate in and out. The default top, the
+ * system bars, covers a desktop window's caption bar as well as the status bar.
  */
 @Composable
 fun FetchTopSafeArea(
@@ -80,18 +92,22 @@ fun FetchTopSafeArea(
     modifier: Modifier = Modifier,
     edge: FetchPageEdge? = null,
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
+    sides: WindowInsets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout),
     content: @Composable () -> Unit,
 ) {
     val top = if (enabled) insets.topDp() else 0.dp
+    val beside = if (enabled) sides.only(WindowInsetsSides.Horizontal).asPaddingValues() else NoPadding
     val recording = edge?.takeIf { top > 0.dp && FetchTheme.glass.mode == FetchGlassMode.Blur }
     Box(
         modifier
             .padding(top = top)
             .then(if (recording != null) Modifier.recordInto(recording.layer) else Modifier),
     ) {
-        content()
+        Box(Modifier.padding(beside)) { content() }
     }
 }
+
+private val NoPadding = PaddingValues()
 
 /**
  * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]), as if the page ran on

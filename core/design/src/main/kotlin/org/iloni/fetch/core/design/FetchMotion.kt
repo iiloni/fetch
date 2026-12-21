@@ -4,9 +4,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import kotlin.math.roundToInt
 
 /** One spring: its damping ratio (1 is critically damped, below 1 overshoots) and stiffness. */
@@ -29,8 +32,7 @@ data class FetchSpring(
  *
  * With [reducedMotion] (the system's "Remove animations", or a future in-app setting) every
  * spring keeps its speed but loses its overshoot, so nothing bounces or swings past its
- * target; the hero transition also drops to the pane's critically damped spring. The eased
- * curves ([emphasized], [zoom]) never overshoot. Haptics are unaffected.
+ * target. The eased curves ([emphasized], [zoom]) never overshoot. Haptics are unaffected.
  */
 @Immutable
 data class FetchMotion(
@@ -42,8 +44,6 @@ data class FetchMotion(
     /** Small state changes: pressed controls, toggles, progress. */
     private val quickSpring: FetchSpring =
         FetchSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-    /** The tab switcher opening from and closing into the pill: expressive, a little overshoot. */
-    private val heroSpring: FetchSpring = FetchSpring(dampingRatio = 0.76f, stiffness = 320f),
     /**
      * Clipped containers and anything pinned to a screen edge. Critically damped: an
      * overshoot would pull the surface off its edge or reveal what its clip hides.
@@ -53,18 +53,20 @@ data class FetchMotion(
     val bar: FetchSpring get() = barSpring.forMotion()
     val sheet: FetchSpring get() = sheetSpring.forMotion()
     val quick: FetchSpring get() = quickSpring.forMotion()
-    val hero: FetchSpring get() = if (reducedMotion) paneSpring else heroSpring
     val pane: FetchSpring get() = paneSpring
 
-    fun <T> bar(): FiniteAnimationSpec<T> = bar.spec()
+    /**
+     * The bar's spring as a spec. Like the others, it settles once within [visibilityThreshold]
+     * of its target, in the animated value's unit (Compose's default when null); a fraction that
+     * moves something across the screen passes [FRACTION_THRESHOLD].
+     */
+    fun <T> bar(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = bar.spec(visibilityThreshold)
 
-    fun <T> sheet(): FiniteAnimationSpec<T> = sheet.spec()
+    fun <T> sheet(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = sheet.spec(visibilityThreshold)
 
-    fun <T> quick(): FiniteAnimationSpec<T> = quick.spec()
+    fun <T> quick(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = quick.spec(visibilityThreshold)
 
-    fun <T> hero(): FiniteAnimationSpec<T> = hero.spec()
-
-    fun <T> pane(): FiniteAnimationSpec<T> = pane.spec()
+    fun <T> pane(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = pane.spec(visibilityThreshold)
 
     /**
      * An eased curve for transitions a spring must not overshoot and that no gesture drives:
@@ -102,5 +104,34 @@ data class FetchMotion(
         val ZoomEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 
         const val ZOOM_DURATION_MILLIS = 320
+
+        /**
+         * The visibility threshold for a spring on a fraction (0 to 1, or a -1 to 1 bias) that
+         * moves something across the screen. Compose's default for a Float, 0.01, suits pixels
+         * and alpha, but on a fraction it ends the spring with a jump of 1% of the distance,
+         * several pixels on a large screen, which a 120 Hz display shows as a hitch on the last
+         * frame. Half a thousandth keeps it to about a pixel across a tablet. With
+         * `animateFloatAsState`, use [animateFractionAsState], which passes it where it counts.
+         */
+        const val FRACTION_THRESHOLD = 0.0005f
     }
 }
+
+/**
+ * A fraction (0 to 1, or a -1 to 1 bias) that moves something across the screen, following
+ * [targetValue] on [spring] and settling within [FetchMotion.FRACTION_THRESHOLD]. The threshold
+ * goes to `animateFloatAsState` as well as to the spec, since `animateFloatAsState` documents its
+ * own (0.01 unless told otherwise) as the one that applies to a spring.
+ */
+@Composable
+fun animateFractionAsState(
+    targetValue: Float,
+    spring: FetchSpring,
+    label: String,
+): State<Float> =
+    animateFloatAsState(
+        targetValue = targetValue,
+        animationSpec = spring.spec(FetchMotion.FRACTION_THRESHOLD),
+        visibilityThreshold = FetchMotion.FRACTION_THRESHOLD,
+        label = label,
+    )

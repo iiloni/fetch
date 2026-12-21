@@ -86,6 +86,30 @@ class FetchColorsTest {
         }
     }
 
+    /**
+     * WCAG 1.4.11: an accent fill that carries meaning without text (the tab count's filled
+     * badge, the active tab's monogram, the load progress line) stands out 3:1 from the glass it
+     * sits on, whatever page is behind it.
+     */
+    @Test
+    fun accentIndicatorsStandOutFromGlassOverAnyPage() {
+        for (colors in schemes) {
+            for ((name, tint) in listOf("thin" to colors.glassTint, "fallback" to colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    val glass = tint.compositeOver(page)
+                    colors.assertPair(3f, colors.accent, glass, "accent on $name glass over ${page.toHex()}")
+                    colors.assertPair(
+                        3f,
+                        colors.privateAccent,
+                        glass,
+                        "private accent on $name glass over ${page.toHex()}",
+                    )
+                }
+            }
+            colors.assertPair(3f, colors.privateAccent, colors.privateSurface, "private accent on private surface")
+        }
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

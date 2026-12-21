@@ -14,11 +14,19 @@ holds, update it in the same change rather than working around it.
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
 `MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
-`FetchTheme` and the system bars' icons follow `ThemeMode` live, from `AppContainer.themeMode`),
+`FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` live, from
+`AppContainer.themeMode`), opened from a splash in the palette's paper around the channel's icon
+(`Theme.Fetch`, with `Theme.Fetch.Splash.Light` and `.Dark` handed to `setSplashScreenTheme`
+for a Theme setting other than the device's, and held until the setting and the saved tabs are
+read and the open page's picture is ready, at most 400 ms), which `SplashHandoff` (`ui/splash`)
+hands over: its icon flies to the new tab page's wordmark and becomes it, or it fades over
+anything else and with reduced motion),
 `singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
-`EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
+`EngineSurface`, under `PageCover` until its session first paints (the tab's last picture, if
+taken in the same layout, or Fetch's background, so the engine's blank colors never show), the
+bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
@@ -43,10 +51,11 @@ Compact, swipe sideways to the adjacent tab, following the finger with rubber-ba
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
-and clears the highlights), scroll collapse (`ScrollCollapse`, with `ScrollCollapsePolicy.of` turning the Expand only on
+and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
+state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
 bar expands without a haptic), pull-to-refresh, the page
-kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
+kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read while the page sits there, kept per
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
 page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
@@ -71,7 +80,8 @@ controls growing in at their own pace once the glass has passed them, and going 
 off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
-for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+for a closed regular tab), the new tab page (`NewTabPage`: the stacked wordmark (the channel's icon, `ic_brand`, over the tinted
+`fetch_lettering` outline) and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
@@ -140,7 +150,9 @@ tab), closes and switches between them, opens each tab's `EngineSession` lazily 
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
-in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones),
+in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
+page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
+still has a surface),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
@@ -157,11 +169,12 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
 glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
 feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
-never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
+never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar and clear of side bars and cutouts,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
 top edge, blurred under thin glass and feathered into the page, or flat glass without a live
-blur), springs and eased curves (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+blur), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
+that crosses the screen) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
@@ -170,7 +183,10 @@ blur), springs and eased curves (`FetchMotion`) and haptics (`FetchHaptics`), al
 input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
-restore their engine state, capture thumbnails, read the color behind the top of the page
+restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
+blank document Gecko opens with from passing for the page asked for), say whether they have
+painted (`hasPainted`), tell a page put at a position from one scrolled there
+(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the color behind the top of the page
 (`samplePageTopColor`: a strip read back from the render view, `pageBackgroundColor` taking its
 most common shade), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
@@ -210,7 +226,7 @@ saved tabs, each behind a repository interface) and DataStore settings
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
-Launcher icons are generated from `branding/` for each channel. CI runs
+Launcher icons and the wordmark's icon (`ic_brand`) are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,
 `promote-release.yml`, `release.yml`, over `scripts/release.py`; `docs/releases.md`) tag,
 build, verify and publish signed stable and preview APKs, all gated on `RELEASES_ENABLED` and

@@ -2,6 +2,7 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import org.iloni.fetch.core.engine.RenderBackend
@@ -34,6 +35,9 @@ internal class FetchGeckoView(
 
     var pullListener: PullListener? = null
 
+    /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
+    var onUserInput: (() -> Unit)? = null
+
     private val tracker = PullGestureTracker(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private var backend: RenderBackend? = null
 
@@ -53,6 +57,7 @@ internal class FetchGeckoView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                onUserInput?.invoke()
                 val gesture = tracker.down(event.x, event.y)
                 // The engine answers asynchronously, usually before the drag passes the slop.
                 onTouchEventForDetailResult(event).accept { detail ->
@@ -83,6 +88,19 @@ internal class FetchGeckoView(
             }
         }
         return super.onTouchEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) onUserInput?.invoke()
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        onUserInput?.invoke()
+        return super.onKeyDown(keyCode, event)
     }
 }
 

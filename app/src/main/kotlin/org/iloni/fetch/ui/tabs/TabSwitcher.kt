@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -71,6 +73,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -177,8 +180,16 @@ fun TabSwitcher(
             )
     val motion = FetchTheme.motion
     if (transition != null) {
-        val pageTop = WindowInsets.systemBarsIgnoringVisibility.getTop(density)
-        SideEffect { transition.pageTopPx = pageTop }
+        // As FetchTopSafeArea keeps the page: below the status bar and clear of what is beside it.
+        val sides = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+        val direction = LocalLayoutDirection.current
+        val pageInsets =
+            PageInsets(
+                left = sides.getLeft(density, direction),
+                top = WindowInsets.systemBarsIgnoringVisibility.getTop(density),
+                right = sides.getRight(density, direction),
+            )
+        SideEffect { transition.pageInsetsPx = pageInsets }
     }
 
     CompositionLocalProvider(
