@@ -436,20 +436,19 @@ class ExpandedBarScreenTest {
     }
 
     @Test
-    fun editingWidensThePillFromItsSideAndLoadsWhatIsTyped() {
+    fun editingWidensThePillIntoTheMiddleAndLoadsWhatIsTyped() {
         compose.runOnIdle {
             val clipboard = compose.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("link", "https://example.org/shared"))
         }
         show()
         val session = load("https://example.com/", "Example")
-        val browsing = bounds(BAR_TAG)
         compose.onNodeWithTag(ADDRESS_TAG).performClick()
 
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused().assertEditableText("https://example.com/")
         compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
         val editing = bounds(BAR_TAG)
-        assertNear(browsing.right, editing.right)
+        assertNear(root().center.x, editing.center.x)
         assertNear(640.dp.px(), editing.width)
 
         compose.onNodeWithContentDescription("Clear").performClick()

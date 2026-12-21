@@ -223,9 +223,15 @@ fun pillPlacement(
     val sideBias = if (side == UrlPillSide.Right) 1f else -1f
     val homeBias = if (tier == LayoutTier.Expanded) sideBias else 0f
     return when {
+        // The address field, wider than the URL pill, takes the middle of the row in either tier.
+        mode == BarMode.Editing -> PillPlacement(0f, mini = false, hidden = false)
+
         mode != BarMode.Collapsed -> PillPlacement(homeBias, mini = false, hidden = false)
+
         strategy == CollapseStrategy.Center -> PillPlacement(0f, mini = true, hidden = false)
+
         strategy == CollapseStrategy.Side -> PillPlacement(sideBias, mini = true, hidden = false)
+
         else -> PillPlacement(homeBias, mini = false, hidden = true)
     }
 }

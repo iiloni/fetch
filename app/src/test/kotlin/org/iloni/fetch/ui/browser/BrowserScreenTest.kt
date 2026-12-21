@@ -584,6 +584,28 @@ class BrowserScreenTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
+    fun theExpandedAddressFieldOpensInTheMiddleOfTheRow() {
+        show(window = TABLET, browserSettings = BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load()
+        val atSide = bounds(BAR_TAG).center.x
+
+        // It glides there on the bar spring, rather than jumping.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.mainClock.advanceTimeBy(FLIGHT_SAMPLE_MS)
+        val moving = bounds(BAR_TAG).center.x
+        assertTrue("on its way, at $moving", moving > atSide + 8.dp.px() && moving < root().center.x - 8.dp.px())
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        assertNear(root().center.x, bounds(BAR_TAG).center.x)
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertAtEdge(bounds(BAR_TAG).left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
     fun theNewTabControlStartsEditing() {
         show(window = TABLET)
         load()
@@ -831,7 +853,7 @@ class BrowserScreenTest {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
 
-        /** Into the Back / Forward pill's flight out, before it has left the screen. */
+        /** Into a bar spring's move: the Back / Forward pill's flight out, the field's glide to the middle. */
         const val FLIGHT_SAMPLE_MS = 80L
         val GUTTER = 16.dp
         val STATUS_BAR = 32.dp

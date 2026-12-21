@@ -39,7 +39,8 @@ so a real recreation (process death) restores it too.
 
 **Bottom-anchored, thumb-first.** All primary controls sit at the bottom in both tiers. The
 Expanded URL pill's side is a setting (`UrlPillSide`, Right by default) so either hand
-reaches it on a tablet. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
+reaches it on a tablet. The address field it opens into is wider and centers in the row,
+since the strip steps aside while it is open. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
 
 **Scroll collapse is a strategy, not a flag.** `CollapseStrategy` (`Center`, `Side`,
 `Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side. How the bar

@@ -124,7 +124,8 @@ from Jetpack WindowManager's `FoldingFeature`
   while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
   the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
-  of the row; a swipe up on it opens the tab switcher.
+  of the row, except that the address field opens in the middle of the row; a swipe up on it
+  opens the tab switcher.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
   any playing media survive; nothing reloads. The layout morphs between tiers on the shared
   springs.
