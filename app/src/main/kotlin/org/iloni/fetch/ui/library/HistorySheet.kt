@@ -338,8 +338,9 @@ private fun HistoryRow(
     }
 }
 
+/** Asks what to clear (history alone, or everything); History and Settings both show it. */
 @Composable
-private fun ClearBrowsingDataDialog(
+internal fun ClearBrowsingDataDialog(
     onDismiss: () -> Unit,
     onConfirm: (ClearBrowsingDataScope) -> Unit,
 ) {

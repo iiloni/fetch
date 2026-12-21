@@ -86,6 +86,9 @@ internal class UBlockOriginInstaller(
     private val status = MutableStateFlow<AdBlockerStatus>(AdBlockerStatus.NotInstalled)
     override val adBlocker: StateFlow<AdBlockerStatus> = status.asStateFlow()
 
+    private val running = MutableStateFlow(false)
+    override val isRunning: StateFlow<Boolean> = running.asStateFlow()
+
     private var host: ExtensionHost? = null
     private var run: Job? = null
 
@@ -116,7 +119,15 @@ internal class UBlockOriginInstaller(
     private fun start(trigger: Trigger) {
         val host = host ?: return
         if (run?.isActive == true) return
-        run = scope.launch { execute(host, trigger) }
+        running.value = true
+        run =
+            scope.launch {
+                try {
+                    execute(host, trigger)
+                } finally {
+                    running.value = false
+                }
+            }
     }
 
     private suspend fun execute(

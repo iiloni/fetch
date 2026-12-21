@@ -1,0 +1,549 @@
+package org.iloni.fetch.ui.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.launch
+import org.iloni.fetch.R
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SearchEngine
+import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchGlassEdge
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
+import org.iloni.fetch.core.design.LocalFetchGlassState
+import org.iloni.fetch.core.design.fetchGlass
+import org.iloni.fetch.core.design.fetchGlassEdge
+import org.iloni.fetch.core.design.fetchGlassSource
+import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
+import org.iloni.fetch.ui.library.ClearBrowsingDataScope
+
+/** How the ad blocker's update check that Settings can start is going. */
+enum class AdBlockerCheck {
+    /** Not asked for while Settings has been up. */
+    None,
+
+    /** A check, install or update check is running. */
+    Running,
+
+    /** The check Settings asked for has finished. */
+    Done,
+}
+
+/** What the About page says about this build. */
+@Immutable
+data class AboutInfo(
+    val versionName: String,
+    val versionCode: Long,
+    val channel: ReleaseChannel,
+    val engine: EngineInfo,
+)
+
+/** What Settings' rows do. The screen keeps no settings of its own; it shows what it is given. */
+class SettingsActions(
+    val onSearchEngine: (SearchEngine) -> Unit,
+    val onCollapseStrategy: (CollapseStrategy) -> Unit,
+    val onUrlPillSide: (UrlPillSide) -> Unit,
+    val onThemeMode: (ThemeMode) -> Unit,
+    val onLiveBlur: (Boolean) -> Unit,
+    val onTrackingProtection: (TrackingProtectionLevel) -> Unit,
+    val onRetryAdBlocker: () -> Unit,
+    val onCheckAdBlockerUpdates: () -> Unit,
+    val onClearBrowsingData: (ClearBrowsingDataScope) -> Unit,
+    val onOpenLink: (url: String) -> Unit,
+)
+
+/**
+ * The v1 Settings screen (spec: Settings), one topic to a [page] ([SettingsPage]): the search
+ * engine; how the bar gets out of the way and the address's side on wide screens; theme and live
+ * blur; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
+ * bar's anchor is not offered: v1 keeps it at the bottom.
+ *
+ * There is no top bar. Each page opens under its large title, which settles into a small glass
+ * pill in the top corner once the page scrolls, and the page slides under feathered glass at the
+ * top and bottom of the screen. In the Compact [tier] the browser's bar becomes Settings' dock in
+ * the same place: Back, and the open page's name, which opens a picker of the pages above it. In
+ * the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
+ * Either way the page's content keeps to a comfortable reading width.
+ *
+ * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
+ * blocker's update check is going. [updatesContent] is where the self-updater's controls go
+ * (FET-20), on the About page under the build's version.
+ */
+@Composable
+fun SettingsScreen(
+    page: SettingsPage,
+    onPageChange: (SettingsPage) -> Unit,
+    settings: BrowserSettings,
+    adBlocker: AdBlockerStatus,
+    about: AboutInfo,
+    actions: SettingsActions,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    tier: LayoutTier = LayoutTier.Compact,
+    clearing: Boolean = false,
+    adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
+    updatesContent: (@Composable () -> Unit)? = null,
+) {
+    val title = stringResource(R.string.settings_title)
+    val haptics = FetchTheme.haptics
+    // Each page keeps its place while another is shown, and across a fold.
+    val scrolls = remember { SettingsPage.entries.associateWith { ScrollState(0) } }
+    var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
+    val state = SettingsPageState(settings, adBlocker, about, clearing, adBlockerCheck)
+    val body: @Composable (SettingsPage) -> Unit = { shown ->
+        SettingsPageBody(
+            page = shown,
+            state = state,
+            actions = actions,
+            onClearRequest = { clearDialogOpen = true },
+            updatesContent = updatesContent,
+        )
+    }
+    val select: (SettingsPage) -> Unit = { next ->
+        if (next != page) {
+            haptics.tabSwitch()
+            onPageChange(next)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalFetchGlassState provides rememberHazeState(),
+        LocalFetchGlassBlurEnabled provides settings.preferLiveBlur,
+    ) {
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(FetchTheme.colors.background)
+                    // Nothing reaches the browser underneath, even between rows.
+                    .consumeTaps()
+                    .semantics { paneTitle = title }
+                    .testTag(SETTINGS_TAG),
+        ) {
+            if (tier == LayoutTier.Expanded) {
+                Row(Modifier.fillMaxSize()) {
+                    SettingsNavColumn(
+                        current = page,
+                        onSelect = select,
+                        onBack = onBack,
+                        modifier =
+                            Modifier
+                                .width(NAV_COLUMN_WIDTH)
+                                .fillMaxHeight()
+                                .windowInsetsPadding(
+                                    WindowInsets.safeDrawing.only(
+                                        WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                                    ),
+                                ).padding(
+                                    start = FetchTheme.spacing.gutter,
+                                    top = FetchTheme.spacing.pillMargin,
+                                    bottom = FetchTheme.spacing.pillMargin,
+                                ),
+                    )
+                    SettingsPages(
+                        page = page,
+                        scrolls = scrolls,
+                        sides = WindowInsetsSides.End,
+                        bottomReserve = 0.dp,
+                        body = body,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            } else {
+                CompactSettings(
+                    page = page,
+                    scrolls = scrolls,
+                    onSelect = select,
+                    onBack = onBack,
+                    body = body,
+                )
+            }
+        }
+    }
+
+    if (clearDialogOpen) {
+        ClearBrowsingDataDialog(
+            onDismiss = { clearDialogOpen = false },
+            onConfirm = { scope ->
+                haptics.confirm()
+                clearDialogOpen = false
+                actions.onClearBrowsingData(scope)
+            },
+        )
+    }
+}
+
+/** The phone's Settings: the open page over the dock, which picks between the pages. */
+@Composable
+private fun CompactSettings(
+    page: SettingsPage,
+    scrolls: Map<SettingsPage, ScrollState>,
+    onSelect: (SettingsPage) -> Unit,
+    onBack: () -> Unit,
+    body: @Composable (SettingsPage) -> Unit,
+) {
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
+    val haptics = FetchTheme.haptics
+    val slop = with(LocalDensity.current) { PICKER_SLOP.toPx() }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var hovered by remember { mutableStateOf<SettingsPage?>(null) }
+    val rows = remember { PageRowBounds() }
+    // Back closes the picker before it closes Settings.
+    BackHandler(enabled = pickerOpen) { pickerOpen = false }
+    val pick: (SettingsPage) -> Unit = { next ->
+        pickerOpen = false
+        hovered = null
+        onSelect(next)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        SettingsPages(
+            page = page,
+            scrolls = scrolls,
+            sides = WindowInsetsSides.Horizontal,
+            bottomReserve = spacing.pillHeight + spacing.pillMargin * 2,
+            body = body,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (pickerOpen) {
+            // A tap anywhere else puts the picker away without doing anything else.
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { pickerOpen = false } })
+        }
+        // Where the browser's bar is, so the bar turns into the dock in place.
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin)
+                    .widthIn(max = DOCK_MAX_WIDTH)
+                    .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.Bottom),
+        ) {
+            AnimatedVisibility(
+                visible = pickerOpen,
+                modifier = Modifier.weight(1f, fill = false),
+                enter =
+                    fadeIn(motion.quick()) +
+                        scaleIn(motion.quick(), initialScale = PICKER_SCALE, transformOrigin = BOTTOM_CENTER),
+                exit =
+                    fadeOut(motion.quick()) +
+                        scaleOut(motion.quick(), targetScale = PICKER_SCALE, transformOrigin = BOTTOM_CENTER),
+            ) {
+                SettingsPicker(current = page, hovered = hovered, rows = rows, onSelect = pick)
+            }
+            SettingsDock(
+                page = page,
+                pickerOpen = pickerOpen,
+                onBack = onBack,
+                onTogglePicker = {
+                    hovered = null
+                    pickerOpen = !pickerOpen
+                },
+                onHold = {
+                    if (!pickerOpen) haptics.sheetOpen()
+                    pickerOpen = true
+                },
+                onHoldMove = { window: Offset ->
+                    val over = rows.pageAt(window, slop)
+                    if (over != hovered) {
+                        if (over != null) haptics.pillSnap()
+                        hovered = over
+                    }
+                },
+                onHoldEnd = { window: Offset? ->
+                    // Letting go off the list leaves the picker open to tap.
+                    val over = window?.let { rows.pageAt(it, slop) } ?: hovered
+                    hovered = null
+                    if (over != null) pick(over)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * The open page, scrolled under feathered glass at the top and bottom: its large title, which
+ * settles into a glass pill in the top corner as the page scrolls, then its settings at a reading
+ * width. [sides] are the horizontal window insets it keeps clear of, and [bottomReserve] what
+ * floats over its bottom (the dock), which the last setting scrolls clear of.
+ */
+@Composable
+private fun SettingsPages(
+    page: SettingsPage,
+    scrolls: Map<SettingsPage, ScrollState>,
+    sides: WindowInsetsSides,
+    bottomReserve: Dp,
+    body: @Composable (SettingsPage) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
+    val glass = FetchTheme.glass
+    val density = LocalDensity.current
+    val scroll = scrolls.getValue(page)
+    val collapseAt = with(density) { TITLE_COLLAPSE.toPx() }
+    // Derived, so scrolling recomposes only when these flip.
+    val collapsed by remember(scroll, collapseAt) { derivedStateOf { scroll.value >= collapseAt } }
+    val underTop by remember(scroll) { derivedStateOf { scroll.value > 0 } }
+    val moreBelow by remember(scroll) { derivedStateOf { scroll.canScrollForward } }
+    val topEdge by animateFloatAsState(if (underTop) 1f else 0f, motion.quick(), label = "topEdge")
+    val bottomEdge by animateFloatAsState(if (moreBelow) 1f else 0f, motion.quick(), label = "bottomEdge")
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
+            contentAlignment = Alignment.TopCenter,
+            label = "settingsPage",
+            modifier = Modifier.fillMaxSize().fetchGlassSource(glass),
+        ) { shown ->
+            val shownScroll = scrolls.getValue(shown)
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(shownScroll)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Vertical))
+                        .padding(
+                            start = spacing.gutter,
+                            end = spacing.gutter,
+                            top = TITLE_TOP,
+                            bottom = bottomReserve + spacing.xxl,
+                        ).testTag(SETTINGS_LIST_TAG),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xl),
+                ) {
+                    Text(
+                        text = stringResource(shown.label),
+                        style = FetchTheme.typography.display,
+                        color = FetchTheme.colors.content,
+                        modifier =
+                            Modifier
+                                .padding(horizontal = spacing.lg)
+                                // It fades as it goes under the glass, where its pill takes over.
+                                .graphicsLayer {
+                                    alpha = 1f - (shownScroll.value / collapseAt).coerceIn(0f, 1f)
+                                }.semantics { heading() }
+                                .testTag(SETTINGS_PAGE_TITLE_TAG),
+                    )
+                    body(shown)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusBar + spacing.pillMargin + spacing.touchTarget + EDGE_FEATHER)
+                .graphicsLayer { alpha = topEdge }
+                .fetchGlassEdge(glass, FetchGlassEdge.Top),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(navigationBar + bottomReserve + EDGE_FEATHER)
+                .graphicsLayer { alpha = bottomEdge }
+                .fetchGlassEdge(glass, FetchGlassEdge.Bottom),
+        )
+        TitlePill(
+            title = stringResource(page.label),
+            visible = collapsed,
+            scroll = scroll,
+            sides = sides,
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+    }
+}
+
+/** The open page's name in a glass pill in the top corner; a tap scrolls the page back up. */
+@Composable
+private fun TitlePill(
+    title: String,
+    visible: Boolean,
+    scroll: ScrollState,
+    sides: WindowInsetsSides,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
+    val scope = rememberCoroutineScope()
+    // It grows out of the corner it sits in.
+    val corner = TransformOrigin(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f, 0.5f)
+    AnimatedVisibility(
+        visible = visible,
+        modifier =
+            modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Top))
+                .padding(start = spacing.gutter, top = spacing.pillMargin),
+        enter =
+            fadeIn(motion.quick()) + scaleIn(motion.bar(), initialScale = TITLE_PILL_SCALE, transformOrigin = corner),
+        exit =
+            fadeOut(
+                motion.quick(),
+            ) + scaleOut(motion.quick(), targetScale = TITLE_PILL_SCALE, transformOrigin = corner),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .heightIn(min = spacing.touchTarget)
+                    .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.settings_scroll_to_top),
+                    ) { scope.launch { scroll.animateScrollTo(0) } }
+                    .padding(horizontal = spacing.lg)
+                    .testTag(SETTINGS_TITLE_PILL_TAG),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = title, style = FetchTheme.typography.title, color = FetchTheme.colors.content, maxLines = 1)
+        }
+    }
+}
+
+const val SETTINGS_TAG = "settings"
+const val SETTINGS_BACK_TAG = "settings_back"
+internal const val SETTINGS_LIST_TAG = "settings_list"
+internal const val SETTINGS_DOCK_TAG = "settings_dock"
+internal const val SETTINGS_PAGE_SELECTOR_TAG = "settings_page_selector"
+internal const val SETTINGS_PICKER_TAG = "settings_picker"
+internal const val SETTINGS_PAGE_TITLE_TAG = "settings_page_title"
+internal const val SETTINGS_TITLE_PILL_TAG = "settings_title_pill"
+internal const val SETTINGS_LIVE_BLUR_TAG = "settings_live_blur"
+internal const val SETTINGS_ADBLOCK_CHECK_TAG = "settings_adblock_check"
+internal const val SETTINGS_CLEAR_DATA_TAG = "settings_clear_data"
+internal const val SETTINGS_VERSION_TAG = "settings_version"
+internal const val SETTINGS_CHANNEL_TAG = "settings_channel"
+internal const val SETTINGS_ENGINE_TAG = "settings_engine"
+internal const val SETTINGS_LICENSE_TAG = "settings_license"
+internal const val SETTINGS_SOURCE_TAG = "settings_source"
+internal const val SETTINGS_UPDATES_TAG = "settings_updates"
+
+internal fun settingsPageTag(page: SettingsPage) = "settings_page_${page.name}"
+
+internal fun searchEngineTag(engine: SearchEngine) = "settings_search_${engine.id}"
+
+internal fun collapseTag(strategy: CollapseStrategy) = "settings_collapse_${strategy.name}"
+
+internal fun pillSideTag(side: UrlPillSide) = "settings_pill_side_${side.name}"
+
+internal fun themeTag(mode: ThemeMode) = "settings_theme_${mode.name}"
+
+internal fun trackingTag(level: TrackingProtectionLevel) = "settings_tracking_${level.name}"
+
+private val CONTENT_MAX_WIDTH = 640.dp
+
+/** The browser's Compact pill is no wider; the dock takes its place. */
+private val DOCK_MAX_WIDTH = 560.dp
+
+private val NAV_COLUMN_WIDTH = 280.dp
+
+/** The large title's distance below the status bar. */
+private val TITLE_TOP = 24.dp
+
+/** About the large title's height: past it, the title has gone under the glass, and its pill shows. */
+private val TITLE_COLLAPSE = 44.dp
+
+/** How far the edge glass reaches past what floats in it before it has faded out. */
+private val EDGE_FEATHER = 32.dp
+
+/** How far around the picker a held finger still picks its nearest page. */
+private val PICKER_SLOP = 24.dp
+
+private const val PICKER_SCALE = 0.94f
+private const val TITLE_PILL_SCALE = 0.85f
+private val BOTTOM_CENTER = TransformOrigin(0.5f, 1f)
+
+@Preview
+@Composable
+private fun SettingsScreenPreview() {
+    FetchTheme {
+        SettingsScreen(
+            page = SettingsPage.Search,
+            onPageChange = {},
+            settings = BrowserSettings(),
+            adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
+            about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
+            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            onBack = {},
+        )
+    }
+}

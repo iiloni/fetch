@@ -1,0 +1,331 @@
+package org.iloni.fetch.ui.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SearchEngine
+import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.iloni.fetch.ui.extensions.AdBlockerStatusCard
+
+/** What a page of Settings shows, beyond the settings themselves. */
+internal class SettingsPageState(
+    val settings: BrowserSettings,
+    val adBlocker: AdBlockerStatus,
+    val about: AboutInfo,
+    val clearing: Boolean,
+    val adBlockerCheck: AdBlockerCheck,
+)
+
+/** The groups of one page of Settings, under its title. */
+@Composable
+internal fun SettingsPageBody(
+    page: SettingsPage,
+    state: SettingsPageState,
+    actions: SettingsActions,
+    onClearRequest: () -> Unit,
+    updatesContent: (@Composable () -> Unit)?,
+) {
+    when (page) {
+        SettingsPage.Search -> SearchPage(state.settings, actions)
+        SettingsPage.Toolbar -> ToolbarPage(state.settings, actions)
+        SettingsPage.Appearance -> AppearancePage(state.settings, actions)
+        SettingsPage.Tracking -> TrackingPage(state.settings, actions)
+        SettingsPage.AdBlocker -> AdBlockerPage(state.adBlocker, state.adBlockerCheck, actions)
+        SettingsPage.BrowsingData -> BrowsingDataPage(state.clearing, onClearRequest)
+        SettingsPage.About -> AboutPage(state.about, actions, updatesContent)
+    }
+}
+
+@Composable
+private fun SearchPage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup(
+        title = stringResource(R.string.settings_search_title),
+        footer = stringResource(R.string.settings_search_footer),
+    ) {
+        SettingsChoices {
+            SearchEngines.all.forEachIndexed { index, engine ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = engine.name,
+                    detail = engine.domain,
+                    selected = settings.searchEngine == engine,
+                    onSelect = { actions.onSearchEngine(engine) },
+                    modifier = Modifier.testTag(searchEngineTag(engine)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarPage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
+        SettingsChoices {
+            CollapseStrategy.entries.forEachIndexed { index, strategy ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(strategy.titleRes),
+                    selected = settings.collapseStrategy == strategy,
+                    onSelect = { actions.onCollapseStrategy(strategy) },
+                    modifier = Modifier.testTag(collapseTag(strategy)),
+                )
+            }
+        }
+    }
+    SettingsGroup(
+        title = stringResource(R.string.settings_pill_side_title),
+        footer = stringResource(R.string.settings_pill_side_footer),
+    ) {
+        SettingsSegmentedRow(
+            title = stringResource(R.string.settings_pill_side),
+            // Laid out as they sit on screen.
+            options = listOf(UrlPillSide.Left, UrlPillSide.Right),
+            selected = settings.urlPillSide,
+            label = { side ->
+                stringResource(
+                    if (side ==
+                        UrlPillSide.Left
+                    ) {
+                        R.string.settings_pill_side_left
+                    } else {
+                        R.string.settings_pill_side_right
+                    },
+                )
+            },
+            onSelect = actions.onUrlPillSide,
+            optionTag = ::pillSideTag,
+            // Sides of the screen, not of the reading direction, as the bar places the pill.
+            physical = true,
+        )
+    }
+}
+
+@Composable
+private fun AppearancePage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup {
+        SettingsSegmentedRow(
+            title = stringResource(R.string.settings_theme),
+            options = ThemeMode.entries,
+            selected = settings.themeMode,
+            label = { mode ->
+                stringResource(
+                    when (mode) {
+                        ThemeMode.System -> R.string.settings_theme_system
+                        ThemeMode.Light -> R.string.settings_theme_light
+                        ThemeMode.Dark -> R.string.settings_theme_dark
+                    },
+                )
+            },
+            onSelect = actions.onThemeMode,
+            optionTag = ::themeTag,
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_live_blur),
+            detail = stringResource(R.string.settings_live_blur_detail),
+            checked = settings.preferLiveBlur,
+            onCheckedChange = actions.onLiveBlur,
+            modifier = Modifier.testTag(SETTINGS_LIVE_BLUR_TAG),
+        )
+    }
+}
+
+@Composable
+private fun TrackingPage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup(footer = stringResource(R.string.settings_tracking_footer)) {
+        SettingsChoices {
+            TrackingProtectionLevel.entries.forEachIndexed { index, level ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(level.titleRes),
+                    detail = stringResource(level.detailRes),
+                    selected = settings.trackingProtectionLevel == level,
+                    onSelect = { actions.onTrackingProtection(level) },
+                    modifier = Modifier.testTag(trackingTag(level)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdBlockerPage(
+    adBlocker: AdBlockerStatus,
+    check: AdBlockerCheck,
+    actions: SettingsActions,
+) {
+    SettingsGroup(card = false) {
+        AdBlockerStatusCard(status = adBlocker, onRetry = actions.onRetryAdBlocker)
+        val installed = adBlocker as? AdBlockerStatus.Installed
+        val newer = installed?.newerOnAmo
+        // A working install stays Installed while it is rechecked, so the run itself is followed.
+        val checking =
+            check == AdBlockerCheck.Running ||
+                adBlocker == AdBlockerStatus.Checking ||
+                adBlocker == AdBlockerStatus.Downloading ||
+                adBlocker == AdBlockerStatus.Installing
+        val shape = FetchTheme.shapes.card
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(FetchTheme.colors.surface)
+                    .border(1.dp, FetchTheme.colors.border, shape),
+        ) {
+            SettingsActionRow(
+                title = stringResource(R.string.settings_adblock_check),
+                detail =
+                    when {
+                        checking -> stringResource(R.string.settings_adblock_check_checking)
+                        installed == null -> stringResource(R.string.settings_adblock_check_unavailable)
+                        newer != null -> stringResource(R.string.settings_adblock_check_newer, newer)
+                        check == AdBlockerCheck.Done -> stringResource(R.string.settings_adblock_check_done)
+                        else -> stringResource(R.string.settings_adblock_check_current)
+                    },
+                onClick = actions.onCheckAdBlockerUpdates,
+                enabled = installed != null && !checking,
+                modifier = Modifier.testTag(SETTINGS_ADBLOCK_CHECK_TAG),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrowsingDataPage(
+    clearing: Boolean,
+    onClearRequest: () -> Unit,
+) {
+    SettingsGroup {
+        SettingsActionRow(
+            title = stringResource(if (clearing) R.string.settings_clearing else R.string.history_clear),
+            detail = stringResource(R.string.settings_clear_detail),
+            onClick = onClearRequest,
+            enabled = !clearing,
+            destructive = true,
+            modifier = Modifier.testTag(SETTINGS_CLEAR_DATA_TAG),
+        )
+    }
+}
+
+@Composable
+private fun AboutPage(
+    about: AboutInfo,
+    actions: SettingsActions,
+    updatesContent: (@Composable () -> Unit)?,
+) {
+    SettingsGroup {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FetchTheme.spacing.lg, vertical = FetchTheme.spacing.md)
+                    .semantics(mergeDescendants = true) {}
+                    .testTag(SETTINGS_LICENSE_TAG),
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = FetchTheme.typography.title,
+                color = FetchTheme.colors.content,
+            )
+            Text(
+                text = stringResource(R.string.settings_license_value),
+                style = FetchTheme.typography.bodySmall,
+                color = FetchTheme.colors.contentMuted,
+            )
+        }
+        SettingsDivider()
+        SettingsInfoRow(
+            label = stringResource(R.string.settings_version),
+            value = stringResource(R.string.settings_version_value, about.versionName, about.versionCode),
+            modifier = Modifier.testTag(SETTINGS_VERSION_TAG),
+        )
+        if (updatesContent != null) {
+            SettingsDivider()
+            Box(Modifier.fillMaxWidth().testTag(SETTINGS_UPDATES_TAG)) { updatesContent() }
+        }
+        SettingsDivider()
+        SettingsInfoRow(
+            label = stringResource(R.string.settings_channel),
+            value = stringResource(about.channel.labelRes ?: R.string.settings_channel_stable),
+            modifier = Modifier.testTag(SETTINGS_CHANNEL_TAG),
+        )
+        SettingsDivider()
+        SettingsInfoRow(
+            label = stringResource(R.string.settings_engine),
+            value = stringResource(R.string.settings_engine_value, about.engine.name, about.engine.version),
+            modifier = Modifier.testTag(SETTINGS_ENGINE_TAG),
+        )
+        SettingsDivider()
+        SettingsInfoRow(
+            label = stringResource(R.string.settings_source),
+            value = SOURCE_URL.substringAfter("://"),
+            onClick = { actions.onOpenLink(SOURCE_URL) },
+            modifier = Modifier.testTag(SETTINGS_SOURCE_TAG),
+        )
+    }
+}
+
+/** The engine's site as people know it: `google.com`, not its search URL. */
+private val SearchEngine.domain: String
+    get() = searchTemplate.substringAfter("://").substringBefore('/').removePrefix("www.")
+
+@get:StringRes
+private val CollapseStrategy.titleRes: Int
+    get() =
+        when (this) {
+            CollapseStrategy.Center -> R.string.settings_collapse_center
+            CollapseStrategy.Side -> R.string.settings_collapse_side
+            CollapseStrategy.Hide -> R.string.settings_collapse_hide
+        }
+
+@get:StringRes
+private val TrackingProtectionLevel.titleRes: Int
+    get() =
+        when (this) {
+            TrackingProtectionLevel.Standard -> R.string.settings_tracking_standard
+            TrackingProtectionLevel.Strict -> R.string.settings_tracking_strict
+        }
+
+@get:StringRes
+private val TrackingProtectionLevel.detailRes: Int
+    get() =
+        when (this) {
+            TrackingProtectionLevel.Standard -> R.string.settings_tracking_standard_detail
+            TrackingProtectionLevel.Strict -> R.string.settings_tracking_strict_detail
+        }
+
+/** Fetch's source, which the MIT License covers. */
+internal const val SOURCE_URL = "https://github.com/iiloni/fetch"
