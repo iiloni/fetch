@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -38,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -138,8 +141,11 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * belong to other apps, and [onReturnToApp] leaves Fetch for the app that sent a tab's link
  * (both default to the activity's). The new tab page's pinned [shortcuts] and the menu's
  * Bookmarks and History sheets ([library]) default to the app's. [downloads] adds the menu's
- * Downloads sheet, and [onOpenSettings] the Settings row once that screen exists; without
- * them the rows are left out. In [pictureInPicture] only the page shows.
+ * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
+ * In [pictureInPicture] only the page shows. While [covered] by another full screen
+ * (Settings), the browser keeps everything as it is but hides from accessibility services,
+ * gives up the keyboard and focus, lets the status bar's icons follow the theme and holds
+ * back its ad blocker banner.
  */
 @Composable
 fun BrowserScreen(
@@ -157,6 +163,7 @@ fun BrowserScreen(
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
     onOpenSettings: (() -> Unit)? = null,
+    covered: Boolean = false,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -302,24 +309,13 @@ fun BrowserScreen(
         stopFinding()
         switcherShowsPrivate = tabs.isPrivate
         switcherOpen = true
+        controller.refreshActiveThumbnail()
     }
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
     fun openNewTab(isPrivate: Boolean) {
         controller.openTab(isPrivate = isPrivate)
         startEditing("")
-    }
-
-    // The strip's private browsing switch: a set with no tabs starts with a new one.
-    fun showPrivateTabs(isPrivate: Boolean) {
-        if (isPrivate == tabs.isPrivate) return
-        val target = if (isPrivate) tabs.privateTabs else tabs.normalTabs
-        if (target.isEmpty()) {
-            openNewTab(isPrivate)
-        } else {
-            haptics.tabSwitch()
-            controller.switchPrivateMode(isPrivate)
-        }
     }
 
     // A link for another app: a regular tab hands it over at once, a private one asks first.
@@ -354,7 +350,7 @@ fun BrowserScreen(
     val statusBarCovered = rememberStatusBarCovered(session)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page's own color the icons suit it; over glass they follow the theme.
-    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop })
+    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop && !covered })
 
     // Back (spec: Gestures): the chrome's own layers, then the page's history, then the tab
     // that opened this one or the app that sent it, then out of Fetch.
@@ -387,6 +383,10 @@ fun BrowserScreen(
             else -> null
         }
     BackHandler(enabled = backAction != null) { backAction?.invoke() }
+
+    // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
+    // go to the screen on top, not to the bar or a page field out of sight.
+    LaunchedEffect(covered) { if (covered) releaseKeyboard() }
 
     val searchTemplate = browserSettings.searchEngine.searchTemplate
     val label = addressLabel(page.url, searchTemplate)
@@ -428,9 +428,19 @@ fun BrowserScreen(
         val colors = FetchTheme.colors
         Box(
             modifier =
-                modifier.fillMaxSize().background(
-                    if (tabs.isPrivate) colors.privateSurface else colors.background,
-                ),
+                modifier
+                    .fillMaxSize()
+                    .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .then(
+                        if (covered) {
+                            Modifier
+                                .clearAndSetSemantics {}
+                                .focusProperties { onEnter = { cancelFocusChange() } }
+                                .focusGroup()
+                        } else {
+                            Modifier
+                        },
+                    ),
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 session?.let { current ->
@@ -510,7 +520,6 @@ fun BrowserScreen(
                             controller.selectTab(id)
                         },
                         onCloseTab = { id -> controller.closeTab(id) },
-                        onShowPrivate = ::showPrivateTabs,
                         onMenu = {
                             switcherOpen = false
                             menuOpen = true
@@ -551,7 +560,7 @@ fun BrowserScreen(
             // Over the page, above the pill; it steps aside for the chrome's other layers.
             val chromeAtRest =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
             AdBlockerBanner(
                 status = adBlocker,
                 onRetry = controller.extensions::retryInstall,
@@ -585,6 +594,7 @@ fun BrowserScreen(
                 host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
+                bar = barAnchor,
             )
             LibrarySheetHost(
                 sheet = librarySheet,

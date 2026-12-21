@@ -34,7 +34,7 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 | State | What it shows |
 | --- | --- |
-| **Browsing** | The page's host (or title), its security state, the tab count and the menu. Tapping the host starts editing. |
+| **Browsing** | The page's host (or title), its security state, the tab count and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap or an upward scroll restores Browsing. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
@@ -52,7 +52,8 @@ takes the whole screen.
 
 - **Swipe left or right on the pill** moves to the adjacent tab, following the finger, in
   the Compact tier (the Expanded tier has its tab strip) **(default)**.
-- **Swipe up on the pill** opens the tab switcher.
+- **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
+  Expanded tier's tab strip.
 - **Pull down at the top of a page** refreshes it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
@@ -70,9 +71,12 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 
 ### Tab switcher
 
-A **two-column grid** of tab cards, anchored to the bottom so the newest tabs and the New tab
-control sit under the thumb. Cards close by swiping sideways or with their close control.
-Private tabs are a separate set in the same switcher, visually distinct.
+A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control
+sit under the thumb: two columns on a phone, and as many more as keep each card at least
+180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
+rather than growing its cards. Cards close by swiping sideways or with their close control.
+Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
+the tab strip slides off the bottom edge as the switcher opens and back up as it closes.
 
 ### New tab page
 
@@ -103,13 +107,18 @@ from Jetpack WindowManager's `FoldingFeature`
 | Tier | Where | Layout |
 | --- | --- | --- |
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
-| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a detached URL pill on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
 
-- **The tab strip** lists the tabs of the set showing, the active one raised in the accent,
-  each with its host's initial and title. It starts with a switch between regular and
-  private tabs and ends with New tab. Tabs share the strip's width down to a minimum, then
-  it scrolls, always keeping the active tab in view. Each tab has a close control while it
-  is wide enough, and the active one always does **(default)**. While editing, finding in the
+- **The tab strip** lists the tabs of the set showing, the active one raised in the accent
+  (the private accent for private tabs) on an accent-washed backing that slides from tab to
+  tab as a segmented control's does, lifting behind the tabs with a soft shadow while it
+  moves (tabs show no press tint of their own), each with its host's initial and title, and ends
+  with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
+  Regular and private tabs switch in the tab switcher. Tabs share
+  the strip's width down to a minimum, then it scrolls, always keeping the active tab in
+  view. Each tab is one surface that selects it, with a circular close control over its end
+  while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
+  the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row; a swipe up on it opens the tab switcher.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
@@ -192,6 +201,21 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
+
+Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
+underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
+for updates), **Clear browsing data** as in History, and **About**: the version, release channel,
+engine version and license, with room for the self-updater's controls **(default)**. The Theme
+applies to Fetch's own interface and system bars at once; pages keep following the device's
+light or dark mode **(default)**.
+
+Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
+Appearance under Browsing; Tracking, Ad blocker and Browsing data under Privacy; and About. It
+has no top bar: each page's large title settles into a small glass pill in the top corner as the
+page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
+Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
+in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
+Settings opens on its first page **(default)**.
 
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
 start so a top-anchored bar can come later without reworking layouts, but Settings does not

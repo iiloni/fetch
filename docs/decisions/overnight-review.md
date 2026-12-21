@@ -282,7 +282,9 @@ entry, they may mark it **Reviewed** or delete it.
   offers Back, and "Desktop site" after a crash runs the pending recovery; no pull-to-refresh
   over the new tab page; the pill reads the host by hand instead of `java.net.URI`, so an
   address it cannot parse never shows its `user@` part, and long hosts elide from the start
-  so the owning domain stays visible; the bar's keyboard flag resets when no soft keyboard
+  so the owning domain stays visible (*refined by FET-27:* a long host now reads from its
+  start and loses its middle, keeping its site, roughly the registrable domain, whole:
+  `en.…wikipedia.org`, `paypal.co…evil.test`); the bar's keyboard flag resets when no soft keyboard
   came up. Declined: giving the engine view `imePadding`. GeckoView 162 forwards the IME
   inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
   shrinks the visual viewport and scrolls the focused field into view; resizing the view
@@ -824,6 +826,8 @@ entry, they may mark it **Reviewed** or delete it.
   when on) moves between the sets, as the switcher's Tabs / Private toggle does; switching to an
   empty private set opens a private tab and starts editing, like the menu's "New private tab".
   The `+` at the strip's end opens a tab in the set showing.
+  *Superseded by FET-27:* the strip has no switch; the sets switch in the tab switcher, which a
+  swipe up on the strip also opens, and the URL pill narrowed to 25% of the row (240–320 dp).
 - **Bar states in the Expanded tier** keep FET-8's shape: the strip steps aside while editing,
   finding in the page or collapsed, the editing and find pill grow from the URL pill's side up
   to 640 dp, and the collapse strategies place the mini-pill as in Compact (`Side` follows the
@@ -878,3 +882,133 @@ entry, they may mark it **Reviewed** or delete it.
     tier it follows the window, in Compact too, as before this change.
   - *The stand-in chip shown before saved tabs are back had a close control that did nothing.*
     It now has none (`TabStripItem.closable`).
+
+## FET-26: Shared-element switcher transition and detached dock controls
+
+This updates FET-11's *Hero motion* and dock bullets.
+
+- **The hero is a picture in flight, not the page.** Opening the switcher shrinks the tab's
+  picture from the page's bounds (below the status bar) into its card's picture. Done or Back
+  grows it back, and picking a tab grows that tab's card (`TabSwitcherTransition`). The
+  movement uses `FetchMotion.zoom` both ways (see *Follow-through* below). It is a
+  bounds-driven morph rather than `SharedTransitionLayout`: shared elements render through an
+  overlay, and the page is a GeckoView `TextureView` or `SurfaceView`. So `EngineSurface` stays
+  mounted under the switcher and never moves, and nothing reloads (`MultiTabScreenTest` checks
+  that the surface stays the same node). On the way in, the hero covers the page exactly on
+  the first frame, with the background behind it: a crossfade over the first twentieth showed a
+  grey veil (the background through both) and then the page doubled as the hero began to move,
+  which the owner saw as a flicker on a device. On the way out it stays opaque until it lies exactly on
+  the page, and then the switcher goes. The switcher's background is behind the hero for the
+  whole flight except its last moments, so the page never shows around it. The other cards and
+  the dock fade in around it, and the dock rises.
+- **A zoom, without overshoot.** The owner asked for the hero to land at its size rather than
+  dip under it, and for the app to look as if it zooms out of the tab. Both directions first
+  used their springs' settled form (`FetchSpring.settled()`: same speed, no overshoot), and
+  then the zoom curve. The grid is
+  scaled about the hero's card: at the start that card is as wide as the page, with its top at
+  the page's top, so its neighbors lie mostly off screen. The scale eases geometrically back to
+  1 as the card reaches its place, so the camera seems to pull back steadily. Cards are
+  measured only at rest (not in flight), and the zoom is worked out from those positions, so it
+  never feeds back on itself.
+- **The hero moves with its card.** On a device, the first zoom showed the hero trailing its
+  card: it was interpolated between the page and the zoomed card, so its top moved with the
+  square of the progress while the card moved linearly. Now the hero is always the card's picture
+  where the zoom has it, in width and position. Only its height changes, from the page's shape to
+  the card's, and the picture is cropped from the top so it reads as the card revealing less of
+  the page. The hero's own card (title, close button and frame) shows only over the last half of
+  the way in and leaves in the first half of the way out. Zoomed in, it hung over the page as a
+  large title and a pale panel while the page came back. `TabSwitcherHostTest` checks frame by
+  frame that the hero keeps its place on the card. It also fixes an earlier test that passed
+  without checking a single frame.
+- **Follow-through.** On a device, both directions looked lazy at the end and then seemed to
+  snap into place. There were two causes:
+  - The critically damped springs did 84% of the distance in the first half of their time and
+    crawled through the rest. Then they jumped the last 1% when they reached their visibility
+    threshold.
+  - On the way out, the hero faded into the page over the last tenth of the flight. Because
+    the zoom is geometric, it was still about 8% smaller than the page then, so it showed
+    doubled.
+
+  Fixes:
+  - Both directions use `FetchMotion.zoom`: a tween on `CubicBezier(0.4, 0, 0.4, 1)`, first
+    400 ms, then 320 ms when the owner asked for it a little faster. It eases out of the start,
+    is 64% of the way at half time and still moving in its last tenth. A reversal midway takes
+    only its share of the time.
+  - ADR 0002 now names it alongside `emphasized`. `emphasized` lands even more slowly than the
+    springs, so it does not suit this zoom.
+  - The hero stays opaque all the way out, and the background fades over the last 3%, where
+    the hero is within a few pixels of the page.
+- **The bar becomes the dock.** The owner asked for the URL pill to turn into the Tabs /
+  Private toggle, as Catch's dock turns into a note's toolbar. As in Catch, it is one surface
+  that changes size and what it shows, and the actions beside it grow in. How it works:
+  - *One shell.* `BrowserScreen` passes its `BarAnchor` to the switcher. The switcher draws
+    one glass shell (`DockShell`) from the pill's live bounds into the toggle's, on the zoom's
+    progress.
+  - *The pill's own face.* The bar records what its pill shows into a `GraphicsLayer`
+    (`BarAnchor.face`), and the shell draws it, fading out over the first 35% of the way while
+    the toggle's segments fade in. It is the bar's real drawing, load bar and private badge
+    included, not a copy. While lent, the bar keeps drawing into a layer nothing shows, so a
+    tab picked in the switcher already shows its address as the shell comes back.
+  - *One pill on screen.* While the switcher is present the bar is lent (`BarAnchor.lent`)
+    and draws nothing. Both sides read that while drawing, and the host sets it before the
+    frame draws, so they trade places on the same frame with no gap and no doubled glass.
+  - *Glass.* The shell crossfades from the pill's thin glass to the toggle's thick glass over
+    the first half. The toggle stays thick because its counts are muted text over the cards.
+  - *The rest of the dock.* New tab, Done and "Close all private tabs" fade and grow in from
+    half size beside the narrowing shell.
+  - *Fallbacks.* With the bar off screen (fullscreen, keyboard), the toggle rises from below
+    the screen. Without a bar at all, the dock behaves as before.
+  - *Layering.* The growth from the pill now scales the background and the cards rather than
+    the whole switcher, so the dock never moves under the shell. Cards are measured inside
+    that scale, so a card measured while the switcher grows is where it will rest.
+- **The pill when there is no card to land on.** The hero flies only to a card the grid has
+  laid out in full view, above the dock. That rules out the other set showing, a card
+  scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those
+  cases use FET-11's growth from the pill. The choice is made once at the start of each
+  transition, so a transition never switches between the two mid-flight. While leaving, the
+  switcher ignores taps, so a late pick cannot change the tab under a hero already on its way.
+- **A fresh picture on opening.** Opening the switcher takes a picture of the tab on screen
+  (`BrowserController.refreshActiveThumbnail`), since the one taken when the page settled may
+  predate a scroll. The opening does not wait for it: the hero shows the last picture, and the
+  new one replaces it when it arrives. Waiting for a GPU readback before every opening was judged
+  worse than starting from a slightly older picture, which shows only if the page moved since.
+- **Detached dock.** The row is the Tabs / Private toggle, then New tab, then Done, as the
+  owner asked after trying the first layout (New tab, toggle, Done).
+  - The toggle and Done are thick glass.
+  - New tab is a floating action button: a 56 dp square in the set's accent, with no glass or
+    outline.
+  - Both buttons are at the pill's height, with corners concentric to it.
+  - Done is a caret down labelled "Done", which reads as putting the switcher away. A cross
+    next to every card's close button would read as closing a tab.
+  - "Close all private tabs" is its own glass pill above the row.
+  - The dock stops at 480 dp (was 560) so the three stay together on tablets, and segment
+    labels ellipsize on 320 dp phones.
+- **Cards start clear of the dock.** Until the dock is measured, the grid pads by its computed
+  height. Before, it padded by 0, and `animateItem` slid every card up on the first frames of
+  each opening, so the hero could not know where to land.
+- **Code review dispositions.** A `/code-review` of the PR found three important issues and
+  three nits. All six were fixed:
+  - *A stale picture in the hero* (important): fixed by the capture on opening, described
+    above.
+  - *New tab could aim the hero at the previous tab* (important): the tabs passed in can lag
+    behind the close. A new tab now always goes through the pill.
+  - *Taps while the switcher was leaving changed the tab but not the hero* (important): the
+    switcher now ignores them.
+  - *The hero's stand-in repeated the card's text for TalkBack* (nit): its semantics are
+    cleared.
+  - *The edge of "Close all private tabs" ignored taps* (nit): the whole pill now takes them.
+  - *This log no longer described the switcher* (nit): fixed by this entry.
+
+## FET-28: Make MainActivityTest saved-tab restore deterministic
+
+- **The flake was the test's wait, not the restore.** `BrowserController` reads saved tabs
+  through Room, which queries on its own threads and resumes on the main looper. Robolectric
+  keeps that looper paused, and Compose's `waitUntil` polls without running it. When Room's
+  first open in a fresh JVM took longer than the activity launch's own idling, the resumed
+  restore sat in the queue until the 5-second wait gave up. Slowing the read by 3.5 seconds
+  made it fail every time (480 polls, restore run only after the timeout). Each poll now runs
+  `shadowOf(Looper.getMainLooper()).idle()`, the call `IncomingLinksTest` and
+  `MainActivityConfigurationTest` use once after setup. The same 3.5-second delay then passes, and 15
+  runs under full CPU load passed. The timeout stays at 5 seconds, and no product code
+  changed. A longer timeout would only have hidden the problem, and making the restore
+  synchronous for tests would have changed launch behavior.

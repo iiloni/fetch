@@ -13,21 +13,28 @@ holds, update it in the same change rather than working around it.
 
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
-`MainActivity` (edge-to-edge, `singleTask`, handling size, fold, density, color mode and
-keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
+`MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
+`FetchTheme` and the system bars' icons follow `ThemeMode` live, from `AppContainer.themeMode`),
+`singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count, a filled badge in private mode, or the Expanded row
-with a detached URL pill on `UrlPillSide` and the `TabStrip` (a regular / private switch,
-chips with the host's monogram that share the strip down to a minimum width and then
-scroll, keeping the active tab in view, close controls while chips are wide enough and
-always on the active one, a "Close" accessibility action on every chip, and New tab); the
+with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
+monogram, the active one in the accent or private accent on one accent-washed backing that
+slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
+no press tint on the chips, that share the strip down to a
+minimum width and then scroll, keeping the active tab in view, each one surface with a
+circular close control laid over its end while chips are wide enough and always on the
+active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
+strip's end that chips slip under through a feathered blur; a swipe up anywhere
+on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
-switcher, which the Expanded pill also offers as a "Show all tabs" action), Find in page (query field, `3/12`
+switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
+strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the page
 kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
@@ -39,19 +46,47 @@ button, which `BarAnchor` follows in either tier and on either side: a forward, 
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
 follows the screen or the site, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
-`onOpenSettings` hook is passed), the Bookmarks, History and Downloads sheets
+`onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
-(`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
+(`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
-thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
-tabs"; `TabSwitcherHost` adds the hero enter and exit and a few seconds' undo for a closed
-regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+dock of detached controls: the Tabs / Private toggle and a caret-down Done on thick glass with
+a New tab action button between them, and "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
+(`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
+grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
+`FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
+the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back (its face
+blurring away as the toggle's segments come into focus inside it, and the dock's other
+controls growing in at their own pace once the glass has passed them, and going as it sets
+off back), and the
+Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
+from the pill instead when that card is out of view) and a few seconds' undo
+for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
-mounts `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
+mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
+open on the same page across a fold, a tier change or a recreation, and closed by a link another
+app sends; it fades in, closes by its Back button or a predictive Back that the screen follows,
+and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
+focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
+`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
+Appearance, Tracking, Ad blocker, Browsing data, About, under `SettingsSection` headings), with
+no top bar: the page's large title settles into a glass title pill as it scrolls, under
+`fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
+`SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
+`SettingsPicker`, a thick glass card of the pages, by tap or by holding and sliding; Back closes
+the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
+under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
+engine, scroll collapse and the Expanded URL pill side, theme and live blur (which Settings' own
+glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
+check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and About (`AboutInfo`: version,
+channel, engine, license and the source link, which opens in a tab) with an `updatesContent` slot
+for the self-updater; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
+once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
 permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
@@ -93,13 +128,13 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
-`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, with tint
-and solid fallbacks, each ending in a layout step of its own so a container's changing layers
+`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
+feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
 top edge, blurred under thin glass and feathered into the page, or flat glass without a live
-blur), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+blur), springs and eased curves (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
@@ -137,8 +172,8 @@ starts); `AppContainer` follows the Tracking Protection setting into it.
 than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
-`AdBlockerStatus`; once a day it asks AMO's v5 API for newer releases without installing
-them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
+`AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
+for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
@@ -146,7 +181,7 @@ saved tabs, each behind a repository interface) and DataStore settings
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
-Settings status card (`AdBlockerStatusCard`, not mounted until Settings exists). Shortcut
+Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
 Launcher icons are generated from `branding/` for each channel. CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,

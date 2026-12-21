@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,8 +21,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -29,6 +28,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
@@ -77,17 +78,18 @@ import org.iloni.fetch.ui.bar.FIND_NEXT_TAG
 import org.iloni.fetch.ui.bar.GO_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
-import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_MONOGRAM_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_NEW_TAG
-import org.iloni.fetch.ui.bar.TAB_STRIP_PRIVATE_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
+import org.iloni.fetch.ui.tabs.TAB_SEGMENT_REGULAR_TAG
+import org.iloni.fetch.ui.tabs.TAB_STRIP_STAND_IN_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -194,7 +196,11 @@ class ExpandedBarScreenTest {
         assertNear(pill.left - 12.dp.px(), strip.right)
         assertNear(pill.bottom, strip.bottom)
         assertNear(pill.height, strip.height)
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsDisplayed().assertIsOff()
+        // The 1248 dp row gives the URL pill a quarter of it; the strip holds every tab.
+        assertNear(312.dp.px(), pill.width)
+        // No private switch: the first chip starts the strip.
+        compose.onNode(isToggleable()).assertDoesNotExist()
+        assertNear(strip.left + 4.dp.px(), chipBounds("One").left)
         compose.onNodeWithTag(TAB_STRIP_NEW_TAG).assertIsDisplayed()
         compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(2)
         compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
@@ -272,29 +278,24 @@ class ExpandedBarScreenTest {
     }
 
     @Test
-    fun thePrivateSwitchOpensAPrivateTabAndSwitchesBack() {
+    fun theStripShowsThePrivateSetWhileItIsShowingAndSwitchesOnlyElsewhere() {
         show()
         openTabs("One")
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
+        compose.runOnIdle { controller.openTab("https://secret.example/", isPrivate = true) }
+        compose.runOnIdle { engine.session.finishLoading(title = "Secret") }
 
-        assertTrue(tabs.isPrivate)
-        assertEquals(1, tabs.privateTabs.size)
-        // A first private tab starts on its new tab page, ready for an address.
-        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
-        back()
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsOn()
-        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertIsDisplayed()
         compose.onAllNodesWithTag(TAB_CHIP_TAG).assertCountEquals(1)
+        chip("Secret").assertIsSelected()
+        compose.onNode(isToggleable()).assertDoesNotExist()
 
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
-        assertFalse(tabs.isPrivate)
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).assertIsOff()
-        compose.onNodeWithTag(PRIVATE_INDICATOR_TAG, useUnmergedTree = true).assertDoesNotExist()
+        // Back to the regular set from the switcher, the strip follows.
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_SEGMENT_REGULAR_TAG).performClick()
+        compose.onNode(hasText("One") and hasAnyAncestor(hasTestTag(TAB_GRID_TAG))).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         chip("One").assertIsSelected()
-        // The private tab is still there to come back to, without a new one.
-        compose.onNodeWithTag(TAB_STRIP_PRIVATE_TAG).performClick()
-        assertEquals(1, tabs.privateTabs.size)
-        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        chip("Secret").assertDoesNotExist()
     }
 
     @Test
@@ -307,7 +308,7 @@ class ExpandedBarScreenTest {
         chip("Tab 14").assertIsDisplayed().assertIsSelected()
         chip("Tab 1").assertDoesNotExist()
         val active = chipBounds("Tab 14")
-        assertTrue(active.left >= bounds(TAB_STRIP_PRIVATE_TAG).right)
+        assertTrue(active.left >= bounds(TAB_STRIP_TAG).left)
         assertTrue(active.right <= bounds(TAB_STRIP_NEW_TAG).left)
 
         // Picking the first tab elsewhere (the switcher) brings it back into view.
@@ -324,8 +325,12 @@ class ExpandedBarScreenTest {
 
         openTabs(*(1..14).map { "Tab $it" }.toTypedArray())
         compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG).assertCountEquals(1)
-        val width = chipBounds("Tab 14").width + bounds(TAB_CHIP_CLOSE_TAG).width
-        assertNear(120.dp.px(), width)
+        // The close control sits on the chip, which keeps its whole width.
+        val active = chipBounds("Tab 14")
+        val control = bounds(TAB_CHIP_CLOSE_TAG)
+        assertNear(120.dp.px(), active.width)
+        assertNear(active.right, control.right)
+        assertTrue(control.left > active.left)
 
         // A tab without a close control can still be closed by assistive technology.
         val close =
@@ -340,17 +345,18 @@ class ExpandedBarScreenTest {
 
     @Test
     @Config(qualifiers = "w520dp-h800dp")
-    fun inANarrowBookWindowTheUrlPillGivesWaySoTheActiveChipFitsWhole() {
+    fun inANarrowBookWindowTheSlimUrlPillLeavesTheActiveChipWhole() {
         show(window = NARROW_BOOK)
         openTabs("One", "Two", "Three")
 
-        // The row is 488 dp: the strip keeps its two controls and one 120 dp chip (224 dp).
-        assertNear(252.dp.px(), bounds(BAR_TAG).width)
-        assertNear(224.dp.px(), bounds(TAB_STRIP_TAG).width)
+        // The row is 488 dp: the pill at its 240 dp minimum, the strip the remaining 236 dp.
+        assertNear(240.dp.px(), bounds(BAR_TAG).width)
+        assertNear(236.dp.px(), bounds(TAB_STRIP_TAG).width)
         val close = compose.onNodeWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)
         close.assertIsDisplayed()
         assertNear(48.dp.px(), close.boundsPx().width)
-        assertTrue(chipBounds("Three").left >= bounds(TAB_STRIP_PRIVATE_TAG).right - 1f)
+        assertTrue(chipBounds("Three").left >= bounds(TAB_STRIP_TAG).left - 1f)
+        assertTrue(close.boundsPx().right <= bounds(TAB_STRIP_NEW_TAG).left + 1f)
     }
 
     @Test
@@ -379,12 +385,12 @@ class ExpandedBarScreenTest {
         show()
         load("https://example.com/", "Example")
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { screenWidth = 900.dp }
+        compose.runOnIdle { screenWidth = 1100.dp }
         repeat(2) { compose.mainClock.advanceTimeByFrame() }
 
         // At once, not on the spring: the strip beside it already has its new width.
         val pill = bounds(BAR_TAG)
-        assertNear(((900.dp - GUTTER * 2) * 0.4f).px(), pill.width)
+        assertNear(((1100.dp - GUTTER * 2) * 0.25f).px(), pill.width)
         assertTrue(bounds(TAB_STRIP_TAG).right <= pill.left)
     }
 
@@ -558,6 +564,114 @@ class ExpandedBarScreenTest {
     }
 
     @Test
+    fun aSwipeUpThatWandersSidewaysFirstStillOpensTheSwitcherFromTheUrlPill() {
+        show()
+        openTabs("One", "Two")
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(30.dp.toPx(), 0f))
+            moveBy(Offset(0f, -40.dp.toPx()))
+            moveBy(Offset(0f, -40.dp.toPx()))
+            up()
+        }
+
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun swipingUpOnTheStripOpensTheSwitcherWithoutTappingAChip() {
+        show()
+        openTabs("One", "Two")
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        assertEquals("Two", tabs.activeTab?.title)
+        assertEquals(2, tabs.normalTabs.size)
+        back()
+
+        // From a background chip too, which stays in the background.
+        chip("One").performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        assertEquals("Two", tabs.activeTab?.title)
+    }
+
+    @Test
+    fun theStripSlidesOffTheBottomEdgeWithTheSwitcherAndBackUpAsItCloses() {
+        show()
+        openTabs("One", "Two")
+        val rest = compose.onNodeWithTag(TAB_STRIP_TAG).getBoundsInRoot()
+        val screenBottom = compose.onRoot().getBoundsInRoot().bottom
+
+        fun standIn() = compose.onNodeWithTag(TAB_STRIP_STAND_IN_TAG, useUnmergedTree = true)
+
+        /** The stand-in's top each frame until the switcher settles, opening or closing. */
+        fun tops(): List<Float> {
+            val seen = mutableListOf<Float>()
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                if (compose
+                        .onAllNodesWithTag(
+                            TAB_STRIP_STAND_IN_TAG,
+                            useUnmergedTree = true,
+                        ).fetchSemanticsNodes()
+                        .isEmpty()
+                ) {
+                    return seen
+                }
+                seen += standIn().getBoundsInRoot().top.value
+            }
+            return seen
+        }
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
+        val opening = tops()
+        // It keeps the strip's place across the row and goes down, through the frames between.
+        assertTrue(opening.any { it > rest.top.value + 4f && it < screenBottom.value - 4f })
+        assertEquals(opening.sorted(), opening)
+        assertTrue(opening.last() >= screenBottom.value - 1f)
+        standIn().getBoundsInRoot().let {
+            assertNear(rest.left.value, it.left.value)
+            assertNear((rest.right - rest.left).value, (it.right - it.left).value)
+        }
+
+        back()
+        val closing = tops()
+        assertTrue(closing.any { it > rest.top.value + 4f && it < screenBottom.value - 4f })
+        assertEquals(closing.sortedDescending(), closing)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertNear(
+            rest.top.value,
+            compose
+                .onNodeWithTag(TAB_STRIP_TAG)
+                .getBoundsInRoot()
+                .top.value,
+        )
+    }
+
+    @Test
+    fun aSidewaysDragScrollsTheStripAndNeverOpensTheSwitcher() {
+        show()
+        openTabs(*(1..14).map { "Tab $it" }.toTypedArray())
+        chip("Tab 1").assertDoesNotExist()
+
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput {
+            swipe(
+                start = Offset(width * 0.1f, centerY),
+                end = Offset(width * 0.9f, centerY - 30f),
+                durationMillis = 400,
+            )
+        }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertEquals("Tab 14", tabs.activeTab?.title)
+        // The list scrolled back toward its start, though the drag drifted up on the way.
+        chip("Tab 3").assertIsDisplayed()
+        chip("Tab 14").assertDoesNotExist()
+    }
+
+    @Test
     fun assistiveTechnologyReachesTheSwitcherFromTheUrlPill() {
         show()
         openTabs("One", "Two")
@@ -578,7 +692,7 @@ class ExpandedBarScreenTest {
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag, useUnmergedTree = true).boundsPx()
 
-    /** The chip's selectable part: the chip without its close control. */
+    /** The chip's selectable surface, which spans the chip under its close control. */
     private fun chipBounds(title: String): Rect = chip(title).boundsPx()
 
     private fun SemanticsNodeInteraction.boundsPx(): Rect =

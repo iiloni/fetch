@@ -1,5 +1,6 @@
 package org.iloni.fetch
 
+import android.os.Looper
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -20,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -32,12 +34,17 @@ class MainActivityTest {
 
     @Test
     fun launchesIntoTheNewTabPageWithoutStartingTheEngine() {
-        // Saved tabs are read from the database first; there are none on a first launch.
-        compose.waitUntil(timeoutMillis = 5_000) { app.container.browser.tabs.value.isRestored }
+        // Saved tabs are read from the database first; there are none on a first launch. Room
+        // reads on its own threads and resumes on the main looper, which Robolectric keeps
+        // paused and `waitUntil` does not run, so each poll runs what the read has posted.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            app.container.browser.tabs.value.isRestored
+        }
         compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithText("Fetch Dev").assertIsDisplayed()
         compose.onNodeWithText("FakeEngine 1.0").assertIsDisplayed()
-        compose.onNodeWithText("Search or type URL").assertIsDisplayed()
+        compose.onNodeWithText("Search or URL").assertIsDisplayed()
         compose.onNodeWithText("Dev").assertIsDisplayed()
         assertTrue(app.engine.sessions.isEmpty())
     }

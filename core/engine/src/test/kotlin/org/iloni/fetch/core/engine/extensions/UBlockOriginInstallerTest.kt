@@ -17,6 +17,7 @@ import org.iloni.fetch.core.engine.extensions.AdBlockerStatus.Installing
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus.NotInstalled
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus.OfflineRetry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -349,6 +350,25 @@ class UBlockOriginInstallerTest {
             installer.checkForUpdates(force = true)
             advanceUntilIdle()
             assertEquals(2, amo.currentCalls)
+        }
+
+    @Test
+    fun aForcedCheckOfACurrentInstallReportsRunningThoughTheStatusStays() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.77.4", enabled = true, allowedInPrivateBrowsing = true)
+            val installer = installer()
+            installer.attach(host)
+            advanceUntilIdle()
+            assertFalse(installer.isRunning.value)
+            val installed = installer.adBlocker.value
+
+            installer.checkForUpdates(force = true)
+            assertTrue(installer.isRunning.value)
+            advanceUntilIdle()
+
+            assertFalse(installer.isRunning.value)
+            assertEquals(installed, installer.adBlocker.value)
         }
 
     @Test
