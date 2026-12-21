@@ -126,13 +126,19 @@ tinted `content`; `branding/` has no lettering yet, and this should come from it
 Manrope is not bundled and sets no interface text.
 
 **Motion is springs from one place.** `FetchMotion` defines the springs for bar morphs,
-sheets, quick state changes and critically damped panes.
+sheets, menus, quick state changes and critically damped panes.
 Components take them from `FetchTheme.motion`, never their own `tween`s, so interruptions
 retarget smoothly and the app moves as one system. The eased curves are for transitions no
 gesture drives and a spring must not overshoot: `emphasized`, and `zoom` for the tab switcher's
 zoom out of a tab and back, which must keep moving to its last frame rather than crawl through
-a spring's tail. A spring on a fraction that carries something across the screen (the pill's
-side, the Back and Forward pill's flight, the load progress line) settles within
+a spring's tail. Menus and popovers share one motion (`rememberFetchPopover`, `fetchPopover`):
+they grow from nine tenths of their size out of the control that opened them, rising 8 dp into
+place as they fade in, on the `menu` spring, whose one light bounce is over in about a third of
+a second, and leave faster, without a bounce, on `quick`. They fade in a layer larger than the
+glass by the reach of its shadow, since a fading layer is composited in a buffer of its own size
+and would cut the shadow off at the edge. With reduced motion they only fade. A menu on its way
+out takes no taps for its rows and lets none through to the page. A spring on a fraction that
+carries something across the screen (the pill's side, the Back and Forward pill's flight, the load progress line) settles within
 `FetchMotion.FRACTION_THRESHOLD` (`animateFractionAsState`):
 Compose's default ends it with a jump of 1% of the distance, several pixels on a tablet, which
 a 120 Hz screen shows as a hitch on the last frame. Reduced motion keeps each

@@ -580,6 +580,23 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun aHurriedSecondTapInThePickerPicksNothingMore() {
+        show()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        val other = compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).fetchSemanticsNode().boundsInRoot
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Tracking)).performClick()
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertExists()
+        compose.onNodeWithTag(SETTINGS_TAG).performTouchInput { click(other.center) }
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
+        assertOnPage(SettingsPage.Tracking)
+    }
+
+    @Test
     fun backPutsThePickerAwayBeforeItClosesSettings() {
         show()
         compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()

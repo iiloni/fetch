@@ -1,0 +1,117 @@
+package org.iloni.fetch.core.design
+
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+
+/**
+ * A menu or popover on its way in from the control that opened it, open, or on its way out
+ * ([rememberFetchPopover]). Compose it while it [isPresent], with [fetchPopover] on its surface.
+ */
+@Stable
+class FetchPopover internal constructor(
+    private val transition: Transition<Boolean>,
+    grown: State<Float>,
+    opacity: State<Float>,
+    private val moves: State<Boolean>,
+) {
+    /** 0 where it comes out of its anchor, 1 at rest; the spring takes it a little past 1. */
+    private val grown by grown
+    private val opacity by opacity
+
+    /** Whether it is open or opening. False as soon as it is dismissed, while it still fades. */
+    val isOpen: Boolean get() = transition.targetState
+
+    /** Whether there is anything to compose: open, or still on its way out. */
+    val isPresent: Boolean get() = transition.currentState || transition.targetState
+
+    internal val alpha: Float get() = opacity.coerceIn(0f, 1f)
+
+    internal val scale: Float
+        get() = if (moves.value) FetchMotion.MENU_SCALE + (1f - FetchMotion.MENU_SCALE) * grown else 1f
+
+    /** How far below its place it is, as a share of [RISE]. */
+    internal val drop: Float get() = if (moves.value) 1f - grown else 0f
+}
+
+/**
+ * Follows [open] with the motion every anchored menu shares: in on [FetchMotion.menu], out on
+ * [FetchMotion.quick], fading on the latter both ways. With reduced motion it only fades. One
+ * that starts out open (restored with its screen) is simply there.
+ */
+@Composable
+fun rememberFetchPopover(open: Boolean): FetchPopover {
+    val motion = FetchTheme.motion
+    val transition = updateTransition(open, label = "popover")
+    val grown =
+        transition.animateFloat(
+            transitionSpec = { if (targetState) motion.menu(FetchMotion.FRACTION_THRESHOLD) else motion.quick() },
+            label = "popoverGrown",
+        ) { if (it) 1f else 0f }
+    val opacity =
+        transition.animateFloat(transitionSpec = { motion.quick() }, label = "popoverOpacity") { if (it) 1f else 0f }
+    val moves = rememberUpdatedState(!motion.reducedMotion)
+    return remember(transition, grown, opacity, moves) { FetchPopover(transition, grown, opacity, moves) }
+}
+
+/**
+ * Grows a popover's surface out of [origin], the point of it nearest the control that opened
+ * it, as fractions of its size, while it rises into place and fades in; and back. [origin] is
+ * read as the layer is placed, so it can come from the popover's own layout.
+ *
+ * Goes before the glass. The layer it draws in is larger than the surface by the reach of the
+ * glass's shadow: a layer that fades is composited in a buffer of its own size, which would cut
+ * the shadow off at the surface's edge until the fade ended. The surface's size and place in its
+ * parent are unaffected.
+ */
+fun Modifier.fetchPopover(
+    popover: FetchPopover,
+    origin: () -> TransformOrigin,
+): Modifier =
+    this
+        .layout { measurable, constraints ->
+            val reach = SHADOW_REACH.roundToPx()
+            val placeable = measurable.measure(constraints.offset(reach * 2, reach * 2))
+            layout(
+                (placeable.width - reach * 2).coerceAtLeast(0),
+                (placeable.height - reach * 2).coerceAtLeast(0),
+            ) { placeable.place(-reach, -reach) }
+        }.graphicsLayer {
+            alpha = popover.alpha
+            scaleX = popover.scale
+            scaleY = popover.scale
+            translationY = popover.drop * RISE.toPx()
+            val reach = SHADOW_REACH.roundToPx()
+            val at = origin()
+            transformOrigin =
+                TransformOrigin(
+                    outset(at.pivotFractionX, size.width, reach),
+                    outset(at.pivotFractionY, size.height, reach),
+                )
+        }.padding(SHADOW_REACH)
+
+/** A [fraction] of the surface as one of its layer, [layer] wide with [reach] on either side. */
+private fun outset(
+    fraction: Float,
+    layer: Float,
+    reach: Int,
+): Float = if (layer > 0f) (reach + fraction * (layer - reach * 2)) / layer else fraction
+
+/** How far a popover rises from its anchor as it opens. */
+private val RISE = 8.dp
+
+/** Past the end of thick glass's shadow: its blur, less its spread, plus its offset, and a little. */
+private val SHADOW_REACH = 56.dp
