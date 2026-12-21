@@ -71,8 +71,10 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 
 ### Tab switcher
 
-A **two-column grid** of tab cards, anchored to the bottom so the newest tabs and the New tab
-control sit under the thumb. Cards close by swiping sideways or with their close control.
+A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control
+sit under the thumb: two columns on a phone, and as many more as keep each card at least
+180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
+rather than growing its cards. Cards close by swiping sideways or with their close control.
 Private tabs are a separate set in the same switcher, visually distinct.
 
 ### New tab page

@@ -30,8 +30,8 @@ class TabStripModelTest {
     }
 
     @Test
-    fun theStripsMinimumHoldsTheNewTabControlAndOneChip() {
-        assertEquals(176.dp, tabStripMinWidth(inset = 4.dp, control = 48.dp))
+    fun theStripsMinimumHoldsTheNewTabControlItsFeatherAndOneChip() {
+        assertEquals(192.dp, tabStripMinWidth(inset = 4.dp, control = 48.dp))
     }
 
     @Test
@@ -108,13 +108,13 @@ class TabStripModelTest {
 
     @Test
     fun theUrlPillGivesWayToTheStripInANarrowRow() {
-        // A 400 dp row keeps 188 dp for the strip: its New tab control and one whole chip.
-        assertEquals(212.dp, expandedUrlPillWidth(400.dp, reserved = 188.dp))
+        // A 400 dp row keeps 204 dp for the strip: New tab, its feather and one whole chip.
+        assertEquals(196.dp, expandedUrlPillWidth(400.dp, reserved = 204.dp))
         // The unfolded Fold at its largest display size fits both at their minimums.
-        assertEquals(240.dp, expandedUrlPillWidth(488.dp, reserved = 188.dp))
+        assertEquals(240.dp, expandedUrlPillWidth(488.dp, reserved = 204.dp))
         // A roomy row keeps its share.
-        assertEquals(250.dp, expandedUrlPillWidth(1000.dp, reserved = 188.dp))
-        assertEquals(0.dp, expandedUrlPillWidth(150.dp, reserved = 188.dp))
+        assertEquals(250.dp, expandedUrlPillWidth(1000.dp, reserved = 204.dp))
+        assertEquals(0.dp, expandedUrlPillWidth(150.dp, reserved = 204.dp))
     }
 
     private fun target(

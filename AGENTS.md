@@ -45,7 +45,7 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 `onOpenSettings` hook is passed), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
-(`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
+(`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
 thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
 tabs"; `TabSwitcherHost` adds the hero enter and exit and a few seconds' undo for a closed

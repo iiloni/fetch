@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
@@ -126,7 +128,7 @@ data class TabSwitcherActions(
 )
 
 /**
- * The tab switcher (spec: Tab switcher): a two-column grid of tab cards anchored to the
+ * The tab switcher (spec: Tab switcher): a grid of tab cards, two to four columns, anchored to the
  * bottom, so the newest tabs sit under the thumb, above a thick glass dock holding the
  * Tabs / Private toggle, the new tab button and Done. Cards close with their close button or
  * by swiping sideways. Stateless: the set showing, the tabs and a closed tab that can still
@@ -246,13 +248,15 @@ private fun TabGrid(
         )
     val motion = FetchTheme.motion
     LazyVerticalGrid(
-        columns = GridCells.Fixed(COLUMNS),
+        columns = SwitcherColumns,
         state = state,
         modifier =
             Modifier
                 .fillMaxHeight()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                // Wide windows keep the cards a readable size rather than stretching them.
+                // Wide windows add columns, up to four, rather than stretching the cards. The
+                // switcher hands the grid an exact width, which only a wrap lets the cap narrow.
+                .wrapContentWidth()
                 .widthIn(max = GRID_MAX_WIDTH)
                 .fillMaxWidth()
                 .testTag(if (isPrivate) PRIVATE_TAB_GRID_TAG else TAB_GRID_TAG),
@@ -686,7 +690,34 @@ private fun Segment(
 
 private val NoPictureChanges: StateFlow<Long> = MutableStateFlow(0L)
 
-private const val COLUMNS = 2
+/**
+ * How many columns of cards fit [available] width with [gap] between them: as many as stay at
+ * least [CARD_MIN_WIDTH] wide, two on a phone and up to four on an unfolded Fold or a tablet,
+ * so cards never grow to the size of the screen they picture. The grid fills from the bottom
+ * whatever the count; a short set leaves the top empty.
+ */
+internal fun switcherColumns(
+    available: Dp,
+    gap: Dp,
+): Int = ((available + gap) / (CARD_MIN_WIDTH + gap)).toInt().coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+
+/** [switcherColumns] of the grid's width, as equal columns (as [GridCells.Fixed] shares them). */
+private data object SwitcherColumns : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(
+        availableSize: Int,
+        spacing: Int,
+    ): List<Int> {
+        val count = switcherColumns(availableSize.toDp(), spacing.toDp())
+        val cells = availableSize - spacing * (count - 1)
+        val size = cells / count
+        val remainder = cells % count
+        return List(count) { size + if (it < remainder) 1 else 0 }
+    }
+}
+
+private const val MIN_COLUMNS = 2
+private const val MAX_COLUMNS = 4
+internal val CARD_MIN_WIDTH = 180.dp
 
 /** Taller than wide, like the phone page each card pictures. */
 private const val CARD_ASPECT = 0.74f
@@ -698,7 +729,9 @@ private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
 private val DOCK_MAX_WIDTH = 560.dp
-private val GRID_MAX_WIDTH = 720.dp
+
+/** Four cards of about 240 dp across, with their gaps and the gutters. */
+private val GRID_MAX_WIDTH = 1040.dp
 private val EMPTY_MAX_WIDTH = 360.dp
 
 const val TAB_SWITCHER_TAG = "tab_switcher"

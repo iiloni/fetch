@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.design.FetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
@@ -137,6 +139,42 @@ class TabStripTest {
         compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[1].performClick()
         assertEquals(listOf("t1"), closed)
         assertEquals(listOf("t1"), selected)
+    }
+
+    // The new tab end
+
+    @Test
+    fun newTabIsARoundButtonAtTheStripsEndConcentricWithItsCurve() {
+        show(tabs(2))
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).boundsPx()
+        val button = compose.onNodeWithTag(TAB_STRIP_NEW_TAG).boundsPx()
+
+        assertNear(48.dp.px(), button.width)
+        assertNear(48.dp.px(), button.height)
+        // Inset as the chips are, so its curve follows the strip's end.
+        assertNear(strip.right - 4.dp.px(), button.right)
+        assertNear(strip.center.y, button.center.y)
+    }
+
+    @Test
+    fun chipsAtRestStayClearOfTheFeatherAndScrollUnderTheButton() {
+        show(tabs(14, active = 13))
+        val button = compose.onNodeWithTag(TAB_STRIP_NEW_TAG).boundsPx()
+        // Scrolled to the end, the active chip and its close control sit wholly before the feather.
+        val active = chip("Tab 13").boundsPx()
+        assertTrue(active.right <= button.left - NEW_TAB_FEATHER.px() + 1f)
+
+        // Scrolled back a little, a chip runs on under the button instead of stopping at it.
+        compose.runOnIdle { runBlocking { list.scrollBy(-60.dp.px()) } }
+        val under =
+            compose
+                .onAllNodesWithTag(TAB_CHIP_TAG)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .any { it.left < button.left && it.right > button.left + 24.dp.px() }
+        assertTrue("a chip passes under the button", under)
+        // And the strip still draws, blur and feather included.
+        compose.onNodeWithTag(TAB_STRIP_TAG).captureToImage()
     }
 
     @Test
