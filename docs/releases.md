@@ -71,9 +71,9 @@ regular expression* to `arm64-v8a\.apk$` (or `universal\.apk$`), and turn on *In
 prereleases* only for Fetch Preview. Stable and preview are separate apps and install side by
 side.
 
-Native libraries are compressed in every APK and extracted by Android at install (ADR 0005):
-the `arm64-v8a` APK is about 100 MB rather than 205 MB, for about 175 MB of extracted libraries
-on the device. Release dex stays uncompressed.
+Native libraries and dex stay uncompressed in release APKs (ADR 0005): the `arm64-v8a` APK is
+about 205 MB, and Android runs the libraries from it, so the installed app is about that size
+too. Debug builds compress them for faster installs.
 
 ## One-time setup
 

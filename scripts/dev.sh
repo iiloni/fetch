@@ -146,9 +146,9 @@ android_build() {
 
 android_install() {
     local apk=$1 output status=0
-    # Fast deploy pushes only what changed in the APK where adb supports it; adb 37 ignores it
-    # on Android 17 (API 37) and streams the whole APK, which compressed native libraries
-    # keep to about 120 MB for one ABI.
+    # Fast deploy pushes only what changed in the APK. adb 37.0.1 cannot read an Android 17
+    # device's API level for it and falls back to streaming the whole APK. devDebug compresses its native
+    # libraries and dex to keep that to about 120 MB for one ABI; devRelease is about 205 MB.
     output=$(adb install -r --fastdeploy "$apk" 2>&1) || status=$?
     printf '%s\n' "$output"
     ((status != 0)) || return 0

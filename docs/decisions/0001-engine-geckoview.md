@@ -49,8 +49,8 @@ Compose ktlint rules for formatting. Versions live only in the catalog.
 **Build variants.** Channels are product flavors of one `channel` dimension: `dev`
 (default, `.dev`), `preview` (`.preview`) and `stable` (`org.iloni.fetch`). Debug builds
 package only the 64-bit ABIs (or the connected device's, through `./scripts/dev.sh
-android`), since GeckoView's native libraries are about 180 MB per ABI (about 75 MB
-compressed, ADR 0005).
+android`), since GeckoView's native libraries are about 180 MB per ABI (debug builds
+compress them to about 75 MB, ADR 0005).
 Release builds split into an `arm64-v8a` APK and a universal one.
 
 ## Consequences

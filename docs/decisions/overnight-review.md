@@ -49,9 +49,9 @@ entry, they may mark it **Reviewed** or delete it.
   one copy. ABI splits turn on automatically when a release task is requested
   (`-Pfetch.abiSplits` overrides). The universal release APK is about 550 MB uncompressed;
   compressing native libraries in release is left to the release epic
-  ([ADR 0005](0005-release-pipeline-and-self-updater.md)). *Since superseded:* every APK
-  now compresses its native libraries (ADR 0005), so `devDebug` is about 210 MB and the
-  universal release APK about 257 MB.
+  ([ADR 0005](0005-release-pipeline-and-self-updater.md)). *Since revisited:* debug builds
+  now compress their native libraries and dex (ADR 0005), so `devDebug` is about 210 MB;
+  release APKs stay uncompressed.
 - **Palette values.** Neutrals are Bounce's OKLCH tokens converted to sRGB. The dark-scheme
   accent is `#9EA4FF` (Royal Iris's hue lifted to OKLCH L 0.75), and light muted text is
   `#665F58` (Bounce's stricter muted value) because `#6E6860` fell to 4.47:1 on the
