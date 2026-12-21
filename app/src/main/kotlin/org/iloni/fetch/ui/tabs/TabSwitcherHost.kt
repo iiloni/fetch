@@ -87,11 +87,12 @@ fun TabSwitcherHost(
             openedNewTab = false
             val id = latestTabs.activeTabId
             // Coming in from the page: the grid lays its cards out first, so the hero knows
-            // where it lands. Meanwhile nothing of the switcher shows.
+            // where it lands, and its card loads the picture the hero covers the page with.
+            // Meanwhile nothing of the switcher shows.
             if (progress.value == 0f) {
                 for (frame in 0 until LAYOUT_FRAMES) {
                     withFrameNanos { }
-                    if (transition.canFly(id)) break
+                    if (transition.canFly(id) && id in transition.pictures) break
                 }
             }
             transition.startFlight(id, opening = true)
@@ -215,8 +216,9 @@ fun TabThumbnailStore.asTabPictures(): TabPictures =
     }
 
 /**
- * At most this many frames for the grid to lay its cards out before the switcher comes in. The
- * first is usually enough; when the card cannot be shown whole the switcher comes in from the pill.
+ * At most this many frames for the grid to lay its cards out, and the hero's picture to load,
+ * before the switcher comes in. The first is usually enough; when the card cannot be shown whole
+ * the switcher comes in from the pill, and a tab with no picture yet shows its stand-in.
  */
 private const val LAYOUT_FRAMES = 2
 

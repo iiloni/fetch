@@ -890,8 +890,10 @@ This updates FET-11's *Hero motion* and dock bullets.
   bounds-driven morph rather than `SharedTransitionLayout`: shared elements render through an
   overlay, and the page is a GeckoView `TextureView` or `SurfaceView`. So `EngineSurface` stays
   mounted under the switcher and never moves, and nothing reloads (`MultiTabScreenTest` checks
-  that the surface stays the same node). On the way in, the hero crossfades with the live page
-  over the first twentieth of its flight. On the way out it stays opaque until it lies exactly on
+  that the surface stays the same node). On the way in, the hero covers the page exactly on
+  the first frame, with the background behind it: a crossfade over the first twentieth showed a
+  grey veil (the background through both) and then the page doubled as the hero began to move,
+  which the owner saw as a flicker on a device. On the way out it stays opaque until it lies exactly on
   the page, and then the switcher goes. The switcher's background is behind the hero for the
   whole flight except its last moments, so the page never shows around it. The other cards and
   the dock fade in around it, and the dock rises.
@@ -964,7 +966,7 @@ This updates FET-11's *Hero motion* and dock bullets.
   (`BrowserController.refreshActiveThumbnail`), since the one taken when the page settled may
   predate a scroll. The opening does not wait for it: the hero shows the last picture, and the
   new one replaces it when it arrives. Waiting for a GPU readback before every opening was judged
-  worse than a crossfade from a slightly older picture.
+  worse than starting from a slightly older picture, which shows only if the page moved since.
 - **Detached dock.** The row is the Tabs / Private toggle, then New tab, then Done, as the
   owner asked after trying the first layout (New tab, toggle, Done).
   - The toggle and Done are thick glass.

@@ -113,21 +113,16 @@ class TabSwitcherTransition internal constructor() {
     internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
 
     /**
-     * The hero. On the way in it crossfades with the live page over the first frames, so a
-     * picture from a moment ago (a new one is on its way) does not jump; it has hardly moved by
-     * then. On the way out it stays whole until it lies exactly on the page and the switcher
-     * goes: fading out any earlier shows it and the page doubled, a little apart, and reads as
-     * a snap at the very end.
-     */
-    internal val heroAlpha: Float get() = if (opening) ramp(fraction, OPEN_FADE) else 1f
-
-    /**
-     * The switcher's background during a hero flight: behind the hero as soon as it leaves the
-     * page, so the page never shows around it, and gone only in the last moment before the hero
-     * covers the page, when the page shows a few pixels around it at most.
+     * The switcher's background during a hero flight, behind the hero, which is always whole.
+     * On the way in both are there from the first frame, the hero exactly over the page, so the
+     * page seems to start shrinking: fading them in over the page showed the background through
+     * both, a grey veil, and then the page doubled once the hero moved. On the way out the
+     * hero stays whole until it lies exactly on the page (fading it any earlier shows the two
+     * doubled, a little apart, and reads as a snap at the end), and the background goes only in
+     * that last moment, when the page shows a few pixels around the hero at most.
      */
     internal val backdropAlpha: Float
-        get() = if (flying) ramp(fraction, if (opening) OPEN_FADE else CLOSE_BACKDROP_FADE) else 1f
+        get() = if (flying && !opening) ramp(fraction, CLOSE_BACKDROP_FADE) else 1f
 
     internal fun hides(tabId: String): Boolean = flying && heroTabId == tabId
 
@@ -417,7 +412,6 @@ internal fun SwitcherHero(
                     layout(width, height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
                 }.graphicsLayer {
                     val fraction = transition.fraction.coerceIn(0f, 1f)
-                    alpha = transition.heroAlpha
                     shape = RoundedCornerShape(lerp(0.dp, radius, fraction))
                     clip = true
                 }
@@ -492,9 +486,6 @@ private fun ramp(
 
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
-
-/** The hero and the background come in over this much of the way in ([heroAlpha]). */
-private const val OPEN_FADE = 0.05f
 
 /** The background goes over this last stretch of the way out ([backdropAlpha]). */
 private const val CLOSE_BACKDROP_FADE = 0.03f
