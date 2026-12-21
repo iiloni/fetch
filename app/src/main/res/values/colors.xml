@@ -5,4 +5,6 @@
     <color name="fetch_paper_dark">#FF1A1612</color>
     <!-- The background in the device's mode, behind the splash and the first frame. -->
     <color name="fetch_paper">@color/fetch_paper_light</color>
+    <!-- Behind the splash's icon, which covers it: any opaque color but the papers. -->
+    <color name="splash_icon_background">#FF3E37BD</color>
 </resources>

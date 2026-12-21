@@ -6,6 +6,7 @@ import androidx.annotation.StyleRes
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.LightFetchColors
@@ -112,6 +113,44 @@ class SplashThemeTest {
         assertEquals(Resources.ID_NULL, splashThemeFor(ThemeMode.System))
         assertEquals(R.style.Theme_Fetch_Splash_Light, splashThemeFor(ThemeMode.Light))
         assertEquals(R.style.Theme_Fetch_Splash_Dark, splashThemeFor(ThemeMode.Dark))
+    }
+
+    @Test
+    fun aChosenIconKeepsTheSplashOfItsTheme() {
+        val icons = mapOf(AppIcon.Stable to R.mipmap.ic_launcher, AppIcon.Preview to R.mipmap.ic_launcher_preview)
+        for ((icon, mipmap) in icons) {
+            for (mode in ThemeMode.entries) {
+                val theme = splashThemeFor(mode, icon)
+                assertEquals("$icon $mode", mipmap, splashIcon(theme))
+                val plain = window(if (mode == ThemeMode.System) R.style.Theme_Fetch else splashThemeFor(mode))
+                val window = window(theme)
+                assertEquals(plain.background, window.background)
+                assertEquals(plain.splashBackground, window.splashBackground)
+                assertEquals(plain.lightStatusBar, window.lightStatusBar)
+                assertEquals(plain.lightNavigationBar, window.lightNavigationBar)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun aChosenIconsSplashFollowsTheDevicesDarkMode() {
+        for (icon in listOf(AppIcon.Stable, AppIcon.Preview)) {
+            val window = window(splashThemeFor(ThemeMode.System, icon))
+            assertEquals(dark, window.splashBackground)
+            assertFalse(window.lightStatusBar)
+        }
+    }
+
+    private fun splashIcon(
+        @StyleRes theme: Int,
+    ): Int {
+        val values = context.obtainStyledAttributes(theme, intArrayOf(android.R.attr.windowSplashScreenAnimatedIcon))
+        try {
+            return values.getResourceId(0, 0)
+        } finally {
+            values.recycle()
+        }
     }
 
     @Test

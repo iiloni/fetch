@@ -22,12 +22,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.media.applyPictureInPicture
@@ -61,8 +63,8 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * ([EnginePromptHost]) and the download confirmation ([DownloadPromptHost]) over both, so a
  * page that asks while Settings is open is still answered. Everything is drawn in the Theme
  * setting ([FetchAppTheme]), from a cold start's splash on: the system draws that before Fetch
- * runs, so the activity hands it the setting's theme for next time, holds it until the setting
- * and the saved tabs are read, and plays its exit ([SplashHandoff]).
+ * runs, so the activity hands it the setting's theme and the chosen app icon for next time,
+ * holds it until the setting and the saved tabs are read, and plays its exit ([SplashHandoff]).
  *
  * The self-updater checks at launch (at most daily, stable and preview only), lives on Settings'
  * Updates page and, the first time it finds a release, offers it in a dialog over the browser
@@ -99,7 +101,7 @@ class MainActivity : ComponentActivity() {
         container.themeMode
         holdSplashUntilReady()
         splashScreen.setOnExitAnimationListener { view -> splash.begin(AndroidSplashLayer(view, window)) }
-        followThemeInSplash()
+        followSettingsInSplash()
         container.engine.setActivityLauncher(engineActivities)
         // A recreated activity is handed the intent that first started it; its link is a tab already.
         if (savedInstanceState == null) openLink(intent)
@@ -123,6 +125,7 @@ class MainActivity : ComponentActivity() {
                         window = window,
                         showDebugTools = container.showDebugTools,
                         pictureInPicture = inPictureInPicture,
+                        appIcons = container.appIcons,
                         shortcuts = container.shortcuts,
                         library = container.library,
                         downloads = container.downloadManager,
@@ -141,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         extensions = container.extensions,
                         cleaner = container.library.cleaner,
                         about = container.about,
+                        appIcons = container.appIcons,
                         // The browser's tier, so Settings' dock takes the place of the bar it shows.
                         tier = LayoutTierPolicy.tier(window, debug.tierOverride),
                         onOpenLink = ::openFromSettings,
@@ -224,14 +228,18 @@ class MainActivity : ComponentActivity() {
     /**
      * The system draws the splash before Fetch runs, from a theme it keeps: the manifest's, in
      * the device's mode, unless the app hands it another. Handing it the Theme setting's means
-     * the next cold start opens in that theme, with no flash of the device's.
+     * the next cold start opens in that theme, with no flash of the device's. Likewise the app
+     * icon: the splash's is then the one it turns into on the new tab page, however Fetch is
+     * opened.
      */
-    private fun followThemeInSplash() {
+    private fun followSettingsInSplash() {
+        val icons = appContainer.appIcons
         lifecycleScope.launch {
             appContainer.themeMode
                 .filterNotNull()
+                .combine(icons.current) { mode, icon -> splashThemeFor(mode, icons.splashOverride(icon)) }
                 .distinctUntilChanged()
-                .collect { mode -> splashScreen.setSplashScreenTheme(splashThemeFor(mode)) }
+                .collect(splashScreen::setSplashScreenTheme)
         }
     }
 
@@ -281,13 +289,44 @@ internal fun splashMayEnd(
     heldMillis: Long,
 ): Boolean = (themeKnown && screenReady) || heldMillis >= SPLASH_HOLD_MAX_MS
 
-/** The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. */
+/**
+ * The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. It
+ * shows [icon], or without one the icon Android picks for the launch.
+ */
 @StyleRes
-internal fun splashThemeFor(mode: ThemeMode): Int =
-    when (mode) {
-        ThemeMode.System -> Resources.ID_NULL
-        ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light
-        ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark
+internal fun splashThemeFor(
+    mode: ThemeMode,
+    icon: AppIcon? = null,
+): Int =
+    when (icon) {
+        null -> {
+            when (mode) {
+                ThemeMode.System -> Resources.ID_NULL
+                ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light
+                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark
+            }
+        }
+
+        AppIcon.Stable -> {
+            when (mode) {
+                ThemeMode.System -> R.style.Theme_Fetch_Splash_StableIcon
+                ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light_StableIcon
+                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark_StableIcon
+            }
+        }
+
+        AppIcon.Preview -> {
+            when (mode) {
+                ThemeMode.System -> R.style.Theme_Fetch_Splash_PreviewIcon
+                ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light_PreviewIcon
+                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark_PreviewIcon
+            }
+        }
+
+        // Only dev offers it, where it is the application's own icon.
+        AppIcon.Dev -> {
+            splashThemeFor(mode)
+        }
     }
 
 /**

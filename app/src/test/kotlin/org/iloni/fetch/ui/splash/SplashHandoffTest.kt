@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.browser.NewTabPage
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -61,6 +62,7 @@ class SplashHandoffTest {
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
                 NewTabPage(
+                    appIcon = AppIcon.Stable,
                     shortcuts = FakeShortcutRepository(),
                     searchTemplate = "https://search.example/?q=%s",
                     onOpen = {},

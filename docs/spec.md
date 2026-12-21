@@ -84,7 +84,7 @@ the tab strip slides off the bottom edge as the switcher opens and back up as it
 
 ### New tab page
 
-Clean: the **stacked wordmark** (the channel's icon over the "Fetch" lettering), **pinned
+Clean: the **stacked wordmark** (the app icon in use over the "Fetch" lettering), **pinned
 shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
 menu ("Pin to new tab") or the grid's `+` tile **(default)**, and edited, reordered or
@@ -194,7 +194,7 @@ from Jetpack WindowManager's `FoldingFeature`
 - **Motion and haptics** come from central tokens: springs for every transition, and a small
   set of haptic patterns for gestures and confirmations.
 - **Icons**: the brand package in `branding/`, one icon per channel, with a themed
-  (monochrome) icon for Android 13+.
+  (monochrome) icon for Android 13+. Preview and dev builds can switch between them (Settings).
 
 ## Settings (v1)
 
@@ -207,6 +207,9 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
+- **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
+  Stable. It changes the home screen, the splash and the new tab page. Stable has only its own, so
+  it shows no picker.
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
@@ -231,7 +234,8 @@ offer it.
 ## Release channels
 
 `stable` (`org.iloni.fetch`), `preview` (`.preview`) and `dev` (`.dev`) install side by
-side, each with its own icon. Stable and preview update themselves from GitHub Releases
+side, each with its own launcher icon by default. Outside the launcher (app info, recents, the
+default browser picker) preview shows Stable's icon, and dev its own. Stable and preview update themselves from GitHub Releases
 ([ADR 0005](decisions/0005-release-pipeline-and-self-updater.md)): when the daily check finds a
 release, a dialog over the browser offers it once (Later, or View update, which opens Settings'
 Updates page), and Updates downloads, verifies and installs it.

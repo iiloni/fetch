@@ -31,6 +31,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
+import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
@@ -51,7 +52,8 @@ import org.iloni.fetch.ui.library.ClearBrowsingDataScope
  * Each change is written to [settings] at once and shown when the repository has it; the
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
- * in a tab. [updatesContent] goes to [SettingsScreen].
+ * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
+ * [updatesContent] goes to [SettingsScreen].
  */
 @Composable
 fun SettingsHost(
@@ -61,6 +63,7 @@ fun SettingsHost(
     extensions: ExtensionManager,
     cleaner: BrowsingDataCleaner,
     about: AboutInfo,
+    appIcons: AppIcons,
     onOpenLink: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
@@ -81,6 +84,7 @@ fun SettingsHost(
     val current by settings.settings.collectAsStateWithLifecycle(initialValue = null)
     val adBlocker by extensions.adBlocker.collectAsStateWithLifecycle()
     val adBlockerRunning by extensions.isRunning.collectAsStateWithLifecycle()
+    val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clearsRunning by remember { mutableIntStateOf(0) }
@@ -132,6 +136,11 @@ fun SettingsHost(
             onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
+            onAppIcon = { icon ->
+                if (!appIcons.select(icon)) {
+                    Toast.makeText(context, R.string.settings_app_icon_failed, Toast.LENGTH_SHORT).show()
+                }
+            },
             onTrackingProtection = { level -> write { setTrackingProtectionLevel(level) } },
             onRetryAdBlocker = extensions::retryInstall,
             onCheckAdBlockerUpdates = {
@@ -194,6 +203,8 @@ fun SettingsHost(
                 actions = actions,
                 onBack = onClose,
                 tier = tier,
+                appIcon = appIcon,
+                appIconChoices = appIcons.choices,
                 clearing = clearsRunning > 0,
                 adBlockerCheck =
                     when {

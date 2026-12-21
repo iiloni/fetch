@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.DataModule
@@ -151,6 +152,9 @@ class AppContainer(
     }
 
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
+
+    /** The app icon on the home screen, which the new tab page and the splash show too. */
+    val appIcons: AppIcons by lazy { AppIcons(appContext, channel) }
 
     /** What Settings' About section shows. */
     val about: AboutInfo

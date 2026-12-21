@@ -302,8 +302,9 @@ internal fun <T> SettingsSegmentedRow(
     }
 }
 
+/** The options of [SettingsSegmentedRow] by themselves. */
 @Composable
-private fun <T> SegmentedControl(
+internal fun <T> SegmentedControl(
     options: List<T>,
     selected: T,
     label: @Composable (T) -> String,
