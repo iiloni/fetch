@@ -44,9 +44,14 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored two-column grid of tab cards with pictures
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
-thick glass dock with the Tabs / Private toggle, new tab, Done and "Close all private
-tabs"; `TabSwitcherHost` adds the hero enter and exit and a few seconds' undo for a closed
-regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
+dock of detached controls: the Tabs / Private toggle and a caret-down Done on thick glass with
+a New tab action button between them, and "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
+(`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
+grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
+`FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
+the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back, over the page's surface, which stays mounted; the switcher grows
+from the pill instead when that card is out of view) and a few seconds' undo
+for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
@@ -99,7 +104,7 @@ never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
 top edge, blurred under thin glass and feathered into the page, or flat glass without a live
-blur), springs (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
+blur), springs and eased curves (`FetchMotion`) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of

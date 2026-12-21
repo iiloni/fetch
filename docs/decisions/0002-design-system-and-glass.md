@@ -83,8 +83,10 @@ they are used (address, tab title, caption, ...) and maps them onto Material 3's
 **Motion is springs from one place.** `FetchMotion` defines the springs for bar morphs,
 sheets, quick state changes, the expressive tab-switcher hero and critically damped panes.
 Components take them from `FetchTheme.motion`, never their own `tween`s, so interruptions
-retarget smoothly and the app moves as one system; the one eased curve, `emphasized`, is for
-transitions no gesture drives and a spring must not overshoot. Reduced motion keeps each
+retarget smoothly and the app moves as one system. The eased curves are for transitions no
+gesture drives and a spring must not overshoot: `emphasized`, and `zoom` for the tab switcher's
+zoom out of a tab and back, which must keep moving to its last frame rather than crawl through
+a spring's tail. Reduced motion keeps each
 spring's speed but removes its overshoot. Haptics follow the same rule: `FetchHaptics` plays
 a small set of intents (`pillSnap`, `tabSwitch`, `sheetOpen`, `confirm`, `reject`) by name.
 
