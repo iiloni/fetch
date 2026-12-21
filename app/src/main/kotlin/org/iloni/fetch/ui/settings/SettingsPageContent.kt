@@ -205,10 +205,7 @@ private fun AppearancePage(
         )
     }
     if (state.appIconChoices.size > 1) {
-        SettingsGroup(
-            title = stringResource(R.string.settings_app_icon),
-            footer = stringResource(R.string.settings_app_icon_footer),
-        ) {
+        SettingsGroup(title = stringResource(R.string.settings_app_icon)) {
             AppIconPicker(choices = state.appIconChoices, selected = state.appIcon, onSelect = actions.onAppIcon)
         }
     }

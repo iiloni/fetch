@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -385,6 +386,7 @@ class SettingsScreenTest {
         show()
         page(SettingsPage.Appearance)
         compose.onNodeWithText("App icon").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dev app icon").assertIsDisplayed()
         row(appIconTag(AppIcon.Dev)).assertIsSelected().assertTextEquals("Dev")
         row(appIconTag(AppIcon.Stable)).assertIsNotSelected().assertTextEquals("Stable")
         row(appIconTag(AppIcon.Preview)).assertIsNotSelected().assertTextEquals("Preview")
@@ -394,6 +396,8 @@ class SettingsScreenTest {
         compose.runOnIdle { assertEquals(listOf(AppIcon.Preview), launcher.shown) }
         row(appIconTag(AppIcon.Preview)).assertIsSelected()
         row(appIconTag(AppIcon.Dev)).assertIsNotSelected()
+        compose.onNodeWithContentDescription("Preview app icon").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dev app icon").assertDoesNotExist()
     }
 
     @Test
