@@ -146,12 +146,14 @@ android_build() {
 
 android_install() {
     local apk=$1 output status=0
-    # Fast deploy pushes only what changed in the APK, which matters for GeckoView's 200 MB.
+    # Fast deploy pushes only what changed in the APK. adb 37.0.1 cannot read an Android 17
+    # device's API level for it and falls back to streaming the whole APK. devDebug compresses its native
+    # libraries and dex to keep that to about 120 MB for one ABI; devRelease is about 205 MB.
     output=$(adb install -r --fastdeploy "$apk" 2>&1) || status=$?
     printf '%s\n' "$output"
     ((status != 0)) || return 0
     # The package manager refused the APK itself (another signing key, no space, ...); a
-    # full install would fail the same way after pushing 200 MB again.
+    # full install would fail the same way after pushing the whole APK again.
     if [[ $output == *INSTALL_FAILED_* || $output == *INSTALL_PARSE_FAILED_* ]]; then
         return "$status"
     fi
