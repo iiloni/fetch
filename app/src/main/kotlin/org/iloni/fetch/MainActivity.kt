@@ -2,6 +2,7 @@ package org.iloni.fetch
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,8 +16,10 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -33,6 +36,7 @@ import org.iloni.fetch.ui.downloads.DownloadPromptHost
 import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
 import org.iloni.fetch.ui.settings.SettingsHost
+import org.iloni.fetch.ui.updates.UpdatesHost
 
 /**
  * The one activity. It handles size, density, orientation, color mode and keyboard changes
@@ -48,6 +52,10 @@ import org.iloni.fetch.ui.settings.SettingsHost
  * ([EnginePromptHost]) and the download confirmation ([DownloadPromptHost]) over both, so a
  * page that asks while Settings is open is still answered. Everything is drawn in the Theme
  * setting ([FetchAppTheme]).
+ *
+ * The self-updater checks at launch (at most daily, stable and preview only), shows its controls
+ * on Settings' About page and, the first time it finds a release, says so in a toast: a quiet
+ * prompt that never interrupts the page.
  *
  * Fullscreen playback goes to picture-in-picture when the user leaves (spec: Media): the
  * activity keeps its parameters in step with the tab on screen, shows only the page while
@@ -75,6 +83,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openLink(intent)
         container.media.start()
         followPictureInPicture()
+        announceUpdates()
         setContent {
             val themeMode by container.themeMode.collectAsStateWithLifecycle()
             // Until the setting is read (usually before the first frame), the device's mode.
@@ -110,6 +119,7 @@ class MainActivity : ComponentActivity() {
                             settingsOpen = false
                             container.browser.openTab(url, isPrivate = false)
                         },
+                        updatesContent = { UpdatesHost(container.updater) },
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
                     EnginePromptHost(session = session)
@@ -141,6 +151,24 @@ class MainActivity : ComponentActivity() {
         // Results for this activity can no longer arrive: the pages waiting on them get a refusal.
         engineActivities.cancelAll()
         super.onDestroy()
+    }
+
+    private fun announceUpdates() {
+        val updater = appContainer.updater
+        updater.checkOnLaunch()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                updater.announcement.filterNotNull().collect { update ->
+                    Toast
+                        .makeText(
+                            this@MainActivity,
+                            getString(R.string.updates_announcement, update.version),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    updater.announced()
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

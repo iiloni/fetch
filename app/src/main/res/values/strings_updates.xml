@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-updater (updates/, ui/updates), on Settings' About page. -->
+<resources>
+    <string name="updates_title">Updates</string>
+    <string name="updates_unsupported">Dev builds don’t update themselves. Install Fetch or Fetch Preview from GitHub Releases for updates.</string>
+
+    <string name="updates_check">Check for updates</string>
+    <string name="updates_check_idle">Fetch checks GitHub Releases once a day</string>
+    <string name="updates_checking">Checking for updates…</string>
+    <string name="updates_up_to_date">Fetch is up to date</string>
+
+    <!-- %1$s: a release version, such as 0.2.0 or 0.2.0-preview. -->
+    <string name="updates_available">Version %1$s is available</string>
+    <!-- %1$s: the download's size, such as 212 MB. -->
+    <string name="updates_available_detail">%1$s download, checked before it installs</string>
+    <string name="updates_notes">What’s new</string>
+    <string name="updates_download">Download update</string>
+    <!-- %1$s: a release version; %2$d: how much is downloaded, in percent. -->
+    <string name="updates_downloading">Downloading %1$s… %2$d%%</string>
+    <!-- %1$s: what is downloaded so far; %2$s: the whole size. -->
+    <string name="updates_downloading_detail">%1$s of %2$s</string>
+    <string name="updates_cancel">Cancel</string>
+    <string name="updates_verifying">Checking the download…</string>
+    <string name="updates_install">Install update</string>
+    <!-- %1$s: a release version. -->
+    <string name="updates_ready">Version %1$s is downloaded and verified</string>
+    <string name="updates_permission">Allow Fetch to install apps in the screen that opens, then come back to install the update.</string>
+    <string name="updates_permission_allow">Allow installing updates</string>
+
+    <string name="updates_retry_download">Download again</string>
+    <string name="updates_problem_network">Couldn’t reach GitHub. Check your connection.</string>
+    <string name="updates_problem_rate_limited">GitHub is limiting requests. Try again in a while.</string>
+    <string name="updates_problem_no_release">No release has been published on this channel yet.</string>
+    <string name="updates_problem_bad_release">The release on GitHub isn’t in the form Fetch expects, so it was skipped.</string>
+    <string name="updates_problem_checksum">The download didn’t match the published checksum, so it was discarded.</string>
+    <string name="updates_problem_package">The download isn’t this app, so it was discarded.</string>
+    <string name="updates_problem_version">The download isn’t a newer version of this app, so it was discarded.</string>
+    <string name="updates_problem_signature">This build is signed with a different key from Fetch’s releases, so it can’t update itself.</string>
+    <string name="updates_problem_storage">Couldn’t keep the download. Free some space and try again.</string>
+    <string name="updates_problem_installer">Android’s installer couldn’t be opened.</string>
+
+    <!-- The quiet prompt after the daily check. %1$s: a release version. -->
+    <string name="updates_announcement">Fetch %1$s is available. Update it from Settings › About.</string>
+</resources>

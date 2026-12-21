@@ -33,6 +33,9 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.InMemoryDownloadRepository
 import org.iloni.fetch.downloads.TestFileTypes
 import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.iloni.fetch.updates.UpdateClient
+import org.iloni.fetch.updates.UpdateException
+import org.iloni.fetch.updates.UpdateProblem
 import java.io.File
 import java.nio.file.Files
 
@@ -72,7 +75,26 @@ class FakeSettingsRepository(
 class TestFetchApplication : FetchApplication() {
     val engine = FakeBrowserEngine()
 
-    override fun createContainer(): AppContainer = AppContainer(this) { engine }
+    // Offline: whatever channel a test runs on, the self-updater never reaches GitHub.
+    override fun createContainer(): AppContainer =
+        AppContainer(this, updateClientFactory = ::OfflineUpdateClient) {
+            engine
+        }
+}
+
+/** An [UpdateClient] with no connection. */
+class OfflineUpdateClient : UpdateClient {
+    override fun text(
+        url: String,
+        maxBytes: Int,
+    ): String = throw UpdateException(UpdateProblem.Network, "offline")
+
+    override fun download(
+        url: String,
+        destination: File,
+        maxBytes: Long,
+        onProgress: (bytes: Long) -> Unit,
+    ): Unit = throw UpdateException(UpdateProblem.Network, "offline")
 }
 
 /**

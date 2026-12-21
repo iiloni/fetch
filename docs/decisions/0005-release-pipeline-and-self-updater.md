@@ -1,8 +1,9 @@
 # 0005: Release pipeline and self-updater
 
 Status: accepted (2026-12-20). The flavors, version code base, ABI splits, release workflows
-and weekly GeckoView bump exist ([docs/releases.md](../releases.md)); the updater is not built
-yet.
+and weekly GeckoView bump exist ([docs/releases.md](../releases.md)); the self-updater exists
+since 2026-12-21 (`app/.../updates`), handing its APK to Android's installer rather than a
+`PackageInstaller` session (below).
 
 ## Context
 
@@ -42,11 +43,20 @@ name. Before publishing, the workflow checks every APK's package, version, ABIs 
 release signer. [docs/releases.md](../releases.md) is the reference.
 
 **A self-updater for stable and preview.** The app checks its channel's GitHub Releases
-(at launch, at most daily **(default)**), compares version codes, and offers the update in
-Settings and with a quiet prompt. It downloads the APK for the device's ABI, verifies its
-SHA-256 against the checksum published with the release, and installs it through a
-`PackageInstaller` session; Android itself refuses an APK signed with another key. Dev
-builds do not check for updates.
+(at launch, at most daily **(default)**, and from Settings), compares version codes, and
+offers the update on Settings' About page and, once per release, with a quiet toast. It
+downloads the APK for the device's ABI (`arm64-v8a` when `Build.SUPPORTED_ABIS` has it,
+otherwise universal) only from `https://github.com/iiloni/fetch/releases/download/`, following
+redirects only to GitHub's asset storage over HTTPS. Before anything reaches the installer, the
+APK must match the SHA-256 and size in both `fetch-release.json` and its `.sha256` file, and
+Android's reading of it (`getPackageArchiveInfo`) must show the installed package, the release's
+version name and code (strictly above the installed one) and the installed app's signing
+certificates. It then hands the APK to Android's installer (`ACTION_VIEW` on a `FileProvider`
+URI scoped to the updater's cache directory), as Catch, Throw and Bounce do: the system's own
+confirmation screen, no session bookkeeping, and Android still refuses an APK signed with
+another key. A failed or cancelled download is deleted at once; a downloaded one at the next
+launch. A build whose key is not the release key (a local or debug build) is told it cannot
+update itself before it downloads anything. Dev builds never check for updates.
 
 **GeckoView security updates come as weekly PRs.** A scheduled workflow looks for a newer
 stable GeckoView on maven.mozilla.org, tests the bump with the full check, and opens or updates
