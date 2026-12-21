@@ -356,8 +356,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 
 ## Shipping and operating
 
-There are no releases yet. The release workflows exist but stay off until the owner configures
-the signing secrets and sets `RELEASES_ENABLED` ([docs/releases.md](docs/releases.md), which
+There are no releases yet. The signing secrets are configured; the release workflows stay off
+until the owner sets `RELEASES_ENABLED` ([docs/releases.md](docs/releases.md), which
 also fixes the asset names and `fetch-release.json` the self-updater reads); the self-updater
 is specified in [ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md) but not
 built. Publishing anything, pushing tags, running the tag or promote workflows, creating
