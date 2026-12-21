@@ -46,13 +46,41 @@ internal fun SettingsPageBody(
     updatesContent: (@Composable () -> Unit)?,
 ) {
     when (page) {
-        SettingsPage.Search -> SearchPage(state.settings, actions)
-        SettingsPage.Toolbar -> ToolbarPage(state.settings, actions)
-        SettingsPage.Appearance -> AppearancePage(state.settings, actions)
-        SettingsPage.Tracking -> TrackingPage(state.settings, actions)
-        SettingsPage.AdBlocker -> AdBlockerPage(state.adBlocker, state.adBlockerCheck, actions)
-        SettingsPage.BrowsingData -> BrowsingDataPage(state.clearing, onClearRequest)
-        SettingsPage.About -> AboutPage(state.about, actions, updatesContent)
+        SettingsPage.Search -> {
+            SearchPage(state.settings, actions)
+        }
+
+        SettingsPage.Toolbar -> {
+            ToolbarPage(state.settings, actions)
+        }
+
+        SettingsPage.Appearance -> {
+            AppearancePage(state.settings, actions)
+        }
+
+        SettingsPage.Tracking -> {
+            TrackingPage(state.settings, actions)
+        }
+
+        SettingsPage.AdBlocker -> {
+            AdBlockerPage(state.adBlocker, state.adBlockerCheck, actions)
+        }
+
+        SettingsPage.BrowsingData -> {
+            BrowsingDataPage(state.clearing, onClearRequest)
+        }
+
+        SettingsPage.Updates -> {
+            updatesContent?.let {
+                Box(
+                    Modifier.fillMaxWidth().testTag(SETTINGS_UPDATES_TAG),
+                ) { it() }
+            }
+        }
+
+        SettingsPage.About -> {
+            AboutPage(state.about, actions)
+        }
     }
 }
 
@@ -244,7 +272,6 @@ private fun BrowsingDataPage(
 private fun AboutPage(
     about: AboutInfo,
     actions: SettingsActions,
-    updatesContent: (@Composable () -> Unit)?,
 ) {
     SettingsGroup {
         Column(
@@ -272,10 +299,6 @@ private fun AboutPage(
             value = stringResource(R.string.settings_version_value, about.versionName, about.versionCode),
             modifier = Modifier.testTag(SETTINGS_VERSION_TAG),
         )
-        if (updatesContent != null) {
-            SettingsDivider()
-            Box(Modifier.fillMaxWidth().testTag(SETTINGS_UPDATES_TAG)) { updatesContent() }
-        }
         SettingsDivider()
         SettingsInfoRow(
             label = stringResource(R.string.settings_channel),

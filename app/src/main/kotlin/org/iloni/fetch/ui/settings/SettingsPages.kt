@@ -28,6 +28,7 @@ enum class SettingsPage(
     Tracking(R.string.settings_page_tracking, SettingsSection.Privacy),
     AdBlocker(R.string.settings_page_adblock, SettingsSection.Privacy),
     BrowsingData(R.string.settings_page_data, SettingsSection.Privacy),
+    Updates(R.string.updates_title, SettingsSection.App),
     About(R.string.settings_page_about, SettingsSection.App),
     ;
 
@@ -40,6 +41,7 @@ enum class SettingsPage(
                 Tracking -> FetchIcons.Shield
                 AdBlocker -> FetchIcons.Block
                 BrowsingData -> FetchIcons.Delete
+                Updates -> FetchIcons.Update
                 About -> FetchIcons.Info
             }
 

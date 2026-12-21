@@ -1,6 +1,7 @@
 package org.iloni.fetch
 
 import android.content.Context
+import android.os.Build
 import androidx.annotation.StringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,12 @@ import org.iloni.fetch.media.MediaSessionBridge
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.settings.AboutInfo
+import org.iloni.fetch.updates.AndroidPackageInspector
+import org.iloni.fetch.updates.AndroidUpdateInstaller
+import org.iloni.fetch.updates.AppUpdater
+import org.iloni.fetch.updates.HttpUpdateClient
+import org.iloni.fetch.updates.SharedPreferencesUpdateStore
+import org.iloni.fetch.updates.UpdateClient
 import java.io.File
 
 /**
@@ -44,11 +51,12 @@ import java.io.File
  *
  * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
  * runtime per process, and tests never start it. [systemDownloadsFactory] does the same for
- * Android's `DownloadManager`.
+ * Android's `DownloadManager`, and [updateClientFactory] for the self-updater's network.
  */
 class AppContainer(
     context: Context,
     systemDownloadsFactory: (Context) -> SystemDownloadManager = ::AndroidSystemDownloadManager,
+    private val updateClientFactory: () -> UpdateClient = ::HttpUpdateClient,
     engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
     private val appContext = context.applicationContext
@@ -153,6 +161,22 @@ class AppContainer(
                 channel = channel,
                 engine = engine.info,
             )
+
+    /**
+     * The self-updater (ADR 0005): on stable and preview, the channel's GitHub Releases, checked
+     * at launch at most daily and on request from Settings; on dev, never.
+     */
+    val updater: AppUpdater by lazy {
+        AppUpdater(
+            channel = channel,
+            supportedAbis = Build.SUPPORTED_ABIS.toList(),
+            directory = File(appContext.cacheDir, AndroidUpdateInstaller.DIRECTORY),
+            client = updateClientFactory(),
+            packages = AndroidPackageInspector(appContext),
+            store = SharedPreferencesUpdateStore(appContext),
+            scope = appScope,
+        )
+    }
 
     /** Milestone tooling (the debug panel) shows in dev and debug builds only. */
     val showDebugTools: Boolean = BuildConfig.DEBUG || channel == ReleaseChannel.Dev

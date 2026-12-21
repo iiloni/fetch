@@ -9,6 +9,11 @@
     -->
     <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
     <!--
+        The self-updater (ADR 0005) hands a verified release APK to Android's installer. The user
+        allows it once, in the system's "install unknown apps" screen for Fetch.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!--
         Asked at run time when GeckoView first needs them for a site: location after the user
         allows the site, camera and microphone when a site asks for them. Never at launch.
     -->
@@ -78,5 +83,19 @@
         <receiver
             android:name=".media.MediaActionReceiver"
             android:exported="false" />
+
+        <!--
+            Shares the self-updater's verified APK with the installer, read-only and only from
+            the updater's own cache directory (res/xml/update_file_paths.xml).
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_file_paths" />
+        </provider>
     </application>
 </manifest>
