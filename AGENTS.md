@@ -21,8 +21,8 @@ other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 Find in page states with the tab count, a filled badge in private mode, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
 monogram, the active one in the accent or private accent on one accent-washed backing that
-slides between tabs on the bar spring as a glass lens and settles back, with no press tint on
-the chips, that share the strip down to a
+slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
+no press tint on the chips, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
 active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
@@ -56,7 +56,8 @@ a New tab action button between them, and "Close all private tabs" above them; `
 grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
 `FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
 the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back (its face
-blurring away as the toggle's segments come into focus inside it), and the
+blurring away as the toggle's segments come into focus inside it, and the dock's other
+controls growing in only once the glass has passed them), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
 for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from

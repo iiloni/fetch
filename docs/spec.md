@@ -111,8 +111,8 @@ from Jetpack WindowManager's `FoldingFeature`
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
-  tab as a segmented control's does, lifting into a glass lens while it moves (tabs show no
-  press tint of their own), each with its host's initial and title, and ends
+  tab as a segmented control's does, lifting behind the tabs with a soft shadow while it
+  moves (tabs show no press tint of their own), each with its host's initial and title, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in

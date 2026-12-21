@@ -627,13 +627,16 @@ private fun Dock(
     // Over a bar, the toggle's glass is the shell that grows out of the bar's pill.
     val shell = transition?.bar != null
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
+    val closeAllSpot = remember { DockSpot() }
+    val newTabSpot = remember { DockSpot() }
+    val doneSpot = remember { DockSpot() }
     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
         if (showingPrivate && privateCount > 0) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .dockArrival(transition)
+                        .dockArrival(transition, closeAllSpot)
                         .fetchGlassThick(glass, shapes.pill)
                         .clip(shapes.pill)
                         .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
@@ -706,7 +709,7 @@ private fun Dock(
                 onClick = actions.onNewTab,
                 size = controlHeight,
                 fill = if (showingPrivate) colors.privateAccent else colors.accent,
-                modifier = Modifier.dockArrival(transition).testTag(TAB_NEW_TAG),
+                modifier = Modifier.dockArrival(transition, newTabSpot).testTag(TAB_NEW_TAG),
             ) {
                 Icon(
                     imageVector = FetchIcons.Plus,
@@ -718,7 +721,7 @@ private fun Dock(
                 label = stringResource(R.string.tabs_done),
                 onClick = actions.onDismiss,
                 size = controlHeight,
-                modifier = Modifier.dockArrival(transition).testTag(TAB_DONE_TAG),
+                modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
             ) {
                 Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
             }

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
@@ -239,13 +240,42 @@ class TabSwitcherTransition internal constructor() {
         val fraction = fraction.coerceIn(0f, 1f)
         val toggle = toggleBounds ?: return null
         val root = switcher?.takeIf { it.isAttached } ?: return null
-        val pill =
-            bar
-                ?.bounds
-                ?.takeIf { it != Rect.Zero }
-                ?.translate(-root.positionInRoot())
-                ?: toggle.translate(0f, root.size.height - toggle.top)
-        return lerp(pill, toggle, fraction)
+        return lerp(pillIn(root, toggle), toggle, fraction)
+    }
+
+    /** Where the shell starts: the bar's pill, or below the screen without one on it. */
+    private fun pillIn(
+        root: LayoutCoordinates,
+        toggle: Rect,
+    ): Rect =
+        bar
+            ?.bounds
+            ?.takeIf { it != Rect.Zero }
+            ?.translate(-root.positionInRoot())
+            ?: toggle.translate(0f, root.size.height - toggle.top)
+
+    /** [coordinates]' bounds in the switcher's coordinates, once both are placed. */
+    internal fun placedInSwitcher(coordinates: LayoutCoordinates): Rect? {
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        if (!coordinates.isAttached) return null
+        return root.localBoundingBoxOf(coordinates, clipBounds = false)
+    }
+
+    /**
+     * How far in the shell has passed [control] for good: from there on its glass, on its way
+     * from the pill to the toggle, never crosses it. 0 for a control it never crosses.
+     */
+    private fun clearOf(control: Rect): Float {
+        val toggle = toggleBounds ?: return 0f
+        val root = switcher?.takeIf { it.isAttached } ?: return 0f
+        val pill = pillIn(root, toggle)
+        var clear = 0f
+        for (step in 0..CLEAR_STEPS) {
+            if (lerp(pill, toggle, step / CLEAR_STEPS.toFloat()).overlaps(control)) {
+                clear = ((step + 1) / CLEAR_STEPS.toFloat()).coerceAtMost(1f)
+            }
+        }
+        return clear
     }
 
     /**
@@ -275,8 +305,17 @@ class TabSwitcherTransition internal constructor() {
     /** Where the toggle rests, which the segments are laid out at, in the switcher's coordinates. */
     internal val toggle: Rect? get() = toggleBounds
 
-    /** New tab, Done and "Close all private tabs" grow in beside the shell as it narrows. */
-    internal val arrival: Float get() = ramp(fraction - ARRIVAL_FROM, 1f - ARRIVAL_FROM)
+    /**
+     * New tab, Done and "Close all private tabs" grow in beside the shell as it narrows, each
+     * only once the shell has passed where it sits ([control], or the usual timing before it is
+     * placed), and go before the shell comes back over it: never under the glass in flight.
+     */
+    internal fun arrival(control: Rect?): Float {
+        val fraction = fraction.coerceIn(0f, 1f)
+        val from = maxOf(ARRIVAL_FROM, control?.let(::clearOf) ?: 0f)
+        if (from >= 1f) return if (fraction >= 1f) 1f else 0f
+        return ramp(fraction - from, 1f - from)
+    }
 
     internal fun cardPlaced(
         tabId: String,
@@ -368,13 +407,21 @@ internal fun Modifier.dockWithoutBar(transition: TabSwitcherTransition?): Modifi
         }
     }
 
+/** Where a dock control rests, for [dockArrival] to wait till the shell has passed it. */
+internal class DockSpot {
+    var bounds: Rect? = null
+}
+
 /** A dock control growing in beside the shell as it narrows into the toggle. */
-internal fun Modifier.dockArrival(transition: TabSwitcherTransition?): Modifier =
+internal fun Modifier.dockArrival(
+    transition: TabSwitcherTransition?,
+    spot: DockSpot,
+): Modifier =
     if (transition?.bar == null) {
         this
     } else {
-        graphicsLayer {
-            val arrival = transition.arrival
+        onPlaced { spot.bounds = transition.placedInSwitcher(it) }.graphicsLayer {
+            val arrival = transition.arrival(spot.bounds)
             alpha = arrival
             val scale = ARRIVAL_SCALE + (1f - ARRIVAL_SCALE) * arrival
             scaleX = scale
@@ -640,6 +687,9 @@ private const val SEGMENTS_FROM = 0.25f
 
 /** New tab, Done and "Close all private tabs" start to grow in here, from this scale. */
 private const val ARRIVAL_FROM = 0.3f
+
+/** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
+private const val CLEAR_STEPS = 48
 private const val ARRIVAL_SCALE = 0.5f
 
 /** The pill sits at the bottom center: the switcher grows from there and returns to it. */

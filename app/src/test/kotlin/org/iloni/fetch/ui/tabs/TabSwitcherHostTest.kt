@@ -271,6 +271,60 @@ class TabSwitcherHostTest {
     }
 
     @Test
+    fun newTabAndDoneGrowInOnlyOnceTheShellHasPassedThem() {
+        val pill = barAt(::pillAtTheBottom)
+        show()
+        open = true
+        compose.waitForIdle()
+        val rest = listOf(TAB_NEW_TAG, TAB_DONE_TAG).associateWith(::bounds)
+        // As the Expanded tier's URL pill: on the right, level with the dock, so the shell
+        // narrowing from it into the toggle sweeps across where New tab and Done sit.
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        val right = rest.getValue(TAB_DONE_TAG).right
+        pill.bounds = Rect(right - with(compose.density) { 240.dp.toPx() }, toggle.top, right, toggle.bottom)
+        open = false
+        compose.waitForIdle()
+
+        /** Each frame's shell and how wide each control is drawn (half its width before it grows). */
+        fun frames(): List<Pair<Rect, Map<String, Float>>> {
+            val seen = mutableListOf<Pair<Rect, Map<String, Float>>>()
+            repeat(40) {
+                compose.mainClock.advanceTimeByFrame()
+                // Not there yet on the way in; gone at the end of the way out.
+                if (!present(TAB_DOCK_SHELL_TAG) || !present(TAB_NEW_TAG)) {
+                    if (seen.isNotEmpty()) return seen
+                } else {
+                    seen += shellBounds() to rest.keys.associateWith { bounds(it).width }
+                }
+            }
+            return seen
+        }
+
+        fun assertClear(frames: List<Pair<Rect, Map<String, Float>>>) {
+            for ((tag, at) in rest) {
+                // The pill spans the row, so the shell does cross each control on its way.
+                assertTrue("the shell crosses $tag", frames.any { (shell, _) -> shell.overlaps(at) })
+                for ((shell, widths) in frames) {
+                    val growing = widths.getValue(tag) > at.width / 2f + 1f
+                    assertFalse("$tag grows in under the shell ($shell)", growing && shell.overlaps(at))
+                }
+                assertTrue("$tag grows in", frames.any { (_, widths) -> widths.getValue(tag) > at.width / 2f + 1f })
+            }
+        }
+
+        compose.mainClock.autoAdvance = false
+        open = true
+        assertClear(frames())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        open = false
+        assertClear(frames())
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun theToggleGrowsOutOfThePillEveryTime() {
         val pill = barAt(::pillAtTheBottom)
         show()
@@ -499,6 +553,9 @@ class TabSwitcherHostTest {
         compose.waitForIdle()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
     }
+
+    private fun present(tag: String): Boolean =
+        compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /** Lets the last change reach composition, then runs [ms] of frames. */
     private fun advance(ms: Long) {

@@ -223,6 +223,8 @@ internal fun TabStrip(
             RevealActiveTab(tabs, list, chipWidth, gap, viewport)
             val motion = FetchTheme.motion
             val indicator = rememberActiveIndicator(tabs, isPrivate, chipWidth, gap)
+            // Behind the chips, so their titles stay sharp over it as it passes.
+            ActiveLens(list = list, indicator = indicator, modifier = Modifier.matchParentSize())
             LazyRow(
                 state = list,
                 modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone).activeIndicator(list, indicator),
@@ -247,13 +249,6 @@ internal fun TabStrip(
                     )
                 }
             }
-            ActiveLens(
-                chips = chips,
-                list = list,
-                indicator = indicator,
-                blur = FetchTheme.glass.mode != FetchGlassMode.Solid,
-                modifier = Modifier.matchParentSize(),
-            )
         }
         if (FetchTheme.glass.mode != FetchGlassMode.Solid) {
             // Out to the strip's own edges and corners, not the inset the chips sit in, so the
@@ -273,8 +268,9 @@ internal fun TabStrip(
  * The active tab's backing, in pixels from the start of the list's content (so scrolling never
  * moves it), and how wide a chip is. A switch slides it from the old tab to the new one on the
  * bar spring, as a segmented control's thumb moves, and the chips' own placement shares that
- * spring as tabs open and close around it. While it slides it is a glass lens ([lift] toward
- * 1) over the chips, which settles back into the quieter backing once it stops.
+ * spring as tabs open and close around it. While it slides it lifts ([lift] toward 1),
+ * swollen and shadowed behind the chips, and settles back into the quieter backing once it
+ * stops.
  */
 private class ActiveIndicator(
     val position: State<Float>,
@@ -285,7 +281,6 @@ private class ActiveIndicator(
     val fill: Color,
     val wash: Color,
     val border: Color,
-    val lensTint: Color,
     val lensHighlight: Color,
     val lensShadow: Color,
     val radius: Dp,
@@ -332,7 +327,6 @@ private fun rememberActiveIndicator(
         fill = colors.glassFallbackTint,
         wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle,
         border = colors.glassBorder,
-        lensTint = colors.glassTint,
         lensHighlight = colors.glassHighlight,
         lensShadow = colors.glassShadow,
         radius = FetchTheme.shapes.radii.pillInner,
@@ -372,94 +366,74 @@ private fun Modifier.activeIndicator(
     }
 
 /**
- * The backing while it slides: a lens of glass over the chips, which blurs what passes under
- * it and swells out to the strip's own edge, concentric with it, then fades into the backing
- * as it comes to rest. [chips] is what it blurs; without a live blur it is tint alone.
+ * The backing while it slides: lifted off the strip behind the chips, swelling out to the
+ * strip's own edge (concentric with it) with a soft shadow, then settling back into the
+ * resting backing as it comes to rest.
  */
 @Composable
 private fun ActiveLens(
-    chips: GraphicsLayer,
     list: LazyListState,
     indicator: ActiveIndicator,
-    blur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier
-            .drawWithContent {
-                val lift = indicator.lift.value
-                if (!indicator.active || lift <= 0f) return@drawWithContent
-                val swell = indicator.reach.toPx() * lift
-                // Faded as a whole, shadow included, as it rises and settles; reaching past this
-                // box to the strip's edge and the shadow beyond it.
-                val reach = indicator.reach.toPx() + LENS_SHADOW.toPx() * 2
+        modifier.drawBehind {
+            val lift = indicator.lift.value
+            if (!indicator.active || lift <= 0f) return@drawBehind
+            val swell = indicator.reach.toPx() * lift
+            // Faded as a whole, shadow included, as it rises and settles; reaching past this
+            // box to the strip's edge and the shadow beyond it.
+            val reach = indicator.reach.toPx() + LENS_SHADOW.toPx() * 2
+            drawIntoCanvas { canvas ->
+                canvas.saveLayer(
+                    Rect(-reach, -reach, size.width + reach, size.height + reach),
+                    Paint().apply { alpha = lift },
+                )
+            }
+            val left = indicator.left(list, size.width, layoutDirection)
+            val lens =
+                RoundRect(
+                    left = left - swell,
+                    top = -swell,
+                    right = left + indicator.chipPx + swell,
+                    bottom = size.height + swell,
+                    cornerRadius = CornerRadius(indicator.radius.toPx() + swell),
+                )
+            val shape = Path().apply { addRoundRect(lens) }
+            // Lifted off the strip: a soft shadow around it, never under its glass.
+            clipPath(shape, ClipOp.Difference) {
                 drawIntoCanvas { canvas ->
-                    canvas.saveLayer(
-                        Rect(-reach, -reach, size.width + reach, size.height + reach),
-                        Paint().apply { alpha = lift },
+                    val paint =
+                        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = indicator.lensShadow.toArgb()
+                            maskFilter = BlurMaskFilter(LENS_SHADOW.toPx(), BlurMaskFilter.Blur.NORMAL)
+                        }
+                    val drop = LENS_SHADOW_DROP.toPx()
+                    canvas.nativeCanvas.drawRoundRect(
+                        lens.left,
+                        lens.top + drop,
+                        lens.right,
+                        lens.bottom + drop,
+                        lens.topLeftCornerRadius.x,
+                        lens.topLeftCornerRadius.y,
+                        paint,
                     )
                 }
-                val left = indicator.left(list, size.width, layoutDirection)
-                val lens =
-                    RoundRect(
-                        left = left - swell,
-                        top = -swell,
-                        right = left + indicator.chipPx + swell,
-                        bottom = size.height + swell,
-                        cornerRadius = CornerRadius(indicator.radius.toPx() + swell),
-                    )
-                val shape = Path().apply { addRoundRect(lens) }
-                // Lifted off the strip: a soft shadow around it, never under its glass.
-                clipPath(shape, ClipOp.Difference) {
-                    drawIntoCanvas { canvas ->
-                        val paint =
-                            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                color = indicator.lensShadow.toArgb()
-                                maskFilter = BlurMaskFilter(LENS_SHADOW.toPx(), BlurMaskFilter.Blur.NORMAL)
-                            }
-                        val drop = LENS_SHADOW_DROP.toPx()
-                        canvas.nativeCanvas.drawRoundRect(
-                            lens.left,
-                            lens.top + drop,
-                            lens.right,
-                            lens.bottom + drop,
-                            lens.topLeftCornerRadius.x,
-                            lens.topLeftCornerRadius.y,
-                            paint,
-                        )
-                    }
-                }
-                clipPath(shape) {
-                    this@drawWithContent.drawContent()
-                    drawRect(indicator.lensTint)
-                    drawRect(indicator.wash)
-                    // The specular line along glass's top inside edge.
-                    drawRect(
-                        indicator.lensHighlight,
-                        topLeft = Offset(lens.left, lens.top),
-                        size = Size(lens.width, 1.dp.toPx()),
-                    )
-                }
-                drawPath(shape, indicator.border, style = Stroke(1.dp.toPx()))
-                drawIntoCanvas { it.restore() }
-            },
-    ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    if (blur) {
-                        val radius = LENS_BLUR.toPx()
-                        renderEffect = BlurEffect(radius, radius, TileMode.Decal)
-                    }
-                }.drawBehind {
-                    // Read so a scroll redraws the lens along with the chips it copies.
-                    list.firstVisibleItemIndex
-                    list.firstVisibleItemScrollOffset
-                    drawLayer(chips)
-                },
-        )
-    }
+            }
+            drawPath(shape, indicator.fill)
+            drawPath(shape, indicator.wash)
+            clipPath(shape) {
+                // The specular line along glass's top inside edge.
+                drawRect(
+                    indicator.lensHighlight,
+                    topLeft = Offset(lens.left, lens.top),
+                    size = Size(lens.width, 1.dp.toPx()),
+                )
+            }
+            drawPath(shape, indicator.border, style = Stroke(1.dp.toPx()))
+            drawIntoCanvas { it.restore() }
+        },
+    )
 }
 
 /**
@@ -809,9 +783,6 @@ private val REVEAL_PEEK = 32.dp
 
 /** How far before the new tab button the chips start to slip under it. */
 internal val NEW_TAB_FEATHER = 16.dp
-
-/** How soft the chips look through the sliding lens. */
-private val LENS_BLUR = 6.dp
 
 /** The lens's shadow: how soft, and how far below it. */
 private val LENS_SHADOW = 6.dp
