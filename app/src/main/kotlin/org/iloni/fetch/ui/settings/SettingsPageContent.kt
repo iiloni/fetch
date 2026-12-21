@@ -91,7 +91,6 @@ private fun ToolbarPage(
                 if (index > 0) SettingsDivider()
                 SettingsChoiceRow(
                     title = stringResource(strategy.titleRes),
-                    detail = stringResource(strategy.detailRes),
                     selected = settings.collapseStrategy == strategy,
                     onSelect = { actions.onCollapseStrategy(strategy) },
                     modifier = Modifier.testTag(collapseTag(strategy)),
@@ -310,15 +309,6 @@ private val CollapseStrategy.titleRes: Int
             CollapseStrategy.Center -> R.string.settings_collapse_center
             CollapseStrategy.Side -> R.string.settings_collapse_side
             CollapseStrategy.Hide -> R.string.settings_collapse_hide
-        }
-
-@get:StringRes
-private val CollapseStrategy.detailRes: Int
-    get() =
-        when (this) {
-            CollapseStrategy.Center -> R.string.settings_collapse_center_detail
-            CollapseStrategy.Side -> R.string.settings_collapse_side_detail
-            CollapseStrategy.Hide -> R.string.settings_collapse_hide_detail
         }
 
 @get:StringRes

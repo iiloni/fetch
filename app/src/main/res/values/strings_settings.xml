@@ -22,19 +22,16 @@
     <string name="settings_search_title">Search engine</string>
     <string name="settings_search_footer">Searches you type in the address bar go here.</string>
 
-    <string name="settings_scroll_title">While a page scrolls</string>
+    <string name="settings_scroll_title">On scroll</string>
     <string name="settings_collapse_center">Shrink to the center</string>
-    <string name="settings_collapse_center_detail">The bar becomes a small pill at the bottom center</string>
     <string name="settings_collapse_side">Shrink to the side</string>
-    <string name="settings_collapse_side_detail">The small pill moves to a bottom corner</string>
     <string name="settings_collapse_hide">Hide</string>
-    <string name="settings_collapse_hide_detail">The bar slides away until you scroll back up</string>
 
-    <string name="settings_pill_side_title">Address on wide screens</string>
-    <string name="settings_pill_side">Address side</string>
+    <string name="settings_pill_side_title">Address Bar</string>
+    <string name="settings_pill_side">Side</string>
     <string name="settings_pill_side_left">Left</string>
     <string name="settings_pill_side_right">Right</string>
-    <string name="settings_pill_side_footer">On unfolded phones and tablets, the address sits on this side of the tab strip.</string>
+    <string name="settings_pill_side_footer">When the bar shrinks to the side, it goes to this one. On unfolded phones and tablets, the address sits on this side of the tabs.</string>
 
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
