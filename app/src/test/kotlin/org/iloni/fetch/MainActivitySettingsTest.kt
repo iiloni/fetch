@@ -12,6 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
@@ -21,6 +22,7 @@ import org.iloni.fetch.ui.settings.SETTINGS_BACK_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_PAGE_SELECTOR_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_TAG
 import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.settings.appIconTag
 import org.iloni.fetch.ui.settings.openSettingsPage
 import org.iloni.fetch.ui.settings.themeTag
 import org.junit.Assert.assertEquals
@@ -98,6 +100,22 @@ class MainActivitySettingsTest {
         // Closing Settings hands the status bar back to the browser, still in the light theme.
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.runOnIdle { assertEquals(true to true, lightSystemBars()) }
+    }
+
+    @Test
+    fun theAppIconIsSwitchedWithoutLeavingTheApp() {
+        openSettings()
+        compose.openSettingsPage(SettingsPage.Appearance)
+        compose.onNodeWithTag(appIconTag(AppIcon.Dev)).performScrollTo().assertIsSelected()
+
+        compose.onNodeWithTag(appIconTag(AppIcon.Stable)).performClick()
+
+        compose.onNodeWithTag(appIconTag(AppIcon.Stable)).assertIsSelected()
+        // The new tab page and the splash follow this.
+        assertEquals(AppIcon.Stable, app.container.appIcons.current.value)
+        val launched = app.packageManager.getLaunchIntentForPackage(app.packageName)
+        assertEquals("org.iloni.fetch.StableIcon", launched?.component?.className)
+        assertFalse(compose.activity.isFinishing)
     }
 
     @Test

@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.iloni.fetch.R
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
@@ -69,8 +70,8 @@ import org.iloni.fetch.ui.splash.splashFollowing
 import org.iloni.fetch.ui.splash.splashLanding
 
 /**
- * What a tab shows before its first page (spec: New tab page): the wordmark and the pinned
- * shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]); a long
+ * What a tab shows before its first page (spec: New tab page): the wordmark with [appIcon] and
+ * the pinned shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]); a long
  * press edits or removes it, and the `+` tile pins a new one.
  *
  * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
@@ -80,6 +81,7 @@ import org.iloni.fetch.ui.splash.splashLanding
  */
 @Composable
 fun NewTabPage(
+    appIcon: AppIcon,
     shortcuts: ShortcutRepository,
     searchTemplate: String,
     onOpen: (url: String) -> Unit,
@@ -93,6 +95,7 @@ fun NewTabPage(
     val pinned by source.collectAsStateWithLifecycle(initialValue = emptyList())
     val write = rememberLibraryWriter()
     NewTabPageContent(
+        appIcon = appIcon,
         shortcuts = pinned,
         searchTemplate = searchTemplate,
         isPrivate = isPrivate,
@@ -116,6 +119,7 @@ fun NewTabPage(
 
 @Composable
 internal fun NewTabPageContent(
+    appIcon: AppIcon,
     shortcuts: List<PinnedShortcut>,
     searchTemplate: String,
     isPrivate: Boolean,
@@ -156,7 +160,7 @@ internal fun NewTabPageContent(
             if (isPrivate) {
                 PrivateIntro()
             } else {
-                Wordmark(splash = splash)
+                Wordmark(appIcon = appIcon, splash = splash)
                 FlowRow(
                     modifier =
                         Modifier
@@ -211,12 +215,13 @@ internal fun NewTabPageContent(
 }
 
 /**
- * The brand's stacked wordmark: the channel's icon over the "Fetch" lettering, in the
- * proportions Catch, Throw and Bounce use. The icon tells the channels apart; the version and
- * engine are in Settings, under About. On a cold start the [splash]'s icon lands on it.
+ * The brand's stacked wordmark: the app icon in use over the "Fetch" lettering, in the
+ * proportions Catch, Throw and Bounce use. The icon starts as the channel's own; the channel,
+ * version and engine are in Settings, under About. On a cold start the [splash]'s icon lands on it.
  */
 @Composable
 private fun Wordmark(
+    appIcon: AppIcon,
     modifier: Modifier = Modifier,
     splash: SplashHandoff? = null,
 ) {
@@ -234,7 +239,7 @@ private fun Wordmark(
         verticalArrangement = Arrangement.spacedBy(WORDMARK_ICON * WORDMARK_GAP),
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_brand),
+            painter = painterResource(appIcon.brand),
             contentDescription = null,
             modifier = Modifier.size(WORDMARK_ICON).splashLanding(splash),
         )

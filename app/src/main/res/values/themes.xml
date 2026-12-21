@@ -2,7 +2,7 @@
 <resources>
     <!--
         Only the window before Compose draws; FetchTheme styles everything else. The splash
-        (Android 12+) is the channel's adaptive launcher icon on the app's background, so it
+        (Android 12+) is the launched entry's adaptive icon on the app's background, so it
         hands over to the first frame without a change of color. Edge-to-edge from the start:
         transparent bars, with icons that suit the background.
     -->
@@ -31,5 +31,37 @@
         <item name="android:windowSplashScreenBackground">@color/fetch_paper_dark</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <!--
+        The same splashes around the app icon the user chose, for when it is not the application's
+        own. A launch from the home screen draws the chosen entry's icon by itself, but one that
+        names the activity (recents, a notification) would draw the application's. The icon
+        background is never seen, as an adaptive icon brings its own; without one, Android
+        enlarges the icon.
+    -->
+    <style name="Theme.Fetch.Splash.StableIcon" parent="Theme.Fetch">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Light.StableIcon" parent="Theme.Fetch.Splash.Light">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Dark.StableIcon" parent="Theme.Fetch.Splash.Dark">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.PreviewIcon" parent="Theme.Fetch">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Light.PreviewIcon" parent="Theme.Fetch.Splash.Light">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Dark.PreviewIcon" parent="Theme.Fetch.Splash.Dark">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
     </style>
 </resources>

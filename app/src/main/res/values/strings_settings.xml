@@ -42,6 +42,9 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_live_blur">Live blur</string>
     <string name="settings_live_blur_detail">Glass blurs the page behind it. Off, it is a plain tint that uses less power.</string>
+    <string name="settings_app_icon">App icon</string>
+    <string name="settings_app_icon_footer">Shown on your home screen and in Fetch. Your launcher may move it when it changes.</string>
+    <string name="settings_app_icon_failed">Could not change the app icon</string>
 
     <string name="settings_tracking_footer">Tracking Protection applies to every tab, regular and private.</string>
     <string name="settings_tracking_standard">Standard</string>

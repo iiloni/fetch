@@ -15,7 +15,7 @@ fixes, so updates must be easy to take.
 
 **Three channels, side by side.** `stable` (`org.iloni.fetch`), `preview`
 (`org.iloni.fetch.preview`) and `dev` (`org.iloni.fetch.dev`) are product flavors with
-their own application IDs, names and icons. Dev builds are never published.
+their own application IDs, names and default launcher icons (ADR 0002). Dev builds are never published.
 
 **Version codes.** `versionCode` is 1,200,000,000 plus the Release workflow's run number,
 passed as `FETCH_VERSION_CODE`, with `FETCH_VERSION_NAME` alongside; local builds use

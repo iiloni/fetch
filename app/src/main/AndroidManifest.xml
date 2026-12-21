@@ -35,6 +35,12 @@
         android:name="android.hardware.location.gps"
         android:required="false" />
 
+    <!--
+        The application icon is what Android shows outside the launcher (app info, recents,
+        notifications, the default browser picker). Preview keeps Stable's there; only dev
+        replaces it (src/dev/AndroidManifest.xml). The launcher shows the icon of whichever
+        alias below the app icon switcher enabled.
+    -->
     <application
         android:name=".FetchApplication"
         android:allowBackup="false"
@@ -58,14 +64,12 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!--
                 Web links from other apps open in a new tab (MainActivity.onNewIntent), and make
                 Fetch eligible as the default browser. One instance in its own task
-                (singleTask) keeps every link in the same tabs, never in a second copy.
+                (singleTask) keeps every link in the same tabs, never in a second copy. The launcher
+                entry is on the aliases below; the activity itself is never disabled, so links,
+                the default browser role and shortcuts outlive a change of icon.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -75,6 +79,49 @@
                 <data android:scheme="https" />
             </intent-filter>
         </activity>
+
+        <!--
+            The launcher entries, one per app icon (appicon/AppIcons). A build starts with its
+            own channel's enabled (res/values/app_icons.xml in its source set), and the switcher
+            in Settings enables another in its place. Never rename these: Android remembers the
+            choice by name.
+        -->
+        <activity-alias
+            android:name=".StableIcon"
+            android:enabled="@bool/default_stable_icon"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".PreviewIcon"
+            android:enabled="@bool/default_preview_icon"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_preview"
+            android:roundIcon="@mipmap/ic_launcher_preview"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".DevIcon"
+            android:enabled="@bool/default_dev_icon"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dev"
+            android:roundIcon="@mipmap/ic_launcher_dev"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!--
             The media notification's play, pause and stop buttons. Only Fetch's own explicit

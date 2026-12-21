@@ -1,5 +1,6 @@
 package org.iloni.fetch.testing
 
+import android.content.pm.PackageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.AppContainer
 import org.iloni.fetch.FetchApplication
+import org.iloni.fetch.appicon.AppIcon
+import org.iloni.fetch.appicon.LauncherEntries
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.history.HistoryRepository
@@ -245,3 +248,40 @@ fun testDownloadManager(
     )
 
 fun temporaryDirectory(): File = Files.createTempDirectory("fetch-test").toFile().apply { deleteOnExit() }
+
+/**
+ * The launcher's entries in memory, [default] being the one the manifest enables. They are set one
+ * at a time, as Android does before 13; write number [failAtWrite] throws instead.
+ */
+internal class FakeLauncherEntries(
+    private val default: AppIcon,
+    var failAtWrite: Int = 0,
+) : LauncherEntries {
+    val states = mutableMapOf<AppIcon, Int>()
+    var writes = 0
+        private set
+
+    /** The fewest entries the launcher ever had. */
+    var fewestShown = 1
+        private set
+
+    val shown: List<AppIcon>
+        get() =
+            AppIcon.entries.filter {
+                when (state(it)) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> it == default
+                    else -> false
+                }
+            }
+
+    override fun state(icon: AppIcon): Int = states[icon] ?: PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+
+    override fun set(states: List<Pair<AppIcon, Int>>) {
+        for ((icon, state) in states) {
+            if (++writes == failAtWrite) throw SecurityException("refused")
+            this.states[icon] = state
+            fewestShown = minOf(fewestShown, shown.size)
+        }
+    }
+}

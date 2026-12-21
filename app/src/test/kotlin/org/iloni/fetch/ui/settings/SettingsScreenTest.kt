@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.appicon.AppIcon
+import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -49,6 +51,7 @@ import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeExtensionManager
+import org.iloni.fetch.testing.FakeLauncherEntries
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.FetchAppTheme
@@ -89,6 +92,8 @@ class SettingsScreenTest {
             engineClearGate?.await()
             engineClearFailure?.let { throw it }
         }
+    private var channel = ReleaseChannel.Dev
+    private val launcher by lazy { FakeLauncherEntries(AppIcon.defaultFor(channel)) }
     private var open by mutableStateOf(true)
     private var openPage by mutableStateOf(SettingsPage.First)
     private var tier by mutableStateOf(LayoutTier.Compact)
@@ -114,6 +119,7 @@ class SettingsScreenTest {
                         extensions = extensions,
                         cleaner = cleaner,
                         about = ABOUT,
+                        appIcons = remember { AppIcons(channel, launcher) },
                         onOpenLink = { openedLinks += it },
                         tier = tier,
                         updatesContent = updatesContent,
@@ -358,7 +364,7 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                         onBack = {},
                     )
                 }
@@ -372,6 +378,53 @@ class SettingsScreenTest {
         val system = row(themeTag(ThemeMode.System)).fetchSemanticsNode().boundsInRoot
         val dark = compose.onNodeWithTag(themeTag(ThemeMode.Dark)).fetchSemanticsNode().boundsInRoot
         assertTrue(system.left > dark.left)
+    }
+
+    @Test
+    fun appearanceSwitchesTheAppIcon() {
+        show()
+        page(SettingsPage.Appearance)
+        compose.onNodeWithText("App icon").performScrollTo().assertIsDisplayed()
+        row(appIconTag(AppIcon.Dev)).assertIsSelected().assertTextEquals("Dev")
+        row(appIconTag(AppIcon.Stable)).assertIsNotSelected().assertTextEquals("Stable")
+        row(appIconTag(AppIcon.Preview)).assertIsNotSelected().assertTextEquals("Preview")
+
+        row(appIconTag(AppIcon.Preview)).performClick()
+
+        compose.runOnIdle { assertEquals(listOf(AppIcon.Preview), launcher.shown) }
+        row(appIconTag(AppIcon.Preview)).assertIsSelected()
+        row(appIconTag(AppIcon.Dev)).assertIsNotSelected()
+    }
+
+    @Test
+    fun previewOffersStablesIconBesideItsOwn() {
+        channel = ReleaseChannel.Preview
+        show()
+        page(SettingsPage.Appearance)
+        row(appIconTag(AppIcon.Preview)).assertIsSelected()
+        row(appIconTag(AppIcon.Stable)).assertIsNotSelected()
+        compose.onNodeWithTag(appIconTag(AppIcon.Dev)).assertDoesNotExist()
+    }
+
+    @Test
+    fun stableHasNoAppIconToPick() {
+        channel = ReleaseChannel.Stable
+        show()
+        page(SettingsPage.Appearance)
+        row(themeTag(ThemeMode.System)).assertIsDisplayed()
+        compose.onNodeWithText("App icon").assertDoesNotExist()
+        for (icon in AppIcon.entries) compose.onNodeWithTag(appIconTag(icon)).assertDoesNotExist()
+    }
+
+    @Test
+    fun anIconThatCannotBeChangedSaysSoAndStays() {
+        launcher.failAtWrite = 1
+        show()
+        page(SettingsPage.Appearance)
+        row(appIconTag(AppIcon.Stable)).performClick()
+
+        row(appIconTag(AppIcon.Dev)).assertIsSelected()
+        assertEquals("Could not change the app icon", ShadowToast.getTextOfLatestToast())
     }
 
     @Test
@@ -412,7 +465,7 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     onBack = {},
                 )
             }

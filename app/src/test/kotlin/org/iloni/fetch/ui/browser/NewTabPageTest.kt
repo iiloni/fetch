@@ -1,9 +1,15 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -17,6 +23,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -25,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 // No window qualifiers: with them, Robolectric never idles while a dialog holds text fields.
 @RunWith(AndroidJUnit4::class)
@@ -35,12 +43,14 @@ class NewTabPageTest {
     private val shortcuts = FakeShortcutRepository()
     private val opened = mutableListOf<String>()
     private var backgroundTaps = 0
+    private var appIcon by mutableStateOf(AppIcon.Stable)
     private val appName get() = compose.activity.getString(R.string.app_name)
 
     private fun show(isPrivate: Boolean = false) {
         compose.setContent {
             FetchTheme {
                 NewTabPage(
+                    appIcon = appIcon,
                     shortcuts = shortcuts,
                     searchTemplate = SEARCH,
                     onOpen = { opened += it },
@@ -77,6 +87,27 @@ class NewTabPageTest {
         // The channel shows in the icon, and the build in Settings: neither is spelled out here.
         compose.onNodeWithText(appName).assertDoesNotExist()
         compose.onNodeWithText(compose.activity.getString(R.string.channel_dev)).assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theWordmarkWearsTheAppIconInUse() {
+        show()
+        val colors =
+            AppIcon.entries.map { icon ->
+                compose.runOnIdle { appIcon = icon }
+                iconColor()
+            }
+        assertEquals("each icon has its own color: $colors", AppIcon.entries.size, colors.toSet().size)
+        // From Stable's deep iris over Preview's violet to Dev's sky blue.
+        assertEquals("$colors", colors.sortedBy { it.green }, colors)
+    }
+
+    /** The icon's tile near its left edge, clear of the drawing on it. */
+    private fun iconColor(): Color {
+        val pixels = compose.onNodeWithTag(WORDMARK_TAG).captureToImage().toPixelMap()
+        val icon = pixels.width / WORDMARK_WIDTH_IN_ICONS
+        return pixels[(pixels.width / 2 - icon * 0.45f).toInt(), (icon / 2).toInt()]
     }
 
     @Test
@@ -166,6 +197,8 @@ class NewTabPageTest {
     }
 
     private companion object {
+        /** The lettering, the wordmark's widest part, over the icon's width. */
+        const val WORDMARK_WIDTH_IN_ICONS = 1.5f
         const val SEARCH = "https://search.example/?q=%s"
     }
 }

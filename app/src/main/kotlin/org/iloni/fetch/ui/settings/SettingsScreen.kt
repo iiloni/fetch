@@ -67,6 +67,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -116,6 +117,7 @@ class SettingsActions(
     val onExpandOnlyOnTap: (Boolean) -> Unit,
     val onThemeMode: (ThemeMode) -> Unit,
     val onLiveBlur: (Boolean) -> Unit,
+    val onAppIcon: (AppIcon) -> Unit,
     val onTrackingProtection: (TrackingProtectionLevel) -> Unit,
     val onRetryAdBlocker: () -> Unit,
     val onCheckAdBlockerUpdates: () -> Unit,
@@ -125,8 +127,8 @@ class SettingsActions(
 
 /**
  * The v1 Settings screen (spec: Settings), one topic to a [page] ([SettingsPage]): the search
- * engine; how the bar gets out of the way and the address's side on wide screens; theme and live
- * blur; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
+ * engine; how the bar gets out of the way and the address's side on wide screens; theme, live
+ * blur and the app icon; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
  * bar's anchor is not offered: v1 keeps it at the bottom.
  *
  * There is no top bar. Each page opens under its large title, which settles into a small glass
@@ -136,6 +138,7 @@ class SettingsActions(
  * the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
  * Either way the page's content keeps to a comfortable reading width.
  *
+ * Appearance offers the [appIconChoices], [appIcon] being the one in use, when there is a choice.
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
  * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
  * page.
@@ -151,6 +154,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
+    appIcon: AppIcon = AppIcon.Stable,
+    appIconChoices: List<AppIcon> = emptyList(),
     clearing: Boolean = false,
     adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
@@ -160,7 +165,7 @@ fun SettingsScreen(
     // Each page keeps its place while another is shown, and across a fold.
     val scrolls = remember { SettingsPage.entries.associateWith { ScrollState(0) } }
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
-    val state = SettingsPageState(settings, adBlocker, about, clearing, adBlockerCheck)
+    val state = SettingsPageState(settings, adBlocker, about, appIcon, appIconChoices, clearing, adBlockerCheck)
     val body: @Composable (SettingsPage) -> Unit = { shown ->
         SettingsPageBody(
             page = shown,
@@ -509,6 +514,8 @@ internal fun pillSideTag(side: UrlPillSide) = "settings_pill_side_${side.name}"
 
 internal fun themeTag(mode: ThemeMode) = "settings_theme_${mode.name}"
 
+internal fun appIconTag(icon: AppIcon) = "settings_app_icon_${icon.name}"
+
 internal fun trackingTag(level: TrackingProtectionLevel) = "settings_tracking_${level.name}"
 
 private val CONTENT_MAX_WIDTH = 640.dp
@@ -544,7 +551,7 @@ private fun SettingsScreenPreview() {
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
             about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             onBack = {},
         )
     }

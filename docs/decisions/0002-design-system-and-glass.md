@@ -34,13 +34,24 @@ rather than black, which keeps glass and shadows readable and avoids OLED smear.
 
 **The window before the first frame is the app's background.** `Theme.Fetch` paints the
 window and the Android 12+ splash in the palette's paper (`fetch_paper`, light or dark with
-the device), around the channel's adaptive launcher icon, with transparent bars and icons to
+the device), around the launched entry's adaptive icon, with transparent bars and icons to
 suit, so the splash hands over to the first frame with no change of color. When the Theme
 setting differs from the device's mode, `MainActivity` hands the system
 `Theme.Fetch.Splash.Light` or `.Dark` (`SplashScreen.setSplashScreenTheme`, kept by the
 system for the next cold start), holds the splash until the setting and the saved tabs are read
 (at most 400 ms), and `FetchAppTheme` sets the window's background to the theme's. The app's own configuration
 is not overridden: pages keep following the device's mode (spec: Settings).
+
+**The app icon can be switched, and Fetch wears it inside too.** Every build carries the three
+channels' icons and one launcher entry (`activity-alias`) for each. A build offers its own
+channel's icon and those of the channels released after it (stable: Stable; preview: also Stable;
+dev: all three), as Catch, Throw and Bounce do, and the enabled alias is the only record of the
+choice. The new tab page's wordmark follows it. So does the splash: Android draws the launched
+alias's icon by itself, but the application's when a launch names the activity (a notification,
+recents), so when the two differ the splash theme handed to the system names the chosen icon
+(`Theme.Fetch.Splash.*Icon`), and the icon that flies to the wordmark is always the wordmark's.
+The application icon, which Android shows outside the launcher and no switch changes, is Stable's
+on stable and preview, and Dev's on dev only.
 
 **The splash becomes the first screen.** On the new tab page the splash's icon flies to the
 wordmark's and turns into it (`SplashHandoff`, on `FetchMotion.emphasized`). The launcher
@@ -108,7 +119,7 @@ bundled as static font resources in `:core:design`, with their licenses in
 they are used (address, tab title, caption, ...) and maps them onto Material 3's roles.
 
 **The new tab page shows the stacked wordmark.** It follows the companion apps' lockup: the
-channel's icon with "Fetch" under it, 1.5 icon widths wide and 0.1875 below. The icon
+app icon in use with "Fetch" under it, 1.5 icon widths wide and 0.1875 below. The icon
 (`ic_brand`) is generated from `branding/`'s small tier with the launcher icons. The lettering
 (`fetch_lettering`) is a frozen Manrope ExtraBold outline, the typeface the brand spec names,
 tinted `content`; `branding/` has no lettering yet, and this should come from it once it does.

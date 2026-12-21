@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -32,6 +33,8 @@ internal class SettingsPageState(
     val settings: BrowserSettings,
     val adBlocker: AdBlockerStatus,
     val about: AboutInfo,
+    val appIcon: AppIcon,
+    val appIconChoices: List<AppIcon>,
     val clearing: Boolean,
     val adBlockerCheck: AdBlockerCheck,
 )
@@ -55,7 +58,7 @@ internal fun SettingsPageBody(
         }
 
         SettingsPage.Appearance -> {
-            AppearancePage(state.settings, actions)
+            AppearancePage(state, actions)
         }
 
         SettingsPage.Tracking -> {
@@ -171,9 +174,10 @@ private fun ToolbarPage(
 
 @Composable
 private fun AppearancePage(
-    settings: BrowserSettings,
+    state: SettingsPageState,
     actions: SettingsActions,
 ) {
+    val settings = state.settings
     SettingsGroup {
         SettingsSegmentedRow(
             title = stringResource(R.string.settings_theme),
@@ -199,6 +203,14 @@ private fun AppearancePage(
             onCheckedChange = actions.onLiveBlur,
             modifier = Modifier.testTag(SETTINGS_LIVE_BLUR_TAG),
         )
+    }
+    if (state.appIconChoices.size > 1) {
+        SettingsGroup(
+            title = stringResource(R.string.settings_app_icon),
+            footer = stringResource(R.string.settings_app_icon_footer),
+        ) {
+            AppIconPicker(choices = state.appIconChoices, selected = state.appIcon, onSelect = actions.onAppIcon)
+        }
     }
 }
 

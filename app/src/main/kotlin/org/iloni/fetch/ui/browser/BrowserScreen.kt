@@ -77,6 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
+import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
@@ -144,8 +145,9 @@ import org.iloni.fetch.ui.tabs.asTabPictures
  * typed, a search in the page and any open sheet stay as they are, and no page reloads.
  * [showDebugTools] adds Milestone 1's debug panel to the menu. [appLauncher] starts links that
  * belong to other apps, and [onReturnToApp] leaves Fetch for the app that sent a tab's link
- * (both default to the activity's). The new tab page's pinned [shortcuts] and the menu's
- * Bookmarks and History sheets ([library]) default to the app's. [downloads] adds the menu's
+ * (both default to the activity's). The new tab page's icon ([appIcons]) and pinned
+ * [shortcuts], and the menu's Bookmarks and History sheets ([library]), default to the app's.
+ * [downloads] adds the menu's
  * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
@@ -163,6 +165,7 @@ fun BrowserScreen(
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
     pictureInPicture: Boolean = false,
+    appIcons: AppIcons = LocalContext.current.appContainer.appIcons,
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
@@ -178,6 +181,7 @@ fun BrowserScreen(
     val latestPage by rememberUpdatedState(page)
     val findState by (session?.findState ?: NoFind).collectAsStateWithLifecycle()
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
+    val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
     val tier = LayoutTierPolicy.tier(window, debug.tierOverride)
@@ -509,6 +513,7 @@ fun BrowserScreen(
                 }
                 if (showNewTabPage) {
                     NewTabPage(
+                        appIcon = appIcon,
                         shortcuts = shortcuts,
                         searchTemplate = searchTemplate,
                         onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },

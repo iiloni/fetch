@@ -15,9 +15,10 @@ Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
 `MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
 `FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` live, from
-`AppContainer.themeMode`), opened from a splash in the palette's paper around the channel's icon
+`AppContainer.themeMode`), opened from a splash in the palette's paper around the app icon in use
 (`Theme.Fetch`, with `Theme.Fetch.Splash.Light` and `.Dark` handed to `setSplashScreenTheme`
-for a Theme setting other than the device's, and held until the setting and the saved tabs are
+for a Theme setting other than the device's, and their `StableIcon` and `PreviewIcon` variants
+for a chosen app icon that is not the application's, and held until the setting and the saved tabs are
 read and the open page's picture is ready, at most 400 ms), which `SplashHandoff` (`ui/splash`)
 hands over: its icon flies to the new tab page's wordmark and becomes it, or it fades over
 anything else and with reduced motion),
@@ -80,7 +81,7 @@ controls growing in at their own pace once the glass has passed them, and going 
 off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
-for a closed regular tab), the new tab page (`NewTabPage`: the stacked wordmark (the channel's icon, `ic_brand`, over the tinted
+for a closed regular tab), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
@@ -100,7 +101,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme and live blur (which Settings' own
-glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
+glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
 `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
@@ -143,7 +144,16 @@ opens finished files and cancels or removes entries), and `MediaSessionBridge`, 
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
 microphone and location for sites the user allows, and picture-in-picture for the
-activity. `BrowserController` (held by
+activity. The app icon switcher (`appicon/`: `AppIcon`, `AppIcons`) switches the launcher entry:
+the manifest's `MAIN`/`LAUNCHER` filter is on three `activity-alias`es of `MainActivity`
+(`.StableIcon`, `.PreviewIcon`, `.DevIcon`), each channel enabling its own by default
+(`res/values/app_icons.xml` in its source set), and `AppIcons.select` enables the chosen one before
+disabling the others, restoring them if that fails. Stable offers only its own icon, preview also
+Stable's, dev all three. Android keeps the choice; `AppIcons.current` carries it to the wordmark, the
+splash and Settings. `MainActivity` itself is never disabled, so links, the browser role and
+`am start` do not depend on the icon. The application icon, which Android shows outside the
+launcher, is Stable's on stable and preview and Dev's on dev (`src/dev/AndroidManifest.xml`).
+`BrowserController` (held by
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
 with its active tab, and the mode showing): it opens, selects (including the adjacent
 tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
@@ -226,7 +236,8 @@ saved tabs, each behind a repository interface) and DataStore settings
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
 reordering is still to come.
-Launcher icons and the wordmark's icon (`ic_brand`) are generated from `branding/` for each channel. CI runs
+Launcher icons and Fetch's own drawings of them (`ic_brand`) are generated from `branding/`, all three
+channels' into `app/src/main/res` (`_preview` and `_dev` suffixes; stable's have none). CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,
 `promote-release.yml`, `release.yml`, over `scripts/release.py`; `docs/releases.md`) tag,
 build, verify and publish signed stable and preview APKs, all gated on `RELEASES_ENABLED` and
@@ -243,7 +254,7 @@ Update this section as features land, rather than describing what is planned.
 
 | Path | What lives there |
 | --- | --- |
-| `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's icon. |
+| `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's default launcher entry. |
 | `core/design` | Tokens, theme, type (bundled fonts in `res/font`), shapes, motion, haptics, Haze glass. No engine or data dependencies. |
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
@@ -393,8 +404,11 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   signing config on the release build type: it would override the flavors'.
 - The Android SDK packages are installed in `ci.yml`, `release.yml` and `geckoview-bump.yml`;
   move all three with `compileSdk` or the build tools.
-- Launcher icons in `app/src/*/res` are generated; `check` refuses hand edits. Change
-  `branding/` (the owner's package) and run `./scripts/dev.sh icons`.
+- Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a
+  channel's source set, which would override them. Change `branding/` (the owner's package) and
+  run `./scripts/dev.sh icons`.
+- Never rename or remove the manifest's `*Icon` aliases: Android remembers which is enabled by
+  name, so an installed app could lose its launcher entry.
 - Room schema changes need a version bump, a migration and the regenerated JSON in
   `core/data/schemas`.
 - Never install a debug build under the stable or preview application ID: the installer

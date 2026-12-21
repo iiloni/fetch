@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.appicon.AppIcon
+import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -26,6 +28,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeLauncherEntries
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
@@ -97,6 +100,7 @@ class SettingsOverBrowserTest {
                         extensions = engine.extensions,
                         cleaner = library.cleaner,
                         about = AboutInfo("0.1.0", 1, ReleaseChannel.Dev, engine.info),
+                        appIcons = AppIcons(ReleaseChannel.Dev, FakeLauncherEntries(AppIcon.Dev)),
                         onOpenLink = { url ->
                             settingsOpen = false
                             controller.openTab(url, isPrivate = false)
