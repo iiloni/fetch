@@ -10,20 +10,28 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.fetchGlass
+import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.ui.bar.BarAnchor
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -66,6 +74,12 @@ class TabSwitcherTransition internal constructor() {
 
     private var switcher: LayoutCoordinates? = null
 
+    /**
+     * The cards' layer, inside the growth from the pill ([switcherTransition]): cards are
+     * measured from here, so a card measured as the switcher grows is where it will rest.
+     */
+    private var cards: LayoutCoordinates? = null
+
     /** The grids showing, whose visible items are the only cards a hero may fly to. */
     private val grids = mutableSetOf<LazyGridState>()
 
@@ -77,6 +91,16 @@ class TabSwitcherTransition internal constructor() {
 
     /** The hero's card at rest, as the flight started: what the zoom and the hero land on. */
     private var restBounds: Rect? = null
+
+    /**
+     * The bar's pill, when the switcher stands over a bar: the dock's toggle grows out of it and
+     * goes back into it ([DockShell]), carrying what the pill shows. Set while composing, before
+     * the switcher reads it, so it never changes the switcher's shape mid-way.
+     */
+    internal var bar: BarAnchor? = null
+
+    /** Where the dock's toggle sits, in the switcher's coordinates. */
+    private var toggleBounds by mutableStateOf<Rect?>(null)
 
     /** Read while drawing or laying out: it changes every frame. */
     internal val fraction: Float get() = progress.value
@@ -170,6 +194,48 @@ class TabSwitcherTransition internal constructor() {
         switcher = coordinates
     }
 
+    internal fun cardsPlaced(coordinates: LayoutCoordinates) {
+        cards = coordinates
+    }
+
+    internal fun togglePlaced(toggle: LayoutCoordinates) {
+        val root = switcher ?: return
+        if (!root.isAttached || !toggle.isAttached) return
+        toggleBounds = root.localBoundingBoxOf(toggle, clipBounds = false)
+    }
+
+    /**
+     * Where the dock's glass shows now, in the switcher's coordinates: on the bar's pill at 0,
+     * on the toggle at 1. A bar off screen (in fullscreen, or with the keyboard up) has no pill
+     * to grow from, so the toggle rises from below the screen instead.
+     */
+    internal fun shellBounds(): Rect? {
+        val toggle = toggleBounds ?: return null
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        val pill =
+            bar
+                ?.bounds
+                ?.takeIf { it != Rect.Zero }
+                ?.translate(-root.positionInRoot())
+                ?: toggle.translate(0f, root.size.height - toggle.top)
+        return lerp(pill, toggle, fraction.coerceIn(0f, 1f))
+    }
+
+    /** The pill's face fades as the shell leaves it and comes back as the shell returns. */
+    internal val faceAlpha: Float get() = 1f - ramp(fraction, FACE_FADE)
+
+    /**
+     * The shell's glass, from the pill's thin glass to the toggle's thick glass, which its muted
+     * counts need over the cards (ADR 0002).
+     */
+    internal val shellThickness: Float get() = ramp(fraction, SHELL_THICKEN)
+
+    /** The toggle's segments come in once the pill's face has mostly gone. */
+    internal val segmentsAlpha: Float get() = ramp(fraction - SEGMENTS_FROM, 1f - SEGMENTS_FROM)
+
+    /** New tab, Done and "Close all private tabs" grow in beside the shell as it narrows. */
+    internal val arrival: Float get() = ramp(fraction - ARRIVAL_FROM, 1f - ARRIVAL_FROM)
+
     internal fun cardPlaced(
         tabId: String,
         picture: LayoutCoordinates,
@@ -177,7 +243,7 @@ class TabSwitcherTransition internal constructor() {
         // Cards are measured at rest: in flight the zoom moves them, and the zoom is worked out
         // from where they rest.
         if (flying) return
-        val root = switcher ?: return
+        val root = cards ?: switcher ?: return
         if (!root.isAttached || !picture.isAttached) return
         cardBounds[tabId] = root.localBoundingBoxOf(picture, clipBounds = false)
     }
@@ -243,9 +309,40 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
         }
     }
 
-/** The switcher's own chrome fading around the hero. */
-internal fun Modifier.switcherChrome(transition: TabSwitcherTransition?): Modifier =
-    if (transition == null) this else graphicsLayer { alpha = transition.chromeAlpha }
+/**
+ * The dock, when the switcher has no bar to grow it from: it rises with the hero, or grows from
+ * the pill with the rest of the switcher. With a bar, the dock stays put and its pieces arrive
+ * one by one ([dockArrival], [DockShell]).
+ */
+internal fun Modifier.dockWithoutBar(transition: TabSwitcherTransition?): Modifier =
+    if (transition == null || transition.bar != null) {
+        this
+    } else {
+        switcherTransition(transition).graphicsLayer {
+            if (!transition.flying) return@graphicsLayer
+            alpha = transition.chromeAlpha
+            // The dock rises into place as the switcher comes in around the hero.
+            translationY = (1f - transition.fraction.coerceIn(0f, 1f)) * size.height
+        }
+    }
+
+/** A dock control growing in beside the shell as it narrows into the toggle. */
+internal fun Modifier.dockArrival(transition: TabSwitcherTransition?): Modifier =
+    if (transition?.bar == null) {
+        this
+    } else {
+        graphicsLayer {
+            val arrival = transition.arrival
+            alpha = arrival
+            val scale = ARRIVAL_SCALE + (1f - ARRIVAL_SCALE) * arrival
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+
+/** The toggle's segments, coming in on the shell once the pill's face has gone. */
+internal fun Modifier.dockSegments(transition: TabSwitcherTransition?): Modifier =
+    if (transition?.bar == null) this else graphicsLayer { alpha = transition.segmentsAlpha }
 
 /** The switcher's background, behind the hero as soon as it leaves the page. */
 internal fun Modifier.switcherBackdrop(transition: TabSwitcherTransition?): Modifier =
@@ -309,6 +406,52 @@ internal fun SwitcherHero(
     )
 }
 
+/**
+ * The dock's glass while the switcher stands over a bar: the bar's pill (its glass and, on it,
+ * [BarAnchor.face]) at first, morphing into the toggle's glass as [TabSwitcherTransition.fraction]
+ * runs, and back again. Between the two the pill's face fades out and the toggle's segments,
+ * drawn over this, fade in: one surface changing what it shows, as Catch's dock turns into a
+ * note's toolbar.
+ */
+@Composable
+internal fun DockShell(
+    transition: TabSwitcherTransition,
+    modifier: Modifier = Modifier,
+) {
+    val glass = FetchTheme.glass
+    val shape = FetchTheme.shapes.pill
+    Box(
+        modifier
+            .layout { measurable, constraints ->
+                val bounds = transition.shellBounds() ?: Rect.Zero
+                val placeable =
+                    measurable.measure(
+                        Constraints.fixed(
+                            bounds.width.roundToInt().coerceAtLeast(0),
+                            bounds.height.roundToInt().coerceAtLeast(0),
+                        ),
+                    )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt())
+                }
+            }
+            // The toggle over it says what it is; the shell is only its glass.
+            .clearAndSetSemantics { testTag = TAB_DOCK_SHELL_TAG },
+    ) {
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = 1f - transition.shellThickness }.fetchGlass(glass, shape))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = transition.shellThickness }.fetchGlassThick(glass, shape))
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    alpha = transition.faceAlpha
+                    this.shape = shape
+                    clip = true
+                }.drawBehind { transition.bar?.face?.let { face -> drawLayer(face) } },
+        )
+    }
+}
+
 /** 0 at [fraction] 0 (or below), rising to 1 by [over]. */
 private fun ramp(
     fraction: Float,
@@ -330,9 +473,23 @@ private const val HERO_CARD_FROM = 0.5f
 /** Cards a hair past an edge (rounding) still fly. */
 private const val EDGE_SLOP = 1f
 
+/** The pill's face is gone by this much of the way in, and back only this late out. */
+private const val FACE_FADE = 0.35f
+
+/** The shell's glass is the toggle's by this much of the way in. */
+private const val SHELL_THICKEN = 0.5f
+
+/** The toggle's segments start to come in here. */
+private const val SEGMENTS_FROM = 0.25f
+
+/** New tab, Done and "Close all private tabs" start to grow in here, from this scale. */
+private const val ARRIVAL_FROM = 0.3f
+private const val ARRIVAL_SCALE = 0.5f
+
 /** The pill sits at the bottom center: the switcher grows from there and returns to it. */
 private val FromThePill = TransformOrigin(0.5f, 1f)
 private const val PILL_SCALE = 0.88f
 private const val PILL_LIFT_FRACTION = 8
 
 const val TAB_HERO_TAG = "tab_hero"
+const val TAB_DOCK_SHELL_TAG = "tab_dock_shell"

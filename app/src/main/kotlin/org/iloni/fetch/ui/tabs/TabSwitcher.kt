@@ -189,15 +189,26 @@ fun TabSwitcher(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .switcherTransition(transition)
                     .onPlaced { transition?.placed(it) }
                     .consumeTaps()
                     .semantics { paneTitle = title }
                     .testTag(TAB_SWITCHER_TAG),
         ) {
             // Behind the hero from its first frame, so the page never shows around it.
-            Box(Modifier.fillMaxSize().switcherBackdrop(transition).background(background))
-            Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .switcherTransition(transition)
+                    .switcherBackdrop(transition)
+                    .background(background),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .switcherTransition(transition)
+                    .onPlaced { transition?.cardsPlaced(it) }
+                    .fetchGlassSource(glass),
+            ) {
                 AnimatedContent(
                     targetState = showingPrivate,
                     transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
@@ -222,6 +233,7 @@ fun TabSwitcher(
                     if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
                 }
             }
+            if (transition?.bar != null) DockShell(transition)
             Column(
                 modifier =
                     Modifier
@@ -231,13 +243,8 @@ fun TabSwitcher(
                         .onSizeChanged {
                             measuredDockHeight = with(density) { it.height.toDp() }
                             transition?.dockHeightPx = it.height
-                        }.switcherChrome(transition)
-                        .graphicsLayer {
-                            // The dock rises into place as the switcher comes in around the hero.
-                            if (transition?.flying == true) {
-                                translationY = (1f - transition.fraction.coerceIn(0f, 1f)) * size.height
-                            }
-                        }.windowInsetsPadding(
+                        }.dockWithoutBar(transition)
+                        .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ).padding(horizontal = spacing.gutter)
                         .padding(bottom = spacing.pillMargin)
@@ -260,6 +267,7 @@ fun TabSwitcher(
                     privateCount = privateTabs.size,
                     showingPrivate = showingPrivate,
                     actions = actions,
+                    transition = transition,
                 )
             }
         }
@@ -604,11 +612,14 @@ private fun Dock(
     privateCount: Int,
     showingPrivate: Boolean,
     actions: TabSwitcherActions,
+    transition: TabSwitcherTransition?,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val glass = FetchTheme.glass
     val shapes = FetchTheme.shapes
+    // Over a bar, the toggle's glass is the shell that grows out of the bar's pill.
+    val shell = transition?.bar != null
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
         if (showingPrivate && privateCount > 0) {
@@ -616,6 +627,7 @@ private fun Dock(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .dockArrival(transition)
                         .fetchGlassThick(glass, shapes.pill)
                         .clip(shapes.pill)
                         .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
@@ -644,7 +656,13 @@ private fun Dock(
                     Modifier
                         .weight(1f)
                         .testTag(TAB_SEGMENTS_TAG)
-                        .fetchGlassThick(glass, shapes.pill)
+                        .then(
+                            if (shell) {
+                                Modifier.onGloballyPositioned { transition?.togglePlaced(it) }
+                            } else {
+                                Modifier.fetchGlassThick(glass, shapes.pill)
+                            },
+                        ).dockSegments(transition)
                         .padding(spacing.pillInset)
                         .selectableGroup(),
             ) {
@@ -682,7 +700,7 @@ private fun Dock(
                 onClick = actions.onNewTab,
                 size = controlHeight,
                 fill = if (showingPrivate) colors.privateAccent else colors.accent,
-                modifier = Modifier.testTag(TAB_NEW_TAG),
+                modifier = Modifier.dockArrival(transition).testTag(TAB_NEW_TAG),
             ) {
                 Icon(
                     imageVector = FetchIcons.Plus,
@@ -694,7 +712,7 @@ private fun Dock(
                 label = stringResource(R.string.tabs_done),
                 onClick = actions.onDismiss,
                 size = controlHeight,
-                modifier = Modifier.testTag(TAB_DONE_TAG),
+                modifier = Modifier.dockArrival(transition).testTag(TAB_DONE_TAG),
             ) {
                 Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
             }

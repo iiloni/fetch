@@ -32,6 +32,7 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
@@ -44,6 +45,7 @@ import org.iloni.fetch.ui.tabs.PRIVATE_TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.PRIVATE_TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.TAB_CLOSE_ALL_PRIVATE_TAG
+import org.iloni.fetch.ui.tabs.TAB_DOCK_SHELL_TAG
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
@@ -184,10 +186,17 @@ class MultiTabScreenTest {
         val sessions = engine.sessions.size
         val loads = one.loadedUrls.size to two.loadedUrls.size
         val captures = two.thumbnailCaptures
+        val pill = compose.onNodeWithTag(BAR_TAG).fetchSemanticsNode().boundsInRoot
 
         // Mid-flight the hero carries the page into its card; the page's surface stays put under it.
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        frames(FRAME_MS)
+        // The dock's toggle starts as the bar's own pill.
+        val shell = compose.onNodeWithTag(TAB_DOCK_SHELL_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(pill.left, shell.left, 1f)
+        assertEquals(pill.top, shell.top, 1f)
+        assertEquals(pill.width, shell.width, 1f)
         frames(HERO_MIDWAY_MS)
         compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
         assertEquals(surface, surfaceNode())
@@ -484,5 +493,7 @@ class MultiTabScreenTest {
 
         /** Into the switcher's hero flight, well before it settles. */
         const val HERO_MIDWAY_MS = 80L
+
+        const val FRAME_MS = 16L
     }
 }

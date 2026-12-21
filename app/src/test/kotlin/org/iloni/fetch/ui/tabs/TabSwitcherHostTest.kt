@@ -24,7 +24,9 @@ import org.iloni.fetch.browser.BrowsingMode
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.bar.BarAnchor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +45,7 @@ class TabSwitcherHostTest {
     private var tabs by mutableStateOf(state(NORMAL, active = "two"))
     private val selected = mutableListOf<String>()
     private val closed = mutableListOf<String>()
+    private var bar: BarAnchor? = null
 
     private fun show() {
         compose.setContent {
@@ -73,6 +76,7 @@ class TabSwitcherHostTest {
                             ),
                         title = { it.title },
                         host = { it.url.removePrefix("https://").removeSuffix("/") },
+                        bar = bar,
                     )
                 }
             }
@@ -197,6 +201,62 @@ class TabSwitcherHostTest {
         advance(LANDED_MS - NEARLY_DONE_MS)
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun theToggleGrowsOutOfTheBarsPillAndGoesBack() {
+        val pill = barAt(::pillAtTheBottom)
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(FRAME_MS)
+
+        // The switcher takes the bar's place on the pill itself, then narrows it into the toggle.
+        assertTrue("the bar lends its pill as the switcher comes", pill.lent)
+        assertSame(pill.bounds, shellBounds(), tolerance = 1f)
+        advance(HALFWAY_MS)
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        val midway = shellBounds()
+        assertTrue("the shell ($midway) narrows from the pill (${pill.bounds})", midway.width < pill.bounds.width - 1f)
+        assertTrue("the shell ($midway) is still wider than the toggle ($toggle)", midway.width > toggle.width + 1f)
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertSame(bounds(TAB_SEGMENTS_TAG), shellBounds(), tolerance = 1f)
+        assertTrue("the pill stays lent while the switcher shows", pill.lent)
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Done").performClick()
+        advance(NEARLY_DONE_MS)
+        val returning = shellBounds()
+        assertTrue("the shell ($returning) is nearly the pill again", returning.width > midway.width)
+        advance(LANDED_MS - NEARLY_DONE_MS)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertFalse("the bar has its pill back as the switcher goes", pill.lent)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun withTheBarOffScreenTheToggleRisesFromBelow() {
+        barAt { _, _ -> Rect.Zero }
+        show()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(FRAME_MS)
+        val root = bounds(TAB_SWITCHER_TAG)
+        assertTrue("the shell starts below the screen: ${shellBounds()}", shellBounds().top >= root.bottom - 1f)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertSame(bounds(TAB_SEGMENTS_TAG), shellBounds(), tolerance = 1f)
+    }
+
+    @Test
+    fun withoutABarTheDockHasNoShell() {
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_DOCK_SHELL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SEGMENTS_TAG).assertExists()
     }
 
     @Test
@@ -415,6 +475,45 @@ class TabSwitcherHostTest {
             .onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true)
             .fetchSemanticsNode()
             .boundsInRoot
+
+    /** A bar whose pill is at [where] in the root, given the root's size. */
+    private fun barAt(where: (width: Float, height: Float) -> Rect): BarAnchor {
+        val anchor = BarAnchor()
+        val (width, height) = with(compose.density) { 411.dp.toPx() to 914.dp.toPx() }
+        anchor.bounds = where(width, height)
+        bar = anchor
+        return anchor
+    }
+
+    /** Where the Compact bar's pill sits: across the bottom, inside the gutters and margin. */
+    private fun pillAtTheBottom(
+        width: Float,
+        height: Float,
+    ): Rect =
+        with(compose.density) {
+            val gutter = 16.dp.toPx()
+            val bottom = height - 12.dp.toPx()
+            Rect(gutter, bottom - 56.dp.toPx(), width - gutter, bottom)
+        }
+
+    private fun shellBounds(): Rect =
+        compose
+            .onNodeWithTag(TAB_DOCK_SHELL_TAG, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+    private fun assertSame(
+        expected: Rect,
+        actual: Rect,
+        tolerance: Float,
+    ) {
+        listOf(
+            expected.left to actual.left,
+            expected.top to actual.top,
+            expected.right to actual.right,
+            expected.bottom to actual.bottom,
+        ).forEach { (e, a) -> assertEquals("$actual is not $expected", e, a, tolerance) }
+    }
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 

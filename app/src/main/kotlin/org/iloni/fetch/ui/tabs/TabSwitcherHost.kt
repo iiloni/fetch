@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.tabs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,7 @@ import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.bar.BarAnchor
 
 /** What the switcher asks of the browser. */
 data class TabSwitcherCallbacks(
@@ -36,7 +38,9 @@ data class TabSwitcherCallbacks(
  * The [TabSwitcher] over the browser while [open]. It comes and goes on the zoom curve
  * (`FetchMotion.zoom`, ADR 0002), the page shrinking into its tab's card and the card growing back
  * into the page, or the tab just picked growing into its page; when that card is out of view
- * the switcher grows out of the pill instead (see [TabSwitcherTransition]). The page is never
+ * the switcher grows out of the pill instead (see [TabSwitcherTransition]). Given the [bar]'s
+ * pill, the dock's Tabs / Private toggle grows out of it and goes back into it, the pill's face
+ * giving way to the toggle's, as Catch's dock becomes a note's toolbar. The page is never
  * moved or detached for it. It shows the set [showingPrivate] picks, which only changes what is
  * listed: the tab on screen changes when one is picked or opened.
  *
@@ -56,6 +60,7 @@ fun TabSwitcherHost(
     modifier: Modifier = Modifier,
     pictures: TabPictures? = null,
     liveBlur: Boolean = true,
+    bar: BarAnchor? = null,
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
@@ -63,6 +68,7 @@ fun TabSwitcherHost(
     val latestCallbacks by rememberUpdatedState(callbacks)
     val latestTabs by rememberUpdatedState(tabs)
     val transition = rememberTabSwitcherTransition()
+    transition.bar = bar
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
     // A new tab has no card to grow from yet (and the tabs passed in may not show it yet).
@@ -102,6 +108,12 @@ fun TabSwitcherHost(
     }
     val latestOpen by rememberUpdatedState(open)
     val present by remember { derivedStateOf { latestOpen || transition.progress.value > 0f } }
+    // The switcher draws the bar's pill while it is here (DockShell). Both read this while
+    // drawing, and this runs before the frame draws, so the two trade places on one frame.
+    if (bar != null) {
+        SideEffect { bar.lent = present }
+        DisposableEffect(bar) { onDispose { bar.lent = false } }
+    }
     // Android may end the process once the app is in the background, and the tabs are saved
     // then: a tab the user closed must not come back at the next launch.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commitPendingClose() }
