@@ -307,6 +307,70 @@ class BrowserScreenTest {
     }
 
     @Test
+    fun aPagePutBackWhereItWasLeavesTheBarAlone() {
+        show()
+        load()
+        compose.runOnIdle { session.placeAt(600) }
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        scrollTo(640, 700)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageIsCoveredUntilItsSessionFirstPaints() {
+        show()
+        compose.runOnIdle { controller.submit("example.com", SEARCH) }
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { session.paint() }
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+
+        // The engine keeps the last page up until the next one paints.
+        compose.runOnIdle { controller.submit("example.org", SEARCH) }
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPageThatLoadsWithoutPaintingIsUncovered() {
+        show()
+        compose.runOnIdle { controller.submit("example.com", SEARCH) }
+        compose.runOnIdle { session.update { it.copy(isLoading = false) } }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLinkOnItsWayShowsItsHostRatherThanTheNewTabPage() {
+        show()
+        compose.runOnIdle {
+            controller.openFromApp("https://example.com/")
+            // As the engine reports it: nothing yet.
+            session.update { it.copy(url = "", isLoading = false) }
+        }
+        compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://example.com/")
+    }
+
+    @Test
+    fun aLinkThatNeverStartsLoadingLeavesTheNewTabPage() {
+        show()
+        compose.runOnIdle {
+            controller.openFromApp("https://example.com/")
+            session.update { it.copy(url = "", isLoading = false) }
+        }
+        compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(10_500)
+        compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun theSideStrategyCollapsesToTheThumbsCorner() {
         show(browserSettings = BrowserSettings(collapseStrategy = CollapseStrategy.Side))
         load()
@@ -849,6 +913,8 @@ class BrowserScreenTest {
     private companion object {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+
+        const val SEARCH = "https://search.example/?q=%s"
 
         /** Into a bar spring's move: the Back / Forward pill's flight out, the field's glide to the middle. */
         const val FLIGHT_SAMPLE_MS = 80L

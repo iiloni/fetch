@@ -41,6 +41,9 @@ import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
 import org.iloni.fetch.ui.settings.SettingsHost
 import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.splash.AndroidSplashLayer
+import org.iloni.fetch.ui.splash.SplashExit
+import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.updates.UpdatePromptHost
 import org.iloni.fetch.ui.updates.UpdatesHost
 
@@ -58,8 +61,8 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * ([EnginePromptHost]) and the download confirmation ([DownloadPromptHost]) over both, so a
  * page that asks while Settings is open is still answered. Everything is drawn in the Theme
  * setting ([FetchAppTheme]), from a cold start's splash on: the system draws that before Fetch
- * runs, so the activity hands it the setting's theme for next time and holds it until the
- * setting is read.
+ * runs, so the activity hands it the setting's theme for next time, holds it until the setting
+ * and the saved tabs are read, and plays its exit ([SplashHandoff]).
  *
  * The self-updater checks at launch (at most daily, stable and preview only), lives on Settings'
  * Updates page and, the first time it finds a release, offers it in a dialog over the browser
@@ -78,6 +81,8 @@ class MainActivity : ComponentActivity() {
     // Whether a composition has drawn in the Theme setting rather than the device's mode yet.
     private var themeComposed = false
 
+    private val splash = SplashHandoff()
+
     // The activity's, not the composition's: a link from another app closes Settings so its tab
     // shows, and a recreation keeps it open (saved below).
     private var settingsOpen by mutableStateOf(false)
@@ -92,7 +97,8 @@ class MainActivity : ComponentActivity() {
         val container = appContainer
         // Starts reading the Theme setting now, so it is usually known by the first frame.
         container.themeMode
-        holdSplashUntilThemeIsKnown()
+        holdSplashUntilReady()
+        splashScreen.setOnExitAnimationListener { view -> splash.begin(AndroidSplashLayer(view, window)) }
         followThemeInSplash()
         container.engine.setActivityLauncher(engineActivities)
         // A recreated activity is handed the intent that first started it; its link is a tab already.
@@ -125,6 +131,7 @@ class MainActivity : ComponentActivity() {
                             settingsOpen = true
                         },
                         covered = settingsOpen && !inPictureInPicture,
+                        splash = splash,
                     )
                     SettingsHost(
                         // Only the page shows in picture-in-picture; Settings is still open after.
@@ -154,6 +161,7 @@ class MainActivity : ComponentActivity() {
                             settingsOpen = true
                         },
                     )
+                    SplashExit(splash, toWordmark = !settingsOpen)
                 }
             }
         }
@@ -170,6 +178,11 @@ class MainActivity : ComponentActivity() {
         openLink(intent)
     }
 
+    override fun onPause() {
+        super.onPause()
+        appContainer.browser.onLeaving()
+    }
+
     // Android may end the process from here on: the tabs are saved now.
     override fun onStop() {
         super.onStop()
@@ -184,11 +197,12 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Keeps the splash up until the composition has the Theme setting (usually well before the
-     * first frame is ready anyway), so the first frame is drawn in it rather than in the device's
-     * mode and then redrawn. Never longer than [SPLASH_HOLD_MAX_MS]: a slow read shows the device's mode.
+     * Keeps the splash up until the composition has the Theme setting and the first screen is
+     * settled ([SplashHandoff.screenReady]): the saved tabs are back and the open page's cover has its
+     * picture. What it uncovers is then drawn once, rather than in the device's mode or as a new
+     * tab first. Never longer than [SPLASH_HOLD_MAX_MS]: a slow read shows what there is.
      */
-    private fun holdSplashUntilThemeIsKnown() {
+    private fun holdSplashUntilReady() {
         val content = findViewById<View>(android.R.id.content)
         val start = SystemClock.uptimeMillis()
         content.viewTreeObserver.addOnPreDrawListener(
@@ -197,6 +211,7 @@ class MainActivity : ComponentActivity() {
                     val ready =
                         splashMayEnd(
                             themeKnown = themeComposed,
+                            screenReady = splash.screenReady,
                             heldMillis = SystemClock.uptimeMillis() - start,
                         )
                     if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
@@ -257,13 +272,14 @@ class MainActivity : ComponentActivity() {
 
 private const val STATE_SETTINGS_OPEN = "settingsOpen"
 
-/** The longest the splash waits for the Theme setting. */
+/** The longest the splash waits for the Theme setting and the saved tabs. */
 internal const val SPLASH_HOLD_MAX_MS = 400L
 
 internal fun splashMayEnd(
     themeKnown: Boolean,
+    screenReady: Boolean,
     heldMillis: Long,
-): Boolean = themeKnown || heldMillis >= SPLASH_HOLD_MAX_MS
+): Boolean = (themeKnown && screenReady) || heldMillis >= SPLASH_HOLD_MAX_MS
 
 /** The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. */
 @StyleRes

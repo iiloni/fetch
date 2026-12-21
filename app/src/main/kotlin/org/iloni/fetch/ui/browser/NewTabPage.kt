@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,9 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.library.rememberLibraryWriter
+import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.splash.splashFollowing
+import org.iloni.fetch.ui.splash.splashLanding
 
 /**
  * What a tab shows before its first page (spec: New tab page): the wordmark and the pinned
@@ -71,7 +75,8 @@ import org.iloni.fetch.ui.library.rememberLibraryWriter
  *
  * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
  * regular browsing's, so they are neither shown nor editable there, and the page never reads
- * them. [onBackgroundTap] reports a tap outside any control, which ends address editing.
+ * them. [onBackgroundTap] reports a tap outside any control, which ends address editing. The
+ * icon of a cold start's [splash] flies to the wordmark's.
  */
 @Composable
 fun NewTabPage(
@@ -81,6 +86,7 @@ fun NewTabPage(
     modifier: Modifier = Modifier,
     isPrivate: Boolean = false,
     onBackgroundTap: () -> Unit = {},
+    splash: SplashHandoff? = null,
 ) {
     val source: Flow<List<PinnedShortcut>> =
         remember(shortcuts, isPrivate) { if (isPrivate) flowOf(emptyList()) else shortcuts.shortcuts() }
@@ -104,6 +110,7 @@ fun NewTabPage(
         onRemove = { shortcut -> write { shortcuts.unpin(shortcut.id) } },
         onBackgroundTap = onBackgroundTap,
         modifier = modifier,
+        splash = splash,
     )
 }
 
@@ -118,6 +125,7 @@ internal fun NewTabPageContent(
     onRemove: (PinnedShortcut) -> Unit,
     onBackgroundTap: () -> Unit,
     modifier: Modifier = Modifier,
+    splash: SplashHandoff? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -148,7 +156,7 @@ internal fun NewTabPageContent(
             if (isPrivate) {
                 PrivateIntro()
             } else {
-                Wordmark()
+                Wordmark(splash = splash)
                 FlowRow(
                     modifier =
                         Modifier
@@ -205,11 +213,15 @@ internal fun NewTabPageContent(
 /**
  * The brand's stacked wordmark: the channel's icon over the "Fetch" lettering, in the
  * proportions Catch, Throw and Bounce use. The icon tells the channels apart; the version and
- * engine are in Settings, under About.
+ * engine are in Settings, under About. On a cold start the [splash]'s icon lands on it.
  */
 @Composable
-private fun Wordmark(modifier: Modifier = Modifier) {
+private fun Wordmark(
+    modifier: Modifier = Modifier,
+    splash: SplashHandoff? = null,
+) {
     val name = stringResource(R.string.app_name)
+    DisposableEffect(splash) { onDispose { splash?.wordmarkBounds = null } }
     Column(
         modifier =
             modifier
@@ -224,12 +236,12 @@ private fun Wordmark(modifier: Modifier = Modifier) {
         Image(
             painter = painterResource(R.drawable.ic_brand),
             contentDescription = null,
-            modifier = Modifier.size(WORDMARK_ICON),
+            modifier = Modifier.size(WORDMARK_ICON).splashLanding(splash),
         )
         Image(
             painter = painterResource(R.drawable.fetch_lettering),
             contentDescription = null,
-            modifier = Modifier.width(WORDMARK_ICON * WORDMARK_LETTERING),
+            modifier = Modifier.width(WORDMARK_ICON * WORDMARK_LETTERING).splashFollowing(splash),
             contentScale = ContentScale.FillWidth,
             colorFilter = ColorFilter.tint(FetchTheme.colors.content),
         )

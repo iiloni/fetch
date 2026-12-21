@@ -119,6 +119,30 @@ internal class GeckoEngineSession(
     private var lastCrashAt = Long.MIN_VALUE / 2
     private var closed = false
 
+    private val firstPage = FirstPageGate()
+
+    /** What [loadUrl] last asked for, to ask again if the content process dies before it starts. */
+    private var requestedUrl: String? = null
+
+    /** Whether the current document gave a title, rather than keeping the one it had before. */
+    private var titleReported = false
+
+    /**
+     * Whether the page is still being put in place: from a new document until the user touches
+     * it, or a moment after it loads. Its position moves meanwhile because Gecko restores it (a
+     * reopened tab, Back, a reload), which must not collapse the bar as scrolling does.
+     */
+    private var placing = true
+
+    /** A document started and its address is still to come: the old page may be up until then. */
+    private var committing = false
+    private var stoppedAt = 0L
+
+    private val isPlacing: Boolean
+        get() =
+            placing &&
+                (state.value.isLoading || SystemClock.elapsedRealtime() - stoppedAt < PLACEMENT_GRACE_MS)
+
     /** The page's active media session, which the media commands control. */
     private var mediaSession: MediaSession? = null
 
@@ -158,8 +182,15 @@ internal class GeckoEngineSession(
         view = null
     }
 
+    /** The user took hold of the page: from here on its position changes are scrolls. */
+    fun onUserInput() {
+        placing = false
+    }
+
     override fun loadUrl(url: String) {
         pendingRecovery = null
+        requestedUrl = url
+        if (state.value.isBlank) firstPage.expect(url)
         session.loadUri(url)
     }
 
@@ -173,7 +204,11 @@ internal class GeckoEngineSession(
         session.reload(if (bypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
     }
 
-    override fun stop() = session.stop()
+    override fun stop() {
+        session.stop()
+        // Stopped before its page started: nothing of it will report the end.
+        if (!firstPage.admitsDocument) mutableState.update { it.pageStopped() }
+    }
 
     override fun goBack() = session.goBack()
 
@@ -229,14 +264,20 @@ internal class GeckoEngineSession(
 
     override fun saveState(): String? = if (isPrivate) null else savedState?.toString()
 
+    override fun flushState() {
+        if (!closed && !isPrivate && session.isOpen) session.flushSessionState()
+    }
+
     override fun restoreState(serialized: String): Boolean {
         if (closed) return false
         val restored = GeckoSession.SessionState.fromString(serialized) ?: return false
         savedState = restored
         pendingRecovery = null
+        val page = restored.currentPage()
+        firstPage.expect(page?.url.orEmpty())
         session.restoreState(restored)
         // The page reports itself as it loads; until then the bar shows where it is going.
-        restored.currentPage()?.let { page ->
+        if (page != null) {
             mutableState.update {
                 it.restored(
                     url = page.url,
@@ -261,7 +302,7 @@ internal class GeckoEngineSession(
                 // No surface yet, or it went away while the frame was read.
                 null
             } ?: return null
-        return pixels.scaledToWidth(maxWidthPx)
+        return pixels.scaledToWidth(maxWidthPx).takeUnless { it.isEmptyCapture() }
     }
 
     override suspend fun samplePageTopColor(): Int? {
@@ -309,13 +350,14 @@ internal class GeckoEngineSession(
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
         lastCrashAt = now
         val saved = savedState
-        val url = state.value.url.takeUnless { state.value.isBlank }
+        val url = if (state.value.isBlank) requestedUrl else state.value.url
         val recover: (() -> Unit)? =
             when {
                 saved != null -> ({ session.restoreState(saved) })
                 url != null -> ({ session.loadUri(url) })
                 else -> null
             }
+        firstPage.expect(url.orEmpty())
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
@@ -333,21 +375,25 @@ internal class GeckoEngineSession(
             perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
+            if (!firstPage.admitsLocation(url.orEmpty())) return
             mutableState.update { it.locationChanged(url.orEmpty()) }
+            // A touch on the page before this one says nothing of this one.
+            if (committing) placing = true
+            committing = false
         }
 
         override fun onCanGoBack(
             session: GeckoSession,
             canGoBack: Boolean,
         ) {
-            mutableState.update { it.copy(canGoBack = canGoBack) }
+            if (firstPage.admitsHistory) mutableState.update { it.copy(canGoBack = canGoBack) }
         }
 
         override fun onCanGoForward(
             session: GeckoSession,
             canGoForward: Boolean,
         ) {
-            mutableState.update { it.copy(canGoForward = canGoForward) }
+            if (firstPage.admitsHistory) mutableState.update { it.copy(canGoForward = canGoForward) }
         }
 
         override fun onLoadRequest(
@@ -398,29 +444,36 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             url: String,
         ) {
+            if (!firstPage.admitsStart(url)) return
             mutableState.update { it.pageStarted(url, requestedDesktopMode) }
-            mutableScroll.value = EngineScroll()
+            titleReported = false
+            placing = true
+            committing = true
+            mutableScroll.update { it.placedAt(0) }
         }
 
         override fun onPageStop(
             session: GeckoSession,
             success: Boolean,
         ) {
-            mutableState.update { it.pageStopped() }
+            if (!firstPage.admitsStop()) return
+            stoppedAt = SystemClock.elapsedRealtime()
+            // A page that loaded without a title has none; one that did not load keeps its own.
+            mutableState.update { it.pageStopped(keepTitle = titleReported || !success) }
         }
 
         override fun onProgressChange(
             session: GeckoSession,
             progress: Int,
         ) {
-            mutableState.update { it.progressed(progress) }
+            if (firstPage.admitsDocument) mutableState.update { it.progressed(progress) }
         }
 
         override fun onSecurityChange(
             session: GeckoSession,
             securityInfo: GeckoSession.ProgressDelegate.SecurityInformation,
         ) {
-            mutableState.update { it.copy(isSecure = securityInfo.isSecure) }
+            if (firstPage.admitsDocument) mutableState.update { it.copy(isSecure = securityInfo.isSecure) }
         }
 
         override fun onSessionStateChange(
@@ -450,7 +503,13 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             title: String?,
         ) {
-            mutableState.update { it.copy(title = title.orEmpty()) }
+            if (!firstPage.admitsDocument) return
+            if (!title.isNullOrEmpty()) titleReported = true
+            mutableState.update { it.titled(title.orEmpty()) }
+        }
+
+        override fun onFirstContentfulPaint(session: GeckoSession) {
+            mutableState.update { it.copy(hasPainted = true) }
         }
 
         override fun onFullScreen(
@@ -581,7 +640,7 @@ internal class GeckoEngineSession(
             scrollX: Int,
             scrollY: Int,
         ) {
-            mutableScroll.update { it.scrolledTo(scrollY) }
+            mutableScroll.update { if (isPlacing) it.placedAt(scrollY) else it.scrolledTo(scrollY) }
         }
     }
 
@@ -610,6 +669,9 @@ internal class GeckoEngineSession(
     companion object {
         /** A crash this soon after the previous one leaves the page for the user to reload. */
         const val CRASH_LOOP_WINDOW_MS = 15_000L
+
+        /** How long after a page loads its position may still be Gecko's doing. */
+        const val PLACEMENT_GRACE_MS = 1_000L
 
         fun sessionSettings(
             isPrivate: Boolean,
@@ -772,14 +834,43 @@ private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {
     return Bitmap.createScaledBitmap(this, maxWidthPx, height, true).also { if (it !== this) recycle() }
 }
 
+/** Whether a capture holds no page: the surface was going away, and only its clear color was read. */
+private fun Bitmap.isEmptyCapture(): Boolean {
+    val row = IntArray(width)
+    return (0 until height step CAPTURE_ROW_STEP).all { y ->
+        getPixels(row, 0, width, 0, y, width, 1)
+        isEmptyCapture(row)
+    }
+}
+
+/** Whether [pixels] (ARGB) are all clear, or all pure black, as a lost surface reads. */
+internal fun isEmptyCapture(pixels: IntArray): Boolean = pixels.all { it ushr 24 == 0 } || pixels.all { it == BLACK }
+
+private const val CAPTURE_ROW_STEP = 8
+private const val BLACK = 0xFF shl 24
+
 // How each GeckoView callback changes the session state. Pure, so tested without the engine.
 
-/** A new document started loading, in [desktopMode]: its title and security are not known yet. */
+/**
+ * A document started loading, in [desktopMode]: its title and security are not known yet. One
+ * loading again at the same address (a restored tab, a reload) keeps its title until it says so.
+ */
 internal fun EngineSessionState.pageStarted(
     url: String,
     desktopMode: Boolean,
 ): EngineSessionState =
-    copy(url = url, title = "", isLoading = true, progress = 0, isSecure = false, desktopMode = desktopMode)
+    copy(
+        url = url,
+        title = if (url == this.url) title else "",
+        isLoading = true,
+        progress = 0,
+        isSecure = false,
+        desktopMode = desktopMode,
+    )
+
+/** The page's title is [title]. An empty one while it loads only means it has not come to it yet. */
+internal fun EngineSessionState.titled(title: String): EngineSessionState =
+    if (title.isEmpty() && isLoading) this else copy(title = title)
 
 /** The content process died: the address stays for a reload, nothing else of the page does. */
 internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
@@ -791,6 +882,7 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         isSecure = false,
         isFullScreen = false,
         media = MediaPlaybackState(),
+        hasPainted = false,
     )
 
 /**
@@ -816,7 +908,8 @@ internal fun EngineSessionState.restored(
 /** The address changed, including same-document navigations, which keep the title. */
 internal fun EngineSessionState.locationChanged(url: String): EngineSessionState = copy(url = url)
 
-internal fun EngineSessionState.pageStopped(): EngineSessionState = copy(isLoading = false, progress = 100)
+internal fun EngineSessionState.pageStopped(keepTitle: Boolean = true): EngineSessionState =
+    copy(isLoading = false, progress = 100, title = if (keepTitle) title else "")
 
 internal fun EngineSessionState.progressed(progress: Int): EngineSessionState =
     copy(progress = progress.coerceIn(0, 100))

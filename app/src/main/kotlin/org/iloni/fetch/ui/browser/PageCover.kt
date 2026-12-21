@@ -1,0 +1,141 @@
+package org.iloni.fetch.ui.browser
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.delay
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.ui.tabs.TabPictures
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * What lies over a tab's page until the engine has drawn it: the tab's last picture, or Fetch's
+ * own background when there is none. Without it a page opening in a new session (a restored
+ * tab, a link from another app, a new tab's first page) shows the engine's blank colors first.
+ */
+@Immutable
+internal data class PageCoverState(
+    val tabId: String?,
+    val visible: Boolean,
+    val picture: ImageBitmap?,
+    /** Whether the cover, if there is one, looks as it will stay. */
+    val isSettled: Boolean,
+)
+
+/**
+ * The cover for the page of [tabId], shown until [page] has painted, or while it is still
+ * [opening] (on its way, but without an address yet). A page that finishes loading without ever
+ * painting is uncovered soon after.
+ */
+@Composable
+internal fun rememberPageCover(
+    tabId: String?,
+    page: EngineSessionState,
+    opening: Boolean,
+    pictures: TabPictures,
+): PageCoverState {
+    val unpainted = opening || (!page.isBlank && !page.hasPainted)
+    val underWay = opening || page.isLoading
+    var gaveUp by remember(tabId) { mutableStateOf(false) }
+    LaunchedEffect(tabId, unpainted, underWay) {
+        gaveUp = false
+        if (unpainted && !underWay) {
+            delay(UNPAINTED_GRACE_MS)
+            gaveUp = true
+        }
+    }
+    val visible = unpainted && !gaveUp
+    var picture by remember(tabId) { mutableStateOf<ImageBitmap?>(null) }
+    var looked by remember(tabId) { mutableStateOf(false) }
+    LaunchedEffect(tabId, visible) {
+        if (!visible) return@LaunchedEffect
+        picture = tabId?.let { pictures.load(it) }
+        looked = true
+    }
+    return PageCoverState(tabId, visible, picture, isSettled = looked || !visible)
+}
+
+@Composable
+internal fun PageCover(
+    cover: PageCoverState,
+    isPrivate: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val motion = FetchTheme.motion
+    // Another tab's cover comes and goes at once, never fading over this one's page.
+    key(cover.tabId) {
+        AnimatedVisibility(
+            visible = cover.visible,
+            modifier = modifier,
+            enter = EnterTransition.None,
+            exit = fadeOut(motion.quick()),
+        ) {
+            val picture = cover.picture
+            val shown = animateFloatAsState(if (picture != null) 1f else 0f, motion.quick(), label = "pagePicture")
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(if (isPrivate) colors.privateSurface else colors.background)
+                    .clipToBounds()
+                    .drawBehind {
+                        if (picture != null && pictureFits(picture.width, picture.height, size)) {
+                            drawImage(
+                                image = picture,
+                                dstSize =
+                                    IntSize(
+                                        width = size.width.roundToInt(),
+                                        height = (size.width * picture.height / picture.width).roundToInt(),
+                                    ),
+                                alpha = shown.value,
+                                filterQuality = FilterQuality.Medium,
+                            )
+                        }
+                    }.testTag(PAGE_COVER_TAG),
+            )
+        }
+    }
+}
+
+/**
+ * Whether a picture of [width] by [height] was taken of a page area shaped like [area]. One
+ * from another layout (folded, rotated, in a split screen) would show the page as it will not be.
+ */
+internal fun pictureFits(
+    width: Int,
+    height: Int,
+    area: Size,
+): Boolean {
+    if (width <= 0 || height <= 0 || area.minDimension <= 0f) return false
+    val expected = area.width * height / width
+    return abs(expected - area.height) <= area.height * SHAPE_TOLERANCE
+}
+
+/** How long a page that finished loading may still take to paint. */
+private const val UNPAINTED_GRACE_MS = 500L
+
+private const val SHAPE_TOLERANCE = 0.02f
+
+const val PAGE_COVER_TAG = "page_cover"

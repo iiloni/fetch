@@ -115,10 +115,12 @@ class SplashThemeTest {
     }
 
     @Test
-    fun theSplashWaitsForTheThemeOnlyBriefly() {
-        assertFalse(splashMayEnd(themeKnown = false, heldMillis = 0))
-        assertFalse(splashMayEnd(themeKnown = false, heldMillis = SPLASH_HOLD_MAX_MS - 1))
-        assertTrue(splashMayEnd(themeKnown = false, heldMillis = SPLASH_HOLD_MAX_MS))
-        assertTrue(splashMayEnd(themeKnown = true, heldMillis = 0))
+    fun theSplashWaitsForTheThemeAndTheFirstScreenOnlyBriefly() {
+        assertTrue(splashMayEnd(themeKnown = true, screenReady = true, heldMillis = 0))
+        for ((theme, screen) in listOf(false to false, true to false, false to true)) {
+            assertFalse(splashMayEnd(theme, screen, heldMillis = 0))
+            assertFalse(splashMayEnd(theme, screen, heldMillis = SPLASH_HOLD_MAX_MS - 1))
+            assertTrue(splashMayEnd(theme, screen, heldMillis = SPLASH_HOLD_MAX_MS))
+        }
     }
 }

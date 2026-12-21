@@ -38,9 +38,20 @@ the device), around the channel's adaptive launcher icon, with transparent bars 
 suit, so the splash hands over to the first frame with no change of color. When the Theme
 setting differs from the device's mode, `MainActivity` hands the system
 `Theme.Fetch.Splash.Light` or `.Dark` (`SplashScreen.setSplashScreenTheme`, kept by the
-system for the next cold start), holds the splash until the setting is read (at most 400 ms),
-and `FetchAppTheme` sets the window's background to the theme's. The app's own configuration
+system for the next cold start), holds the splash until the setting and the saved tabs are read
+(at most 400 ms), and `FetchAppTheme` sets the window's background to the theme's. The app's own configuration
 is not overridden: pages keep following the device's mode (spec: Settings).
+
+**The splash becomes the first screen.** On the new tab page the splash's icon flies to the
+wordmark's and turns into it (`SplashHandoff`, on `FetchMotion.emphasized`). The launcher
+masks the splash's icon and the wordmark's is the brand's own tile, so the two are never the
+same drawing: both make one flight, the wordmark's growing solid under the splash's before that
+one fades, and its corners opening from a circle, the roundest mask, to the tile's own. The
+lettering waits until the icon has passed. Over a page or Settings, and with reduced motion, the
+splash fades. A page opening in a new session is covered until the engine's first contentful
+paint, by the tab's last picture when it was taken in the same layout and by the app's
+background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
+color, and a `TextureView` ignores part of it.
 
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView

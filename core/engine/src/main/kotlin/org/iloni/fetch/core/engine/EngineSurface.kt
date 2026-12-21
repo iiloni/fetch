@@ -65,12 +65,14 @@ private fun GeckoEngineSurface(
                 FetchGeckoView(context).apply {
                     useBackend(backend)
                     pullListener = listener
+                    onUserInput = session::onUserInput
                     session.attach(this)
                 }
             },
             modifier = modifier.testTag(ENGINE_SURFACE_TAG),
             onRelease = { view ->
                 view.pullListener = null
+                view.onUserInput = null
                 session.detach(view)
             },
             update = { view -> view.useBackend(backend) },

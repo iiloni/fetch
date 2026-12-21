@@ -21,7 +21,8 @@ interface EngineSession : AutoCloseable {
     /**
      * The page's vertical scroll position. Kept apart from [state] because it changes every
      * frame while the page scrolls; collect it where the change is consumed, not in
-     * composition. Conflation is safe: the distance between any two values is exact.
+     * composition. Conflation is safe: the distance between any two values is exact, unless
+     * [EngineScroll.placements] changed between them.
      */
     val scroll: StateFlow<EngineScroll>
 
@@ -105,6 +106,13 @@ interface EngineSession : AutoCloseable {
     fun saveState(): String?
 
     /**
+     * Asks the engine to bring [saveState] up to date now. It otherwise gathers changes, a
+     * scroll above all, for a while first, which loses them if the process ends meanwhile.
+     * [savedStateVersion] changes when it has.
+     */
+    fun flushState()
+
+    /**
      * Rebuilds the session from [serialized], a value [saveState] returned, possibly in an
      * earlier process. The page loads from it, and [state] shows its address at once. False
      * when [serialized] cannot be read, leaving the session as it was.
@@ -175,6 +183,12 @@ data class EngineSessionState(
     val isFullScreen: Boolean = false,
     /** The page's controllable media, for the system's media controls and picture-in-picture. */
     val media: MediaPlaybackState = MediaPlaybackState(),
+    /**
+     * Whether the session has drawn a page since it opened (or since its content process was
+     * replaced). Until then its surface shows only the engine's blank color, so the app covers
+     * it. It stays true from page to page: the engine keeps the old one up until the next paints.
+     */
+    val hasPainted: Boolean = false,
 ) {
     /** Nothing has been loaded, or only `about:blank`: the app shows its own new tab content. */
     val isBlank: Boolean get() = url.isEmpty() || url == ABOUT_BLANK
@@ -188,6 +202,11 @@ data class EngineSessionState(
 data class EngineScroll(
     val scrollY: Int = 0,
     val deltaY: Int = 0,
+    /**
+     * Counts up each time a page is put at a position rather than scrolled to it: a new page
+     * at its top, or a restored one where it was left. The distance from before means nothing.
+     */
+    val placements: Int = 0,
 ) {
     val direction: ScrollDirection
         get() =
@@ -198,7 +217,11 @@ data class EngineScroll(
             }
 
     /** The position after the page scrolled to [newScrollY]. */
-    fun scrolledTo(newScrollY: Int): EngineScroll = EngineScroll(scrollY = newScrollY, deltaY = newScrollY - scrollY)
+    fun scrolledTo(newScrollY: Int): EngineScroll = copy(scrollY = newScrollY, deltaY = newScrollY - scrollY)
+
+    /** The position after a page was put at [newScrollY] without scrolling there. */
+    fun placedAt(newScrollY: Int): EngineScroll =
+        EngineScroll(scrollY = newScrollY, deltaY = 0, placements = placements + 1)
 }
 
 /** Which way the page content moved: [Down] reveals content further down the page. */

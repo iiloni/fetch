@@ -17,12 +17,16 @@ build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContaine
 `FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` live, from
 `AppContainer.themeMode`), opened from a splash in the palette's paper around the channel's icon
 (`Theme.Fetch`, with `Theme.Fetch.Splash.Light` and `.Dark` handed to `setSplashScreenTheme`
-for a Theme setting other than the device's, and held until the setting is read, at most
-400 ms),
+for a Theme setting other than the device's, and held until the setting and the saved tabs are
+read and the open page's picture is ready, at most 400 ms), which `SplashHandoff` (`ui/splash`)
+hands over: its icon flies to the new tab page's wordmark and becomes it, or it fades over
+anything else and with reduced motion),
 `singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
-`EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
+`EngineSurface`, under `PageCover` until its session first paints (the tab's last picture, if
+taken in the same layout, or Fetch's background, so the engine's blank colors never show), the
+bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
@@ -146,7 +150,9 @@ tab), closes and switches between them, opens each tab's `EngineSession` lazily 
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
-in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones),
+in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
+page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
+still has a surface),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
@@ -177,7 +183,10 @@ that crosses the screen) and haptics (`FetchHaptics`), all provided by
 input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
-restore their engine state, capture thumbnails, read the color behind the top of the page
+restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
+blank document Gecko opens with from passing for the page asked for), say whether they have
+painted (`hasPainted`), tell a page put at a position from one scrolled there
+(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the color behind the top of the page
 (`samplePageTopColor`: a strip read back from the render view, `pageBackgroundColor` taking its
 most common shade), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
