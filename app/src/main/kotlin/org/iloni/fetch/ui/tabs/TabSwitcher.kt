@@ -658,7 +658,7 @@ private fun Dock(
                         .testTag(TAB_SEGMENTS_TAG)
                         .then(
                             if (shell) {
-                                Modifier.onGloballyPositioned { transition?.togglePlaced(it) }
+                                Modifier.onGloballyPositioned { transition.togglePlaced(it) }
                             } else {
                                 Modifier.fetchGlassThick(glass, shapes.pill)
                             },

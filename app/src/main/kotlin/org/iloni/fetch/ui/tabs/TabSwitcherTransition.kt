@@ -72,7 +72,11 @@ class TabSwitcherTransition internal constructor() {
     /** The pictures cards have loaded, so the hero shows the same one at once. */
     internal val pictures = mutableStateMapOf<String, ImageBitmap>()
 
-    private var switcher: LayoutCoordinates? = null
+    /**
+     * The switcher's root, placed anew each time it comes back. Snapshot state, so what was laid
+     * out against the last one, which has since left, is laid out again against this one.
+     */
+    private var switcher by mutableStateOf<LayoutCoordinates?>(null)
 
     /**
      * The cards' layer, inside the growth from the pill ([switcherTransition]): cards are
@@ -205,11 +209,27 @@ class TabSwitcherTransition internal constructor() {
     }
 
     /**
+     * Whether the shell knows where it stands, so the bar can lend its pill without the pill
+     * going missing for a frame while the switcher lays itself out.
+     */
+    internal val shellPlaced: Boolean get() = switcher != null && toggleBounds != null
+
+    /** The switcher has gone: what it measured belongs to the last one, not the next. */
+    internal fun switcherGone() {
+        switcher = null
+        cards = null
+        toggleBounds = null
+    }
+
+    /**
      * Where the dock's glass shows now, in the switcher's coordinates: on the bar's pill at 0,
      * on the toggle at 1. A bar off screen (in fullscreen, or with the keyboard up) has no pill
      * to grow from, so the toggle rises from below the screen instead.
      */
     internal fun shellBounds(): Rect? {
+        // Read first, so whoever lays the shell out follows the morph even while it has nothing
+        // to show yet.
+        val fraction = fraction.coerceIn(0f, 1f)
         val toggle = toggleBounds ?: return null
         val root = switcher?.takeIf { it.isAttached } ?: return null
         val pill =
@@ -218,7 +238,7 @@ class TabSwitcherTransition internal constructor() {
                 ?.takeIf { it != Rect.Zero }
                 ?.translate(-root.positionInRoot())
                 ?: toggle.translate(0f, root.size.height - toggle.top)
-        return lerp(pill, toggle, fraction.coerceIn(0f, 1f))
+        return lerp(pill, toggle, fraction)
     }
 
     /** The pill's face fades as the shell leaves it and comes back as the shell returns. */
@@ -435,6 +455,8 @@ internal fun DockShell(
                     placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt())
                 }
             }
+            // Until the bar has lent its pill, the bar shows it: never two pills, never none.
+            .graphicsLayer { alpha = if (transition.bar?.lent == true) 1f else 0f }
             // The toggle over it says what it is; the shell is only its glass.
             .clearAndSetSemantics { testTag = TAB_DOCK_SHELL_TAG },
     ) {

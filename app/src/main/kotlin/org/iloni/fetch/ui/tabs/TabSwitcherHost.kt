@@ -108,10 +108,12 @@ fun TabSwitcherHost(
     }
     val latestOpen by rememberUpdatedState(open)
     val present by remember { derivedStateOf { latestOpen || transition.progress.value > 0f } }
-    // The switcher draws the bar's pill while it is here (DockShell). Both read this while
-    // drawing, and this runs before the frame draws, so the two trade places on one frame.
+    // The switcher draws the bar's pill while it is here (DockShell), once it knows where the
+    // pill stands. Both read this while drawing, and this runs before the frame draws, so the
+    // two trade places on one frame.
     if (bar != null) {
-        SideEffect { bar.lent = present }
+        val lend = present && transition.shellPlaced
+        SideEffect { bar.lent = lend }
         DisposableEffect(bar) { onDispose { bar.lent = false } }
     }
     // Android may end the process once the app is in the background, and the tabs are saved
@@ -125,6 +127,7 @@ fun TabSwitcherHost(
     DisposableEffect(Unit) { onDispose { commitPendingClose() } }
 
     if (present) {
+        DisposableEffect(transition) { onDispose { transition.switcherGone() } }
         val hidden = pendingClose?.id
 
         fun TabModel.toCard(activeId: String?) = TabCard(id, title(this), host(this), isActive = id == activeId)

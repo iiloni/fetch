@@ -209,7 +209,8 @@ class TabSwitcherHostTest {
         show()
         compose.mainClock.autoAdvance = false
         open = true
-        advance(FRAME_MS)
+        // One frame to lay the switcher out, one for the bar to lend its pill.
+        advance(2 * FRAME_MS)
 
         // The switcher takes the bar's place on the pill itself, then narrows it into the toggle.
         assertTrue("the bar lends its pill as the switcher comes", pill.lent)
@@ -234,6 +235,34 @@ class TabSwitcherHostTest {
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         assertFalse("the bar has its pill back as the switcher goes", pill.lent)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun theToggleGrowsOutOfThePillEveryTime() {
+        val pill = barAt(::pillAtTheBottom)
+        show()
+        repeat(3) { time ->
+            compose.mainClock.autoAdvance = false
+            open = true
+            // One frame to lay the switcher out, one for the bar to lend its pill.
+            advance(2 * FRAME_MS)
+            assertTrue("the bar lends its pill (open ${time + 1})", pill.lent)
+            assertSame(pill.bounds, shellBounds(), tolerance = 1f)
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertSame(bounds(TAB_SEGMENTS_TAG), shellBounds(), tolerance = 1f)
+
+            compose.mainClock.autoAdvance = false
+            open = false
+            advance(NEARLY_DONE_MS)
+            assertTrue(
+                "the shell goes back to the pill (close ${time + 1})",
+                shellBounds().width > pill.bounds.width * 0.9f,
+            )
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertFalse(pill.lent)
+        }
     }
 
     @Test
