@@ -57,7 +57,8 @@ grid on opening, Done, Back or picking a tab while the grid zooms out of or back
 `FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
 the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and back (its face
 blurring away as the toggle's segments come into focus inside it, and the dock's other
-controls growing in only once the glass has passed them), and the
+controls growing in at their own pace once the glass has passed them, and going as it sets
+off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
 for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from

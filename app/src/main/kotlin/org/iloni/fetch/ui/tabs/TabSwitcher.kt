@@ -627,9 +627,9 @@ private fun Dock(
     // Over a bar, the toggle's glass is the shell that grows out of the bar's pill.
     val shell = transition?.bar != null
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
-    val closeAllSpot = remember { DockSpot() }
-    val newTabSpot = remember { DockSpot() }
-    val doneSpot = remember { DockSpot() }
+    val closeAllSpot = rememberDockSpot(transition)
+    val newTabSpot = rememberDockSpot(transition)
+    val doneSpot = rememberDockSpot(transition)
     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
         if (showingPrivate && privateCount > 0) {
             Box(

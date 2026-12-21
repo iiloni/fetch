@@ -271,7 +271,7 @@ class TabSwitcherHostTest {
     }
 
     @Test
-    fun newTabAndDoneGrowInOnlyOnceTheShellHasPassedThem() {
+    fun newTabAndDoneGrowInOnceTheShellHasPassedThemAndGoAsItSetsOff() {
         val pill = barAt(::pillAtTheBottom)
         show()
         open = true
@@ -300,7 +300,7 @@ class TabSwitcherHostTest {
             return seen
         }
 
-        fun assertClear(frames: List<Pair<Rect, Map<String, Float>>>) {
+        fun assertGrowsInClearOfTheShell(frames: List<Pair<Rect, Map<String, Float>>>) {
             for ((tag, at) in rest) {
                 // The pill spans the row, so the shell does cross each control on its way.
                 assertTrue("the shell crosses $tag", frames.any { (shell, _) -> shell.overlaps(at) })
@@ -308,19 +308,34 @@ class TabSwitcherHostTest {
                     val growing = widths.getValue(tag) > at.width / 2f + 1f
                     assertFalse("$tag grows in under the shell ($shell)", growing && shell.overlaps(at))
                 }
-                assertTrue("$tag grows in", frames.any { (_, widths) -> widths.getValue(tag) > at.width / 2f + 1f })
+                // At a calm pace, not squeezed into the end of the morph: still growing ten
+                // frames after it starts.
+                val start = frames.indexOfFirst { (_, widths) -> widths.getValue(tag) > at.width / 2f + 1f }
+                assertTrue("$tag grows in", start >= 0)
+                assertTrue("$tag grows in calmly", frames[start + 10].second.getValue(tag) < at.width - 1f)
+            }
+        }
+
+        fun assertGoesAsTheShellSetsOff(frames: List<Pair<Rect, Map<String, Float>>>) {
+            for ((tag, at) in rest) {
+                val reached = frames.indexOfFirst { (shell, _) -> shell.overlaps(at) }
+                assertTrue("the shell crosses $tag", reached >= 0)
+                // Already more than half gone (its scale runs from 1/2 to 1 as it fades) by the
+                // time the glass gets to it, so it fades away under the glass, not in its way.
+                val width = frames[reached].second.getValue(tag)
+                assertTrue("$tag is $width wide as the shell reaches it", width < at.width * 0.75f)
             }
         }
 
         compose.mainClock.autoAdvance = false
         open = true
-        assertClear(frames())
+        assertGrowsInClearOfTheShell(frames())
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false
         open = false
-        assertClear(frames())
+        assertGoesAsTheShellSetsOff(frames())
         compose.mainClock.autoAdvance = true
     }
 

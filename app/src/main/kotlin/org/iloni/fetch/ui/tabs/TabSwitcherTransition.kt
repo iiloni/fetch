@@ -1,12 +1,16 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,7 +77,8 @@ class TabSwitcherTransition internal constructor() {
     internal var flying by mutableStateOf(false)
 
     /** Whether the flight is into the switcher, rather than back to the page. */
-    private var opening by mutableStateOf(true)
+    internal var opening by mutableStateOf(true)
+        private set
 
     /**
      * Where each card on screen shows its picture, in the switcher's coordinates. Not snapshot
@@ -306,15 +311,16 @@ class TabSwitcherTransition internal constructor() {
     internal val toggle: Rect? get() = toggleBounds
 
     /**
-     * New tab, Done and "Close all private tabs" grow in beside the shell as it narrows, each
-     * only once the shell has passed where it sits ([control], or the usual timing before it is
-     * placed), and go before the shell comes back over it: never under the glass in flight.
+     * Whether New tab, Done or "Close all private tabs" should be in: on the way in, once the
+     * shell has passed where it sits ([control], or the usual timing before it is placed), and
+     * never on the way out, so each goes as the shell sets off rather than under it. They then
+     * grow in and out at their own pace ([rememberDockSpot]), not squeezed into what is left
+     * of the morph.
      */
-    internal fun arrival(control: Rect?): Float {
-        val fraction = fraction.coerceIn(0f, 1f)
-        val from = maxOf(ARRIVAL_FROM, control?.let(::clearOf) ?: 0f)
-        if (from >= 1f) return if (fraction >= 1f) 1f else 0f
-        return ramp(fraction - from, 1f - from)
+    internal fun arrives(control: Rect?): Boolean {
+        if (!opening) return false
+        val from = maxOf(ARRIVAL_FROM, control?.let(::clearOf) ?: 0f).coerceAtMost(1f)
+        return fraction >= from
     }
 
     internal fun cardPlaced(
@@ -409,7 +415,27 @@ internal fun Modifier.dockWithoutBar(transition: TabSwitcherTransition?): Modifi
 
 /** Where a dock control rests, for [dockArrival] to wait till the shell has passed it. */
 internal class DockSpot {
-    var bounds: Rect? = null
+    var bounds by mutableStateOf<Rect?>(null)
+
+    /** How far in the control has grown, from 0 to 1. */
+    var arrival: State<Float> = mutableFloatStateOf(1f)
+}
+
+/** A dock control's [DockSpot], growing in once [transition]'s shell has passed it. */
+@Composable
+internal fun rememberDockSpot(transition: TabSwitcherTransition?): DockSpot {
+    val spot = remember { DockSpot() }
+    val shown by remember(transition) {
+        derivedStateOf { transition?.bar == null || transition.arrives(spot.bounds) }
+    }
+    val motion = FetchTheme.motion
+    spot.arrival =
+        animateFloatAsState(
+            targetValue = if (shown) 1f else 0f,
+            animationSpec = motion.emphasized(if (shown) ARRIVAL_IN_MILLIS else ARRIVAL_OUT_MILLIS),
+            label = "dockArrival",
+        )
+    return spot
 }
 
 /** A dock control growing in beside the shell as it narrows into the toggle. */
@@ -421,7 +447,7 @@ internal fun Modifier.dockArrival(
         this
     } else {
         onPlaced { spot.bounds = transition.placedInSwitcher(it) }.graphicsLayer {
-            val arrival = transition.arrival(spot.bounds)
+            val arrival = spot.arrival.value
             alpha = arrival
             val scale = ARRIVAL_SCALE + (1f - ARRIVAL_SCALE) * arrival
             scaleX = scale
@@ -691,6 +717,10 @@ private const val ARRIVAL_FROM = 0.3f
 /** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
 private const val CLEAR_STEPS = 48
 private const val ARRIVAL_SCALE = 0.5f
+
+/** How long a dock control takes to grow in, and to go. */
+private const val ARRIVAL_IN_MILLIS = 350
+private const val ARRIVAL_OUT_MILLIS = 200
 
 /** The pill sits at the bottom center: the switcher grows from there and returns to it. */
 private val FromThePill = TransformOrigin(0.5f, 1f)
