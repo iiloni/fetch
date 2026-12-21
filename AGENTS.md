@@ -20,7 +20,7 @@ its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` l
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
-private mode, and the mini-pill's press clipped to its shape, or the Expanded row
+private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
 monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
@@ -32,9 +32,10 @@ strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), Back and Forward (`NavigationPill`, from
-`NavigationChrome`: in either tier, while the pill browses a loaded page, a glass pill above its
-start, Back taking system Back's steps in the tab, each dimmed where there is nowhere to go,
-lifted with the pill by a swipe up, the ad blocker banner moving up above it, counted in the
+`NavigationChrome`: in either tier, while the pill browses a loaded page, a glass pill above the
+Compact pill's start, lifted with it by a swipe up, or at the Expanded screen edge away from the
+URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
+dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
 and switcher), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with

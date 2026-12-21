@@ -468,15 +468,47 @@ class BrowserScreenTest {
     }
 
     @Test
+    fun backAndForwardFlyOutToTheLeftAsThePillCollapses() {
+        show()
+        load()
+        val atRest = bounds(NAV_PILL_TAG)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            session.scrollTo(200)
+            session.scrollTo(400)
+        }
+        compose.mainClock.advanceTimeBy(FLIGHT_SAMPLE_MS)
+        val leaving = bounds(NAV_PILL_TAG)
+        assertTrue("flying left, at ${leaving.left}", leaving.left < atRest.left - 8.dp.px())
+        assertNear(atRest.width, leaving.width)
+        assertNear(atRest.top, leaving.top)
+
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun theExpandedTierFloatsBackAndForwardAboveTheUrlPill() {
+    fun theExpandedTierFloatsBackAndForwardAtTheEdgeAwayFromTheUrlPill() {
         show(window = TABLET)
         load()
         val nav = bounds(NAV_PILL_TAG)
-        val pill = bounds(BAR_TAG)
-        assertTrue("above the pill", nav.bottom < pill.top)
-        assertNear(pill.left, nav.left)
-        assertTrue("clear of the tab strip", nav.left > bounds(TAB_STRIP_TAG).right)
+        val strip = bounds(TAB_STRIP_TAG)
+        assertTrue("above the strip", nav.bottom < strip.top)
+        assertAtEdge(nav.left)
+        assertTrue("away from the URL pill", nav.right < bounds(BAR_TAG).left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun backAndForwardFollowTheUrlPillToTheOtherEdge() {
+        show(window = TABLET, browserSettings = BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load()
+        val nav = bounds(NAV_PILL_TAG)
+        assertTrue("above the strip", nav.bottom < bounds(TAB_STRIP_TAG).top)
+        assertAtEdge(root().right - nav.right)
+        assertTrue("away from the URL pill", nav.left > bounds(BAR_TAG).right)
     }
 
     @Test
@@ -798,6 +830,9 @@ class BrowserScreenTest {
     private companion object {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+
+        /** Into the Back / Forward pill's flight out, before it has left the screen. */
+        const val FLIGHT_SAMPLE_MS = 80L
         val GUTTER = 16.dp
         val STATUS_BAR = 32.dp
     }
