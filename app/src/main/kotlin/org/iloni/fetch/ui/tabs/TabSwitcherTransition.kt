@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,8 +34,8 @@ import kotlin.math.roundToInt
  *
  * When the card of the tab the transition is about ([heroTabId]: the tab on screen, or the one
  * just picked) is in full view, a hero carries the page into that card and back: the tab's
- * picture, morphing between where the page shows and where the card shows it, while the rest
- * of the switcher fades in or out around it. The page itself never moves: its surface stays
+ * picture, held to its card as the grid zooms out of it or back into it, while the rest of
+ * the switcher fades in or out around it. The page itself never moves: its surface stays
  * mounted under the switcher, so nothing reloads and the engine's surface is never detached.
  * Otherwise (the card is scrolled away, in the other set, or not laid out yet) the switcher
  * grows out of the pill and settles back into it, as it did before the hero.
@@ -78,10 +77,23 @@ class TabSwitcherTransition internal constructor() {
     /** Read while drawing or laying out: it changes every frame. */
     internal val fraction: Float get() = progress.value
 
-    /** The switcher's chrome (its background, the cards and the dock) during a hero flight. */
+    /** The switcher's chrome (the other cards and the dock) during a hero flight. */
     internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
 
+    /**
+     * The switcher's background during a hero flight: there as soon as the hero leaves the page,
+     * so the page never shows around it, and gone only as the hero settles onto the page.
+     */
+    internal val backdropAlpha: Float get() = if (flying) ramp(fraction, HERO_FADE) else 1f
+
     internal fun hides(tabId: String): Boolean = flying && heroTabId == tabId
+
+    /**
+     * The hero's own card (its title, close button and frame) comes in only as the hero lands
+     * and goes as soon as it leaves: zoomed in, it would hang over the page.
+     */
+    internal fun cardAlpha(tabId: String): Float =
+        if (hides(tabId)) ramp(fraction - HERO_CARD_FROM, 1f - HERO_CARD_FROM) else 1f
 
     /** Flies the hero to or from [tabId]'s card if it [canFly], else leaves it to the pill. */
     internal fun startFlight(tabId: String?) {
@@ -90,9 +102,9 @@ class TabSwitcherTransition internal constructor() {
         flying = restBounds != null
     }
 
+    // The rest bounds stay till the next flight, for the hero's last layout ([heroBounds]).
     internal fun endFlight() {
         flying = false
-        restBounds = null
     }
 
     /** Where the page shows in a switcher [width] by [height]. */
@@ -107,8 +119,10 @@ class TabSwitcherTransition internal constructor() {
      * page's top, and the rest of the grid lies around it, mostly off screen; by 1 it is at rest.
      * The scale eases geometrically, so the pull-back reads as steady rather than slowing.
      */
-    internal fun zoom(page: Rect): Zoom? {
-        val rest = restBounds?.takeIf { flying && it.width > 0f } ?: return null
+    internal fun zoom(page: Rect): Zoom? = if (flying) zoomInto(page) else null
+
+    private fun zoomInto(page: Rect): Zoom? {
+        val rest = restBounds?.takeIf { it.width > 0f } ?: return null
         val fraction = fraction.coerceIn(0f, 1f)
         val scale = (page.width / rest.width).pow(1f - fraction)
         val anchorX = page.center.x + (rest.center.x - page.center.x) * fraction
@@ -116,11 +130,21 @@ class TabSwitcherTransition internal constructor() {
         return Zoom(scale, anchorX - rest.center.x * scale, anchorY - rest.top * scale)
     }
 
-    /** The hero's card where the zoom shows it now. */
-    internal fun zoomedCard(page: Rect): Rect? {
-        val rest = restBounds ?: return null
-        val zoom = zoom(page) ?: return rest
-        return Rect(zoom.apply(rest.topLeft), zoom.apply(rest.bottomRight))
+    /**
+     * Where the hero shows now: its card's picture where the zoom has it, so the two move as
+     * one, only taller while the page's shape gives way to the card's. At 0 that is the page.
+     *
+     * It follows the last flight's card even once [flying] ends: the hero can be laid out once
+     * more before it leaves, and must not jump back to the page or onto the card meanwhile.
+     */
+    internal fun heroBounds(page: Rect): Rect {
+        val rest = restBounds ?: return page
+        val zoom = zoomInto(page) ?: return page
+        val card = Rect(zoom.apply(rest.topLeft), zoom.apply(rest.bottomRight))
+        val fraction = fraction.coerceIn(0f, 1f)
+        val pageAspect = page.height / page.width
+        val aspect = pageAspect + (card.height / card.width - pageAspect) * fraction
+        return Rect(card.left, card.top, card.right, card.top + card.width * aspect)
     }
 
     internal fun placed(coordinates: LayoutCoordinates) {
@@ -204,6 +228,10 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
 internal fun Modifier.switcherChrome(transition: TabSwitcherTransition?): Modifier =
     if (transition == null) this else graphicsLayer { alpha = transition.chromeAlpha }
 
+/** The switcher's background, behind the hero as soon as it leaves the page. */
+internal fun Modifier.switcherBackdrop(transition: TabSwitcherTransition?): Modifier =
+    if (transition == null) this else graphicsLayer { alpha = transition.backdropAlpha }
+
 /** The cards fading in and zooming out around the hero ([TabSwitcherTransition.zoom]). */
 internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier =
     if (transition == null) {
@@ -221,9 +249,9 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
     }
 
 /**
- * The hero: [card]'s picture, laid out between the page (the switcher's bounds below the status
- * bar, where the page shows) and its card's picture, where the grid's zoom has it, as
- * [TabSwitcherTransition.fraction] runs, its corners rounding to the card's as it lands.
+ * The hero: [card]'s picture at [TabSwitcherTransition.heroBounds], from the page (the switcher's
+ * bounds below the status bar, where the page shows) to its card's picture as the grid's zoom
+ * carries it, its corners rounding to the card's as it lands.
  */
 @Composable
 internal fun SwitcherHero(
@@ -242,9 +270,7 @@ internal fun SwitcherHero(
                 .layout { measurable, constraints ->
                     val width = constraints.maxWidth
                     val height = constraints.maxHeight
-                    val page = transition.page(width.toFloat(), height.toFloat())
-                    val target = transition.zoomedCard(page) ?: page
-                    val bounds = lerp(page, target, transition.fraction.coerceIn(0f, 1f))
+                    val bounds = transition.heroBounds(transition.page(width.toFloat(), height.toFloat()))
                     val placeable =
                         measurable.measure(
                             Constraints.fixed(
@@ -264,7 +290,7 @@ internal fun SwitcherHero(
     )
 }
 
-/** 0 at [fraction] 0, rising to 1 by [over]. */
+/** 0 at [fraction] 0 (or below), rising to 1 by [over]. */
 private fun ramp(
     fraction: Float,
     over: Float,
@@ -273,8 +299,14 @@ private fun ramp(
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
 
-/** The hero crossfades with the live page over the first or last stretch of its flight. */
-private const val HERO_FADE = 0.2f
+/**
+ * The hero crossfades with the live page over the first or last stretch of its flight, short
+ * enough that it is all but on the page by then, so the two never show doubled.
+ */
+private const val HERO_FADE = 0.1f
+
+/** The hero's own card comes in over the last half of the way in, and is gone by halfway out. */
+private const val HERO_CARD_FROM = 0.5f
 
 /** Cards a hair past an edge (rounding) still fly. */
 private const val EDGE_SLOP = 1f

@@ -46,8 +46,8 @@ the tab switcher from the tab count
 from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
 dock of detached thick glass controls: new tab, the Tabs / Private toggle and an icon Done,
 with "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
-(`TabSwitcherTransition`: the tab's picture morphing between the page and its card on
-opening, Done, Back or picking a tab while the grid zooms out of or back into that card, on
+(`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
+grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
 springs without overshoot, over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
 for a closed regular tab), the new tab page (`NewTabPage`: the wordmark and the pinned shortcuts from

@@ -193,8 +193,8 @@ fun TabSwitcher(
                     .semantics { paneTitle = title }
                     .testTag(TAB_SWITCHER_TAG),
         ) {
-            // The background fades on its own, so the page shows through it around the hero.
-            Box(Modifier.fillMaxSize().switcherChrome(transition).background(background))
+            // Behind the hero from its first frame, so the page never shows around it.
+            Box(Modifier.fillMaxSize().switcherBackdrop(transition).background(background))
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
                 AnimatedContent(
                     targetState = showingPrivate,
@@ -363,7 +363,8 @@ private fun TabCardView(
                 .onSizeChanged { width = it.width }
                 .graphicsLayer {
                     translationX = offset
-                    alpha = if (width > 0) 1f - (abs(offset) / width).coerceAtMost(1f) * SWIPE_FADE else 1f
+                    val swiped = if (width > 0) 1f - (abs(offset) / width).coerceAtMost(1f) * SWIPE_FADE else 1f
+                    alpha = swiped * (transition?.cardAlpha(card.id) ?: 1f)
                 }.draggable(
                     orientation = Orientation.Horizontal,
                     state =

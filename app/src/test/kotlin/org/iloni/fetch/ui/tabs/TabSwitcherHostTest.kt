@@ -103,15 +103,18 @@ class TabSwitcherHostTest {
 
         // Frame by frame the hero only shrinks, and never past the card it lands on.
         var last = Float.MAX_VALUE
+        var flown = 0
         repeat(SETTLE_FRAMES) {
-            val hero = compose.onAllNodes(hasTestTag(TAB_HERO_TAG), useUnmergedTree = true).fetchSemanticsNodes()
-            if (hero.isEmpty()) return@repeat
-            val width = hero.single().boundsInRoot.width
+            val hero = heroInFlight()
+            advance(FRAME_MS)
+            if (hero == null) return@repeat
+            val width = hero.width
             assertTrue("the hero grew back, from $last to $width", width <= last + 0.5f)
             assertTrue("the hero ($width) dipped under the card (${card.width})", width >= card.width - 1f)
             last = width
-            advance(FRAME_MS)
+            flown++
         }
+        assertTrue("too few frames in flight: $flown", flown > MIN_FLIGHT_FRAMES)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
     }
@@ -135,6 +138,41 @@ class TabSwitcherHostTest {
         val settled = pictureOf("One")
         assertEquals(restOne.width, settled.width, 1f)
         assertEquals(restOne.left, settled.left, 1f)
+    }
+
+    @Test
+    fun theHeroMovesAsOneWithItsCard() {
+        cardsAtRest()
+        compose.mainClock.autoAdvance = false
+        open = true
+        advance(FRAME_MS * 2)
+
+        // Frame by frame the hero sits in the same place on its card as the grid zooms, rather
+        // than trailing it: across the card, from the card's top, as wide as its picture.
+        val frames = mutableListOf<Triple<Float, Float, Float>>()
+        repeat(SETTLE_FRAMES) {
+            val bounds = heroInFlight()
+            if (bounds != null) {
+                val card = cardOf("Two")
+                frames +=
+                    Triple(
+                        (bounds.left - card.left) / card.width,
+                        (bounds.top - card.top) / card.width,
+                        bounds.width / card.width,
+                    )
+            }
+            advance(FRAME_MS)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertTrue("too few frames in flight: ${frames.size}", frames.size > MIN_FLIGHT_FRAMES)
+        val (left, top, width) = frames.first()
+        frames.forEach { (l, t, w) ->
+            assertEquals("the hero drifted across its card", left, l, PLACE_TOLERANCE)
+            assertEquals("the hero drifted down its card", top, t, PLACE_TOLERANCE)
+            assertEquals("the hero changed width on its card", width, w, PLACE_TOLERANCE)
+        }
     }
 
     @Test
@@ -340,6 +378,14 @@ class TabSwitcherHostTest {
         return rest
     }
 
+    /** The hero's bounds, while it is laid out: on the frame it leaves it may linger unplaced. */
+    private fun heroInFlight(): Rect? =
+        compose
+            .onAllNodes(hasTestTag(TAB_HERO_TAG), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .singleOrNull { it.layoutInfo.isPlaced }
+            ?.boundsInRoot
+
     private fun heroBounds(): Rect =
         compose
             .onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true)
@@ -348,15 +394,17 @@ class TabSwitcherHostTest {
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
-    /** Roughly where [title]'s card shows its picture: below its title row, across the card. */
+    private fun cardOf(title: String): Rect =
+        compose
+            .onNode(hasTestTag(TAB_CARD_TAG) and hasAnyDescendant(hasText(title)), useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+    /** Where [title]'s card shows its picture: below its title row, inset by the card's margin. */
     private fun pictureOf(title: String): Rect {
-        val card =
-            compose
-                .onNode(hasTestTag(TAB_CARD_TAG) and hasAnyDescendant(hasText(title)), useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .boundsInRoot
-        val titleRow = with(compose.density) { 48.dp.toPx() }
-        return Rect(card.left, card.top + titleRow, card.right, card.bottom)
+        val card = cardOf(title)
+        val (titleRow, margin) = with(compose.density) { 48.dp.toPx() to 4.dp.toPx() }
+        return Rect(card.left + margin, card.top + titleRow, card.right - margin, card.bottom - margin)
     }
 
     /** Mid-flight, the hero is smaller than the page and larger than the card, between them. */
@@ -379,6 +427,12 @@ class TabSwitcherHostTest {
 
         /** Into the hero spring's flight, well before it settles. */
         const val HALFWAY_MS = 80L
+
+        /** How far, as a share of its card's width, the hero may stray from its place on it. */
+        const val PLACE_TOLERANCE = 0.01f
+
+        /** A flight lasts well over this many frames. */
+        const val MIN_FLIGHT_FRAMES = 4
 
         fun tab(
             id: String,

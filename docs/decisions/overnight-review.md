@@ -891,16 +891,27 @@ This updates FET-11's *Hero motion* and dock bullets.
   overlay, and the page is a GeckoView `TextureView` or `SurfaceView`. So `EngineSurface` stays
   mounted under the switcher and never moves, and nothing reloads (`MultiTabScreenTest` checks
   that the surface stays the same node). The hero crossfades with the live page over the first
-  or last fifth of its flight. The switcher's background, cards and dock fade in around it, and
-  the dock rises.
+  or last tenth of its flight, where it is all but on the page, so the two never show doubled.
+  The switcher's background is behind the hero for the rest of the flight, so the page never
+  shows around it. The other cards and the dock fade in around it, and the dock rises.
 - **A zoom, without overshoot.** The owner asked for the hero to land at its size rather than
   dip under it, and for the app to look as if it zooms out of the tab. Both directions now use
   their springs' settled form (`FetchSpring.settled()`: same speed, no overshoot). The grid is
   scaled about the hero's card: at the start that card is as wide as the page, with its top at
   the page's top, so its neighbors lie mostly off screen. The scale eases geometrically back to
-  1 as the card reaches its place, so the camera seems to pull back steadily. The hero morphs
-  between the page and the card where the zoom has it. Cards are measured only at rest (not in
-  flight), and the zoom is worked out from those positions, so it never feeds back on itself.
+  1 as the card reaches its place, so the camera seems to pull back steadily. Cards are
+  measured only at rest (not in flight), and the zoom is worked out from those positions, so it
+  never feeds back on itself.
+- **The hero moves with its card.** On a device, the first zoom showed the hero trailing its
+  card: it was interpolated between the page and the zoomed card, so its top moved with the
+  square of the progress while the card moved linearly. Now the hero is always the card's picture
+  where the zoom has it, in width and position. Only its height changes, from the page's shape to
+  the card's, and the picture is cropped from the top so it reads as the card revealing less of
+  the page. The hero's own card (title, close button and frame) shows only over the last half of
+  the way in and leaves in the first half of the way out. Zoomed in, it hung over the page as a
+  large title and a pale panel while the page came back. `TabSwitcherHostTest` checks frame by
+  frame that the hero keeps its place on the card. It also fixes an earlier test that passed
+  without checking a single frame.
 - **The pill when there is no card to land on.** The hero flies only to a card the grid has
   laid out in full view, above the dock. That rules out the other set showing, a card
   scrolled away and a new tab opened from the switcher, whose card may not exist yet. Those
