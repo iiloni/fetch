@@ -878,3 +878,17 @@ entry, they may mark it **Reviewed** or delete it.
     tier it follows the window, in Compact too, as before this change.
   - *The stand-in chip shown before saved tabs are back had a close control that did nothing.*
     It now has none (`TabStripItem.closable`).
+
+## FET-28: Make MainActivityTest saved-tab restore deterministic
+
+- **The flake was the test's wait, not the restore.** `BrowserController` reads saved tabs
+  through Room, which queries on its own threads and resumes on the main looper. Robolectric
+  keeps that looper paused, and Compose's `waitUntil` polls without running it. When Room's
+  first open in a fresh JVM took longer than the activity launch's own idling, the resumed
+  restore sat in the queue until the 5-second wait gave up. Slowing the read by 3.5 seconds
+  made it fail every time (480 polls, restore run only after the timeout). Each poll now runs
+  `shadowOf(Looper.getMainLooper()).idle()`, as `IncomingLinksTest` and
+  `MainActivityConfigurationTest` already do. The same 3.5-second delay then passes, and 15
+  runs under full CPU load passed. The timeout stays at 5 seconds, and no product code
+  changed. A longer timeout would only have hidden the problem, and making the restore
+  synchronous for tests would have changed launch behavior.
