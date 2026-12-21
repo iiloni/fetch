@@ -19,7 +19,8 @@ build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContaine
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
 `EngineSurface`, the bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
-Find in page states with the tab count, a filled badge in private mode, or the Expanded row
+Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
+private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
 monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
@@ -29,14 +30,22 @@ circular close control laid over its end while chips are wide enough and always 
 active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
 strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
-strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
-the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in
+strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
+the bar spring; `barMode` picks the state), Back and Forward (`NavigationPill`, from
+`NavigationChrome`: in either tier, while the pill browses a loaded page, a glass pill above the
+Compact pill's start, lifted with it by a swipe up, or at the Expanded screen edge away from the
+URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
+dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
+toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
+and switcher), pill gestures (`PillGestures`: in
 Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
-and clears the highlights), scroll collapse (`ScrollCollapse`), pull-to-refresh, the page
+and clears the highlights), scroll collapse (`ScrollCollapse`, with `ScrollCollapsePolicy.of` turning the Expand only on
+tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
+bar expands without a haptic), pull-to-refresh, the page
 kept clear of the status bar (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read while the page sits there, kept per
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
@@ -80,7 +89,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages, by tap or by holding and sliding; Back closes
 the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse and the Expanded URL pill side, theme and live blur (which Settings' own
+engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme and live blur (which Settings' own
 glass follows), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
@@ -146,6 +155,7 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
+glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
 feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
@@ -194,7 +204,7 @@ for newer releases without installing them. Its `testFixtures` hold `FakeBrowser
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `UrlPillSide`, the fixed `BarPosition`, the
+(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and

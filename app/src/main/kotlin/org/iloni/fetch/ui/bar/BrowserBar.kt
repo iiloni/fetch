@@ -15,9 +15,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,6 +70,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -76,6 +81,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -101,10 +107,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
+import org.iloni.fetch.core.design.FetchShapes
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
@@ -136,6 +145,17 @@ data class FindChrome(
     val searching: Boolean = false,
 )
 
+/**
+ * Back and Forward on their own pill above the bar: [shown] when the screen has
+ * nothing else over the bar, and each enabled while there is somewhere to go that way.
+ */
+@Immutable
+data class NavigationChrome(
+    val shown: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+)
+
 /** Callbacks from the bar; the screen decides what each does. */
 @Immutable
 data class BarActions(
@@ -157,6 +177,8 @@ data class BarActions(
     val onFindNext: () -> Unit = {},
     val onFindPrevious: () -> Unit = {},
     val onFindClose: () -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onForward: () -> Unit = {},
 )
 
 /**
@@ -224,7 +246,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * Expanded tier's pill and tab strip also open on a swipe up. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
- * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds.
+ * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
+ * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
+ * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
  */
 @Composable
 fun BrowserBar(
@@ -244,6 +268,7 @@ fun BrowserBar(
     hasPreviousTab: Boolean = false,
     hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
+    navigation: NavigationChrome = NavigationChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -357,6 +382,10 @@ fun BrowserBar(
                 }
             }
         val swipeable = !offScreen && (content == PillContent.Full || content == PillContent.Mini)
+        // The mini-pill's tap area is a touch target, taller than the pill; its press shows on
+        // the pill alone.
+        val miniPress = remember { MutableInteractionSource() }
+        val pressIndication = LocalIndication.current
         // The swipes reached without the gesture, on the element TalkBack focuses.
         val tabActions =
             if (expanded) {
@@ -364,6 +393,31 @@ fun BrowserBar(
             } else {
                 tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions)
             }
+        // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
+        // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
+        // the pill collapses, and the pill flies out to that side instead of shrinking with it.
+        val navOnLeft = if (expanded) side == UrlPillSide.Right else LocalLayoutDirection.current == LayoutDirection.Ltr
+        val navSide by animateFloatAsState(if (navOnLeft) -1f else 1f, motion.bar(), label = "navSide")
+        val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(navSpan)
+                    .padding(bottom = spacing.pillHeight + spacing.pillMargin)
+                    // Lifted with the Compact pill by a swipe up, never pushed down into it.
+                    .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) },
+        ) {
+            NavigationPill(
+                visible = navigation.shown && mode == BarMode.Browsing && !offScreen,
+                towardLeft = navOnLeft,
+                canGoBack = navigation.canGoBack,
+                canGoForward = navigation.canGoForward,
+                onBack = actions.onBack,
+                onForward = actions.onForward,
+                modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
+            )
+        }
         Box(
             modifier =
                 Modifier
@@ -381,6 +435,8 @@ fun BrowserBar(
                         if (content == PillContent.Mini) {
                             Modifier
                                 .clickable(
+                                    interactionSource = miniPress,
+                                    indication = null,
                                     onClickLabel = expandLabel,
                                     role = Role.Button,
                                     onClick = actions.onExpand,
@@ -403,6 +459,16 @@ fun BrowserBar(
                                 Modifier.fetchGlassThick(glass, shape)
                             } else {
                                 Modifier.fetchGlass(glass, shape)
+                            },
+                        )
+                        // Inside the glass's clip, so the press keeps to the pill's shape.
+                        .then(
+                            if (content ==
+                                PillContent.Mini
+                            ) {
+                                Modifier.indication(miniPress, pressIndication)
+                            } else {
+                                Modifier
                             },
                         ).then(anchoring)
                         .testTag(BAR_TAG)
@@ -576,7 +642,7 @@ private fun BrowsingPill(
                     .fillMaxHeight()
                     .semantics { customActions = tabActions },
             )
-            if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs)
+            if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
             PillIconButton(
                 icon = FetchIcons.More,
                 label = stringResource(R.string.bar_menu),
@@ -879,12 +945,17 @@ private fun GoButton(
     }
 }
 
-/** The open tabs; in private mode a filled iris badge, so the mode is never missed. */
+/**
+ * The open tabs, counted on a rounded square concentric with the button around it
+ * ([FetchShapes.pillBadge]); in private mode a filled iris badge, so the mode is never missed.
+ * A tap opens the switcher; holding it opens a new tab in the mode showing.
+ */
 @Composable
 private fun TabCountButton(
     count: Int,
     isPrivate: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -894,28 +965,34 @@ private fun TabCountButton(
         } else {
             pluralStringResource(R.plurals.bar_tab_count, count, count)
         }
+    val newTabLabel = stringResource(if (isPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab)
+    val badge = FetchTheme.shapes.pillBadge
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
                 .clip(FetchTheme.shapes.pillInner)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label }
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = newTabLabel,
+                ).semantics { contentDescription = label }
                 .testTag(TAB_COUNT_TAG),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(22.dp)
+                    .size(TAB_BADGE_SIZE)
+                    .testTag(TAB_BADGE_TAG)
                     .then(
                         if (isPrivate) {
                             Modifier
-                                .clip(FetchTheme.shapes.control)
+                                .clip(badge)
                                 .background(colors.privateAccent)
-                                .testTag(PRIVATE_INDICATOR_TAG)
                         } else {
-                            Modifier.border(1.75.dp, colors.content, FetchTheme.shapes.control)
+                            Modifier.border(TAB_BADGE_BORDER, colors.content, badge)
                         },
                     ),
             contentAlignment = Alignment.Center,
@@ -924,6 +1001,7 @@ private fun TabCountButton(
                 text = count.toString(),
                 style = FetchTheme.typography.caption,
                 color = if (isPrivate) colors.onPrivateAccent else colors.content,
+                modifier = if (isPrivate) Modifier.testTag(PRIVATE_INDICATOR_TAG) else Modifier,
             )
         }
     }
@@ -936,12 +1014,16 @@ internal fun PillIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Concentric with what holds the button: [FetchShapes.pillInner] inset in the pill. */
+    shape: Shape = FetchTheme.shapes.pillInner,
+    /** Flips the icon sideways, for arrows in a right-to-left layout. */
+    mirrored: Boolean = false,
 ) {
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
-                .clip(FetchTheme.shapes.pillInner)
+                .clip(shape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 // Inactive controls dim; WCAG exempts them from the contrast minimums.
                 .alpha(if (enabled) 1f else DISABLED_ALPHA),
@@ -951,7 +1033,7 @@ internal fun PillIconButton(
             imageVector = icon,
             contentDescription = label,
             tint = FetchTheme.colors.content,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(22.dp).graphicsLayer { scaleX = if (mirrored) -1f else 1f },
         )
     }
 }
@@ -1005,6 +1087,10 @@ private fun LoadProgress(
                 ),
     )
 }
+
+/** The tab count's badge, centered in its button: [FetchRadii.pillBadge] is concentric with it. */
+internal val TAB_BADGE_SIZE = 24.dp
+private val TAB_BADGE_BORDER = 1.75.dp
 
 private const val MIN_VISIBLE_PROGRESS = 5
 private const val DISABLED_ALPHA = 0.45f
@@ -1097,6 +1183,7 @@ const val TAB_COUNT_TAG = "bar_tabs"
 const val MENU_BUTTON_TAG = "bar_menu"
 const val PROGRESS_TAG = "bar_progress"
 const val PRIVATE_INDICATOR_TAG = "private_indicator"
+const val TAB_BADGE_TAG = "bar_tabs_badge"
 const val FIND_FIELD_TAG = "find_field"
 const val FIND_COUNT_TAG = "find_count"
 const val FIND_PREVIOUS_TAG = "find_previous"

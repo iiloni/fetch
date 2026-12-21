@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.DataModule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +33,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(ThemeMode.System, settings.themeMode)
             assertEquals(TrackingProtectionLevel.Standard, settings.trackingProtectionLevel)
             assertTrue(settings.preferLiveBlur)
+            assertFalse(settings.expandOnlyOnTap)
         }
 
     @Test
@@ -58,6 +60,7 @@ class DataStoreSettingsRepositoryTest {
             repository.setTrackingProtectionLevel(TrackingProtectionLevel.Strict)
             repository.setPreferLiveBlur(false)
             repository.setCollapseStrategy(CollapseStrategy.Side)
+            repository.setExpandOnlyOnTap(true)
 
             val expected =
                 BrowserSettings(
@@ -66,9 +69,26 @@ class DataStoreSettingsRepositoryTest {
                     themeMode = ThemeMode.Dark,
                     trackingProtectionLevel = TrackingProtectionLevel.Strict,
                     preferLiveBlur = false,
+                    expandOnlyOnTap = true,
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
+        }
+
+    @Test
+    fun expandOnlyOnTapIsKeptApartFromTheStrategy() =
+        runTest {
+            val file = folder.newFolder().resolve("settings.preferences_pb")
+            val repository = DataStoreSettingsRepository(store(file))
+            repository.setCollapseStrategy(CollapseStrategy.Side)
+
+            repository.setExpandOnlyOnTap(true)
+            assertEquals(CollapseStrategy.Side, repository.settings.first().collapseStrategy)
+            assertTrue(repository.settings.first().expandOnlyOnTap)
+
+            repository.setExpandOnlyOnTap(false)
+            assertFalse(repository.settings.first().expandOnlyOnTap)
+            assertEquals(CollapseStrategy.Side, repository.settings.first().collapseStrategy)
         }
 
     @Test

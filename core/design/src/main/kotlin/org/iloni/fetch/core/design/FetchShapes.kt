@@ -19,6 +19,11 @@ data class FetchRadii(
     val pillInner: Dp = 18.dp,
     /** A smaller control inset [FetchSpacing.pillInsetWide] inside the pill. */
     val pillInnerSmall: Dp = 16.dp,
+    /**
+     * A 24 dp badge centered in a [pillInner] control (the tab count): inset 12 dp in a 48 dp
+     * button, so concentric with it, a rounded square rather than a circle.
+     */
+    val pillBadge: Dp = 6.dp,
     /** Sheets, menus and popovers. */
     val sheet: Dp = 16.dp,
     /** Tab cards and shortcut tiles. */
@@ -45,6 +50,7 @@ data class FetchShapes(
     val pill = RoundedCornerShape(radii.pill)
     val pillInner = RoundedCornerShape(radii.pillInner)
     val pillInnerSmall = RoundedCornerShape(radii.pillInnerSmall)
+    val pillBadge = RoundedCornerShape(radii.pillBadge)
     val sheet = RoundedCornerShape(radii.sheet)
     val card = RoundedCornerShape(radii.card)
     val control = RoundedCornerShape(radii.control)

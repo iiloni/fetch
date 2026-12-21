@@ -3,19 +3,24 @@ package org.iloni.fetch.ui.browser
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +41,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.NAV_BACK_TAG
 import org.iloni.fetch.ui.bar.PRIVATE_INDICATOR_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
@@ -139,6 +145,38 @@ class MultiTabScreenTest {
         compose.onNodeWithContentDescription("2 open tabs").assertIsDisplayed()
         compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
         assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun holdingTheTabCountOpensANewTabInTheModeShowing() {
+        show()
+        load("https://one.example/", "One")
+        val count = compose.onNodeWithTag(TAB_COUNT_TAG)
+        assertEquals("New tab", count.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+
+        count.performTouchInput { longClick() }
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        back()
+        compose.onNodeWithContentDescription("2 open tabs").assertIsDisplayed()
+        compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).performClick()
+        back()
+        assertEquals(
+            "New private tab",
+            compose
+                .onNodeWithTag(TAB_COUNT_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.OnLongClick]
+                .label,
+        )
+        compose.onNodeWithTag(TAB_COUNT_TAG).performTouchInput { longClick() }
+        back()
+        compose.onNodeWithContentDescription("2 private tabs").assertIsDisplayed()
+        assertEquals(2, tabs.normalTabs.size)
+        assertEquals(2, tabs.privateTabs.size)
     }
 
     @Test
@@ -424,6 +462,19 @@ class MultiTabScreenTest {
             compose.activity.onBackPressedDispatcher
                 .hasEnabledCallbacks(),
         )
+    }
+
+    @Test
+    fun theFloatingBackAlsoReturnsToTheOpener() {
+        show()
+        val opener = load("https://news.example/", "News")
+        compose.runOnIdle { opener.openInNewTab("https://story.example/") }
+        compose.onNodeWithText("story.example").assertIsDisplayed()
+
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
+        compose.onNodeWithText("news.example").assertIsDisplayed()
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsNotEnabled()
     }
 
     @Test

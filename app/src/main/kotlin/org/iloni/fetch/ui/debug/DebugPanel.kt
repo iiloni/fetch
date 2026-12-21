@@ -60,6 +60,7 @@ import java.util.Locale
 data class DebugPanelState(
     val backend: RenderBackend,
     val strategy: CollapseStrategy,
+    val expandOnlyOnTap: Boolean,
     val side: UrlPillSide,
     val tierOverride: TierOverride,
     val window: WindowGeometry,
@@ -71,6 +72,7 @@ data class DebugPanelState(
 data class DebugPanelActions(
     val onBackend: (RenderBackend) -> Unit,
     val onStrategy: (CollapseStrategy) -> Unit,
+    val onExpandOnlyOnTap: (Boolean) -> Unit,
     val onSide: (UrlPillSide) -> Unit,
     val onTierOverride: (TierOverride) -> Unit,
     val onDismiss: () -> Unit,
@@ -78,8 +80,9 @@ data class DebugPanelActions(
 
 /**
  * Milestone 1's debug panel, for dev and debug builds: switch the render backend, the
- * collapse strategy, the URL pill side and the tier rule live, and read the window's
- * metrics, to tune them on the Fold 7 and Tab S8+. A sheet of thick glass over the page.
+ * collapse strategy and whether only a tap expands the bar, the URL pill side and the tier
+ * rule live, and read the window's metrics, to tune them on the Fold 7 and Tab S8+. A sheet
+ * of thick glass over the page.
  */
 @Composable
 fun DebugPanel(
@@ -159,6 +162,15 @@ fun DebugPanel(
                     )
                 },
                 onSelect = actions.onStrategy,
+            )
+            Options(
+                title = stringResource(R.string.debug_expand),
+                options = listOf(false, true),
+                selected = state.expandOnlyOnTap,
+                label = { onlyOnTap ->
+                    stringResource(if (onlyOnTap) R.string.expand_on_tap else R.string.expand_on_scroll)
+                },
+                onSelect = actions.onExpandOnlyOnTap,
             )
             Options(
                 title = stringResource(R.string.debug_pill_side),

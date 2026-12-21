@@ -164,6 +164,24 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun expandOnlyOnTapIsStoredAndStepsAsideForHide() {
+        show()
+        page(SettingsPage.Toolbar)
+        row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOff().assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(current.expandOnlyOnTap) }
+        row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOn()
+
+        // A hidden bar has nothing to tap: the switch shows off and cannot be changed.
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOff().assertIsNotEnabled()
+        compose.runOnIdle { assertTrue("the stored choice is kept", current.expandOnlyOnTap) }
+
+        row(collapseTag(CollapseStrategy.Center)).performClick()
+        row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOn().assertIsEnabled().performClick()
+        compose.runOnIdle { assertFalse(current.expandOnlyOnTap) }
+    }
+
+    @Test
     fun theUrlPillSideIsStoredButTheBarStaysAtTheBottom() {
         show()
         page(SettingsPage.Toolbar)
@@ -340,7 +358,7 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                         onBack = {},
                     )
                 }
@@ -394,7 +412,7 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     onBack = {},
                 )
             }

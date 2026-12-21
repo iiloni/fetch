@@ -39,10 +39,26 @@ so a real recreation (process death) restores it too.
 
 **Bottom-anchored, thumb-first.** All primary controls sit at the bottom in both tiers. The
 Expanded URL pill's side is a setting (`UrlPillSide`, Right by default) so either hand
-reaches it on a tablet. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
+reaches it on a tablet. The address field it opens into is wider and centers in the row,
+since the strip steps aside while it is open. `BarPosition` exists from the start, but v1 only lays out `Bottom`.
 
 **Scroll collapse is a strategy, not a flag.** `CollapseStrategy` (`Center`, `Side`,
-`Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side.
+`Hide`) is read by the bar; `Side` uses the same handedness as the URL pill side. How the bar
+comes back is a separate boolean, `expandOnlyOnTap`: it applies to `Center` and `Side` alike,
+and keeping it apart from the strategy leaves every stored strategy valid. With it on, an upward
+scroll never expands the bar; a tap, the top of the page or the page's own request does. `Hide`
+ignores it, since a hidden bar leaves nothing to tap.
+
+**Back and Forward float by the thumb.** While the pill is browsing a page, in either tier, a
+small glass pill with Back and Forward floats above the bar, part of it. In Compact it sits over
+the pill's start, and a swipe up that lifts the pill lifts it too, so the pill never slides under
+it. In Expanded it sits at the screen edge away from the URL pill, over the strip's far end. It
+flies in from that
+edge and back out past it, rather than shrinking with the pill as it collapses. A banner over the pill moves up above it, so the two never overlap. Back
+takes system Back's steps in the tab (the page's history, then the opener tab or the app that
+sent it). The engine is told the pill covers the bottom of the page, so fixed content there
+stays above it. It steps aside with the pill (collapsed, editing, finding, fullscreen,
+picture-in-picture, the page's keyboard) and while a menu, sheet or the switcher is open.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change

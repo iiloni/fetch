@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -111,12 +112,15 @@ import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
+import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapse
+import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.barMode
+import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.debug.DebugPanel
 import org.iloni.fetch.ui.debug.DebugPanelActions
 import org.iloni.fetch.ui.debug.DebugPanelState
@@ -187,6 +191,9 @@ fun BrowserScreen(
     val scope = rememberCoroutineScope()
 
     var collapse by remember { mutableStateOf(ScrollCollapse()) }
+    val collapsePolicy by rememberUpdatedState(
+        ScrollCollapsePolicy.of(browserSettings.collapseStrategy, browserSettings.expandOnlyOnTap),
+    )
     var editing by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -265,12 +272,9 @@ fun BrowserScreen(
                 .drop(1)
                 .collect { stopFinding() }
         }
+        // The bar comes back quietly: no haptic, however it expands.
         launch {
-            current.scroll.collect { scroll ->
-                val next = collapse.scrolledTo(scroll.scrollY)
-                if (collapse.collapsed && !next.collapsed && scroll.deltaY < 0) haptics.pillSnap()
-                collapse = next
-            }
+            current.scroll.collect { scroll -> collapse = collapse.scrolledTo(scroll.scrollY, collapsePolicy) }
         }
         launch {
             current.events.collect { event ->
@@ -341,7 +345,14 @@ fun BrowserScreen(
         pull.onRefreshFinished()
     }
 
-    ToolbarGeometry(session = session, mode = mode, strategy = browserSettings.collapseStrategy, hidden = barHidden)
+    ToolbarGeometry(
+        session = session,
+        mode = mode,
+        strategy = browserSettings.collapseStrategy,
+        hidden = barHidden,
+        // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
+        navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+    )
     FullScreenSystemBars(page.isFullScreen)
     // Fetch's new tab page paints its own background under the status bar.
     val statusBarEdge = !page.isBlank && !page.isFullScreen && !pictureInPicture
@@ -352,24 +363,10 @@ fun BrowserScreen(
     // Over the page's own color the icons suit it; over glass they follow the theme.
     StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop && !covered })
 
-    // Back (spec: Gestures): the chrome's own layers, then the page's history, then the tab
-    // that opened this one or the app that sent it, then out of Fetch.
-    val backAction: (() -> Unit)? =
+    // Back in the tab: the page's history, then the tab that opened this one or the app that
+    // sent it. The floating Back takes the same steps as system Back.
+    val tabBack: (() -> Unit)? =
         when {
-            debugOpen -> ({ debugOpen = false })
-
-            menuOpen -> ({ menuOpen = false })
-
-            librarySheet != null -> ({ librarySheet = null })
-
-            switcherOpen -> ({ switcherOpen = false })
-
-            editing -> ({ stopEditing() })
-
-            finding -> ({ stopFinding() })
-
-            page.isFullScreen -> ({ session?.exitFullScreen() })
-
             page.canGoBack -> ({ controller.goBack() })
 
             tabs.backFromFirstPage != null -> (
@@ -381,6 +378,19 @@ fun BrowserScreen(
             )
 
             else -> null
+        }
+
+    // Back (spec: Gestures): the chrome's own layers, then back in the tab, then out of Fetch.
+    val backAction: (() -> Unit)? =
+        when {
+            debugOpen -> ({ debugOpen = false })
+            menuOpen -> ({ menuOpen = false })
+            librarySheet != null -> ({ librarySheet = null })
+            switcherOpen -> ({ switcherOpen = false })
+            editing -> ({ stopEditing() })
+            finding -> ({ stopFinding() })
+            page.isFullScreen -> ({ session?.exitFullScreen() })
+            else -> tabBack
         }
     BackHandler(enabled = backAction != null) { backAction?.invoke() }
 
@@ -491,6 +501,12 @@ fun BrowserScreen(
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+            // Over the page, above the pill, the banner and Back / Forward step aside for the
+            // chrome's other layers.
+            val chromeAtRest =
+                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
+            val navigationShown = navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             BrowserBar(
                 tier = tier,
                 mode = mode,
@@ -509,10 +525,7 @@ fun BrowserScreen(
                                 haptics.reject()
                             }
                         },
-                        onExpand = {
-                            collapse = collapse.expanded()
-                            haptics.pillSnap()
-                        },
+                        onExpand = { collapse = collapse.expanded() },
                         onTabs = ::openSwitcher,
                         onNewTab = { openNewTab(tabs.isPrivate) },
                         onSelectTab = { id ->
@@ -539,6 +552,8 @@ fun BrowserScreen(
                         onFindNext = { session?.findNext() },
                         onFindPrevious = { session?.findPrevious() },
                         onFindClose = ::stopFinding,
+                        onBack = { tabBack?.invoke() },
+                        onForward = controller::goForward,
                     ),
                 modifier = Modifier.align(Alignment.BottomCenter),
                 tabCount = tabs.tabs.size.coerceAtLeast(1),
@@ -556,11 +571,19 @@ fun BrowserScreen(
                 hasPreviousTab = activeIndex > 0,
                 hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
                 anchor = barAnchor,
+                navigation =
+                    NavigationChrome(
+                        shown = navigationShown,
+                        canGoBack = tabBack != null,
+                        canGoForward = page.canGoForward,
+                    ),
             )
-            // Over the page, above the pill; it steps aside for the chrome's other layers.
-            val chromeAtRest =
-                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
+            // Above Back / Forward while they show, so the two never overlap.
+            val bannerLift by animateDpAsState(
+                if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
+                FetchTheme.motion.bar(),
+                label = "bannerLift",
+            )
             AdBlockerBanner(
                 status = adBlocker,
                 onRetry = controller.extensions::retryInstall,
@@ -573,7 +596,7 @@ fun BrowserScreen(
                         ).padding(
                             start = FetchTheme.spacing.gutter,
                             end = FetchTheme.spacing.gutter,
-                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2,
+                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
             )
             val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
@@ -660,6 +683,7 @@ fun BrowserScreen(
                         DebugPanelState(
                             backend = debug.renderBackend,
                             strategy = browserSettings.collapseStrategy,
+                            expandOnlyOnTap = browserSettings.expandOnlyOnTap,
                             side = browserSettings.urlPillSide,
                             tierOverride = debug.tierOverride,
                             window = window,
@@ -670,6 +694,7 @@ fun BrowserScreen(
                         DebugPanelActions(
                             onBackend = controller::setRenderBackend,
                             onStrategy = { scope.launch { settings.setCollapseStrategy(it) } },
+                            onExpandOnlyOnTap = { scope.launch { settings.setExpandOnlyOnTap(it) } },
                             onSide = { scope.launch { settings.setUrlPillSide(it) } },
                             onTierOverride = controller::setTierOverride,
                             onDismiss = { debugOpen = false },
@@ -903,7 +928,8 @@ private fun shareLink(
 
 /**
  * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
- * content at the bottom stays above it: the full bar at most, less while collapsed.
+ * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
+ * above it while that shows ([navigation]), less while collapsed.
  */
 @Composable
 private fun ToolbarGeometry(
@@ -911,17 +937,20 @@ private fun ToolbarGeometry(
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
+    navigation: Boolean,
 ) {
     if (session == null) return
     val density = LocalDensity.current
     val spacing = FetchTheme.spacing
     val navigationBar = WindowInsets.navigationBars.getBottom(density)
-    val full = navigationBar + with(density) { (spacing.pillHeight + spacing.pillMargin * 2).roundToPx() }
+    val bar = navigationBar + with(density) { (spacing.pillHeight + spacing.pillMargin * 2).roundToPx() }
+    val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
+    val full = bar + navigationPill
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
     val visible =
         when {
             hidden -> navigationBar
-            mode != BarMode.Collapsed -> full
+            mode != BarMode.Collapsed -> bar + if (navigation) navigationPill else 0
             strategy == CollapseStrategy.Hide -> navigationBar
             else -> mini
         }

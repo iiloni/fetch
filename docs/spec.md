@@ -34,8 +34,8 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 | State | What it shows |
 | --- | --- |
-| **Browsing** | The page's host (or title), its security state, the tab count and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. |
-| **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap or an upward scroll restores Browsing. |
+| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
+| **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
 
@@ -68,6 +68,10 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 | `Center` **(default)** | Shrinks to the mini-pill at the bottom center. |
 | `Side` | Shrinks to the mini-pill at the bottom corner on the thumb's side. |
 | `Hide` | Slides off screen until the page scrolls back up. |
+
+**Expand only on tap** (off by default) keeps a collapsed mini-pill small while the page scrolls
+back up: only a tap, the top of the page or the page's own request brings Browsing back. A hidden
+bar (`Hide`) has nothing to tap, so it always comes back on an upward scroll.
 
 ### Tab switcher
 
@@ -120,7 +124,8 @@ from Jetpack WindowManager's `FoldingFeature`
   while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
   the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
-  of the row; a swipe up on it opens the tab switcher.
+  of the row, except that the address field opens in the middle of the row; a swipe up on it
+  opens the tab switcher.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
   any playing media survive; nothing reloads. The layout morphs between tiers on the shared
   springs.
@@ -194,7 +199,7 @@ from Jetpack WindowManager's `FoldingFeature`
 
 Only what v1 needs, beside the engine's privacy and site settings:
 
-- **Scroll collapse**: `Center`, `Side` or `Hide`.
+- **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.

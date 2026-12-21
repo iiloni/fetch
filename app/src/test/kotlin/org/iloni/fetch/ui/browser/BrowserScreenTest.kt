@@ -5,10 +5,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,8 +20,10 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -31,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,10 +55,14 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.LocalFetchHaptics
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -61,14 +72,21 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.FIND_CLOSE_TAG
 import org.iloni.fetch.ui.bar.GO_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.NAV_BACK_TAG
+import org.iloni.fetch.ui.bar.NAV_FORWARD_TAG
+import org.iloni.fetch.ui.bar.NAV_PILL_TAG
 import org.iloni.fetch.ui.bar.PROGRESS_TAG
+import org.iloni.fetch.ui.bar.TAB_BADGE_SIZE
+import org.iloni.fetch.ui.bar.TAB_BADGE_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
 import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
+import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
@@ -109,20 +127,32 @@ class BrowserScreenTest {
         settings.current.value = browserSettings
         compose.setContent {
             FetchTheme {
-                BrowserScreen(
-                    controller = controller,
-                    settings = settings,
-                    engine = engine.info,
-                    channel = ReleaseChannel.Dev,
-                    window = window,
-                    showDebugTools = showDebugTools,
-                    shortcuts = FakeShortcutRepository(),
-                    library = fakeLibrary(),
-                    pictureInPicture = pictureInPicture,
-                )
+                CompositionLocalProvider(LocalFetchHaptics provides FetchHaptics(haptics)) {
+                    BrowserScreen(
+                        controller = controller,
+                        settings = settings,
+                        engine = engine.info,
+                        channel = ReleaseChannel.Dev,
+                        window = window,
+                        showDebugTools = showDebugTools,
+                        shortcuts = FakeShortcutRepository(),
+                        library = fakeLibrary(),
+                        pictureInPicture = pictureInPicture,
+                    )
+                }
             }
         }
     }
+
+    /** Every haptic the screen plays, in order. */
+    private val haptics =
+        object : HapticFeedback {
+            val played = mutableListOf<HapticFeedbackType>()
+
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                played += hapticFeedbackType
+            }
+        }
 
     private fun load(url: String = "https://www.example.com/articles/1") {
         compose.runOnIdle {
@@ -257,6 +287,9 @@ class BrowserScreenTest {
         assertTrue(full > 0)
         assertEquals(full, session.visibleToolbarHeight)
 
+        // Fixed content at the bottom of the page stays clear of Back and Forward too.
+        assertTrue(session.visibleToolbarHeight >= root().bottom - bounds(NAV_PILL_TAG).top - 1f)
+
         scrollTo(200, 400)
         assertTrue(session.visibleToolbarHeight in 1 until full)
     }
@@ -317,6 +350,195 @@ class BrowserScreenTest {
         compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
     }
 
+    @Test
+    fun expandOnlyOnTapKeepsTheBarSmallWhileThePageScrollsUp() {
+        show(browserSettings = BrowserSettings(expandOnlyOnTap = true))
+        load()
+        scrollTo(200, 400)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+
+        scrollTo(370, 300, 120)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_TAG).assertDoesNotExist()
+
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+        // It still collapses as the page scrolls down, and the top of the page still shows it.
+        scrollTo(400)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        scrollTo(0)
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun turningExpandOnlyOnTapOffBringsScrollingUpBack() {
+        show(browserSettings = BrowserSettings(expandOnlyOnTap = true))
+        load()
+        scrollTo(200, 400)
+        compose.runOnIdle { settings.current.value = BrowserSettings(expandOnlyOnTap = false) }
+        scrollTo(370)
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aHiddenBarComesBackOnScrollingUpEvenWithExpandOnlyOnTap() {
+        show(browserSettings = BrowserSettings(collapseStrategy = CollapseStrategy.Hide, expandOnlyOnTap = true))
+        load()
+        scrollTo(200, 400)
+        compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
+
+        scrollTo(370)
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theBarExpandsWithoutAHaptic() {
+        show()
+        load()
+        scrollTo(200, 400)
+        scrollTo(370)
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+
+        scrollTo(800)
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { assertEquals(emptyList<HapticFeedbackType>(), haptics.played) }
+    }
+
+    // Back and Forward
+
+    @Test
+    fun backAndForwardFloatOverALoadedPage() {
+        show()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+
+        load("https://one.example/")
+        compose.onNodeWithTag(NAV_PILL_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Forward").assertIsNotEnabled()
+
+        load("https://two.example/")
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsEnabled().performClick()
+        assertEquals("https://one.example/", session.state.value.url)
+        compose.onNodeWithTag(NAV_BACK_TAG).assertIsNotEnabled()
+
+        compose.onNodeWithTag(NAV_FORWARD_TAG).assertIsEnabled().performClick()
+        assertEquals("https://two.example/", session.state.value.url)
+        compose.onNodeWithTag(NAV_FORWARD_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun backAndForwardSitAboveTheStartOfThePill() {
+        show()
+        load()
+        val nav = bounds(NAV_PILL_TAG)
+        val pill = bounds(BAR_TAG)
+        assertTrue("above the pill", nav.bottom < pill.top)
+        assertNear(pill.left, nav.left)
+        assertTrue("a small pill", nav.width < pill.width / 2)
+        assertTrue("full touch targets", nav.height >= 48.dp.px() - 1f)
+    }
+
+    @Test
+    fun backAndForwardStepAsideForTheOtherBarStates() {
+        show()
+        load()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertIsDisplayed()
+
+        scrollTo(200, 400)
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+        scrollTo(0)
+        compose.onNodeWithTag(NAV_PILL_TAG).assertIsDisplayed()
+
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(NAV_PILL_TAG).assertIsDisplayed()
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(MENU_FIND_TAG).performClick()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(FIND_CLOSE_TAG).performClick()
+        compose.onNodeWithTag(NAV_PILL_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun backAndForwardFlyOutToTheLeftAsThePillCollapses() {
+        show()
+        load()
+        val atRest = bounds(NAV_PILL_TAG)
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            session.scrollTo(200)
+            session.scrollTo(400)
+        }
+        compose.mainClock.advanceTimeBy(FLIGHT_SAMPLE_MS)
+        val leaving = bounds(NAV_PILL_TAG)
+        assertTrue("flying left, at ${leaving.left}", leaving.left < atRest.left - 8.dp.px())
+        assertNear(atRest.width, leaving.width)
+        assertNear(atRest.top, leaving.top)
+
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theExpandedTierFloatsBackAndForwardAtTheEdgeAwayFromTheUrlPill() {
+        show(window = TABLET)
+        load()
+        val nav = bounds(NAV_PILL_TAG)
+        val strip = bounds(TAB_STRIP_TAG)
+        assertTrue("above the strip", nav.bottom < strip.top)
+        assertAtEdge(nav.left)
+        assertTrue("away from the URL pill", nav.right < bounds(BAR_TAG).left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun backAndForwardFollowTheUrlPillToTheOtherEdge() {
+        show(window = TABLET, browserSettings = BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load()
+        val nav = bounds(NAV_PILL_TAG)
+        assertTrue("above the strip", nav.bottom < bounds(TAB_STRIP_TAG).top)
+        assertAtEdge(root().right - nav.right)
+        assertTrue("away from the URL pill", nav.left > bounds(BAR_TAG).right)
+    }
+
+    @Test
+    fun backAndForwardRiseWithThePillAsASwipeLiftsIt() {
+        show()
+        load()
+        val navAtRest = bounds(NAV_PILL_TAG)
+        val pillAtRest = bounds(BAR_TAG)
+
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f))
+            moveBy(Offset(0f, -40f))
+        }
+        val lift = pillAtRest.top - bounds(BAR_TAG).top
+        assertTrue("the pill lifts, by $lift", lift > 8.dp.px())
+        assertNear(navAtRest.top - lift, bounds(NAV_PILL_TAG).top)
+        assertTrue("never underneath", bounds(NAV_PILL_TAG).bottom < bounds(BAR_TAG).top)
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { cancel() }
+    }
+
+    @Test
+    fun theAdBlockerBannerSitsAboveBackAndForward() {
+        show()
+        load()
+        compose.runOnIdle { engine.extensions.status.value = AdBlockerStatus.OfflineRetry(AdBlockerProblem.Network) }
+        compose.waitForIdle()
+        assertTrue(bounds(AD_BLOCKER_BANNER_TAG).bottom <= bounds(NAV_PILL_TAG).top)
+    }
+
     // Tiers
 
     @Test
@@ -325,6 +547,11 @@ class BrowserScreenTest {
         load()
         compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
         compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+        // The count sits on a rounded square, concentric with its button.
+        compose
+            .onNodeWithTag(TAB_BADGE_TAG, useUnmergedTree = true)
+            .assertWidthIsEqualTo(TAB_BADGE_SIZE)
+            .assertHeightIsEqualTo(TAB_BADGE_SIZE)
         val pill = bounds(BAR_TAG)
         assertNear(root().center.x, pill.center.x)
         assertNear(root().width - 2 * GUTTER.px(), pill.width)
@@ -353,6 +580,28 @@ class BrowserScreenTest {
         val strip = bounds(TAB_STRIP_TAG)
         assertTrue(pill.right < strip.left)
         assertAtEdge(pill.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theExpandedAddressFieldOpensInTheMiddleOfTheRow() {
+        show(window = TABLET, browserSettings = BrowserSettings(urlPillSide = UrlPillSide.Left))
+        load()
+        val atSide = bounds(BAR_TAG).center.x
+
+        // It glides there on the bar spring, rather than jumping.
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.mainClock.advanceTimeBy(FLIGHT_SAMPLE_MS)
+        val moving = bounds(BAR_TAG).center.x
+        assertTrue("on its way, at $moving", moving > atSide + 8.dp.px() && moving < root().center.x - 8.dp.px())
+        compose.mainClock.autoAdvance = true
+
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        assertNear(root().center.x, bounds(BAR_TAG).center.x)
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        assertAtEdge(bounds(BAR_TAG).left)
     }
 
     @Test
@@ -517,6 +766,13 @@ class BrowserScreenTest {
             .assertIsSelected()
         assertEquals(CollapseStrategy.Hide, settings.current.value.collapseStrategy)
 
+        compose
+            .onNodeWithText("Tap only")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
+        assertTrue(settings.current.value.expandOnlyOnTap)
+
         compose.onNodeWithText("Left").performScrollTo().performClick()
         assertEquals(UrlPillSide.Left, settings.current.value.urlPillSide)
 
@@ -596,6 +852,9 @@ class BrowserScreenTest {
     private companion object {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+
+        /** Into a bar spring's move: the Back / Forward pill's flight out, the field's glide to the middle. */
+        const val FLIGHT_SAMPLE_MS = 80L
         val GUTTER = 16.dp
         val STATUS_BAR = 32.dp
     }

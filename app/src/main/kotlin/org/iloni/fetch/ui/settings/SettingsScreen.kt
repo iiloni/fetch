@@ -113,6 +113,7 @@ class SettingsActions(
     val onSearchEngine: (SearchEngine) -> Unit,
     val onCollapseStrategy: (CollapseStrategy) -> Unit,
     val onUrlPillSide: (UrlPillSide) -> Unit,
+    val onExpandOnlyOnTap: (Boolean) -> Unit,
     val onThemeMode: (ThemeMode) -> Unit,
     val onLiveBlur: (Boolean) -> Unit,
     val onTrackingProtection: (TrackingProtectionLevel) -> Unit,
@@ -488,6 +489,7 @@ internal const val SETTINGS_PICKER_TAG = "settings_picker"
 internal const val SETTINGS_PAGE_TITLE_TAG = "settings_page_title"
 internal const val SETTINGS_TITLE_PILL_TAG = "settings_title_pill"
 internal const val SETTINGS_LIVE_BLUR_TAG = "settings_live_blur"
+internal const val SETTINGS_EXPAND_ON_TAP_TAG = "settings_expand_on_tap"
 internal const val SETTINGS_ADBLOCK_CHECK_TAG = "settings_adblock_check"
 internal const val SETTINGS_CLEAR_DATA_TAG = "settings_clear_data"
 internal const val SETTINGS_VERSION_TAG = "settings_version"
@@ -542,7 +544,7 @@ private fun SettingsScreenPreview() {
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
             about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             onBack = {},
         )
     }

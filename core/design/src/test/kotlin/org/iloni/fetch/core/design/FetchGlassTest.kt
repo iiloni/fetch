@@ -137,6 +137,27 @@ class FetchGlassTest {
     }
 
     @Test
+    fun theShadowFadesOutInsteadOfStoppingInALine() {
+        render(darkTheme = false, blurEnabled = false)
+        val pixels = page()
+        val clear = pixels.at(2.dp, 2.dp).luminanceSum()
+        // Thin glass casts a 30 dp blur, 10 dp down and drawn in by 10 dp. Compose's own drop
+        // shadow cut it off in a straight line 30 dp below the glass; it reaches past that.
+        val bottom = GLASS_TOP + GLASS_HEIGHT
+        val column = (2..60).map { below -> pixels.at(GLASS_CENTER_X, bottom + below.dp).luminanceSum() }
+        assertTrue("still shading past the old edge", pixels.at(GLASS_CENTER_X, bottom + 32.dp).luminanceSum() < clear)
+        // It lightens steadily all the way, with no step where it ends.
+        column.zipWithNext().forEach { (nearer, further) ->
+            assertTrue(
+                "$nearer then $further",
+                further >= nearer - 0.005f,
+            )
+        }
+        val steps = column.zipWithNext { nearer, further -> further - nearer }
+        assertTrue("largest step ${steps.max()}", steps.max() <= 0.015f)
+    }
+
+    @Test
     fun thickGlassUsesTheThickTint() {
         render(darkTheme = true, blurEnabled = true, thick = true)
         val colors = DarkFetchColors

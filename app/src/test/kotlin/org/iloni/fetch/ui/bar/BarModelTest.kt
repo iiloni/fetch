@@ -61,6 +61,40 @@ class BarModelTest {
     }
 
     @Test
+    fun expandOnlyOnTapIgnoresScrollingUp() {
+        val manual = policy.copy(expandOnScrollUp = false)
+        val collapsed = ScrollCollapse().scrolledTo(100, manual).scrolledTo(500, manual)
+        assertTrue(collapsed.collapsed)
+
+        // However far, and however many times, the page scrolls back up.
+        val scrolledUp = listOf(400, 300, 350, 100).fold(collapsed) { state, y -> state.scrolledTo(y, manual) }
+        assertTrue(scrolledUp.collapsed)
+        assertEquals(0, scrolledUp.travel)
+        assertEquals(100, scrolledUp.scrollY)
+
+        // A tap still does, and the top of the page still shows it.
+        assertFalse(scrolledUp.expanded().collapsed)
+        assertFalse(scrolledUp.scrolledTo(10, manual).collapsed)
+    }
+
+    @Test
+    fun expandOnlyOnTapStillCollapsesOnScrollingDown() {
+        val manual = policy.copy(expandOnScrollUp = false)
+        val expanded = ScrollCollapse().scrolledTo(100, manual).scrolledTo(500, manual).expanded()
+        assertFalse(expanded.scrolledTo(540, manual).collapsed)
+        assertTrue(expanded.scrolledTo(548, manual).collapsed)
+    }
+
+    @Test
+    fun thePolicyFollowsTheSettings() {
+        assertTrue(ScrollCollapsePolicy.of(CollapseStrategy.Center, expandOnlyOnTap = false).expandOnScrollUp)
+        assertFalse(ScrollCollapsePolicy.of(CollapseStrategy.Center, expandOnlyOnTap = true).expandOnScrollUp)
+        assertFalse(ScrollCollapsePolicy.of(CollapseStrategy.Side, expandOnlyOnTap = true).expandOnScrollUp)
+        // Hidden, the bar has nothing to tap: an upward scroll always brings it back.
+        assertTrue(ScrollCollapsePolicy.of(CollapseStrategy.Hide, expandOnlyOnTap = true).expandOnScrollUp)
+    }
+
+    @Test
     fun expandingKeepsThePosition() {
         val expanded = ScrollCollapse().scroll(100, 400).expanded()
         assertFalse(expanded.collapsed)
@@ -139,7 +173,10 @@ class BarModelTest {
         val expanded = LayoutTier.Expanded
         assertEquals(1f, place(expanded, BarMode.Browsing, CollapseStrategy.Center).bias)
         assertEquals(-1f, place(expanded, BarMode.Browsing, CollapseStrategy.Center, UrlPillSide.Left).bias)
-        assertEquals(-1f, place(expanded, BarMode.Editing, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        assertEquals(-1f, place(expanded, BarMode.FindInPage, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        // Editing takes the middle of the row, whichever side the URL pill keeps.
+        assertEquals(0f, place(expanded, BarMode.Editing, CollapseStrategy.Center, UrlPillSide.Left).bias)
+        assertEquals(0f, place(expanded, BarMode.Editing, CollapseStrategy.Center).bias)
         assertEquals(0f, place(expanded, BarMode.Collapsed, CollapseStrategy.Center, UrlPillSide.Left).bias)
         assertEquals(
             PillPlacement(-1f, mini = false, hidden = true),

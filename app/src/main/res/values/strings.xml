@@ -26,6 +26,8 @@
     <string name="bar_next_tab">Next tab</string>
     <string name="bar_previous_tab">Previous tab</string>
     <string name="bar_show_tabs">Show all tabs</string>
+    <string name="bar_back">Back</string>
+    <string name="bar_forward">Forward</string>
 
     <!-- Find in page -->
     <string name="find_field">Find in page</string>
@@ -79,6 +81,9 @@
     <string name="collapse_center">Center</string>
     <string name="collapse_side">Side</string>
     <string name="collapse_hide">Hide</string>
+    <string name="debug_expand">Collapsed bar expands on</string>
+    <string name="expand_on_scroll">Scroll up or tap</string>
+    <string name="expand_on_tap">Tap only</string>
     <string name="debug_pill_side">URL pill side (Expanded)</string>
     <string name="side_right">Right</string>
     <string name="side_left">Left</string>

@@ -129,6 +129,7 @@ fun SettingsHost(
             onSearchEngine = { engine -> write { setSearchEngine(engine) } },
             onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> write { setUrlPillSide(side) } },
+            onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
             onTrackingProtection = { level -> write { setTrackingProtectionLevel(level) } },
