@@ -23,7 +23,8 @@ with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with th
 monogram, the active one in the accent or private accent, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
-active one, a "Close" accessibility action on every chip, and New tab; a swipe up anywhere
+active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
+strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing, finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), pill gestures (`PillGestures`: in

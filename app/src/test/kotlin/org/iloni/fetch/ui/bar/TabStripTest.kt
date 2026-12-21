@@ -144,14 +144,14 @@ class TabStripTest {
     // The new tab end
 
     @Test
-    fun newTabIsARoundButtonAtTheStripsEndConcentricWithItsCurve() {
+    fun newTabSitsAtTheStripsEndInsetAsTheChipsAre() {
         show(tabs(2))
         val strip = compose.onNodeWithTag(TAB_STRIP_TAG).boundsPx()
         val button = compose.onNodeWithTag(TAB_STRIP_NEW_TAG).boundsPx()
 
         assertNear(48.dp.px(), button.width)
         assertNear(48.dp.px(), button.height)
-        // Inset as the chips are, so its curve follows the strip's end.
+        // Inset as the chips are, so its highlight's curve follows the strip's end.
         assertNear(strip.right - 4.dp.px(), button.right)
         assertNear(strip.center.y, button.center.y)
     }

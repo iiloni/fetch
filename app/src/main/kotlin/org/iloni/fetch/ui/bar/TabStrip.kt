@@ -151,7 +151,7 @@ internal data class TabStripActions(
  * keeps the active tab in view as tabs switch, open and close. Each chip carries its host's
  * monogram, raised in the accent for the active tab. Chips have a close control while they
  * are wide enough, and the active one always does; assistive technology can close any of them.
- * The new tab control is a round button over the strip's end, and chips scrolling toward it
+ * The new tab control is a bare plus over the strip's end, and chips scrolling toward it
  * slip under it through a feathered blur rather than being cut off at a hard edge.
  *
  * A swipe up anywhere on the strip opens the tab switcher, as on the URL pill: the strip
@@ -319,8 +319,9 @@ internal fun endFeather(
 }
 
 /**
- * New tab: a round button at the strip's end, concentric with the strip's curve, on the same
- * nearly opaque fill as the active chip so the chips passing under it never show through.
+ * New tab: a bare plus at the strip's end with no fill of its own, so it sits in the strip's
+ * glass. Its hover and press highlight takes the chips' rounded square, which, inset as they
+ * are, follows the strip's curve.
  */
 @Composable
 private fun NewTabButton(
@@ -332,9 +333,7 @@ private fun NewTabButton(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
-                .clip(CircleShape)
-                .background(colors.glassFallbackTint)
-                .border(1.dp, colors.glassBorder, CircleShape)
+                .clip(FetchTheme.shapes.pillInner)
                 .clickable(role = Role.Button, onClick = onClick)
                 .testTag(TAB_STRIP_NEW_TAG),
         contentAlignment = Alignment.Center,
