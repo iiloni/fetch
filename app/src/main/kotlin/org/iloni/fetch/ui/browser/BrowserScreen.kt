@@ -96,6 +96,7 @@ import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.rememberFetchPageEdge
+import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineSession
@@ -667,7 +668,9 @@ fun BrowserScreen(
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
             )
-            if (menuOpen) {
+            // Composed until it has gone back into its button, a moment after it closes.
+            val menu = rememberFetchPopover(menuOpen)
+            if (menu.isPresent) {
                 // Null until the repository answers, so the star never acts on a guess.
                 val stored by remember(library, page.url) {
                     if (page.isBlank) flowOf(false) else library.bookmarks.isBookmarked(page.url)
@@ -680,10 +683,12 @@ fun BrowserScreen(
                 val writeBookmark = rememberLibraryWriter()
                 val hooks =
                     MenuHooks(
+                        isOpen = { menuOpen },
                         onClose = { menuOpen = false },
                         onNewTab = ::openNewTab,
                         onShare = { shareLink(context, page.title, page.url) },
                         onToggleBookmark = toggle@{
+                            if (!menuOpen) return@toggle
                             val current = stored ?: return@toggle
                             if (requested != null) return@toggle
                             val url = page.url
@@ -710,6 +715,7 @@ fun BrowserScreen(
                     actions = menuActions(page, bookmarked, controller, hooks),
                     items = menuItems(page, tabs, session != null, desktopSite, controller, hooks),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
+                    popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
                 )
@@ -761,6 +767,7 @@ private fun TabModel.displayTitle(searchTemplate: String): String =
 
 /** What the menu's rows do beyond the controller's own calls. A null hook leaves its row out. */
 private class MenuHooks(
+    val isOpen: () -> Boolean,
     val onClose: () -> Unit,
     val onNewTab: (isPrivate: Boolean) -> Unit,
     val onShare: () -> Unit,
@@ -771,11 +778,16 @@ private class MenuHooks(
     val onOpenSettings: (() -> Unit)?,
     val onOpenDebug: (() -> Unit)?,
 ) {
-    /** Runs [run] after closing the menu. */
+    /**
+     * Runs [run] after closing the menu. Only once: a second tap can arrive before the menu has
+     * drawn itself closed, and does nothing.
+     */
     fun closing(run: () -> Unit): () -> Unit =
         {
-            onClose()
-            run()
+            if (isOpen()) {
+                onClose()
+                run()
+            }
         }
 }
 

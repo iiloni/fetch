@@ -15,11 +15,19 @@ class FetchMotionTest {
     private val motion = FetchMotion()
     private val reduced = FetchMotion(reducedMotion = true)
 
-    private fun FetchMotion.springs() = mapOf("bar" to bar, "sheet" to sheet, "quick" to quick, "pane" to pane)
+    private fun FetchMotion.springs() =
+        mapOf(
+            "bar" to bar,
+            "sheet" to sheet,
+            "quick" to quick,
+            "pane" to pane,
+            "menu" to menu,
+        )
 
     @Test
     fun expressiveSpringsOvershootAndContainedOnesDoNot() {
         assertTrue("the bar morph has a little life", motion.bar.peak() > 1.001f)
+        assertTrue("menus land with a light bounce", motion.menu.peak() in 1.03f..1.1f)
         assertEquals("panes never leave their edge", 1f, motion.pane.peak(), 0.0005f)
         assertEquals("quick changes land without a bounce", 1f, motion.quick.peak(), 0.0005f)
     }
@@ -35,6 +43,7 @@ class FetchMotionTest {
     fun reducedMotionKeepsTheSpeed() {
         assertEquals(motion.bar.stiffness, reduced.bar.stiffness)
         assertEquals(motion.sheet.stiffness, reduced.sheet.stiffness)
+        assertEquals(motion.menu.stiffness, reduced.menu.stiffness)
         assertEquals(motion.quick, reduced.quick)
         assertEquals(motion.pane, reduced.pane)
     }
@@ -47,6 +56,7 @@ class FetchMotionTest {
                 "sheet" to (motion.sheet<Float>() to motion.sheet),
                 "quick" to (motion.quick<Float>() to motion.quick),
                 "pane" to (motion.pane<Float>() to motion.pane),
+                "menu" to (motion.menu<Float>() to motion.menu),
             )
         for ((name, pair) in specs) {
             val (spec, spring) = pair
@@ -106,7 +116,7 @@ class FetchMotionTest {
             val atEnd = animation.getValueFromNanos(animation.durationNanos - 1)
             return abs(1f - atEnd) * travelPx
         }
-        for (spring in listOf(motion.bar, motion.sheet, motion.quick, motion.pane)) {
+        for (spring in listOf(motion.bar, motion.sheet, motion.quick, motion.pane, motion.menu)) {
             val fine = spring.spec(FetchMotion.FRACTION_THRESHOLD) as SpringSpec<Float>
             assertEquals(FetchMotion.FRACTION_THRESHOLD, fine.visibilityThreshold)
             val jump = lastFrameJumpPx(fine)

@@ -81,6 +81,8 @@ import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassEdge
 import org.iloni.fetch.core.design.fetchGlassSource
+import org.iloni.fetch.core.design.fetchPopover
+import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.tier.LayoutTier
@@ -259,7 +261,6 @@ private fun CompactSettings(
     body: @Composable (SettingsPage) -> Unit,
 ) {
     val spacing = FetchTheme.spacing
-    val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val slop = with(LocalDensity.current) { PICKER_SLOP.toPx() }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -267,10 +268,14 @@ private fun CompactSettings(
     val rows = remember { PageRowBounds() }
     // Back closes the picker before it closes Settings.
     BackHandler(enabled = pickerOpen) { pickerOpen = false }
+    val picker = rememberFetchPopover(pickerOpen)
     val pick: (SettingsPage) -> Unit = { next ->
-        pickerOpen = false
-        hovered = null
-        onSelect(next)
+        // Once: on its way out, the picker no longer picks.
+        if (pickerOpen) {
+            pickerOpen = false
+            hovered = null
+            onSelect(next)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -298,17 +303,14 @@ private fun CompactSettings(
                     .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.Bottom),
         ) {
-            AnimatedVisibility(
-                visible = pickerOpen,
-                modifier = Modifier.weight(1f, fill = false),
-                enter =
-                    fadeIn(motion.quick()) +
-                        scaleIn(motion.quick(), initialScale = PICKER_SCALE, transformOrigin = BOTTOM_CENTER),
-                exit =
-                    fadeOut(motion.quick()) +
-                        scaleOut(motion.quick(), targetScale = PICKER_SCALE, transformOrigin = BOTTOM_CENTER),
-            ) {
-                SettingsPicker(current = page, hovered = hovered, rows = rows, onSelect = pick)
+            if (picker.isPresent) {
+                SettingsPicker(
+                    current = page,
+                    hovered = hovered,
+                    rows = rows,
+                    onSelect = pick,
+                    modifier = Modifier.weight(1f, fill = false).fetchPopover(picker) { BOTTOM_CENTER },
+                )
             }
             SettingsDock(
                 page = page,
@@ -537,7 +539,6 @@ private val EDGE_FEATHER = 32.dp
 /** How far around the picker a held finger still picks its nearest page. */
 private val PICKER_SLOP = 24.dp
 
-private const val PICKER_SCALE = 0.94f
 private const val TITLE_PILL_SCALE = 0.85f
 private val BOTTOM_CENTER = TransformOrigin(0.5f, 1f)
 

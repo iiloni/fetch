@@ -61,7 +61,9 @@ the status bar taking the page's color at its very top (read while the page sits
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
 page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
-button, which `BarAnchor` follows in either tier and on either side: a forward, reload or stop, share and bookmark-star row over
+button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
+and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
+its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
 follows the screen or the site, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
@@ -97,8 +99,8 @@ Appearance, Tracking, Ad blocker, Browsing data, Updates, About, under `Settings
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
-`SettingsPicker`, a thick glass card of the pages, by tap or by holding and sliding; Back closes
-the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
+`SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
+by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme and live blur (which Settings' own
 glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
@@ -184,7 +186,9 @@ recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
 top edge, blurred under thin glass and feathered into the page, or flat glass without a live
 blur), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
-that crosses the screen) and haptics (`FetchHaptics`), all provided by
+that crosses the screen), the motion menus and popovers share (`rememberFetchPopover` and
+`fetchPopover`: out of the control that opened them on `FetchMotion.menu`, a fade alone with
+reduced motion) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of

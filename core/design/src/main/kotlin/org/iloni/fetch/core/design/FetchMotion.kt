@@ -39,7 +39,7 @@ data class FetchMotion(
     val reducedMotion: Boolean = false,
     /** Bar morphs: browsing, collapsed, editing and find-in-page. */
     private val barSpring: FetchSpring = FetchSpring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-    /** Sheets and menus, which carry more mass. */
+    /** Sheets, which carry more mass. */
     private val sheetSpring: FetchSpring = FetchSpring(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow),
     /** Small state changes: pressed controls, toggles, progress. */
     private val quickSpring: FetchSpring =
@@ -49,11 +49,17 @@ data class FetchMotion(
      * overshoot would pull the surface off its edge or reveal what its clip hides.
      */
     private val paneSpring: FetchSpring = FetchSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f),
+    /**
+     * Menus and popovers growing out of the control that opened them ([FetchPopover]): there in
+     * about a sixth of a second, with one light bounce as they land. They leave on [quick].
+     */
+    private val menuSpring: FetchSpring = FetchSpring(dampingRatio = 0.65f, stiffness = 700f),
 ) {
     val bar: FetchSpring get() = barSpring.forMotion()
     val sheet: FetchSpring get() = sheetSpring.forMotion()
     val quick: FetchSpring get() = quickSpring.forMotion()
     val pane: FetchSpring get() = paneSpring
+    val menu: FetchSpring get() = menuSpring.forMotion()
 
     /**
      * The bar's spring as a spec. Like the others, it settles once within [visibilityThreshold]
@@ -67,6 +73,8 @@ data class FetchMotion(
     fun <T> quick(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = quick.spec(visibilityThreshold)
 
     fun <T> pane(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = pane.spec(visibilityThreshold)
+
+    fun <T> menu(visibilityThreshold: T? = null): FiniteAnimationSpec<T> = menu.spec(visibilityThreshold)
 
     /**
      * An eased curve for transitions a spring must not overshoot and that no gesture drives:
@@ -104,6 +112,9 @@ data class FetchMotion(
         val ZoomEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 
         const val ZOOM_DURATION_MILLIS = 320
+
+        /** The size a menu or popover grows from, and shrinks back to, as it fades. */
+        const val MENU_SCALE = 0.9f
 
         /**
          * The visibility threshold for a spring on a fraction (0 to 1, or a -1 to 1 bias) that
