@@ -417,7 +417,8 @@ internal fun SettingsPicker(
 
 /**
  * The wide screen's column of pages beside the open one: a floating Back pill naming Settings,
- * then the pages under their headings.
+ * then the pages under their headings, whose last one scrolls clear of the [bottomReserve] that glass
+ * covers.
  */
 @Composable
 internal fun SettingsNavColumn(
@@ -425,6 +426,7 @@ internal fun SettingsNavColumn(
     onSelect: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomReserve: Dp = 0.dp,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -457,7 +459,8 @@ internal fun SettingsNavColumn(
                     .weight(1f, fill = false)
                     // In a short window it scrolls under the glass at the bottom of the screen.
                     .fetchGlassSource(FetchTheme.glass)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = bottomReserve),
         )
     }
 }

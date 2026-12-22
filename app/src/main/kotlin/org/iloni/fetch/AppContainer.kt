@@ -187,6 +187,7 @@ class AppContainer(
                                     .map { it.url },
                         )
                     },
+                    onCleared = { browser.siteData.refresh() },
                 ) { engine.clearBrowsingData() },
         )
     }

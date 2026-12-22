@@ -103,6 +103,8 @@ class FakeBrowserEngine(
 
     override val sitePermissions = FakeSitePermissions()
 
+    override val siteData = FakeSiteDataStore()
+
     /** What [setCapturePolicy] last set, for a test to ask as the engine does. */
     var capturePolicy: CapturePolicy? = null
         private set

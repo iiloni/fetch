@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "Fetch site data",
+  "description": "Tells Fetch which sites have cookies, and how many.",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "sitedata@fetch.iloni.org"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "permissions": ["geckoViewAddons", "nativeMessaging", "cookies", "publicSuffix", "http://*/*", "https://*/*"]
+}

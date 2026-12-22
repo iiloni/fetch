@@ -2,8 +2,11 @@ package org.iloni.fetch.ui.settings
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -23,23 +27,30 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
+import org.iloni.fetch.browser.SiteDataList
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -51,11 +62,13 @@ import org.iloni.fetch.core.design.BlackFetchColors
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.SiteData
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeExtensionManager
 import org.iloni.fetch.testing.FakeLauncherEntries
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.keyboardMayLearn
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_STATUS_CARD_TAG
@@ -63,6 +76,8 @@ import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.FakeDownloadRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
+import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
+import org.iloni.fetch.ui.sites.SiteDataListState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,9 +116,13 @@ class SettingsScreenTest {
     private var openPage by mutableStateOf(SettingsPage.First)
     private var tier by mutableStateOf(LayoutTier.Compact)
     private var closes = 0
+    private var isPrivate = false
     private val openedLinks = mutableListOf<String>()
 
-    private fun show(updatesContent: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
+    private fun show(
+        siteDataContent: (@androidx.compose.runtime.Composable (SiteDataListState) -> Unit)? = null,
+        updatesContent: (@androidx.compose.runtime.Composable () -> Unit)? = null,
+    ) {
         compose.setContent {
             val stored by settings.current.collectAsState()
             FetchAppTheme(mode = stored.themeMode, pureBlack = stored.pureBlack) {
@@ -131,7 +150,9 @@ class SettingsScreenTest {
                         onOpenLink = { openedLinks += it },
                         tier = tier,
                         updatesContent = updatesContent,
+                        siteDataContent = siteDataContent,
                         openPage = openPage,
+                        isPrivate = isPrivate,
                     )
                 }
             }
@@ -433,6 +454,117 @@ class SettingsScreenTest {
             assertEquals(0, engineClears)
         }
         assertEquals("Browsing data cleared", ShadowToast.getTextOfLatestToast())
+    }
+
+    /** A page of [SITES] that offers its search while [offered]. */
+    private fun showSearchable(offered: () -> Boolean = { true }) {
+        openPage = SettingsPage.BrowsingData
+        show(
+            siteDataContent = { state ->
+                val listed = if (offered()) SITES.map { SiteData(it, 1) } else emptyList()
+                SideEffect { state.list = SiteDataList.Sites(listed, emptyList()) }
+                Column {
+                    SITES.filter { state.query in it }.forEach { Text(it, Modifier.height(48.dp)) }
+                }
+            },
+        )
+    }
+
+    private val searchField get() = compose.onNodeWithTag(LIBRARY_SEARCH_TAG)
+
+    @Test
+    fun theSiteSearchFloatsAboveTheDockAndFiltersFromTheTop() {
+        showSearchable()
+        row(SETTINGS_CLEAR_DATA_TAG).assertTextContains("Clear browsing data and history")
+        val dock = compose.onNodeWithTag(SETTINGS_DOCK_TAG).getUnclippedBoundsInRoot()
+        val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
+        // The dock's tag is inside its 4 dp inset, so the glass is 8 dp apart.
+        assertEquals(12f, (dock.top - field.bottom).value, 1f)
+
+        // It stays put as the page scrolls, and the last row scrolls clear of it.
+        compose.onNodeWithText(SITES.last()).performScrollTo()
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performTouchInput { swipeUp() }
+        assertEquals(field, searchField.getUnclippedBoundsInRoot())
+        val last = compose.onNodeWithText(SITES.last()).getUnclippedBoundsInRoot()
+        assertTrue("$last is under $field", last.bottom <= field.top)
+
+        searchField.performTextInput("site1")
+        compose.onNodeWithText("site2.example").assertDoesNotExist()
+        compose.onNodeWithTag(SETTINGS_CLEAR_DATA_TAG).assertIsDisplayed()
+        compose.onNodeWithText("site1.example").assertIsDisplayed()
+    }
+
+    @Test
+    fun theSiteSearchStepsAsideForThePickerAndStartsOverWithThePage() {
+        showSearchable()
+        searchField.performTextInput("site1")
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        searchField.assertDoesNotExist()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        searchField.assertTextContains("site1").assertIsNotFocused()
+
+        page(SettingsPage.About)
+        searchField.assertDoesNotExist()
+        page(SettingsPage.BrowsingData)
+        searchField.assertIsDisplayed()
+        compose.onNodeWithText("site2.example").assertExists()
+    }
+
+    @Test
+    fun theKeyboardLearnsNoSearchOverPrivateTabs() {
+        isPrivate = true
+        showSearchable()
+        searchField.performClick()
+        assertFalse(compose.keyboardMayLearn())
+    }
+
+    @Test
+    fun holdingThePickerOpenPutsTheKeyboardAway() {
+        showSearchable()
+        searchField.performTextInput("site1")
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performTouchInput { longClick() }
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertExists()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        searchField.assertIsNotFocused()
+    }
+
+    @Test
+    fun theSiteSearchIsThereOnlyWhileThePageOffersIt() {
+        var offered by mutableStateOf(false)
+        showSearchable { offered }
+        searchField.assertDoesNotExist()
+        compose.runOnIdle { offered = true }
+        searchField.assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun onAWideScreenTheSiteSearchIsAtTheBottomOfThePage() {
+        tier = LayoutTier.Expanded
+        showSearchable()
+        val pane = compose.onNodeWithTag(SETTINGS_TAG).getUnclippedBoundsInRoot()
+        val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(12f, (pane.bottom - field.bottom).value, 1f)
+        val list = compose.onNodeWithTag(settingsPageTag(SettingsPage.BrowsingData)).getUnclippedBoundsInRoot()
+        assertTrue("$field is over the pages at $list", field.left >= list.right)
+
+        searchField.performTextInput("site1")
+        compose.runOnIdle { tier = LayoutTier.Compact }
+        searchField.assertTextContains("site1")
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h480dp")
+    fun inAShortWideWindowTheLastPageScrollsClearOfTheGlassBehindTheSearch() {
+        tier = LayoutTier.Expanded
+        showSearchable()
+        val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).performScrollTo()
+        compose.onNodeWithTag(SETTINGS_TAG).performTouchInput {
+            swipe(Offset(100.dp.toPx(), 400.dp.toPx()), Offset(100.dp.toPx(), 100.dp.toPx()))
+        }
+        val last = compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).getUnclippedBoundsInRoot()
+        assertTrue("$last is under the glass behind $field", last.bottom <= field.top)
     }
 
     @Test
@@ -834,6 +966,7 @@ class SettingsScreenTest {
 
     private companion object {
         const val THEME_PROBE_TAG = "themeProbe"
+        val SITES = (1..40).map { "site$it.example" }
         val ABOUT =
             AboutInfo(
                 versionName = "0.1.0-dev",

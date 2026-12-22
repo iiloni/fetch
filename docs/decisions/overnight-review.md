@@ -623,7 +623,8 @@ entry, they may mark it **Reviewed** or delete it.
   showing them in a private tab would invite edits (written to disk) from private mode,
   and Firefox and Chrome show none there either. The page never reads the repository in
   private mode.
-- **Editing a shortcut re-pins it at the end.** `ShortcutRepository` has no update or
+- **Editing a shortcut re-pins it at the end.** *No longer so: `ShortcutRepository` has `update` and
+  `reorder`, an edit keeps its place and shortcuts are dragged into order.* It had no update or
   reorder, and `:core:data` was out of bounds for this change, so an edit pins the new
   shortcut, then unpins the old one (a failed write never loses it). Reordering by
   long-press (spec) is deferred until the repository can move a shortcut. Adding an address
@@ -1092,3 +1093,18 @@ This updates FET-11's *Hero motion* and dock bullets.
   not be read back.
 - **The user confirms the name, so the name wins over the type**: `MediaStore` is told the type of the
   name's extension, or it would add a second one when the site's type disagrees.
+
+## FET-67: Cookies and site data per site
+
+- **The list is on Settings' Browsing data page, not a page of its own**, next to the clearing of
+  everything. Sites is about choices, which clearing data does not touch.
+- **An embedded site's partitioned cookie is counted for the page's site**, as clearing that site takes
+  it and the user never visited the embedded one.
+- **Clearing the site's caches is part of "Site data only"**: they can hold what identifies the user, and
+  cost nothing but a slower next visit.
+- **Clearing from Settings reloads nothing**, as with every other choice there. An open page can write
+  data again until it is loaded anew.
+- **HTTP sign-ins of a cleared site stay until Fetch's process ends**, as Gecko can only end all of them.
+- **"Reset this site" is now "Reset this site's settings"**, to tell it from clearing data.
+- **The list's search floats at the bottom of the screen**, above the dock in Compact, and starts empty
+  each time the page is opened. A changed search scrolls the page to its top, where its results start.

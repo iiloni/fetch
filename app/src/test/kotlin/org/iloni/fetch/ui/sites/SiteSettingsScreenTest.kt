@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.SiteDataScope
 import org.iloni.fetch.core.engine.SitePermission
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.SitePermissionKind
@@ -43,11 +48,13 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 private const val SITE = "https://example.com"
 private const val MAPS = "https://maps.example"
@@ -323,5 +330,232 @@ class SiteSettingsScreenTest {
         tap(siteRowTag(SITE))
         compose.onNodeWithTag(siteDarkTag(true)).performScrollTo().assertIsSelected()
         compose.onNodeWithText(PAUSED).assertDoesNotExist()
+    }
+
+    private val cleared get() = engine.siteData.clears
+
+    @Test
+    fun theSheetClearsTheSitesDataOnlyOnceConfirmedAndKeepsItsSettings() {
+        engine.siteData.cookies["example.com"] = 2
+        repository.state.value = listOf(SiteOverride(SITE, true, 0))
+        val session = checkNotNull(showBrowser("$SITE/page"))
+        openSheet()
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).performScrollTo().assertTextEquals("2 cookies")
+
+        tap(SITE_DATA_CLEAR_TAG)
+        compose.onNodeWithTag(siteDataScopeTag(SiteDataScope.CookiesAndStorage)).assertIsSelected()
+        compose.onNodeWithText("Signs you out of example.com").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag(SITE_DATA_DIALOG_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(cleared.isEmpty()) }
+
+        val reloads = session.reloads
+        tap(SITE_DATA_CLEAR_TAG)
+        compose.onNodeWithTag(SITE_DATA_CONFIRM_TAG).performClick()
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("No cookies")
+        compose.runOnIdle {
+            assertEquals(listOf("example.com" to SiteDataScope.CookiesAndStorage), cleared)
+            assertEquals(reloads + 1, session.reloads)
+            assertEquals("its settings stay", 1, repository.state.value.size)
+        }
+    }
+
+    @Test
+    fun theSheetCanKeepTheCookies() {
+        engine.siteData.cookies["example.com"] = 1
+        showBrowser("$SITE/page")
+        openSheet()
+        tap(SITE_DATA_CLEAR_TAG)
+        compose.onNodeWithTag(siteDataScopeTag(SiteDataScope.StorageOnly)).performClick()
+        compose.onNodeWithTag(SITE_DATA_CONFIRM_TAG).performClick()
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("1 cookie")
+        compose.runOnIdle { assertEquals(listOf("example.com" to SiteDataScope.StorageOnly), cleared) }
+    }
+
+    @Test
+    fun aPrivateTabsSheetNeitherCountsNorClearsRegularCookies() {
+        engine.siteData.cookies["example.com"] = 2
+        showBrowser("$SITE/page", isPrivate = true)
+        openSheet()
+        compose
+            .onNodeWithTag(
+                SITE_DATA_DETAIL_TAG,
+            ).performScrollTo()
+            .assertTextContains("private tabs", substring = true)
+        compose.onNodeWithTag(SITE_DATA_CLEAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun withoutAnAnswerFromTheEngineTheSheetClaimsNothing() {
+        engine.siteData.readFailure = IOException()
+        val quiet = testBrowserController(engine, scope, onError = { _, _ -> })
+        compose.setContent {
+            FetchTheme {
+                SiteSheet(
+                    ActiveSite(quiet.siteSettings, quiet.siteData, SITE, isPrivate = false, isSecure = true),
+                )
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).performScrollTo().assertTextEquals("")
+        compose.onNodeWithTag(SITE_DATA_CLEAR_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aPageThatMovesOnUnderTheSheetIsNeverClearedAsTheLastOne() {
+        engine.siteData.cookies += mapOf("example.com" to 2, "maps.example" to 5)
+        var origin by mutableStateOf(SITE)
+        compose.setContent {
+            FetchTheme {
+                val site =
+                    ActiveSite(controller.siteSettings, controller.siteData, origin, isPrivate = false, isSecure = true)
+                SiteSheet(site)
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).performScrollTo().assertTextEquals("2 cookies")
+
+        val reading = CompletableDeferred<Unit>()
+        compose.runOnIdle {
+            engine.siteData.reading = reading
+            origin = MAPS
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("")
+        compose.onNodeWithTag(SITE_DATA_CLEAR_TAG).assertIsNotEnabled()
+        compose.runOnIdle { reading.complete(Unit) }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("5 cookies")
+    }
+
+    private var listShown by mutableStateOf(true)
+    private val listState = SiteDataListState()
+
+    private fun showSiteData(controller: BrowserController = this.controller) {
+        compose.setContent {
+            FetchTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (listShown) SiteDataListHost(controller.siteData, listState)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun settingsListsSitesWithCookiesAndClearsOneOnceConfirmed() {
+        engine.siteData.cookies += mapOf("one.example" to 1, "two.example" to 4)
+        repository.state.value = listOf(SiteOverride("https://chosen.example", true, 0))
+        showSiteData()
+        compose.onNodeWithText("4 cookies").assertIsDisplayed()
+        compose.onNodeWithTag(siteDataRowTag("chosen.example")).performScrollTo().assertTextContains("No cookies")
+        compose.onNodeWithText("Fetch cannot tell", substring = true).performScrollTo().assertIsDisplayed()
+
+        tap(siteDataRowTag("two.example"))
+        compose.runOnIdle { assertTrue(cleared.isEmpty()) }
+        compose.onNodeWithTag(SITE_DATA_CONFIRM_TAG).performClick()
+        compose.onNodeWithTag(siteDataRowTag("two.example")).assertDoesNotExist()
+        compose.onNodeWithTag(siteDataRowTag("one.example")).assertExists()
+        compose.runOnIdle { assertEquals(listOf("two.example" to SiteDataScope.CookiesAndStorage), cleared) }
+    }
+
+    @Test
+    fun aLongListIsShownInPartsAndSearched() {
+        repeat(ROWS + 1) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
+        val last = siteDataRowTag("site${100 + ROWS}.example")
+        showSiteData()
+        compose.onNodeWithTag(last).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(listState.isSearchable)
+            listState.query = "site${100 + ROWS}"
+        }
+        compose.onNodeWithTag(last).assertExists()
+        compose.runOnIdle { listState.query = "nothing" }
+        compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("No sites match")
+        compose.runOnIdle { listState.query = "" }
+        tap(SITE_DATA_MORE_TAG)
+        compose.onNodeWithTag(last).assertExists()
+        compose.onNodeWithTag(SITE_DATA_MORE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theListAndItsDialogAreKeptWhileThePageIsLaidOutAnew() {
+        repeat(ROWS + 1) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
+        showSiteData()
+        tap(SITE_DATA_MORE_TAG)
+        tap(siteDataRowTag("site100.example"))
+        compose.runOnIdle { listShown = false }
+        compose.onNodeWithTag(SITE_DATA_DIALOG_TAG).assertDoesNotExist()
+        // Not read again yet.
+        compose.runOnIdle {
+            engine.siteData.reading = CompletableDeferred()
+            listShown = true
+        }
+        compose.onNodeWithTag(SITE_DATA_DIALOG_TAG).assertExists()
+        compose.onNodeWithTag(siteDataRowTag("site${100 + ROWS}.example")).assertExists()
+    }
+
+    @Test
+    fun theCountIsReadAgainOnceThePageHasLoaded() {
+        var loading by mutableStateOf(true)
+        compose.setContent {
+            FetchTheme {
+                SiteSheet(
+                    ActiveSite(
+                        controller.siteSettings,
+                        controller.siteData,
+                        SITE,
+                        isPrivate = false,
+                        isSecure = true,
+                        isLoading = loading,
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).performScrollTo().assertTextEquals("No cookies")
+        compose.runOnIdle {
+            engine.siteData.cookies["example.com"] = 5
+            loading = false
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("5 cookies")
+    }
+
+    @Test
+    fun aPageThatIsNoWebsiteHasNoDataToClear() {
+        compose.setContent {
+            FetchTheme {
+                SiteSheet(
+                    ActiveSite(
+                        controller.siteSettings,
+                        controller.siteData,
+                        "moz-extension://0f63faf6",
+                        isPrivate = false,
+                        isSecure = null,
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_CLEAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSearchLeftFromALongerListHidesNothing() {
+        repeat(SEARCHABLE) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
+        listState.query = "nothing"
+        showSiteData()
+        compose.onNodeWithTag(siteDataRowTag("site100.example")).assertExists()
+        compose.runOnIdle { assertFalse(listState.isSearchable) }
+    }
+
+    @Test
+    fun aListThatCannotBeReadIsTriedAgain() {
+        val reading = CompletableDeferred<Unit>()
+        engine.siteData.readFailure = IOException()
+        showSiteData(testBrowserController(engine, scope, onError = { _, _ -> }))
+        compose.onNodeWithText("Could not list sites").assertIsDisplayed()
+        compose.runOnIdle {
+            engine.siteData.readFailure = null
+            engine.siteData.cookies["one.example"] = 1
+            engine.siteData.reading = reading
+        }
+        tap(SITE_DATA_RETRY_TAG)
+        compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("Looking for sites with cookies…")
+        compose.runOnIdle { reading.complete(Unit) }
+        compose.onNodeWithTag(siteDataRowTag("one.example")).assertExists()
     }
 }

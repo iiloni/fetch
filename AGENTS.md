@@ -112,7 +112,7 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
 the end it pulls against, and leaving the way it was swiped in place of the host's exit) and, in the same host, the
-open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
+open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s, then `SiteDataSection`: the site's cookie count and, except in private tabs, clearing its cookies and site data after `ClearSiteDataDialog`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
@@ -141,7 +141,11 @@ bar and the room the cards make for it move on one progress (`UndoRoom`), which 
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
-`ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
+`ShortcutRepository`, opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
+place, the editor opens; dragged, the others make room, the page scrolls at its ends and the order is
+written once on letting go, shown until the repository has it, while Back, a second finger, a fold or the
+shortcut being unpinned meanwhile calls it off; "Move earlier" and "Move later" are the same moves as
+accessibility actions); a
 private tab shows only its explanation; a new tab's page comes in by `NewTabEntrance` (`ui/tabs`):
 the real page, cut to a rounded surface that grows on `FetchMotion.zoom` out of the bar's pill (from
 the held tab count, the strip's New tab or the menu) or the switcher's New tab button to the whole
@@ -157,7 +161,7 @@ split pane, by handing over its session, so nothing reloads).
 Text fields that can show in private
 browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 `IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
-bar's pill, the library sheets, a tab group's name (by the group's mode) and the page prompts (by the
+bar's pill, the library sheets, Settings, a tab group's name (by the group's mode) and the page prompts (by the
 asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
@@ -175,8 +179,11 @@ by holding and sliding; Back closes the picker first); in the Expanded tier `Set
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
-check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
-(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`), the Sites page, a `sitesContent` slot filled
+check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
+`SiteDataListHost` (`ui/sites`: the sites with cookies, then those only known to Fetch, each
+cleared behind the same dialog, and searched in `SettingsSearchPill`, which floats on glass above the dock, or at the
+Expanded page's bottom, while the list is long; `SiteDataListState`, held by `SettingsScreen`, keeps list, search and dialog across a fold), the Sites page, a `sitesContent` slot filled
 with `SitesPageHost` (`ui/sites`: every site with choices, its controls opening in place, reset one
 or all), the Updates page, an `updatesContent` slot
 `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
@@ -266,7 +273,9 @@ kept but not applied (`BrowserEngine.setDarkPagesPaused`); the engine applies ea
 edge colors are read again. Each kind of per-site choice is a `SiteChoices` (regular ones in Room,
 private ones in memory), and `BrowserController.siteSettings` (`SiteSettings`) joins them with the
 engine's `SitePermissions` for the site sheet and Settings, and answers the engine's `CapturePolicy`
-(camera and microphone, which GeckoView never stores). Nothing of a private tab is written to disk. Site icons
+(camera and microphone, which GeckoView never stores). `BrowserController.siteData` (`SiteDataManager`)
+lists and clears what sites keep, joining the engine's `SiteDataStore` with the hosts in history and site
+settings, and reloads the page a clear was asked from. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
@@ -363,6 +372,10 @@ cookies, site data, caches and site permissions for History's "Clear browsing da
 `BrowserEngine.sitePermissions` (`GeckoSitePermissions`, over GeckoView's `StorageController`) lists
 and changes the site permissions Gecko stores; `GeckoPermissionDelegate` looks a stored answer up
 before asking, as Gecko asks about location whatever it has stored.
+`BrowserEngine.siteData` (`GeckoSiteDataStore`) counts each site's regular cookies through a third built-in
+extension (`assets/extensions/sitedata`, installed by `SiteDataHelper` when first asked, which passes on
+only sites and counts; raise its manifest version with any change too) and clears a whole site with
+`clearDataFromBaseDomain`, never by host or with `SITE_DATA` or `AUTH_SESSIONS` (ADR 0001).
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection and Dark web pages settings into the engine.
@@ -373,7 +386,7 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`), `FakeSiteDataStore` and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
@@ -381,8 +394,7 @@ saved tabs and their groups, each behind a repository interface) and DataStore s
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
-Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
-reordering is still to come.
+Settings status card (`AdBlockerStatusCard`, mounted by Settings).
 Launcher icons and Fetch's own drawings of them (`ic_brand`) are generated from `branding/`, all three
 channels' into `app/src/main/res` (`_preview` and `_dev` suffixes; stable's have none). CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,
