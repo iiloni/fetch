@@ -78,5 +78,6 @@
     <string name="menu_dark_page">Dark page</string>
     <string name="menu_dark_page_automatic">Follows Settings</string>
     <string name="menu_dark_page_overridden">Chosen for this site</string>
+    <string name="menu_dark_page_paused">Paused in the light theme</string>
     <string name="menu_share_none">No app can share this page</string>
 </resources>

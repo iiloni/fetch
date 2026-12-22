@@ -247,6 +247,47 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun darkWebPagesIsMutedUnderTheLightThemeAndKeepsItsChoice() {
+        show()
+        page(SettingsPage.Appearance)
+        row(themeTag(ThemeMode.Dark)).performClick()
+        row(SETTINGS_DARK_PAGES_TAG).assertIsEnabled().performClick()
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOn().assertTextContains("while Fetch is dark", substring = true)
+
+        row(themeTag(ThemeMode.Light)).performClick()
+        row(SETTINGS_DARK_PAGES_TAG)
+            .assertIsOff()
+            .assertIsNotEnabled()
+            .assertTextContains("Only runs in dark mode", substring = true)
+        compose.runOnIdle { assertTrue("the stored choice is kept", current.darkPages) }
+
+        row(themeTag(ThemeMode.Dark)).performClick()
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOn().assertIsEnabled()
+    }
+
+    @Test
+    fun darkWebPagesCanBeSetAheadOfTimeOnALightDevice() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_DARK_PAGES_TAG)
+            .assertIsEnabled()
+            .assertTextContains("Paused while your device is in light mode", substring = true)
+            .performClick()
+        compose.runOnIdle { assertTrue(current.darkPages) }
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOn()
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun darkWebPagesRunsUnderSystemOnADarkDevice() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_DARK_PAGES_TAG)
+            .assertIsEnabled()
+            .assertTextContains("while Fetch is dark", substring = true)
+    }
+
+    @Test
     fun trackingProtectionLevelIsStored() {
         show()
         page(SettingsPage.Tracking)

@@ -41,7 +41,9 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dark_pages">Dark web pages</string>
-    <string name="settings_dark_pages_detail">Gives light sites dark colors. Sites with their own dark theme use it. Change it for one site from the menu.</string>
+    <string name="settings_dark_pages_detail">Gives light sites dark colors while Fetch is dark. Sites with their own dark theme use it. Change it for one site from the menu.</string>
+    <string name="settings_dark_pages_light">Only runs in dark mode. Set the theme to System or Dark to use it.</string>
+    <string name="settings_dark_pages_system_light">Paused while your device is in light mode. In dark mode, gives light sites dark colors.</string>
     <string name="settings_live_blur">Live blur</string>
     <string name="settings_live_blur_detail">Glass blurs the page behind it. Off, it is a plain tint that uses less power.</string>
     <string name="settings_app_icon">App icon</string>

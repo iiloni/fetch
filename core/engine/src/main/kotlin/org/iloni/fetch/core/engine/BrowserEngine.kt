@@ -49,6 +49,12 @@ interface BrowserEngine {
         privateSites: Map<String, Boolean>,
     )
 
+    /**
+     * While [paused], no page is darkened and no site is told the user prefers dark, whatever
+     * [setDarkPages] and [setDarkPageSites] say. Both are kept, and apply again at once after.
+     */
+    fun setDarkPagesPaused(paused: Boolean)
+
     /** What sites may do, as the engine remembers it, for Fetch's site settings. */
     val sitePermissions: SitePermissions
 
