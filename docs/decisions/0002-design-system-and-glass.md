@@ -96,6 +96,9 @@ to both sides; before Android 13, which has no such shaders, the pages only melt
 Blurring and fading both pages as a whole was built first and dropped: the whole screen went out of
 focus on every swipe, which was hard to look at, and on a software-rendered emulator it drew under
 half as many frames as the slide.
+In either style the pill stays put and the addresses slide through it (`AddressSlide`), read off
+the same strip. It used to go with the finger, and then had to come back as the next tab's, which
+showed as a jump at the very moment the swipe was let go.
 Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
 the page as any other switch does.
 

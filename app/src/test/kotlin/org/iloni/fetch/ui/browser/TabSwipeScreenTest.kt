@@ -22,7 +22,9 @@ import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_LABEL_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.COMING_ADDRESS_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
@@ -205,6 +207,75 @@ class TabSwipeScreenTest {
                 compose.onNodeWithTag(EDITING_SCRIM_TAG).assertDoesNotExist()
             }
         }
+    }
+
+    @Test
+    fun thePillStaysPutWhileTheAddressesSlideThroughIt() {
+        show()
+        open("one")
+        open("two")
+        select(0)
+        val pill = left(BAR_TAG)
+        val rest = left(ADDRESS_LABEL_TAG)
+
+        hold(-150f)
+        val slid = left(ADDRESS_LABEL_TAG)
+        assertTrue("the address goes with the finger: $slid", slid < rest)
+        assertTrue("the next one comes in after it", left(COMING_ADDRESS_TAG) > rest)
+        assertEquals(pill, left(BAR_TAG))
+        hold(-150f)
+        assertTrue(left(ADDRESS_LABEL_TAG) < slid)
+
+        // Let go, the next tab's address becomes the pill's own where it is.
+        val coming = left(COMING_ADDRESS_TAG)
+        letGo()
+        frame()
+        assertEquals("two", activeHost())
+        val taken = left(ADDRESS_LABEL_TAG)
+        assertTrue("no jump: from $coming to $taken", taken in rest..coming && coming - taken < 60f)
+        assertTrue("the last one goes on out", left(COMING_ADDRESS_TAG) < rest)
+        var before = taken
+        repeat(60) {
+            frame()
+            assertTrue("straight into place", left(ADDRESS_LABEL_TAG) in rest - 1f..before + 1f)
+            assertEquals(pill, left(BAR_TAG))
+            before = left(ADDRESS_LABEL_TAG)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(rest, left(ADDRESS_LABEL_TAG))
+        compose.onNodeWithTag(COMING_ADDRESS_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun anAddressFromTheLeftShowsAsSoonAsTheSwipeStarts() {
+        show()
+        open("one")
+        open("two")
+        select(1)
+        val rest = left(ADDRESS_LABEL_TAG)
+
+        // Under half of the way.
+        hold(170f)
+        val coming = compose.onNodeWithTag(COMING_ADDRESS_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val end = coming.positionInRoot.x + coming.size.width
+        assertTrue("its end is in the pill: $end", end > rest + 20f)
+        assertTrue("clear of the one going out", end <= left(ADDRESS_LABEL_TAG) + 1f)
+    }
+
+    @Test
+    fun pastTheLastTabOnlyTheAddressGivesALittle() {
+        show()
+        open("one")
+        open("two")
+        select(1)
+        val rest = left(ADDRESS_LABEL_TAG)
+
+        hold(-250f)
+        assertTrue(left(ADDRESS_LABEL_TAG) in rest - 90f..rest - 1f)
+        compose.onNodeWithTag(COMING_ADDRESS_TAG, useUnmergedTree = true).assertDoesNotExist()
+        letGo()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(rest, left(ADDRESS_LABEL_TAG))
     }
 
     @Test
@@ -401,7 +472,7 @@ class TabSwipeScreenTest {
     /** Where the element is drawn, off screen or not. */
     private fun left(tag: String) =
         compose
-            .onNodeWithTag(tag)
+            .onNodeWithTag(tag, useUnmergedTree = tag == ADDRESS_LABEL_TAG || tag == COMING_ADDRESS_TAG)
             .fetchSemanticsNode()
             .positionInRoot.x
 

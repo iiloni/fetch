@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -59,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -112,6 +114,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
+import org.iloni.fetch.ui.bar.AddressSlide
 import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
@@ -515,13 +518,7 @@ fun BrowserScreen(
     val chrome =
         PageChrome(
             label = label,
-            security =
-                when {
-                    page.isBlank -> PageSecurity.None
-                    page.isSecure -> PageSecurity.Secure
-                    page.url.startsWith("http:", ignoreCase = true) -> PageSecurity.NotSecure
-                    else -> PageSecurity.None
-                },
+            security = page.security,
             isLoading = page.isLoading,
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
@@ -557,6 +554,25 @@ fun BrowserScreen(
             previous = neighbor(-1),
             next = neighbor(1),
             enabled = !cutsPages,
+        )
+
+    fun neighborChrome(delta: Int): PageChrome? {
+        if (activeIndex < 0) return null
+        val tab = tabs.tabs.getOrNull(activeIndex + delta) ?: return null
+        return PageChrome(
+            label = addressLabel(tab.url, searchTemplate),
+            // Only what the engine says of a page it has open: an address alone proves nothing.
+            security = controller.pageOf(tab.id)?.security ?: PageSecurity.None,
+        )
+    }
+    val nextIsRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val addressOffset =
+        remember(pageStack) { { pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f } }
+    val addresses =
+        AddressSlide(
+            left = neighborChrome(if (nextIsRight) -1 else 1),
+            right = neighborChrome(if (nextIsRight) 1 else -1),
+            offset = addressOffset,
         )
 
     CompositionLocalProvider(
@@ -761,6 +777,7 @@ fun BrowserScreen(
                             canGoForward = page.canGoForward,
                         ),
                     swipeFollower = pageSwipes,
+                    addresses = addresses,
                 )
             }
             // Above Back / Forward while they show, so the two never overlap.
@@ -1185,6 +1202,15 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
         onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
+
+private val EngineSessionState.security: PageSecurity
+    get() =
+        when {
+            isBlank -> PageSecurity.None
+            isSecure -> PageSecurity.Secure
+            url.startsWith("http:", ignoreCase = true) -> PageSecurity.NotSecure
+            else -> PageSecurity.None
+        }
 
 /**
  * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null

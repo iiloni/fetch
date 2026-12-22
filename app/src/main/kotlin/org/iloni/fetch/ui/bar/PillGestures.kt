@@ -137,9 +137,9 @@ fun resolvePillSwipe(
     }
 
 /**
- * Where the pill is drawn while dragged [drag] pixels on [axis]. Sideways toward a tab it
- * follows the finger; toward the end of the tabs, and upward, it stretches with resistance
- * and never further than [PillSwipePolicy.stretch], so it feels held rather than stuck.
+ * How far a drag of [drag] pixels on [axis] pulls: the pill upward, the pages and addresses
+ * sideways. Toward a tab they follow the finger; toward the end of the tabs, and upward, they stretch with resistance
+ * and never further than [PillSwipePolicy.stretch], so they feel held rather than stuck.
  */
 fun pillDragOffset(
     axis: PillDragAxis,
@@ -165,10 +165,10 @@ fun pillDragOffset(
         }
     }
 
-/** Moves with the pill's sideways swipes as they happen: the page area, which slides between tabs. */
+/** Moves with the sideways swipes on the pill as they happen: the pages, and the addresses with them. */
 interface PillSwipeFollower {
     /**
-     * The pill is held [offsetX] pixels to the side of its place: with the finger toward a tab,
+     * The finger has pulled [offsetX] pixels to the side: all the way it went toward a tab,
      * resisting toward the end of the tabs ([pillDragOffset]).
      */
     fun onDrag(offsetX: Float)
@@ -197,9 +197,9 @@ private const val RUBBER_BAND = 0.55f
 
 /**
  * Swipes on the pill: sideways to the adjacent tab, up to the tab switcher; the Expanded
- * tier's tab strip takes the same swipe up. The pill follows the finger ([offsetX],
- * [offsetY]), ticks once as the swipe passes the point where releasing
- * commits, and settles on the bar spring. Only a drag past the touch slop is taken, and it then
+ * tier's tab strip takes the same swipe up. Swiped up, it follows the finger
+ * ([offsetY]) and settles on the bar spring; swiped sideways, it stays put and has its [follower]
+ * move. It ticks once as the swipe passes the point where releasing commits. Only a drag past the touch slop is taken, and it then
  * consumes its moves, so the address, the tab count and the menu still get their taps, and a
  * swipe that starts on one of them cancels its tap instead of firing it.
  */
@@ -217,15 +217,13 @@ internal class PillSwipeState(
     private val onSwipe: State<(PillSwipe) -> Unit>,
     private val follower: State<PillSwipeFollower?>,
 ) {
-    var offsetX by mutableFloatStateOf(0f)
-        private set
     var offsetY by mutableFloatStateOf(0f)
         private set
 
     private var settling: Job? = null
 
     /**
-     * Must run on an element the drag does not move (before the [offsetX] translation in the
+     * Must run on an element the drag does not move (before the [offsetY] translation in the
      * modifier chain), or the finger's positions would shrink as the pill follows them.
      *
      * On [PointerEventPass.Main] the element's children see each move first, which suits the
@@ -260,7 +258,6 @@ internal class PillSwipeState(
 
                 fun follow() {
                     val offset = pillDragOffset(axis, total, policy, hasPrevious.value, hasNext.value, layoutDirection)
-                    offsetX = offset.x
                     offsetY = offset.y
                     followed?.onDrag(offset.x)
                 }
@@ -288,10 +285,8 @@ internal class PillSwipeState(
             } finally {
                 followed?.onRelease(PillSwipe.None, velocityX = 0f)
                 // Also when the gesture is cut short (the bar hides mid-drag), so the pill never
-                // stays where the finger left it. A new tab's pill comes in from the side the
-                // swipe came from.
-                val switchedTab = result == PillSwipe.NextTab || result == PillSwipe.PreviousTab
-                settle(fromX = if (switchedTab) -sign(total.x) * policy.tabDistance * ENTRY_FRACTION else offsetX)
+                // stays where the finger left it.
+                settle()
             }
         }
     }
@@ -370,15 +365,11 @@ internal class PillSwipeState(
         }
     }
 
-    private fun settle(fromX: Float) {
+    private fun settle() {
         settling?.cancel()
-        offsetX = fromX
         val fromY = offsetY
         settling =
-            scope.launch {
-                launch { animate(fromY, 0f, animationSpec = motion.bar()) { value, _ -> offsetY = value } }
-                animate(fromX, 0f, animationSpec = motion.bar()) { value, _ -> offsetX = value }
-            }
+            scope.launch { animate(fromY, 0f, animationSpec = motion.bar()) { value, _ -> offsetY = value } }
     }
 
     private fun tick(axis: PillDragAxis) {
@@ -441,6 +432,3 @@ private data class SwipeStart(
     val axis: PillDragAxis,
     val travelled: Offset,
 )
-
-/** How far to the side the new tab's pill starts, as a share of the switch distance. */
-private const val ENTRY_FRACTION = 0.6f

@@ -250,7 +250,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
  * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
  * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
- * [swipeFollower] moves with the pill's sideways swipes.
+ * The pill stays put under a sideways swipe: [swipeFollower] moves with it, and the [addresses]
+ * slide through the pill.
  */
 @Composable
 fun BrowserBar(
@@ -272,6 +273,7 @@ fun BrowserBar(
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
     swipeFollower: PillSwipeFollower? = null,
+    addresses: AddressSlide = AddressSlide.Still,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -428,10 +430,7 @@ fun BrowserBar(
                     .offset { IntOffset(0, hideOffset.roundToPx()) }
                     // Before the drag's translation, so the finger is measured on a still element.
                     .pillSwipes(swipes, enabled = swipeable)
-                    .graphicsLayer {
-                        translationX = swipes.offsetX
-                        translationY = swipes.offsetY
-                    }
+                    .graphicsLayer { translationY = swipes.offsetY }
                     // The mini-pill is drawn smaller than a touch target; its tap area is not.
                     .heightIn(min = spacing.touchTarget)
                     .then(
@@ -487,6 +486,7 @@ fun BrowserBar(
                     PillContent.Full -> {
                         BrowsingPill(
                             page,
+                            addresses,
                             tabCount.takeUnless { expanded },
                             isPrivate,
                             actions,
@@ -496,7 +496,7 @@ fun BrowserBar(
                     }
 
                     PillContent.Mini -> {
-                        MiniPill(page)
+                        MiniPill(page, addresses)
                     }
 
                     // Keyed to the tier: after a fold the field takes the keyboard back.
@@ -617,6 +617,7 @@ private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
 private val MINI_PILL_HEIGHT = 36.dp
+private val MINI_PILL_INSET = 14.dp
 
 /** The strip's stand-in tab before the browser has reported any. */
 private const val PLACEHOLDER_TAB_ID = "placeholder"
@@ -624,6 +625,7 @@ private const val PLACEHOLDER_TAB_ID = "placeholder"
 @Composable
 private fun BrowsingPill(
     page: PageChrome,
+    addresses: AddressSlide,
     /** Null in the Expanded tier, whose tab strip shows the tabs. */
     tabCount: Int?,
     isPrivate: Boolean,
@@ -639,6 +641,7 @@ private fun BrowsingPill(
         ) {
             AddressButton(
                 page,
+                addresses,
                 actions.onStartEditing,
                 Modifier
                     .weight(1f)
@@ -660,11 +663,15 @@ private fun BrowsingPill(
 @Composable
 private fun AddressButton(
     page: PageChrome,
+    addresses: AddressSlide,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
-    Row(
+    val inset = FetchTheme.spacing.md
+    SlidingAddress(
+        page,
+        addresses,
+        feather = inset,
         modifier =
             modifier
                 .clip(FetchTheme.shapes.pillInner)
@@ -672,8 +679,18 @@ private fun AddressButton(
                     onClickLabel = stringResource(R.string.bar_edit_address),
                     role = Role.Button,
                     onClick = onClick,
-                ).padding(horizontal = FetchTheme.spacing.md)
-                .testTag(ADDRESS_TAG),
+                ).testTag(ADDRESS_TAG),
+    ) { Address(it, Modifier.padding(horizontal = inset)) }
+}
+
+@Composable
+private fun Address(
+    page: PageChrome,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
     ) {
@@ -681,7 +698,8 @@ private fun AddressButton(
         val label = page.label
         if (label == AddressLabel.Empty) {
             // Muted text on thin glass is legible over Fetch's own background, the only thing
-            // behind the placeholder: it shows on the new tab page, never over a web page.
+            // behind the placeholder: it shows on the new tab page, and for as long as a swipe to
+            // or from one takes.
             Text(
                 text = stringResource(R.string.address_placeholder),
                 style = FetchTheme.typography.address,
@@ -698,29 +716,43 @@ private fun AddressButton(
 @Composable
 private fun MiniPill(
     page: PageChrome,
+    addresses: AddressSlide,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = 240.dp)) {
-        Row(
-            modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp).testTag(MINI_PILL_TAG),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PageGlyph(page, Modifier.size(14.dp))
-            val label = page.label
-            if (label == AddressLabel.Empty) {
-                Text(
-                    text = stringResource(R.string.tab_untitled),
-                    style = FetchTheme.typography.label,
-                    color = FetchTheme.colors.content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else {
-                AddressText(label, FetchTheme.typography.label, FetchTheme.colors.content)
-            }
-        }
+        SlidingAddress(
+            page,
+            addresses,
+            feather = MINI_PILL_INSET,
+            modifier = Modifier.fillMaxHeight().testTag(MINI_PILL_TAG),
+        ) { MiniAddress(it, Modifier.padding(horizontal = MINI_PILL_INSET)) }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+@Composable
+private fun MiniAddress(
+    page: PageChrome,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PageGlyph(page, Modifier.size(14.dp))
+        val label = page.label
+        if (label == AddressLabel.Empty) {
+            Text(
+                text = stringResource(R.string.tab_untitled),
+                style = FetchTheme.typography.label,
+                color = FetchTheme.colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            AddressText(label, FetchTheme.typography.label, FetchTheme.colors.content)
+        }
     }
 }
 

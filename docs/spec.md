@@ -85,7 +85,8 @@ editing pill, as wide as it is:
 ### Gestures
 
 - **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier (the
-  Expanded tier has its tab strip) **(default)**. The pages slide side by side under the finger,
+  Expanded tier has its tab strip) **(default)**. The pill stays put: the page's address slides
+  out of it and the next tab's slides in from the side that tab comes from. The pages slide side by side under the finger,
   as in a phone's app switcher: the open one live, the next one as its last picture until it has
   drawn. A drag that stops short springs back, and past the last tab the page only stretches.
   With reduced motion the pages stay put and the new one replaces the old **(default)**. The

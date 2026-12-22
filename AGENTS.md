@@ -62,8 +62,9 @@ URL pill, flying in from and out past that side, Back taking system Back's steps
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
 and switcher), pill gestures (`PillGestures`: in
-Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends (a
-`PillSwipeFollower` moves the pages with it), with
+Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
+`PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
+(`AddressSlide`, off the pages' own strip), with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
