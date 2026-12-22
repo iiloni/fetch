@@ -60,7 +60,7 @@ minimum width and then scroll (`StripLayout`, as group labels are of their own w
 circular close control laid over its end while chips are wide enough and always on the
 active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
 strip's end that chips slip under through a feathered blur; a tab group's label stands before
-its chips, underlined in its color (`stripEntries`), folding them with a tap and opening its name and color when held; a swipe up anywhere
+its chips, on one tint of its color (`stripEntries`, `groupTint`), folding them with a tap and opening its name and color when held; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), suggestions while typing (`AddressSuggestions`: a thick-glass
@@ -116,9 +116,13 @@ the tab switcher from the tab count
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
 dock of detached controls: the Tabs / Private toggle and a caret-down Done on thick glass with
 a New tab action button between them; `SwitcherTopBar` has Select at the top left and Close all, an icon alone, at the
-top right; grouped tabs stand under their `TabGroupHeader` (`switcherEntries`: a collapsed group keeps its tabs on
-screen); holding a card or header, or Select, starts a `TabSelection`, hoisted in `BrowserScreen`, whose `BulkBar`
-(Select all, Group, Bookmark, Close) takes the dock's place and which Back ends first; `TabGroupDialogs.kt` has the
+top right; both flat until cards
+come under them (`SwitcherCover`), and every icon button names itself while held (`ui/HoldTooltip.kt`, shared with split view's
+handle); the grid (`TabGrid`) is laid out by the pure `switcherPlan` rather than a Compose grid: a group (`switcherEntries`: a collapsed one keeps its tabs on
+screen) is one tinted `TabGroupCard` with its tabs' cards on it, as wide as a phone and masonry from three columns;
+holding a card or header, or Select, starts a `TabSelection`, hoisted in `BrowserScreen`, which a drag on from the hold
+extends to the tab under the finger; the dock's glass widens into its bar (`DockMorph`, holding `BulkBar`:
+Select all, Group, Bookmark, Close), and Back ends it first; `TabGroupDialogs.kt` has the
 group's name and color, the group picker and the confirmation before several private tabs close; `TabSwitcherHost` adds the hero transition
 (`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
 grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
@@ -278,7 +282,7 @@ layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, edi
 with handlers of their own above it for split view's handle, the link menu and the peek; none of them
 takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
 `BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
-library sheets, the switcher's bulk bar and the peek, `rememberFetchPopover`'s `back` for the overflow and link menus, split
+library sheets and the peek, `DockMorph` for the switcher's selection bar, `rememberFetchPopover`'s `back` for the overflow and link menus, split
 view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
 the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
 draws its own. Editing, find and fullscreen have no preview to draw. A gesture called off springs

@@ -151,16 +151,21 @@ rather than growing its cards. Cards close by swiping sideways or with their clo
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes.
 
-- **Close all** is an icon alone at the top right, for the set showing. Regular tabs can be brought back
+- **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
+  under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
+- **Close all** is a red icon alone at the top right, for the set showing. Regular tabs can be brought back
   from the undo bar for a few seconds, all at once and as they were; closing several private tabs asks
   first, as they never come back **(default)**.
-- **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Taps
-  then choose tabs, and a bar in the dock's place offers Select all or Deselect, Group (a new
+- **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
+  on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
+  ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
   group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet) and Close. Back ends
   the selection before it closes the switcher.
 - **Tab groups** gather tabs of one set under a color and, if wanted, a name
-  ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group's cards stand under its header, which
-  folds them away; the tab on screen stays in sight. The header's button changes the name and
+  ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
+  name on a colored tag and its tabs' cards on it. It is as wide as a phone's grid; with three columns or more
+  it takes one, two or all of them by how many tabs it has, and other groups and tabs pile up beside it as in
+  masonry. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
   color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
   **(default)**, and a group ends with its last tab. Private groups are never saved.
 
@@ -215,8 +220,8 @@ from Jetpack WindowManager's `FoldingFeature`
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
-- **Tab groups** show in the strip as a label in the group's color before its tabs, which are underlined
-  in it. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
+- **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
+  of it. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
 - **Split view** puts two tabs side by side (below).
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief

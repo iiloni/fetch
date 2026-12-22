@@ -16,7 +16,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.browser.BrowserTabsState
@@ -462,7 +461,7 @@ class TabSwitcherHostTest {
         show()
         open = true
         compose.waitForIdle()
-        compose.onNodeWithTag(TAB_GRID_TAG).performScrollToIndex(0)
+        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar(down = false)
         compose.waitForIdle()
 
         compose.mainClock.autoAdvance = false

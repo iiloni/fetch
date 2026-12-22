@@ -35,7 +35,8 @@ rather than black by default, which keeps glass and shadows readable and avoids 
 **Tab groups have six colors of their own** (`FetchColors.groups`: blue, teal, green, amber, rose and slate),
 apart from the accents, which keep meaning "active" and "private". Each is a fill with one lettering color,
 `onGroup`, at 4.5:1 or more, and stands out 3:1 from surfaces and from glass over any page, as it also marks
-a group without text; `FetchColorsTest` checks both in every scheme.
+a group without text. A group is held together by a 14% wash of its color (`FetchGroupColors.tint`), thin enough
+for `content` on it, though not for muted text; `FetchColorsTest` checks all of this in every scheme.
 
 **Pure black is an option of the dark theme, not a third theme.** With it on, `fetchColors` picks
 `BlackFetchColors` wherever Fetch is dark: a `#000000` background, with surfaces, borders and
@@ -256,7 +257,7 @@ meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown
 92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
 `back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
 switcher takes 40% of its zoom, which shows where it leads with the grid still in sight, and settles
-on `pane` when called off. A page shifts by up to 24 dp and draws back into the card a swipe between
+on `pane` when called off; its selection's bar goes 40% of the way back into the dock. A page shifts by up to 24 dp and draws back into the card a swipe between
 tabs makes of it, or by 8 dp in a split view's pane, within the gap. With reduced motion nothing
 moves: menus and sheets fade a little instead. Without a step the handler is off, so Android previews what is behind Fetch; `enableOnBackInvokedCallback` asks for that on
 Android 13 to 15, where it is not the default for apps.

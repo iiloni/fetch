@@ -119,6 +119,8 @@ import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 
 /** What the bar shows about the page under it. */
@@ -1063,13 +1065,22 @@ internal fun PillIconButton(
     shape: Shape = FetchTheme.shapes.pillInner,
     /** Flips the icon sideways, for arrows in a right-to-left layout. */
     mirrored: Boolean = false,
+    tint: Color = FetchTheme.colors.content,
+    /** Shows its name when held. */
+    tooltips: HoldTooltipState? = null,
 ) {
+    val clicks =
+        if (tooltips == null) {
+            Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        } else {
+            Modifier.holdToName(tooltips, label, enabled, onClick)
+        }
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
                 .clip(shape)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .then(clicks)
                 // Inactive controls dim; WCAG exempts them from the contrast minimums.
                 .alpha(if (enabled) 1f else DISABLED_ALPHA),
         contentAlignment = Alignment.Center,
@@ -1077,7 +1088,7 @@ internal fun PillIconButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = FetchTheme.colors.content,
+            tint = tint,
             modifier = Modifier.size(22.dp).graphicsLayer { scaleX = if (mirrored) -1f else 1f },
         )
     }

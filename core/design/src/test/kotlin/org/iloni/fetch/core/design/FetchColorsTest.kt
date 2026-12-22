@@ -174,6 +174,26 @@ class FetchColorsTest {
         }
     }
 
+    /** A group's tint lies on the switcher's background and on the strip's glass, with text straight on it. */
+    @Test
+    fun aGroupsTintKeepsTheTextOnItLegible() {
+        for (colors in schemes) {
+            for (fill in colors.groups.fills) {
+                val tint = colors.groups.tint(fill)
+                for (ground in listOf(colors.background, colors.privateSurface)) {
+                    val card = tint.compositeOver(ground)
+                    colors.assertPair(7f, colors.content, card, "content on a group's card")
+                    colors.assertPair(4.5f, colors.groups.onGroup, fill, "a group's tag")
+                    colors.assertPair(3f, fill, card, "a group's tag against its card")
+                }
+                for (page in worstCasePages) {
+                    val glass = colors.glassTint.compositeOver(page)
+                    colors.assertPair(4.5f, colors.content, tint.compositeOver(glass), "a grouped chip's title")
+                }
+            }
+        }
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

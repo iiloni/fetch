@@ -86,8 +86,8 @@ object FetchPalette {
 
 /**
  * The colors tab groups are told apart by, none of them the accent, which marks the active tab. Each
- * fills a group's label under [onGroup] lettering, and draws its lines and dots straight on glass
- * and surfaces.
+ * fills a group's label under [onGroup] lettering, straight on glass and surfaces, and washes what holds
+ * the group together ([tint]).
  */
 @Immutable
 data class FetchGroupColors(
@@ -100,6 +100,13 @@ data class FetchGroupColors(
     val onGroup: Color,
 ) {
     val fills: List<Color> get() = listOf(blue, teal, green, amber, rose, slate)
+
+    /** One of the [fills] as a wash behind a whole group, thin enough for [FetchColors.content] on top. */
+    fun tint(fill: Color): Color = fill.copy(alpha = TINT)
+
+    private companion object {
+        const val TINT = 0.14f
+    }
 }
 
 /**

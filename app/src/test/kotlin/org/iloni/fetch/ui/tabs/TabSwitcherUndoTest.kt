@@ -16,7 +16,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -201,7 +200,7 @@ class TabSwitcherUndoTest {
         settle()
         assertClose(top, cardBounds("Tab 1"))
 
-        grid.performScrollToIndex(14)
+        grid.scrollFar()
         settle()
         val bar = bounds(TAB_UNDO_TAG)
         assertTrue("the last card clears the bar", cardBounds("Tab 16").bottom < bar.top)
@@ -212,7 +211,7 @@ class TabSwitcherUndoTest {
         // The last tab is alone in its row, so bringing it back adds a row below the ones in view.
         tabs = state(*Array(15) { "Tab ${it + 1}" })
         show()
-        compose.onNodeWithTag(TAB_GRID_TAG).performScrollToIndex(14)
+        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
         settle()
         compose.onNodeWithContentDescription("Close Tab 15").performClick()
         settle()

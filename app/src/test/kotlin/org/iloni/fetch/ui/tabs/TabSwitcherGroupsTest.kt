@@ -7,11 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -37,6 +42,7 @@ import org.iloni.fetch.browser.tabsOf
 import org.iloni.fetch.browser.withTabs
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -140,13 +146,29 @@ class TabSwitcherGroupsTest {
     }
 
     @Test
-    fun aTabOutsideTheGroupNeverSharesARowWithItsCards() {
+    fun aGroupIsOneCardAsWideAsThePhoneUnderItsTabs() {
         tabs = grouped()
         show()
-        val three = card("Three").fetchSemanticsNode().boundsInRoot
+        val group = bounds(TAB_GROUP_CARD_TAG)
+        for (title in listOf("One", "Two", "Three")) {
+            val card = card(title).fetchSemanticsNode().boundsInRoot
+            assertTrue("$title lies on it", group.contains(card.topLeft) && group.contains(card.bottomRight))
+        }
         val four = card("Four").fetchSemanticsNode().boundsInRoot
-        assertTrue(four.top >= three.bottom)
-        assertEquals(three.left, four.left, 1f)
+        assertTrue(four.top >= group.bottom)
+        assertEquals("the group starts where loose cards do", four.left, group.left, 1f)
+        assertTrue("and takes both columns", group.width > four.width * 2)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun onATabletTheNextTabStandsBesideTheGroup() {
+        tabs = grouped()
+        show()
+        val group = bounds(TAB_GROUP_CARD_TAG)
+        val four = card("Four").fetchSemanticsNode().boundsInRoot
+        assertTrue(four.left > group.right)
+        assertEquals(group.top, four.top, 1f)
     }
 
     @Test
@@ -155,33 +177,6 @@ class TabSwitcherGroupsTest {
         show()
         val closeAll = compose.onNodeWithTag(TAB_CLOSE_ALL_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(header().fetchSemanticsNode().boundsInRoot.top >= closeAll.bottom)
-    }
-
-    @Test
-    fun theGridOpensOnTheHeaderOnlyFromItsFirstRow() {
-        fun opening(
-            active: String,
-            columns: Int = 2,
-        ): Int {
-            val groups = grouped().normalGroups
-            val cards =
-                grouped().normalTabs.map {
-                    TabCard(
-                        it.id,
-                        it.title,
-                        "",
-                        isActive = it.id == active,
-                        groupId = it.groupId,
-                    )
-                }
-            return switcherEntries(cards, groups, shown = emptySet()).openingIndex(columns)
-        }
-        // The header, One, Two, Three, the group's end and Four.
-        assertEquals(0, opening("one"))
-        assertEquals(0, opening("two"))
-        assertEquals("a row further down", 3, opening("three"))
-        assertEquals("in the same row of a wider grid", 0, opening("three", columns = 3))
-        assertEquals("outside the group", 5, opening("four"))
     }
 
     @Test
@@ -280,6 +275,159 @@ class TabSwitcherGroupsTest {
         open = false
         compose.waitForIdle()
         assertFalse(selection.isActive)
+    }
+
+    @Test
+    fun draggingOnFromAHoldChoosesEverythingUpToTheFinger() {
+        show()
+        val one = center("One")
+        val two = center("Two")
+        val four = center("Four")
+        root().performTouchInput {
+            down(one)
+            advanceEventTime(HOLD_MS)
+            moveTo(two)
+            moveTo(four)
+        }
+        compose.onNodeWithText("4 selected").assertIsDisplayed()
+        // Back again, it lets go of what it only passed over.
+        root().performTouchInput {
+            moveTo(two)
+            up()
+        }
+        compose.onNodeWithText("2 selected").assertIsDisplayed()
+        card("One").assertIsOn()
+        card("Two").assertIsOn()
+        card("Three").assertIsOff()
+        assertEquals("nothing was opened or closed", 4, cards().size)
+        assertFalse(selection.isDragging)
+    }
+
+    @Test
+    fun aSecondDragAddsToWhatIsChosen() {
+        show()
+        hold("One")
+        val three = center("Three")
+        val four = center("Four")
+        root().performTouchInput {
+            down(four)
+            advanceEventTime(HOLD_MS)
+            moveTo(three)
+            up()
+        }
+        compose.onNodeWithText("3 selected").assertIsDisplayed()
+        card("Two").assertIsOff()
+    }
+
+    @Test
+    fun aDragAcrossAFoldedGroupTakesItsTabsAlong() {
+        tabs = tabs.grouping(setOf("two", "three"), TabGroup("work", "Work", TabGroupColor.Blue, isCollapsed = true))!!
+        show()
+        val one = center("One")
+        val four = center("Four")
+        root().performTouchInput {
+            down(one)
+            advanceEventTime(HOLD_MS)
+            moveTo(four)
+            up()
+        }
+        compose.onNodeWithText("4 selected").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFingerSelectingNearTheDockScrollsTheGridOn() {
+        tabs =
+            BrowserTabsState(
+                normalTabs = (1..20).map { tab("t$it", title = "Tab $it") },
+                activeNormalTabId = "t1",
+            )
+        show()
+        val first = center("Tab 1")
+        val dock = bounds(TAB_DOCK_TAG)
+        root().performTouchInput {
+            down(first)
+            advanceEventTime(HOLD_MS)
+            moveTo(Offset(first.x, dock.top - 30f))
+        }
+        compose.waitForIdle()
+        root().performTouchInput { up() }
+        assertTrue("it went on to the end", "t19" in selection)
+        assertTrue("t1" in selection)
+    }
+
+    @Test
+    fun aHoldWithoutAFingerDragsNothing() {
+        show()
+        card("Two").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        assertFalse(selection.isDragging)
+    }
+
+    // The dock and the controls above
+
+    @Test
+    fun theDocksGlassWidensIntoTheBar() {
+        show()
+        val toggle = bounds(TAB_SEGMENTS_TAG)
+        val done = bounds(TAB_DONE_TAG)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { selection.start(listOf("one")) }
+        val widths =
+            (1..40).map {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                bounds(TAB_DOCK_GLASS_TAG).width
+            }
+        assertEquals("from the toggle", toggle.width, widths.first(), toggle.width / 5)
+        assertTrue(
+            "through what lies between",
+            widths.count { it > toggle.width + 10 && it < done.right - toggle.left - 10 } > 3,
+        )
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("over the whole dock", done.right - toggle.left, bounds(TAB_DOCK_GLASS_TAG).width, 1f)
+
+        compose.runOnUiThread { selection.end() }
+        compose.waitForIdle()
+        assertEquals("and back", toggle.width, bounds(TAB_DOCK_GLASS_TAG).width, 1f)
+    }
+
+    @Test
+    fun theControlsAboveLieFlatUntilCardsComeUnderThem() {
+        tabs = BrowserTabsState(normalTabs = (1..12).map { tab("t$it", title = "Tab $it") }, activeNormalTabId = "t1")
+        show()
+        assertFalse("clear of them at the top", present(TAB_TOP_GLASS_TAG))
+        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
+        compose.waitForIdle()
+        assertTrue("under them", present(TAB_TOP_GLASS_TAG))
+        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar(down = false)
+        compose.waitForIdle()
+        assertFalse(present(TAB_TOP_GLASS_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun besideTheGridTheControlsStayFlat() {
+        tabs = BrowserTabsState(normalTabs = (1..30).map { tab("t$it", title = "Tab $it") }, activeNormalTabId = "t30")
+        show()
+        assertFalse(present(TAB_TOP_GLASS_TAG))
+    }
+
+    @Test
+    fun holdingAButtonSaysWhatItDoesWithoutDoingIt() {
+        show()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(TAB_CLOSE_ALL_TAG).performTouchInput { down(center) }
+        advance(SETTLE_MS)
+        compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals("Close all tabs").assertIsDisplayed()
+        assertTrue(bounds(HOLD_TOOLTIP_TAG).top > bounds(TAB_CLOSE_ALL_TAG).bottom)
+        compose.onNodeWithTag(TAB_CLOSE_ALL_TAG).performTouchInput { up() }
+        advance(SETTLE_MS * 2)
+        compose.mainClock.autoAdvance = true
+        assertFalse("gone after a moment", present(HOLD_TOOLTIP_TAG))
+        assertFalse("nothing was selected", selection.isActive)
+        assertEquals("nothing was closed", 4, cards().size)
+        assertFalse(present(TAB_UNDO_TAG))
     }
 
     // What is done with them
@@ -442,6 +590,13 @@ class TabSwitcherGroupsTest {
         assertEquals(listOf(listOf("p1")), closes)
     }
 
+    private fun root() = compose.onNodeWithTag(TAB_SWITCHER_TAG)
+
+    private fun center(title: String): Offset = card(title).fetchSemanticsNode().boundsInRoot.center
+
+    private fun bounds(tag: String): Rect =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
     private fun present(tag: String): Boolean =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
@@ -454,6 +609,7 @@ class TabSwitcherGroupsTest {
     private companion object {
         val TITLES = listOf("One", "Two", "Three", "Four", "p1", "p2")
         const val HALFWAY_MS = 80L
+        const val HOLD_MS = 700L
         const val SETTLE_MS = 1_500L
 
         fun tab(

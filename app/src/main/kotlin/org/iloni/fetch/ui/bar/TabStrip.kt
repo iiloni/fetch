@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -134,8 +134,11 @@ internal sealed interface StripEntry {
     /** The tab's own id for a chip; a label's matches no tab, so holding one lifts none out. */
     val key: String
 
+    /** The group it belongs to, if any. */
+    val group: TabStripGroup?
+
     data class Label(
-        val group: TabStripGroup,
+        override val group: TabStripGroup,
     ) : StripEntry {
         override val key: String get() = "group:${group.id}"
     }
@@ -144,6 +147,7 @@ internal sealed interface StripEntry {
         val tab: TabStripItem,
     ) : StripEntry {
         override val key: String get() = tab.id
+        override val group: TabStripGroup? get() = tab.group
     }
 }
 
@@ -262,7 +266,7 @@ internal data class TabStripActions(
  * The new tab control is a bare plus over the strip's end, and chips scrolling toward it
  * slip under it through a feathered blur rather than being cut off at a hard edge.
  *
- * A tab group's chips stand after its label, underlined in its color. A tap on the label folds them away,
+ * A tab group's chips stand after its label, on one tint of its color. A tap on the label folds them away,
  * all but the tabs on screen, and holding it opens the group's name and color.
  *
  * A swipe up anywhere on the strip opens the tab switcher, as on the URL pill: the strip
@@ -343,20 +347,33 @@ internal fun TabStrip(
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(entries, key = { it.key }, contentType = { it::class }) { entry ->
+                itemsIndexed(entries, key = { _, it -> it.key }, contentType = { _, it -> it::class }) { index, entry ->
                     val moves =
                         Modifier.animateItem(
                             fadeInSpec = motion.quick(),
                             placementSpec = motion.bar(),
                             fadeOutSpec = motion.quick(),
                         )
+                    val group = entry.group
+                    val tint =
+                        if (group == null) {
+                            Modifier
+                        } else {
+                            Modifier.groupTint(
+                                color = FetchTheme.colors.groups.tint(group.color.fill),
+                                gap = gap,
+                                radius = FetchTheme.shapes.radii.pillInner,
+                                starts = entry is StripEntry.Label,
+                                ends = entries.getOrNull(index + 1)?.group?.id != group.id,
+                            )
+                        }
                     when (entry) {
                         is StripEntry.Label -> {
                             GroupLabel(
                                 group = entry.group,
                                 onToggle = { actions.onToggleGroup(entry.group.id) },
                                 onEdit = { actions.onEditGroup(entry.group.id) },
-                                modifier = Modifier.width(labels.getValue(entry.key)).then(moves),
+                                modifier = Modifier.width(labels.getValue(entry.key)).then(moves).then(tint),
                             )
                         }
 
@@ -372,7 +389,8 @@ internal fun TabStrip(
                                     Modifier
                                         .width(chipWidth)
                                         .graphicsLayer { alpha = lift?.chipAlpha(tab.id) ?: 1f }
-                                        .then(moves),
+                                        .then(moves)
+                                        .then(tint),
                             )
                         }
                     }
@@ -746,7 +764,9 @@ private fun groupLabelWidths(entries: List<StripEntry>): Map<String, Dp> {
         val text = labelText(label.group)
         val measured =
             remember(measurer, text, style, density) { measurer.measure(text, style, maxLines = 1).size.width }
-        label.key to (with(density) { measured.toDp() } + 1.dp + GROUP_TAG_PADDING * 2).coerceIn(min, GROUP_LABEL_MAX)
+        label.key to
+            (with(density) { measured.toDp() } + 1.dp + (GROUP_TAG_PADDING + GROUP_LABEL_INSET) * 2)
+                .coerceIn(min, GROUP_LABEL_MAX)
     }
 }
 
@@ -796,7 +816,7 @@ private fun GroupLabel(
                 }.testTag(TAB_STRIP_GROUP_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        GroupTag(labelText(group), group.color)
+        GroupTag(labelText(group), group.color, Modifier.padding(horizontal = GROUP_LABEL_INSET))
     }
 }
 
@@ -826,14 +846,12 @@ private fun TabChip(
     val offersSides = tab.closable && lift?.offersSides == true
     val exitLabel = stringResource(R.string.split_exit)
     val groupLabel = tab.group?.let { stringResource(R.string.tab_group_in, groupTitle(it.name, it.count)) }
-    val underline = tab.group?.color?.fill
     Box(
         modifier =
             modifier
                 .fillMaxHeight()
                 // The active tab's backing is the strip's, which slides between tabs.
-                .clip(shape)
-                .then(if (underline != null) Modifier.groupUnderline(underline) else Modifier),
+                .clip(shape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -906,17 +924,40 @@ private fun TabChip(
     }
 }
 
-/** The line under a grouped tab's chip, clear of its rounded corners. */
-private fun Modifier.groupUnderline(color: Color): Modifier =
-    drawBehind {
-        val inset = GROUP_LINE_INSET.toPx()
-        val line = GROUP_LINE.toPx()
-        drawRoundRect(
-            color,
-            topLeft = Offset(inset, size.height - line),
-            size = Size(size.width - inset * 2, line),
-            cornerRadius = CornerRadius(line / 2),
-        )
+/**
+ * This entry's share of the tint behind its group, from the group's label to its last chip: over the
+ * [gap] to the next entry, and rounded where the group [starts] and [ends]. Each entry draws its own, so
+ * the tint stays with them as they move.
+ */
+private fun Modifier.groupTint(
+    color: Color,
+    gap: Dp,
+    radius: Dp,
+    starts: Boolean,
+    ends: Boolean,
+): Modifier =
+    drawWithCache {
+        val reach = size.width + if (ends) 0f else gap.toPx()
+        val round = CornerRadius(radius.toPx())
+        val ltr = layoutDirection == LayoutDirection.Ltr
+        val left = if (if (ltr) starts else ends) round else CornerRadius.Zero
+        val right = if (if (ltr) ends else starts) round else CornerRadius.Zero
+        val shape =
+            Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = if (ltr) 0f else size.width - reach,
+                        top = 0f,
+                        right = if (ltr) reach else size.width,
+                        bottom = size.height,
+                        topLeftCornerRadius = left,
+                        topRightCornerRadius = right,
+                        bottomRightCornerRadius = right,
+                        bottomLeftCornerRadius = left,
+                    ),
+                )
+            }
+        onDrawBehind { drawPath(shape, color) }
     }
 
 /**
@@ -1050,9 +1091,10 @@ internal val TAB_CHIP_MAX = 240.dp
 /** From this width every chip shows its close control; narrower, only the active one does. */
 internal val CLOSE_ON_EVERY_CHIP_FROM = 168.dp
 private val REVEAL_PEEK = 32.dp
-private val GROUP_LABEL_MAX = 140.dp
-private val GROUP_LINE = 3.dp
-private val GROUP_LINE_INSET = 14.dp
+private val GROUP_LABEL_MAX = 150.dp
+
+/** Between a group's tag and the edge of the tint it lies on. */
+private val GROUP_LABEL_INSET = 6.dp
 
 /** How far before the new tab button the chips start to slip under it. */
 internal val NEW_TAB_FEATHER = 16.dp

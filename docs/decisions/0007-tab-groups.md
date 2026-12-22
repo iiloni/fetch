@@ -44,6 +44,18 @@ open but hidden until the undo bar goes, so undoing brings back order, active ta
 form contents exactly, for one tab or all of them. A private tab never waits hidden, so closing more
 than one of them at once asks first.
 
+**A group is one tinted card, and the switcher lays its grid out itself.** Lines around a group's header and each
+of its cards told groups apart, but with several of them the grid was mostly lines. One wash of the group's color with
+the cards on it needs none. A card that holds others, takes as many columns as it needs and has others piling up
+beside it does not fit Compose's grids: the lazy ones place items in rows, and the staggered one lets
+an item span one column or all, and cannot rest on the bottom. So `switcherPlan`, a pure function, says
+where everything goes, each thing where there is room highest up, and `TabGrid` composes what is near the screen and
+moves things from plan to plan. A group's width follows how many tabs it has, folded or not, so folding it
+leaves its header under the finger.
+
+**A drag selects in the tabs' order**, from the tab held to the one under the finger, whatever the columns made of
+the order: it is what "next tab" follows, and it takes along the tabs folded away in between.
+
 **Six colors, none of them an accent**: blue, teal, green, amber, rose and slate, each with a light and a
 dark shade ([0002](0002-design-system-and-glass.md)). The accents keep meaning "active" and "private".
 A name is optional, as a color alone can be enough; assistive technology then reads the number of tabs.
