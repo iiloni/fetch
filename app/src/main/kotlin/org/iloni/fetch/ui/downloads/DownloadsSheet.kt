@@ -50,8 +50,8 @@ import java.util.Locale
 
 /**
  * The Downloads sheet bound to [downloads]: it follows the list, keeping any download an earlier
- * version left to the system in step while it is shown, and opens a finished file in the app the user picks for its type. The host
- * decides how the sheet is presented, as with the library sheets.
+ * version left to the system in step while it is shown, and opens a finished file in the app the
+ * user picks for its type. The host decides how the sheet is presented, as with the library sheets.
  */
 @Composable
 fun DownloadsSheet(
