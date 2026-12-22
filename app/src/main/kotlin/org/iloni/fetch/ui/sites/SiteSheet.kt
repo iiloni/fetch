@@ -14,16 +14,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.SiteDataManager
 import org.iloni.fetch.browser.SiteInfo
 import org.iloni.fetch.browser.SiteSettings
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.SiteData
+import org.iloni.fetch.core.engine.SiteDataScope
 import org.iloni.fetch.ui.library.LibraryHeader
 import org.iloni.fetch.ui.library.LibrarySheetSurface
 
 /** The site the active tab shows, for its sheet. */
 class ActiveSite(
     val settings: SiteSettings,
+    val data: SiteDataManager,
     /** The page's site origin. */
     val origin: String,
     val isPrivate: Boolean,
@@ -36,7 +41,8 @@ class ActiveSite(
 /**
  * The open site's settings, over its page: a new layout reloads the page in it at once, and dark
  * pages apply as they are picked, or are muted while the app is light. In a private tab everything shown and changed is private
- * browsing's own.
+ * browsing's own. What the site stored can be cleared here too, but only in a regular tab: the engine
+ * would clear regular browsing's from a private one, and private browsing's goes with its last tab.
  */
 @Composable
 internal fun SiteSheet(
@@ -59,6 +65,11 @@ internal fun SiteSheet(
                 },
             )
         }
+    // Never asked for in a private tab, whose cookies are not the ones that would be counted.
+    val data by remember(site.data, site.origin, site.isPrivate) {
+        if (site.isPrivate) flowOf(null) else site.data.site(site.origin)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val clear = rememberSiteDataClearer(site.data, reloadOrigin = site.origin)
     SiteSheetContent(
         // Until its own is read, a site is shown without choices, so the sheet opens at its height;
         // never with another site's, which this one's controls would then seem to change.
@@ -66,6 +77,8 @@ internal fun SiteSheet(
         isSecure = site.isSecure,
         isDarkPaused = site.isDarkPaused,
         actions = actions,
+        data = data,
+        onClearData = clear,
         modifier = modifier,
     )
 }
@@ -77,6 +90,8 @@ internal fun SiteSheetContent(
     actions: SiteActions,
     modifier: Modifier = Modifier,
     isDarkPaused: Boolean = false,
+    data: SiteData? = null,
+    onClearData: (site: String, SiteDataScope) -> Unit = { _, _ -> },
 ) {
     val spacing = FetchTheme.spacing
     LibrarySheetSurface(modifier) {
@@ -114,6 +129,7 @@ internal fun SiteSheetContent(
                 // The page is in sight and would not change.
                 isDarkEnabled = !isDarkPaused,
             )
+            SiteDataSection(site, data, onClearData)
         }
     }
 }

@@ -80,6 +80,8 @@ class BrowsingDataCleaner(
     private val downloads: DownloadRepository,
     /** Removes the sites' icons, which tell where the user has been as history does. */
     private val clearFavicons: suspend () -> Unit = {},
+    /** Tells whoever lists what is stored to look again. */
+    private val onCleared: () -> Unit = {},
     private val clearEngineData: suspend () -> Unit,
 ) {
     /**
@@ -109,6 +111,7 @@ class BrowsingDataCleaner(
                 failure?.addSuppressed(error) ?: run { failure = error }
             }
         }
+        onCleared()
         failure?.let { throw it }
     }
 }
@@ -389,8 +392,9 @@ internal fun ClearBrowsingDataDialog(
     )
 }
 
+/** One of the scopes a clear can have, as a radio button with what it covers. */
 @Composable
-private fun ClearOption(
+internal fun ClearOption(
     title: String,
     detail: String,
     selected: Boolean,

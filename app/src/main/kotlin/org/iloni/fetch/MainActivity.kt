@@ -46,6 +46,7 @@ import org.iloni.fetch.ui.prompts.EnginePromptHost
 import org.iloni.fetch.ui.prompts.rememberAskingSession
 import org.iloni.fetch.ui.settings.SettingsHost
 import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.sites.SiteDataListHost
 import org.iloni.fetch.ui.sites.SitesPageHost
 import org.iloni.fetch.ui.splash.AndroidSplashLayer
 import org.iloni.fetch.ui.splash.SplashExit
@@ -159,6 +160,7 @@ class MainActivity : ComponentActivity() {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
+                        siteDataContent = { SiteDataListHost(container.browser.siteData) },
                         openPage = settingsOpenPage,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()

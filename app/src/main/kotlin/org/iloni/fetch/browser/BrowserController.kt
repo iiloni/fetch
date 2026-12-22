@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -228,6 +229,22 @@ class BrowserController(
             microphoneChoices,
             scope,
             onDesktopChanged = ::onDesktopChoiceChanged,
+            onError = onError,
+        )
+
+    /** What sites keep in regular browsing, for the site sheet and Settings to show and clear. */
+    val siteData =
+        SiteDataManager(
+            engine.siteData,
+            history,
+            sitesWithChoices = {
+                siteSettings
+                    .sites()
+                    .first()
+                    .map { it.origin }
+            },
+            scope,
+            onCleared = ::reloadClearedPage,
             onError = onError,
         )
 
@@ -1091,6 +1108,13 @@ class BrowserController(
             liveTab.session.setDesktopMode(wanted, reload = true)
         }
         applySiteModes(except = tab?.id.takeIf { reloads })
+    }
+
+    /** The page on screen still shows what was cleared, such as a signed-in account. */
+    private fun reloadClearedPage(origin: String) {
+        val tab = mutableTabs.value.activeTab?.takeIf { !it.isPrivate } ?: return
+        val session = live[tab.id]?.session ?: return
+        if (siteOrigin(session.state.value.url) == origin) session.reload()
     }
 
     /**

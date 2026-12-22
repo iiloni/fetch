@@ -58,6 +58,9 @@ interface BrowserEngine {
     /** What sites may do, as the engine remembers it, for Fetch's site settings. */
     val sitePermissions: SitePermissions
 
+    /** What each site keeps in regular browsing, to show and clear one by one. */
+    val siteData: SiteDataStore
+
     /** Who answers for each site's camera and microphone; without one, the user is always asked. */
     fun setCapturePolicy(policy: CapturePolicy?)
 

@@ -998,6 +998,7 @@ fun BrowserScreen(
                     desktopSite.origin?.takeIf { !page.isBlank }?.let { origin ->
                         ActiveSite(
                             settings = controller.siteSettings,
+                            data = controller.siteData,
                             origin = origin,
                             isPrivate = tabs.isPrivate,
                             // Reset as a page starts loading, before the new one's is known.

@@ -48,6 +48,7 @@ internal fun SettingsPageBody(
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
+    siteDataContent: (@Composable () -> Unit)?,
 ) {
     when (page) {
         SettingsPage.Search -> {
@@ -76,6 +77,7 @@ internal fun SettingsPageBody(
 
         SettingsPage.BrowsingData -> {
             BrowsingDataPage(state.clearing, onClearRequest)
+            siteDataContent?.invoke()
         }
 
         SettingsPage.Updates -> {
