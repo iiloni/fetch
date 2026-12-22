@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Where the switcher puts tabs and groups: in rows, and as masonry around groups. */
+/** Where the switcher puts tabs, in rows, and groups, across the whole width. */
 class SwitcherPlanTest {
     @Test
     fun looseTabsFillRowsInOrder() {
@@ -37,7 +37,7 @@ class SwitcherPlanTest {
     }
 
     @Test
-    fun aGroupIsAsWideAsAPhoneWithItsCardsInside() {
+    fun aGroupTakesTheWholeWidthWithItsCardsInside() {
         val plan = plan("a G:b G:c G:d e", columns = 2)
         val group = plan.group("G")
         assertEquals(0, group.left)
@@ -53,17 +53,19 @@ class SwitcherPlanTest {
     }
 
     @Test
-    fun onATabletGroupsAndTabsStandBesideEachOther() {
-        val plan = plan("G:a G:b G:c G:d H:e H:f g h", columns = 4)
-        val tall = plan.group("G")
-        val short = plan.group("H")
-        assertEquals(tall.top, short.top)
-        assertTrue(short.left > tall.right)
-        // The two that follow move up under the shorter group rather than waiting for the taller one.
-        for (key in listOf("g", "h")) {
-            assertTrue(plan.of(key).left > tall.right)
-            assertTrue(plan.of(key).top in short.bottom..tall.bottom)
+    fun onATabletAGroupTakesTheWholeWidthTooInAsManyColumns() {
+        val plan = plan("a G:b G:c G:d G:e G:f H:g h", columns = 4)
+        for (id in listOf("G", "H")) {
+            assertEquals(0, plan.group(id).left)
+            assertEquals(METRICS.width, plan.group(id).right)
         }
+        assertEquals("four beside each other", 1, listOf("b", "c", "d", "e").map { plan.of(it).top }.distinct().size)
+        assertTrue(plan.of("f").top > plan.of("b").bottom)
+        // Nothing stands beside a group, and what is around it keeps its order.
+        assertTrue(plan.group("G").top > plan.of("a").bottom)
+        assertTrue(plan.group("H").top > plan.group("G").bottom)
+        assertTrue(plan.of("h").top > plan.group("H").bottom)
+        assertEquals(0, plan.of("h").left)
     }
 
     @Test
@@ -78,12 +80,6 @@ class SwitcherPlanTest {
             }
             assertEquals(plan.places.maxOf { it.bounds.bottom }, plan.height)
         }
-    }
-
-    @Test
-    fun aGroupsWidthFollowsHowManyTabsItHas() {
-        assertEquals("a phone", listOf(2, 2, 2), listOf(1, 3, 9).map { groupSpan(it, columns = 2) })
-        assertEquals("a tablet", listOf(1, 2, 2, 4), listOf(1, 2, 6, 7).map { groupSpan(it, columns = 4) })
     }
 
     @Test

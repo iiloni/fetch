@@ -163,9 +163,8 @@ the tab strip slides off the bottom edge as the switcher opens and back up as it
   the selection before it closes the switcher.
 - **Tab groups** gather tabs of one set under a color and, if wanted, a name
   ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
-  name on a colored tag and its tabs' cards on it. It is as wide as a phone's grid; with three columns or more
-  it takes one, two or all of them by how many tabs it has, and other groups and tabs pile up beside it as in
-  masonry. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
+  name on a colored tag and its tabs' cards on it. It takes the grid's whole width, on
+  phones and tablets alike, with its tabs in as many columns as the grid has. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
   color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
   **(default)**, and a group ends with its last tab. Private groups are never saved.
 

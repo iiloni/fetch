@@ -119,7 +119,7 @@ a New tab action button between them; `SwitcherTopBar` has Select at the top lef
 top right; both flat until cards
 come under them (`SwitcherCover`), and every icon button names itself while held (`ui/HoldTooltip.kt`, shared with split view's
 handle); the grid (`TabGrid`) is laid out by the pure `switcherPlan` rather than a Compose grid: a group (`switcherEntries`: a collapsed one keeps its tabs on
-screen) is one tinted `TabGroupCard` with its tabs' cards on it, as wide as a phone and masonry from three columns;
+screen) is one tinted `TabGroupCard` with its tabs' cards on it, always the grid's whole width;
 holding a card or header, or Select, starts a `TabSelection`, hoisted in `BrowserScreen`, which a drag on from the hold
 extends to the tab under the finger; the dock's glass widens into its bar (`DockMorph`, holding `BulkBar`:
 Select all, Group, Bookmark, Close), and Back ends it first; `TabGroupDialogs.kt` has the

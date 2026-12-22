@@ -231,8 +231,8 @@ internal val GROUP_TAG_PADDING = 10.dp
 /** Between a group's edge and its cards. */
 internal val GROUP_INSET = 8.dp
 
-/** Concentric with the cards on it. */
-private val GroupCardShape = RoundedCornerShape(FetchRadii().card + GROUP_INSET)
+/** The tabs' own corners, as a group stands among their cards. */
+private val GroupCardShape = RoundedCornerShape(FetchRadii().card)
 private const val HALF_TURN = 180f
 
 const val TAB_GROUP_CARD_TAG = "tab_group_card"

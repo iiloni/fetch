@@ -74,8 +74,8 @@ internal class SwitcherCover {
 
 /**
  * The tabs' cards, and their groups', laid out by [switcherPlan] and anchored to the bottom, in a list
- * that scrolls. Compose's own grids cannot hold a group as one card, as wide as it needs to be, with others
- * beside it. Only what is near the screen is composed. When the plan changes, everything moves to its new
+ * that scrolls. Compose's own grids cannot hold a group as one card whose tabs still move by themselves
+ * (ADR 0007). Only what is near the screen is composed. When the plan changes, everything moves to its new
  * place on the bar spring, what is new fades in and what is gone fades out where it was.
  *
  * Holding a card or a header selects it, and dragging on from there everything up to the finger, the

@@ -116,9 +116,8 @@ internal class SwitcherPlan(
 }
 
 /**
- * Lays [entries] out in columns, each where there is room highest up, and leftmost of those: loose
- * cards fill rows, and beside a tall group they and other groups pile up as in masonry. In two columns
- * a group takes the whole width.
+ * Lays [entries] out from the top: loose cards in rows, and each group across the whole width with its own
+ * cards in as many columns. What follows a group starts a row of its own.
  */
 internal fun switcherPlan(
     entries: List<SwitcherEntry>,
@@ -126,68 +125,46 @@ internal fun switcherPlan(
 ): SwitcherPlan {
     val (width, columns, gap, inset, header) = metrics
     val step = (width + gap) / columns.toFloat()
-
-    fun left(column: Int): Int = (column * step).roundToInt()
-
-    fun right(column: Int): Int = left(column + 1) - gap
-    // One height for all, or a pixel's difference between columns would shuffle the rows.
+    val innerStep = (width - inset) / columns.toFloat()
+    // One height for a whole row, whatever pixel its columns differ by.
     val cardHeight = ((step - gap) / CARD_ASPECT).roundToInt()
-    val filled = IntArray(columns)
+    val innerHeight = ((innerStep - inset) / CARD_ASPECT).roundToInt()
     val places = mutableListOf<SwitcherPlace>()
+    var top = 0
+    var column = 0
 
-    /** Takes [span] columns, [height] tall, and says where. */
-    fun take(
-        span: Int,
-        height: Int,
-    ): IntRect {
-        val column = (0..columns - span).minBy { start -> (start until start + span).maxOf { filled[it] } }
-        val taken = column until column + span
-        val top = taken.maxOf { filled[it] }
-        taken.forEach { filled[it] = top + height + gap }
-        return IntRect(left(column), top, right(column + span - 1), top + height)
+    fun endRow() {
+        if (column > 0) top += cardHeight + gap
+        column = 0
     }
 
     for (entry in entries) {
         when (entry) {
             is SwitcherEntry.Single -> {
-                places += SwitcherPlace.Card(entry.card, take(1, cardHeight))
+                val left = (column * step).roundToInt()
+                val right = ((column + 1) * step).roundToInt() - gap
+                places += SwitcherPlace.Card(entry.card, IntRect(left, top, right, top + cardHeight))
+                if (++column == columns) endRow()
             }
 
             is SwitcherEntry.Group -> {
-                // By all its tabs, so that folding a group leaves its header where it is.
-                val span = groupSpan(entry.tabIds.size, columns)
-                val innerStep = (span * step - gap - inset) / span
-                val innerHeight = ((innerStep - inset) / CARD_ASPECT).roundToInt()
-                val rows = (entry.cards.size + span - 1) / span
-                val bounds = take(span, header + rows * (innerHeight + inset))
-                places += SwitcherPlace.Group(entry.group, entry.tabIds, bounds)
+                endRow()
+                val rows = (entry.cards.size + columns - 1) / columns
+                val bottom = top + header + rows * (innerHeight + inset)
+                places += SwitcherPlace.Group(entry.group, entry.tabIds, IntRect(0, top, width, bottom))
                 entry.cards.forEachIndexed { index, card ->
-                    val start = bounds.left + inset + (index % span * innerStep).roundToInt()
-                    val end = bounds.left + ((index % span + 1) * innerStep).roundToInt()
-                    val top = bounds.top + header + index / span * (innerHeight + inset)
-                    places += SwitcherPlace.Card(card, IntRect(start, top, end, top + innerHeight), entry.group.id)
+                    val start = inset + (index % columns * innerStep).roundToInt()
+                    val end = ((index % columns + 1) * innerStep).roundToInt()
+                    val row = top + header + index / columns * (innerHeight + inset)
+                    places += SwitcherPlace.Card(card, IntRect(start, row, end, row + innerHeight), entry.group.id)
                 }
+                top = bottom + gap
             }
         }
     }
-    return SwitcherPlan(places, (filled.max() - gap).coerceAtLeast(0), metrics)
+    endRow()
+    return SwitcherPlan(places, (top - gap).coerceAtLeast(0), metrics)
 }
-
-/**
- * How many of the grid's [columns] a group of [tabs] takes: all of a phone's two, and with more of
- * them one for a single tab, two for most groups and all for a large one.
- */
-internal fun groupSpan(
-    tabs: Int,
-    columns: Int,
-): Int =
-    when {
-        columns <= 2 || tabs > LARGE_GROUP -> columns
-        tabs == 1 -> 1
-        else -> 2
-    }
-
-private const val LARGE_GROUP = 6
 
 /** Taller than wide, like the phone page each card pictures. */
 private const val CARD_ASPECT = 0.74f

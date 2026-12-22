@@ -146,7 +146,7 @@ class TabSwitcherGroupsTest {
     }
 
     @Test
-    fun aGroupIsOneCardAsWideAsThePhoneUnderItsTabs() {
+    fun aGroupIsOneFullWidthCardUnderItsTabs() {
         tabs = grouped()
         show()
         val group = bounds(TAB_GROUP_CARD_TAG)
@@ -162,13 +162,16 @@ class TabSwitcherGroupsTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun onATabletTheNextTabStandsBesideTheGroup() {
+    fun onATabletAGroupTakesTheWholeWidthToo() {
         tabs = grouped()
         show()
         val group = bounds(TAB_GROUP_CARD_TAG)
+        val one = card("One").fetchSemanticsNode().boundsInRoot
+        val three = card("Three").fetchSemanticsNode().boundsInRoot
         val four = card("Four").fetchSemanticsNode().boundsInRoot
-        assertTrue(four.left > group.right)
-        assertEquals(group.top, four.top, 1f)
+        assertEquals("its tabs share a row", one.top, three.top, 1f)
+        assertTrue("room for all four columns", group.width > four.width * 4)
+        assertTrue("the next tab is below it", four.top > group.bottom)
     }
 
     @Test
