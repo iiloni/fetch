@@ -45,7 +45,11 @@ active one, a "Close" accessibility action on every chip, and New tab, a bare pl
 strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
-the bar spring; `barMode` picks the state), Back and Forward (`NavigationPill`, from
+the bar spring; `barMode` picks the state), suggestions while typing (`AddressSuggestions`: a thick-glass
+`FetchPopover` over the editing pill, placed by `BarAnchor` and drawn under the bar, best match
+at the bottom; `localSuggestions` looks in shortcuts, bookmarks and, except in private tabs,
+history, and `rankSuggestions` (`SuggestionRanking`) ranks and deduplicates; nothing shows until
+the text differs from what editing began with, and another tab showing ends editing), Back and Forward (`NavigationPill`, from
 `NavigationChrome`: in either tier, while the pill browses a loaded page, a glass pill above the
 Compact pill's start, lifted with it by a swipe up, or at the Expanded screen edge away from the
 URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
