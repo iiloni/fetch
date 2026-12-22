@@ -37,8 +37,10 @@ import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
+import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
+import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -346,19 +348,23 @@ internal class GeckoEngineSession(
         return pixels.scaledToWidth(maxWidthPx).takeUnless { it.isEmptyCapture() }
     }
 
-    override suspend fun samplePageTopColor(): Int? {
+    override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         val target = view ?: return null
         if (closed || state.value.isBlank) return null
-        val edge =
+        val edges =
             try {
-                target.readPageTopEdge()
+                target.readPageEdges()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // The surface went away while its pixels were read.
                 null
             } ?: return null
-        return pageBackgroundColor(edge)
+        return PageEdgeColors(
+            top = pageBackgroundColor(edges.top) ?: return null,
+            background = pageSideColor(edges.topArea, SAMPLE_WIDTH_PX) ?: return null,
+            bottom = pageBackgroundColor(edges.bottom) ?: return null,
+        )
     }
 
     override fun close() {

@@ -57,9 +57,14 @@ state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning th
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
 bar expands without a haptic), pull-to-refresh, the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
-the status bar taking the page's color at its very top (read while the page sits there, kept per
-tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
-page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
+the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
+tab) and its top edge live, blurred under a veil of the page's background and feathered into the
+page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the system
+bars' icons suiting the page's colors at any scroll position (`SystemBarIcons`), the bottom of
+the page blurred in its own colors from below the full bar to halfway up it, in either tier (`BarEdge`, over
+`fetchPageBottomEdge`, between the page and the bar; `barEdgeVisible`: only while the bar is browsing
+a loaded page, fading out as it collapses, hides, edits or finds, for the page's keyboard,
+fullscreen and picture-in-picture, and under the tab switcher and Settings), the thick-glass
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
@@ -197,12 +202,12 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
 glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
-feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
+feathered glass Fetch's own screens scroll under, and `fetchPageBottomEdge`, the bottom of a web page blurred in its own colors, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar and clear of side bars and cutouts,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
-top edge, blurred under thin glass and feathered into the page, or flat glass without a live
-blur), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
+top edge, blurred under a veil of the page's background and feathered into the page, or that
+background alone without a live blur, never the theme's tint), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
 that crosses the screen), the motion menus and popovers share (`rememberFetchPopover` and
 `fetchPopover`: out of the control that opened them on `FetchMotion.menu`, a fade alone with
 reduced motion) and haptics (`FetchHaptics`), all provided by
@@ -217,9 +222,10 @@ app for a non-web scheme, with intents that never reach a browser). Sessions sav
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`), tell a page put at a position from one scrolled there
-(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the color behind the top of the page
-(`samplePageTopColor`: a strip read back from the render view, `pageBackgroundColor` taking its
-most common shade), find in page (`findState`,
+(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the colors behind the top and bottom of the page
+(`samplePageEdgeColors`: strips read back from the render view, `pageBackgroundColor` taking each
+one's most common shade, and `pageSideColor` the page's background from its sides, which buttons
+and pictures keep clear of), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
 requests and report visits (never for private sessions). A response the engine will not

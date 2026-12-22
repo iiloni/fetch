@@ -1,6 +1,16 @@
 package org.iloni.fetch.core.engine
 
 /**
+ * The colors behind the [top] and the [bottom] of a page as it is shown, as ARGB colors, and the
+ * page's [background] at its top: what shows at its sides there, whatever stands between them.
+ */
+data class PageEdgeColors(
+    val top: Int,
+    val background: Int,
+    val bottom: Int,
+)
+
+/**
  * The background color behind whatever [pixels] (ARGB) show: the average of the most common
  * shade, after grouping colors into bins of nearby shades so antialiased edges and subtle
  * noise count with the color they belong to. Text, icons and lines cover too few pixels to win.
@@ -42,6 +52,21 @@ internal fun pageBackgroundColor(pixels: IntArray): Int? {
     }
 }
 
+/**
+ * The background at the sides of [pixels], rows of [width] (ARGB). Buttons, cards and pictures
+ * keep clear of a page's sides, however much of its middle they fill, while its background and
+ * the headers and banners that take its place reach them. Null when nothing there is opaque.
+ */
+internal fun pageSideColor(
+    pixels: IntArray,
+    width: Int,
+): Int? {
+    val side = (width * SIDE_SHARE).toInt().coerceAtLeast(1)
+    return pageBackgroundColor(
+        pixels.filterIndexed { i, _ -> i % width < side || i % width >= width - side }.toIntArray(),
+    )
+}
+
 private fun argb(
     red: Long,
     green: Long,
@@ -58,3 +83,6 @@ private const val BINS = 1 shl (3 * SHADE_BITS)
 
 /** The share of the pixels one shade needs to count as the background. */
 private const val DOMINANT_SHARE = 0.3f
+
+/** The share of the page's width that counts as each of its sides. */
+private const val SIDE_SHARE = 0.1f
