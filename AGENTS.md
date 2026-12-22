@@ -335,16 +335,17 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   and `assembleDevDebug`. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
-- `./scripts/dev.sh android`: live reload of Fetch Dev on the connected device until Ctrl+C.
-  It builds `devDebug` for the device's ABI only (`-Pfetch.abi`), installs it with
-  `adb install -r --fastdeploy` (falling back to a full install) and opens it, then rebuilds,
-  reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the Gradle
-  files (`inotifywait`, else `scripts/watch-sources.py` polls). A failed build waits for the
-  next save. It holds a host slot only while Gradle runs.
-- `./scripts/dev.sh android --static`: build an R8-minified, resource-shrunk `devRelease` for
-  the device's ABI once, install and open it. The dev flavor signs with the debug key, so it
+- `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
+  (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
+  install), open it and exit. It holds a host slot only while Gradle runs.
+- `./scripts/dev.sh android --static`: the same with an R8-minified, resource-shrunk
+  `devRelease`. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
   `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
+- `./scripts/dev.sh android --watch`: live reload. After the first install it rebuilds
+  `devDebug`, reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the
+  Gradle files (`inotifywait`, else `scripts/watch-sources.py` polls) until Ctrl+C. A failed
+  build waits for the next save. It does not combine with `--static`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
   `adb devices` first and keep at most one worker emulator running at a time. Always name an
   emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
