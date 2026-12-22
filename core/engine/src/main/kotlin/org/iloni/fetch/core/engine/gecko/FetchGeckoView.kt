@@ -2,8 +2,10 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.SurfaceTexture
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.TextureView
 import android.view.ViewConfiguration
 import org.iloni.fetch.core.engine.RenderBackend
 import org.mozilla.geckoview.GeckoView
@@ -38,8 +40,17 @@ internal class FetchGeckoView(
     /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
     var onUserInput: (() -> Unit)? = null
 
+    /** A new frame of the page is on screen, while the view [reportsFrames]. */
+    var onFrame: (() -> Unit)? = null
+
+    /** Whether the backend in use tells when its frames reach the screen: a `TextureView` does. */
+    val reportsFrames: Boolean get() = texture != null
+
     private val tracker = PullGestureTracker(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private var backend: RenderBackend? = null
+
+    /** What GeckoView draws into with the `TextureView` backend. */
+    private var texture: TextureView? = null
 
     init {
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
@@ -47,10 +58,41 @@ internal class FetchGeckoView(
         autofillEnabled = true
     }
 
-    fun useBackend(backend: RenderBackend) {
-        if (this.backend == backend) return
+    /** Renders through [backend]. True if that gave the view a new surface, which starts empty. */
+    fun useBackend(backend: RenderBackend): Boolean {
+        if (this.backend == backend) return false
         this.backend = backend
         setViewBackend(backend.toGecko())
+        texture = (0 until childCount).firstNotNullOfOrNull { getChildAt(it) as? TextureView }
+        texture?.let(::followFrames)
+        return true
+    }
+
+    /**
+     * Whether what is on screen is one flat color (or nothing), as before the page's first frame:
+     * read back small, in the time of a few rows. A `SurfaceView` cannot be read at once, so its
+     * frames are taken to hold the page.
+     */
+    fun showsFlatColor(): Boolean {
+        val texture = texture ?: return false
+        if (!texture.isAvailable) return true
+        val frame = texture.getBitmap(FLAT_SAMPLE_PX, FLAT_SAMPLE_PX) ?: return true
+        val pixels = IntArray(FLAT_SAMPLE_PX * FLAT_SAMPLE_PX)
+        frame.getPixels(pixels, 0, FLAT_SAMPLE_PX, 0, 0, FLAT_SAMPLE_PX, FLAT_SAMPLE_PX)
+        frame.recycle()
+        return isFlat(pixels)
+    }
+
+    /** Listens in on [texture] ahead of GeckoView, which has no callback for a frame shown. */
+    private fun followFrames(texture: TextureView) {
+        val gecko = texture.surfaceTextureListener ?: return
+        texture.surfaceTextureListener =
+            object : TextureView.SurfaceTextureListener by gecko {
+                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                    gecko.onSurfaceTextureUpdated(surface)
+                    onFrame?.invoke()
+                }
+            }
     }
 
     @SuppressLint("ClickableViewAccessibility") // GeckoView provides the page's accessibility.
@@ -103,6 +145,9 @@ internal class FetchGeckoView(
         return super.onKeyDown(keyCode, event)
     }
 }
+
+/** Fine enough to catch a line of text or a header on a large screen. */
+private const val FLAT_SAMPLE_PX = 64
 
 internal fun RenderBackend.toGecko(): Int =
     when (this) {

@@ -64,6 +64,17 @@ paint, by the tab's last picture when it was taken in the same layout and by the
 background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
 color, and a `TextureView` ignores part of it.
 
+**A tab switch hands one live page over to the next.** Each session is shown by a view of its own,
+whose surface is empty until the engine's first frame in it, for a loaded tab too, which flashed
+the background on every switch. So the last tab's view stays up, untouchable, until the new
+surface has the page, and the new page then fades in over it on `quick` (`PageStack`). The live
+view needs no capture and stays sharp, where the tab's 480 px picture would not. A frame alone
+does not prove the page is there, since the engine also sends blank ones, so a surface counts once
+it is not one flat color, or half a second later for a page that is. After 300 ms the tab's cover
+stands in rather than holding the old page any longer. The fade has no slide: page-sized text
+moving under a fade shimmers, and direction is left to gestures. With reduced motion the page is
+replaced at once, still only when the new one is there.
+
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView
 renders through `BACKEND_TEXTURE_VIEW`, whose frames are part of the view hierarchy. With

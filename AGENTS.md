@@ -25,8 +25,13 @@ anything else and with reduced motion),
 `singleTask`, handling size, fold, density, color mode and keyboard changes itself, so folding, rotating and resizing in multi-window keep the page,
 its surface and whatever the chrome shows, and opening `http(s)` `ACTION_VIEW` links from
 other apps as new tabs) showing `BrowserScreen`: the active tab's page through
-`EngineSurface`, under `PageCover` until its session first paints (the tab's last picture, if
-taken in the same layout, or Fetch's background, so the engine's blank colors never show), the
+`EngineSurface`, under `PageCover` until its session has painted and its surface shows it (the tab's
+last picture, if taken in the same layout, or Fetch's background, so the engine's blank colors never
+show), and on a tab switch in either tier under the last tab's live page until then (`PageStage` over
+`PageStack`: at most 300 ms, then the new page fades in over it on the quick spring, or replaces it
+at once with reduced motion; tabs picked in quick succession never wait for each other's fades, and
+the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView` cut
+instead, under the cover; the status bar goes with the page in sight), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -213,7 +218,8 @@ hands followed links to the app Android's domain verification says owns them, or
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
-painted (`hasPainted`), tell a page put at a position from one scrolled there
+painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:
+`SurfacePaintGate`, by the `TextureView`'s frames, passing over the engine's flat blank ones), tell a page put at a position from one scrolled there
 (`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the color behind the top of the page
 (`samplePageTopColor`: a strip read back from the render view, `pageBackgroundColor` taking its
 most common shade), find in page (`findState`,
@@ -249,7 +255,7 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (`HttpAmoClient`), checks the pinned SHA-256, installs it through `GeckoExtensionHost`
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
-for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `showPrompt`,
+for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings

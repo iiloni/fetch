@@ -33,7 +33,8 @@ import kotlin.math.roundToInt
 /**
  * What lies over a tab's page until the engine has drawn it: the tab's last picture, or Fetch's
  * own background when there is none. Without it a page opening in a new session (a restored
- * tab, a link from another app, a new tab's first page) shows the engine's blank colors first.
+ * tab, a link from another app, a new tab's first page) shows the engine's blank colors first,
+ * and one coming back to the screen an empty surface.
  */
 @Immutable
 internal data class PageCoverState(
@@ -45,18 +46,19 @@ internal data class PageCoverState(
 )
 
 /**
- * The cover for the page of [tabId], shown until [page] has painted, or while it is still
- * [opening] (on its way, but without an address yet). A page that finishes loading without ever
- * painting is uncovered soon after.
+ * The cover for the page of [tabId], shown until [page] has painted and is in the surface that
+ * shows it ([surfacePainted]), or while it is still [opening] (on its way, but without an
+ * address yet). A page that finishes loading without ever painting is uncovered soon after.
  */
 @Composable
 internal fun rememberPageCover(
     tabId: String?,
     page: EngineSessionState,
     opening: Boolean,
+    surfacePainted: Boolean,
     pictures: TabPictures,
 ): PageCoverState {
-    val unpainted = opening || (!page.isBlank && !page.hasPainted)
+    val unpainted = opening || (!page.isBlank && !(page.hasPainted && surfacePainted))
     val underWay = opening || page.isLoading
     var gaveUp by remember(tabId) { mutableStateOf(false) }
     LaunchedEffect(tabId, unpainted, underWay) {

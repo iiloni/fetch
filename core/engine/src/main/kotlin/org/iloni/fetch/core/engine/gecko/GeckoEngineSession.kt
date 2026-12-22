@@ -126,6 +126,10 @@ internal class GeckoEngineSession(
     private val stateUpdates = MutableStateFlow(0L)
 
     private var view: GeckoView? = null
+
+    private val surfacePaint = SurfacePaintGate(scope)
+    override val surfacePainted: StateFlow<Boolean> = surfacePaint.painted
+
     private var toolbarMaxHeight = 0
     private var visibleToolbarHeight = 0
 
@@ -192,6 +196,7 @@ internal class GeckoEngineSession(
     fun attach(target: GeckoView) {
         if (closed || view === target) return
         view?.let(::detach)
+        onSurfaceReplaced()
         target.setSession(session)
         view = target
         target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
@@ -203,6 +208,16 @@ internal class GeckoEngineSession(
         if (view !== target) return
         target.releaseSession()
         view = null
+        onSurfaceReplaced()
+    }
+
+    /** The session's surface went away, or a new and still empty one took its place. */
+    fun onSurfaceReplaced() = surfacePaint.reset()
+
+    /** The surface showing the session has a new frame on screen, or its page has just painted. */
+    fun onSurfaceFrame() {
+        val shownIn = view as? FetchGeckoView ?: return
+        surfacePaint.onChange(hasPage = state.value.hasPainted, isFlat = shownIn::showsFlatColor)
     }
 
     /** The user took hold of the page: from here on its position changes are scrolls. */
@@ -402,6 +417,7 @@ internal class GeckoEngineSession(
         firstPage.expect(url.orEmpty())
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
+        onSurfaceReplaced()
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
     }
 
@@ -574,6 +590,12 @@ internal class GeckoEngineSession(
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
             mutableState.update { it.copy(hasPainted = true) }
+            onSurfaceFrame()
+        }
+
+        override fun onFirstComposite(session: GeckoSession) {
+            // A SurfaceView reports no frames of its own; the compositor starting in it comes closest.
+            if ((view as? FetchGeckoView)?.reportsFrames == false) onSurfaceFrame()
         }
 
         override fun onFullScreen(

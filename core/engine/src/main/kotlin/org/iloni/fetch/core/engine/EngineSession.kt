@@ -19,6 +19,14 @@ interface EngineSession : AutoCloseable {
     val state: StateFlow<EngineSessionState>
 
     /**
+     * Whether the surface showing this session has drawn its page: false from the moment an
+     * [EngineSurface] takes the session until the page's first frame is in it, and while nothing
+     * shows it. [EngineSessionState.hasPainted] is about the page, and stays true for a tab in the
+     * background; a tab coming back needs this one, since its new surface is empty at first.
+     */
+    val surfacePainted: StateFlow<Boolean>
+
+    /**
      * The page's vertical scroll position. Kept apart from [state] because it changes every
      * frame while the page scrolls; collect it where the change is consumed, not in
      * composition. Conflation is safe: the distance between any two values is exact, unless

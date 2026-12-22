@@ -416,6 +416,20 @@ class FakeEngineSession(
     /** The user follows a link that belongs to another app. */
     fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))
 
+    /** True unless a test empties the surface: most have no use for the engine's delay. */
+    private val mutableSurfacePainted = MutableStateFlow(true)
+    override val surfacePainted: StateFlow<Boolean> = mutableSurfacePainted.asStateFlow()
+
+    /** The session is given a new surface, which shows nothing until [paintSurface]. */
+    fun emptySurface() {
+        mutableSurfacePainted.value = false
+    }
+
+    /** The page's frame reaches the surface showing it. */
+    fun paintSurface() {
+        mutableSurfacePainted.value = true
+    }
+
     /** The page drew for the first time, still loading. */
     fun paint() {
         mutableState.update { it.copy(hasPainted = true) }

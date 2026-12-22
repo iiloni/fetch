@@ -1,0 +1,146 @@
+package org.iloni.fetch.ui.browser
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.core.design.FetchPageEdge
+import org.iloni.fetch.core.design.FetchTopSafeArea
+import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.EngineSurface
+import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.ui.tabs.TabPictures
+
+/**
+ * The page area: the active tab's page and, for a moment after a switch, the one before it
+ * ([PageStack]). Only the active tab's page takes touches, keeps focus and speaks to
+ * accessibility services. The page the user sees is recorded into [edge] for the status bar.
+ *
+ * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
+ * whether its page's cover looks as it will stay.
+ */
+@Composable
+internal fun PageStage(
+    stack: PageStack,
+    pictures: TabPictures,
+    backend: RenderBackend,
+    edge: FetchPageEdge,
+    pictureInPicture: Boolean,
+    onPull: (distancePx: Float) -> Unit,
+    onPullEnd: (released: Boolean) -> Unit,
+    onCover: (PageCoverState) -> Unit,
+    newTabPage: @Composable (content: PageContent, isActive: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val layers = stack.layers
+    Box(modifier) {
+        for (layer in layers.sortedBy { it.order }) {
+            // By tab, so its view stays as the page goes from active to leaving, or back.
+            key(layer.content.tabId) {
+                val isActive = layer === stack.current
+                val content = layer.content
+                val session = content.session
+                val page by session.collectState()
+                val surfacePainted by session.collectSurfacePainted()
+                val latest = rememberPageCover(content.tabId, page, content.opening, surfacePainted, pictures)
+                // A page on its way out stays as it was seen, though its tab may close under it.
+                val kept = remember { KeptCover(latest) }
+                if (isActive) kept.cover = latest
+                val cover = kept.cover
+                var area by remember { mutableStateOf(Size.Zero) }
+                val hasPicture = cover.picture?.let { pictureFits(it.width, it.height, area) } ?: false
+                SideEffect {
+                    layer.isReady = content.showsNewTabPage || !cover.visible || hasPicture
+                    if (isActive) onCover(cover)
+                }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(layers.indexOf(layer).toFloat())
+                        .graphicsLayer { alpha = layer.alpha.value }
+                        .leaving(!isActive),
+                ) {
+                    if (session != null) {
+                        // The page stays clear of the status bar, which shows the page's top edge
+                        // blurred under glass, until the page goes fullscreen.
+                        FetchTopSafeArea(
+                            enabled = !page.isFullScreen && !pictureInPicture,
+                            modifier = Modifier.fillMaxSize(),
+                            edge = edge.takeIf { layer === stack.shown },
+                        ) {
+                            EngineSurface(
+                                session = session,
+                                modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
+                                backend = backend,
+                                onPull = { if (isActive) onPull(it) },
+                                onPullEnd = { if (isActive) onPullEnd(it) },
+                            )
+                            // Out of sight there is nothing to cover, nor a fade to finish in sight.
+                            if (layer.isRevealed) {
+                                PageCover(cover, isPrivate = content.isPrivate, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                    if (content.showsNewTabPage) newTabPage(content, isActive)
+                }
+            }
+        }
+    }
+}
+
+/** The cover a page had while its tab was active. Not state: it changes as its page composes. */
+private class KeptCover(
+    var cover: PageCoverState,
+)
+
+/** For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. */
+@Composable
+private fun Modifier.leaving(isLeaving: Boolean): Modifier {
+    val focus = LocalFocusManager.current
+    var hasFocus by remember { mutableStateOf(false) }
+    // Keys must not reach the last tab's page. Focus that has moved on, to the bar, stays there.
+    LaunchedEffect(isLeaving) { if (isLeaving && hasFocus) focus.clearFocus(force = true) }
+    val followed = onFocusChanged { hasFocus = it.hasFocus }
+    if (!isLeaving) return followed
+    return followed
+        .clearAndSetSemantics {}
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+            }
+        }
+}
+
+// Keyed by the session: the state would otherwise start as the last session's and show it, under
+// the new tab, until the new flow is first collected a frame later.
+
+@Composable
+internal fun EngineSession?.collectState() = key(this) { (this?.state ?: NoSession).collectAsStateWithLifecycle() }
+
+@Composable
+private fun EngineSession?.collectSurfacePainted() =
+    key(this) { (this?.surfacePainted ?: NoSurface).collectAsStateWithLifecycle() }
+
+private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
+private val NoSurface: StateFlow<Boolean> = MutableStateFlow(false)

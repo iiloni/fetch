@@ -65,6 +65,7 @@ import org.iloni.fetch.ui.tabs.UNDO_TIMEOUT_MS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -267,7 +268,8 @@ class MultiTabScreenTest {
         compose.waitForIdle()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         compose.onNodeWithText("one.example").assertIsDisplayed()
-        assertEquals(surface, surfaceNode())
+        // Its own surface, and the other tab's is gone.
+        assertNotEquals(surface, surfaceNode())
 
         // No page reloaded, closed or opened again for any of it.
         assertEquals(sessions, engine.sessions.size)

@@ -1,0 +1,246 @@
+package org.iloni.fetch.ui.browser
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.design.FetchTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Which pages are on screen, frame by frame, as the active tab changes. */
+@RunWith(AndroidJUnit4::class)
+class PageStackTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private lateinit var stack: PageStack
+    private var content by mutableStateOf(page("a"))
+    private var cut by mutableStateOf(false)
+
+    private fun show(reducedMotion: Boolean = false) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            FetchTheme(reducedMotion = reducedMotion) { stack = rememberPageStack(content, cut) }
+        }
+        frames(2)
+    }
+
+    @Test
+    fun theLastPageStaysUpUntilTheNextIsReadyThenTheNextFadesInOverIt() {
+        show()
+        select("b")
+        frames(5)
+        assertEquals("a", shown())
+        assertEquals("the new page draws underneath", listOf("b", "a"), onScreen())
+        assertEquals(1f, alpha("a"))
+
+        ready("b")
+        frames(2)
+        assertEquals("b", shown())
+        assertEquals(listOf("a", "b"), onScreen())
+        val seen = mutableListOf<Float>()
+        while (onScreen().size > 1 && seen.size < MANY) {
+            seen += alpha("b")
+            assertEquals("the page under the fade stays solid", 1f, alpha("a"))
+            frames(1)
+        }
+        assertEquals("a fade never turns back", seen.sorted(), seen)
+        assertTrue("it showed in between: $seen", seen.any { it > 0f && it < 1f })
+        assertTrue("brief: ${seen.size} frames", seen.size * FRAME_MS <= 250)
+        assertEquals(listOf("b"), onScreen())
+        assertEquals(1f, alpha("b"))
+    }
+
+    @Test
+    fun aPageThatIsNeverReadyIsShownAfterAMoment() {
+        show()
+        select("b")
+        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS - 50)
+        assertEquals("a", shown())
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("b", shown())
+    }
+
+    @Test
+    fun tabsPassedOverNeverShow() {
+        show()
+        select("b")
+        frames(1)
+        select("c")
+        frames(1)
+        assertEquals("b is gone, a holds the screen", listOf("c", "a"), onScreen())
+        ready("c")
+        settle()
+        assertEquals(listOf("c"), onScreen())
+    }
+
+    @Test
+    fun aFadeUnderWayGoesOnWhileTheNextPageGetsReady() {
+        show()
+        fadeHalfwayTo("b")
+        val before = alpha("b")
+
+        select("c")
+        frames(1)
+        assertEquals("b", shown())
+        assertTrue("no jump back", alpha("b") >= before)
+        assertTrue("no jump to the end", alpha("b") < 1f)
+        settleFade("b")
+        assertEquals("a is covered now", listOf("c", "b"), onScreen())
+
+        ready("c")
+        settle()
+        assertEquals(listOf("c"), onScreen())
+    }
+
+    @Test
+    fun goingBackToAPageStillOnScreenOnlyTakesAwayWhatCameOverIt() {
+        show()
+        fadeHalfwayTo("b")
+        val before = alpha("b")
+
+        select("a")
+        frames(1)
+        assertEquals("no wait: it never left", "a", shown())
+        assertEquals(1f, alpha("a"))
+        // The spring turns around, keeping its momentum, rather than jumping.
+        frames(4)
+        assertTrue("b fades back out: ${alpha("b")}", alpha("b") < before)
+        settle()
+        assertEquals(listOf("a"), onScreen())
+    }
+
+    @Test
+    fun goingBackBeforeTheNextPageWasReadyChangesNothingOnScreen() {
+        show()
+        select("b")
+        frames(2)
+        select("a")
+        frames(1)
+        assertEquals(listOf("a"), onScreen())
+        assertEquals(1f, alpha("a"))
+    }
+
+    @Test
+    fun howeverFastTabsChangeSomeSolidPageIsOnScreen() {
+        show()
+        val tabs = listOf("b", "c", "a", "c", "b", "d", "a", "b", "a", "d", "c")
+        tabs.forEachIndexed { turn, tab ->
+            select(tab)
+            repeat(1 + turn * 3 % 7) { frame ->
+                frames(1)
+                // Some pages are ready at once, some late, some not before the next tab.
+                if (frame == turn % 4) ready(tab)
+                val solid = stack.layers.filter { it.isRevealed && it.alpha.value == 1f }
+                assertTrue("nothing solid after $turn: ${onScreen()}", solid.isNotEmpty())
+                assertTrue("too many pages: ${onScreen()}", onScreen().size <= PageStack.MAX_REVEALED + 1)
+            }
+        }
+        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS)
+        settle()
+        assertEquals(listOf("c"), onScreen())
+    }
+
+    @Test
+    fun withReducedMotionThePageIsReplacedAtOnceOnceReady() {
+        show(reducedMotion = true)
+        select("b")
+        frames(5)
+        assertEquals("still never an empty surface", "a", shown())
+        ready("b")
+        val seen = mutableSetOf<Float>()
+        repeat(6) {
+            frames(1)
+            if (shown() == "b") seen += alpha("b")
+        }
+        assertTrue("no frame in between: $seen", seen.none { it > 0f && it < 1f })
+        assertEquals(listOf("b"), onScreen())
+    }
+
+    @Test
+    fun aCutShowsTheNextPageAtOnce() {
+        show()
+        change { cut = true }
+        select("b")
+        frames(1)
+        assertEquals(listOf("b"), onScreen())
+        assertEquals("b", shown())
+    }
+
+    @Test
+    fun aPrivatePageNeverStaysUpBesideRegularOnes() {
+        content = page("a").copy(isPrivate = true)
+        show()
+        select("b")
+        frames(1)
+        assertEquals(listOf("b"), onScreen())
+    }
+
+    @Test
+    fun oneNewTabPageTakesTheNextOnesPlaceWithoutAFade() {
+        content = page("a").copy(showsNewTabPage = true)
+        show()
+        change { content = page("b").copy(showsNewTabPage = true) }
+        frames(1)
+        assertEquals(listOf("b"), onScreen())
+    }
+
+    @Test
+    fun theSameTabsPageFollowsItsTab() {
+        show()
+        change { content = page("a").copy(showsNewTabPage = true) }
+        frames(1)
+        assertEquals(listOf("a"), onScreen())
+        assertTrue(stack.current!!.content.showsNewTabPage)
+    }
+
+    private fun fadeHalfwayTo(tab: String) {
+        select(tab)
+        frames(1)
+        ready(tab)
+        var waited = 0
+        while (!(shown() == tab && alpha(tab) > 0.2f) && waited++ < MANY) frames(1)
+        assertTrue("caught mid-fade: ${alpha(tab)}", alpha(tab) in 0.2f..0.95f)
+    }
+
+    private fun settleFade(tab: String) {
+        var waited = 0
+        while (alpha(tab) < 1f && waited++ < MANY) frames(1)
+        frames(2)
+    }
+
+    /** Makes a change and lets it reach composition; time does not move. */
+    private fun change(action: () -> Unit) {
+        compose.runOnUiThread(action)
+        compose.waitForIdle()
+    }
+
+    private fun settle() = compose.mainClock.advanceTimeBy(500)
+
+    private fun frames(count: Int) = repeat(count) { compose.mainClock.advanceTimeByFrame() }
+
+    private fun select(tab: String) = change { content = page(tab) }
+
+    private fun ready(tab: String) = change { layer(tab).isReady = true }
+
+    private fun layer(tab: String) = stack.layers.single { it.content.tabId == tab }
+
+    private fun alpha(tab: String) = layer(tab).alpha.value
+
+    private fun shown() = stack.shown?.content?.tabId
+
+    private fun onScreen() = stack.layers.map { it.content.tabId }
+
+    private companion object {
+        const val MANY = 100
+        const val FRAME_MS = 16
+
+        fun page(tab: String) =
+            PageContent(tab, session = null, isPrivate = false, showsNewTabPage = false, opening = false)
+    }
+}
