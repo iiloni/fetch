@@ -113,7 +113,9 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
 the end it pulls against, and leaving the way it was swiped in place of the host's exit; Bookmarks shows one folder at a
 time under its path (`FolderPathRow`), with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
-name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along) and, in the same host, the
+name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along; the menu also imports and exports
+them through Android's document picker (`BookmarkTransfer`: off the main thread, with a dialog from its progress to
+its result)) and, in the same host, the
 open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
@@ -377,7 +379,9 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v6,
 holding every v1 table: pinned shortcuts, bookmarks and their nested folders (read together as a `BookmarkTree`, whose
-walks never recurse; a folder is moved and deleted with its contents in one transaction, never into itself), history, site overrides (layout, dark pages,
+walks never recurse; a folder is moved and deleted with its contents in one transaction, never into itself; `BookmarkFiles` reads and writes them as Netscape HTML or
+versioned JSON, treating a file as untrusted: bounded in size, count and depth, flat rather than recursive, web addresses only,
+and `import` merges it in one transaction, `docs/bookmark-files.md`), history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
@@ -412,7 +416,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
 | `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
-| `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
+| `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log, the bookmark file formats (`bookmark-files.md`) and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
 ## Names

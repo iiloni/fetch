@@ -6,8 +6,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.bookmarks.BookmarkImportSummary
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
+import org.iloni.fetch.core.data.bookmarks.ImportedBookmarks
 import org.iloni.fetch.core.data.downloads.DownloadRecord
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.downloads.DownloadStatus
@@ -87,6 +89,15 @@ internal class FakeBookmarkRepository(
         fun isInside(folderId: Long?) = tree.path(folderId).any { it.id == id }
         state.value = state.value.filterNot { isInside(it.folderId) }
         folders.value = folders.value.filterNot { isInside(it.id) }
+    }
+
+    /** What an import is said to have done; only Room can tell what is in one. */
+    var importSummary = BookmarkImportSummary(0, 0, 0, 0)
+    var imports = 0
+
+    override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary {
+        imports++
+        return importSummary
     }
 }
 

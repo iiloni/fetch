@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkFileFormat
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
@@ -73,6 +74,8 @@ fun BookmarksSheet(
     val tree by remember(bookmarks) { bookmarks.tree() }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedUrls by remember(shortcuts) { shortcuts.pinnedUrls() }.collectAsStateWithLifecycle(initialValue = null)
     val write = rememberLibraryWriter()
+    val transfer = rememberBookmarkTransfer(bookmarks)
+    val pickers = rememberBookmarkPickers(transfer)
     BookmarksSheetContent(
         tree = tree,
         pinnedUrls = pinnedUrls,
@@ -92,10 +95,13 @@ fun BookmarksSheet(
                     write { bookmarks.updateFolder(folder.id, name, parentId) }
                 },
                 onDeleteFolder = { folder -> write { bookmarks.deleteFolder(folder.id) } },
+                onImport = pickers.onImport,
+                onExport = pickers.onExport,
             ),
         modifier = modifier,
         takesBack = takesBack,
     )
+    BookmarkTransferDialog(transfer)
 }
 
 /** What the Bookmarks sheet can do to what it shows. */
@@ -110,6 +116,9 @@ class BookmarkActions(
     val onSaveFolder: (folder: BookmarkFolder, name: String, parentId: Long?) -> Unit = { _, _, _ -> },
     /** Deletes a folder with all that is in it. */
     val onDeleteFolder: (BookmarkFolder) -> Unit = {},
+    /** Picks a file to import, or one to export to. */
+    val onImport: () -> Unit = {},
+    val onExport: (BookmarkFileFormat) -> Unit = {},
 )
 
 /**
@@ -180,6 +189,7 @@ fun BookmarksSheetContent(
     // The open folder went some other way than by this sheet.
     LaunchedEffect(loaded, folder) { if (loaded && folder == null) openFolderId = null }
     val searching = query.isNotBlank()
+    val hasSomething = shown.folders.isNotEmpty() || shown.bookmarks.isNotEmpty()
 
     fun open(folderId: Long?) {
         query = ""
@@ -217,6 +227,28 @@ fun BookmarksSheetContent(
                                 tag = BOOKMARKS_EDIT_FOLDER_TAG,
                             )
                         },
+                        MenuItem(
+                            label = stringResource(R.string.bookmarks_import),
+                            icon = FetchIcons.Import,
+                            onClick = actions.onImport,
+                            tag = BOOKMARKS_IMPORT_TAG,
+                        ),
+                        MenuItem(
+                            label = stringResource(R.string.bookmarks_export_html),
+                            icon = FetchIcons.Export,
+                            onClick = { actions.onExport(BookmarkFileFormat.Html) },
+                            enabled = hasSomething,
+                            tag = BOOKMARKS_EXPORT_HTML_TAG,
+                            detail = stringResource(R.string.bookmarks_export_html_detail),
+                        ),
+                        MenuItem(
+                            label = stringResource(R.string.bookmarks_export_json),
+                            icon = FetchIcons.Export,
+                            onClick = { actions.onExport(BookmarkFileFormat.Json) },
+                            enabled = hasSomething,
+                            tag = BOOKMARKS_EXPORT_JSON_TAG,
+                            detail = stringResource(R.string.bookmarks_export_json_detail),
+                        ),
                     ),
             )
         }
@@ -630,6 +662,9 @@ internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"
 internal const val BOOKMARK_URL_FIELD_TAG = "bookmark_url_field"
 internal const val BOOKMARKS_NEW_FOLDER_TAG = "bookmarks_new_folder"
 internal const val BOOKMARKS_EDIT_FOLDER_TAG = "bookmarks_edit_folder"
+internal const val BOOKMARKS_IMPORT_TAG = "bookmarks_import"
+internal const val BOOKMARKS_EXPORT_HTML_TAG = "bookmarks_export_html"
+internal const val BOOKMARKS_EXPORT_JSON_TAG = "bookmarks_export_json"
 
 @Preview
 @Composable

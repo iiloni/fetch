@@ -46,6 +46,45 @@
     </plurals>
     <!-- bookmarks_count_folders, then bookmarks_count. -->
     <string name="bookmarks_count_both">%1$s and %2$s</string>
+    <string name="bookmarks_import">Import bookmarks</string>
+    <string name="bookmarks_export_html">Export as HTML</string>
+    <string name="bookmarks_export_html_detail">For any browser</string>
+    <string name="bookmarks_export_json">Export as JSON</string>
+    <string name="bookmarks_export_json_detail">A backup for Fetch</string>
+    <string name="bookmarks_transfer_done">Done</string>
+    <string name="bookmarks_importing">Importing bookmarks…</string>
+    <string name="bookmarks_imported">Bookmarks imported</string>
+    <plurals name="bookmarks_import_added">
+        <item quantity="one">Added %1$d bookmark</item>
+        <item quantity="other">Added %1$d bookmarks</item>
+    </plurals>
+    <plurals name="bookmarks_import_folders">
+        <item quantity="one">Added %1$d folder</item>
+        <item quantity="other">Added %1$d folders</item>
+    </plurals>
+    <plurals name="bookmarks_import_known">
+        <item quantity="one">Skipped %1$d already in the same folder</item>
+        <item quantity="other">Skipped %1$d already in the same folder</item>
+    </plurals>
+    <plurals name="bookmarks_import_unsupported">
+        <item quantity="one">Skipped %1$d whose address is not a web page</item>
+        <item quantity="other">Skipped %1$d whose address is not a web page</item>
+    </plurals>
+    <string name="bookmarks_import_failed">Could not import bookmarks</string>
+    <string name="bookmarks_import_unrecognized">This is not a bookmark file Fetch can read. Choose an HTML file exported by a browser, or a JSON file exported by Fetch.</string>
+    <string name="bookmarks_import_unreadable">The file is damaged or could not be read. Nothing was added.</string>
+    <string name="bookmarks_import_too_large">The file is too large. Nothing was added.</string>
+    <string name="bookmarks_import_newer">The file was made by a newer version of Fetch. Update Fetch to import it.</string>
+    <string name="bookmarks_exporting">Exporting bookmarks…</string>
+    <string name="bookmarks_exported">Bookmarks exported</string>
+    <plurals name="bookmarks_exported_body">
+        <item quantity="one">Saved %1$d bookmark to the file.</item>
+        <item quantity="other">Saved %1$d bookmarks to the file.</item>
+    </plurals>
+    <string name="bookmarks_export_failed">Could not export bookmarks</string>
+    <string name="bookmarks_export_failed_body">The file could not be written.</string>
+    <string name="bookmarks_no_picker">No file picker</string>
+    <string name="bookmarks_no_picker_body">Fetch found no app on this device to choose a file with.</string>
     <string name="bookmarks_empty">No bookmarks yet</string>
     <string name="bookmarks_no_matches">No bookmarks match</string>
 

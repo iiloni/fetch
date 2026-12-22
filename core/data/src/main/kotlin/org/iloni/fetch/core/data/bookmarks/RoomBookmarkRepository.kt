@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.iloni.fetch.core.data.FetchDatabase
 import org.iloni.fetch.core.data.likePattern
 
@@ -83,6 +84,9 @@ internal abstract class BookmarkDao(
 
     @Insert
     protected abstract suspend fun insert(entity: BookmarkEntity): Long
+
+    @Insert
+    protected abstract suspend fun insert(entities: List<BookmarkEntity>)
 
     @Query(
         "UPDATE bookmarks SET title = :title, url = :url, folder_id = :folderId, updated_at = :updatedAt WHERE id = :id",
@@ -163,7 +167,67 @@ internal abstract class BookmarkDao(
         deleteFoldersWithin(id)
     }
 
+    @Transaction
+    open suspend fun addAll(
+        imported: ImportedBookmarks,
+        now: Long,
+    ): BookmarkImportSummary {
+        // A file's dates are only kept if they can be true.
+        fun date(epochMs: Long?): Long? = epochMs?.takeIf { it in 1..now }
+
+        // By place and name, in the order they were made: of several with one name, each is used once.
+        val known = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
+        allFolders().sortedBy { it.id }.forEach { folder ->
+            known.getOrPut(folder.parentId to folder.name) { ArrayDeque() }.add(folder.id)
+        }
+        val folderIds = ArrayList<Long>(imported.folders.size)
+        var foldersAdded = 0
+
+        fun idOf(place: Int): Long? = if (place == ImportedBookmarks.TOP) null else folderIds[place]
+        for (folder in imported.folders) {
+            val parentId = idOf(folder.parent)
+            folderIds +=
+                known[parentId to folder.name]?.removeFirstOrNull()
+                    ?: run {
+                        foldersAdded++
+                        val createdAt = date(folder.createdAtEpochMs) ?: now
+                        insertFolder(
+                            BookmarkFolderEntity(
+                                name = folder.name,
+                                parentId = parentId,
+                                createdAtEpochMs = createdAt,
+                                updatedAtEpochMs = date(folder.updatedAtEpochMs) ?: createdAt,
+                            ),
+                        )
+                    }
+        }
+
+        val saved = allBookmarks().mapTo(HashSet()) { it.folderId to it.url }
+        val added =
+            imported.bookmarks.mapNotNull { page ->
+                val folderId = idOf(page.folder)
+                if (!saved.add(folderId to page.url)) return@mapNotNull null
+                val createdAt = date(page.createdAtEpochMs) ?: now
+                BookmarkEntity(
+                    title = page.title,
+                    url = page.url,
+                    folderId = folderId,
+                    createdAtEpochMs = createdAt,
+                    updatedAtEpochMs = date(page.updatedAtEpochMs) ?: createdAt,
+                )
+            }
+        // In parts, so that cancelling does not have to wait for all of them.
+        added.chunked(IMPORT_CHUNK).forEach { insert(it) }
+        return BookmarkImportSummary(
+            added = added.size,
+            foldersAdded = foldersAdded,
+            alreadySaved = imported.bookmarks.size - added.size,
+            unsupported = imported.unsupported,
+        )
+    }
+
     private companion object {
+        const val IMPORT_CHUNK = 500
         const val FOLDER_AND_INSIDE =
             "(WITH RECURSIVE inside(id) AS (SELECT :folderId UNION " +
                 "SELECT child.id FROM bookmark_folders AS child JOIN inside ON child.parent_id = inside.id) " +
@@ -239,6 +303,9 @@ internal class RoomBookmarkRepository(
     ): Boolean = dao.updateFolder(id, folderName(name), parentId, clock())
 
     override suspend fun deleteFolder(id: Long) = dao.deleteFolder(id)
+
+    override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary =
+        withContext(Dispatchers.Default) { dao.addAll(imported, clock()) }
 
     private fun folderName(name: String): String =
         name.trim().also { require(it.isNotEmpty()) { "A folder needs a name" } }

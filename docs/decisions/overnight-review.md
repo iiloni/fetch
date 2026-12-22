@@ -1108,3 +1108,16 @@ This updates FET-11's *Hero motion* and dock bullets.
   and no other browser does.
 - **There is no manual order.** Folders come first, then bookmarks, both by name, as the sheet sorted
   them before. An imported file's own order is therefore not kept.
+- **An import merges.** Folders of exactly the same name in the same place are joined, and a bookmark is
+  skipped only when its folder has the address already. Importing the same file twice adds nothing, and an
+  address the file has in two folders stays in both. The alternative, an "Imported" folder each time, is
+  safer to undo but leaves duplicates to clean up by hand.
+- **Other browsers' own folders** (Bookmarks bar, Other bookmarks) come in as ordinary folders under
+  the names the file gives them, rather than being emptied into the top level.
+- **Only web addresses come in**, stricter than the edit dialog's own check, and what is skipped is counted.
+- **The HTML reader is written by hand.** The format has no grammar to hold on to (`<DT>` and `<p>` never
+  close), Android's `Html` and XML parsers do not fit it, and a reader that knows six tags and never recurses is
+  easier to bound than an HTML library is to add. Its limits, and the JSON format, are in
+  [bookmark files](../bookmark-files.md).
+- **Chrome's and Firefox's JSON are not read**: Firefox's backup and Chrome's profile file are formats of
+  their own, and both browsers export HTML.

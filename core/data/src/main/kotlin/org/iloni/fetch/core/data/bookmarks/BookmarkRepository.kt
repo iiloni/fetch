@@ -74,4 +74,10 @@ interface BookmarkRepository {
 
     /** Deletes a folder with all the folders and bookmarks in it, at any depth. */
     suspend fun deleteFolder(id: Long)
+
+    /**
+     * Adds what a file holds to what is there, all or nothing: into the folders of the same names, and but
+     * for bookmarks whose folder has their address already.
+     */
+    suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary
 }

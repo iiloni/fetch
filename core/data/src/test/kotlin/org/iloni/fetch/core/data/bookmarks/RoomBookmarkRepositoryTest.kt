@@ -14,6 +14,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class RoomBookmarkRepositoryTest {
@@ -234,5 +235,126 @@ class RoomBookmarkRepositoryTest {
             assertThrows(SQLiteConstraintException::class.java) {
                 database.openHelper.writableDatabase.execSQL("DELETE FROM bookmark_folders WHERE id = $work")
             }
+        }
+
+    // Import
+
+    private fun imported(text: String) = BookmarkFiles.read(text.byteInputStream()) { it.startsWith("https://") }
+
+    @Test
+    fun anImportAddsToWhatIsThere() =
+        runTest {
+            clock.now = 2_000_000_000_000
+            val work = repository.addFolder("Work")
+            repository.addFolder("work")
+            repository.add("My wiki", "https://wiki.example/", work)
+            repository.add("Loose", "https://loose.example/")
+
+            val summary =
+                repository.import(
+                    imported(
+                        """
+                        <DL><DT><H3>Work</H3><DL>
+                          <DT><A HREF="https://wiki.example/">Wiki</A>
+                          <DT><A HREF="https://new.example/" ADD_DATE="1600000000" LAST_MODIFIED="1600000005">New</A>
+                          <DT><A HREF="https://new.example/">Twice</A>
+                          <DT><A HREF="https://loose.example/">Elsewhere too</A>
+                          <DT><H3>Later</H3><DL></DL>
+                        </DL><DT><A HREF="javascript:x">Bad</A><DT><A HREF="https://future.example/" ADD_DATE="99999999999">Future</A></DL>
+                        """,
+                    ),
+                )
+
+            assertEquals(BookmarkImportSummary(added = 3, foldersAdded = 1, alreadySaved = 2, unsupported = 1), summary)
+            assertEquals(
+                listOf(
+                    "Work/",
+                    "Work/Later/",
+                    "work/",
+                    "Future",
+                    "Loose",
+                    "Work/Elsewhere too",
+                    "Work/My wiki",
+                    "Work/New",
+                ),
+                outline(),
+            )
+            val bookmarks = tree().bookmarks.associateBy { it.title }
+            assertEquals(1_600_000_000_000, bookmarks.getValue("New").createdAtEpochMs)
+            assertEquals(1_600_000_005_000, bookmarks.getValue("New").updatedAtEpochMs)
+            assertEquals(2_000_000_000_000, bookmarks.getValue("Elsewhere too").createdAtEpochMs)
+            assertEquals(
+                "a date still to come is not believed",
+                2_000_000_000_000,
+                bookmarks.getValue("Future").createdAtEpochMs,
+            )
+        }
+
+    @Test
+    fun anExportRestoresTheSameTreeAndAddsNothingASecondTime() =
+        runTest {
+            clock.now = 1_600_000_000_000
+            val work = repository.addFolder("Work")
+            val inner = repository.addFolder("Work", work)
+            // Two beside each other with one name stay two.
+            val twin = repository.addFolder("Work", work)
+            repository.addFolder("Empty")
+            repository.add("Inner", "https://a.example/", inner)
+            repository.add("Twin", "https://a.example/", twin)
+            repository.add("Loose", "https://a.example/")
+            val before = outline()
+            val files =
+                BookmarkFileFormat.entries.map { format ->
+                    ByteArrayOutputStream().also { BookmarkFiles.write(tree(), format, it) }.toString()
+                }
+
+            for (file in files) {
+                val again = repository.import(imported(file))
+                assertEquals(BookmarkImportSummary(0, 0, alreadySaved = 3, unsupported = 0), again)
+                assertEquals(before, outline())
+
+                tree().foldersIn(null).forEach { repository.deleteFolder(it.id) }
+                tree().bookmarks.forEach { repository.delete(it.id) }
+                val restored = repository.import(imported(file))
+                assertEquals(BookmarkImportSummary(3, 4, alreadySaved = 0, unsupported = 0), restored)
+                assertEquals(before, outline())
+                assertTrue(tree().bookmarks.all { it.createdAtEpochMs == 1_600_000_000_000 })
+            }
+        }
+
+    @Test
+    fun anImportThatFailsLeavesNothingBehind() =
+        runTest {
+            repository.add("Loose", "https://loose.example/")
+            // The last bookmark cannot be saved, whatever the reason.
+            database.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER refuse BEFORE INSERT ON bookmarks WHEN NEW.title = 'Last' " +
+                    "BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            )
+            val pages = (1..1_200).joinToString("") { "<DT><A HREF=\"https://$it.example/\">$it</A>" }
+            val file =
+                imported("<DL><DT><H3>Folder</H3><DL>$pages<DT><A HREF=\"https://last.example/\">Last</A></DL></DL>")
+
+            assertTrue(runCatching { repository.import(file) }.exceptionOrNull() is SQLiteConstraintException)
+
+            assertEquals(listOf("Loose"), outline())
+        }
+
+    @Test
+    fun aLargeImportGoesInWhole() =
+        runTest {
+            val folders = 500
+            val each = 40
+            val file =
+                (1..folders).joinToString("", "<DL>", "</DL>") { folder ->
+                    val pages = (1..each).joinToString("") { "<DT><A HREF=\"https://$folder.example/$it\">$it</A>" }
+                    "<DT><H3>$folder</H3><DL>$pages</DL>"
+                }
+
+            val summary = repository.import(imported(file))
+
+            assertEquals(BookmarkImportSummary(folders * each, folders, 0, 0), summary)
+            val tree = tree()
+            assertTrue(tree.foldersIn(null).all { tree.bookmarksIn(it.id).size == each })
         }
 }
