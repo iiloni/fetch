@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -248,12 +249,17 @@ class BarModelTest {
     @Test
     fun buttonsLeaveTheAddressRoomToBeRead() {
         // A phone's pill, at the usual widths less the gutters.
-        assertEquals(2, BarForm.Pill.buttonsThatFit(328.dp))
-        assertEquals(3, BarForm.Pill.buttonsThatFit(379.dp))
+        assertEquals(1, BarForm.Pill.buttonsThatFit(328.dp))
+        assertEquals(2, BarForm.Pill.buttonsThatFit(379.dp))
+        assertEquals(3, BarForm.Pill.buttonsThatFit(398.dp))
         assertEquals(BarForm.Pill.capacity, BarForm.Pill.buttonsThatFit(560.dp))
         assertEquals(0, BarForm.Pill.buttonsThatFit(120.dp))
-        // As before anything was put on it, the URL pill has room for one at its narrowest.
-        assertEquals(1, BarForm.OneRow.buttonsThatFit(240.dp))
+        // The URL pill widens for them, so there is room for most at an unfolded phone's width.
+        val spacing = FetchSpacing()
+        assertEquals(4, spacing.roomForButtons(BarForm.OneRow, 841.dp))
+        assertEquals(BarForm.OneRow.capacity, spacing.roomForButtons(BarForm.OneRow, 1280.dp))
+        assertEquals(2, spacing.roomForButtons(BarForm.Pill, 411.dp))
+        assertEquals(BarForm.TwoRows.capacity, spacing.roomForButtons(BarForm.TwoRows, 841.dp))
         assertEquals(9, BarForm.TwoRows.buttonsThatFit(720.dp))
     }
 

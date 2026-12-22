@@ -62,7 +62,7 @@ import org.robolectric.annotation.Config
 
 /** The user's own buttons on the bar, and what leaves the menu for them (spec: Buttons on the bar). */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w411dp-h914dp")
+@Config(qualifiers = "w448dp-h914dp")
 class BarButtonsScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -193,12 +193,12 @@ class BarButtonsScreenTest {
         load()
 
         button(BarAction.Share).assertIsEnabled()
-        button(BarAction.Reload).assertIsEnabled()
+        button(BarAction.Reload).assertDoesNotExist()
         button(BarAction.History).assertDoesNotExist()
         openMenu()
         compose.onNodeWithTag(MENU_HISTORY_TAG).assertExists()
 
-        compose.runOnIdle { screenWidth = 411.dp }
+        compose.runOnIdle { screenWidth = 448.dp }
         compose.waitForIdle()
         button(BarAction.History).assertExists()
         compose.onNodeWithTag(MENU_HISTORY_TAG).assertDoesNotExist()
@@ -263,7 +263,7 @@ class BarButtonsScreenTest {
     }
 
     private companion object {
-        val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+        val PHONE = WindowGeometry(widthDp = 448f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
     }
 }

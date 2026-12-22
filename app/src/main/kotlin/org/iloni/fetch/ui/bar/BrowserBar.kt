@@ -123,6 +123,7 @@ import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchShapes
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
@@ -330,19 +331,10 @@ fun BrowserBar(
         val expanded = tier == LayoutTier.Expanded
         // An action this browser has no use for (Downloads, on a screen without them) takes no place.
         val offered = pinned.filter(pageActions::containsKey)
-        val urlPillWidth =
-            expandedUrlPillWidth(
-                maxWidth,
-                reserved = spacing.md + tabStripMinWidth(spacing.pillInset, spacing.touchTarget),
-                buttons = spacing.touchTarget * offered.size.coerceAtMost(form.capacity),
-            )
-        val compactWidth = minOf(maxWidth, COMPACT_PILL_MAX)
-        val fullWidth =
-            when (form) {
-                BarForm.Pill -> compactWidth
-                BarForm.OneRow -> urlPillWidth
-                BarForm.TwoRows -> maxWidth
-            }
+        val offeredCount = offered.size.coerceAtMost(form.capacity)
+        val urlPillWidth = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
+        val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
+        val fullWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
         val shownButtons = offered.take(form.buttonsThatFit(fullWidth))
         if (anchor != null) SideEffect { anchor.buttons = shownButtons }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
@@ -640,6 +632,36 @@ internal fun expandedUrlPillWidth(
         .coerceAtMost(maxOf(plain, rowWidth / 2))
         .coerceAtMost((rowWidth - reserved).coerceAtLeast(0.dp))
 }
+
+/** How wide the full bar of [form] is with [buttons] on it, in a row [rowWidth] wide. */
+private fun FetchSpacing.fullBarWidth(
+    form: BarForm,
+    rowWidth: Dp,
+    buttons: Int,
+): Dp =
+    when (form) {
+        BarForm.Pill -> {
+            minOf(rowWidth, COMPACT_PILL_MAX)
+        }
+
+        BarForm.OneRow -> {
+            expandedUrlPillWidth(
+                rowWidth,
+                reserved = md + tabStripMinWidth(pillInset, touchTarget),
+                buttons = touchTarget * buttons,
+            )
+        }
+
+        BarForm.TwoRows -> {
+            rowWidth
+        }
+    }
+
+/** How many buttons there is room for on the full bar of [form] in a window [windowWidth] wide. */
+internal fun FetchSpacing.roomForButtons(
+    form: BarForm,
+    windowWidth: Dp,
+): Int = form.buttonsThatFit(fullBarWidth(form, windowWidth - gutter * 2, form.capacity))
 
 /**
  * [target], morphed on [spec] when the [tier] (or the bar's form in it) changes and followed as it is

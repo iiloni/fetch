@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.extensions.AdBlockerStatusCard
 
 /** What a page of Settings shows, beyond the settings themselves. */
@@ -45,6 +47,9 @@ internal fun SettingsPageBody(
     page: SettingsPage,
     state: SettingsPageState,
     actions: SettingsActions,
+    onOpenPage: (SettingsPage) -> Unit,
+    tier: LayoutTier,
+    scroll: ScrollState,
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
@@ -55,7 +60,11 @@ internal fun SettingsPageBody(
         }
 
         SettingsPage.Toolbar -> {
-            ToolbarPage(state.settings, actions)
+            ToolbarPage(state.settings, actions, onOpenEditor = { onOpenPage(SettingsPage.ToolbarEditor) })
+        }
+
+        SettingsPage.ToolbarEditor -> {
+            BarEditorPage(state.settings, actions, tier, scroll)
         }
 
         SettingsPage.Appearance -> {
@@ -120,7 +129,17 @@ private fun SearchPage(
 private fun ToolbarPage(
     settings: BrowserSettings,
     actions: SettingsActions,
+    onOpenEditor: () -> Unit,
 ) {
+    SettingsGroup {
+        SettingsPageRow(
+            title = stringResource(R.string.settings_page_toolbar_editor),
+            detail = stringResource(R.string.settings_toolbar_editor_detail),
+            onClick = onOpenEditor,
+            modifier = Modifier.testTag(SETTINGS_TOOLBAR_EDITOR_TAG),
+        )
+    }
+    // What gestures on the bar do goes here, once that can be chosen.
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->

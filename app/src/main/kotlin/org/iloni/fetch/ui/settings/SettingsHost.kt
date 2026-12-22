@@ -134,6 +134,8 @@ fun SettingsHost(
             onSearchEngine = { engine -> write { setSearchEngine(engine) } },
             onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> write { setUrlPillSide(side) } },
+            onExpandedBarStyle = { style -> write { setExpandedBarStyle(style) } },
+            onBarButtons = { form, buttons -> write { setBarButtons(form, buttons) } },
             onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
@@ -157,6 +159,17 @@ fun SettingsHost(
 
     val motion = FetchTheme.motion
     val back = rememberBackPreview()
+    // A page opened from another goes back to it, and only that page moves with the gesture.
+    val pageBack = rememberBackPreview()
+    val parent = page.parent
+    val goBack = {
+        if (parent != null) {
+            page = parent
+            pageBack.settle()
+        } else {
+            onClose()
+        }
+    }
 
     AnimatedVisibility(
         visible = open,
@@ -166,7 +179,7 @@ fun SettingsHost(
         modifier = modifier,
     ) {
         BackPreviewSurface(back, open)
-        BackStepHandler(BackStep(back, onClose).takeIf { open })
+        BackStepHandler(BackStep(if (parent != null) pageBack else back, goBack).takeIf { open })
         val cornerRadius = FetchTheme.shapes.radii.dialog
         val screen =
             Modifier.fillMaxSize().graphicsLayer {
@@ -192,7 +205,8 @@ fun SettingsHost(
                 adBlocker = adBlocker,
                 about = about,
                 actions = actions,
-                onBack = onClose,
+                onBack = goBack,
+                pageBack = { pageBack.progress },
                 tier = tier,
                 appIcon = appIcon,
                 appIconChoices = appIcons.choices,
