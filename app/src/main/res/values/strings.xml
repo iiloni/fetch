@@ -50,6 +50,9 @@
     <string name="new_tab_add_shortcut">Add</string>
     <string name="new_tab_add_shortcut_description">Add a shortcut</string>
     <string name="new_tab_shortcut_edit_action">Edit or remove</string>
+    <string name="new_tab_shortcut_move_earlier">Move earlier</string>
+    <string name="new_tab_shortcut_move_later">Move later</string>
+    <string name="new_tab_shortcut_place">%1$d of %2$d</string>
     <string name="shortcut_add_title">Add shortcut</string>
     <string name="shortcut_edit_title">Edit shortcut</string>
     <string name="shortcut_field_title">Name</string>

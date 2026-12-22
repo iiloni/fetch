@@ -49,4 +49,62 @@ class RoomShortcutRepositoryTest {
             repository.setPinned("Example", url, pinned = false)
             assertTrue(repository.pinnedUrls().first().isEmpty())
         }
+
+    private suspend fun titles() = repository.shortcuts().first().map { it.title }
+
+    @Test
+    fun anUpdateKeepsTheShortcutsPlace() =
+        runTest {
+            val first = repository.pin("One", "https://one.example/")
+            repository.pin("Two", "https://two.example/")
+
+            repository.update(first, "Uno", "https://uno.example/")
+
+            val shortcuts = repository.shortcuts().first()
+            assertEquals(listOf("Uno", "Two"), shortcuts.map { it.title })
+            assertEquals("https://uno.example/", shortcuts.first().url)
+            assertEquals(first, shortcuts.first().id)
+        }
+
+    @Test
+    fun anUpdateNeverBringsBackAnUnpinnedShortcut() =
+        runTest {
+            val gone = repository.pin("One", "https://one.example/")
+            repository.unpin(gone)
+            repository.update(gone, "Uno", "https://uno.example/")
+            assertTrue(titles().isEmpty())
+        }
+
+    @Test
+    fun aReorderIsKeptAndLaterPinsStillGoLast() =
+        runTest {
+            val (one, two, three) = listOf("One", "Two", "Three").map { repository.pin(it, "https://$it.example/") }
+
+            repository.reorder(listOf(three, one, two))
+            assertEquals(listOf("Three", "One", "Two"), titles())
+            assertEquals(listOf(0, 1, 2), repository.shortcuts().first().map { it.position })
+
+            repository.pin("Four", "https://four.example/")
+            assertEquals(listOf("Three", "One", "Two", "Four"), titles())
+        }
+
+    @Test
+    fun aReorderNeitherLosesNorBringsBackWhatChangedMeanwhile() =
+        runTest {
+            val (one, two, three) = listOf("One", "Two", "Three").map { repository.pin(it, "https://$it.example/") }
+            repository.unpin(two)
+            repository.pin("New", "https://new.example/")
+
+            repository.reorder(listOf(three, two, one))
+
+            assertEquals(listOf("Three", "One", "New"), titles())
+        }
+
+    @Test
+    fun shortcutsAnOrderDoesNotNameKeepTheirPlaces() {
+        val shortcuts = (1L..4L).map { PinnedShortcut(it, "$it", "https://$it.example/", it.toInt()) }
+        assertEquals(listOf(4L, 2L, 3L, 1L), shortcuts.inOrder(listOf(4, 1)).map { it.id })
+        assertEquals(listOf(2L, 1L, 3L, 4L), shortcuts.inOrder(listOf(2, 9, 2, 1)).map { it.id })
+        assertEquals(shortcuts, shortcuts.inOrder(emptyList()))
+    }
 }
