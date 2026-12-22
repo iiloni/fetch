@@ -38,6 +38,9 @@ data class BrowserTabsState(
     val mode: BrowsingMode = BrowsingMode.Normal,
     /** Saved tabs have been read back; until then only tabs opened meanwhile are here. */
     val isRestored: Boolean = false,
+    /** The tabs paired in split view, one pair to a set at most. Never saved. */
+    val normalSplit: SplitPair? = null,
+    val privateSplit: SplitPair? = null,
 ) {
     val isPrivate: Boolean get() = mode == BrowsingMode.Private
 
@@ -47,6 +50,18 @@ data class BrowserTabsState(
     val activeTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
 
     val activeTab: TabModel? get() = activeTabId?.let(::find)
+
+    /**
+     * The split view on screen: the showing set's pair while its active tab, the focused pane, is one
+     * of the two. Another tab shows alone, and the pair is back with either of its tabs.
+     */
+    val split: SplitPair? get() = splitOf(isPrivate)?.takeIf { pair -> activeTabId?.let { it in pair } == true }
+
+    /** The tab in the other pane, beside the active one. */
+    val pairedTab: TabModel? get() = split?.let { pair -> activeTabId?.let(pair::other) }?.let(::find)
+
+    /** Whether [id]'s page is on screen, in either pane. */
+    fun isOnScreen(id: String): Boolean = id == activeTabId || split?.contains(id) == true
 
     fun find(id: String): TabModel? = normalTabs.firstOrNull { it.id == id } ?: privateTabs.firstOrNull { it.id == id }
 

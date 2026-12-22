@@ -18,9 +18,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.ui.split.PaneMotion
+import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.tabs.TabPictures
 import kotlin.math.roundToInt
 
@@ -33,6 +36,17 @@ internal data class PageContent(
     val showsNewTabPage: Boolean,
     /** Its page is on its way, but has no address yet. */
     val opening: Boolean,
+)
+
+/** The page in the other pane of the split view. */
+@Immutable
+internal data class SplitBeside(
+    val content: PageContent,
+    /** The active tab's side. */
+    val activeSide: SplitSide,
+    val ratio: Float,
+    /** Whether a new pane is simply in its place: a tab dropped there is on its way into it. */
+    val inPlace: Boolean = false,
 )
 
 /** One tab's page in the [PageStack]. */
@@ -59,6 +73,15 @@ internal class PageLayer(
     /** True while an animation of the page's own brings it in: until it ends, it covers nothing. */
     var isArriving by mutableStateOf(false)
 
+    /** Its pane in the split view; null for a page that fills the screen. */
+    var side by mutableStateOf<SplitSide?>(null)
+
+    /** True for the pane that goes out over its edge as the other one takes the whole screen. */
+    var isClosing by mutableStateOf(false)
+
+    /** Where the page stands between the whole screen and its pane. */
+    var pane by mutableStateOf(PaneMotion())
+
     val alpha = Animatable(1f)
 }
 
@@ -80,6 +103,10 @@ internal class PageLayer(
  *
  * A page that brings itself in, as a new tab's does, comes in on top at once, without the fade,
  * and the page before it stays up until it has arrived.
+ *
+ * In split view two pages are on screen for good: the active tab's, in the pane with the focus, and
+ * its [companion]. Both stay in the views they had, so moving the focus, resizing, swapping sides and
+ * opening or closing the split never leaves either page without its surface.
  */
 @Stable
 internal class PageStack(
@@ -92,6 +119,10 @@ internal class PageStack(
 
     /** The active tab's page. */
     var current: PageLayer? by mutableStateOf(null)
+        private set
+
+    /** The page beside the active tab's, in split view. */
+    var companion: PageLayer? by mutableStateOf(null)
         private set
 
     /** What swipes show of tabs whose pages have nothing to show yet, at most one to a slot. */
@@ -135,14 +166,94 @@ internal class PageStack(
      * Makes [content] the active tab's page, on the way into composition, so the page before it
      * never leaves the screen in between. A [cut] shows it at once: something else covers the
      * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
+     * With [beside] it has a pane of its own next to that page; without, a split view ends, and does so
+     * at once if its panes are [still], as in a fold: the page going out is never laid out anew.
      */
     fun show(
         content: PageContent,
         cut: Boolean,
         arriving: Boolean = false,
+        beside: SplitBeside? = null,
+        still: Boolean = cut,
     ) {
+        if (beside != null) {
+            split(content, beside, cut)
+            return
+        }
+        // One that was still to come in is let through to the screen if it is what stays.
+        companion?.let { if (it.content.tabId == content.tabId) it.isRevealed = true }
+        companion = null
         place(content, cut, arriving)
-        current?.isArriving = arriving
+        current?.let { active ->
+            active.isArriving = arriving
+            if (active.side != null) unsplit(active, still = cut || still)
+        }
+    }
+
+    /** [active] takes the whole screen again, and the pane beside it goes out over its edge. */
+    private fun unsplit(
+        active: PageLayer,
+        still: Boolean,
+    ) {
+        active.side = null
+        if (still) {
+            active.isRevealed = true
+            active.pane = PaneMotion()
+            layers = listOf(active)
+            return
+        }
+        layers.forEach { layer -> if (layer.side != null) layer.isClosing = true }
+    }
+
+    /** The two pages of the split view, each in the layer it has if there is one. */
+    private fun split(
+        content: PageContent,
+        beside: SplitBeside,
+        cut: Boolean,
+    ) {
+        val before = current
+        landing = null
+        faces = emptyList()
+        val slot = before?.slot ?: 0
+        slide.snapTo(slot)
+        val kept = !cut && before != null && before.content.mayStayUnder(content)
+
+        fun pane(
+            content: PageContent,
+            side: SplitSide,
+        ): PageLayer {
+            val known =
+                layers.firstOrNull {
+                    it.content.tabId == content.tabId &&
+                        it.content.isPrivate == content.isPrivate
+                }
+            val rest = PanePose.pane(side, beside.ratio)
+            val layer = known ?: layer(content, isRevealed = !kept, slot)
+            layer.content = content
+            layer.slot = slot
+            layer.isArriving = false
+            layer.isClosing = false
+            if (!kept) layer.isRevealed = true
+            // A page that comes to a split view already open is in its pane from the start.
+            val opens = before?.side == null && before?.content?.tabId in listOf(content.tabId, beside.content.tabId)
+            when {
+                cut -> layer.pane = PaneMotion(rest)
+                known == null -> layer.pane = PaneMotion(if (opens && !beside.inPlace) PanePose.closed(side) else rest)
+            }
+            layer.side = side
+            return layer
+        }
+
+        val active = pane(content, beside.activeSide)
+        val other = pane(beside.content, beside.activeSide.opposite)
+        val panes = listOf(other, active)
+        val leaving = if (kept) layers.filter { it.isRevealed && it !in panes }.atMost(MAX_REVEALED) else emptyList()
+        val (seen, waiting) = panes.partition { it.isRevealed }
+        // The order they are in stays while it can: it changes nothing between two panes.
+        val order = waiting + leaving + seen
+        if (order.size != layers.size || !layers.containsAll(order)) layers = order
+        current = active
+        companion = other
     }
 
     private fun place(
@@ -159,7 +270,9 @@ internal class PageStack(
         }
         val swiped = landing?.takeIf { it.tabId == content.tabId }
         landing = null
-        if (before != null && !cut && swiped == null && before.content.isSameNewTabPageAs(content)) {
+        if (before != null && !cut && swiped == null && before.side == null &&
+            before.content.isSameNewTabPageAs(content)
+        ) {
             // The very same page: it goes on as it is, on its way in too, now as the next tab's.
             layers = layers.filter { it === before || it.content.tabId != content.tabId }
             before.content = content
@@ -212,6 +325,10 @@ internal class PageStack(
     /** Brings the active tab's page in once it is ready. */
     suspend fun settle(motion: FetchMotion) {
         val layer = current ?: return
+        companion?.let { other ->
+            settlePanes(listOf(other, layer), motion)
+            return
+        }
         slide.moveTo(layer.slot, motion)
         if (!layer.isRevealed) {
             withTimeoutOrNull(HOLD_MS) { snapshotFlow { layer.isReady }.first { it } }
@@ -221,6 +338,24 @@ internal class PageStack(
         }
         layers.drop(layers.indexOf(layer) + 1).filter { it.slot == layer.slot }.forEach { fade(it, 0f, motion) }
         fade(layer, 1f, motion)
+    }
+
+    /** Brings both panes in together, over what was on screen before them. */
+    private suspend fun settlePanes(
+        panes: List<PageLayer>,
+        motion: FetchMotion,
+    ) {
+        val waiting = panes.filter { !it.isRevealed }
+        if (waiting.isNotEmpty()) {
+            withTimeoutOrNull(HOLD_MS) { snapshotFlow { waiting.all { it.isReady } }.first { it } }
+            for (layer in waiting) {
+                layer.alpha.snapTo(0f)
+                layer.isRevealed = true
+            }
+            layers = layers - waiting.toSet() + waiting
+        }
+        layers.filter { it !in panes }.forEach { fade(it, 0f, motion) }
+        panes.forEach { fade(it, 1f, motion) }
     }
 
     /** The pages follow a swipe, [offset] pixels from where it took them, toward [left] or [right]. */
@@ -321,15 +456,18 @@ internal class PageStack(
     }
 
     /** Lets go of the pages that are out of sight: faded out, or under one that covers them. */
-    private fun prune() {
-        layers =
+    fun prune() {
+        val staying =
             layers.filterIndexed { index, layer ->
-                val covering =
-                    layers.indexOfLast {
-                        it.slot == layer.slot && it.isRevealed && !it.isArriving && it.restsAt(1f)
+                val covered =
+                    layers.drop(index + 1).any { over ->
+                        over.slot == layer.slot && over.isRevealed && !over.isArriving && over.restsAt(1f) &&
+                            (over.side == null || over.side == layer.side) && over.pane.isAtRest
                     }
-                layer === current || (index >= covering && !layer.restsAt(0f))
+                val gone = layer.restsAt(0f) || (layer.isClosing && layer.pane.isAtRest)
+                layer === current || layer === companion || (!covered && !gone)
             }
+        if (staying.size != layers.size) layers = staying
     }
 
     private fun PageLayer.restsAt(value: Float) = alpha.value == value && alpha.targetValue == value
@@ -350,7 +488,10 @@ internal class PageStack(
         val staying = Snapshot.withoutReadObservation { filter { it.alpha.targetValue > 0f } }
         if (staying.size <= count) return staying
         val kept = staying.takeLast(count)
-        val lowest = with(kept.first()) { layer(content, isRevealed = true, slot, order) }
+        val first = kept.first()
+        // In split view it covers only its own half: there is nothing below for it to stand in for.
+        if (first.side != null) return kept
+        val lowest = layer(first.content, isRevealed = true, first.slot, first.order)
         return listOf(lowest) + kept.drop(1)
     }
 
@@ -379,18 +520,20 @@ private fun PageContent.mayStayUnder(next: PageContent): Boolean =
 private fun PageContent.isSameNewTabPageAs(next: PageContent): Boolean =
     mayStayUnder(next) && showsNewTabPage && next.showsNewTabPage
 
-/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for [cut] and [arriving]. */
+/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for the others. */
 @Composable
 internal fun rememberPageStack(
     content: PageContent,
     cut: Boolean,
     arriving: Boolean = false,
+    beside: SplitBeside? = null,
+    still: Boolean = cut,
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut, arriving)
+    stack.show(content, cut, arriving, beside, still)
     val motion = FetchTheme.motion
-    LaunchedEffect(stack, stack.current, arriving) { stack.settle(motion) }
+    LaunchedEffect(stack, stack.current, stack.companion, arriving) { stack.settle(motion) }
     LaunchedEffect(stack, motion) { stack.followSlide(motion) }
     return stack
 }

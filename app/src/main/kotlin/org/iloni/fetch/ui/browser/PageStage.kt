@@ -27,11 +27,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.core.design.FetchPageEdge
+import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.ui.split.SplitView
+import org.iloni.fetch.ui.split.focusesPane
+import org.iloni.fetch.ui.split.paneBlur
+import org.iloni.fetch.ui.split.splitArea
+import org.iloni.fetch.ui.split.splitPane
 import org.iloni.fetch.ui.tabs.TabPictures
 
 /**
@@ -39,6 +45,9 @@ import org.iloni.fetch.ui.tabs.TabPictures
  * ([PageStack]). Only the active tab's page takes touches, keeps focus and speaks to
  * accessibility services. The page the user sees is recorded into [edge] for the status bar.
  * While a swipe slides between tabs ([PageSlide]), the pages move side by side.
+ *
+ * In split view the active tab's page and its companion are both live, each in its pane of [split],
+ * and a touch in the companion gives its tab the focus ([onFocusPane]) before the page sees it.
  *
  * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
@@ -55,16 +64,20 @@ internal fun PageStage(
     onCover: (PageCoverState) -> Unit,
     newTabPage: @Composable (content: PageContent, isActive: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    split: SplitView = remember { SplitView() },
+    onFocusPane: (tabId: String) -> Unit = {},
 ) {
     val layers = stack.layers
     val slide = stack.slide
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
-    Box(modifier.onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
+    val motion = FetchTheme.motion
+    Box(modifier.splitArea(split).onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
         for (layer in layers.sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
             // stays as it is from one new tab to the next.
             key(layer.order) {
                 val isActive = layer === stack.current
+                val isLive = isActive || layer === stack.companion
                 val content = layer.content
                 val session = content.session
                 val page by session.collectState()
@@ -72,7 +85,7 @@ internal fun PageStage(
                 val latest = rememberPageCover(content.tabId, page, content.opening, surfacePainted, pictures)
                 // A page on its way out stays as it was seen, though its tab may close under it.
                 val kept = remember { KeptCover(latest) }
-                if (isActive) kept.cover = latest
+                if (isLive) kept.cover = latest
                 val cover = kept.cover
                 var area by remember { mutableStateOf(Size.Zero) }
                 val hasPicture = cover.picture?.let { pictureFits(it.width, it.height, area) } ?: false
@@ -83,35 +96,58 @@ internal fun PageStage(
                         content.showsNewTabPage || !cover.visible || (hasPicture && !page.hasPainted)
                     if (isActive) onCover(cover)
                 }
+                val side = layer.side
+                val pane = layer.pane
+                pane.layOut(split.restOf(side, isActive), still = split.isStill)
+                key(pane) {
+                    pane.Follow(
+                        view = split,
+                        motion = motion,
+                        target = { split.targetOf(layer.side, layer === stack.current, layer.isClosing) },
+                        onRest = stack::prune,
+                    )
+                }
+                // Over the pane beside it while it has the whole screen for a video.
+                val isOver = isActive && split.isMaximized
+                val blur = Modifier.fillMaxSize().paneBlur(split, pane, side, isActive, layer.isClosing)
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .zIndex(layers.indexOf(layer).toFloat())
+                        .zIndex(if (isOver) layers.size.toFloat() else layers.indexOf(layer).toFloat())
                         .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
-                        .leaving(!isActive),
+                        .splitPane(split, pane, side, isActive, layer.isClosing, content.isPrivate)
+                        .focusesPane(
+                            // Not before the pane is in sight: a touch then is for what is over it.
+                            side = side.takeIf { isLive && layer.isRevealed },
+                            isActive = isActive,
+                            title = page.title,
+                            onFocus = { layer.content.tabId?.let(onFocusPane) },
+                        ).leaving(!isLive),
                 ) {
                     if (session != null) {
                         // The page stays clear of the status bar, which shows the page's top edge
                         // blurred under glass, until the page goes fullscreen.
                         FetchTopSafeArea(
-                            enabled = !page.isFullScreen && !pictureInPicture,
+                            enabled = side == null && !page.isFullScreen && !pictureInPicture,
                             modifier = Modifier.fillMaxSize(),
-                            edge = edge.takeIf { layer === stack.shown },
+                            edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
-                            EngineSurface(
-                                session = session,
-                                modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
-                                backend = backend,
-                                onPull = { if (isActive) onPull(it) },
-                                onPullEnd = { if (isActive) onPullEnd(it) },
-                            )
-                            // Out of sight there is nothing to cover, nor a fade to finish in sight.
-                            if (layer.isRevealed) {
-                                PageCover(cover, isPrivate = content.isPrivate, modifier = Modifier.fillMaxSize())
+                            Box(blur) {
+                                EngineSurface(
+                                    session = session,
+                                    modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
+                                    backend = backend,
+                                    onPull = { if (isActive) onPull(it) },
+                                    onPullEnd = { if (isActive) onPullEnd(it) },
+                                )
+                                // Out of sight there is nothing to cover, nor a fade to finish in sight.
+                                if (layer.isRevealed) {
+                                    PageCover(cover, isPrivate = content.isPrivate, modifier = Modifier.fillMaxSize())
+                                }
                             }
                         }
                     }
-                    if (content.showsNewTabPage) newTabPage(content, isActive)
+                    if (content.showsNewTabPage) Box(blur) { newTabPage(content, isActive) }
                 }
             }
         }

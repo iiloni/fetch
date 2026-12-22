@@ -12,6 +12,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -45,6 +46,8 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -58,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -85,6 +89,8 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.DarkSiteState
 import org.iloni.fetch.browser.DesktopSiteState
+import org.iloni.fetch.browser.SplitPair
+import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -92,6 +98,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -136,8 +143,21 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
+import org.iloni.fetch.ui.peek.LinkMenu
+import org.iloni.fetch.ui.peek.LinkMenuActions
+import org.iloni.fetch.ui.peek.PeekActions
+import org.iloni.fetch.ui.peek.PeekSheet
+import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.split.PanePose
+import org.iloni.fetch.ui.split.SplitActions
+import org.iloni.fetch.ui.split.SplitDivider
+import org.iloni.fetch.ui.split.SplitDropZone
+import org.iloni.fetch.ui.split.SplitView
+import org.iloni.fetch.ui.split.TabDragLayer
+import org.iloni.fetch.ui.split.TabDragTarget
+import org.iloni.fetch.ui.split.rememberTabDrag
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
@@ -145,6 +165,7 @@ import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
 import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
+import kotlin.math.roundToInt
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -191,11 +212,16 @@ fun BrowserScreen(
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
     val darkSite by controller.darkSite.collectAsStateWithLifecycle()
+    val pairedSession by controller.pairedSession.collectAsStateWithLifecycle()
+    val pairedPage by pairedSession.collectState()
+    val linkMenu by controller.linkMenu.collectAsStateWithLifecycle()
+    val peek by controller.peek.collectAsStateWithLifecycle()
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
     val tier = LayoutTierPolicy.tier(window)
-    LaunchedEffect(controller, tier) { controller.onTierChanged(tier) }
+    // The small window of picture-in-picture is not a fold: the tabs come back to the tier they left.
+    LaunchedEffect(controller, tier, pictureInPicture) { if (!pictureInPicture) controller.onTierChanged(tier) }
 
     val haptics = FetchTheme.haptics
     val context = LocalContext.current
@@ -264,11 +290,15 @@ fun BrowserScreen(
         onDispose { searched?.clearFind() }
     }
 
+    // The tabs whose pages are on screen, as of the last change of page: one, or split view's two.
+    val inSight = remember { mutableSetOf<String>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
-        collapse.reset(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        val scrollY = current?.scroll?.value?.scrollY ?: 0
+        // Moving between two panes is no new page: the bar stays as the user left it.
+        if (tabs.activeTabId in inSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -307,6 +337,12 @@ fun BrowserScreen(
                 if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
             }
         }
+    }
+
+    // After the effect above, which asks what was in sight before the change.
+    LaunchedEffect(tabs.activeTabId, tabs.split) {
+        inSight.clear()
+        inSight += listOfNotNull(tabs.activeTabId, tabs.pairedTab?.id)
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
@@ -364,7 +400,8 @@ fun BrowserScreen(
         // The switcher brings its own new tabs in; the others grow out of the pill, over the page
         // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
         // the very same page: it stays where it is, rather than a copy sliding over it.
-        val samePage = isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false
+        val samePage =
+            isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false && tabs.split == null
         if (!switcherOpen && (newTab.isRunning || !samePage)) {
             newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
         }
@@ -394,14 +431,19 @@ fun BrowserScreen(
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
 
-    ToolbarGeometry(
-        session = session,
-        mode = mode,
-        strategy = browserSettings.collapseStrategy,
-        hidden = barHidden,
-        // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
-        navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
-    )
+    for (visible in listOfNotNull(session, pairedSession)) {
+        // Its own, so moving the focus between two panes tells neither page anything anew.
+        key(visible) {
+            ToolbarGeometry(
+                session = visible,
+                mode = mode,
+                strategy = browserSettings.collapseStrategy,
+                hidden = barHidden,
+                // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
+                navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+            )
+        }
+    }
     FullScreenSystemBars(page.isFullScreen)
     // The tab has a page on the way whose session has not reported it yet (a link from another app).
     val onItsWay = tabs.activeTab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
@@ -423,6 +465,34 @@ fun BrowserScreen(
     SideEffect { switcherWasOpen = switcherOpen }
     val cutsPages =
         switcherOpen || switcherWasOpen || pictureInPicture || !renderBackend.supportsBackdropBlur
+    val splitView = remember { SplitView() }
+    val split = tabs.split?.takeIf { tier == LayoutTier.Expanded || pictureInPicture }
+    val tabDrag =
+        rememberTabDrag(
+            view = splitView,
+            target = rememberTabDragTarget(controller),
+            enabled = tier == LayoutTier.Expanded && !cutsPages && !barHidden && !covered && mode == BarMode.Browsing,
+        )
+    splitView.isStill = cutsPages || tier != LayoutTier.Expanded || FetchTheme.motion.reducedMotion
+    splitView.isMaximized = split != null && (page.isFullScreen || pictureInPicture)
+    if (split != null) splitView.follow(split.ratio) else splitView.release()
+    val pairedTab = tabs.pairedTab.takeIf { split != null }
+    val beside =
+        pairedTab?.let { tab ->
+            SplitBeside(
+                content =
+                    PageContent(
+                        tabId = tab.id,
+                        session = pairedSession,
+                        isPrivate = tab.isPrivate,
+                        showsNewTabPage = pairedPage.isBlank && tab.isBlank,
+                        opening = pairedPage.isBlank && !tab.isBlank,
+                    ),
+                activeSide = split?.sideOf(tab.id)?.opposite ?: SplitSide.Left,
+                ratio = splitView.ratio,
+                inPlace = tabDrag.isLanding,
+            )
+        }
     val pageStack =
         rememberPageStack(
             PageContent(
@@ -434,14 +504,23 @@ fun BrowserScreen(
             ),
             cut = cutsPages,
             arriving = newTab.bringsIn(tabs.activeTabId),
+            beside = beside,
+            still = splitView.isStill,
         )
+    LaunchedEffect(split, pageStack) { if (split != null) tabDrag.onSplitShown() }
+    // The panes are cards on Fetch's own background, below the status bar; so is a page making room.
+    val framed by remember(pageStack) {
+        derivedStateOf {
+            !splitView.isMaximized && (splitView.lean != null || pageStack.layers.any { it.side != null })
+        }
+    }
     // The page the user sees, which the status bar goes with: for a moment, the last tab's.
     val shown = pageStack.shown?.content
     val shownSession = shown?.session
     val shownPage by shownSession.collectState()
     var pageCovered by remember { mutableStateOf(false) }
     // Fetch's new tab page paints its own background under the status bar.
-    val statusBarEdge = !shownPage.isBlank && !shownPage.isFullScreen && !pictureInPicture
+    val statusBarEdge = !shownPage.isBlank && !shownPage.isFullScreen && !pictureInPicture && !framed
     val pageEdge = rememberFetchPageEdge()
     val knownColors = remember { KnownPageColors() }
     val pageColors =
@@ -477,7 +556,7 @@ fun BrowserScreen(
         }
     SystemBarIcons(
         overStatusBar = topColor.takeIf { pageBehindBars },
-        overNavigationBar = bottomColor.takeIf { pageBehindBars && librarySheet == null },
+        overNavigationBar = bottomColor.takeIf { pageBehindBars && librarySheet == null && peek == null },
     )
 
     // Back in the tab: the page's history, then the tab that opened this one or the app that
@@ -518,6 +597,9 @@ fun BrowserScreen(
             releaseKeyboard()
             menuOpen = false
             switcherOpen = false
+            controller.dismissLinkMenu()
+            // It would cover the sheet.
+            controller.closePeek()
             librarySheet = LibrarySheet.Downloads
         }
     }
@@ -540,6 +622,7 @@ fun BrowserScreen(
                 isActive = tab.id == tabs.activeTabId,
                 host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
                 url = tab.url,
+                inSplit = split?.contains(tab.id) == true,
             )
         }
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
@@ -612,7 +695,12 @@ fun BrowserScreen(
                         },
                     ),
         ) {
-            Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onPlaced { tabDrag.origin = it.positionInRoot() }
+                    .fetchGlassSource(glass),
+            ) {
                 PageStage(
                     stack = pageStack,
                     pictures = pictures,
@@ -640,6 +728,8 @@ fun BrowserScreen(
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
+                    split = splitView,
+                    onFocusPane = controller::selectTab,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -659,19 +749,51 @@ fun BrowserScreen(
                     )
                 }
             }
+            // Held, over everything; landing, under the bar and the page's blurred end, as its page will be.
+            TabDragLayer(tabDrag, splitView, tabs.isPrivate, pictures)
             BarEdge(
                 visible =
                     barEdgeVisible(
                         mode,
                         hasPage = shownSession != null && !shownPage.isBlank,
                         // The menu and sheets leave it be: the bar stays where it is under them.
-                        pageInView = !barHidden && !imeVisible && !switcherOpen && !covered,
+                        pageInView =
+                            !barHidden && !imeVisible && !switcherOpen && !covered &&
+                                // Without a live blur it is one page's color, and there are two.
+                                (!framed || glass.mode == FetchGlassMode.Blur),
                     ),
                 anchor = barAnchor,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                pageColor = bottomColor,
+                pageColor = bottomColor.takeUnless { framed },
             )
-            PullRefreshIndicator(pull.state, Modifier.align(Alignment.TopCenter))
+            PullRefreshIndicator(
+                pull.state,
+                Modifier.align(Alignment.TopCenter).absoluteOffset {
+                    // Over the pane it refreshes, whose side is the same in every layout direction.
+                    val side = pageStack.current?.side.takeUnless { splitView.isMaximized }
+                    val pane = side?.let { splitView.area.bounds(PanePose.pane(it, splitView.liveRatio)) }
+                    IntOffset(pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0, 0)
+                },
+            )
+            SplitDropZone(tabDrag, splitView, tabs.isPrivate)
+            SplitDivider(
+                view = splitView,
+                visible =
+                    split != null && !splitView.isMaximized && !switcherOpen && !covered && librarySheet == null &&
+                        !tabDrag.isLanding,
+                focused = split?.sideOf(tabs.activeTabId.orEmpty()) ?: SplitSide.Left,
+                actions =
+                    SplitActions(
+                        onRatio = controller::setSplitRatio,
+                        onSwap = controller::swapSplit,
+                        onKeep = { side ->
+                            controller.exitSplit(
+                                controller.tabs.value.split
+                                    ?.at(side),
+                            )
+                        },
+                    ),
+            )
             if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
@@ -694,7 +816,8 @@ fun BrowserScreen(
             // chrome's other layers.
             val chromeAtRest =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered
+                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered &&
+                    linkMenu == null && peek == null
             val navigationShown = navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
@@ -726,6 +849,7 @@ fun BrowserScreen(
                                 controller.selectTab(id)
                             },
                             onCloseTab = { id -> controller.closeTab(id) },
+                            onExitSplit = { controller.exitSplit() },
                             onMenu = {
                                 switcherOpen = false
                                 menuOpen = true
@@ -769,6 +893,7 @@ fun BrowserScreen(
                         ),
                     swipeFollower = pageSwipes,
                     addresses = addresses,
+                    lift = tabDrag,
                 )
             }
             // Above Back / Forward while they show, so the two never overlap.
@@ -834,6 +959,53 @@ fun BrowserScreen(
                         )
                     },
             )
+            val splits = tier == LayoutTier.Expanded
+            LinkMenu(
+                request = linkMenu.takeUnless { covered || pictureInPicture },
+                actions =
+                    LinkMenuActions(
+                        onPeek = { controller.peekAt(it.url) },
+                        onOpenTab = {
+                            controller.openLinkInNewTab(it.url)
+                            haptics.confirm()
+                            // The strip shows the new tab; the pill only counts it.
+                            if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
+                        },
+                        onOpenSplit =
+                            if (splits) {
+                                { link ->
+                                    haptics.confirm()
+                                    controller.openLinkInSplit(link.url)
+                                }
+                            } else {
+                                null
+                            },
+                        onCopy = { copyLink(context, it.url, isPrivate = tabs.isPrivate) },
+                        onShare = { shareLink(context, it.text, it.url) },
+                        onDismiss = controller::dismissLinkMenu,
+                    ),
+            )
+            PeekSheet(
+                peek = peek.takeUnless { pictureInPicture },
+                actions =
+                    PeekActions(
+                        onClose = controller::closePeek,
+                        onPromote = {
+                            haptics.confirm()
+                            controller.promotePeek()
+                        },
+                        onSplit =
+                            if (splits) {
+                                {
+                                    haptics.confirm()
+                                    controller.promotePeek(beside = true)
+                                }
+                            } else {
+                                null
+                            },
+                    ),
+                backend = renderBackend,
+            )
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen)
             if (menu.isPresent) {
@@ -890,6 +1062,30 @@ fun BrowserScreen(
                     onOpen = { openApp(request) },
                     onStay = { controller.finishAppLink(request, opened = false) },
                 )
+            }
+        }
+    }
+}
+
+/** What the strip's tab drag acts on. */
+@Composable
+private fun rememberTabDragTarget(controller: BrowserController): TabDragTarget {
+    // The stack is composed after the drag that reads it, so the page is awaited by its session.
+    return remember(controller) {
+        object : TabDragTarget {
+            override val activeTabId: String? get() = controller.tabs.value.activeTabId
+            override val split: SplitPair? get() = controller.tabs.value.split
+
+            override fun drop(
+                tabId: String,
+                side: SplitSide,
+            ): Boolean = controller.openInSplit(tabId, side)
+
+            override suspend fun awaitPage(tabId: String) {
+                val session = controller.session.value ?: return
+                combine(session.state, session.surfacePainted) { page, painted ->
+                    page.isBlank || (page.hasPainted && painted)
+                }.first { it }
             }
         }
     }

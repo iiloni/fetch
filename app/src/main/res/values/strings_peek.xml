@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_menu">Link options</string>
+    <string name="link_peek">Peek preview</string>
+    <string name="link_open_tab">Open in new tab</string>
+    <string name="link_open_split">Open in split view</string>
+    <string name="link_copy">Copy link</string>
+    <string name="link_share">Share link</string>
+    <string name="link_copied">Link copied</string>
+    <string name="link_clip_label">Link</string>
+    <string name="link_opened">Opened in a new tab</string>
+    <string name="peek_title">Link preview</string>
+    <string name="peek_close">Close preview</string>
+    <string name="peek_promote">Open as tab</string>
+    <string name="peek_split">Open in split view</string>
+    <string name="peek_loading">Loading preview</string>
+</resources>

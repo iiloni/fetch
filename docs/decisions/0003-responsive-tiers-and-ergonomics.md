@@ -90,10 +90,38 @@ Gecko does. Two details:
   redirected one. A redirect from a desktop site to a mobile one therefore names the mobile user
   agent outright, until the next navigation.
 
+**Split view belongs to the Expanded tier, and its focused pane is the active tab.** Two tabs of the
+same set can share the page area ([spec](../spec.md)). `BrowserTabsState` holds at most one pair per
+set (`SplitPair`: the left tab, the right one and the left one's share), in memory only. The focused
+pane simply *is* the active tab, so everything that acts on the active tab acts on the right pane
+without knowing about split view, and "the other pane" is the only new idea. In the Compact tier the
+pairs are dropped: the focused tab stays on screen, the other stays open, and neither reloads.
+
+**A page is laid out for where it rests, and only its picture moves.** A web page takes several
+frames to lay itself out at a new width, so resizing its view on every frame of a drag would stutter
+and flicker. A pane's view is measured once for the committed ratio, and everything in between (a tab
+held over the page, the divider under the finger, the springs at the end) draws that view at another
+place, scaled as a whole to cover it, never stretched, and cut to round corners. A blur hides the
+difference, stronger the further the drawn width is from the one laid out for, and covers the frames
+the page takes to settle into a new layout. Two more rules follow:
+
+- The two pages keep the views they had. Moving a view to another parent leaves its surface empty
+  until the engine draws again, so opening, swapping, resizing and closing a split view only change
+  modifiers.
+- Where nothing should be seen moving (a fold, reduced motion, picture-in-picture), a split view ends
+  in one frame, and the page that leaves is never laid out for the new window.
+
+A pane asks for the tier's layout, a desktop site, as the whole screen does. Choosing by the pane's
+own width would mean reloading a page whenever a split view opens or its divider moves; the menu's
+Desktop site is there for a site that is too small beside another **(default)**.
+
 ## Consequences
 
 - A new screen is designed once per tier, never per size class.
 - Thresholds are constants with tests; adjusting them for a new device is a small, safe
   change.
+- A narrow pane shows a desktop site scaled down. **Revisit trigger:** if that is too small to read in
+  daily use on the Fold 7, choose the layout of a pane's *next* navigation by its width, which still
+  reloads nothing.
 - **Revisit trigger:** if users regularly see the wrong tier on a real device, add
   hysteresis or the posture to the rule before adding a third tier.

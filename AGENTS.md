@@ -37,7 +37,18 @@ slides the pages with the finger instead (`PageSwipes` over `PageSlide`: each pa
 strip, the page leaving live and the one coming in behind its `PageFace`, the tab's picture, a
 stand-in or the new tab page, until it is in place and drawn, both drawn back a little into
 round-cornered cards on the way, `Modifier.slidingPage`), except with reduced motion or a
-`SurfaceView`), the
+`SurfaceView`), or, in the Expanded tier, two tabs side by side in split view (`ui/split`, ADR 0003:
+`SplitView` has the panes' place, `PageStack.companion` the page beside the active one, both in the
+layers and views they had; `Modifier.splitPane` lays a page out for its resting pane and draws it
+anywhere else as a scaled, rounded picture that `paneBlur` blurs by how far off its width is, each on
+a `PaneMotion`; touching the other pane (`focusesPane`) makes its tab the active one; `SplitDivider`
+is the slim handle in the gap, which a tap grows into a pill of two icon buttons, swap and exit, each named by
+a tooltip while held, and which, pushed
+well past `MIN_PANE`, leaves the split with the other pane's tab still open; a tier change to Compact ends the split in one frame), opened by holding a
+chip and dragging it out of the strip (`TabDrag`, over `Modifier.tabLifting` in `ui/bar`: the chip
+rises into a card (`TabDragLayer`), the page leans away from the side it nears (`SplitLean`), and
+`SplitDropZone` shows where it lands; let go there, the chip is back at once and the card, under the bar
+from then on, folds down to its picture and fades over the drawn page), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -47,7 +58,7 @@ slides between tabs on the bar spring, lifted with a shadow behind them while it
 no press tint on the chips, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
-active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
+active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
 strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
@@ -72,7 +83,7 @@ count, previous / next, close; a tab switch, a new page or address, Back or clos
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
-bar expands without a haptic), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
+bar expands without a haptic, and `movedTo` leaves it as it is when the focus moves between split view's panes), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
 plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
 becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
 refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), the page
@@ -126,8 +137,12 @@ the held tab count, the strip's New tab or the menu) or the switcher's New tab b
 screen, with the wordmark and shortcuts riding in it, over the last tab's live page,
 kept until it is covered when both are of the same mode and the page can be blurred (not in a
 `SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
-engine's warm-up waits for it, and with reduced motion it only fades in) and the private-tab confirmation before a link leaves
-for an app (`AppLinkDialog`).
+engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
+for an app (`AppLinkDialog`), what a held link offers (`ui/peek`: `LinkMenu`, thick glass at the finger:
+peek, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
+page) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
+button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
+split pane, by handing over its session, so nothing reloads).
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
@@ -153,7 +168,8 @@ or all), the Updates page, an `updatesContent` slot
 `ReleaseNotes` and the installed version), and About (`AboutInfo`: version, channel, engine,
 license and the source link, which opens in a tab); `SettingsHost`'s `openPage` opens it on a page
 other than the first; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
-once), then `EnginePromptHost` (`ui/prompts`) for the active session: glass dialogs for page
+once), then `EnginePromptHost` (`ui/prompts`) for the session that asks, the preview's first, then the active
+tab's, then the other pane's (`rememberAskingSession`): glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
 form) and site permissions, the system document picker for file inputs and Android's
 permission dialog for the runtime permissions the engine needs. `MainActivity` is also the
@@ -208,7 +224,7 @@ splash and Settings. `MainActivity` itself is never disabled, so links, the brow
 launcher, is Stable's on stable and preview and Dev's on dev (`src/dev/AndroidManifest.xml`).
 `BrowserController` (held by
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
-with its active tab, and the mode showing): it opens, selects (including the adjacent
+with its active tab and at most one `SplitPair`, never saved, and the mode showing): it opens, selects (including the adjacent
 tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
@@ -216,6 +232,9 @@ restores them at launch, records regular visits in `HistoryRepository`, keeps ta
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
+holds the split view (`openInSplit`, `swapSplit`, `setSplitRatio`, `exitSplit`; the focused pane is the
+active tab, `pairedSession` the other's) and held links (`LinkPeeks`: `linkMenu` and `peek`, a session
+that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
@@ -283,7 +302,8 @@ one's most common shade, and `pageSideColor` the page's background from its side
 and pictures keep clear of), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
-requests and report visits (never for private sessions). A response the engine will not
+requests, report a link the user holds (`EngineEvent.LinkLongPressed` with a `PageLink`) and report
+visits (never for private sessions). A response the engine will not
 display becomes `EngineEvent.DownloadRequested` (`DownloadRequest`, built by
 `downloadRequestOf`: file name from `Content-Disposition` or the URL, type, length, the page it came
 from and Gecko's own response `body`, which whoever holds the request must save or `close()`), and GeckoView's media

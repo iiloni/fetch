@@ -28,8 +28,11 @@ class FetchPopover internal constructor(
     opacity: State<Float>,
     private val moves: State<Boolean>,
 ) {
-    /** 0 where it comes out of its anchor, 1 at rest; the spring takes it a little past 1. */
-    private val grown by grown
+    /**
+     * 0 where it comes out of its anchor, 1 at rest; the spring takes it a little past 1. Public for a
+     * surface that its anchor itself grows into, rather than one that scales up beside it.
+     */
+    val grown: Float by grown
     private val opacity by opacity
 
     /** Whether it is open or opening. False as soon as it is dismissed, while it still fades. */

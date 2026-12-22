@@ -37,6 +37,7 @@ import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineNavigation
@@ -111,6 +112,32 @@ class BrowserController(
     /** The active tab's session; null while the active tab is a new tab that has loaded nothing. */
     val session: StateFlow<EngineSession?> = mutableSession.asStateFlow()
 
+    private val mutablePairedSession = MutableStateFlow<EngineSession?>(null)
+
+    /** The session of the pane beside the active tab's in split view; null without one, or for a new tab there. */
+    val pairedSession: StateFlow<EngineSession?> = mutablePairedSession.asStateFlow()
+
+    private val links =
+        LinkPeeks(
+            engine = engine,
+            scope = scope,
+            desktopMode = { isPrivate, url -> desktopModeFor(isPrivate, siteOrigin(url)) },
+            desktopModePolicy = { isPrivate ->
+                val pages = SiteModeNavigation()
+                DesktopModePolicy { navigation ->
+                    val choice = desktopChoices.of(siteOrigin(navigation.url), isPrivate)
+                    pages.decide(navigation, choice, tierWantsDesktop.value)
+                }
+            },
+            onDownload = ::requestDownload,
+        )
+
+    /** A link the user holds in the active tab, waiting for the screen to offer what to do with it. */
+    val linkMenu: StateFlow<LinkMenuRequest?> get() = links.menu
+
+    /** The link being previewed over the page, if any. */
+    val peek: StateFlow<LinkPeek?> get() = links.peek
+
     private val mutablePendingAppLink = MutableStateFlow<AppLinkRequest?>(null)
 
     /** A link the active tab wants opened in another app, until [finishAppLink]. */
@@ -143,6 +170,7 @@ class BrowserController(
     // Desktop or mobile pages: the tier's choice, and the sites that override it. Stored
     // overrides are read once into memory and followed, so a navigation never waits on Room.
     private val tierWantsDesktop = MutableStateFlow(false)
+    private var tier = LayoutTier.Compact
     private val storedOverridesRead = CompletableDeferred<Unit>()
     private val desktopChoices =
         siteChoices("desktop", siteOverrides::setDesktopMode, onTakenBack = { applySiteModes() })
@@ -257,16 +285,23 @@ class BrowserController(
         select: Boolean = true,
     ): String {
         val tab = TabModel(newTabId(), isPrivate, url = url.orEmpty(), parentId = parentId, openedByApp = openedByApp)
-        if (select) captureThumbnail(mutableTabs.value.activeTabId)
-        mutableTabs.update { state ->
-            val list = state.tabsOf(isPrivate)
-            val position = parentId?.let { list.positionAfterChildrenOf(it) } ?: list.size
-            val added = state.withTabs(isPrivate, list.toMutableList().apply { add(position, tab) })
-            if (select) added.showing(tab) else added
-        }
+        captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
         if (!isPrivate) stripChanged()
         return tab.id
+    }
+
+    /** Puts a new [tab] in its set, after its opener or at the end. */
+    private fun add(
+        tab: TabModel,
+        select: Boolean,
+    ) {
+        mutableTabs.update { state ->
+            val list = state.tabsOf(tab.isPrivate)
+            val position = tab.parentId?.let { list.positionAfterChildrenOf(it) } ?: list.size
+            val added = state.withTabs(tab.isPrivate, list.toMutableList().apply { add(position, tab) })
+            if (select) added.showing(tab) else added
+        }
     }
 
     /**
@@ -282,8 +317,7 @@ class BrowserController(
         val state = mutableTabs.value
         val tab = state.find(id) ?: return
         if (id == state.activeTabId) return
-        captureThumbnail(state.activeTabId)
-        mutableTabs.update { it.showing(tab) }
+        captureLeaving { mutableTabs.update { it.showing(tab) } }
         syncActiveSession()
         if (!tab.isPrivate) stripChanged()
     }
@@ -328,7 +362,14 @@ class BrowserController(
         privateTabs.forEach(::release)
         thumbnails.clearPrivate(privateTabs.map { it.id })
         endPrivateBrowsing()
-        mutableTabs.update { it.copy(privateTabs = emptyList(), activePrivateTabId = null, mode = BrowsingMode.Normal) }
+        mutableTabs.update {
+            it.copy(
+                privateTabs = emptyList(),
+                activePrivateTabId = null,
+                mode = BrowsingMode.Normal,
+                privateSplit = null,
+            )
+        }
         keepATab()
         syncActiveSession()
     }
@@ -342,10 +383,120 @@ class BrowserController(
             openTab(isPrivate = isPrivate)
             return
         }
-        captureThumbnail(state.activeTabId)
         val active = (if (isPrivate) state.activePrivateTabId else state.activeNormalTabId) ?: target.last().id
-        mutableTabs.update { it.showing(target.first { tab -> tab.id == active }) }
+        captureLeaving { mutableTabs.update { it.showing(target.first { tab -> tab.id == active }) } }
         syncActiveSession()
+    }
+
+    // Split view (ADR 0003): two tabs of the set showing, side by side in the Expanded tier. The
+    // focused pane is the active tab, so selecting the other one moves the focus.
+
+    /**
+     * Puts [tabId] on [side] of the screen, focused: beside the active tab, or in the place of the
+     * pane already there. The active tab itself goes there beside the tab shown last before it, or a
+     * new one. False when nothing changes: outside the Expanded tier, or for a tab of the other set.
+     */
+    fun openInSplit(
+        tabId: String,
+        side: SplitSide,
+    ): Boolean {
+        if (tier != LayoutTier.Expanded) return false
+        val state = mutableTabs.value
+        val companion =
+            if (tabId == state.activeTabId && state.split == null) {
+                shownOrder.lastOrNull { id -> id != tabId && state.tabs.any { it.id == id } }
+                    ?: state.tabs.lastOrNull { it.id != tabId }?.id
+                    ?: openTab(isPrivate = state.isPrivate, select = false)
+            } else {
+                null
+            }
+        return show(mutableTabs.value.splitWith(tabId, side, companion) ?: return false)
+    }
+
+    /** Opens [url] in a new tab beside the active one, which keeps the focus. See [showBeside]. */
+    fun openLinkInSplit(url: String): Boolean {
+        val active = mutableTabs.value.activeTab ?: return false
+        if (tier != LayoutTier.Expanded || LinkKind.of(url) != LinkKind.Web) return false
+        return showBeside(openTab(url, active.isPrivate, parentId = active.id, select = false))
+    }
+
+    /**
+     * Shows [tabId] in the other pane, opening one on the right if there is none. A tab it takes the
+     * place of stays in the strip. The active tab keeps the focus.
+     */
+    private fun showBeside(tabId: String): Boolean {
+        val state = mutableTabs.value
+        val active = state.activeTabId ?: return false
+        val side = state.split?.sideOf(active)?.opposite ?: SplitSide.Right
+        return show(state.splitWith(tabId, side)?.focusing(active) ?: return false)
+    }
+
+    /** The two panes trade places, each keeping its width. */
+    fun swapSplit() {
+        val state = mutableTabs.value
+        mutableTabs.value = state.withSplit(state.isPrivate, state.split?.swapped() ?: return)
+    }
+
+    /** The left pane takes [ratio] of the width. */
+    fun setSplitRatio(ratio: Float) {
+        val state = mutableTabs.value
+        val pair = state.split ?: return
+        mutableTabs.value = state.withSplit(state.isPrivate, pair.copy(ratio = ratio.coerceIn(0f, 1f)))
+    }
+
+    /** Ends split view with [keep], one of its two tabs, on screen alone. The other one stays open. */
+    fun exitSplit(keep: String? = mutableTabs.value.activeTabId) {
+        val state = mutableTabs.value
+        val pair = state.split ?: return
+        if (keep == null || keep !in pair) return
+        show(state.withSplit(state.isPrivate, null).focusing(keep))
+    }
+
+    private fun show(state: BrowserTabsState): Boolean {
+        captureLeaving { mutableTabs.value = state }
+        syncActiveSession()
+        if (!state.isPrivate) stripChanged()
+        return true
+    }
+
+    // Links held in a page, and peeks at them
+
+    fun dismissLinkMenu() = links.dismissMenu()
+
+    /** Opens [url] in the background, after the active tab, as a link followed to a new window does. */
+    fun openLinkInNewTab(url: String) {
+        val active = mutableTabs.value.activeTab ?: return
+        if (LinkKind.of(url) != LinkKind.Web) return
+        openTab(url, active.isPrivate, parentId = active.id, select = false)
+    }
+
+    /** Previews [url] over the active tab, in its browsing mode, in a session of its own. */
+    fun peekAt(url: String) {
+        val active = mutableTabs.value.activeTab ?: return
+        links.open(url, active.id, active.isPrivate)
+    }
+
+    fun closePeek() = links.close()
+
+    /**
+     * Makes the peek a tab, its page live and as it is: nothing loads again. It shows at once, or
+     * [beside] the active tab in split view. Returns the tab's id.
+     */
+    fun promotePeek(beside: Boolean = false): String? {
+        val taken = links.take() ?: return null
+        val page = taken.session.state.value
+        val url = page.url.takeUnless { page.isBlank } ?: taken.url
+        val source = taken.sourceTabId.takeIf { mutableTabs.value.find(it) != null }
+        val tab = TabModel(newTabId(), taken.isPrivate, url = url, title = page.title, parentId = source)
+        val inSplit = beside && tier == LayoutTier.Expanded
+        adopt(tab, taken.session)
+        captureLeaving { add(tab, select = !inSplit) }
+        // A peek leaves no trace in history; a page that is kept is a visit like any other.
+        if (!tab.isPrivate) recordVisit(tab.id, url)
+        if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
+        syncActiveSession()
+        if (!tab.isPrivate) stripChanged()
+        return tab.id
     }
 
     /**
@@ -435,8 +586,18 @@ class BrowserController(
      * an override keep it.
      */
     fun onTierChanged(tier: LayoutTier) {
+        this.tier = tier
         tierWantsDesktop.value = tier == LayoutTier.Expanded
         applySiteModes()
+        if (tier == LayoutTier.Compact) leaveSplits()
+    }
+
+    /** There is no room for two panes: the focused tab stays on screen, and the other one open. */
+    private fun leaveSplits() {
+        val state = mutableTabs.value
+        if (state.normalSplit == null && state.privateSplit == null) return
+        captureLeaving { mutableTabs.value = state.copy(normalSplit = null, privateSplit = null) }
+        syncActiveSession()
     }
 
     /**
@@ -476,6 +637,7 @@ class BrowserController(
      */
     fun refreshActiveThumbnail() {
         captureThumbnail(mutableTabs.value.activeTabId)
+        captureThumbnail(mutableTabs.value.pairedTab?.id)
     }
 
     /**
@@ -485,7 +647,8 @@ class BrowserController(
      */
     fun onLeaving() {
         mutableSession.value?.flushState()
-        captureThumbnail(mutableTabs.value.activeTabId)
+        mutablePairedSession.value?.flushState()
+        refreshActiveThumbnail()
     }
 
     /**
@@ -549,6 +712,20 @@ class BrowserController(
                 isPrivate = tab.isPrivate,
                 desktopMode = desktopModeFor(tab.isPrivate, siteOrigin(tab.url)),
             )
+        adopt(tab, session)
+        val snapshot = privateSnapshots.remove(tab.id)
+        val saved = pendingStates.remove(tab.id)
+        val restored =
+            (snapshot != null && session.restore(snapshot)) || (saved != null && session.restoreState(saved))
+        if (!restored && !tab.isBlank) session.loadUrl(tab.url)
+        return session
+    }
+
+    /** Makes [session] the one of [tab], and follows it from now on. */
+    private fun adopt(
+        tab: TabModel,
+        session: EngineSession,
+    ) {
         val job =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 follow(tab.id, tab.isPrivate || session.isPrivate, session)
@@ -556,12 +733,6 @@ class BrowserController(
         val liveTab = LiveTab(session, job)
         live[tab.id] = liveTab
         session.setDesktopModePolicy { navigation -> wantsDesktop(liveTab, tab.isPrivate, navigation) }
-        val snapshot = privateSnapshots.remove(tab.id)
-        val saved = pendingStates.remove(tab.id)
-        val restored =
-            (snapshot != null && session.restore(snapshot)) || (saved != null && session.restoreState(saved))
-        if (!restored && !tab.isBlank) session.loadUrl(tab.url)
-        return session
     }
 
     /** Mirrors a session into its tab, and routes what its pages report. */
@@ -591,7 +762,7 @@ class BrowserController(
                 .map { Triple(it.isLoading, it.url, it.hasPainted) }
                 .distinctUntilChanged()
                 .collectLatest { (loading, _, _) ->
-                    if (loading || tabId != mutableTabs.value.activeTabId) return@collectLatest
+                    if (loading || !mutableTabs.value.isOnScreen(tabId)) return@collectLatest
                     delay(THUMBNAIL_SETTLE_MS)
                     captureThumbnailNow(tabId)
                 }
@@ -626,6 +797,8 @@ class BrowserController(
         event: EngineEvent,
     ) {
         val active = tabId == mutableTabs.value.activeTabId
+        // The user may have gone on to the other pane by the time a page answers.
+        val onScreen = mutableTabs.value.isOnScreen(tabId)
         when (event) {
             is EngineEvent.OpenInNewTab -> {
                 if (mutableTabs.value.find(tabId) != null) {
@@ -633,29 +806,35 @@ class BrowserController(
                 }
             }
 
-            // Only the tab on screen may send the user to another app.
+            // Only a tab on screen may send the user to another app.
             is EngineEvent.ExternalAppLink -> {
-                if (active) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link)
+                if (onScreen) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link)
             }
 
             is EngineEvent.PageVisited -> {
                 if (!isPrivate) recordVisit(tabId, event.url)
             }
 
-            // Only the tab on screen may ask, so a background page cannot put a dialog over another site.
+            // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
-                val request = event.request
-                if (active) {
-                    onDownload(if (isPrivate) request.copy(isPrivate = true) else request)
-                } else {
-                    request.close()
-                }
+                if (onScreen) requestDownload(event.request, isPrivate) else event.request.close()
+            }
+
+            is EngineEvent.LinkLongPressed -> {
+                if (active) links.offer(tabId, isPrivate, event.link)
             }
 
             EngineEvent.ShowToolbarRequested -> {
                 Unit
             }
         }
+    }
+
+    private fun requestDownload(
+        request: DownloadRequest,
+        isPrivate: Boolean,
+    ) {
+        onDownload(if (isPrivate) request.copy(isPrivate = true) else request)
     }
 
     private fun recordVisit(
@@ -676,21 +855,25 @@ class BrowserController(
         historyWrites.trySend { history.recordVisit(url, title, visitedAt) }
     }
 
-    /** Publishes the active tab's session, opening it if the tab has a page to show. */
+    /** Publishes the sessions of the active tab and of the pane beside it, opening those with a page to show. */
     private fun syncActiveSession() {
         val tab = mutableTabs.value.activeTab
-        if (tab != null) {
-            shownOrder -= tab.id
-            shownOrder += tab.id
+        val paired = mutableTabs.value.pairedTab
+        for (shown in listOfNotNull(paired, tab)) {
+            shownOrder -= shown.id
+            shownOrder += shown.id
         }
-        mutableSession.value =
-            when {
-                tab == null -> null
-                live[tab.id] != null -> live.getValue(tab.id).session
-                !tab.isBlank || tab.id in pendingStates || tab.id in privateSnapshots -> openSessionFor(tab)
-                else -> null
-            }
+        links.onShown(tab?.id)
+        mutableSession.value = tab?.let(::sessionToShow)
+        mutablePairedSession.value = paired?.let(::sessionToShow)
     }
+
+    private fun sessionToShow(tab: TabModel): EngineSession? =
+        when {
+            live[tab.id] != null -> live.getValue(tab.id).session
+            !tab.isBlank || tab.id in pendingStates || tab.id in privateSnapshots -> openSessionFor(tab)
+            else -> null
+        }
 
     /** Closes [tab]'s session and forgets everything kept for it. */
     private fun release(tab: TabModel) {
@@ -703,6 +886,7 @@ class BrowserController(
         shownOrder.remove(tab.id)
         visits.remove(tab.id)
         changedTabs.remove(tab.id)
+        links.onTabClosed(tab.id)
         mutablePendingAppLink.update { pending -> pending?.takeUnless { it.tabId == tab.id } }
         if (tab.isPrivate) {
             thumbnails.clearPrivate(listOf(tab.id))
@@ -725,7 +909,7 @@ class BrowserController(
             shownOrder
                 .toList()
                 .asReversed()
-                .filter { it in live && it != mutableTabs.value.activeTabId }
+                .filter { it in live && !mutableTabs.value.isOnScreen(it) }
                 .take(kept)
         val candidates = live.filterKeys { it !in recent && maySuspend(it) }
         if (candidates.isEmpty()) return
@@ -764,14 +948,14 @@ class BrowserController(
     }
 
     /**
-     * Whether [id]'s session can close without the user losing anything: never the tab on
+     * Whether [id]'s session can close without the user losing anything: never a tab on
      * screen, one with media the system's controls hold or a call, one still loading (a form
      * may be on its way), one waiting for an answer, or the one that [keepsPrivateContext].
      */
     private fun maySuspend(id: String): Boolean {
         val session = live[id]?.session ?: return false
         val page = session.state.value
-        return id != mutableTabs.value.activeTabId &&
+        return !mutableTabs.value.isOnScreen(id) &&
             !page.isLoading &&
             !page.media.isActive &&
             !page.isCapturing &&
@@ -1098,6 +1282,19 @@ class BrowserController(
 
     // Thumbnails
 
+    /**
+     * Makes [change] to the tabs and takes a picture of every page that leaves the screen with it, from
+     * either pane: at once, while the page still has the surface the screen is about to take away.
+     */
+    private inline fun captureLeaving(change: () -> Unit) {
+        val before = mutableTabs.value
+        change()
+        val after = mutableTabs.value
+        listOfNotNull(before.activeTabId, before.pairedTab?.id)
+            .filterNot(after::isOnScreen)
+            .forEach(::captureThumbnail)
+    }
+
     /** Takes a picture of [tabId]'s page, starting at once so it is still on screen. */
     private fun captureThumbnail(tabId: String?) {
         if (tabId == null || live[tabId] == null) return
@@ -1174,8 +1371,9 @@ private fun List<TabModel>.positionAfterChildrenOf(parentId: String): Int? {
 }
 
 /**
- * The state without [tab]. If it was its set's active tab, [preferred] (when still open) or
- * the tab now in its place, else the one before, becomes active. Tabs it opened forget it.
+ * The state without [tab], which ends a split view it was in. If it was its set's active tab,
+ * [preferred] (when still open), the tab beside it in split view or the tab now in its place, else
+ * the one before, becomes active. Tabs it opened forget it.
  * Without private tabs left, private browsing ends.
  */
 internal fun BrowserTabsState.without(
@@ -1196,11 +1394,13 @@ internal fun BrowserTabsState.without(
             }
         }
     val active = if (tab.isPrivate) activePrivateTabId else activeNormalTabId
+    val pair = splitOf(tab.isPrivate)
+    val split = pair?.takeUnless { tab.id in it }
     val nextActive =
         if (active != tab.id) {
             active
         } else {
-            preferred?.takeIf { id -> remaining.any { it.id == id } }
+            (preferred ?: pair?.other(tab.id))?.takeIf { id -> remaining.any { it.id == id } }
                 ?: remaining.getOrNull(index)?.id
                 ?: remaining.getOrNull(index - 1)?.id
         }
@@ -1209,9 +1409,10 @@ internal fun BrowserTabsState.without(
             privateTabs = remaining,
             activePrivateTabId = nextActive,
             mode = if (remaining.isEmpty()) BrowsingMode.Normal else mode,
+            privateSplit = split,
         )
     } else {
-        copy(normalTabs = remaining, activeNormalTabId = nextActive)
+        copy(normalTabs = remaining, activeNormalTabId = nextActive, normalSplit = split)
     }
 }
 

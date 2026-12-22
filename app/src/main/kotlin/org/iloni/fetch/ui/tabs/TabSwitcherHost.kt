@@ -73,6 +73,7 @@ fun TabSwitcherHost(
     val transition = rememberTabSwitcherTransition()
     transition.bar = bar
     transition.newTab = newTab
+    transition.pageIsSplit = tabs.split != null
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
     // The tabs as a new tab was opened. The switcher leaves showing these: the new tab's page is

@@ -68,6 +68,7 @@ class IncomingLinksTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
+        app.container.browser.peekAt("https://peeked.example/")
 
         activity.newIntent(
             Intent(DownloadNotifications.ACTION_SHOW_DOWNLOADS).setClass(app, MainActivity::class.java),
@@ -76,6 +77,7 @@ class IncomingLinksTest {
 
         compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
         compose.onNodeWithText("Files you download appear here").assertIsDisplayed()
+        assertNull("it would cover the list", app.container.browser.peek.value)
         activity.pause().stop().destroy()
     }
 

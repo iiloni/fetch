@@ -178,6 +178,9 @@ class TabSwitcherTransition internal constructor() {
     internal fun cardAlpha(tabId: String): Float =
         if (hides(tabId)) ramp(fraction - HERO_CARD_FROM, 1f - HERO_CARD_FROM) else 1f
 
+    /** In split view no page fills the screen for a card to grow into: the switcher comes from the pill. */
+    internal var pageIsSplit = false
+
     /** Flies the hero to or from [tabId]'s card if it [canFly], else leaves it to the pill. */
     internal fun startFlight(
         tabId: String?,
@@ -377,6 +380,7 @@ class TabSwitcherTransition internal constructor() {
 
     /** Whether [tabId]'s card shows its whole picture, clear of the screen's top and the dock. */
     internal fun canFly(tabId: String?): Boolean {
+        if (pageIsSplit) return false
         val bounds = tabId?.let(cardBounds::get) ?: return false
         // A card the grid keeps after it scrolled away is no longer placed, so its bounds are old.
         val laidOut = grids.any { grid -> grid.layoutInfo.visibleItemsInfo.any { it.key == tabId } }

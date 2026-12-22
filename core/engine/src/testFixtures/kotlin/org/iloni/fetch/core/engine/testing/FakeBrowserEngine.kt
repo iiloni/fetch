@@ -31,6 +31,7 @@ import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
+import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -508,6 +509,9 @@ class FakeEngineSession(
 
     /** The user follows a `target="_blank"` link to [url]. */
     fun openInNewTab(url: String) = emit(EngineEvent.OpenInNewTab(url))
+
+    /** The user holds a finger on a link. */
+    fun longPressLink(link: PageLink) = emit(EngineEvent.LinkLongPressed(link))
 
     /** The user follows a link that belongs to another app. */
     fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))
