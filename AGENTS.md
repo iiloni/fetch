@@ -90,7 +90,7 @@ button, which `BarAnchor` follows in either tier and on either side; it grows ou
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, Site settings, close tab, close private tabs and the debug entry; the
+follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`) and, in the same host, the
@@ -138,7 +138,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, dark web pages and live blur (which Settings' own
+engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, dark web pages (muted under the Light theme, as it only runs while the app is dark) and live blur (which Settings' own
 glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`), the Sites page, a `sitesContent` slot filled
@@ -211,7 +211,9 @@ tab's next navigation, each session's `DesktopModePolicy` picks the destination'
 request is sent (`SiteModeNavigation` keeps a site's `m.` and `www.` hosts from looping), and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
 whether the active site follows the tier. `DarkSites` does the same for darkened pages:
 `toggleDarkPage` stores a site's choice where it differs from the Dark web pages setting, and
-`darkSite` (`DarkSiteState`) tells the menu; the engine applies each change live, and the page's
+`darkSite` (`DarkSiteState`) tells the menu; while the app is light (`AppContainer.isAppDark`, the
+Theme setting with the device's mode `MainActivity` reports) the setting and every choice are paused,
+kept but not applied (`BrowserEngine.setDarkPagesPaused`); the engine applies each change live, and the page's
 edge colors are read again. Each kind of per-site choice is a `SiteChoices` (regular ones in Room,
 private ones in memory), and `BrowserController.siteSettings` (`SiteSettings`) joins them with the
 engine's `SitePermissions` for the site sheet and Settings, and answers the engine's `CapturePolicy`
@@ -285,8 +287,8 @@ each page's `<link rel=icon>`s, `iconChoices` picks from them with `/favicon.ico
 `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for
 private tabs, checking every address and redirect (`isLoadableIcon`). A second built-in extension
 (`assets/extensions/darkpages`, ADR 0006) darkens light pages with Dark Reader's bundled engine:
-`BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, and `DarkPagesHelper`
-installs it the first time a page is to be darkened, sends it `DarkPages` over a native port and
+`BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with
+`setDarkPagesPaused` over both, and `DarkPagesHelper` installs it the first time a page is to be darkened, sends it `DarkPages` over a native port and
 sets the preferred color scheme while every page is. Its `background.js` registers the content
 scripts only while needed, apart for regular and private tabs, `content.js` darkens a page from its
 start and lets go of one that is dark by itself (`detector.js`, `sites.js`); raise its manifest

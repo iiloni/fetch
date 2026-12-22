@@ -273,7 +273,8 @@ internal fun SettingsInfoRow(
 /**
  * A row naming a setting with a few short options beside each other, the chosen one on an
  * accent thumb that slides to it on the quick spring. [physical] lays the options out left
- * to right whatever the reading direction, for options that name sides of the screen.
+ * to right whatever the reading direction, for options that name sides of the screen. [enabled]
+ * false mutes it while the setting does not apply, still showing what is chosen.
  */
 @Composable
 internal fun <T> SettingsSegmentedRow(
@@ -285,19 +286,25 @@ internal fun <T> SettingsSegmentedRow(
     modifier: Modifier = Modifier,
     optionTag: (T) -> String? = { null },
     physical: Boolean = false,
+    detail: String? = null,
+    enabled: Boolean = true,
 ) {
     val spacing = FetchTheme.spacing
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = spacing.lg, vertical = spacing.md),
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        Text(text = title, style = FetchTheme.typography.body, color = FetchTheme.colors.content)
+        RowText(
+            title = title,
+            detail = detail,
+            titleColor = if (enabled) FetchTheme.colors.content else FetchTheme.colors.contentMuted,
+        )
         if (physical) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                SegmentedControl(options, selected, label, onSelect, optionTag)
+                SegmentedControl(options, selected, label, onSelect, optionTag, enabled)
             }
         } else {
-            SegmentedControl(options, selected, label, onSelect, optionTag)
+            SegmentedControl(options, selected, label, onSelect, optionTag, enabled)
         }
     }
 }
@@ -310,6 +317,7 @@ internal fun <T> SegmentedControl(
     label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     optionTag: (T) -> String?,
+    enabled: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -335,7 +343,7 @@ internal fun <T> SegmentedControl(
                     .width(segment)
                     .fillMaxHeight()
                     .clip(shapes.pillInner)
-                    .background(colors.accent),
+                    .background(if (enabled) colors.accent else colors.border),
         )
         Row(modifier = Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
             options.forEach { option ->
@@ -347,14 +355,23 @@ internal fun <T> SegmentedControl(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(shapes.pillInner)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
-                            .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+                            .selectable(
+                                selected = isSelected,
+                                enabled = enabled,
+                                role = Role.RadioButton,
+                                onClick = { onSelect(option) },
+                            ).then(if (tag != null) Modifier.testTag(tag) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label(option),
                         style = FetchTheme.typography.label,
-                        color = if (isSelected) colors.onAccent else colors.content,
+                        color =
+                            when {
+                                !enabled -> colors.contentMuted
+                                isSelected -> colors.onAccent
+                                else -> colors.content
+                            },
                         maxLines = 1,
                     )
                 }

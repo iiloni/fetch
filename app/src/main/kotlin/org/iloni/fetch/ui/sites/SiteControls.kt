@@ -41,13 +41,16 @@ internal class SiteActions(
 
 /**
  * Everything that can be chosen for one site, each with the option of having no choice first: the
- * page layout, dark pages and its permissions, then a reset of them all.
+ * page layout, dark pages and its permissions, then a reset of them all. [isDarkPaused] says that no
+ * page is darkened for now, as the app is light; without [isDarkEnabled] the choice only shows.
  */
 @Composable
 internal fun SiteControls(
     site: SiteInfo,
     actions: SiteActions,
     modifier: Modifier = Modifier,
+    isDarkPaused: Boolean = false,
+    isDarkEnabled: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth()) {
         SettingsSegmentedRow(
@@ -81,6 +84,8 @@ internal fun SiteControls(
             },
             onSelect = { actions.onDark(site, it) },
             optionTag = ::siteDarkTag,
+            detail = if (isDarkPaused) stringResource(R.string.site_dark_paused) else null,
+            enabled = isDarkEnabled,
         )
         SitePermissionsSection(site, actions)
         ResetButton(

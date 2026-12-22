@@ -12,7 +12,7 @@ import org.mozilla.geckoview.WebExtension
  * the helper opens; pages open by then follow at once.
  *
  * The helper is installed the first time a page is to be darkened, and stays installed but idle
- * when none is. While every page is darkened, sites are also told the user prefers dark, so
+ * when none is, as while darkening is paused. While every page is darkened, sites are also told the user prefers dark, so
  * those with a dark theme show it. Methods run on the main thread.
  */
 internal class DarkPagesHelper(
@@ -31,7 +31,8 @@ internal class DarkPagesHelper(
     private var isInstalled = false
     private var send: ((JSONObject) -> Unit)? = null
 
-    fun apply(pages: DarkPages) {
+    fun apply(asked: DarkPages) {
+        val pages = asked.effective
         if (pages.enabled != current.enabled) preferDark(pages.enabled)
         current = pages
         send?.invoke(pages.toMessage())

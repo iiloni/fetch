@@ -4,12 +4,15 @@ import android.content.res.Configuration
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.testing.TestFetchApplication
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -101,5 +104,45 @@ class MainActivityConfigurationTest {
         assertSame(created, activity.get())
         assertSame(session, app.container.browser.session.value)
         assertEquals(0, session.reloads)
+    }
+
+    @Test
+    fun theDevicesDarkModeReachesDarkPagesLive() {
+        launchWithAPage()
+        val container = app.container
+        runBlocking { container.settings.setDarkPages(true) }
+        eventually { container.themeMode.value != null && app.engine.darkPages }
+        assertFalse(container.isAppDark.value)
+        assertFalse(app.engine.darkens("https://example.com"))
+        assertTrue(container.browser.darkSite.value.isPaused)
+
+        change { night(Configuration.UI_MODE_NIGHT_YES) }
+        assertTrue(container.isAppDark.value)
+        assertTrue(app.engine.darkens("https://example.com"))
+        assertTrue(container.browser.darkSite.value.isDarkened)
+
+        runBlocking { container.settings.setThemeMode(ThemeMode.Light) }
+        eventually { !container.isAppDark.value }
+        assertFalse(app.engine.darkens("https://example.com"))
+
+        change { night(Configuration.UI_MODE_NIGHT_NO) }
+        runBlocking { container.settings.setThemeMode(ThemeMode.Dark) }
+        eventually { container.isAppDark.value }
+        assertTrue(app.engine.darkens("https://example.com"))
+        assertEquals(0, app.engine.session.reloads)
+    }
+
+    private fun Configuration.night(mode: Int) {
+        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+    }
+
+    /** Waits for [condition], letting the main looper take what the settings file's thread hands it. */
+    private fun eventually(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "Timed out waiting" }
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 }

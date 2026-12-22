@@ -109,6 +109,40 @@ class DarkPagesHelperTest {
         assertFalse(applied.last().enabled)
     }
 
+    @Test
+    fun whilePausedNothingIsDarkenedAndEveryChoiceComesBackAtOnce() {
+        val chosen =
+            DarkPages(enabled = true, sites = mapOf(SITE to false), privateSites = mapOf(SECRET to true))
+        helper.apply(chosen)
+        connect(sent::add)
+        val before = sent.last().toString()
+
+        helper.apply(chosen.copy(isPaused = true))
+        for (tabs in listOf("regular", "private")) {
+            val told = sent.last().getJSONObject(tabs)
+            assertFalse(told.getBoolean("enabled"))
+            assertEquals(0, told.getJSONObject("sites").length())
+        }
+        assertEquals("sites are no longer told of a preference", listOf(true, false), preferences)
+
+        // One message, so a site left light is never darkened in between.
+        val messages = sent.size
+        helper.apply(chosen)
+        assertEquals(messages + 1, sent.size)
+        assertEquals(before, sent.last().toString())
+        assertEquals(listOf(true, false, true), preferences)
+    }
+
+    @Test
+    fun nothingIsInstalledWhilePaused() {
+        helper.apply(DarkPages(enabled = true, sites = mapOf(SITE to true), isPaused = true))
+        assertEquals(0, installs)
+        assertTrue(preferences.isEmpty())
+
+        helper.apply(DarkPages(enabled = true, sites = mapOf(SITE to true)))
+        assertEquals(1, installs)
+    }
+
     private companion object {
         const val SITE = "https://example.com"
         const val SECRET = "https://secret.example"

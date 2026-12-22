@@ -1,11 +1,13 @@
 package org.iloni.fetch
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.annotation.StringRes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,7 +72,7 @@ class AppContainer(
     val engine: BrowserEngine by lazy {
         engineFactory(appContext).also { engine ->
             appScope.bindTrackingProtection(settings.settings, engine)
-            appScope.bindDarkPages(settings.settings, engine)
+            appScope.bindDarkPages(settings.settings, isAppDark, engine)
         }
     }
 
@@ -99,6 +101,7 @@ class AppContainer(
                 favicons = favicons,
                 scope = appScope,
                 darkPages = settings.settings.map { it.darkPages },
+                isAppDark = isAppDark,
                 onDownload = { downloadManager.request(it) },
             ).also { controller ->
                 appScope.launch {
@@ -184,6 +187,18 @@ class AppContainer(
             .stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    private val systemDark = MutableStateFlow(appContext.resources.configuration.isNight)
+
+    /** Whether Fetch draws dark now, by the Theme setting and the device's mode: Dark web pages only runs then. */
+    val isAppDark: StateFlow<Boolean> by lazy {
+        appDark(themeMode, systemDark).stateIn(appScope, SharingStarted.Eagerly, false)
+    }
+
+    /** The activity's configuration, as it starts and with each change, which it handles itself. */
+    fun onConfigurationChanged(configuration: Configuration) {
+        systemDark.value = configuration.isNight
+    }
+
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)
 
     /** The app icon on the home screen, which the new tab page and the splash show too. */
@@ -218,6 +233,9 @@ class AppContainer(
     /** Milestone tooling (the debug panel) shows in dev and debug builds only. */
     val showDebugTools: Boolean = BuildConfig.DEBUG || channel == ReleaseChannel.Dev
 }
+
+private val Configuration.isNight: Boolean
+    get() = uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /** The build's release channel (`dev`, `preview` or `stable` flavor). */
 enum class ReleaseChannel(

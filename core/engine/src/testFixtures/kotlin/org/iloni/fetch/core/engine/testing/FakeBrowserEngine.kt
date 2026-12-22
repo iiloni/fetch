@@ -87,6 +87,20 @@ class FakeBrowserEngine(
         privateDarkPageSites = privateSites
     }
 
+    /** What [setDarkPagesPaused] last asked for. */
+    var darkPagesPaused = false
+        private set
+
+    override fun setDarkPagesPaused(paused: Boolean) {
+        darkPagesPaused = paused
+    }
+
+    /** Whether the engine would darken [origin]'s pages, by all it has been told. */
+    fun darkens(
+        origin: String,
+        isPrivate: Boolean = false,
+    ): Boolean = !darkPagesPaused && ((if (isPrivate) privateDarkPageSites else darkPageSites)[origin] ?: darkPages)
+
     override val sitePermissions = FakeSitePermissions()
 
     /** What [setCapturePolicy] last set, for a test to ask as the engine does. */

@@ -137,6 +137,10 @@ class GeckoBrowserEngine(
         darkPages.update { it.copy(sites = sites, privateSites = privateSites) }
     }
 
+    override fun setDarkPagesPaused(paused: Boolean) {
+        darkPages.update { it.copy(isPaused = paused) }
+    }
+
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {
         activities.launcher = launcher
     }

@@ -196,7 +196,11 @@ from Jetpack WindowManager's `FoldingFeature`
   repository or bundled in an APK, which keeps both MIT-clean
   ([ADR 0004](decisions/0004-ublock-origin-amo-licensing.md)).
 - **Dark web pages** (a setting, off by default **(default)**) gives light pages dark colors with
-  Dark Reader's engine, built in ([ADR 0006](decisions/0006-dark-web-pages.md)). A site with a dark
+  Dark Reader's engine, built in ([ADR 0006](decisions/0006-dark-web-pages.md)). It only runs while
+  Fetch itself is dark, by the Theme setting or, with System, the device: in light, the setting and
+  every site's choice are paused, not lost, and apply again at once when Fetch turns dark. The menu
+  and the site sheet show it paused and take no taps; Settings' Sites page can still change and
+  reset choices. A site with a dark
   theme of its own shows that instead. The menu's "Dark page" turns it on or off for the page's
   site at once, without reloading; choosing what the setting says removes the site's choice.
   Private tabs keep theirs in memory until private browsing ends.
@@ -270,7 +274,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
-- **Dark web pages**: off **(default)** or on, whatever the theme.
+- **Dark web pages**: off **(default)** or on, only running while Fetch is dark. With the Light theme
+  the switch is muted; with System on a light device it can be set ahead of time.
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
@@ -283,7 +288,7 @@ for updates), every site's settings (**Sites**), **Clear browsing data** as in H
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
-light or dark mode **(default)**, unless Dark web pages is on.
+light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
 Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
 Appearance under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and

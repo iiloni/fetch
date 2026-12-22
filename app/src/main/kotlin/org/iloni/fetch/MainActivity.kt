@@ -1,6 +1,7 @@
 package org.iloni.fetch
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
 import android.os.SystemClock
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
         val container = appContainer
         // Starts reading the Theme setting now, so it is usually known by the first frame.
         container.themeMode
+        container.onConfigurationChanged(resources.configuration)
         holdSplashUntilReady()
         splashScreen.setOnExitAnimationListener { view -> splash.begin(AndroidSplashLayer(view, window)) }
         followSettingsInSplash()
@@ -179,6 +181,11 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SETTINGS_OPEN, settingsOpen)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        appContainer.onConfigurationChanged(newConfig)
     }
 
     override fun onNewIntent(intent: Intent) {

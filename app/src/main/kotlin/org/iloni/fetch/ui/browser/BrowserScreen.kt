@@ -930,6 +930,7 @@ fun BrowserScreen(
                             isPrivate = tabs.isPrivate,
                             // Reset as a page starts loading, before the new one's is known.
                             isSecure = page.isSecure.takeIf { it || !page.isLoading },
+                            isDarkPaused = darkSite.isPaused,
                         )
                     },
             )
@@ -1263,12 +1264,13 @@ private fun menuItems(
                 label = stringResource(R.string.menu_dark_page),
                 icon = FetchIcons.Moon,
                 onClick = hooks.closing(controller::toggleDarkPage),
-                enabled = hasPage && darkSite.origin != null,
+                enabled = hasPage && darkSite.origin != null && !darkSite.isPaused,
                 checked = darkSite.isDarkened,
                 tag = MENU_DARK_PAGE_TAG,
                 detail =
                     when {
                         !hasPage || darkSite.origin == null -> null
+                        darkSite.isPaused -> stringResource(R.string.menu_dark_page_paused)
                         darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
                         else -> stringResource(R.string.menu_dark_page_automatic)
                     },
