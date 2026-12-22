@@ -93,7 +93,9 @@ new tab, new private tab, Bookmarks, History, Find in page, Desktop site with wh
 follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
-(`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`) and, in the same host, the
+(`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
+down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
+the end it pulls against, and leaving the way it was swiped in place of the host's exit) and, in the same host, the
 open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures

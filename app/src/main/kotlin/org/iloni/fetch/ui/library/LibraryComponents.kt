@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,7 +57,8 @@ import org.iloni.fetch.ui.rememberFavicon
 
 /**
  * The body of a library sheet: thick glass, since lists of titles sit over a busy page
- * (ADR 0002). The host decides how the sheet is presented and how big it is.
+ * (ADR 0002), under a small handle that says it can be swiped away. The host decides how the
+ * sheet is presented and how big it is, and handles the swipe.
  */
 @Composable
 internal fun LibrarySheetSurface(
@@ -69,8 +71,15 @@ internal fun LibrarySheetSurface(
                 .fillMaxWidth()
                 .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
                 .padding(top = FetchTheme.spacing.sm),
-        content = content,
-    )
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .size(HANDLE_WIDTH, HANDLE_HEIGHT)
+                .background(FetchTheme.colors.contentMuted.copy(alpha = HANDLE_ALPHA), CircleShape),
+        )
+        content()
+    }
 }
 
 @Composable
@@ -339,3 +348,8 @@ private val ICON_SIZE = 22.dp
 private val SMALL_ICON_SIZE = 20.dp
 private val MONOGRAM_SIZE = 40.dp
 private val ROW_HEIGHT = 64.dp
+private val HANDLE_WIDTH = 32.dp
+private val HANDLE_HEIGHT = 4.dp
+
+/** Quiet, as a hint: Back and a tap outside close the sheet too. */
+private const val HANDLE_ALPHA = 0.5f
