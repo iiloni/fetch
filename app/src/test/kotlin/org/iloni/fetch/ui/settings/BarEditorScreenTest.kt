@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
@@ -182,6 +183,40 @@ class BarEditorScreenTest {
     }
 
     @Test
+    fun aButtonPutBackBeforeItsWriteIsDoneIsNotLost() {
+        show()
+        val gate = CompletableDeferred<Unit>()
+        settings.barButtonsGate = gate
+        // By hand, as the editor waits for a write no longer than a second.
+        compose.mainClock.autoAdvance = false
+        tile(BarAction.Share).performClick()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("3 of 5")
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        drag(BarAction.Share, Offset(200f, 260f), release = false)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+        editor { up() }
+        compose.mainClock.autoAdvance = true
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+    }
+
+    @Test
+    fun onABoardOfAnotherSizeATileStartsAtItsPlace() {
+        val state = BarEditorState(BarForm.Pill)
+        val sizes = BarEditorSizes(380f, 48f, 4f, 112f, 80f, 84f, 90f)
+        state.sizes = sizes
+        state.tile(BarAction.Share, Offset(300f, 28f))
+        state.sizes = sizes.copy()
+        assertEquals(Offset(300f, 28f), state.tile(BarAction.Share, Offset(1f, 1f)).position.value)
+        state.sizes = sizes.copy(width = 700f)
+        assertEquals(Offset(620f, 28f), state.tile(BarAction.Share, Offset(620f, 28f)).position.value)
+    }
+
+    @Test
     fun aFullBarTakesNoMoreAndSaysSo() {
         val full = BarButtons(after = listOf(BarAction.Share, BarAction.Reload, BarAction.Bookmark) + ending)
         settings.current.value = settings.current.value.copy(customBarButtons = mapOf(BarForm.Pill to full))
@@ -191,6 +226,8 @@ class BarEditorScreenTest {
         editor { up() }
         assertEquals(full, stored())
 
+        // Also when a button's controls stand where it is said.
+        tile(BarAction.Share).performClick()
         tile(BarAction.History).performClick()
         compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
         assertEquals(full, stored())

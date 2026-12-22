@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
@@ -61,10 +62,12 @@ internal fun rememberBookmarkToggle(
     watched: Boolean,
 ): BookmarkToggle {
     val haptics = FetchTheme.haptics
-    // Null until the repository answers, so the star never acts on a guess.
-    val stored by remember(bookmarks, url, watched) {
-        if (watched) bookmarks.isBookmarked(url) else flowOf(null)
+    // With its address, as the last page's answer is still here when the page changes.
+    val answer by remember(bookmarks, url, watched) {
+        if (watched) bookmarks.isBookmarked(url).map { url to it } else flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
+    // Null until the repository answers, so the star never acts on a guess.
+    val stored = answer?.takeIf { it.first == url }?.second
     var requested by remember(url) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(stored) { if (requested == stored) requested = null }
     val write = rememberLibraryWriter()

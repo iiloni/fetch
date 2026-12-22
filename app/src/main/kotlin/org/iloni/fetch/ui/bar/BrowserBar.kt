@@ -232,9 +232,20 @@ class BarAnchor {
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
 
-    /** The buttons the bar has room for now: they have left the menu and the Back / Forward pill. */
-    var buttons: BarButtons by mutableStateOf(BarButtons())
-        internal set
+    private var shown: Pair<BarForm, BarButtons>? by mutableStateOf(null)
+
+    /**
+     * The buttons the bar has room for as a [form]: they have left the menu and the Back / Forward pill.
+     * Null until it has been laid out as one.
+     */
+    fun buttons(form: BarForm): BarButtons? = shown?.takeIf { it.first == form }?.second
+
+    internal fun onButtons(
+        form: BarForm,
+        buttons: BarButtons,
+    ) {
+        shown = form to buttons
+    }
 
     /** Where the menu button is, in the root's pixels, for the menu to open from. */
     var menuButton: Rect by mutableStateOf(Rect.Zero)
@@ -344,7 +355,7 @@ fun BrowserBar(
         val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
         val fullWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
         val shownButtons = offered.fitting(form.buttonsThatFit(fullWidth))
-        if (anchor != null) SideEffect { anchor.buttons = shownButtons }
+        if (anchor != null) SideEffect { anchor.onButtons(form, shownButtons) }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
         // To and from the card, a change of what the pill shows does that by itself.

@@ -41,7 +41,14 @@ internal enum class BarNotice {
 internal class BarEditorState(
     val form: BarForm,
 ) {
-    var sizes by mutableStateOf<BarEditorSizes?>(null)
+    private var laidOut by mutableStateOf<BarEditorSizes?>(null)
+    var sizes: BarEditorSizes?
+        get() = laidOut
+        set(value) {
+            // Where the tiles were means nothing on a board of another size.
+            if (value != laidOut) tiles.clear()
+            laidOut = value
+        }
     var direction = LayoutDirection.Ltr
     var haptics: FetchHaptics? = null
     var onChange: (BarButtons) -> Unit = {}
@@ -175,8 +182,9 @@ internal class BarEditorState(
     fun release() {
         val action = held ?: return
         letGo(action)
-        if (buttons == stored) {
-            arranged = null
+        // As it was when lifted, which may be a bar still being written rather than the stored one.
+        if (buttons == (before ?: stored)) {
+            arranged = before
         } else {
             haptics?.confirm()
             onChange(buttons)
@@ -202,6 +210,8 @@ internal class BarEditorState(
     fun add(action: BarAction): Boolean {
         if (held != null || action in buttons) return true
         if (isFull) {
+            // Its controls would stand where the notice goes.
+            selected = null
             notice = BarNotice.Full
             haptics?.reject()
             return false

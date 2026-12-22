@@ -2,6 +2,7 @@ package org.iloni.fetch.testing
 
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -56,6 +57,10 @@ class FakeSettingsRepository(
     initial: BrowserSettings = BrowserSettings(),
 ) : SettingsRepository {
     val current = MutableStateFlow(initial)
+
+    /** Holds back writes of the bar's buttons until it completes. */
+    var barButtonsGate: CompletableDeferred<Unit>? = null
+
     override val settings: Flow<BrowserSettings> = current
 
     override suspend fun setCollapseStrategy(strategy: CollapseStrategy) {
@@ -106,6 +111,7 @@ class FakeSettingsRepository(
         form: BarForm,
         buttons: BarButtons,
     ) {
+        barButtonsGate?.await()
         current.update {
             val custom = it.customBarButtons - form
             it.copy(customBarButtons = if (buttons == form.defaultButtons) custom else custom + (form to buttons))

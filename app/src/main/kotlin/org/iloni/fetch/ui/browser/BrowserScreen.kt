@@ -445,7 +445,9 @@ fun BrowserScreen(
     val barForm = barForm(tier, browserSettings.expandedBarStyle)
     val barHeight = FetchTheme.spacing.barHeight(barForm)
     // Back and Forward leave their own pill for the bar.
-    val navigationFloats = NAVIGATION.any { it !in barAnchor.buttons }
+    // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
+    val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
+    val navigationFloats = NAVIGATION.any { it !in buttonsOnBar }
     for (visible in listOfNotNull(session, pairedSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
@@ -1169,11 +1171,11 @@ fun BrowserScreen(
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(pageActions, onBar = barAnchor.buttons, closing),
+                    actions = menuActions(pageActions, onBar = buttonsOnBar, closing),
                     items =
                         menuItems(
                             pageActions,
-                            onBar = barAnchor.buttons,
+                            onBar = buttonsOnBar,
                             hasStrip = tier == LayoutTier.Expanded,
                             tabs,
                             controller,

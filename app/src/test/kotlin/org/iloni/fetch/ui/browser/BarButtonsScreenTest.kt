@@ -27,7 +27,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
@@ -57,6 +61,7 @@ import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -163,6 +168,30 @@ class BarButtonsScreenTest {
 
         button(BarAction.DesktopSite).assertIsOff().performClick()
         button(BarAction.DesktopSite).assertIsOn()
+    }
+
+    @Test
+    fun theStarNeverActsOnTheLastPagesAnswer() {
+        val next = MutableSharedFlow<Boolean>(replay = 1)
+        val slow =
+            object : BookmarkRepository by bookmarks {
+                override fun isBookmarked(url: String): Flow<Boolean> = if ("next" in url) next else flowOf(true)
+            }
+        var url by mutableStateOf("https://example.com/")
+        lateinit var star: BookmarkToggle
+        compose.setContent { FetchTheme { star = rememberBookmarkToggle(slow, url, "A page", watched = true) } }
+        compose.runOnIdle { assertTrue(star.isBookmarked) }
+
+        compose.runOnIdle { url = "https://example.com/next" }
+        compose.runOnIdle {
+            assertFalse(star.isBookmarked)
+            star.toggle()
+        }
+        compose.runOnIdle { assertTrue(bookmarks.state.value.isEmpty()) }
+
+        next.tryEmit(false)
+        compose.runOnIdle { star.toggle() }
+        compose.runOnIdle { assertEquals(listOf(url), bookmarks.state.value.map { it.url }) }
     }
 
     @Test
