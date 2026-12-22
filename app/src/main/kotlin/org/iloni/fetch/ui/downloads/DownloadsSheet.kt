@@ -49,8 +49,8 @@ import org.iloni.fetch.ui.library.LibrarySheetSurface
 import java.util.Locale
 
 /**
- * The Downloads sheet bound to [downloads]: it keeps the list in step with the system while
- * it is shown, and opens a finished file in the app the user picks for its type. The host
+ * The Downloads sheet bound to [downloads]: it follows the list, keeping any download an earlier
+ * version left to the system in step while it is shown, and opens a finished file in the app the user picks for its type. The host
  * decides how the sheet is presented, as with the library sheets.
  */
 @Composable
@@ -261,7 +261,10 @@ private fun FileBadge(
 private val DownloadItem.fraction: Float?
     get() = if (totalBytes > 0 && bytesSoFar >= 0) (bytesSoFar.toFloat() / totalBytes).coerceIn(0f, 1f) else null
 
-/** "1.2 MB of 4.0 MB · Downloading", "4.0 MB · Done", or the status alone. */
+/**
+ * "1.2 MB of 4.0 MB · Downloading", or "1.2 MB · Downloading" when the site did not say how much
+ * is coming; "4.0 MB · Done"; or the status alone.
+ */
 private fun subtitle(
     context: Context,
     item: DownloadItem,
@@ -279,6 +282,10 @@ private fun subtitle(
 
             item.totalBytes > 0 -> {
                 Formatter.formatShortFileSize(context, item.totalBytes)
+            }
+
+            item.status == DownloadStatus.Running && item.bytesSoFar > 0 -> {
+                Formatter.formatShortFileSize(context, item.bytesSoFar)
             }
 
             else -> {

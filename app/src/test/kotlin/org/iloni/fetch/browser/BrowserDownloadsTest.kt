@@ -7,8 +7,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.downloads.TestBody
 import org.iloni.fetch.testing.testBrowserController
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,12 +20,14 @@ class BrowserDownloadsTest {
     private val engine = FakeBrowserEngine()
     private val downloads = mutableListOf<DownloadRequest>()
 
+    private val body = TestBody("%PDF")
+
     private val request =
         DownloadRequest(
             url = "https://example.com/a.pdf",
             fileName = "a.pdf",
             mimeType = "application/pdf",
-            requestHeaders = mapOf("User-Agent" to "UA", "Referer" to "https://example.com/"),
+            body = body,
         )
 
     @Test
@@ -43,6 +47,7 @@ class BrowserDownloadsTest {
             runCurrent()
 
             assertEquals(listOf(request), downloads)
+            assertFalse("the download manager's to close", body.isClosed)
         }
 
     @Test
@@ -65,10 +70,11 @@ class BrowserDownloadsTest {
             runCurrent()
 
             assertTrue(downloads.isEmpty())
+            assertTrue("nobody else will", body.isClosed)
         }
 
     @Test
-    fun aPrivateTabsDownloadIsMarkedPrivateAndCarriesNoReferer() =
+    fun aPrivateTabsDownloadIsMarkedPrivate() =
         runTest {
             val controller =
                 testBrowserController(
@@ -84,8 +90,6 @@ class BrowserDownloadsTest {
             engine.session.requestDownload(request)
             runCurrent()
 
-            val sent = downloads.single()
-            assertTrue(sent.isPrivate)
-            assertEquals(mapOf("User-Agent" to "UA"), sent.requestHeaders)
+            assertEquals(listOf(request.copy(isPrivate = true)), downloads)
         }
 }

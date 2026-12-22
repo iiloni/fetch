@@ -156,7 +156,7 @@ permission dialog for the runtime permissions the engine needs. `MainActivity` i
 engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`), which starts WebAuthn's
 Google Play services sheets and returns their results. `MainActivity` also mounts
 `DownloadPromptHost` (`ui/downloads`: a glass "Download file?" dialog before a page's
-download starts, then a toast), starts the media bridge and keeps picture-in-picture
+download starts, then toasts as it starts and ends), starts the media bridge and keeps picture-in-picture
 parameters in step with the active tab (`media/PictureInPicture`: auto-enter during
 fullscreen playback, in the video's aspect ratio clamped to Android's limits; only the page
 shows in the small window, and closing it pauses the media). `AppContainer` also holds the
@@ -174,10 +174,14 @@ install yet, and a `FileProvider` scoped to the `updates` cache directory). It r
 finds once (`UpdatePromptHost`, mounted by `MainActivity`: a glass "Update available" dialog over
 the browser, held back while Settings is open, whose View update opens Settings on Updates), and
 stays `Unsupported`, never going online, on dev builds. `AppContainer` holds
-`FetchDownloadManager` (`downloads/`), which hands confirmed requests to Android's
-`DownloadManager` behind `SystemDownloadManager` with a sanitized file name, keeps regular
-downloads in `DownloadRepository` and private ones in memory until private browsing ends,
-and refreshes their state from the system on launch and while `DownloadsSheet` is shown
+`FetchDownloadManager` (`downloads/`), which streams the body of each confirmed request into the
+public Downloads folder behind `DownloadStorage` (`MediaStoreDownloads`: a pending `MediaStore` row
+under a sanitized file name, published once whole and deleted on failure or cancellation), closes
+every request it is given, saved or not, pushes progress into its `items`, keeps regular downloads in
+`DownloadRepository` and private ones in memory until private browsing ends (which stops those still
+arriving), settles on launch what the last run left unfinished, and still follows the downloads
+earlier versions handed to Android's `DownloadManager` (`SystemDownloadManager`, on launch and while
+`DownloadsSheet` is shown and one is unfinished)
 (`DownloadsSheet`, opened from the menu, lists downloads with size, status and progress,
 opens finished files and cancels or removes entries), and `MediaSessionBridge`, which follows the tab
 `MediaPlaybackTracker` picks into a platform `MediaSession`, a media notification
@@ -271,8 +275,8 @@ and pictures keep clear of), find in page (`findState`,
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
 requests and report visits (never for private sessions). A response the engine will not
 display becomes `EngineEvent.DownloadRequested` (`DownloadRequest`, built by
-`downloadRequestOf`: file name from `Content-Disposition` or the URL, type, length, the
-tab's `User-Agent` and, for regular tabs, an origin `Referer`), and GeckoView's media
+`downloadRequestOf`: file name from `Content-Disposition` or the URL, type, length, the page it came
+from and Gecko's own response `body`, which whoever holds the request must save or `close()`), and GeckoView's media
 session maps onto `EngineSessionState.media` (`MediaPlaybackState`) with `playMedia`,
 `pauseMedia` and `stopMedia`. Each session queues what its page
 waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
@@ -492,6 +496,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
+- Read a `WebResponse.body` in blocks: its single-byte `read()` does not return a byte. Neither
+  closing it nor an interrupt ends a read already waiting (30 s at most), so never wait for one to
+  cancel (`FetchDownloadManager.copy`).
 - The Android SDK packages are installed in `ci.yml`, `release.yml`, `geckoview-bump.yml` and
   `darkreader-bump.yml`; move all four with `compileSdk` or the build tools.
 - Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a

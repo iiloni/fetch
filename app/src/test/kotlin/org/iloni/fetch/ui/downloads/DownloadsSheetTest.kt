@@ -145,4 +145,40 @@ class DownloadsSheetTest {
         assertEquals("download", answer)
         compose.onNodeWithTag(DOWNLOAD_CONFIRM_TAG).assertExists()
     }
+
+    private fun showConfirmation(request: DownloadRequest) {
+        compose.setContent { FetchTheme { DownloadConfirmDialog(request = request, onDownload = {}, onCancel = {}) } }
+    }
+
+    @Test
+    fun aBlobDownloadNamesTheSiteThatMadeIt() {
+        val url = "blob:https://www.sheets.example/0b1c-2d3e"
+        showConfirmation(DownloadRequest(url, "export.csv", "text/csv", pageUrl = "https://other.example/"))
+
+        compose.onNodeWithText("From sheets.example").assertIsDisplayed()
+        compose.onNodeWithText("blob", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDataDownloadNamesThePagesSite() {
+        val url = "data:image/png;base64," + "iVBOR".repeat(1_000)
+        showConfirmation(DownloadRequest(url, "chart.png", "image/png", 3_000, pageUrl = "https://charts.example/a"))
+
+        compose.onNodeWithText("From charts.example · 3.0 kB").assertIsDisplayed()
+        compose.onNodeWithText("iVBOR", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDownloadFromNowhereInParticularIsFromThisPage() {
+        showConfirmation(DownloadRequest("data:text/plain,hi", "note.txt", "text/plain", pageUrl = "about:blank"))
+
+        compose.onNodeWithText("From this page").assertIsDisplayed()
+    }
+
+    @Test
+    fun aDownloadOfUnknownSizeShowsWhatHasArrived() {
+        show(listOf(running.copy(totalBytes = -1)))
+
+        compose.onNodeWithText("1.0 MB · Downloading").assertIsDisplayed()
+    }
 }

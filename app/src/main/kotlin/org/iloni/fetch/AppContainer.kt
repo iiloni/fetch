@@ -33,7 +33,9 @@ import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 import org.iloni.fetch.downloads.AndroidSystemDownloadManager
+import org.iloni.fetch.downloads.DownloadStorage
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.downloads.MediaStoreDownloads
 import org.iloni.fetch.downloads.SystemDownloadManager
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
@@ -55,11 +57,13 @@ import java.io.File
  *
  * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
  * runtime per process, and tests never start it. [systemDownloadsFactory] does the same for
- * Android's `DownloadManager`, and [updateClientFactory] for the self-updater's network.
+ * Android's `DownloadManager`, [downloadStorageFactory] for the public Downloads folder, and
+ * [updateClientFactory] for the self-updater's network.
  */
 class AppContainer(
     context: Context,
     systemDownloadsFactory: (Context) -> SystemDownloadManager = ::AndroidSystemDownloadManager,
+    downloadStorageFactory: (Context) -> DownloadStorage = { MediaStoreDownloads(it) },
     private val updateClientFactory: () -> UpdateClient = ::HttpUpdateClient,
     engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
@@ -127,11 +131,12 @@ class AppContainer(
     private val favicons by lazy { FaviconStore(File(appContext.cacheDir, "favicons")) }
 
     /**
-     * Downloads through Android's `DownloadManager`, and the Downloads list (spec: Downloads).
+     * Downloads into the public Downloads folder, and the Downloads list (spec: Downloads).
      * Mount `DownloadPromptHost` over the browser to confirm them; `DownloadsSheet` shows the list.
      */
     val downloadManager: FetchDownloadManager by lazy {
         FetchDownloadManager(
+            storage = downloadStorageFactory(appContext),
             system = systemDownloadsFactory(appContext),
             repository = downloads,
             scope = appScope,

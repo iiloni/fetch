@@ -23,12 +23,11 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.ui.prompts.ActionEmphasis
 import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.prompts.PromptDialog
-import java.net.URI
 
 /**
- * Asks before a page's download starts, and confirms in a toast once the system has it. Pages
+ * Asks before a page's download starts, and says in a toast that it did, and how it ended. Pages
  * can start downloads without a tap, so nothing reaches the Downloads folder unasked; the
- * system's notification then shows the progress.
+ * Downloads sheet then shows the progress.
  */
 @Composable
 fun DownloadPromptHost(
@@ -62,16 +61,14 @@ fun DownloadConfirmDialog(
 ) {
     val context = LocalContext.current
     val haptics = FetchTheme.haptics
-    val host = hostOf(request.url)
+    val host = request.sourceHost
+    val size = request.contentLength.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }
     val from =
-        if (request.contentLength > 0) {
-            stringResource(
-                R.string.download_confirm_from_size,
-                host,
-                Formatter.formatShortFileSize(context, request.contentLength),
-            )
-        } else {
-            stringResource(R.string.download_confirm_from, host)
+        when {
+            host != null && size != null -> stringResource(R.string.download_confirm_from_size, host, size)
+            host != null -> stringResource(R.string.download_confirm_from, host)
+            size != null -> stringResource(R.string.download_confirm_from_page_size, size)
+            else -> stringResource(R.string.download_confirm_from_page)
         }
     PromptDialog(
         title = stringResource(R.string.download_confirm_title),
@@ -119,16 +116,8 @@ private fun noticeText(
 ): String =
     when (notice) {
         is DownloadNotice.Started -> context.getString(R.string.download_started, notice.fileName)
+        is DownloadNotice.Completed -> context.getString(R.string.download_completed, notice.fileName)
         is DownloadNotice.Failed -> context.getString(R.string.download_failed, notice.fileName)
-        is DownloadNotice.Unsupported -> context.getString(R.string.download_unsupported)
     }
-
-/** The host the file comes from, as the address bar would name it; the address itself otherwise. */
-private fun hostOf(url: String): String =
-    runCatching { URI(url).host }
-        .getOrNull()
-        ?.removePrefix("www.")
-        ?.takeIf { it.isNotEmpty() }
-        ?: url.substringBefore(':')
 
 const val DOWNLOAD_CONFIRM_TAG = "download_confirm"

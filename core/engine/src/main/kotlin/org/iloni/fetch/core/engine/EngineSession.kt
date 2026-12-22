@@ -303,7 +303,8 @@ sealed interface EngineEvent {
 
     /**
      * The page led to a response the engine will not display (an attachment, an unknown type).
-     * Nothing has been saved; the app decides whether to download it.
+     * Nothing has been saved; the app decides whether to download it, and owns the response's
+     * body from here on: it must save or close [request].
      */
     data class DownloadRequested(
         val request: DownloadRequest,

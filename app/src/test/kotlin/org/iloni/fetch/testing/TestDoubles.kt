@@ -35,6 +35,7 @@ import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.downloads.FakeDownloadStorage
 import org.iloni.fetch.downloads.FakeSystemDownloadManager
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.InMemoryDownloadRepository
@@ -287,8 +288,8 @@ fun testBrowserController(
     )
 
 /**
- * Downloads on fakes: the system's download manager and the list in memory, with [system]
- * and [repository] exposed for the test to set states and records.
+ * Downloads on fakes: the Downloads folder, the system's download manager and the list in memory,
+ * with [system] and [repository] exposed for the test to set states and records.
  */
 fun testDownloadManager(
     scope: CoroutineScope,
@@ -296,6 +297,7 @@ fun testDownloadManager(
     repository: InMemoryDownloadRepository = InMemoryDownloadRepository(),
 ): FetchDownloadManager =
     FetchDownloadManager(
+        storage = FakeDownloadStorage(),
         system = system,
         repository = repository,
         scope = scope,

@@ -42,7 +42,6 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.SitePermissionChoice
-import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
@@ -58,7 +57,6 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
-import java.io.Closeable
 import kotlin.math.roundToInt
 
 /**
@@ -673,25 +671,8 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             response: WebResponse,
         ) {
-            closeQuietly(response.body)
-            if (closed) return
-            val pageUrl = state.value.url
-            val emit = { userAgent: String? ->
-                if (!closed) {
-                    val request =
-                        downloadRequestOf(
-                            url = response.uri,
-                            responseHeaders = response.headers,
-                            pageUrl = pageUrl,
-                            userAgent = userAgent,
-                            isPrivate = isPrivate,
-                            skipConfirmation = response.skipConfirmation,
-                        )
-                    mutableEvents.tryEmit(EngineEvent.DownloadRequested(request))
-                }
-            }
-            // The fetch identifies itself as this tab does, desktop or mobile.
-            session.userAgent.accept({ emit(it) }, { emit(null) })
+            val request = response.toDownloadRequest(pageUrl = state.value.url, isPrivate = isPrivate)
+            if (closed) request.close() else mutableEvents.offerDownload(request)
         }
 
         override fun onCrash(session: GeckoSession) = onContentProcessGone()
@@ -872,15 +853,6 @@ internal fun MediaPlaybackState.withFeatures(features: Long): MediaPlaybackState
 }
 
 private fun Long.toPixels(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-
-/** Closes Gecko's body stream of a response the app fetches itself; a failure changes nothing. */
-private fun closeQuietly(stream: Closeable?) {
-    try {
-        stream?.close()
-    } catch (_: Exception) {
-        // The stream is abandoned either way.
-    }
-}
 
 /** A top-level navigation GeckoView asks about, without GeckoView's types. */
 internal data class LinkRequest(

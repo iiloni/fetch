@@ -1064,3 +1064,24 @@ This updates FET-11's *Hero motion* and dock bullets.
 - **Revoking cookies Gecko allowed by itself clears the host's permissions.** Blocks and everything
   else come back, but other embedded sites that were allowed are asked about again: Gecko's passing
   grants cannot be told from the user's.
+
+## FET-47: Downloads saved from the engine's own response
+
+- **Three FET-17 entries no longer hold.** Fetch writes the files itself instead of handing the
+  address to `DownloadManager`, so signed-in, form, `blob:` and `data:` downloads save, and nothing of a
+  private download reaches the system's download list. `DownloadManager` remains only for the entries
+  earlier versions left to it.
+- **No system notification.** `DownloadManager` showed progress and completion for free. A toast now
+  says when a download ends, and the sheet shows progress. A notification of Fetch's own belongs with
+  whatever keeps a download running in the background.
+- **A download lasts only as long as the process.** `DownloadManager` survived it. Android may freeze
+  or end Fetch in the background, which fails a long download. A user-initiated data transfer job or a
+  foreground service would be the follow-up.
+- **Ending private browsing cancels private downloads still arriving**: nothing would show or stop
+  them any more. Finished files stay.
+- **Cancelling does not wait for the engine.** Closing GeckoView's stream does not wake a read that is
+  waiting for bytes, so that read is left to time out by itself while the file and entry are settled.
+- **A `data:` address is recorded as its type alone.** It is the whole file, and a row that large could
+  not be read back.
+- **The user confirms the name, so the name wins over the type**: `MediaStore` is told the type of the
+  name's extension, or it would add a second one when the site's type disagrees.

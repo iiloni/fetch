@@ -236,13 +236,16 @@ from Jetpack WindowManager's `FoldingFeature`
   regular ones, and no permission carries over in either direction **(default)**. Settings' Sites
   page lists every site with choices in regular browsing, with the same controls, and resets one or
   all of them.
-- **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app,
-  a sheet opened from the menu like Bookmarks and History.
+- **Downloads** save the response the engine already received into the public Downloads folder
+  (`MediaStore`), fetching nothing twice, so files behind a sign-in or a form and `blob:` and `data:`
+  files save too. A Downloads list in the app, a sheet opened from the menu like Bookmarks and
+  History, shows their progress; a toast says when one starts and ends.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
-  unless the page already asked (the PDF viewer's save) **(default)**. Files land in the
-  public Downloads folder; removing a finished download from the list keeps its file. A
-  private tab's downloads are listed only in memory until private browsing ends, and their
-  files stay **(default)**. `blob:` and `data:` downloads are not saved yet.
+  unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
+  once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
+  list keeps its file. A private tab's downloads are listed only in memory until private browsing
+  ends, which cancels any still arriving; their finished files stay **(default)**. Downloads run while
+  Fetch's process does, without a notification: one cut short shows as failed on the next launch.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
   shows a generic title on the lock screen **(default)**.
