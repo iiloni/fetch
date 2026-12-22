@@ -63,7 +63,7 @@ class PillGesturesTest {
 
     @Test
     fun aDragRestsOnceItStaysNearOneSpotForLongEnough() {
-        val rest = DragRest(slack = 10f, timeoutMillis = 400)
+        val rest = DragRest(slack = 10f, restMillis = 400)
         assertEquals("nowhere to rest yet", null, rest.left(0))
         rest.moved(Offset(0f, -50f), time = 100, counts = false)
         assertEquals(null, rest.left(100))
@@ -77,7 +77,7 @@ class PillGesturesTest {
 
     @Test
     fun movingOnOrBackStartsTheRestAfresh() {
-        val rest = DragRest(slack = 10f, timeoutMillis = 400)
+        val rest = DragRest(slack = 10f, restMillis = 400)
         rest.moved(Offset(0f, -60f), time = 0, counts = true)
         rest.moved(Offset(0f, -90f), time = 300, counts = true)
         assertEquals(400L, rest.left(300))
@@ -89,14 +89,25 @@ class PillGesturesTest {
 
     @Test
     fun aCreepingFingerNeverStartsTheWaitOver() {
-        val rest = DragRest(slack = 10f, timeoutMillis = 400)
+        val rest = DragRest(slack = 10f, restMillis = 400)
         // 2 px every 100 ms: 8 px in the time of a hold, though 12 px from where it began.
         repeat(7) { rest.moved(Offset(0f, -60f - 2f * it), time = 100L * it, counts = true) }
         assertEquals(-100L, rest.left(600))
         // Twice as fast it is out of reach of where it was, but only of that.
-        val faster = DragRest(slack = 10f, timeoutMillis = 400)
+        val faster = DragRest(slack = 10f, restMillis = 400)
         repeat(7) { faster.moved(Offset(0f, -60f - 4f * it), time = 100L * it, counts = true) }
         assertEquals(200L, faster.left(600))
+    }
+
+    @Test
+    fun theSwipeCountsTowardTheHoldButTheFingerMustStillRest() {
+        // Touched at 0: a quick swipe leaves the rest of the 400 ms, a slow one a rest of its own.
+        val quick = DragRest(slack = 10f, restMillis = 200, notBefore = 400)
+        quick.moved(Offset(0f, -60f), time = 120, counts = true)
+        assertEquals(280L, quick.left(120))
+        val slow = DragRest(slack = 10f, restMillis = 200, notBefore = 400)
+        slow.moved(Offset(0f, -60f), time = 350, counts = true)
+        assertEquals(200L, slow.left(350))
     }
 
     // Thresholds

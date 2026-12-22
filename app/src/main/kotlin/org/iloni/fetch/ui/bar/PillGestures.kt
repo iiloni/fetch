@@ -89,7 +89,7 @@ data class PillSwipePolicy(
     /** How far the pill may follow a drag that leads nowhere (the end of the tabs or the history, or up). */
     val stretch: Float,
     /**
-     * How far a finger holding a swipe up may stray in the time a hold takes. More than the touch slop: a thumb
+     * How far a finger holding a swipe up may stray while it rests. More than the touch slop: a thumb
      * goes on creeping after a swipe, and would otherwise start the wait over until it is let go.
      */
     val restSlack: Float,
@@ -282,7 +282,9 @@ internal class PillSwipeState(
                         withVelocity,
                     ).takeUnless { it == PillSwipe.Up && !hasUp.value } ?: PillSwipe.None
 
-                val rest = DragRest(policy.restSlack, viewConfiguration.longPressTimeoutMillis)
+                // Counted from the touch, as holding a button is, so the swipe adds nothing to the wait.
+                val hold = viewConfiguration.longPressTimeoutMillis
+                val rest = DragRest(policy.restSlack, restMillis = hold / 2, notBefore = down.uptimeMillis + hold)
 
                 fun restAt(time: Long) =
                     rest.moved(
@@ -459,13 +461,14 @@ internal class PillSwipeState(
 private enum class DragEnd { Released, Held, Cancelled }
 
 /**
- * Tells when a drag has come to rest: no further than [slack] from where it is now for the last [timeoutMillis],
- * which is Android's own time for a hold, so its accessibility setting counts here too. Looking back from the
- * finger, rather than from where it first stopped, a creep never starts the wait over.
+ * Tells when a drag has come to rest: no further than [slack] from where it is now for the last [restMillis], and
+ * never [notBefore] a time of its own. Looking back from the finger, rather than from where it first stopped, a
+ * creep never starts the wait over.
  */
 internal class DragRest(
     private val slack: Float,
-    private val timeoutMillis: Long,
+    private val restMillis: Long,
+    private val notBefore: Long = 0,
 ) {
     private class Spot(
         val at: Offset,
@@ -491,7 +494,7 @@ internal class DragRest(
     }
 
     /** How long the finger has yet to stay, as of [time]; null while it is nowhere to rest. */
-    fun left(time: Long): Long? = spots.firstOrNull()?.let { timeoutMillis - (time - it.time) }
+    fun left(time: Long): Long? = spots.firstOrNull()?.let { maxOf(it.time + restMillis, notBefore) - time }
 }
 
 /**
