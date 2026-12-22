@@ -33,6 +33,17 @@
         <item name="android:windowLightNavigationBar">false</item>
     </style>
 
+    <!-- With Pure black on: the Dark setting's, and the System setting's, which is only black at night. -->
+    <style name="Theme.Fetch.Splash.Black" parent="Theme.Fetch.Splash.Dark">
+        <item name="android:windowBackground">@color/fetch_paper_black</item>
+        <item name="android:windowSplashScreenBackground">@color/fetch_paper_black</item>
+    </style>
+
+    <style name="Theme.Fetch.Splash.SystemBlack" parent="Theme.Fetch">
+        <item name="android:windowBackground">@color/fetch_paper_or_black</item>
+        <item name="android:windowSplashScreenBackground">@color/fetch_paper_or_black</item>
+    </style>
+
     <!--
         The same splashes around the app icon the user chose, for when it is not the application's
         own. A launch from the home screen draws the chosen entry's icon by itself, but one that
@@ -61,6 +72,22 @@
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
     </style>
     <style name="Theme.Fetch.Splash.Dark.PreviewIcon" parent="Theme.Fetch.Splash.Dark">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Black.StableIcon" parent="Theme.Fetch.Splash.Black">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.Black.PreviewIcon" parent="Theme.Fetch.Splash.Black">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.SystemBlack.StableIcon" parent="Theme.Fetch.Splash.SystemBlack">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+    </style>
+    <style name="Theme.Fetch.Splash.SystemBlack.PreviewIcon" parent="Theme.Fetch.Splash.SystemBlack">
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_preview</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
     </style>

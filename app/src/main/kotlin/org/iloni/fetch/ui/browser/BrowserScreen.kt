@@ -96,6 +96,7 @@ import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
+import org.iloni.fetch.core.design.LocalFetchGlassWash
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.design.rememberFetchPopover
@@ -453,6 +454,14 @@ fun BrowserScreen(
             known = knownColors,
             isDarkened = darkSite.isDarkened,
         )
+    val siteTint =
+        rememberSiteTint(
+            // Private tabs keep their own palette, on the page still showing and the one to come.
+            enabled = browserSettings.siteTint && !tabs.isPrivate && shown?.isPrivate == false && !switcherOpen,
+            tab = shown?.tabId,
+            hasPage = !showNewTabPage && !shownPage.isBlank,
+            pageColor = pageColors?.let { it.veryTop ?: it.background },
+        )
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
@@ -570,6 +579,7 @@ fun BrowserScreen(
     CompositionLocalProvider(
         LocalFavicons provides controller.favicons,
         LocalFetchGlassState provides rememberHazeState(),
+        LocalFetchGlassWash provides siteTint,
         // Fetch's own new tab page can always be blurred; a page only through a TextureView.
         // The live blur setting turns it off everywhere, for the plain tint.
         LocalFetchGlassBlurEnabled provides

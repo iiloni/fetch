@@ -30,7 +30,15 @@ monogram, the load progress line) stand out 3:1 from the glass under them over a
 (WCAG 1.4.11), and the test checks that too. Channel colors (preview, dev) identify builds in
 their icons only; the interface accent is the same on every channel. The v1 audit (FET-21)
 found every pair clear with margin, so no shade moved: the dark scheme stays warm graphite
-rather than black, which keeps glass and shadows readable and avoids OLED smear.
+rather than black by default, which keeps glass and shadows readable and avoids OLED smear.
+
+**Pure black is an option of the dark theme, not a third theme.** With it on, `fetchColors` picks
+`BlackFetchColors` wherever Fetch is dark: a `#000000` background, with surfaces, borders and
+private mode's background one step darker than the graphite's and as warm (or as iris). Text and
+accents are the dark theme's own. A shadow does not show on black, so its glass is the elevated
+shade with a stronger hairline and highlight. The same contrast tests cover it. The window's
+background follows it, and so does the splash (`Theme.Fetch.Splash.Black`, and `.SystemBlack`,
+black only at night), so a cold start does not flash graphite.
 
 **The window before the first frame is the app's background.** `Theme.Fetch` paints the
 window and the Android 12+ splash in the palette's paper (`fetch_paper`, light or dark with
@@ -121,6 +129,22 @@ Glass ends in a layout step of its own, so its fill, highlight and border always
 layer the glass owns. Without it, a container that adds and removes layout modifiers around
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
+
+**A site may tint the glass, as a wash over it.** With Site tint on (off by default), glass over a
+regular tab's page takes a hint of the color at the very top of the page, which the status bar
+already reads. Only the hue comes through: `fetchSiteWash` gives every hue the same faint chroma, a
+lightness close to the glass's own and at most 40% cover, less for a paler page and none for a
+white, black or grey one. A wash as light as the glass cannot take contrast from its text, and
+`FetchSiteWashTest` holds every text role to the usual ratios over all hues, black and white pages
+and the three schemes, partway through a fade too. The wash is not part of the Haze styles: Haze
+compares them by identity, so a style per color would reset every glass surface on every step of a
+fade. Glass draws it over its own fill from a state read only while drawing
+(`LocalFetchGlassWash`), so a change redraws the glass and recomposes nothing, and a color that would
+look the same is ignored. The color comes from the top of the page rather than from where it is
+scrolled, so scrolling does not shift it, and a tab keeps its last one until the next page has been
+read. The browser screen provides one wash for all its glass, so the pill, the menu growing out of it and
+the switcher's dock it turns into always match; it fades out for private tabs, the new tab page and
+the switcher.
 
 **The page stays clear of the status bar, which takes the page's own colors.** The page starts below the status bar (`FetchTopSafeArea`), so its top is
 always in full view, and `FetchStatusBarEdge` fills the status bar as if the page ran on up

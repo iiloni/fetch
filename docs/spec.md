@@ -258,7 +258,8 @@ from Jetpack WindowManager's `FoldingFeature`
 
 - **Palette**: warm graphite neutrals in the family of Catch, Throw and Bounce, with
   Fetch's own **Royal Iris** accent (`#5B55E6 → #3E37BD → #241F7D`). Every text pair clears
-  WCAG AA in light and dark where it is used, including on glass over any page ([ADR 0002](decisions/0002-design-system-and-glass.md)).
+  WCAG AA in light, dark and pure black where it is used, including on glass over any page, tinted by
+  any site ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 - **Glass**: Haze backdrop blur over the page when GeckoView renders to a `TextureView`
   (`BACKEND_TEXTURE_VIEW`); with `BACKEND_SURFACE_VIEW` the bar falls back to a translucent
   tint without blur.
@@ -277,10 +278,14 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
+- **Pure black**: off **(default)** or on, drawing the dark theme on true black for OLED screens. Muted
+  with the Light theme; with System on a light device it can be set ahead of time.
 - **Dark web pages**: off **(default)** or on, only running while Fetch is dark. With the Light theme
   the switch is muted; with System on a light device it can be set ahead of time.
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
+- **Site tint**: off **(default)** or on, giving the glass over a page a hint of the site's color. Never
+  in private tabs, on the new tab page or in the tab switcher.
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
   Stable. It changes the home screen, the splash and the new tab page. Stable has only its own, so
   it shows no picker.

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="fetch_paper">@color/fetch_paper_dark</color>
+    <color name="fetch_paper_or_black">@color/fetch_paper_black</color>
 </resources>

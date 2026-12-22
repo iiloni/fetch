@@ -2,6 +2,7 @@ package org.iloni.fetch.core.design
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,7 +14,7 @@ import kotlin.math.cbrt
 import kotlin.math.pow
 
 class FetchColorsTest {
-    private val schemes = listOf(LightFetchColors, DarkFetchColors)
+    private val schemes = listOf(LightFetchColors, DarkFetchColors, BlackFetchColors)
 
     /** The page behind glass can be anything; these are its extremes. */
     private val worstCasePages = listOf(Color.Black, Color.White)
@@ -131,9 +132,11 @@ class FetchColorsTest {
             assertEquals("nothing behind the plate shows through", 1f, colors.iconPlate.alpha)
             colors.assertPair(15f, Color.Black, colors.iconPlate, "a black icon on its plate")
         }
-        for (page in worstCasePages + DarkFetchColors.background) {
-            val glass = DarkFetchColors.glassTint.compositeOver(page)
-            DarkFetchColors.assertPair(3f, DarkFetchColors.iconPlate, glass, "plate on glass over ${page.toHex()}")
+        for (dark in listOf(DarkFetchColors, BlackFetchColors)) {
+            for (page in worstCasePages + dark.background) {
+                val glass = dark.glassTint.compositeOver(page)
+                dark.assertPair(3f, dark.iconPlate, glass, "plate on glass over ${page.toHex()}")
+            }
         }
         // On dark the ring is as light as the plate, and stands out from the glass around both.
         LightFetchColors.assertPair(3f, LightFetchColors.accent, LightFetchColors.iconPlate, "accent ring on plate")
@@ -169,6 +172,38 @@ class FetchColorsTest {
                 assertTrue("${overlay.toHex()} is an overlay", overlay.alpha in 0.01f..0.95f)
             }
         }
+    }
+
+    @Test
+    fun pureBlackIsTrueBlackWithSurfacesThatStillRiseFromIt() {
+        val colors = BlackFetchColors
+        assertEquals("#000000", colors.background.toHex())
+        assertTrue(colors.isDark)
+        val rising =
+            listOf(
+                colors.background,
+                colors.surface,
+                colors.surfaceElevated,
+                colors.secondary,
+                colors.border,
+            ).map { it.luminance() }
+        assertEquals("each step is lighter than the last", rising.sorted().distinct(), rising)
+        // Warm like the graphite, and each darker than its own shade of it.
+        for ((name, surface) in colors.surfaces() - "background") {
+            assertTrue("$name is warm", surface.red > surface.blue)
+            val graphite = DarkFetchColors.surfaces().getValue(name)
+            assertTrue("$name is darker than graphite", surface.luminance() < graphite.luminance())
+        }
+        // Private browsing keeps its iris cast.
+        assertTrue(colors.privateSurface.blue > colors.privateSurface.red)
+    }
+
+    @Test
+    fun pureBlackOnlyChangesTheDarkTheme() {
+        assertEquals(LightFetchColors, fetchColors(dark = false))
+        assertEquals(LightFetchColors, fetchColors(dark = false, pureBlack = true))
+        assertEquals(DarkFetchColors, fetchColors(dark = true))
+        assertEquals(BlackFetchColors, fetchColors(dark = true, pureBlack = true))
     }
 
     @Test
