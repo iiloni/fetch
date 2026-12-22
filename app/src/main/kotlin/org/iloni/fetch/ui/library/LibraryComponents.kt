@@ -132,6 +132,26 @@ internal fun LibrarySearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    SearchField(
+        query = query,
+        onQueryChange = onQueryChange,
+        hint = stringResource(R.string.library_search_hint),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = FetchTheme.spacing.gutter)
+                .background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
+    )
+}
+
+/** A search field without a surface of its own: [modifier] gives it one. */
+@Composable
+internal fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+) {
     val colors = FetchTheme.colors
     val type = FetchTheme.typography
     val focusManager = LocalFocusManager.current
@@ -143,17 +163,12 @@ internal fun LibrarySearchField(
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = FetchTheme.spacing.gutter)
-                .testTag(LIBRARY_SEARCH_TAG),
+        modifier = modifier.testTag(LIBRARY_SEARCH_TAG),
         decorationBox = { field ->
             Row(
                 modifier =
                     Modifier
                         .heightIn(min = FetchTheme.spacing.touchTarget)
-                        .background(colors.secondary, FetchTheme.shapes.control)
                         .padding(start = FetchTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -167,7 +182,7 @@ internal fun LibrarySearchField(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.library_search_hint),
+                            text = hint,
                             style = type.body,
                             color = colors.contentMuted,
                         )
@@ -194,7 +209,7 @@ internal fun LibrarySearchField(
 
 /**
  * A page in a library list: its site's icon (or its host's monogram), its title and a muted second line.
- * The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
+ * The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
  */
 @Composable
 internal fun LibraryRow(
@@ -203,6 +218,7 @@ internal fun LibraryRow(
     url: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconUrl: String = url,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = FetchTheme.colors
@@ -216,7 +232,7 @@ internal fun LibraryRow(
                 .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = rememberFavicon(url, isPrivate = false)
+        val icon = rememberFavicon(iconUrl, isPrivate = false)
         if (icon != null) {
             FaviconPlate(
                 icon = icon,

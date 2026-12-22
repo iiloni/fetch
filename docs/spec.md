@@ -331,6 +331,16 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   regular ones, and no permission carries over in either direction **(default)**. Settings' Sites
   page lists every site with choices in regular browsing, with the same controls, and resets one or
   all of them.
+- **Cookies and site data** can be cleared for one site, apart from resetting its settings: from the
+  open site's sheet, which says how many cookies it has, or from the list on Settings' Browsing data
+  page. A dialog asks first: cookies and site data **(default)**, which signs the user out, or site data
+  only. It covers the whole site, its subdomains and what sites embedded in its pages kept there, and
+  keeps its settings, permissions and history. Clearing from the sheet reloads the page; other open pages
+  stay until they load again. The list shows the sites with cookies, then those only known from history
+  or site settings, saying that Fetch cannot tell whether they stored anything else, or how much. A
+  private tab offers no clearing: its site data goes when private browsing ends, and private cookies are
+  never listed. Clearing a site from a regular tab keeps private tabs' cookies, but takes what else the
+  site stored in them ([ADR 0001](decisions/0001-engine-geckoview.md)).
 - **Downloads** save the response the engine already received into the public Downloads folder
   (`MediaStore`), fetching nothing twice, so files behind a sign-in or a form and `blob:` and `data:`
   files save too. A Downloads list in the app, a sheet opened from the menu like Bookmarks and
@@ -392,7 +402,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
-for updates), every site's settings (**Sites**), **Clear browsing data** as in History, **Updates** (the self-updater: its status, a
+for updates), every site's settings (**Sites**), **Clear browsing data and history**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
@@ -404,6 +414,8 @@ About. It has no top bar: each page's large title settles into a small glass pil
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
 in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
+The Browsing data page's site search floats on glass at the bottom of the screen, above the dock in
+Compact, once there are more than ten sites **(default)**.
 Settings opens on its first page **(default)**, or on Updates from the update prompt.
 
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the

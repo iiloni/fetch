@@ -82,6 +82,23 @@ networks (`.lan`, `.internal`); any other name that resolves to one is not caugh
 SVG icons are skipped, since Android cannot decode them. These requests do not pass through
 uBlock Origin or Tracking Protection.
 
+**Sites with cookies are listed by a built-in extension too.** GeckoView can clear one site's data
+but cannot say which sites have any, or how much. A second small extension of Fetch's own
+(`assets/extensions/sitedata`), installed the first time the list or a site's sheet asks, reads regular
+browsing's cookies through the public `cookies` API and names their sites with `publicSuffix`. It has
+access to every site's cookies, but passes on only names of sites and counts. No public API lists other
+storage, so Fetch does not claim to know of it and shows no sizes. A privileged experiment API could
+reach Gecko's quota manager, but would tie Fetch to internals that change without notice with any
+GeckoView update.
+
+A site is cleared with `clearDataFromBaseDomain`. In GeckoView 162, `clearDataFromHost` takes only the
+cookies of the exact host, so clearing `www.example.com` would leave the sign-in that `example.com`
+holds. Two of GeckoView's flags are never used for one site: `SITE_DATA` includes its permissions, and
+`AUTH_SESSIONS` ends every site's HTTP sign-ins. Neither call can be limited to private browsing: they
+clear regular cookies and leave private ones, while other storage goes in both. That is why a private
+tab offers no clearing. GeckoView also reports success whatever Gecko managed to clear, so the cookies are
+counted again afterwards.
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory
