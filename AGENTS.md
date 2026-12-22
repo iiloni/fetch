@@ -31,7 +31,7 @@ show), and on a tab switch in either tier under the last tab's live page until t
 `PageStack`: at most 300 ms, then the new page fades in over it on the quick spring, or replaces it
 at once with reduced motion; tabs picked in quick succession never wait for each other's fades, and
 the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView` cut
-instead, under the cover; the status bar goes with the page in sight), the
+instead, under the cover, while a new tab's page brings itself in over the last one; the status bar goes with the page in sight), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -92,14 +92,21 @@ blurring away as the toggle's segments come into focus inside it, and the dock's
 controls growing in at their own pace once the glass has passed them, and going as it sets
 off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
-from the pill instead when that card is out of view) and a few seconds' undo
+from the pill instead when that card is out of view; a new tab's page grows out of the dock's New
+tab button, over the grid as it was left, whose cards fall back and fade) and a few seconds' undo
 for a closed regular tab: its card goes as the button is tapped or the swipe let go, and the undo
 bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
-private tab shows only its explanation), the private-tab confirmation before a link leaves
+private tab shows only its explanation; a new tab's page comes in by `NewTabEntrance` (`ui/tabs`):
+the real page, cut to a rounded surface that grows on `FetchMotion.zoom` out of the bar's pill (from
+the held tab count, the strip's New tab or the menu) or the switcher's New tab button to the whole
+screen, with the wordmark and shortcuts riding in it, over the last tab's live page,
+kept until it is covered when both are of the same mode and the page can be blurred (not in a
+`SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
+engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept

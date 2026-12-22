@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
@@ -38,7 +39,8 @@ data class TabSwitcherCallbacks(
  * The [TabSwitcher] over the browser while [open]. It comes and goes on the zoom curve
  * (`FetchMotion.zoom`, ADR 0002), the page shrinking into its tab's card and the card growing back
  * into the page, or the tab just picked growing into its page; when that card is out of view
- * the switcher grows out of the pill instead (see [TabSwitcherTransition]). Given the [bar]'s
+ * the switcher grows out of the pill instead (see [TabSwitcherTransition]). A new tab's page
+ * grows out of the New tab button ([newTab]), over the grid as the user left it. Given the [bar]'s
  * pill, the dock's Tabs / Private toggle grows out of it and goes back into it, the pill's face
  * giving way to the toggle's, as Catch's dock becomes a note's toolbar. The page is never
  * moved or detached for it. It shows the set [showingPrivate] picks, which only changes what is
@@ -61,6 +63,7 @@ fun TabSwitcherHost(
     pictures: TabPictures? = null,
     liveBlur: Boolean = true,
     bar: BarAnchor? = null,
+    newTab: NewTabEntrance = rememberNewTabEntrance(),
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
@@ -69,10 +72,12 @@ fun TabSwitcherHost(
     val latestTabs by rememberUpdatedState(tabs)
     val transition = rememberTabSwitcherTransition()
     transition.bar = bar
+    transition.newTab = newTab
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
-    // A new tab has no card to grow from yet (and the tabs passed in may not show it yet).
-    var openedNewTab by remember { mutableStateOf(false) }
+    // The tabs as a new tab was opened. The switcher leaves showing these: the new tab's page is
+    // already growing over them, so its card has no place among them.
+    var leftWith by remember { mutableStateOf<BrowserTabsState?>(null) }
 
     fun commitPendingClose() {
         val tab = pendingClose ?: return
@@ -84,7 +89,7 @@ fun TabSwitcherHost(
         val progress = transition.progress
         if (open) {
             picked = null
-            openedNewTab = false
+            leftWith = null
             val id = latestTabs.activeTabId
             // Coming in from the page: the grid lays its cards out first, so the hero knows
             // where it lands, and its card loads the picture the hero covers the page with.
@@ -101,10 +106,17 @@ fun TabSwitcherHost(
             haptics.sheetOpen()
         } else {
             commitPendingClose()
-            if (progress.value == 0f) return@LaunchedEffect
-            transition.startFlight(if (openedNewTab) null else picked ?: latestTabs.activeTabId, opening = false)
-            progress.animateTo(0f, motion.zoom(progress.value))
-            transition.endFlight()
+            val opened = newTab.flight?.takeIf { it.fromSwitcher }
+            try {
+                if (progress.value == 0f) return@LaunchedEffect
+                transition.startFlight(if (opened != null) null else picked ?: latestTabs.activeTabId, opening = false)
+                val zoom = motion.zoom<Float>(progress.value)
+                opened?.let { launch { it.progress.animateTo(1f, zoom) } }
+                progress.animateTo(0f, zoom)
+                transition.endFlight()
+            } finally {
+                newTab.end(opened)
+            }
         }
     }
     val latestOpen by rememberUpdatedState(open)
@@ -130,18 +142,20 @@ fun TabSwitcherHost(
     if (present) {
         DisposableEffect(transition) { onDispose { transition.switcherGone() } }
         val hidden = pendingClose?.id
+        val listed = leftWith?.takeUnless { open } ?: tabs
 
         fun TabModel.toCard(activeId: String?) =
             TabCard(id, title(this), host(this), isActive = id == activeId, url = url)
 
         // Once the switcher is leaving, its cards and buttons no longer act: the hero is already
-        // on its way back to the page it was given.
+        // on its way back to the page it was given. Nor once it makes way for a new tab, which a
+        // second quick tap can find before the switcher knows that it is closed.
         fun whileOpen(action: () -> Unit) {
-            if (latestOpen) action()
+            if (latestOpen && !newTab.leavesSwitcher) action()
         }
         TabSwitcher(
-            normalTabs = tabs.normalTabs.filter { it.id != hidden }.map { it.toCard(tabs.activeNormalTabId) },
-            privateTabs = tabs.privateTabs.map { it.toCard(tabs.activePrivateTabId) },
+            normalTabs = listed.normalTabs.filter { it.id != hidden }.map { it.toCard(listed.activeNormalTabId) },
+            privateTabs = listed.privateTabs.map { it.toCard(listed.activePrivateTabId) },
             showingPrivate = showingPrivate,
             pictures = pictures,
             undoTitle = pendingClose?.let(title),
@@ -176,7 +190,9 @@ fun TabSwitcherHost(
                     },
                     onNewTab = {
                         whileOpen {
-                            openedNewTab = true
+                            haptics.tabSwitch()
+                            leftWith = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id != pendingClose?.id })
+                            newTab.beginFromSwitcher(transition.newTabButton)
                             callbacks.onNewTab(showingPrivate)
                             commitPendingClose()
                         }
