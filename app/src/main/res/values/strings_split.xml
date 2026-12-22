@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="split_divider">Split view divider</string>
+    <string name="split_share">Left pane %1$d percent</string>
+    <string name="split_menu">Split view</string>
+    <string name="split_swap">Swap sides</string>
+    <string name="split_exit">Exit split view</string>
+    <string name="split_close_other">Close other tab</string>
+    <string name="split_drop_here">Open here</string>
+    <string name="split_open_left">Open in split view on the left</string>
+    <string name="split_open_right">Open in split view on the right</string>
+    <string name="split_tab_state">In split view</string>
+</resources>

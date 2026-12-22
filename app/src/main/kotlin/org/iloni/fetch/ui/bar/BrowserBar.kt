@@ -274,6 +274,7 @@ fun BrowserBar(
     navigation: NavigationChrome = NavigationChrome(),
     swipeFollower: PillSwipeFollower? = null,
     addresses: AddressSlide = AddressSlide.Still,
+    lift: TabLift? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -345,6 +346,7 @@ fun BrowserBar(
                     } ?: Modifier,
                 swipeable = transition.targetState == EnterExitState.Visible,
                 face = stripFace,
+                lift = lift,
             )
         }
 

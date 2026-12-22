@@ -301,6 +301,11 @@ sealed interface EngineEvent {
     data class DownloadRequested(
         val request: DownloadRequest,
     ) : EngineEvent
+
+    /** The user held a finger on a link (or right-clicked it). What to offer for it is up to the app. */
+    data class LinkLongPressed(
+        val link: PageLink,
+    ) : EngineEvent
 }
 
 /**

@@ -218,6 +218,65 @@ object FetchIcons {
         }
     }
 
+    /** Two panes side by side: split view. */
+    val SplitView: ImageVector by lazy {
+        icon("SplitView") {
+            roundedRect(3f, 5f, 21f, 19f, radius = 2.5f)
+            moveTo(12f, 5f)
+            lineTo(12f, 19f)
+        }
+    }
+
+    /** One pane, as wide as it goes: out of split view. */
+    val SplitExit: ImageVector by lazy {
+        icon("SplitExit") {
+            roundedRect(3f, 5f, 21f, 19f, radius = 2.5f)
+            moveTo(9.5f, 9.75f)
+            lineTo(7.25f, 12f)
+            lineTo(9.5f, 14.25f)
+            moveTo(14.5f, 9.75f)
+            lineTo(16.75f, 12f)
+            lineTo(14.5f, 14.25f)
+        }
+    }
+
+    /** Two arrows passing each other: swap sides. */
+    val Swap: ImageVector by lazy {
+        icon("Swap") {
+            moveTo(4f, 8.5f)
+            lineTo(20f, 8.5f)
+            moveTo(16f, 4.5f)
+            lineTo(20f, 8.5f)
+            moveTo(20f, 15.5f)
+            lineTo(4f, 15.5f)
+            moveTo(8f, 19.5f)
+            lineTo(4f, 15.5f)
+        }
+    }
+
+    /** An eye: a look at a page without going there. */
+    val Peek: ImageVector by lazy {
+        icon("Peek") {
+            moveTo(2.5f, 12f)
+            quadTo(12f, 0.5f, 21.5f, 12f)
+            quadTo(12f, 23.5f, 2.5f, 12f)
+            close()
+            circle(12f, 12f, 2.75f)
+        }
+    }
+
+    /** One sheet over another: copy. */
+    val Copy: ImageVector by lazy {
+        icon("Copy") {
+            roundedRect(8.5f, 8.5f, 20f, 20f, radius = 2f)
+            moveTo(5f, 15.5f)
+            lineTo(4f, 15.5f)
+            lineTo(4f, 4f)
+            lineTo(15.5f, 4f)
+            lineTo(15.5f, 5f)
+        }
+    }
+
     /** A crescent moon: dark pages. */
     val Moon: ImageVector by lazy {
         icon("Moon") {

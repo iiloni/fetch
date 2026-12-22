@@ -2,6 +2,7 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.PointF
 import android.graphics.SurfaceTexture
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -45,6 +46,10 @@ internal class FetchGeckoView(
 
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
+
+    /** Where the page was last touched or clicked, in the window's pixels. */
+    var lastTouch: PointF? = null
+        private set
 
     /** Whether the backend in use tells when its frames reach the screen: a `TextureView` does. */
     val reportsFrames: Boolean get() = texture != null
@@ -102,6 +107,7 @@ internal class FetchGeckoView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()
+                rememberTouch(event)
                 val gesture = tracker.down(event.x, event.y)
                 val atTop = isPageAtTop()
                 // The engine answers asynchronously, usually before the drag passes the slop. On a
@@ -138,7 +144,15 @@ internal class FetchGeckoView(
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_SCROLL) onUserInput?.invoke()
+        // A mouse's right button.
+        if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) rememberTouch(event)
         return super.onGenericMotionEvent(event)
+    }
+
+    private fun rememberTouch(event: MotionEvent) {
+        val at = IntArray(2)
+        getLocationInWindow(at)
+        lastTouch = PointF(at[0] + event.x, at[1] + event.y)
     }
 
     override fun onKeyDown(

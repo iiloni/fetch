@@ -41,6 +41,7 @@ import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.downloads.DownloadPromptHost
 import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
+import org.iloni.fetch.ui.prompts.rememberAskingSession
 import org.iloni.fetch.ui.settings.SettingsHost
 import org.iloni.fetch.ui.settings.SettingsPage
 import org.iloni.fetch.ui.splash.AndroidSplashLayer
@@ -154,7 +155,9 @@ class MainActivity : ComponentActivity() {
                         openPage = settingsOpenPage,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
-                    EnginePromptHost(session = session)
+                    val paired by container.browser.pairedSession.collectAsStateWithLifecycle()
+                    val peek by container.browser.peek.collectAsStateWithLifecycle()
+                    EnginePromptHost(session = rememberAskingSession(peek?.session, session, paired))
                     DownloadPromptHost(downloads = container.downloadManager)
                     UpdatePromptHost(
                         updater = container.updater,

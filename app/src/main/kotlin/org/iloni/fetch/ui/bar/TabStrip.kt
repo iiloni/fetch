@@ -102,6 +102,8 @@ data class TabStripItem(
     val url: String = "",
     /** False for the stand-in the bar shows before the tabs are back, which has nothing to close. */
     val closable: Boolean = true,
+    /** Whether its page is on screen in one of the split view's panes. */
+    val inSplit: Boolean = false,
 )
 
 /**
@@ -184,6 +186,9 @@ internal data class TabStripActions(
  * follows the finger with resistance and ticks where releasing commits. A drag that starts
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
+ * Press and hold lifts a tab out of the strip, to be dragged to a side of the screen ([lift]); its chip
+ * leaves an empty place until it is back or has landed.
+ *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
  * and across tier changes. [face], when given, records what is on the strip's glass, for the
  * tab switcher to show while the bar lends it the strip. [swipeable] is false while it leaves, so a swipe on the way out
@@ -198,15 +203,19 @@ internal fun TabStrip(
     modifier: Modifier = Modifier,
     swipeable: Boolean = true,
     face: GraphicsLayer? = null,
+    lift: TabLift? = null,
 ) {
     val spacing = FetchTheme.spacing
     val swipes =
         rememberPillSwipeState(hasPrevious = false, hasNext = false, sideways = false) { swipe ->
             if (swipe == PillSwipe.TabSwitcher) actions.onSwipeUp()
         }
+    val endZone = spacing.touchTarget + NEW_TAB_FEATHER
     Box(
         modifier =
             modifier
+                // First of all: once a tab is lifted, nothing else in the strip follows the finger.
+                .tabLifting(lift, list, tabs, spacing.pillInset, endZone, enabled = swipeable)
                 // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
                 .pillSwipes(swipes, enabled = swipeable, pass = PointerEventPass.Initial)
                 .graphicsLayer { translationY = swipes.offsetY }
@@ -215,7 +224,6 @@ internal fun TabStrip(
                 .then(if (face != null) Modifier.recordingInto(face) else Modifier)
                 .testTag(TAB_STRIP_TAG),
     ) {
-        val endZone = spacing.touchTarget + NEW_TAB_FEATHER
         val chips = rememberGraphicsLayer()
         BoxWithConstraints(Modifier.fillMaxSize().padding(spacing.pillInset)) {
             val gap = spacing.xs
@@ -242,9 +250,11 @@ internal fun TabStrip(
                         isPrivate = isPrivate,
                         showClose = tab.closable && (tab.isActive || closeOnEveryChip),
                         actions = actions,
+                        lift = lift,
                         modifier =
                             Modifier
                                 .width(chipWidth)
+                                .graphicsLayer { alpha = if (lift?.liftedId == tab.id) 0f else 1f }
                                 .animateItem(
                                     fadeInSpec = motion.quick(),
                                     placementSpec = motion.bar(),
@@ -623,6 +633,7 @@ private fun TabChip(
     showClose: Boolean,
     actions: TabStripActions,
     modifier: Modifier = Modifier,
+    lift: TabLift? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -630,12 +641,25 @@ private fun TabChip(
     val title = tab.title.ifEmpty { stringResource(R.string.tab_untitled) }
     val closeLabel = stringResource(R.string.tab_close, title)
     val privateLabel = stringResource(R.string.tabs_segment_private)
+    val splitLabel = stringResource(R.string.split_tab_state)
+    val openLeft = stringResource(R.string.split_open_left)
+    val openRight = stringResource(R.string.split_open_right)
+    val offersSides = tab.closable && lift?.offersSides == true
+    val paired = tab.inSplit && !tab.isActive
     Box(
         modifier =
             modifier
                 .fillMaxHeight()
                 // The active tab's backing is the strip's, which slides between tabs.
-                .clip(shape),
+                .clip(shape)
+                // The other tab on screen, ringed where the active one is filled.
+                .then(
+                    if (paired) {
+                        Modifier.border(1.5.dp, if (isPrivate) colors.privateAccent else colors.accent, shape)
+                    } else {
+                        Modifier
+                    },
+                ),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -651,16 +675,32 @@ private fun TabChip(
                     .semantics {
                         selected = tab.isActive
                         // The accent marks the private set to the eye; this, to assistive technology.
-                        if (isPrivate) stateDescription = privateLabel
+                        val states = listOfNotNull(privateLabel.takeIf { isPrivate }, splitLabel.takeIf { tab.inSplit })
+                        if (states.isNotEmpty()) stateDescription = states.joinToString()
                         // Every tab can be closed, including those whose control is hidden.
                         if (tab.closable) {
                             customActions =
-                                listOf(
-                                    CustomAccessibilityAction(closeLabel) {
-                                        actions.onClose(tab.id)
-                                        true
-                                    },
-                                )
+                                buildList {
+                                    add(
+                                        CustomAccessibilityAction(closeLabel) {
+                                            actions.onClose(tab.id)
+                                            true
+                                        },
+                                    )
+                                    // What dragging the chip to a side does.
+                                    if (offersSides) {
+                                        add(
+                                            CustomAccessibilityAction(openLeft) {
+                                                lift.openBeside(tab, onLeft = true)
+                                            },
+                                        )
+                                        add(
+                                            CustomAccessibilityAction(openRight) {
+                                                lift.openBeside(tab, onLeft = false)
+                                            },
+                                        )
+                                    }
+                                }
                         }
                     }.padding(start = CHIP_START_PADDING, end = if (showClose) spacing.touchTarget else spacing.md)
                     .testTag(TAB_CHIP_TAG),
