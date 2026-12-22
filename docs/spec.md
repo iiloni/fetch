@@ -156,6 +156,9 @@ removed by long-press. A private tab shows no shortcuts, only what private brows
 
 ### Bookmarks and History
 
+Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or
+from its content once that is at the end being pulled against **(default)**.
+
 Two sheets opened from the menu, on thick glass:
 
 - **Bookmarks**: a search field, one level of named folders as filters and sections, and a

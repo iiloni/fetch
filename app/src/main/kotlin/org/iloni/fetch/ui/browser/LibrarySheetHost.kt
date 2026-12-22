@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -43,10 +46,10 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
- * the sheet spring, a tap outside dismissing it. Opening a bookmark or history entry hands its
- * address to [onOpen]. The Downloads sheet lists [downloads], and keeps it in step with the
- * system while it is open; without them it is never shown. The Site sheet is for the active tab's
- * [site], and closes when that tab no longer shows one.
+ * the sheet spring, a tap outside or a swipe up or down ([SheetSwipe]) dismissing it. Opening a
+ * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
+ * and keeps it in step with the system while it is open; without them it is never shown. The Site
+ * sheet is for the active tab's [site], and closes when that tab no longer shows one.
  */
 @Composable
 fun LibrarySheetHost(
@@ -69,20 +72,34 @@ fun LibrarySheetHost(
     val dismiss by rememberUpdatedState(onDismiss)
     val siteGone = sheet == LibrarySheet.Site && site == null
     LaunchedEffect(siteGone) { if (siteGone) dismiss() }
-    LaunchedEffect(sheet) { if (sheet != null) haptics.sheetOpen() }
+    val swipe = rememberSheetSwipe(open = sheet != null, onDismiss = { dismiss() })
+    LaunchedEffect(sheet) {
+        if (sheet != null) {
+            haptics.sheetOpen()
+            swipe.reopen()
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         if (sheet != null) DismissScrim(onDismiss, Modifier.testTag(LIBRARY_SCRIM_TAG))
         AnimatedVisibility(
-            visible = sheet != null,
+            visible = sheet != null || swipe.isLeaving,
             modifier = Modifier.fillMaxSize(),
             enter = fadeIn(motion.quick()) + slideInVertically(motion.sheet()) { it / 3 },
-            exit = fadeOut(motion.quick()) + slideOutVertically(motion.sheet()) { it / 3 },
+            exit =
+                if (swipe.ownsExit) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(motion.quick()) + slideOutVertically(motion.sheet()) { it / 3 }
+                },
         ) {
+            DisposableEffect(swipe) { onDispose { swipe.reset() } }
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        // As large as the screen, so the fading layer never cuts the glass's shadow.
+                        .graphicsLayer { alpha = swipe.alpha }
                         .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                         .padding(horizontal = spacing.sm, vertical = spacing.pillMargin),
                 contentAlignment = Alignment.BottomCenter,
@@ -92,6 +109,7 @@ fun LibrarySheetHost(
                         .widthIn(max = SHEET_MAX_WIDTH)
                         .fillMaxWidth()
                         .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                        .swipeToDismiss(swipe)
                         .consumeTaps()
                 when (shown.sheet) {
                     LibrarySheet.Bookmarks -> {
@@ -132,6 +150,7 @@ fun LibrarySheetHost(
                                         .fillMaxWidth()
                                         .fillMaxHeight(SHEET_HEIGHT_FRACTION)
                                         .wrapContentHeight(Alignment.Bottom)
+                                        .swipeToDismiss(swipe)
                                         .consumeTaps()
                                         .testTag(SITE_SHEET_TAG),
                             )
