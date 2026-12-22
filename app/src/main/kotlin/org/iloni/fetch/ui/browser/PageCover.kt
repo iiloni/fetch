@@ -61,12 +61,17 @@ internal fun rememberPageCover(
     val unpainted = opening || (!page.isBlank && !(page.hasPainted && surfacePainted))
     val underWay = opening || page.isLoading
     var gaveUp by remember(tabId) { mutableStateOf(false) }
-    LaunchedEffect(tabId, unpainted, underWay) {
+    LaunchedEffect(tabId, unpainted, underWay, page.hasPainted) {
         gaveUp = false
-        if (unpainted && !underWay) {
+        if (!unpainted) return@LaunchedEffect
+        if (page.hasPainted && !opening) {
+            // Only its surface is behind, so the cover stays, however long the page still loads.
+            delay(SURFACE_GRACE_MS)
+        } else {
+            if (underWay) return@LaunchedEffect
             delay(UNPAINTED_GRACE_MS)
-            gaveUp = true
         }
+        gaveUp = true
     }
     val visible = unpainted && !gaveUp
     var picture by remember(tabId) { mutableStateOf<ImageBitmap?>(null) }
@@ -137,6 +142,9 @@ internal fun pictureFits(
 
 /** How long a page that finished loading may still take to paint. */
 private const val UNPAINTED_GRACE_MS = 500L
+
+/** How long a painted page's surface may take, before an engine that never reports it is assumed. */
+internal const val SURFACE_GRACE_MS = 3_000L
 
 private const val SHAPE_TOLERANCE = 0.02f
 

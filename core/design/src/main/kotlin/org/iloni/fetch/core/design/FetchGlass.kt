@@ -114,6 +114,18 @@ class FetchGlassStyles internal constructor(
     /** Thin glass feathered out from the bottom of the screen ([fetchGlassEdge]). */
     val bottomEdge: HazeBlurStyle = thin.then { mask(edgeBrush(Color.Black, FetchGlassEdge.Bottom)) }
 
+    /**
+     * The bottom of a web page blurred and nothing more, feathered out ([fetchPageBottomEdge]):
+     * a tint, or more saturation, would set it apart from the page it continues.
+     */
+    val pageBottomEdge: HazeBlurStyle =
+        HazeBlurStyle {
+            blurRadius(24.dp)
+            noiseFactor(0f)
+            colorEffects(emptyList())
+            mask(edgeBrush(Color.Black, FetchGlassEdge.Bottom))
+        }
+
     private fun blurStyle(
         tint: Color,
         fallback: Color,

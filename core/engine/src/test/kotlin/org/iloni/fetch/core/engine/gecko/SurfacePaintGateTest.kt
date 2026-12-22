@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,7 +17,7 @@ class SurfacePaintGateTest {
     private fun SurfacePaintGate.frame(
         hasPage: Boolean = true,
         flat: Boolean = false,
-    ) = onChange(hasPage) { flat }
+    ) = onChange(hasPage) { if (flat) SurfaceContent.Flat else SurfaceContent.Page }
 
     @Test
     fun aPagePaintedLongAgoStillWaitsForItsNewSurfacesFirstFrame() =
@@ -86,8 +87,22 @@ class SurfacePaintGateTest {
         }
 
     @Test
-    fun onlyOneColorIsFlat() {
-        assertTrue(isFlat(IntArray(4) { 0xFF000000.toInt() }))
-        assertFalse(isFlat(intArrayOf(-1, -1, -1, 0xFFFEFEFE.toInt())))
+    fun anEmptySurfaceIsNeverTakenForAPageHoweverLongItStays() =
+        runTest {
+            val gate = gate()
+            gate.onChange(hasPage = true) { SurfaceContent.Empty }
+            advanceTimeBy(5_000)
+            assertFalse(gate.painted.value)
+            gate.frame()
+            assertTrue(gate.painted.value)
+        }
+
+    @Test
+    fun whatASurfaceShowsIsReadFromItsPixels() {
+        val black = 0xFF000000.toInt()
+        assertEquals(SurfaceContent.Empty, surfaceContentOf(IntArray(4)))
+        assertEquals(SurfaceContent.Empty, surfaceContentOf(IntArray(4) { black }))
+        assertEquals(SurfaceContent.Flat, surfaceContentOf(IntArray(4) { -1 }))
+        assertEquals(SurfaceContent.Page, surfaceContentOf(intArrayOf(-1, -1, -1, 0xFFFEFEFE.toInt())))
     }
 }

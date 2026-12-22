@@ -45,6 +45,23 @@ class PageBackgroundColorTest {
         assertNull(pageBackgroundColor(IntArray(0)))
     }
 
+    @Test
+    fun aWideButtonIsNotThePagesBackground() {
+        // A blue button fills three quarters of every row, on cream that reaches the sides.
+        val cream = opaque(0xFDF0BE)
+        val row = List(12) { cream } + List(72) { opaque(0x007AFF) } + List(12) { cream }
+        val pixels = List(8) { row }.flatten().toIntArray()
+        assertEquals(hex(opaque(0x007AFF)), hex(pageBackgroundColor(pixels)))
+        assertEquals(hex(cream), hex(pageSideColor(pixels, width = 96)))
+    }
+
+    @Test
+    fun aHeaderThatReachesTheSidesIsTheBackgroundThere() {
+        val row = List(4) { HEADER } + List(4) { WHITE } + List(88) { HEADER }
+        assertEquals(hex(HEADER), hex(pageSideColor(List(8) { row }.flatten().toIntArray(), width = 96)))
+        assertNull(pageSideColor(IntArray(96 * 8), width = 96))
+    }
+
     private fun edge(vararg shares: Pair<Int, Int>): IntArray =
         shares
             .flatMap { (color, count) ->

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,7 +45,7 @@ internal class PageLayer(
     /** False while the page waits, under the one before it, for something to show. */
     var isRevealed by mutableStateOf(isRevealed)
 
-    /** Whether showing the page now shows it, or its picture, rather than an empty surface. */
+    /** Whether showing the page now shows it, or the picture of one still to load, not an empty surface. */
     var isReady by mutableStateOf(false)
 
     val alpha = Animatable(1f)
@@ -156,10 +157,15 @@ internal class PageStack(
         isRevealed: Boolean,
     ) = PageLayer(content, isRevealed, order = created++)
 
-    /** The topmost [count] of these; the lowest of them turns solid if others went from under it. */
+    /**
+     * At most [count] of these. Pages already on their way out go first; then the lowest, and the
+     * one above it turns solid in its place.
+     */
     private fun List<PageLayer>.atMost(count: Int): List<PageLayer> {
         if (size <= count) return this
-        val kept = takeLast(count)
+        val staying = Snapshot.withoutReadObservation { filter { it.alpha.targetValue > 0f } }
+        if (staying.size <= count) return staying
+        val kept = staying.takeLast(count)
         return listOf(layer(kept.first().content, isRevealed = true)) + kept.drop(1)
     }
 

@@ -71,7 +71,10 @@ internal fun PageStage(
                 var area by remember { mutableStateOf(Size.Zero) }
                 val hasPicture = cover.picture?.let { pictureFits(it.width, it.height, area) } ?: false
                 SideEffect {
-                    layer.isReady = content.showsNewTabPage || !cover.visible || hasPicture
+                    // A picture stands in at once for a page still to load; one that is loaded is
+                    // worth the wait for its first frame, rather than going soft and sharp again.
+                    layer.isReady =
+                        content.showsNewTabPage || !cover.visible || (hasPicture && !page.hasPainted)
                     if (isActive) onCover(cover)
                 }
                 Box(

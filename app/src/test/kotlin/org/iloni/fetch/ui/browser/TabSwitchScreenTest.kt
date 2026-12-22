@@ -100,7 +100,15 @@ class TabSwitchScreenTest {
         compose.waitForIdle()
 
         select("One", emptying = one)
-        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS + 100)
+        // Not before the hold is over: a loaded page is worth the wait.
+        repeat(12) {
+            frame()
+            compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+        }
+        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS)
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+        // However slow the surface is, it is not seen empty.
+        compose.mainClock.advanceTimeBy(1_500)
         compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
 
         compose.runOnUiThread { one.paintSurface() }

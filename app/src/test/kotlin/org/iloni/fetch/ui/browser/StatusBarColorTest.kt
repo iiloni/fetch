@@ -20,8 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.LightFetchColors
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -43,8 +44,8 @@ import kotlin.math.roundToInt
 
 /**
  * At the very top of a page the status bar takes the page's own color, read once the top has
- * settled, with icons to suit it; once the page's content scrolls under it, it is glass with the
- * theme's icons.
+ * settled, with icons to suit it; once the page's content scrolls under it, both follow the page's
+ * background there.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -71,7 +72,7 @@ class StatusBarColorTest {
         show()
         load(color = DARK)
 
-        assertTrue("the page was never read", session.pageTopColorSamples > 0)
+        assertTrue("the page was never read", session.pageEdgeSamples > 0)
         assertColor(Color(DARK), edgeColor())
         assertFalse("dark icons over a dark page", darkStatusIcons())
     }
@@ -85,14 +86,30 @@ class StatusBarColorTest {
     }
 
     @Test
-    fun contentScrolledUnderTheStatusBarGetsGlassAndTheThemesIcons() {
-        show()
-        load(color = DARK)
-
+    fun scrolledDownTheIconsSuitWhatThePageShowsThereNotTheTheme() {
+        show(darkTheme = true)
+        load(color = LIGHT)
         scrollTo(STATUS_BAR_CSS_PX * 3)
-        // The fake engine draws no page, so the glass is its tint over the page's color.
-        assertColor(LightFetchColors.glassTint.compositeOver(Color(DARK)), edgeColor())
-        assertTrue("the light theme's icons over glass", darkStatusIcons())
+        assertTrue("dark icons over a light page in the dark theme", darkStatusIcons())
+        assertTrue("dark navigation icons over a light page", darkNavigationIcons())
+
+        // Further down, the page turns dark at the top and stays light at the bottom.
+        session.pageTopColor = DARK
+        session.pageBottomColor = LIGHT
+        scrollTo(STATUS_BAR_CSS_PX * 30)
+        assertFalse(darkStatusIcons())
+        assertTrue(darkNavigationIcons())
+    }
+
+    @Test
+    fun withoutLiveBlurTheStatusBarTakesTheColorAtThePagesTopAsItIsScrolled() {
+        settings.current.value = BrowserSettings(preferLiveBlur = false)
+        show(darkTheme = true)
+        load(color = DARK)
+        session.pageTopColor = LIGHT
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        val flat = Color(LIGHT).copy(alpha = DarkFetchColors.glassFallbackTint.alpha)
+        assertColor(flat.compositeOver(Color(DARK)), edgeColor())
     }
 
     @Test
@@ -100,29 +117,47 @@ class StatusBarColorTest {
         show()
         load(color = DARK)
         scrollTo(STATUS_BAR_CSS_PX * 3)
-        val samples = session.pageTopColorSamples
+        val samples = session.pageEdgeSamples
 
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread { session.scrollTo(0) }
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
-        assertEquals("not read again yet", samples, session.pageTopColorSamples)
+        assertEquals("not read again yet", samples, session.pageEdgeSamples)
         assertColor(Color(DARK), edgeColor())
         assertFalse(darkStatusIcons())
         compose.mainClock.autoAdvance = true
     }
 
     @Test
-    fun nothingIsReadWhileThePageIsScrolledDown() {
-        show()
+    fun aLongScrollIsReadAFewTimesASecondNotEveryFrame() {
+        show(darkTheme = true)
         load(color = DARK)
-        val samples = session.pageTopColorSamples
+        val samples = session.pageEdgeSamples
 
-        scrollTo(400, 600, 900)
-        assertEquals(samples, session.pageTopColorSamples)
+        compose.mainClock.autoAdvance = false
+        session.pageTopColor = LIGHT
+        repeat(SCROLL_FRAMES) { frame ->
+            compose.runOnUiThread { session.scrollTo((frame + 1) * 100) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        val reads = session.pageEdgeSamples - samples
+        assertTrue("$reads reads over about a second", reads in 3..8)
+        assertTrue("the icons keep up while it moves", darkStatusIcons())
+        compose.mainClock.autoAdvance = true
+    }
 
-        scrollTo(0)
-        assertTrue("read again back at the top", session.pageTopColorSamples > samples)
+    @Test
+    fun aButtonAtTheTopOfAScrolledPageIsNotItsBackground() {
+        settings.current.value = BrowserSettings(preferLiveBlur = false)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        session.pageTopColor = DARK
+        session.pageBackground = LIGHT
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        assertTrue("the icons suit the background", darkStatusIcons())
+        val flat = Color(LIGHT).copy(alpha = DarkFetchColors.glassFallbackTint.alpha)
+        assertColor(flat.compositeOver(Color(LIGHT)), edgeColor())
     }
 
     @Test
@@ -188,9 +223,9 @@ class StatusBarColorTest {
         assertTrue("the light theme's icons over the new tab page", darkStatusIcons())
     }
 
-    private fun show() {
+    private fun show(darkTheme: Boolean = false) {
         compose.setContent {
-            FetchTheme(darkTheme = false) {
+            FetchTheme(darkTheme = darkTheme) {
                 BrowserScreen(
                     controller = controller,
                     settings = settings,
@@ -248,6 +283,11 @@ class StatusBarColorTest {
             WindowCompat.getInsetsController(compose.activity.window, host).isAppearanceLightStatusBars
         }
 
+    private fun darkNavigationIcons(): Boolean =
+        compose.runOnUiThread {
+            WindowCompat.getInsetsController(compose.activity.window, host).isAppearanceLightNavigationBars
+        }
+
     /** The middle of the status bar. Robolectric can hand back a stale picture until a redraw. */
     private fun edgeColor(): Color {
         compose.runOnUiThread { host.invalidate() }
@@ -275,5 +315,8 @@ class StatusBarColorTest {
         const val LIGHT = 0xFFF4EBD0.toInt()
         const val SETTLE_MS = 200L
         const val REPAINT_MS = 1_000L
+
+        /** About a second of frames. */
+        const val SCROLL_FRAMES = 60
     }
 }

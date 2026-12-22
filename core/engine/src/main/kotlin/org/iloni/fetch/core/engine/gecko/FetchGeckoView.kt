@@ -69,18 +69,17 @@ internal class FetchGeckoView(
     }
 
     /**
-     * Whether what is on screen is one flat color (or nothing), as before the page's first frame:
-     * read back small, in the time of a few rows. A `SurfaceView` cannot be read at once, so its
-     * frames are taken to hold the page.
+     * What is on screen, read back small, in the time of a few rows. A `SurfaceView` cannot be
+     * read at once, so its frames are taken to hold the page.
      */
-    fun showsFlatColor(): Boolean {
-        val texture = texture ?: return false
-        if (!texture.isAvailable) return true
-        val frame = texture.getBitmap(FLAT_SAMPLE_PX, FLAT_SAMPLE_PX) ?: return true
-        val pixels = IntArray(FLAT_SAMPLE_PX * FLAT_SAMPLE_PX)
-        frame.getPixels(pixels, 0, FLAT_SAMPLE_PX, 0, 0, FLAT_SAMPLE_PX, FLAT_SAMPLE_PX)
+    fun surfaceContent(): SurfaceContent {
+        val texture = texture ?: return SurfaceContent.Page
+        if (!texture.isAvailable) return SurfaceContent.Empty
+        val frame = texture.getBitmap(SAMPLE_PX, SAMPLE_PX) ?: return SurfaceContent.Empty
+        val pixels = IntArray(SAMPLE_PX * SAMPLE_PX)
+        frame.getPixels(pixels, 0, SAMPLE_PX, 0, 0, SAMPLE_PX, SAMPLE_PX)
         frame.recycle()
-        return isFlat(pixels)
+        return surfaceContentOf(pixels)
     }
 
     /** Listens in on [texture] ahead of GeckoView, which has no callback for a frame shown. */
@@ -147,7 +146,7 @@ internal class FetchGeckoView(
 }
 
 /** Fine enough to catch a line of text or a header on a large screen. */
-private const val FLAT_SAMPLE_PX = 64
+private const val SAMPLE_PX = 64
 
 internal fun RenderBackend.toGecko(): Int =
     when (this) {

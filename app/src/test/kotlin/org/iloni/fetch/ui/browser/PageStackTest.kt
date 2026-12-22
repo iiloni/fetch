@@ -127,6 +127,22 @@ class PageStackTest {
     }
 
     @Test
+    fun aPageOnItsWayOutNeverTurnsSolidAgainForTabsThatFollow() {
+        show()
+        fadeHalfwayTo("b")
+        select("a")
+        frames(1)
+        select("c")
+        frames(1)
+        ready("c")
+        frames(1)
+        select("d")
+        frames(1)
+        assertTrue("a stays under them: ${onScreen()}", "a" in onScreen() && alpha("a") == 1f)
+        assertTrue("b came back: ${onScreen()}", "b" !in onScreen() || alpha("b") < 1f)
+    }
+
+    @Test
     fun howeverFastTabsChangeSomeSolidPageIsOnScreen() {
         show()
         val tabs = listOf("b", "c", "a", "c", "b", "d", "a", "b", "a", "d", "c")

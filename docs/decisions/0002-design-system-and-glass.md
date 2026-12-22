@@ -64,16 +64,17 @@ paint, by the tab's last picture when it was taken in the same layout and by the
 background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
 color, and a `TextureView` ignores part of it.
 
-**A tab switch hands one live page over to the next.** Each session is shown by a view of its own,
-whose surface is empty until the engine's first frame in it, for a loaded tab too, which flashed
-the background on every switch. So the last tab's view stays up, untouchable, until the new
-surface has the page, and the new page then fades in over it on `quick` (`PageStack`). The live
-view needs no capture and stays sharp, where the tab's 480 px picture would not. A frame alone
-does not prove the page is there, since the engine also sends blank ones, so a surface counts once
-it is not one flat color, or half a second later for a page that is. After 300 ms the tab's cover
-stands in rather than holding the old page any longer. The fade has no slide: page-sized text
-moving under a fade shimmers, and direction is left to gestures. With reduced motion the page is
-replaced at once, still only when the new one is there.
+**A tab switch hands one live page over to the next.** Each session is shown by a view of its
+own, whose surface is empty until the engine's first frame in it, for a loaded tab too, which
+flashed the background on every switch. So the last tab's view stays up, untouchable, until the
+new surface has the page, and the new page then fades in over it on `quick` (`PageStack`). The
+live view needs no capture and stays sharp, where the tab's 480 px picture would not. A frame
+alone does not prove the page is there, since the engine also sends blank ones, so a surface
+counts once it is not one flat color, or half a second later for a page that is. After 300 ms,
+or at once for a page still to load that has a picture, the tab's cover stands in rather than
+holding the old page any longer. The fade has no slide: page-sized text moving under a fade
+shimmers, and direction is left to gestures. With reduced motion the page is replaced at once,
+still only when the new one is there.
 
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView
@@ -93,35 +94,56 @@ layer the glass owns. Without it, a container that adds and removes layout modif
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
 
-**The page stays clear of the status bar, which takes the page's color at the top and glass
-over its content.** The page starts below the status bar (`FetchTopSafeArea`), so its top is
+**The page stays clear of the status bar, which takes the page's own colors.** The page starts below the status bar (`FetchTopSafeArea`), so its top is
 always in full view, and `FetchStatusBarEdge` fills the status bar as if the page ran on up
 under it. At the very top of the page nothing of it is under the status bar, so the status
-bar is the page's own background color, flat: `EngineSession.samplePageTopColor` reads a
-thin strip along the top of the page straight from the view GeckoView renders into
+bar is the page's own background color, flat: `EngineSession.samplePageEdgeColors` reads thin
+strips along the top and bottom of the page straight from the view GeckoView renders into
 (`TextureView.getBitmap` scaled down, or `PixelCopy` of a `SurfaceView`), and
-`pageBackgroundColor` takes its most common shade, so text and icons drop out. It is read
-only while the page sits at its very top, where nothing under the status bar moves, once it
-settles there and again a second later for headers painted late; each tab keeps its page's
-color, so coming back to the top or to the tab shows it at once. The status bar's icons turn
+`pageBackgroundColor` takes each one's most common shade, so text and icons drop out. They are
+read once the page settles, wherever it is scrolled to, and again a second later for what paints
+late, and every 150 ms while it moves, so few frames wait for a readback; each tab keeps its page's colors,
+so coming back to the top or to the tab shows them at once. The system bars' icons turn
 dark over a light color and light over a dark one, by the luminance (0.179) at which black
-and white contrast equally. As the page's content scrolls up under the status bar, glass
+and white contrast equally, at any scroll position; over Fetch's own screens they follow the
+theme. As the page's content scrolls up under the status bar, glass
 fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
-continues without a seam, blurred by 32 dp so text and pictures become color alone, under
-`glassTint`, and feathered out over the first 12 dp of the page so there is no hard line. A
+continues without a seam, blurred by 32 dp so text and pictures become color alone, and
+feathered out over the first 12 dp of the page so there is no hard line. The theme does not tint
+it: under `glassTint`, a dark theme laid brown bands over a white page. Instead the page's own
+background veils it at 80%: bare, a bold button nearing the top poured its color down the status
+bar, mirrored, against the scroll. That background is read from the sides of the top 32 dp of
+the page (`pageSideColor`), which buttons and pictures keep clear of while headers and banners
+reach them, and the veil fades from one to the next. A
 recording holds drawing commands, not pixels, so the glass follows every frame of the page
-with nothing read back; over glass the icons follow the theme, as `content` does. Two
+with nothing read back; the veil and the icons follow within a moment. Two
 earlier tries failed on a device: stretching the page's top pixel row up drew its text as
 streaks, and a color sampled from the page as it scrolled lagged behind it. Until a page's
 color is known the status bar is glass. Redrawing the page needs a page Compose can draw, as
-a live blur does: over a `SurfaceView`, or with live blur off, the glass is flat
-`glassFallbackTint`, feathered alike, and under reduced transparency it is `surfaceElevated`
-with a crisp edge. The safe area reads the system bars' insets ignoring their visibility, so
+a live blur does: over a `SurfaceView`, or with live blur off, the glass is that
+background alone, as opaque as `glassFallbackTint` and feathered alike, and under reduced
+transparency it is that color, opaque, with a crisp edge (the theme's own until it is known). The safe area reads the system bars' insets ignoring their visibility, so
 the page keeps its size while the bars animate. In fullscreen and picture-in-picture the
 page takes the whole screen, and Fetch's new tab page paints its own background under the
 status bar.
+
+**The page scrolls under feathered glass at the foot of the full bar.** While the bar is browsing
+a loaded page, in either tier, `BarEdge` blurs a band of the page (`fetchPageBottomEdge`) across
+the bottom of the window, in the page's own colors with no tint, as the status bar does (Settings'
+edges, over Fetch's own background, keep the theme's glass): solid along the edge, covering the space below
+the bar, then easing out until it is clear halfway up the bar, so there is no hard line and the
+page above the bar stays as it is. (A first version reached 32 dp above the bar's margin and took
+too much of the page.) It belongs to the full bar, so it fades out on `quick` as the bar collapses
+to the mini-pill or hides, and shows for no other state: not while editing or finding, with the
+page's keyboard up, in fullscreen or picture-in-picture, under the tab switcher or Settings, nor
+over the new tab page, which has nothing scrolling under the bar. The menu and sheets leave it, as
+they leave the bar. It is drawn between the page and the bar, outside what glass blurs, so the
+pill, the strip and the band each blur the page itself and never one another's glass. It takes no
+touches. Without a live blur it is the color last read at the bottom of the page, nearly opaque and
+feathered alike; under reduced transparency it is that color, solid, ending crisp at the same
+height. Until that color is known it draws nothing.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and

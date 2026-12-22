@@ -152,13 +152,14 @@ interface EngineSession : AutoCloseable {
     suspend fun captureThumbnail(maxWidthPx: Int = THUMBNAIL_MAX_WIDTH_PX): Bitmap?
 
     /**
-     * The color behind the top of the page as it is shown, as an ARGB color: the most common
-     * color along the page's top edge, so text, icons and other details there do not count
-     * ([pageBackgroundColor]). Read from a few rows of pixels, cheap enough to ask whenever
-     * the page settles. Null when the session is not on screen, shows a blank page or nothing
-     * yet, or its pixels cannot be read back.
+     * The colors behind the top and the bottom of the page as it is shown: the most common
+     * color along each edge, so text, icons and other details there do not count
+     * ([pageBackgroundColor]), and the page's background at its top ([pageSideColor]). Read
+     * from a small picture of the page, cheap enough to ask a few times a second, but not on
+     * every frame of a scroll. Null when the session is not on screen, shows a blank page or
+     * nothing yet, or its pixels cannot be read back.
      */
-    suspend fun samplePageTopColor(): Int?
+    suspend fun samplePageEdgeColors(): PageEdgeColors?
 
     /**
      * Find in page: what is searched for, which match is selected and how many there are.
