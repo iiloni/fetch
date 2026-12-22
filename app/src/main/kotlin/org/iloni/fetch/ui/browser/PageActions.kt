@@ -181,15 +181,15 @@ internal class MenuClosing(
 
 /**
  * The icon row along the top of the menu, without what has its button [onBar]: forward, reload or
- * stop, share and the bookmark star.
+ * stop, share and the bookmark star. One left alone is a row of the menu instead ([menuItems]).
  */
 internal fun menuActions(
     actions: Map<BarAction, BrowserAction>,
     onBar: BarButtons,
     menu: MenuClosing,
 ): List<MenuAction> =
-    MENU_ICONS.mapNotNull { id ->
-        val action = actions[id]?.takeIf { id !in onBar } ?: return@mapNotNull null
+    menuIcons(actions, onBar).takeIf { it.size > 1 }.orEmpty().map { action ->
+        val id = action.id
         MenuAction(
             label = action.label,
             icon = action.icon,
@@ -215,8 +215,8 @@ internal fun menuItems(
     menu: MenuClosing,
 ): List<MenuItem> =
     buildList {
-        for (id in MENU_ROWS) {
-            val action = actions[id]?.takeIf { id !in onBar } ?: continue
+        val lone = listOfNotNull(menuIcons(actions, onBar).singleOrNull())
+        for (action in lone + MENU_ROWS.mapNotNull { actions[it] }.filter { it.id !in onBar }) {
             add(
                 MenuItem(
                     label = action.label,
@@ -224,7 +224,7 @@ internal fun menuItems(
                     onClick = menu.closing(action.onClick),
                     enabled = action.enabled,
                     checked = action.checked,
-                    tag = MENU_TAGS[id],
+                    tag = MENU_TAGS[action.id],
                     detail = action.detail,
                 ),
             )
@@ -249,6 +249,11 @@ internal fun menuItems(
             )
         }
     }
+
+private fun menuIcons(
+    actions: Map<BarAction, BrowserAction>,
+    onBar: BarButtons,
+): List<BrowserAction> = MENU_ICONS.mapNotNull { actions[it] }.filter { it.id !in onBar }
 
 private val MENU_ICONS = listOf(BarAction.Forward, BarAction.Reload, BarAction.Share, BarAction.Bookmark)
 

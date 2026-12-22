@@ -4,7 +4,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
 import java.net.URLDecoder
 import kotlin.math.abs
@@ -229,8 +231,20 @@ private fun searchQuery(
     }
 }
 
-/** The form the full bar has in [tier]. */
-fun barForm(tier: LayoutTier): BarForm = if (tier == LayoutTier.Expanded) BarForm.OneRow else BarForm.Pill
+/** The form the full bar has in [tier], laid out in [style] where it is Expanded. */
+fun barForm(
+    tier: LayoutTier,
+    style: ExpandedBarStyle,
+): BarForm =
+    when {
+        tier != LayoutTier.Expanded -> BarForm.Pill
+        style == ExpandedBarStyle.TwoRows -> BarForm.TwoRows
+        else -> BarForm.OneRow
+    }
+
+/** How tall the full bar of this [form] is: a pill, or the tab strip's row on top of the address row. */
+fun FetchSpacing.barHeight(form: BarForm): Dp =
+    if (form == BarForm.TwoRows) pillHeight + touchTarget + pillInset else pillHeight
 
 /**
  * How many buttons fit on a bar of this form [width] wide beside its own controls, leaving the address
@@ -265,9 +279,11 @@ fun pillPlacement(
     mode: BarMode,
     strategy: CollapseStrategy,
     side: UrlPillSide,
+    style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
 ): PillPlacement {
     val sideBias = if (side == UrlPillSide.Right) 1f else -1f
-    val homeBias = if (tier == LayoutTier.Expanded) sideBias else 0f
+    // The card of two rows is as wide as the row, and what it turns into stays in the middle of it.
+    val homeBias = if (barForm(tier, style) == BarForm.OneRow) sideBias else 0f
     return when {
         // The address field, wider than the URL pill, takes the middle of the row in either tier.
         mode == BarMode.Editing -> PillPlacement(0f, mini = false, hidden = false)

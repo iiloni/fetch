@@ -61,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -139,6 +140,7 @@ import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barForm
+import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
@@ -440,6 +442,8 @@ fun BrowserScreen(
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
 
+    val barForm = barForm(tier, browserSettings.expandedBarStyle)
+    val barHeight = FetchTheme.spacing.barHeight(barForm)
     // Back and Forward leave their own pill for the bar.
     val navigationFloats = NAVIGATION.any { it !in barAnchor.buttons }
     for (visible in listOfNotNull(session, pairedSession)) {
@@ -447,6 +451,8 @@ fun BrowserScreen(
         key(visible) {
             ToolbarGeometry(
                 session = visible,
+                barHeight = barHeight,
+                navigationFloats = navigationFloats,
                 mode = mode,
                 strategy = browserSettings.collapseStrategy,
                 hidden = barHidden,
@@ -791,6 +797,7 @@ fun BrowserScreen(
                             onBackgroundTap = { if (editing) stopEditing() },
                             splash = splash.takeIf { isActive },
                             entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
+                            barHeight = barHeight,
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -881,7 +888,6 @@ fun BrowserScreen(
             )
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
-            val barForm = barForm(tier)
             val pinned = browserSettings.barButtons(barForm)
             val bookmark =
                 rememberBookmarkToggle(
@@ -996,6 +1002,7 @@ fun BrowserScreen(
                             canGoBack = tabBack != null,
                             canGoForward = page.canGoForward,
                         ),
+                    style = browserSettings.expandedBarStyle,
                     pinned = pinned,
                     pageActions = pageActions,
                     tooltips = tooltips,
@@ -1022,7 +1029,7 @@ fun BrowserScreen(
                         ).padding(
                             start = FetchTheme.spacing.gutter,
                             end = FetchTheme.spacing.gutter,
-                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
+                            bottom = barHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
             )
             val write = rememberLibraryWriter()
@@ -1235,11 +1242,14 @@ private fun shareLink(
 /**
  * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
  * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
- * above it while that shows ([navigation]), less while collapsed.
+ * above it while that shows ([navigation]), less while collapsed. With both on the bar there is no
+ * such pill ([navigationFloats]), and the page need never leave room for it.
  */
 @Composable
 private fun ToolbarGeometry(
     session: EngineSession?,
+    barHeight: Dp,
+    navigationFloats: Boolean,
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
@@ -1249,9 +1259,9 @@ private fun ToolbarGeometry(
     val density = LocalDensity.current
     val spacing = FetchTheme.spacing
     val navigationBar = WindowInsets.navigationBars.getBottom(density)
-    val bar = navigationBar + with(density) { (spacing.pillHeight + spacing.pillMargin * 2).roundToPx() }
+    val bar = navigationBar + with(density) { (barHeight + spacing.pillMargin * 2).roundToPx() }
     val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
-    val full = bar + navigationPill
+    val full = bar + if (navigationFloats) navigationPill else 0
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
     val visible =
         when {

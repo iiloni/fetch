@@ -205,6 +205,19 @@ class BarButtonsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theLastIconOfTheMenuIsARowOfItsOwn() {
+        show(
+            BarButtons(after = listOf(BarAction.Forward, BarAction.Reload, BarAction.Bookmark)),
+            window = TABLET,
+            form = BarForm.OneRow,
+        )
+        load()
+        openMenu()
+        compose.onNodeWithTag(MENU_SHARE_TAG).assertTextEquals("Share").assertIsEnabled()
+    }
+
+    @Test
     fun anActionThisBrowserHasNoUseForTakesNoPlace() {
         show(BarButtons(after = listOf(BarAction.Downloads, BarAction.Share)), withDownloads = false)
         load()

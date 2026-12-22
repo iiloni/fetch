@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -116,7 +117,9 @@ import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchShapes
@@ -269,6 +272,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
  * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
  * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
+ * In the [ExpandedBarStyle.TwoRows] [style] the Expanded tier's pill is a card as wide as the row
+ * while browsing, with the tab strip over the address, and otherwise the same pill in the middle of it.
+ *
  * [pinned] are the buttons the user put on this form of the bar, on either side of the address,
  * each of them one of [pageActions]. The last ones go where the bar is too narrow for all of them
  * ([BarAnchor.buttons] has those shown), and [tooltips] names one that is held.
@@ -294,6 +300,7 @@ fun BrowserBar(
     hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
+    style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     pinned: BarButtons = BarButtons(),
     pageActions: Map<BarAction, BrowserAction> = emptyMap(),
     tooltips: HoldTooltipState? = null,
@@ -303,12 +310,14 @@ fun BrowserBar(
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
-    val placement = pillPlacement(tier, mode, strategy, side)
+    val placement = pillPlacement(tier, mode, strategy, side, style)
+    val form = barForm(tier, style)
+    val barHeight = spacing.barHeight(form)
     val offScreen = placement.hidden || hidden
     val bias by animateFractionAsState(placement.bias, motion.bar, label = "pillBias")
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hideOffset by animateDpAsState(
-        if (offScreen) spacing.pillHeight + spacing.pillMargin * 2 + bottomInset else 0.dp,
+        if (offScreen) barHeight + spacing.pillMargin * 2 + bottomInset else 0.dp,
         motion.pane(),
         label = "pillHide",
     )
@@ -319,7 +328,6 @@ fun BrowserBar(
             .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin),
     ) {
         val expanded = tier == LayoutTier.Expanded
-        val form = barForm(tier)
         // An action this browser has no use for (Downloads, on a screen without them) takes no place.
         val offered = pinned.filter(pageActions::containsKey)
         val urlPillWidth =
@@ -329,43 +337,51 @@ fun BrowserBar(
                 buttons = spacing.touchTarget * offered.size.coerceAtMost(form.capacity),
             )
         val compactWidth = minOf(maxWidth, COMPACT_PILL_MAX)
-        val shownButtons = offered.take(form.buttonsThatFit(if (expanded) urlPillWidth else compactWidth))
+        val fullWidth =
+            when (form) {
+                BarForm.Pill -> compactWidth
+                BarForm.OneRow -> urlPillWidth
+                BarForm.TwoRows -> maxWidth
+            }
+        val shownButtons = offered.take(form.buttonsThatFit(fullWidth))
         if (anchor != null) SideEffect { anchor.buttons = shownButtons }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
-        val browsingWidth = morphAcrossTiers(if (expanded) urlPillWidth else compactWidth, tier, motion.bar())
+        // To and from the card, a change of what the pill shows does that by itself.
+        val browsingWidth = morphAcrossTiers(fullWidth, form, motion.bar(), cutsAt = BarForm.TwoRows)
         val inputWidth = morphAcrossTiers(if (expanded) editorWidth else compactWidth, tier, motion.bar())
         // The strip keeps its width while it leaves for the Compact tier, rather than squeezing.
         val strip = remember { StripPlacement() }
         if (expanded) strip.width = (maxWidth - urlPillWidth - spacing.md).coerceAtLeast(0.dp)
         val stripList = rememberLazyListState()
+        val cardList = rememberLazyListState()
+        val stripTabs =
+            tabs.ifEmpty {
+                listOf(TabStripItem(PLACEHOLDER_TAB_ID, page.tabTitle, isActive = true, closable = false))
+            }
+        val stripActions =
+            TabStripActions(
+                onSelect = actions.onSelectTab,
+                onClose = actions.onCloseTab,
+                onExitSplit = actions.onExitSplit,
+                onToggleGroup = actions.onToggleGroup,
+                onEditGroup = actions.onEditGroup,
+                onNewTab = actions.onNewTab,
+                onSwipeUp = actions.onSwipeUp,
+            )
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
         val stripFace = rememberGraphicsLayer()
         val stripUnseen = rememberGraphicsLayer()
         AnimatedVisibility(
-            visible = expanded && mode == BarMode.Browsing && !offScreen,
+            visible = form == BarForm.OneRow && mode == BarMode.Browsing && !offScreen,
             modifier = Modifier.align(stripSide).width(strip.width),
             enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
             exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
         ) {
             TabStrip(
-                tabs =
-                    tabs.ifEmpty {
-                        listOf(
-                            TabStripItem(PLACEHOLDER_TAB_ID, page.tabTitle, isActive = true, closable = false),
-                        )
-                    },
+                tabs = stripTabs,
                 isPrivate = isPrivate,
-                actions =
-                    TabStripActions(
-                        onSelect = actions.onSelectTab,
-                        onClose = actions.onCloseTab,
-                        onExitSplit = actions.onExitSplit,
-                        onToggleGroup = actions.onToggleGroup,
-                        onEditGroup = actions.onEditGroup,
-                        onNewTab = actions.onNewTab,
-                        onSwipeUp = actions.onSwipeUp,
-                    ),
+                actions = stripActions,
                 list = stripList,
                 modifier =
                     anchor?.let {
@@ -389,6 +405,7 @@ fun BrowserBar(
                 mode == BarMode.Editing -> PillContent.Editing
                 mode == BarMode.FindInPage -> PillContent.Find
                 placement.mini -> PillContent.Mini
+                form == BarForm.TwoRows -> PillContent.Card
                 else -> PillContent.Full
             }
         val glass = FetchTheme.glass
@@ -414,7 +431,13 @@ fun BrowserBar(
         val expandLabel = stringResource(R.string.bar_expand)
         // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
         val swipes =
-            rememberPillSwipeState(hasPreviousTab, hasNextTab, sideways = !expanded, swipeFollower) { swipe ->
+            rememberPillSwipeState(
+                hasPreviousTab,
+                hasNextTab,
+                sideways = !expanded,
+                follower = swipeFollower,
+                yields = { lift?.isHolding == true },
+            ) { swipe ->
                 when (swipe) {
                     PillSwipe.NextTab -> actions.onSwipeToTab(1)
                     PillSwipe.PreviousTab -> actions.onSwipeToTab(-1)
@@ -422,7 +445,7 @@ fun BrowserBar(
                     PillSwipe.None -> Unit
                 }
             }
-        val swipeable = !offScreen && (content == PillContent.Full || content == PillContent.Mini)
+        val swipeable = !offScreen && content != PillContent.Editing && content != PillContent.Find
         // The mini-pill's tap area is a touch target, taller than the pill; its press shows on
         // the pill alone.
         val miniPress = remember { MutableInteractionSource() }
@@ -439,13 +462,14 @@ fun BrowserBar(
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
         val navOnLeft = if (expanded) side == UrlPillSide.Right else LocalLayoutDirection.current == LayoutDirection.Ltr
         val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
+        val navLift by animateDpAsState(barHeight + spacing.pillMargin, motion.bar(), label = "navLift")
         val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
         Box(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
                     .width(navSpan)
-                    .padding(bottom = spacing.pillHeight + spacing.pillMargin)
+                    .padding(bottom = navLift.coerceAtLeast(0.dp))
                     // Lifted with the Compact pill by a swipe up, never pushed down into it.
                     .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) },
         ) {
@@ -465,8 +489,12 @@ fun BrowserBar(
                     .align(BiasAbsoluteAlignment(bias, 1f))
                     .offset { IntOffset(0, hideOffset.roundToPx()) }
                     // Before the drag's translation, so the finger is measured on a still element.
-                    .pillSwipes(swipes, enabled = swipeable)
-                    .graphicsLayer { translationY = swipes.offsetY }
+                    // On the card, ahead of the tab strip's list, as in the strip on its own.
+                    .pillSwipes(
+                        swipes,
+                        enabled = swipeable,
+                        pass = if (content == PillContent.Card) PointerEventPass.Initial else PointerEventPass.Main,
+                    ).graphicsLayer { translationY = swipes.offsetY }
                     // The mini-pill is drawn smaller than a touch target; its tap area is not.
                     .heightIn(min = spacing.touchTarget)
                     .then(
@@ -515,10 +543,44 @@ fun BrowserBar(
                     (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
                         .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
                 },
-                contentAlignment = Alignment.Center,
+                // The card's address row stays put as the tabs over it come and go.
+                contentAlignment = if (form == BarForm.TwoRows) Alignment.BottomCenter else Alignment.Center,
                 label = "pill",
             ) { target ->
+                val resting = transition.targetState == EnterExitState.Visible
                 when (target) {
+                    PillContent.Card -> {
+                        BrowsingCard(
+                            page = page,
+                            strip = {
+                                TabStrip(
+                                    tabs = stripTabs,
+                                    isPrivate = isPrivate,
+                                    actions = stripActions,
+                                    list = cardList,
+                                    swipeable = resting,
+                                    lift = lift,
+                                    onCard = true,
+                                )
+                            },
+                            modifier = Modifier.width(browsingWidth),
+                        ) {
+                            BrowsingRow(
+                                page,
+                                addresses,
+                                tabCount = null,
+                                isPrivate,
+                                actions,
+                                tabActions,
+                                before = shownButtons.before.mapNotNull(pageActions::get),
+                                after = shownButtons.after.mapNotNull(pageActions::get),
+                                tooltips = tooltips,
+                                enabled = resting,
+                                outlined = true,
+                            )
+                        }
+                    }
+
                     PillContent.Full -> {
                         BrowsingPill(
                             page,
@@ -532,7 +594,7 @@ fun BrowserBar(
                             after = shownButtons.after.mapNotNull(pageActions::get),
                             tooltips = tooltips,
                             // Not again on its way out: a new tab's bar already has the address field.
-                            enabled = transition.targetState == EnterExitState.Visible,
+                            enabled = resting,
                         )
                     }
 
@@ -554,7 +616,8 @@ fun BrowserBar(
     }
 }
 
-private enum class PillContent { Full, Mini, Editing, Find }
+/** What the pill shows, which it morphs between. A state of its own, such as media controls, goes here. */
+private enum class PillContent { Full, Card, Mini, Editing, Find }
 
 /** Where the strip sits while it leaves; not state, it only remembers the last Expanded width. */
 private class StripPlacement {
@@ -579,22 +642,26 @@ internal fun expandedUrlPillWidth(
 }
 
 /**
- * [target], morphed on [spec] when [tier] changes and followed as it is otherwise: a fold
- * morphs the pill, while a resize within a tier (a split-screen divider) tracks the window
- * rather than trailing it, which would let the pill overlap the strip beside it.
+ * [target], morphed on [spec] when the [tier] (or the bar's form in it) changes and followed as it is
+ * otherwise: a fold morphs the pill, while a resize within a tier (a split-screen divider) tracks the
+ * window rather than trailing it, which would let the pill overlap the strip beside it. To and from
+ * [cutsAt] it does not morph either.
  */
 @Composable
-private fun morphAcrossTiers(
+private fun <T> morphAcrossTiers(
     target: Dp,
-    tier: LayoutTier,
+    tier: T,
     spec: AnimationSpec<Dp>,
+    cutsAt: T? = null,
 ): Dp {
     val morph = remember { Animatable(target, Dp.VectorConverter) }
     var settledTier by remember { mutableStateOf(tier) }
-    val following = settledTier == tier && !morph.isRunning
+    val cuts = cutsAt != null && (tier == cutsAt || settledTier == cutsAt)
+    val following = cuts || (settledTier == tier && !morph.isRunning)
     LaunchedEffect(tier, target) {
         if (following) {
             morph.snapTo(target)
+            settledTier = tier
         } else {
             // Restarted when the target moves mid-morph, it carries on from where the pill is.
             morph.animateTo(target, spec)
@@ -682,32 +749,90 @@ private fun BrowsingPill(
     tooltips: HoldTooltipState? = null,
     enabled: Boolean = true,
 ) {
-    val spacing = FetchTheme.spacing
-    Box(modifier.height(spacing.pillHeight)) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(spacing.pillInset),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            before.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
-            AddressButton(
-                page,
-                addresses,
-                actions.onStartEditing,
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .semantics { customActions = tabActions },
-            )
-            after.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
-            if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
-            PillIconButton(
-                icon = FetchIcons.More,
-                label = stringResource(R.string.bar_menu),
-                onClick = actions.onMenu,
-                modifier = Modifier.testTag(MENU_BUTTON_TAG),
-            )
-        }
+    Box(modifier.height(FetchTheme.spacing.pillHeight)) {
+        BrowsingRow(
+            page,
+            addresses,
+            tabCount,
+            isPrivate,
+            actions,
+            tabActions,
+            before,
+            after,
+            tooltips,
+            enabled,
+            Modifier.fillMaxSize().padding(FetchTheme.spacing.pillInset),
+        )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+/** The Expanded tier's bar as one card (spec: Responsive tiers): the tab [strip] over the [address] row. */
+@Composable
+private fun BrowsingCard(
+    page: PageChrome,
+    strip: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    address: @Composable () -> Unit,
+) {
+    val spacing = FetchTheme.spacing
+    Box(modifier.height(spacing.barHeight(BarForm.TwoRows))) {
+        strip()
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = spacing.pillInset, end = spacing.pillInset, bottom = spacing.pillInset)
+                .height(spacing.touchTarget),
+        ) { address() }
+        LoadProgress(page, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+/** The address with the user's buttons [before] and [after] it, then the bar's own controls. */
+@Composable
+private fun BrowsingRow(
+    page: PageChrome,
+    addresses: AddressSlide,
+    tabCount: Int?,
+    isPrivate: Boolean,
+    actions: BarActions,
+    tabActions: List<CustomAccessibilityAction>,
+    before: List<BrowserAction>,
+    after: List<BrowserAction>,
+    tooltips: HoldTooltipState?,
+    /** False on its way out, when the user's buttons take no more taps. */
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    /** Draws the address as a field of its own, where the row is too wide for it to read as one. */
+    outlined: Boolean = false,
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        before.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
+        AddressButton(
+            page,
+            addresses,
+            actions.onStartEditing,
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .then(
+                    if (outlined) {
+                        Modifier
+                            .padding(start = if (before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
+                            .border(1.dp, FetchTheme.colors.glassBorder, FetchTheme.shapes.pillInner)
+                    } else {
+                        Modifier
+                    },
+                ).semantics { customActions = tabActions },
+        )
+        after.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
+        if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
+        PillIconButton(
+            icon = FetchIcons.More,
+            label = stringResource(R.string.bar_menu),
+            onClick = actions.onMenu,
+            modifier = Modifier.testTag(MENU_BUTTON_TAG),
+        )
     }
 }
 
