@@ -2,6 +2,7 @@ package org.iloni.fetch.testing
 
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,8 +22,11 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.history.HistoryRepository
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -53,6 +57,10 @@ class FakeSettingsRepository(
     initial: BrowserSettings = BrowserSettings(),
 ) : SettingsRepository {
     val current = MutableStateFlow(initial)
+
+    /** Holds back writes of the bar's buttons until it completes. */
+    var barButtonsGate: CompletableDeferred<Unit>? = null
+
     override val settings: Flow<BrowserSettings> = current
 
     override suspend fun setCollapseStrategy(strategy: CollapseStrategy) {
@@ -93,6 +101,21 @@ class FakeSettingsRepository(
 
     override suspend fun setSiteTint(enabled: Boolean) {
         current.update { it.copy(siteTint = enabled) }
+    }
+
+    override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
+        current.update { it.copy(expandedBarStyle = style) }
+    }
+
+    override suspend fun setBarButtons(
+        form: BarForm,
+        buttons: BarButtons,
+    ) {
+        barButtonsGate?.await()
+        current.update {
+            val custom = it.customBarButtons - form
+            it.copy(customBarButtons = if (buttons == form.defaultButtons) custom else custom + (form to buttons))
+        }
     }
 }
 

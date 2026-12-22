@@ -438,6 +438,9 @@ object FetchIcons {
 
     val Deselect: ImageVector by lazy { icon("Deselect") { roundedRect(4f, 4f, 20f, 20f, radius = 3f) } }
 
+    /** The bar's tab count without its number. */
+    val Tabs: ImageVector by lazy { icon("Tabs") { roundedRect(4f, 4f, 20f, 20f, radius = 5f) } }
+
     /** Four tabs gathered together. */
     val Group: ImageVector by lazy {
         icon("Group") {

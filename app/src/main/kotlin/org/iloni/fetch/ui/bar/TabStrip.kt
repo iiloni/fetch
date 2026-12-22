@@ -271,7 +271,8 @@ internal data class TabStripActions(
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
  * and across tier changes. [face], when given, records what is on the strip's glass, for the
- * tab switcher to show while the bar lends it the strip. [swipeable] is false while it leaves, so a swipe on the way out
+ * tab switcher to show while the bar lends it the strip. [onCard] lays it on the bar's card of two rows,
+ * whose glass and swipe up it shares, rather than on glass of its own. [swipeable] is false while it leaves, so a swipe on the way out
  * cannot open the switcher over whatever replaced it.
  */
 @Composable
@@ -284,6 +285,7 @@ internal fun TabStrip(
     swipeable: Boolean = true,
     face: GraphicsLayer? = null,
     lift: TabLift? = null,
+    onCard: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
     val swipes =
@@ -297,10 +299,10 @@ internal fun TabStrip(
                 // First of all: once a tab is lifted, nothing else in the strip follows the finger.
                 .tabLifting(lift, list, tabs, spacing.pillInset, endZone, spacing.xs, enabled = swipeable)
                 // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
-                .pillSwipes(swipes, enabled = swipeable, pass = PointerEventPass.Initial)
+                .pillSwipes(swipes, enabled = swipeable && !onCard, pass = PointerEventPass.Initial)
                 .graphicsLayer { translationY = swipes.offsetY }
                 .height(spacing.pillHeight)
-                .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
+                .then(if (onCard) Modifier else Modifier.fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill))
                 .then(if (face != null) Modifier.recordingInto(face) else Modifier)
                 .testTag(TAB_STRIP_TAG),
     ) {
@@ -403,6 +405,7 @@ internal fun TabStrip(
                 layers = if (hasGroups) listOf(tints, chips) else listOf(chips),
                 list = list,
                 inset = spacing.pillInset,
+                bottomCorner = if (onCard) 0.dp else FetchTheme.shapes.radii.pill,
                 modifier = Modifier.align(Alignment.CenterEnd).width(endZone + spacing.pillInset).fillMaxHeight(),
             )
         }
@@ -720,10 +723,10 @@ private fun BlurredEnd(
     layers: List<GraphicsLayer>,
     list: LazyListState,
     inset: Dp,
+    bottomCorner: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val corner = FetchTheme.shapes.radii.pill
-    val end = RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+    val end = RoundedCornerShape(topEnd = FetchTheme.shapes.radii.pill, bottomEnd = bottomCorner)
     Box(
         modifier
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

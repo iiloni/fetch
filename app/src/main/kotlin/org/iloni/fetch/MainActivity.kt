@@ -37,6 +37,7 @@ import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.media.applyPictureInPicture
 import org.iloni.fetch.media.pictureInPictureSpec
 import org.iloni.fetch.tier.LayoutTierPolicy
+import org.iloni.fetch.tier.rememberFoldsBetweenTiers
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.browser.BrowserScreen
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         appIcons = container.appIcons,
                         // The browser's tier, so Settings' dock takes the place of the bar it shows.
                         tier = LayoutTierPolicy.tier(window),
+                        foldsBetweenTiers = rememberFoldsBetweenTiers(window),
                         onOpenLink = ::openFromSettings,
                         updatesContent = {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)

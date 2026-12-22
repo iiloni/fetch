@@ -216,6 +216,8 @@ internal class PillSwipeState(
     private val sideways: State<Boolean>,
     private val onSwipe: State<(PillSwipe) -> Unit>,
     private val follower: State<PillSwipeFollower?>,
+    /** Whether something on the element has the touch for itself, such as a tab lifted out of the strip. */
+    private val yields: State<() -> Boolean>,
 ) {
     var offsetY by mutableFloatStateOf(0f)
         private set
@@ -313,7 +315,7 @@ internal class PillSwipeState(
         while (true) {
             val event = awaitPointerEvent(pass)
             val change = event.changes.firstOrNull { it.id == pointer } ?: return null
-            if (change.isConsumed) return null
+            if (change.isConsumed || yields.value()) return null
             if (change.changedToUpIgnoreConsumed()) {
                 // Another finger still down carries the drag on.
                 pointer = event.changes.firstOrNull { it.pressed }?.id ?: return null
@@ -383,7 +385,8 @@ internal class PillSwipeState(
 
 /**
  * [PillSwipeState] for the pill, reading the latest tab neighbors, whether [sideways] swipes
- * are on, the callback at each swipe, and the [follower] that moves with sideways ones.
+ * are on, the callback at each swipe, and the [follower] that moves with sideways ones. A touch that
+ * something else on the element took meanwhile ([yields]) is never a swipe.
  */
 @Composable
 internal fun rememberPillSwipeState(
@@ -391,6 +394,7 @@ internal fun rememberPillSwipeState(
     hasNext: Boolean,
     sideways: Boolean,
     follower: PillSwipeFollower? = null,
+    yields: () -> Boolean = { false },
     onSwipe: (PillSwipe) -> Unit,
 ): PillSwipeState {
     val scope = rememberCoroutineScope()
@@ -403,6 +407,7 @@ internal fun rememberPillSwipeState(
     val horizontal = rememberUpdatedState(sideways)
     val swipe = rememberUpdatedState(onSwipe)
     val following = rememberUpdatedState(follower)
+    val yielding = rememberUpdatedState(yields)
     return remember(scope, density, layoutDirection, haptics, motion) {
         PillSwipeState(
             scope,
@@ -415,6 +420,7 @@ internal fun rememberPillSwipeState(
             horizontal,
             swipe,
             following,
+            yielding,
         )
     }
 }

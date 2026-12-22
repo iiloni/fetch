@@ -1,0 +1,351 @@
+package org.iloni.fetch.ui.settings
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import org.iloni.fetch.ReleaseChannel
+import org.iloni.fetch.appicon.AppIcon
+import org.iloni.fetch.appicon.AppIcons
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.iloni.fetch.core.engine.testing.FakeExtensionManager
+import org.iloni.fetch.testing.FakeLauncherEntries
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.library.BrowsingDataCleaner
+import org.iloni.fetch.ui.library.FakeDownloadRepository
+import org.iloni.fetch.ui.library.FakeHistoryRepository
+import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The toolbar editor, from the Toolbar page: dragged, tapped, by assistive technology, and left again. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w448dp-h1400dp")
+class BarEditorScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val settings = FakeSettingsRepository()
+    private var tier by mutableStateOf(LayoutTier.Compact)
+    private var folds = false
+    private var closes = 0
+    private val ending = listOf(BarAction.Tabs, BarAction.Menu)
+
+    private fun show(openPage: SettingsPage = SettingsPage.ToolbarEditor) {
+        compose.setContent {
+            FetchTheme {
+                SettingsHost(
+                    open = true,
+                    onClose = { closes++ },
+                    settings = settings,
+                    extensions = remember { FakeExtensionManager(AdBlockerStatus.NotInstalled) },
+                    cleaner =
+                        remember {
+                            BrowsingDataCleaner(
+                                FakeHistoryRepository(emptyList()),
+                                FakeSiteOverrideRepository(),
+                                FakeDownloadRepository(),
+                            ) {}
+                        },
+                    about = AboutInfo("0.1.0", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
+                    appIcons = remember { AppIcons(ReleaseChannel.Dev, FakeLauncherEntries(AppIcon.Dev)) },
+                    onOpenLink = {},
+                    tier = tier,
+                    foldsBetweenTiers = folds,
+                    openPage = openPage,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun stored(form: BarForm = BarForm.Pill): BarButtons = settings.current.value.barButtons(form)
+
+    private fun tile(action: BarAction) = compose.onNodeWithTag(barEditorTileTag(action))
+
+    private fun back() {
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    private fun editor(block: TouchInjectionScope.() -> Unit) {
+        compose.onNodeWithTag(BAR_EDITOR_TAG).performTouchInput(block)
+        compose.waitForIdle()
+    }
+
+    /** Holds [action]'s tile and goes with it to [to], in the editor's own coordinates. */
+    private fun drag(
+        action: BarAction,
+        to: Offset,
+        release: Boolean = true,
+    ) {
+        val origin =
+            compose
+                .onNodeWithTag(BAR_EDITOR_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.topLeft
+        val tile = tile(action).fetchSemanticsNode().boundsInRoot
+        // On its icon, at the top of its place.
+        val from = Offset(tile.center.x, tile.top + 24f) - origin
+        editor {
+            down(from)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(8) { moveTo(from + (to - from) * ((it + 1) / 8f)) }
+            if (release) up()
+        }
+    }
+
+    private fun customAction(
+        action: BarAction,
+        label: String,
+    ) {
+        val actions = tile(action).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { assertTrue(actions.single { it.label == label }.action()) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun itOpensFromTheToolbarPageAndGoesBackToIt() {
+        show(SettingsPage.Toolbar)
+        compose.onNodeWithTag(SETTINGS_TOOLBAR_EDITOR_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals("Customize toolbar")
+        compose.onNodeWithTag(BAR_EDITOR_PREVIEW_TAG).assertIsDisplayed()
+        back()
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals("Toolbar")
+        assertEquals(0, closes)
+
+        compose.onNodeWithTag(SETTINGS_TOOLBAR_EDITOR_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals("Toolbar")
+        back()
+        assertEquals(1, closes)
+    }
+
+    @Test
+    fun aButtonIsDraggedOntoTheBarAndOffItAgain() {
+        show()
+        drag(BarAction.Share, Offset(20f, 28f))
+        assertEquals(BarButtons(listOf(BarAction.Share), ending), stored())
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("3 of 5")
+
+        drag(BarAction.Reload, Offset(250f, 28f))
+        assertEquals(BarButtons(listOf(BarAction.Share), listOf(BarAction.Reload) + ending), stored())
+
+        drag(BarAction.Share, Offset(200f, 260f))
+        assertEquals(BarButtons(after = listOf(BarAction.Reload) + ending), stored())
+    }
+
+    @Test
+    fun nothingIsWrittenUntilItIsLetGoAndACalledOffDragChangesNothing() {
+        show()
+        drag(BarAction.Share, Offset(20f, 28f), release = false)
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("3 of 5")
+        back()
+        compose.waitForIdle()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+        // What is left of the touch does nothing more.
+        editor { up() }
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals("Customize toolbar")
+
+        drag(BarAction.Share, Offset(20f, 28f), release = false)
+        editor { cancel() }
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+    }
+
+    @Test
+    fun aButtonPutBackBeforeItsWriteIsDoneIsNotLost() {
+        show()
+        val gate = CompletableDeferred<Unit>()
+        settings.barButtonsGate = gate
+        // By hand, as the editor waits for a write no longer than a second.
+        compose.mainClock.autoAdvance = false
+        tile(BarAction.Share).performClick()
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("3 of 5")
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        drag(BarAction.Share, Offset(200f, 260f), release = false)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+        editor { up() }
+        compose.mainClock.autoAdvance = true
+        gate.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+    }
+
+    @Test
+    fun onABoardOfAnotherSizeATileStartsAtItsPlace() {
+        val state = BarEditorState(BarForm.Pill)
+        val sizes = BarEditorSizes(380f, 48f, 4f, 112f, 80f, 84f, 90f)
+        state.sizes = sizes
+        state.tile(BarAction.Share, Offset(300f, 28f))
+        state.sizes = sizes.copy()
+        assertEquals(Offset(300f, 28f), state.tile(BarAction.Share, Offset(1f, 1f)).position.value)
+        state.sizes = sizes.copy(width = 700f)
+        assertEquals(Offset(620f, 28f), state.tile(BarAction.Share, Offset(620f, 28f)).position.value)
+    }
+
+    @Test
+    fun aFullBarTakesNoMoreAndSaysSo() {
+        val full = BarButtons(after = listOf(BarAction.Share, BarAction.Reload, BarAction.Bookmark) + ending)
+        settings.current.value = settings.current.value.copy(customBarButtons = mapOf(BarForm.Pill to full))
+        show()
+        drag(BarAction.History, Offset(20f, 28f), release = false)
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+        editor { up() }
+        assertEquals(full, stored())
+
+        // Also when a button's controls stand where it is said.
+        tile(BarAction.Share).performClick()
+        tile(BarAction.History).performClick()
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+        assertEquals(full, stored())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1400dp")
+    fun aNarrowPhoneHasRoomForFewer() {
+        show()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 4")
+        listOf(BarAction.Share, BarAction.Reload, BarAction.History).forEach { tile(it).performClick() }
+        assertEquals(listOf(BarAction.Share, BarAction.Reload) + ending, stored().after)
+    }
+
+    @Test
+    fun withoutDraggingTapsAddMoveAndRemove() {
+        show()
+        tile(BarAction.Share).performClick()
+        tile(BarAction.Reload).performClick()
+        assertEquals(listOf(BarAction.Share, BarAction.Reload) + ending, stored().after)
+
+        tile(BarAction.Reload).performClick()
+        tile(BarAction.Reload).assertIsSelected()
+        compose.onNodeWithTag(BAR_EDITOR_EARLIER_TAG).performClick()
+        assertEquals(listOf(BarAction.Reload, BarAction.Share) + ending, stored().after)
+        // Then over the address.
+        compose.onNodeWithTag(BAR_EDITOR_EARLIER_TAG).performClick()
+        assertEquals(BarButtons(listOf(BarAction.Reload), listOf(BarAction.Share) + ending), stored())
+        compose.onNodeWithTag(BAR_EDITOR_REMOVE_TAG).performClick()
+        assertEquals(BarButtons(after = listOf(BarAction.Share) + ending), stored())
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theTabCountMovesAndLeavesButTheMenuOnlyMoves() {
+        show()
+        drag(BarAction.Menu, Offset(20f, 28f))
+        assertEquals(BarButtons(listOf(BarAction.Menu), listOf(BarAction.Tabs)), stored())
+        drag(BarAction.Tabs, Offset(200f, 260f))
+        assertEquals(BarButtons(before = listOf(BarAction.Menu)), stored())
+
+        drag(BarAction.Menu, Offset(200f, 260f), release = false)
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The menu always stays on the bar.")
+        editor { up() }
+        assertEquals(BarButtons(before = listOf(BarAction.Menu)), stored())
+        tile(BarAction.Menu).performClick()
+        compose.onNodeWithTag(BAR_EDITOR_REMOVE_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(BAR_EDITOR_EARLIER_TAG).assertIsNotEnabled()
+        val actions = tile(BarAction.Menu).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Move later"), actions.map { it.label })
+
+        tile(BarAction.Tabs).performClick()
+        assertTrue(BarAction.Tabs in stored())
+    }
+
+    @Test
+    fun onlyAFoldableHasBothBarsToChooseFrom() {
+        show()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).assertDoesNotExist()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Expanded)).assertDoesNotExist()
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).assertDoesNotExist()
+        // A resized window has the bar it shows.
+        compose.runOnIdle { tier = LayoutTier.Expanded }
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).assertExists()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).assertDoesNotExist()
+    }
+
+    @Test
+    fun assistiveTechnologyHasTheSameAsActionsAndHearsThePlace() {
+        settings.current.value =
+            settings.current.value.copy(
+                customBarButtons =
+                    mapOf(BarForm.Pill to BarButtons(after = listOf(BarAction.Share, BarAction.Reload) + ending)),
+            )
+        show()
+        val config = tile(BarAction.Share).fetchSemanticsNode().config
+        assertEquals(listOf("Share"), config[SemanticsProperties.ContentDescription])
+        assertEquals("On the bar, 1 of 4", config[SemanticsProperties.StateDescription])
+        customAction(BarAction.Share, "Move later")
+        assertEquals(listOf(BarAction.Reload, BarAction.Share) + ending, stored().after)
+        customAction(BarAction.Share, "Take off the bar")
+        assertEquals(listOf(BarAction.Reload) + ending, stored().after)
+    }
+
+    @Test
+    fun eachLayoutHasButtonsOfItsOwnAndResets() {
+        folds = true
+        show()
+        compose.onNodeWithTag(BAR_EDITOR_RESET_TAG).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Expanded)).performScrollTo().performClick()
+        tile(BarAction.Share).performScrollTo().performClick()
+        assertEquals(listOf(BarAction.Share, BarAction.Menu), stored(BarForm.OneRow).after)
+
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).performScrollTo().performClick()
+        assertEquals(ExpandedBarStyle.TwoRows, settings.current.value.expandedBarStyle)
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("5 of 11")
+        customAction(BarAction.Bookmark, "Take off the bar")
+        assertEquals(listOf(BarAction.Menu), stored(BarForm.TwoRows).after)
+        compose
+            .onNodeWithTag(BAR_EDITOR_RESET_TAG)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(BarForm.TwoRows.defaultButtons, stored(BarForm.TwoRows))
+        assertEquals(listOf(BarAction.Share, BarAction.Menu), stored(BarForm.OneRow).after)
+        assertEquals(BarForm.Pill.defaultButtons, stored(BarForm.Pill))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp")
+    fun onATabletItHasOnlyThatLayoutAndTheColumnKeepsToolbarSelected() {
+        tier = LayoutTier.Expanded
+        show()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).assertDoesNotExist()
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).assertExists()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).assertIsSelected()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.ToolbarEditor)).assertDoesNotExist()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).performClick()
+        compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).assertTextEquals("Toolbar")
+    }
+}
