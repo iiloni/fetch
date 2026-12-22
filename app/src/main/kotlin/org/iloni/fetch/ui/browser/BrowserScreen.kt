@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -133,9 +134,12 @@ import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
+import org.iloni.fetch.ui.tabs.newTabStage
+import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -210,6 +214,7 @@ fun BrowserScreen(
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
+    val newTab = rememberNewTabEntrance()
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
     var finding by remember { mutableStateOf(false) }
@@ -300,10 +305,11 @@ fun BrowserScreen(
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
-    // morph to settle keeps the engine's start off its frames.
+    // morph and a new tab's page to settle keeps the engine's start off their frames.
     LaunchedEffect(editing) {
         if (editing) {
             delay(ENGINE_WARM_UP_DELAY_MS)
+            snapshotFlow { newTab.isRunning }.first { !it }
             controller.openSession()
         }
     }
@@ -334,7 +340,21 @@ fun BrowserScreen(
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
     fun openNewTab(isPrivate: Boolean) {
-        controller.openTab(isPrivate = isPrivate)
+        val opened = controller.openTab(isPrivate = isPrivate)
+        // The switcher brings its own new tabs in; the others grow out of the pill, over the page
+        // they leave. That one stays up meanwhile unless it is of the other mode, not drawn yet or
+        // in a SurfaceView, which the pill's glass cannot blur.
+        if (!switcherOpen) {
+            val sameMode = isPrivate == tabs.isPrivate
+            val drawn = !page.isBlank && page.hasPainted && debug.renderBackend.supportsBackdropBlur
+            newTab.beginFromBar(
+                pill = barAnchor.bounds,
+                tabId = opened,
+                overTab = tabs.activeTabId,
+                overPage = session.takeIf { sameMode && drawn },
+                overNewTab = sameMode && page.isBlank && tabs.activeTab?.isBlank != false,
+            )
+        }
         startEditing("")
     }
 
@@ -453,6 +473,8 @@ fun BrowserScreen(
         )
     // Until saved tabs are back, the screen does not know yet whether a page is coming.
     val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
+    RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
+    val pageUnder = newTab.pageUnder(tabs.activeTabId).takeIf { session == null || session === it || showNewTabPage }
     val stripTabs =
         tabs.tabs.map { tab ->
             TabStripItem(
@@ -480,6 +502,7 @@ fun BrowserScreen(
                 modifier
                     .fillMaxSize()
                     .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .newTabStage(newTab)
                     .then(
                         if (covered) {
                             Modifier
@@ -492,12 +515,15 @@ fun BrowserScreen(
                     ),
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
-                session?.let { current ->
+                (pageUnder ?: session)?.let { current ->
                     // The page stays clear of the status bar, which shows the page's top edge
                     // blurred under glass, until the page goes fullscreen.
                     FetchTopSafeArea(
                         enabled = !page.isFullScreen && !pictureInPicture,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(if (pageUnder == null) Modifier else LeftPageSemantics),
                         edge = pageEdge,
                     ) {
                         EngineSurface(
@@ -516,17 +542,27 @@ fun BrowserScreen(
                     }
                 }
                 if (showNewTabPage) {
-                    NewTabPage(
-                        appIcon = appIcon,
-                        shortcuts = shortcuts,
-                        searchTemplate = searchTemplate,
-                        onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
-                        modifier = Modifier.fillMaxSize(),
-                        isPrivate = tabs.isPrivate,
-                        // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
-                        onBackgroundTap = { if (editing) stopEditing() },
-                        splash = splash,
-                    )
+                    for (generation in newTab.pages) {
+                        key(generation) {
+                            // One opened over another new tab page has that one under it at first.
+                            val onTop = generation == newTab.generation
+                            NewTabPage(
+                                appIcon = appIcon,
+                                shortcuts = shortcuts,
+                                searchTemplate = searchTemplate,
+                                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .then(if (onTop) Modifier else Modifier.clearAndSetSemantics {}),
+                                isPrivate = tabs.isPrivate,
+                                // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                                onBackgroundTap = { if (editing) stopEditing() },
+                                splash = splash.takeIf { onTop },
+                                entrance = newTab.takeIf { onTop },
+                            )
+                        }
+                    }
                 }
             }
             FetchStatusBarEdge(
@@ -659,6 +695,7 @@ fun BrowserScreen(
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
                 bar = barAnchor,
+                newTab = newTab,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
@@ -1115,6 +1152,9 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
     keyboard?.hide()
 }
 
+/** The last tab's page is only a backdrop while a new tab's grows over it. */
+private val LeftPageSemantics = Modifier.clearAndSetSemantics { testTag = PAGE_UNDER_TAG }
+
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
@@ -1142,4 +1182,7 @@ private const val RELOAD_START_TIMEOUT_MS = 2_000L
 private const val OPENING_TIMEOUT_MS = 10_000L
 
 const val EDITING_SCRIM_TAG = "editing_scrim"
+
+/** The last tab's page while a new tab's grows over it. */
+const val PAGE_UNDER_TAG = "page_under"
 const val STATUS_BAR_EDGE_TAG = "status_bar_edge"

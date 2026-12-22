@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -221,6 +222,7 @@ fun TabSwitcher(
                 modifier
                     .fillMaxSize()
                     .onPlaced { transition?.placed(it) }
+                    .newTabStage(transition?.newTab)
                     .consumeTaps()
                     .semantics { paneTitle = title }
                     .testTag(TAB_SWITCHER_TAG),
@@ -231,6 +233,7 @@ fun TabSwitcher(
                     .fillMaxSize()
                     .switcherTransition(transition)
                     .switcherBackdrop(transition)
+                    .underNewTab(transition?.newTab)
                     .background(background),
             )
             Box(
@@ -238,7 +241,9 @@ fun TabSwitcher(
                     .fillMaxSize()
                     .switcherTransition(transition)
                     .onPlaced { transition?.cardsPlaced(it) }
-                    .fetchGlassSource(glass),
+                    .fetchGlassSource(glass)
+                    // Inside the source, so the dock's glass sees the new tab's page there too.
+                    .underNewTab(transition?.newTab),
             ) {
                 AnimatedContent(
                     targetState = showingPrivate,
@@ -293,8 +298,9 @@ fun TabSwitcher(
                     Modifier
                         .align(Alignment.BottomCenter)
                         // Measured with the system bar and margin below it, all of which the
-                        // cards must scroll clear of.
-                        .onSizeChanged { measuredDockHeight = with(density) { it.height.toDp() } }
+                        // cards must scroll clear of. Not on the way out: the keyboard a new tab
+                        // brings up would push the cards off as they go.
+                        .onSizeChanged { if (!leaving) measuredDockHeight = with(density) { it.height.toDp() } }
                         .dockWithoutBar(transition)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
@@ -843,7 +849,11 @@ private fun Dock(
                 onClick = actions.onNewTab,
                 size = controlHeight,
                 fill = if (showingPrivate) colors.privateAccent else colors.accent,
-                modifier = Modifier.dockArrival(transition, newTabSpot).testTag(TAB_NEW_TAG),
+                modifier =
+                    Modifier
+                        .onGloballyPositioned { transition?.newTabButton = it.boundsInRoot() }
+                        .dockArrival(transition, newTabSpot, opens = true)
+                        .testTag(TAB_NEW_TAG),
             ) {
                 Icon(
                     imageVector = FetchIcons.Plus,
