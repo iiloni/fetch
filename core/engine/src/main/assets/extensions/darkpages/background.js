@@ -62,20 +62,22 @@ async function apply(next) {
   // After the new ones, so a page starting meanwhile is never missed; one that gets both keeps
   // the first engine and the last settings.
   await Promise.all(stale.map(script => script.unregister()));
-  await Promise.all((await browser.tabs.query({})).map(tab => update(tab, common)));
+  await Promise.all((await browser.tabs.query({})).map(update));
 }
 
 // Open pages follow at once. Those opened before there was anything to darken have no engine yet.
-async function update(tab, common) {
+// Only the page itself is asked, as a frame may have the engine without it; it tells its frames.
+async function update(tab) {
   const choice = settingsFor(tab);
   try {
-    await browser.tabs.sendMessage(tab.id, { type: "settings", settings: choice });
+    await browser.tabs.sendMessage(tab.id, { type: "settings", settings: choice }, { frameId: 0 });
   } catch {
     if (!isActive(choice)) {
       return;
     }
     const where = { allFrames: true, matchAboutBlank: true, runAt: "document_start" };
     try {
+      const { common } = await loadSites();
       await browser.tabs.executeScript(tab.id, { ...where, code: preamble(choice, common) });
       for (const file of ENGINE) {
         await browser.tabs.executeScript(tab.id, { ...where, file });
@@ -85,6 +87,14 @@ async function update(tab, common) {
     }
   }
 }
+
+// Going back can show a page kept from before there was anything to darken, which no
+// registration reaches.
+browser.tabs.onUpdated.addListener((id, { status }, tab) => {
+  if (status === "complete" && isActive(settingsFor(tab))) {
+    update(tab);
+  }
+});
 
 browser.runtime.onMessage.addListener((message, sender) => {
   switch (message?.type) {

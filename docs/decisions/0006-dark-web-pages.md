@@ -1,6 +1,6 @@
 # 0006: Dark web pages with Dark Reader's engine
 
-Status: proposed (2026-12-21)
+Status: accepted (2026-12-21)
 
 ## Context
 
@@ -46,7 +46,8 @@ content scripts are registered only while some page is, so other pages never loa
 
 **Settings are there as a page starts.** The app sends the choices over a native port, and the
 extension registers its content scripts with them as code in front, so a page is dark before its
-first paint. It is let go again if it turns out to be dark by itself: by its markup, a known
+first paint. Only a page that loads while Fetch is still starting can come before them: it is
+darkened as soon as they arrive, and no recording of a cold start showed a light frame. A page is let go again if it turns out to be dark by itself: by its markup, a known
 class or attribute, Dark Reader's list, or how it looks.
 
 **Sites are told the user prefers dark** (`prefers-color-scheme`) while the setting is on, so

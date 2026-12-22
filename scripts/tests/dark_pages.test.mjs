@@ -91,6 +91,7 @@ function background({ tabs = [], unreachable = [] } = {}) {
   const calls = { registered: [], unregistered: 0, sent: [], executed: [] };
   let onMessage;
   let onSettings;
+  let onUpdated;
   const browser = {
     runtime: {
       getURL: path => path,
@@ -107,6 +108,7 @@ function background({ tabs = [], unreachable = [] } = {}) {
       },
     },
     tabs: {
+      onUpdated: { addListener: listener => (onUpdated = listener) },
       query: async () => tabs,
       sendMessage: async (id, message, options) => {
         if (unreachable.includes(id)) {
@@ -128,6 +130,10 @@ function background({ tabs = [], unreachable = [] } = {}) {
       await settled();
     },
     ask: (message, tab) => onMessage(message, { tab }),
+    show: async (tab, status = "complete") => {
+      onUpdated(tab.id, { status }, tab);
+      await settled();
+    },
   };
 }
 
@@ -180,12 +186,26 @@ test("settings come before the engine, as the document starts and in every frame
 test("open pages follow: told if they can hear, given the engine if not", async () => {
   const page = background({ tabs: [{ id: 1 }, { id: 2 }], unreachable: [2] });
   await page.apply({ regular: set(true), private: set(false) });
-  assert.deepEqual(page.calls.sent, [{ id: 1, message: { type: "settings", settings: set(true) }, options: null }]);
+  assert.deepEqual(page.calls.sent, [{ id: 1, message: { type: "settings", settings: set(true) }, options: { frameId: 0 } }]);
   assert.ok(page.calls.executed.length > 1 && page.calls.executed.every(script => script.id === 2));
 
   await page.apply({ regular: set(false), private: set(false) });
   assert.equal(page.calls.unregistered, 1);
   assert.deepEqual(plain(page.calls.sent.at(-1).message.settings), set(false));
+});
+
+test("a page shown again from before there was anything to darken is given the engine", async () => {
+  const page = background({ unreachable: [3] });
+  await page.show({ id: 3 });
+  assert.equal(page.calls.executed.length, 0, "nothing while off");
+  await page.apply({ regular: set(true), private: set(false) });
+  await page.show({ id: 3 }, "loading");
+  await page.show({ id: 3, incognito: true });
+  assert.equal(page.calls.executed.length, 0);
+  await page.show({ id: 3 });
+  assert.deepEqual(page.calls.executed.map(script => script.file), [undefined, "bridge.js", "darkreader/darkreader.js", "detector.js", "content.js"]);
+  await page.show({ id: 4 });
+  assert.equal(page.calls.executed.length, 5, "one that has it is only told");
 });
 
 test("frames hear from the page around them", async () => {
@@ -197,7 +217,7 @@ test("frames hear from the page around them", async () => {
 });
 
 // A document with an engine that only writes down what it is asked.
-function page({ url = "https://example.com/a", settings = set(true), about = {}, framed, looksDark = false } = {}) {
+function page({ url = "https://example.com/a", settings = set(true), about = {}, framed, looksDark = false, leadsTo } = {}) {
   const calls = { engine: [], sent: [] };
   let listener;
   let fetcher;
@@ -220,21 +240,43 @@ function page({ url = "https://example.com/a", settings = set(true), about = {},
     browser: { runtime },
     chrome: { runtime },
     matchMedia: () => ({ matches: true }),
-    fetch: async address => ({ url: address, headers: new Headers({ "content-type": "text/css" }) }),
+    fetch: async address => ({ url: leadsTo ?? address, headers: new Headers({ "content-type": "text/css" }) }),
     fetchDarkTheme: { detect: callback => callback(looksDark), follow() {}, stop() {} },
   });
   vm.runInContext(`globalThis.fetchDarkPages = ${JSON.stringify({ settings, common: { css: "common" } })}`, context);
   vm.runInContext(read("bridge.js"), context);
   // As the published engine does when it loads.
-  context.chrome.runtime.sendMessage = () => undefined;
+  context.chrome.runtime.sendMessage = () => "first";
   context.DarkReader = {
     enable: (theme, fix) => calls.engine.push(fix.css),
     disable: () => calls.engine.push("off"),
     setFetchMethod: method => (fetcher = method),
   };
   vm.runInContext(read("content.js"), context);
-  return { calls, tell: message => listener(message), load: address => fetcher(address) };
+  return {
+    calls,
+    context,
+    tell: message => listener(message),
+    load: address => fetcher(address),
+    loadAsEngine: address => vm.runInContext("address => fetch(address)", context)(address),
+  };
 }
+
+test("given the scripts twice, a page keeps the first engine and its requests", async () => {
+  const twice = page();
+  await settled();
+  const { context, calls } = twice;
+  vm.runInContext(`globalThis.fetchDarkPages = ${JSON.stringify({ settings: set(false), common: null })}`, context);
+  vm.runInContext(read("bridge.js"), context);
+  // The second engine wraps what it finds: until content.js runs, the first is still asked.
+  const first = context.chrome.runtime.sendMessage;
+  assert.equal(first(), "first");
+  context.chrome.runtime.sendMessage = () => "second";
+  context.DarkReader = {};
+  vm.runInContext(read("content.js"), context);
+  assert.equal(context.chrome.runtime.sendMessage, first);
+  assert.deepEqual(calls.engine, ["common", "off"], "and follows the newer settings");
+});
 
 test("a light page is darkened at once, and once", async () => {
   const light = page();
@@ -300,4 +342,11 @@ test("nothing on the device or its network is read for a page from elsewhere", a
     await assert.rejects(web.load(address), address);
   }
   await page({ url: "http://192.168.1.1/" }).load("http://192.168.1.1/a.css");
+  // An address of the page's own site, which the engine reads by itself, that leads there.
+  await web.loadAsEngine("https://example.com/a.css");
+  for (const leadsTo of ["https://nas/a.css", "https://box.home.arpa/a.css"]) {
+    const led = page({ url: "https://example.com/", leadsTo });
+    await assert.rejects(led.loadAsEngine("https://example.com/a.css"), leadsTo);
+    await assert.rejects(led.load("https://cdn.example/a.css"), leadsTo);
+  }
 });

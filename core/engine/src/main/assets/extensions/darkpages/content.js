@@ -7,7 +7,9 @@
   const given = globalThis.fetchDarkPages;
   delete globalThis.fetchDarkPages;
   if (globalThis.fetchDarkPagesUpdate) {
-    // Injected twice, as the settings changed: the engine that has the page keeps it.
+    // Injected twice, as the settings changed: the engine that has the page keeps it, and
+    // answers its own requests again.
+    chrome.runtime.sendMessage = globalThis.fetchBridge.ask;
     globalThis.fetchDarkPagesUpdate(given.settings);
     return;
   }
@@ -21,6 +23,8 @@
     return;
   }
 
+  globalThis.fetchBridge.ask = chrome.runtime.sendMessage;
+
   let settings = given.settings;
   let fix = given.common;
   let isDarkened = false;
@@ -29,16 +33,24 @@
   // Counts what was asked of this document, so an answer that comes late is dropped.
   let turn = 0;
 
-  // The page's own colors settle under the engine: sheets on other sites are read for it here,
-  // as the page itself cannot. Without cookies, and never from the device or its network for a
-  // page from elsewhere, since what is read ends up in the page's own styles.
-  engine.setFetchMethod(async url => {
-    if (!isReadable(url)) {
-      throw new Error("Not read for this page");
+  // Nothing is read from the device or its network for a page from elsewhere, since what is
+  // read ends up in the page's own styles. The engine reads the page's own site by itself, and
+  // such an address can lead elsewhere, so this stands in for the fetch it calls too.
+  const load = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (isReadable(url)) {
+      const response = await load(url, options);
+      if (isReadable(response.url || url)) {
+        return response;
+      }
     }
-    const response = await fetch(url, { credentials: "omit", cache: "force-cache" });
-    const type = response.headers.get("content-type") || "";
-    if (!isReadable(response.url || url) || !/^(text\/css|image\/)/i.test(type)) {
+    throw new Error("Not read for this page");
+  };
+
+  // Sheets on other sites are read for the engine here, as the page itself cannot. Without cookies.
+  engine.setFetchMethod(async url => {
+    const response = await globalThis.fetch(url, { credentials: "omit", cache: "force-cache" });
+    if (!/^(text\/css|image\/)/i.test(response.headers.get("content-type") || "")) {
       throw new Error("Not read for this page");
     }
     return response;
