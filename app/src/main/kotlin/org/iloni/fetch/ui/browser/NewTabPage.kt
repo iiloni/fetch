@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -289,6 +290,9 @@ private fun ShortcutTile(
                 .draggedShortcut(drag, lift, place)
                 .then(modifier)
                 .combinedClickable(
+                    interactionSource = null,
+                    // Raised, it shows that it is held by itself: the press would go along as a square behind it.
+                    indication = LocalIndication.current.takeUnless { lift.isRaised },
                     role = Role.Button,
                     onClick = onClick,
                     onLongClick = { drag.onHold(place.id, lift) },
