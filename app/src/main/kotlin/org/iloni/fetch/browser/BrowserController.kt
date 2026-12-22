@@ -44,17 +44,9 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
-import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
-import org.iloni.fetch.tier.TierOverride
 import java.util.UUID
-
-/** Milestone 1 knobs for comparing rendering and layouts live on a device. Not persisted. */
-data class DebugOptions(
-    val renderBackend: RenderBackend = RenderBackend.Default,
-    val tierOverride: TierOverride = TierOverride.Auto,
-)
 
 /**
  * Whether the active tab's site asks for desktop or mobile pages, for the menu and Settings.
@@ -123,9 +115,6 @@ class BrowserController(
 
     /** A link the active tab wants opened in another app, until [finishAppLink]. */
     val pendingAppLink: StateFlow<AppLinkRequest?> = mutablePendingAppLink.asStateFlow()
-
-    private val mutableDebug = MutableStateFlow(DebugOptions())
-    val debug: StateFlow<DebugOptions> = mutableDebug.asStateFlow()
 
     /** The tabs' pictures, for the tab switcher to show. */
     val tabThumbnails: TabThumbnailStore get() = thumbnails
@@ -521,14 +510,6 @@ class BrowserController(
         val pressure = MemoryPressure.of(level) ?: return
         favicons.trimMemory()
         scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }
-    }
-
-    fun setRenderBackend(backend: RenderBackend) {
-        mutableDebug.update { it.copy(renderBackend = backend) }
-    }
-
-    fun setTierOverride(override: TierOverride) {
-        mutableDebug.update { it.copy(tierOverride = override) }
     }
 
     // Sessions

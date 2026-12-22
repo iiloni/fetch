@@ -39,7 +39,6 @@ import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.Fold
 import org.iloni.fetch.tier.FoldOrientation
 import org.iloni.fetch.tier.FoldState
-import org.iloni.fetch.tier.TierOverride
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
@@ -297,23 +296,6 @@ class FoldContinuityScreenTest {
         moveTo(WindowGeometry(widthDp = 420f, heightDp = 960f))
         compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
         assertNear(bounds(BAR_TAG).right, bounds(MENU_TAG).right)
-    }
-
-    @Test
-    fun theDebugTierOverrideWinsOverTheWindow() {
-        window = INNER
-        show()
-        load()
-        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
-
-        compose.runOnIdle { controller.setTierOverride(TierOverride.ForceCompact) }
-        compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
-
-        fold()
-        compose.runOnIdle { controller.setTierOverride(TierOverride.ForceExpanded) }
-        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
-        assertEquals(0, engine.session.reloads)
     }
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()

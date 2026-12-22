@@ -51,7 +51,7 @@ sealed interface AdBlockerStatus {
     /**
      * Installed and enabled. [enabledInPrivate] says whether it also runs in private tabs.
      * [newerOnAmo] is a newer release addons.mozilla.org offers than the one Fetch pins, for
-     * maintainers (the debug panel or Settings); Fetch does not install it on its own.
+     * maintainers (in Settings); Fetch does not install it on its own.
      */
     data class Installed(
         val version: String,
