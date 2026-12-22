@@ -231,7 +231,7 @@ private fun MenuActionButton(
 
 /** [live] is whether it can be tapped at all; it looks the same either way. */
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     item: MenuItem,
     live: Boolean,
     modifier: Modifier = Modifier,

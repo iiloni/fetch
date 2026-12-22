@@ -28,6 +28,12 @@ class BarCollapse(
         policy: ScrollCollapsePolicy,
     ) = apply(machine.scrolledTo(scrollY, policy))
 
+    /** The focus moved to another page on screen, in split view: see [ScrollCollapse.movedTo]. */
+    fun movedTo(
+        scrollY: Int,
+        policy: ScrollCollapsePolicy,
+    ) = apply(machine.movedTo(scrollY, policy))
+
     /** Shown again by a tap, a new page or the page's request; the scroll position is kept. */
     fun expand() = apply(machine.expanded())
 

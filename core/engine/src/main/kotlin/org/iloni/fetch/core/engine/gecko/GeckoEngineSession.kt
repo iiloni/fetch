@@ -44,6 +44,7 @@ import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
+import org.iloni.fetch.core.engine.pageLinkOf
 import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
 import org.json.JSONException
@@ -663,6 +664,25 @@ internal class GeckoEngineSession(
             fullScreen: Boolean,
         ) {
             mutableState.update { it.copy(isFullScreen = fullScreen) }
+        }
+
+        override fun onContextMenu(
+            session: GeckoSession,
+            screenX: Int,
+            screenY: Int,
+            element: GeckoSession.ContentDelegate.ContextElement,
+        ) {
+            if (closed) return
+            // Gecko gives the page's own idea of the screen; the view knows where the finger is.
+            val touch = (view as? FetchGeckoView)?.lastTouch
+            val link =
+                pageLinkOf(
+                    uri = element.linkUri,
+                    text = element.linkText?.ifBlank { null } ?: element.altText,
+                    x = touch?.x ?: 0f,
+                    y = touch?.y ?: 0f,
+                ) ?: return
+            mutableEvents.tryEmit(EngineEvent.LinkLongPressed(link))
         }
 
         override fun onShowDynamicToolbar(geckoSession: GeckoSession) {

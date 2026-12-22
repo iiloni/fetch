@@ -564,4 +564,24 @@ class SiteDesktopModeTest {
             assertEquals("pages without an override are left alone", 0, plain.desktopReloads)
             assertTrue(errors.isEmpty())
         }
+
+    @Test
+    fun aPeekAndTheTabItBecomesRequestEachSiteInItsOwnLayout() =
+        runTest {
+            start(LayoutTier.Expanded)
+            open("https://plain.example/")
+            controller.peekAt("https://other.example/")
+            val session = engine.session
+            assertTrue("the tier's layout", session.state.value.desktopMode)
+            session.followLink("$MOBILE_SITE/article")
+            assertFalse("the site's own choice", session.state.value.desktopMode)
+
+            controller.promotePeek()
+            session.followLink("https://plain.example/back")
+            assertTrue(session.state.value.desktopMode)
+            session.followLink("$MOBILE_SITE/")
+            assertFalse(session.state.value.desktopMode)
+            session.finishLoading()
+            assertEquals(DesktopSiteState(MOBILE_SITE, effectiveDesktopMode = false, isOverridden = true), site)
+        }
 }

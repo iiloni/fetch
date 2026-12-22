@@ -1,0 +1,298 @@
+package org.iloni.fetch.ui.peek
+
+import android.content.ClipboardManager
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.browser.BrowserScreen
+import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** The menu of a held link and the preview sheet (spec: Link peek), in both tiers. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = "w1280dp-h800dp")
+class PeekScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val engine = FakeBrowserEngine()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val controller: BrowserController = testBrowserController(engine, scope)
+    private val settings = FakeSettingsRepository()
+    private var window by mutableStateOf(TABLET)
+
+    @After
+    fun stopController() {
+        scope.cancel()
+    }
+
+    private val tabs get() = controller.tabs.value
+
+    private fun show(reducedMotion: Boolean = false) {
+        compose.setContent {
+            FetchTheme(reducedMotion = reducedMotion) {
+                BrowserScreen(
+                    controller = controller,
+                    settings = settings,
+                    window = window,
+                    shortcuts = FakeShortcutRepository(),
+                    library = fakeLibrary(),
+                    downloads = testDownloadManager(scope),
+                )
+            }
+        }
+    }
+
+    private fun openTabs(
+        vararg titles: String,
+        isPrivate: Boolean = false,
+    ): List<String> {
+        val ids = mutableListOf<String>()
+        compose.runOnIdle {
+            titles.forEach { title ->
+                controller.openTab("https://${title.lowercase()}.example/", isPrivate = isPrivate)
+                engine.session.finishLoading(title = title)
+                ids += tabs.activeTabId!!
+            }
+            tabs.tabs.filter { it.id !in ids }.forEach { controller.closeTab(it.id) }
+        }
+        compose.waitForIdle()
+        return ids
+    }
+
+    private fun back() = compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun exists(tag: String) =
+        compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun hold(url: String = LINK) {
+        compose.runOnIdle {
+            (controller.session.value as FakeEngineSession).longPressLink(PageLink(url, "The link", 600f, 400f))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun choose(tag: String) {
+        compose.onNodeWithTag(tag).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun peek(): FakeEngineSession {
+        hold()
+        choose(LINK_PEEK_TAG)
+        return engine.session
+    }
+
+    @Test
+    fun aHeldLinkOffersWhatCanBeDoneWithIt() {
+        show()
+        openTabs("One")
+        hold()
+        compose.onNodeWithTag(LINK_MENU_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(LINK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("link.example/page")
+        for (tag in listOf(LINK_PEEK_TAG, LINK_NEW_TAB_TAG, LINK_SPLIT_TAG, LINK_COPY_TAG, LINK_SHARE_TAG)) {
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        back()
+        compose.waitForIdle()
+        assertFalse(exists(LINK_MENU_TAG))
+        assertNull(controller.linkMenu.value)
+        assertEquals("One", tabs.activeTab?.title)
+    }
+
+    @Test
+    fun inTheCompactTierThereIsNoSplitToOpenIn() {
+        window = PHONE
+        show()
+        openTabs("One")
+        hold()
+        compose.onNodeWithTag(LINK_PEEK_TAG).assertIsDisplayed()
+        assertFalse(exists(LINK_SPLIT_TAG))
+        choose(LINK_PEEK_TAG)
+        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        assertFalse(exists(PEEK_SPLIT_TAG))
+    }
+
+    @Test
+    fun aLinkForAnotherAppCanOnlyBeCopiedOrShared() {
+        show()
+        openTabs("One")
+        hold("mailto:someone@example.com")
+        assertFalse(exists(LINK_PEEK_TAG) || exists(LINK_NEW_TAB_TAG) || exists(LINK_SPLIT_TAG))
+        choose(LINK_COPY_TAG)
+        val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+        assertEquals("mailto:someone@example.com", clipboard.primaryClip?.getItemAt(0)?.text)
+    }
+
+    @Test
+    fun aLinkCopiedInAPrivateTabIsMarkedSensitive() {
+        show()
+        openTabs("Secret", isPrivate = true)
+        hold()
+        choose(LINK_COPY_TAG)
+        val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+    }
+
+    @Test
+    fun thePeekShowsWhereItIsAndHowFarItsLoadIs() {
+        show()
+        val (one) = openTabs("One")
+        val session = peek()
+        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).assertTextEquals("link.example")
+        assertTrue(exists(PEEK_PROGRESS_TAG))
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        compose.waitForIdle()
+        assertFalse(exists(PEEK_PROGRESS_TAG))
+        compose.onNodeWithText("A page").assertIsDisplayed()
+        assertEquals("still on the page it is over", one, tabs.activeTabId)
+        assertEquals(1, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun closeBackATapOutsideAndASwipeDownAllDismissIt() {
+        show()
+        openTabs("One")
+        val ways =
+            listOf<() -> Unit>(
+                { choose(PEEK_CLOSE_TAG) },
+                { back() },
+                { compose.onNodeWithTag(PEEK_SCRIM_TAG).performTouchInput { click(Offset(10f, 10f)) } },
+                {
+                    compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).performTouchInput {
+                        swipeDown(startY = centerY, endY = centerY + 500f)
+                    }
+                },
+            )
+        for (dismiss in ways) {
+            val session = peek()
+            dismiss()
+            compose.waitForIdle()
+            assertNull(controller.peek.value)
+            assertTrue(session.isClosed)
+            assertFalse(exists(PEEK_SHEET_TAG))
+            assertEquals(1, tabs.normalTabs.size)
+        }
+    }
+
+    @Test
+    fun aShortPullOnTheHeaderSpringsBack() {
+        show()
+        openTabs("One")
+        peek()
+        val at = compose.onNodeWithTag(PEEK_SHEET_TAG).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, 8f), delayMillis = 60) }
+            advanceEventTime(300)
+            up()
+        }
+        compose.waitForIdle()
+        assertNotNull(controller.peek.value)
+        assertEquals(at, compose.onNodeWithTag(PEEK_SHEET_TAG).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun oneTapKeepsThePageAsATab() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Kept") }
+        choose(PEEK_PROMOTE_TAG)
+        assertFalse(exists(PEEK_SHEET_TAG))
+        assertEquals("Kept", tabs.activeTab?.title)
+        assertSame(session, controller.session.value)
+        assertEquals(1, session.loadedUrls.size)
+    }
+
+    @Test
+    fun openInSplitKeepsItBesideThePage() {
+        show()
+        val (one) = openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Beside") }
+        choose(PEEK_SPLIT_TAG)
+        assertEquals(one, tabs.split?.leftId)
+        assertEquals(one, tabs.activeTabId)
+        assertSame(session, controller.pairedSession.value)
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theMenusOpenInSplitOpensTheLinkInTheOtherPane() {
+        show()
+        val (one) = openTabs("One")
+        hold()
+        choose(LINK_SPLIT_TAG)
+        assertEquals(one, tabs.activeTabId)
+        assertEquals(LINK, tabs.pairedTab?.url)
+    }
+
+    @Test
+    fun aPrivateTabsPeekIsPrivate() {
+        show()
+        openTabs("Secret", isPrivate = true)
+        assertTrue(peek().isPrivate)
+        choose(PEEK_PROMOTE_TAG)
+        assertTrue(tabs.activeTab!!.isPrivate)
+        assertEquals(2, tabs.privateTabs.size)
+    }
+
+    @Test
+    fun foldingKeepsThePeekAndItsPage() {
+        show(reducedMotion = true)
+        openTabs("One")
+        val session = peek()
+        window = PHONE
+        compose.waitForIdle()
+        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        assertSame(session, controller.peek.value?.session)
+        assertEquals(0, session.reloads)
+        assertFalse(exists(PEEK_SPLIT_TAG))
+    }
+
+    private companion object {
+        const val LINK = "https://link.example/page"
+        val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
+        val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+    }
+}

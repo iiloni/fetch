@@ -218,6 +218,65 @@ object FetchIcons {
         }
     }
 
+    /** Two panes side by side: split view. */
+    val SplitView: ImageVector by lazy {
+        icon("SplitView") {
+            roundedRect(3f, 5f, 21f, 19f, radius = 2.5f)
+            moveTo(12f, 5f)
+            lineTo(12f, 19f)
+        }
+    }
+
+    /** Two panes, one of them crossed out: out of split view. */
+    val SplitExit: ImageVector by lazy {
+        icon("SplitExit") {
+            roundedRect(2.5f, 4.5f, 21.5f, 19.5f, radius = 3f)
+            moveTo(8.5f, 4.5f)
+            lineTo(8.5f, 19.5f)
+            moveTo(12.75f, 9.75f)
+            lineTo(17.25f, 14.25f)
+            moveTo(17.25f, 9.75f)
+            lineTo(12.75f, 14.25f)
+        }
+    }
+
+    /** Two arrows passing each other: swap sides. */
+    val Swap: ImageVector by lazy {
+        icon("Swap") {
+            moveTo(4f, 8.5f)
+            lineTo(20f, 8.5f)
+            moveTo(16f, 4.5f)
+            lineTo(20f, 8.5f)
+            moveTo(20f, 15.5f)
+            lineTo(4f, 15.5f)
+            moveTo(8f, 19.5f)
+            lineTo(4f, 15.5f)
+        }
+    }
+
+    /** An eye: a look at a page without going there. */
+    val Peek: ImageVector by lazy {
+        icon("Peek") {
+            moveTo(2.5f, 12f)
+            quadTo(12f, 0.5f, 21.5f, 12f)
+            quadTo(12f, 23.5f, 2.5f, 12f)
+            close()
+            circle(12f, 12f, 2.75f)
+        }
+    }
+
+    /** One sheet over another: copy. */
+    val Copy: ImageVector by lazy {
+        icon("Copy") {
+            roundedRect(8.5f, 8.5f, 20f, 20f, radius = 2f)
+            moveTo(5f, 15.5f)
+            lineTo(4f, 15.5f)
+            lineTo(4f, 4f)
+            lineTo(15.5f, 4f)
+            lineTo(15.5f, 5f)
+        }
+    }
+
     /** A globe with its equator and a meridian: a website. */
     val Site: ImageVector by lazy {
         icon("Site") {

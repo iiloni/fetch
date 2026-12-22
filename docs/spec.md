@@ -92,6 +92,9 @@ editing pill, as wide as it is:
   With reduced motion the pages stay put and the new one replaces the old **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
+- **Hold a tab in the Expanded tier's strip and drag it out** to put it beside the open page (see
+  *Split view*).
+- **Hold a link** for its menu (see *Links and peek previews*).
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
@@ -99,6 +102,25 @@ editing pill, as wide as it is:
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step.
+
+### Links and peek previews
+
+Holding a link in a page opens a thick-glass menu at the finger, under the link's own address:
+**Peek preview**, **Open in new tab** (behind the page, with a note that says so), **Open in split
+view** (Expanded tier), **Copy link** and **Share link**. A link that is no web page (`mailto:`) can
+only be copied or shared **(default)**.
+
+A **peek preview** shows where a link leads without leaving the page:
+
+- A thick-glass sheet from the bottom, with its site's host and security state, the page's title and
+  a loading line. The page in it is live: it scrolls, and links in it open in it.
+- **Open as tab** keeps the page exactly as it is, scrolled and filled in, without loading it again.
+  **Open in split view** does the same beside the page it came from, in the Expanded tier.
+- Close, a tap outside, Back, a swipe down on the header or a pull on the page at its top dismisses
+  it. A dismissed preview is in no tab and not in History. The site itself has been visited, though:
+  its cookies are kept as any page's are, and links to it show as visited **(default)**.
+- From a private tab the preview is private too. A link copied from a private tab is marked
+  sensitive, so the system's clipboard preview hides it.
 
 ### Scroll collapse
 
@@ -174,6 +196,7 @@ from Jetpack WindowManager's `FoldingFeature`
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
+- **Split view** puts two tabs side by side (below).
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
@@ -187,6 +210,40 @@ from Jetpack WindowManager's `FoldingFeature`
   **(default)**. Choosing the mode the tier would pick from the menu removes the site's override,
   so it follows the tier again; Site settings can keep a site on either whatever the screen. Private tabs keep their overrides in memory until private browsing
   ends.
+
+### Split view
+
+In the Expanded tier two tabs of the same set can be on screen side by side, both live:
+
+- **Drag a tab out of the strip.** Held, a tab lifts out with a haptic as a glass card with its
+  icon, title and picture, and follows the finger. As it nears the left or right side, the page on
+  screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
+  the finger is on shows where the tab will land. Let go there and the card grows into its pane, passing under the
+  bar, where the tab's chip is back at once, and gives way to the page as soon as it is in place and
+  the page has drawn; anywhere else it returns to its place in the strip and the page to the whole screen. Dragged over an open split
+  view, a tab replaces the pane on that side. The active tab dragged out itself leaves the tab shown
+  before it on the other side **(default)**.
+- **The focused pane is the active tab.** It has a thin ring in the accent (the private accent in
+  private browsing), and the address, Back and Forward, Reload, Find in page and the menu act on it.
+  Touching the other pane moves the focus there, and the touch still reaches the page. The bar stays as
+  it is then, collapsed or not: only scrolling, a tap or the page itself changes it. In the strip the
+  focused tab alone has the active backing, and both tabs have an **Exit split view** control where
+  the close control would be; it leaves the focused tab on screen and both tabs open, with their close
+  controls back. Picking a third tab shows it alone; going back to either of the two brings the
+  split view back **(default)**.
+- **The divider** is a slim handle between the panes, clear of both. Dragging it resizes them, with a light hold at
+  the middle. No pane stays narrower than 280 dp; one pushed well past that leaves the split view,
+  its tab still open **(default)**. Tapped, it grows into an upright glass pill with two icons, **Swap
+  sides** and **Exit split view**; holding one shows its name.
+- **Closing either tab** leaves the other on the whole screen.
+- **Folding ends it without a reload**: in the Compact tier the focused tab has the screen, and the
+  other stays open in its set. Unfolding does not bring the split view back **(default)**.
+- **Regular and private tabs never share it**, each set has its own, and it is not saved: after a
+  restart the tabs are back, each alone **(default)**.
+- **Without dragging**: the strip's tabs have "Open in split view" on the left and right as
+  accessibility actions, and the divider can be moved as a slider.
+- With reduced motion the panes change place at once and nothing blurs; without live blur the pages
+  fade toward Fetch's background instead.
 
 ## Engine and privacy
 
@@ -248,7 +305,8 @@ from Jetpack WindowManager's `FoldingFeature`
   files stay **(default)**. `blob:` and `data:` downloads are not saved yet.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
-  shows a generic title on the lock screen **(default)**.
+  shows a generic title on the lock screen **(default)**. In split view a fullscreen page covers both
+  panes, and only the focused one is shown in picture-in-picture.
 - **Data stays local.** History, bookmarks, tabs, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
   added later without changing their callers. Android backup and device transfer exclude
