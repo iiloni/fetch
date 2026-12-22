@@ -32,7 +32,8 @@ import java.io.File
  * [BrowserEngine] backed by GeckoView. A process may hold only one [GeckoRuntime], so the
  * app keeps a single instance of this class (`AppContainer`) and the runtime starts on the
  * first session rather than at launch. Starting it also starts uBlock Origin's check and
- * install ([extensions]) and the built-in favicon helper ([PageIconHelper]).
+ * install ([extensions]) and the built-in favicon helper ([PageIconHelper]); the one that
+ * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened.
  */
 class GeckoBrowserEngine(
     context: Context,
@@ -41,6 +42,8 @@ class GeckoBrowserEngine(
     private val appContext = context.applicationContext
 
     private val trackingProtection = LiveTrackingProtection(settings.trackingProtection)
+
+    private val darkPages = LiveDarkPages()
 
     private val installer =
         UBlockOriginInstaller(
@@ -61,6 +64,7 @@ class GeckoBrowserEngine(
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
             iconHelper = PageIconHelper(runtime.webExtensionController)
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime))
+            darkPages.attach(DarkPagesHelper(runtime)::apply)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
@@ -101,6 +105,17 @@ class GeckoBrowserEngine(
 
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)
+    }
+
+    override fun setDarkPages(enabled: Boolean) {
+        darkPages.update { it.copy(enabled = enabled) }
+    }
+
+    override fun setDarkPageSites(
+        sites: Map<String, Boolean>,
+        privateSites: Map<String, Boolean>,
+    ) {
+        darkPages.update { it.copy(sites = sites, privateSites = privateSites) }
     }
 
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {

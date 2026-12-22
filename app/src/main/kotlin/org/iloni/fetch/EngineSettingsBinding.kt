@@ -29,3 +29,15 @@ internal fun CoroutineScope.bindTrackingProtection(
             .distinctUntilChanged()
             .collect(engine::setTrackingProtection)
     }
+
+/** Applies the Dark web pages setting to [engine] now and whenever it changes, live. */
+internal fun CoroutineScope.bindDarkPages(
+    settings: Flow<BrowserSettings>,
+    engine: BrowserEngine,
+): Job =
+    launch {
+        settings
+            .map { it.darkPages }
+            .distinctUntilChanged()
+            .collect(engine::setDarkPages)
+    }

@@ -81,6 +81,7 @@ import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.DarkSiteState
 import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
@@ -186,6 +187,7 @@ fun BrowserScreen(
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
+    val darkSite by controller.darkSite.collectAsStateWithLifecycle()
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
@@ -445,6 +447,7 @@ fun BrowserScreen(
             url = shownPage.url,
             sampling =
                 statusBarEdge && !pageCovered,
+            isDarkened = darkSite.isDarkened,
         )
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
@@ -790,7 +793,7 @@ fun BrowserScreen(
                     )
                 OverflowMenu(
                     actions = menuActions(page, bookmarked, controller, hooks),
-                    items = menuItems(page, tabs, session != null, desktopSite, controller, hooks),
+                    items = menuItems(page, tabs, session != null, desktopSite, darkSite, controller, hooks),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },
@@ -926,6 +929,7 @@ private fun menuItems(
     tabs: BrowserTabsState,
     hasSession: Boolean,
     desktopSite: DesktopSiteState,
+    darkSite: DarkSiteState,
     controller: BrowserController,
     hooks: MenuHooks,
 ): List<MenuItem> {
@@ -995,6 +999,22 @@ private fun menuItems(
                         !hasPage || desktopSite.origin == null -> null
                         desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
                         else -> stringResource(R.string.menu_desktop_automatic)
+                    },
+            ),
+        )
+        add(
+            MenuItem(
+                label = stringResource(R.string.menu_dark_page),
+                icon = FetchIcons.Moon,
+                onClick = hooks.closing(controller::toggleDarkPage),
+                enabled = hasPage && darkSite.origin != null,
+                checked = darkSite.isDarkened,
+                tag = MENU_DARK_PAGE_TAG,
+                detail =
+                    when {
+                        !hasPage || darkSite.origin == null -> null
+                        darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
+                        else -> stringResource(R.string.menu_dark_page_automatic)
                     },
             ),
         )
@@ -1101,8 +1121,8 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 
 /**
  * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null
- * until they are known. They are read back once the page settles (it loads, changes title or stops
- * scrolling), and again a moment later, for what a page paints after that. While it scrolls they are
+ * until they are known. They are read back once the page settles (it loads, changes title, stops
+ * scrolling or is darkened, [isDarkened]), and again a moment later, for what a page paints after that. While it scrolls they are
  * read every [PAGE_SCROLL_SAMPLE_MS], often enough to keep up with its background without making
  * every frame wait for a readback. Each tab keeps its page's colors, so coming back to the tab, or to the very
  * top, shows them at once.
@@ -1113,10 +1133,11 @@ private fun rememberPageColors(
     tab: String?,
     url: String,
     sampling: Boolean,
+    isDarkened: Boolean,
 ): PageColors? {
     // By tab, not session, so a closed tab's session is not kept.
     val known = remember { mutableStateMapOf<String, PageColors>() }
-    LaunchedEffect(session, tab, sampling) {
+    LaunchedEffect(session, tab, sampling, isDarkened) {
         if (session == null || tab == null || !sampling) return@LaunchedEffect
 
         suspend fun read(

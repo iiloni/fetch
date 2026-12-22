@@ -218,6 +218,16 @@ object FetchIcons {
         }
     }
 
+    /** A crescent moon: dark pages. */
+    val Moon: ImageVector by lazy {
+        icon("Moon") {
+            moveTo(20.5f, 13f)
+            arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 11f, y1 = 3.5f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 20.5f, y1 = 13f)
+            close()
+        }
+    }
+
     val Download: ImageVector by lazy {
         icon("Download") {
             moveTo(12f, 4f)

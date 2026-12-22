@@ -61,6 +61,28 @@ class FakeBrowserEngine(
         trackingProtectionChanges += level
     }
 
+    /** What [setDarkPages] last asked for. */
+    var darkPages = false
+        private set
+
+    /** The sites [setDarkPageSites] last gave for regular sessions, and for private ones. */
+    var darkPageSites: Map<String, Boolean> = emptyMap()
+        private set
+    var privateDarkPageSites: Map<String, Boolean> = emptyMap()
+        private set
+
+    override fun setDarkPages(enabled: Boolean) {
+        darkPages = enabled
+    }
+
+    override fun setDarkPageSites(
+        sites: Map<String, Boolean>,
+        privateSites: Map<String, Boolean>,
+    ) {
+        darkPageSites = sites
+        privateDarkPageSites = privateSites
+    }
+
     /** The launcher [setActivityLauncher] last set: the visible activity, or null. */
     var activityLauncher: EngineActivityLauncher? = null
         private set

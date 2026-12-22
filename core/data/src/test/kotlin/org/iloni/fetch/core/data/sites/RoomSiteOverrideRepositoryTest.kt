@@ -75,6 +75,27 @@ class RoomSiteOverrideRepositoryTest {
             assertTrue(repository.overrides().first().isEmpty())
         }
 
+    @Test
+    fun eachChoiceIsKeptApartUntilNoneIsLeft() =
+        runTest {
+            repository.setDesktopMode(ORIGIN, true)
+            clock.now = 2_000L
+            repository.setDarkPages(ORIGIN, false)
+            assertEquals(
+                SiteOverride(ORIGIN, desktopMode = true, updatedAtEpochMs = 2_000L, darkPages = false),
+                repository.override(ORIGIN).first(),
+            )
+
+            repository.setDesktopMode(ORIGIN, null)
+            assertEquals(
+                SiteOverride(ORIGIN, desktopMode = null, updatedAtEpochMs = 2_000L, darkPages = false),
+                repository.override(ORIGIN).first(),
+            )
+
+            repository.setDarkPages(ORIGIN, null)
+            assertTrue(repository.overrides().first().isEmpty())
+        }
+
     private companion object {
         const val ORIGIN = "https://example.com"
     }

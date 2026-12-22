@@ -176,6 +176,11 @@ internal class FakeSiteOverrideRepository : SiteOverrideRepository {
         desktopMode: Boolean?,
     ) = Unit
 
+    override suspend fun setDarkPages(
+        origin: String,
+        darkPages: Boolean?,
+    ) = Unit
+
     override suspend fun clear(origin: String) = Unit
 
     override suspend fun clearAll() {

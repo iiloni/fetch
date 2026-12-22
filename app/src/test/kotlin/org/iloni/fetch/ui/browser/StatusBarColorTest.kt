@@ -78,6 +78,22 @@ class StatusBarColorTest {
     }
 
     @Test
+    fun darkeningThePageInPlaceIsReadAtOnce() {
+        show()
+        load(color = LIGHT)
+        assertTrue(darkStatusIcons())
+
+        compose.runOnIdle {
+            session.pageTopColor = DARK
+            controller.toggleDarkPage()
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertColor(Color(DARK), edgeColor())
+        assertFalse("dark icons over a darkened page", darkStatusIcons())
+    }
+
+    @Test
     fun overALightPageTheIconsTurnDark() {
         show()
         load(color = LIGHT)
