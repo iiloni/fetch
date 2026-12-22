@@ -175,7 +175,7 @@ by holding and sliding; Back closes the picker first); in the Expanded tier `Set
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
-check (followed through `ExtensionManager.isRunning`), Clear all browsing data with History's dialog
+check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
 `SiteDataListHost` (`ui/sites`: the sites with cookies, then those only known to Fetch, each
 cleared behind the same dialog, and filtered by `SettingsSearch`, whose `SettingsSearchPill` floats on glass above the dock, or at the

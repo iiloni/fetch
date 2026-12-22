@@ -467,7 +467,7 @@ class SettingsScreenTest {
     @Test
     fun theSiteSearchFloatsAboveTheDockAndFiltersFromTheTop() {
         showSearchable()
-        row(SETTINGS_CLEAR_DATA_TAG).assertTextContains("Clear all browsing data")
+        row(SETTINGS_CLEAR_DATA_TAG).assertTextContains("Clear browsing data and history")
         val dock = compose.onNodeWithTag(SETTINGS_DOCK_TAG).getUnclippedBoundsInRoot()
         val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
         // The dock's tag is inside its 4 dp inset, so the glass is 8 dp apart.

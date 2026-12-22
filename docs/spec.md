@@ -398,7 +398,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
-for updates), every site's settings (**Sites**), **Clear all browsing data**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
+for updates), every site's settings (**Sites**), **Clear browsing data and history**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's

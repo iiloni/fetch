@@ -333,7 +333,7 @@ private fun BrowsingDataPage(
 ) {
     SettingsGroup {
         SettingsActionRow(
-            title = stringResource(if (clearing) R.string.settings_clearing else R.string.settings_clear_all),
+            title = stringResource(if (clearing) R.string.settings_clearing else R.string.settings_clear_data),
             detail = stringResource(R.string.settings_clear_detail),
             onClick = onClearRequest,
             enabled = !clearing,
