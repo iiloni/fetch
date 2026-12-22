@@ -209,7 +209,7 @@ internal fun BarEditorPage(
 private fun BarBoard(state: BarEditorState) {
     val spacing = FetchTheme.spacing
     val typography = FetchTheme.typography
-    val hintHeight = maxOf(spacing.pillHeight, typography.bodySmall.lines(2) + spacing.md)
+    val hintHeight = maxOf(spacing.pillHeight, typography.bodySmall.lines(2) + spacing.lg)
     val headingHeight = typography.label.lines(1) + spacing.sm
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
@@ -221,7 +221,8 @@ private fun BarBoard(state: BarEditorState) {
                     inset = spacing.pillInset.toPx(),
                     addressMin = ADDRESS_MIN.toPx(),
                     between = (hintHeight + headingHeight).toPx(),
-                    trayCellMin = TRAY_CELL_MIN.toPx(),
+                    // Larger text has fewer names to a row, rather than names broken inside a word.
+                    trayCellMin = (TRAY_CELL_MIN * fontScale.coerceAtLeast(1f)).toPx(),
                     trayCellHeight = (spacing.touchTarget + typography.caption.lines(2) + spacing.md).toPx(),
                 )
             }
