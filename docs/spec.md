@@ -88,7 +88,10 @@ editing pill, as wide as it is:
   the Compact tier (the Expanded tier has its tab strip) **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
-- **Pull down at the top of a page** refreshes it.
+- **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
+  moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
+  fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
+  finger lifts. Pulling back up drops it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step.

@@ -19,6 +19,7 @@ class FetchHapticsTest {
     @Test
     fun eachIntentPlaysItsPattern() {
         haptics.pillSnap()
+        haptics.holdArm()
         haptics.tabSwitch()
         haptics.sheetOpen()
         haptics.confirm()
@@ -26,6 +27,7 @@ class FetchHapticsTest {
         assertEquals(
             listOf(
                 HapticFeedbackType.GestureThresholdActivate,
+                HapticFeedbackType.LongPress,
                 HapticFeedbackType.SegmentTick,
                 HapticFeedbackType.ContextClick,
                 HapticFeedbackType.Confirm,

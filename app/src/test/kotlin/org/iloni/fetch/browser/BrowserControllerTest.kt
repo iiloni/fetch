@@ -204,6 +204,18 @@ class BrowserControllerTest {
             assertEquals(1, engine.session.reloads)
         }
 
+    @Test
+    fun onlyAHardRefreshBypassesTheCache() =
+        runTest {
+            start()
+            controller.submit("example.com", SEARCH)
+            controller.reload()
+            assertEquals(0, engine.session.hardReloads)
+            controller.reload(bypassCache = true)
+            assertEquals(2, engine.session.reloads)
+            assertEquals(1, engine.session.hardReloads)
+        }
+
     // Opening, switching and closing
 
     @Test

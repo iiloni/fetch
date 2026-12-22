@@ -64,7 +64,10 @@ count, previous / next, close; a tab switch, a new page or address, Back or clos
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
-bar expands without a haptic), pull-to-refresh, the page
+bar expands without a haptic), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
+plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
+becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
+refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
 tab) and its top edge live, blurred under a veil of the page's background and feathered into the
