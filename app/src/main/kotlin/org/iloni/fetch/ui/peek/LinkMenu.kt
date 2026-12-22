@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,12 +44,16 @@ import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.browser.MenuRow
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
+import org.iloni.fetch.ui.rememberBackPreview
 import kotlin.math.roundToInt
 
 internal class LinkMenuActions(
@@ -76,14 +79,16 @@ internal fun LinkMenu(
 ) {
     val spacing = FetchTheme.spacing
     val colors = FetchTheme.colors
-    val popover = rememberFetchPopover(request != null)
+    val back = rememberBackPreview()
+    val popover = rememberFetchPopover(request != null, back = { back.progress })
     // What it last showed, for its way out.
     var shown by remember { mutableStateOf(request) }
     if (request != null && shown != request) shown = request
-    BackHandler(enabled = request != null, onBack = actions.onDismiss)
+    BackStepHandler(BackStep(back, actions.onDismiss).takeIf { request != null })
     val link = shown?.link
     if (link == null || !popover.isPresent) return
     val open = popover.isOpen
+    BackPreviewSurface(back, open)
     val insets = WindowInsets.safeDrawing
     val title = stringResource(R.string.link_menu)
     var origin by remember { mutableStateOf(Offset.Zero) }

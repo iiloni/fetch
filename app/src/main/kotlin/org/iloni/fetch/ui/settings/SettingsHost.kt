@@ -2,8 +2,6 @@ package org.iloni.fetch.ui.settings
 
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,9 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +32,13 @@ import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
+import org.iloni.fetch.ui.rememberBackPreview
 
 /**
  * Settings over the browser, bound to the app's settings, ad blocker and browsing data, laid out
@@ -156,10 +156,7 @@ fun SettingsHost(
         )
 
     val motion = FetchTheme.motion
-    var backProgress by remember { mutableFloatStateOf(0f) }
-    var backFromLeft by remember { mutableStateOf(true) }
-    // Reset as it opens again, not as it closes: the exit starts from where the gesture left it.
-    LaunchedEffect(open) { if (open) backProgress = 0f }
+    val back = rememberBackPreview()
 
     AnimatedVisibility(
         visible = open,
@@ -168,28 +165,18 @@ fun SettingsHost(
         exit = fadeOut(motion.quick()),
         modifier = modifier,
     ) {
-        PredictiveBackHandler(enabled = open) { events ->
-            try {
-                events.collect { event ->
-                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
-                    backProgress = event.progress
-                }
-                onClose()
-            } catch (cancelled: CancellationException) {
-                backProgress = 0f
-                throw cancelled
-            }
-        }
+        BackPreviewSurface(back, open)
+        BackStepHandler(BackStep(back, onClose).takeIf { open })
         val cornerRadius = FetchTheme.shapes.radii.dialog
         val screen =
             Modifier.fillMaxSize().graphicsLayer {
                 // The screen shrinks back from the edge the gesture started at, as Android's
                 // own predictive back previews do.
-                val progress = backProgress
+                val progress = back.progress
                 val scale = 1f - BACK_SCALE * progress
                 scaleX = scale
                 scaleY = scale
-                translationX = (if (backFromLeft) 1 else -1) * BACK_SHIFT_FRACTION * size.width * progress
+                translationX = back.direction * BACK_SHIFT_FRACTION * size.width * progress
                 shape = RoundedCornerShape(cornerRadius * progress)
                 clip = progress > 0f
             }

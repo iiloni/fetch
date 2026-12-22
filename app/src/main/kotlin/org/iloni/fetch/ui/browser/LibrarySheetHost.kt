@@ -32,12 +32,16 @@ import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.ui.BackPreview
+import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
+import org.iloni.fetch.ui.drawSheetBack
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
 
@@ -46,7 +50,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
- * the sheet spring, a tap outside or a swipe up or down ([SheetSwipe]) dismissing it. Opening a
+ * the sheet spring, a tap outside or a swipe up or down ([SheetSwipe]) dismissing it, and drawn back
+ * by a Back gesture ([back]), which its owner handles. Opening a
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site], and closes when that tab no longer shows one.
@@ -61,6 +66,7 @@ fun LibrarySheetHost(
     modifier: Modifier = Modifier,
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
+    back: BackPreview = rememberBackPreview(),
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -94,12 +100,13 @@ fun LibrarySheetHost(
                 },
         ) {
             DisposableEffect(swipe) { onDispose { swipe.reset() } }
+            BackPreviewSurface(back, open = sheet != null)
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         // As large as the screen, so the fading layer never cuts the glass's shadow.
-                        .graphicsLayer { alpha = swipe.alpha }
+                        .graphicsLayer { drawSheetBack(back, motion, alpha = swipe.alpha) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                         .padding(horizontal = spacing.sm, vertical = spacing.pillMargin),
                 contentAlignment = Alignment.BottomCenter,

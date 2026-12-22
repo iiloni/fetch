@@ -101,7 +101,13 @@ editing pill, as wide as it is:
   finger lifts. Pulling back up drops it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
-  **(default)**, then leaves the app. Predictive back previews each step.
+  **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
+  springs back if the gesture is called off: a sheet, the peek preview or Settings draws back, a menu
+  goes back toward the control it came from, the tab switcher zooms part of the way back into the
+  tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
+  finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
+  in the page or fullscreen has none. With reduced motion, menus and sheets only fade a little, and the page
+  and the switcher stay put until Back goes through.
 
 ### Links and peek previews
 

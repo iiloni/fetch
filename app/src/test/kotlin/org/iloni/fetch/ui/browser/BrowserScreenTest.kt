@@ -687,6 +687,7 @@ class BrowserScreenTest {
         val dispatcher = compose.activity.onBackPressedDispatcher
 
         compose.runOnIdle { dispatcher.onBackPressed() }
+        compose.waitForIdle()
         assertEquals("https://one.example/", session.state.value.url)
         compose.waitForIdle()
         assertFalse("nothing left to go back to: back leaves the app", dispatcher.hasEnabledCallbacks())
@@ -714,6 +715,7 @@ class BrowserScreenTest {
         compose.onNodeWithTag(BAR_TAG).assertIsNotDisplayed()
 
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
         assertFalse(session.state.value.isFullScreen)
         assertEquals("https://video.example/", session.state.value.url)
         compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()

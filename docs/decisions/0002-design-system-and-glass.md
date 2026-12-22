@@ -242,6 +242,21 @@ the page, while the sheet finishes its way out on `sheet` from the finger's spee
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
 springs back on the same spring.
 
+**Back is previewed by the surface it is for.** Every step of Back goes through one handler per
+layer (`BackStepHandler`, over `PredictiveBackHandler`), whose `BackPreview` is how far the gesture
+has got, on Material's decelerating curve: surfaces answer the first move and then hold back. A
+gesture called off springs back on `quick`. One that goes through leaves the preview where it is, so
+the surface's own exit goes on from there rather than starting over; and one whose surface has gone
+meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown. Sheets shrink to
+92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
+`back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
+switcher takes 40% of its zoom, which shows where it leads with
+the grid still in sight, and settles on `pane` when called off. A page shifts by up to 24 dp and
+draws back into the card a swipe between tabs makes of it, or by 8 dp in a split view's pane, within
+the gap. With reduced motion nothing moves: menus and sheets fade a little instead. Without a step the handler is
+off, so Android previews what is behind Fetch; `enableOnBackInvokedCallback` asks for that on
+Android 13 to 15, where it is not the default for apps.
+
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp
 button 6 dp, a rounded square rather than a circle; sheets and cards are 16 dp, controls 12 dp,

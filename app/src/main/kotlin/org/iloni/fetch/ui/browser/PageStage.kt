@@ -33,6 +33,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.focusesPane
 import org.iloni.fetch.ui.split.paneBlur
@@ -48,6 +49,8 @@ import org.iloni.fetch.ui.tabs.TabPictures
  *
  * In split view the active tab's page and its companion are both live, each in its pane of [split],
  * and a touch in the companion gives its tab the focus ([onFocusPane]) before the page sees it.
+ *
+ * The page gives way to a [back] gesture that will take a step in its tab ([pageBack]).
  *
  * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
@@ -66,6 +69,7 @@ internal fun PageStage(
     modifier: Modifier = Modifier,
     split: SplitView = remember { SplitView() },
     onFocusPane: (tabId: String) -> Unit = {},
+    back: BackPreview? = null,
 ) {
     val layers = stack.layers
     val slide = stack.slide
@@ -114,6 +118,9 @@ internal fun PageStage(
                     Modifier
                         .fillMaxSize()
                         .zIndex(if (isOver) layers.size.toFloat() else layers.indexOf(layer).toFloat())
+                        // The page a step back brings in takes over where the last one is, and they
+                        // settle together; the one in the other pane has no part in it.
+                        .pageBack(back.takeUnless { layer === stack.companion }, inPane = side != null)
                         .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
                         .splitPane(split, pane, side, isActive, layer.isClosing, content.isPrivate)
                         .focusesPane(

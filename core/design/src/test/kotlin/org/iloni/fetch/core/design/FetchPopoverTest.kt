@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ class FetchPopoverTest {
     val compose = createComposeRule()
 
     private var open by mutableStateOf(false)
+    private var back by mutableFloatStateOf(0f)
     private lateinit var popover: FetchPopover
     private lateinit var host: View
 
@@ -62,7 +64,7 @@ class FetchPopoverTest {
         compose.setContent {
             FetchTheme(darkTheme = false, reducedMotion = reducedMotion) {
                 host = LocalView.current
-                popover = rememberFetchPopover(open)
+                popover = rememberFetchPopover(open, back = { back })
                 Box(Modifier.size(PAGE).background(Color.White).testTag(PAGE_TAG)) {
                     if (popover.isPresent) {
                         Box(
@@ -165,6 +167,35 @@ class FetchPopoverTest {
         assertTrue("fades in", opening.any { it.alpha in 0.1f..0.9f })
         assertTrue("fades out", closing.any { it.present && it.alpha in 0.1f..0.9f })
         assertFalse(popover.isPresent)
+    }
+
+    @Test
+    fun aBackGestureTakesItTowardItsAnchorAndItLeavesFromThere() {
+        show(startsOpen = true)
+        val gesture =
+            listOf(0f, 0.3f, 0.6f, 1f).map {
+                back = it
+                frame()
+                Look(popover.scale, popover.drop, popover.alpha, popover.isPresent)
+            }
+        gesture.zipWithNext { a, b -> assertTrue(b.scale < a.scale && b.drop > a.drop) }
+        assertEquals("where it came from", FetchMotion.MENU_SCALE, gesture.last().scale, 0.001f)
+        assertTrue("the page never shows through it", gesture.all { it.alpha == 1f })
+
+        turn(to = false)
+        val looks = gesture.takeLast(1) + frames()
+        looks.zipWithNext { a, b -> assertTrue("never turns back", b.scale <= a.scale && b.alpha <= a.alpha) }
+        assertFalse(popover.isPresent)
+    }
+
+    @Test
+    fun withReducedMotionABackGestureOnlyFadesIt() {
+        show(startsOpen = true, reducedMotion = true)
+        back = 0.8f
+        frame()
+        assertEquals(1f, popover.scale, 0f)
+        assertEquals(0f, popover.drop, 0f)
+        assertTrue(popover.alpha in 0.5f..0.95f)
     }
 
     @Test

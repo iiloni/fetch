@@ -163,8 +163,8 @@ internal fun Modifier.slidingPage(
     }
 
 /** How much smaller a page is as a card: its top edge stays above the status bar's icons. */
-private const val CARD_INSET = 0.03f
-private val CARD_CORNER = 28.dp
+internal const val CARD_INSET = 0.03f
+internal val CARD_CORNER = 28.dp
 
 /** Slides the pages of [stack] with the pill's sideways swipes. */
 @Stable

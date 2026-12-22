@@ -1,6 +1,5 @@
 package org.iloni.fetch.ui.peek
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -69,13 +68,18 @@ import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.browser.collectState
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.drawSheetBack
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
+import org.iloni.fetch.ui.rememberBackPreview
 
 internal class PeekActions(
     val onClose: () -> Unit,
@@ -89,7 +93,7 @@ internal class PeekActions(
  * A link's page in a thick glass sheet over the page it is in (spec: Link peek). The page is live: it
  * scrolls, and its links open in the sheet. Close, a tap outside, Back, a swipe down on the header or a
  * pull on a page at its top leaves nothing in the tabs or history; the buttons along the bottom keep the page, as it
- * is, in a tab.
+ * is, in a tab. A Back gesture draws the sheet back first, and is left to others while [takesBack] is off.
  */
 @Composable
 internal fun PeekSheet(
@@ -97,6 +101,7 @@ internal fun PeekSheet(
     actions: PeekActions,
     modifier: Modifier = Modifier,
     backend: RenderBackend = RenderBackend.Default,
+    takesBack: Boolean = true,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -105,7 +110,8 @@ internal fun PeekSheet(
     var last by remember { mutableStateOf(peek) }
     if (peek != null && last !== peek) last = peek
     LaunchedEffect(peek) { if (peek != null) haptics.sheetOpen() }
-    BackHandler(enabled = peek != null, onBack = actions.onClose)
+    val back = rememberBackPreview()
+    BackStepHandler(BackStep(back, actions.onClose).takeIf { peek != null && takesBack })
     Box(modifier.fillMaxSize()) {
         if (peek != null) DismissScrim(actions.onClose, Modifier.testTag(PEEK_SCRIM_TAG))
         AnimatedVisibility(
@@ -119,9 +125,11 @@ internal fun PeekSheet(
                     if (motion.reducedMotion) fadeOut() else slideOutVertically(motion.sheet()) { it / 3 },
         ) {
             val shown = last ?: return@AnimatedVisibility
+            BackPreviewSurface(back, open = peek != null)
             Box(
                 Modifier
                     .fillMaxSize()
+                    .graphicsLayer { drawSheetBack(back, motion) }
                     .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                     .padding(horizontal = spacing.sm, vertical = spacing.pillMargin),
                 contentAlignment = Alignment.BottomCenter,
