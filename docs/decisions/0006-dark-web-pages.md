@@ -41,6 +41,14 @@ license; `scripts/tests/test_dark_pages.py` pins their hashes. The published eng
 Dark Reader's detector of dark sites and its site matching, so `detector.js` and `sites.js` are
 ports of them. The detector follows 4.9.137, which stopped Firefox from painting pages unstyled.
 
+**Only while Fetch is dark** (FET-69). A darkened page inside a light app is the glare the feature
+is there to avoid, turned around, so it follows the resolved theme: Dark, or System on a device in
+dark mode. In light, the setting and every site's choice are paused. The engine adapter holds the
+pause (`BrowserEngine.setDarkPagesPaused`) beside the choices and applies them as one value, so
+turning light or dark never passes through a state where a site chosen to stay light is darkened.
+Nothing stored changes, and the extension is told that nothing is to be darkened. Until the Theme
+setting is read at launch, darkening counts as paused.
+
 **Nothing when off.** The extension is installed the first time a page is to be darkened. Its
 content scripts are registered only while some page is, so other pages never load the engine.
 
@@ -50,8 +58,8 @@ first paint. Only a page that loads while Fetch is still starting can come befor
 darkened as soon as they arrive, and no recording of a cold start showed a light frame. A page is let go again if it turns out to be dark by itself: by its markup, a known
 class or attribute, Dark Reader's list, or how it looks.
 
-**Sites are told the user prefers dark** (`prefers-color-scheme`) while the setting is on, so
-those with a dark theme show it. GeckoView has this for all sites or none: a site turned off
+**Sites are told the user prefers dark** (`prefers-color-scheme`) while the setting is on and
+Fetch is dark, so those with a dark theme show it. GeckoView has this for all sites or none: a site turned off
 in the menu still shows its own dark theme if it has one, and a site turned on alone, with the
 setting off, is not told.
 

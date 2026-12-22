@@ -11,6 +11,7 @@ import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.MemorySiteOverrideRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,7 @@ class DarkSitesTest {
     private val engine = FakeBrowserEngine()
     private val sites = MemorySiteOverrideRepository()
     private val setting = MutableStateFlow(false)
+    private val isAppDark = MutableStateFlow(true)
     private val errors = mutableListOf<String>()
     private lateinit var controller: BrowserController
 
@@ -38,6 +40,7 @@ class DarkSitesTest {
                 siteOverrides = sites,
                 onError = { message, _ -> errors += message },
                 darkPages = setting,
+                isAppDark = isAppDark,
             )
         runCurrent()
     }
@@ -176,6 +179,59 @@ class DarkSitesTest {
             start()
             assertEquals(DarkSiteState(), state)
             controller.toggleDarkPage()
+            assertTrue(sites.darkWrites.isEmpty())
+        }
+
+    @Test
+    fun inALightAppEverythingIsPausedAndResumesLive() =
+        runTest {
+            setting.value = true
+            start()
+            open("$SITE/page")
+            assertTrue(state.isDarkened)
+
+            isAppDark.value = false
+            assertEquals(DarkSiteState(SITE, isDarkened = false, isOverridden = false, isPaused = true), state)
+
+            isAppDark.value = true
+            assertEquals(DarkSiteState(SITE, isDarkened = true, isOverridden = false), state)
+            assertEquals("the page is never reloaded", 0, engine.session.reloads)
+        }
+
+    @Test
+    fun aSitesOwnChoiceIsKeptWhilePaused() =
+        runTest {
+            sites.setDarkPages(SITE, true)
+            sites.darkWrites.clear()
+            isAppDark.value = false
+            start()
+            open("$SITE/page")
+            assertEquals(DarkSiteState(SITE, isDarkened = false, isOverridden = true, isPaused = true), state)
+
+            // A tap that comes as the app turns light would not show, so it changes nothing.
+            controller.toggleDarkPage()
+            assertTrue(sites.darkWrites.isEmpty())
+            assertEquals(mapOf(SITE to true), engine.darkPageSites)
+
+            isAppDark.value = true
+            assertEquals(DarkSiteState(SITE, isDarkened = true, isOverridden = true), state)
+        }
+
+    @Test
+    fun aPrivateTabsChoiceIsKeptWhilePaused() =
+        runTest {
+            start()
+            open("$SITE/page", isPrivate = true)
+            controller.toggleDarkPage()
+
+            isAppDark.value = false
+            assertFalse(state.isDarkened)
+            assertTrue(state.isOverridden)
+            controller.toggleDarkPage()
+
+            isAppDark.value = true
+            assertTrue(state.isDarkened)
+            assertEquals(mapOf(SITE to true), engine.privateDarkPageSites)
             assertTrue(sites.darkWrites.isEmpty())
         }
 }

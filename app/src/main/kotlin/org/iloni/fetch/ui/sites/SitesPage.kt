@@ -178,7 +178,8 @@ private fun SiteRow(
         enter = fadeIn(motion.quick()) + expandVertically(motion.quick()),
         exit = fadeOut(motion.quick()) + shrinkVertically(motion.quick()),
     ) {
-        SiteControls(site, actions)
+        // Settings is drawn in the app's theme. Choices can still be made, for when it is dark.
+        SiteControls(site, actions, isDarkPaused = !FetchTheme.colors.isDark)
     }
 }
 

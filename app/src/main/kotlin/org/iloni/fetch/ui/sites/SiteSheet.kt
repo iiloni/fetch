@@ -29,11 +29,13 @@ class ActiveSite(
     val isPrivate: Boolean,
     /** Whether the page came over a verified secure connection; null until that is known. */
     val isSecure: Boolean?,
+    /** Whether the app is light, where no page is darkened whatever is chosen. */
+    val isDarkPaused: Boolean = false,
 )
 
 /**
  * The open site's settings, over its page: a new layout reloads the page in it at once, and dark
- * pages apply as they are picked. In a private tab everything shown and changed is private
+ * pages apply as they are picked, or are muted while the app is light. In a private tab everything shown and changed is private
  * browsing's own.
  */
 @Composable
@@ -62,6 +64,7 @@ internal fun SiteSheet(
         // never with another site's, which this one's controls would then seem to change.
         site = info?.takeIf { it.origin == site.origin } ?: SiteInfo(site.origin, site.isPrivate),
         isSecure = site.isSecure,
+        isDarkPaused = site.isDarkPaused,
         actions = actions,
         modifier = modifier,
     )
@@ -73,6 +76,7 @@ internal fun SiteSheetContent(
     isSecure: Boolean?,
     actions: SiteActions,
     modifier: Modifier = Modifier,
+    isDarkPaused: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
     LibrarySheetSurface(modifier) {
@@ -102,7 +106,14 @@ internal fun SiteSheetContent(
                     )
                 }
             }
-            SiteControls(site, actions, Modifier.padding(vertical = spacing.sm))
+            SiteControls(
+                site = site,
+                actions = actions,
+                modifier = Modifier.padding(vertical = spacing.sm),
+                isDarkPaused = isDarkPaused,
+                // The page is in sight and would not change.
+                isDarkEnabled = !isDarkPaused,
+            )
         }
     }
 }

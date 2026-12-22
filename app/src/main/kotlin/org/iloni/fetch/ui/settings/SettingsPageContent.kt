@@ -183,6 +183,9 @@ private fun AppearancePage(
     actions: SettingsActions,
 ) {
     val settings = state.settings
+    // Dark web pages only runs while the app is dark. The Light theme never is; System may be
+    // later, so the switch can be set ahead of time. Settings is drawn in the app's theme.
+    val light = settings.themeMode == ThemeMode.Light
     SettingsGroup {
         SettingsSegmentedRow(
             title = stringResource(R.string.settings_theme),
@@ -203,9 +206,17 @@ private fun AppearancePage(
         SettingsDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_dark_pages),
-            detail = stringResource(R.string.settings_dark_pages_detail),
-            checked = settings.darkPages,
+            detail =
+                stringResource(
+                    when {
+                        light -> R.string.settings_dark_pages_light
+                        !FetchTheme.colors.isDark -> R.string.settings_dark_pages_system_light
+                        else -> R.string.settings_dark_pages_detail
+                    },
+                ),
+            checked = settings.darkPages && !light,
             onCheckedChange = actions.onDarkPages,
+            enabled = !light,
             modifier = Modifier.testTag(SETTINGS_DARK_PAGES_TAG),
         )
         SettingsDivider()
