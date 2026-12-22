@@ -150,6 +150,7 @@ import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekSheet
 import org.iloni.fetch.ui.peek.copyLink
+import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.split.SplitActions
@@ -496,6 +497,7 @@ fun BrowserScreen(
             cut = cutsPages,
             arriving = newTab.bringsIn(tabs.activeTabId),
             beside = beside,
+            still = splitView.isStill,
         )
     LaunchedEffect(split, pageStack) { if (split != null) tabDrag.onSplitShown() }
     // The panes are cards on Fetch's own background, below the status bar; so is a page making room.
@@ -920,6 +922,16 @@ fun BrowserScreen(
                 },
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
+                site =
+                    desktopSite.origin?.takeIf { !page.isBlank }?.let { origin ->
+                        ActiveSite(
+                            settings = controller.siteSettings,
+                            origin = origin,
+                            isPrivate = tabs.isPrivate,
+                            // Reset as a page starts loading, before the new one's is known.
+                            isSecure = page.isSecure.takeIf { it || !page.isLoading },
+                        )
+                    },
             )
             val splits = tier == LayoutTier.Expanded
             LinkMenu(
@@ -1260,6 +1272,15 @@ private fun menuItems(
                         darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
                         else -> stringResource(R.string.menu_dark_page_automatic)
                     },
+            ),
+        )
+        add(
+            MenuItem(
+                stringResource(R.string.menu_site_settings),
+                FetchIcons.Site,
+                hooks.closing { hooks.onOpenSheet(LibrarySheet.Site) },
+                enabled = hasPage && desktopSite.origin != null,
+                tag = MENU_SITE_TAG,
             ),
         )
         hooks.onOpenSettings?.let { open ->

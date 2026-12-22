@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.CapturePermissions
+import org.iloni.fetch.core.engine.CapturePolicy
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EnginePermissionRequest
@@ -15,6 +17,7 @@ import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
+import org.iloni.fetch.core.engine.SitePermissions
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.extensions.HttpAmoClient
@@ -83,6 +86,13 @@ class GeckoBrowserEngine(
 
     override val info: EngineInfo = INFO
 
+    /** Lazy like the runtime, which reading a permission starts. */
+    private val geckoSitePermissions = GeckoSitePermissions(GeckoPermissionStore { runtime.storageController })
+
+    override val sitePermissions: SitePermissions get() = geckoSitePermissions
+
+    private var capturePolicy: CapturePolicy? = null
+
     override val extensions: ExtensionManager get() = installer
 
     override fun createSession(
@@ -100,7 +110,16 @@ class GeckoBrowserEngine(
             appPermissions,
             iconHelper,
             iconLoader,
+            // Looked up at each request, so sessions already open follow a change.
+            capturePolicy = { url, private ->
+                capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()
+            },
+            storedChoice = geckoSitePermissions::choiceFor,
         )
+    }
+
+    override fun setCapturePolicy(policy: CapturePolicy?) {
+        capturePolicy = policy
     }
 
     override fun setTrackingProtection(level: TrackingProtection) {

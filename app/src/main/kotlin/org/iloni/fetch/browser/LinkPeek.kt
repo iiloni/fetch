@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineSession
@@ -41,6 +42,7 @@ internal class LinkPeeks(
     private val engine: BrowserEngine,
     private val scope: CoroutineScope,
     private val desktopMode: (isPrivate: Boolean, url: String) -> Boolean,
+    private val desktopModePolicy: (isPrivate: Boolean) -> DesktopModePolicy,
     private val onDownload: (DownloadRequest, isPrivate: Boolean) -> Unit,
 ) {
     private val mutableMenu = MutableStateFlow<LinkMenuRequest?>(null)
@@ -73,6 +75,7 @@ internal class LinkPeeks(
         if (LinkKind.of(url) != LinkKind.Web) return
         close()
         val session = engine.createSession(isPrivate = isPrivate, desktopMode = desktopMode(isPrivate, url))
+        session.setDesktopModePolicy(desktopModePolicy(isPrivate))
         // Subscribed before the load can report anything.
         following =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {

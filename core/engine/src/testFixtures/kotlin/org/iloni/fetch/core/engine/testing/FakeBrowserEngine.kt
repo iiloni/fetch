@@ -11,12 +11,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.CapturePolicy
+import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
@@ -84,6 +87,16 @@ class FakeBrowserEngine(
         privateDarkPageSites = privateSites
     }
 
+    override val sitePermissions = FakeSitePermissions()
+
+    /** What [setCapturePolicy] last set, for a test to ask as the engine does. */
+    var capturePolicy: CapturePolicy? = null
+        private set
+
+    override fun setCapturePolicy(policy: CapturePolicy?) {
+        capturePolicy = policy
+    }
+
     /** The launcher [setActivityLauncher] last set: the visible activity, or null. */
     var activityLauncher: EngineActivityLauncher? = null
         private set
@@ -112,7 +125,9 @@ class FakeBrowserEngine(
  * change to its saved state. [saveState] serializes the history, so a restored fake session
  * comes back with it, and a private one, like the engine's, returns nothing. [snapshot] holds
  * the same for either kind, and waits for [snapshotGate] when a test sets one. [showFavicon]
- * plays the page's icon arriving.
+ * plays the page's icon arriving. Navigations ask the [DesktopModePolicy] first as the engine's do:
+ * [loadUrl], [reload], Back and Forward, a link the user follows ([followLink]) and a page or server
+ * sending the tab on ([sendTo]).
  *
  * Find in page searches [pageText], case-insensitively, and answers at once.
  *
@@ -204,8 +219,38 @@ class FakeEngineSession(
     var pageEdgeSamples = 0
         private set
 
+    private var desktopModePolicy: DesktopModePolicy? = null
+
+    override fun setDesktopModePolicy(policy: DesktopModePolicy?) {
+        desktopModePolicy = policy
+    }
+
+    /** The engine is about to request [navigation]. */
+    private fun request(navigation: EngineNavigation) {
+        if (LinkKind.of(navigation.url) != LinkKind.Web) return
+        desktopModePolicy?.let { setDesktopMode(it.wantsDesktop(navigation), reload = false) }
+    }
+
     override fun loadUrl(url: String) {
         loadedUrls += url
+        open(EngineNavigation(url, isDirect = true))
+    }
+
+    /** The user follows a link on the page to [url]. */
+    fun followLink(url: String) = open(EngineNavigation(url, hasUserGesture = true))
+
+    /** The page sends the tab on to [url] by itself, or its server does ([isRedirect]). */
+    fun sendTo(
+        url: String,
+        isRedirect: Boolean = false,
+    ) = open(EngineNavigation(url, isRedirect = isRedirect))
+
+    /** The user follows a link to [url] that turns out to be a download: the page stays. */
+    fun followLinkToDownload(url: String) = request(EngineNavigation(url, hasUserGesture = true))
+
+    private fun open(navigation: EngineNavigation) {
+        val url = navigation.url
+        request(navigation)
         while (history.size > index + 1) history.removeAt(history.lastIndex)
         history += url
         index = history.lastIndex
@@ -226,6 +271,7 @@ class FakeEngineSession(
     override fun goBack() {
         if (index > 0) {
             index--
+            request(EngineNavigation(history[index], isDirect = true))
             navigate()
         }
     }
@@ -233,6 +279,7 @@ class FakeEngineSession(
     override fun goForward() {
         if (index < history.lastIndex) {
             index++
+            request(EngineNavigation(history[index], isDirect = true))
             navigate()
         }
     }
@@ -503,6 +550,7 @@ class FakeEngineSession(
 
     private fun startReload() {
         if (state.value.isBlank) return
+        request(EngineNavigation(state.value.url))
         mutableState.update { it.copy(isLoading = true, progress = 0, desktopMode = requestedDesktopMode) }
     }
 

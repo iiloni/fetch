@@ -277,6 +277,18 @@ object FetchIcons {
         }
     }
 
+    /** A globe with its equator and a meridian: a website. */
+    val Site: ImageVector by lazy {
+        icon("Site") {
+            circle(12f, 12f, 9f)
+            moveTo(3f, 12f)
+            lineTo(21f, 12f)
+            moveTo(12f, 3f)
+            curveTo(7f, 8f, 7f, 16f, 12f, 21f)
+            curveTo(17f, 16f, 17f, 8f, 12f, 3f)
+        }
+    }
+
     /** A crescent moon: dark pages. */
     val Moon: ImageVector by lazy {
         icon("Moon") {

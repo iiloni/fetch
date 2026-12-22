@@ -106,7 +106,10 @@ internal fun SplitDivider(
                         val fits = x + placeable.width <= constraints.maxWidth
                         val left = if (fits) x else 2 * view.area.xOf(view.liveRatio) - x - placeable.width
                         layout(constraints.maxWidth, constraints.maxHeight) {
-                            placeable.place(left.roundToInt().coerceAtLeast(0), (constraints.maxHeight - placeable.height) / 2)
+                            placeable.place(
+                                left.roundToInt().coerceAtLeast(0),
+                                (constraints.maxHeight - placeable.height) / 2,
+                            )
                         }
                     }.fetchPopover(menu) { TransformOrigin(0f, 0.5f) }
                     .width(MENU_WIDTH)
@@ -260,7 +263,11 @@ private fun Grip(
             Modifier.size(KNOB_WIDTH, KNOB_HEIGHT).fetchGlass(FetchTheme.glass, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(KNOB_LINE_WIDTH, KNOB_LINE_HEIGHT).background(FetchTheme.colors.contentMuted, CircleShape))
+            Box(
+                Modifier
+                    .size(KNOB_LINE_WIDTH, KNOB_LINE_HEIGHT)
+                    .background(FetchTheme.colors.contentMuted, CircleShape),
+            )
         }
     }
 }

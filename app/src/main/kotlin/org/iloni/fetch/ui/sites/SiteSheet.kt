@@ -1,0 +1,111 @@
+package org.iloni.fetch.ui.sites
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.iloni.fetch.R
+import org.iloni.fetch.browser.SiteInfo
+import org.iloni.fetch.browser.SiteSettings
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.library.LibraryHeader
+import org.iloni.fetch.ui.library.LibrarySheetSurface
+
+/** The site the active tab shows, for its sheet. */
+class ActiveSite(
+    val settings: SiteSettings,
+    /** The page's site origin. */
+    val origin: String,
+    val isPrivate: Boolean,
+    /** Whether the page came over a verified secure connection; null until that is known. */
+    val isSecure: Boolean?,
+)
+
+/**
+ * The open site's settings, over its page: a new layout reloads the page in it at once, and dark
+ * pages apply as they are picked. In a private tab everything shown and changed is private
+ * browsing's own.
+ */
+@Composable
+internal fun SiteSheet(
+    site: ActiveSite,
+    modifier: Modifier = Modifier,
+) {
+    val settings = site.settings
+    val info by remember(settings, site.origin, site.isPrivate) { settings.site(site.origin, site.isPrivate) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val haptics = FetchTheme.haptics
+    val actions =
+        remember(settings, haptics) {
+            SiteActions(
+                onDesktop = { changed, desktop -> settings.setDesktop(changed, desktop, reloadPage = true) },
+                onDark = settings::setDark,
+                onPermission = settings::setPermission,
+                onReset = {
+                    haptics.confirm()
+                    settings.reset(it, reloadPage = true)
+                },
+            )
+        }
+    SiteSheetContent(
+        // Until its own is read, a site is shown without choices, so the sheet opens at its height;
+        // never with another site's, which this one's controls would then seem to change.
+        site = info?.takeIf { it.origin == site.origin } ?: SiteInfo(site.origin, site.isPrivate),
+        isSecure = site.isSecure,
+        actions = actions,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun SiteSheetContent(
+    site: SiteInfo,
+    isSecure: Boolean?,
+    actions: SiteActions,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = FetchTheme.spacing
+    LibrarySheetSurface(modifier) {
+        LibraryHeader(title = site.displayName) {}
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.gutter),
+                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+            ) {
+                Text(
+                    text =
+                        when (isSecure) {
+                            null -> ""
+                            true -> stringResource(R.string.site_secure)
+                            false -> stringResource(R.string.site_not_secure)
+                        },
+                    style = FetchTheme.typography.bodySmall,
+                    color = FetchTheme.colors.contentMuted,
+                    modifier = Modifier.testTag(SITE_SECURITY_TAG),
+                )
+                if (site.isPrivate) {
+                    Text(
+                        text = stringResource(R.string.site_private),
+                        style = FetchTheme.typography.bodySmall,
+                        color = FetchTheme.colors.contentMuted,
+                        modifier = Modifier.testTag(SITE_PRIVATE_TAG),
+                    )
+                }
+            }
+            SiteControls(site, actions, Modifier.padding(vertical = spacing.sm))
+        }
+    }
+}
+
+internal const val SITE_SECURITY_TAG = "site_security"
+internal const val SITE_PRIVATE_TAG = "site_private"

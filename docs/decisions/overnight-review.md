@@ -1044,3 +1044,23 @@ This updates FET-11's *Hero motion* and dock bullets.
   does. Accepted: a shortcut's address follows the same rule, so an unlisted suffix without a port
   or trailing slash pins a search. Left as they were before this change: dotted local names get
   `https://`, `16:9` counts as `host:port`, and a bare `[::1]:8080` is a search.
+
+## FET-46: Site settings and layouts chosen before a page loads
+
+- **"Don't allow" is still not remembered.** Blocking for good is a choice made in Site settings.
+- **Gecko does not enforce what it stores for location**: it asks each time and stores the reply over
+  the old answer. Fetch looks the answer up first. It also asks for Android's location permission
+  before allowing the site, as Gecko would record a refusal there as a block.
+- **GeckoView can only change permissions a site has asked for**, so the others are not listed. It
+  never stores the camera and microphone, which Fetch keeps in Room (`site_overrides`, version 4).
+- **An embedded site is held to the page's camera and microphone choice as well as its own**: blocked
+  if either is, and allowed unasked only if both are.
+- **No permission carries over between regular and private tabs**, a block included, as the engine's
+  own do not. The layout and dark page choices still start private tabs off.
+- **The FET-13 rule that a link to another site keeps the wrong layout for one page no longer holds**
+  (ADR 0003).
+- **Back and Forward pass over pages the user never touched, as Gecko decides**, so the layout is chosen
+  for the page that leaves Fetch on, read from the serialized history.
+- **Revoking cookies Gecko allowed by itself clears the host's permissions.** Blocks and everything
+  else come back, but other embedded sites that were allowed are asked about again: Gecko's passing
+  grants cannot be told from the user's.

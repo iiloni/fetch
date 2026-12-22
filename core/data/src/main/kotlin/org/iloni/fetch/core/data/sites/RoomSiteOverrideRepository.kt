@@ -16,7 +16,12 @@ internal data class SiteOverrideEntity(
     @ColumnInfo(name = "desktop_mode") val desktopMode: Boolean?,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
     @ColumnInfo(name = "dark_pages") val darkPages: Boolean? = null,
-)
+    val camera: Boolean? = null,
+    val microphone: Boolean? = null,
+) {
+    val hasChoice: Boolean
+        get() = desktopMode != null || darkPages != null || camera != null || microphone != null
+}
 
 @Dao
 internal interface SiteOverrideDao {
@@ -38,7 +43,7 @@ internal interface SiteOverrideDao {
     ) {
         val before = find(origin) ?: SiteOverrideEntity(origin, desktopMode = null, updatedAtEpochMs)
         val after = change(before).copy(updatedAtEpochMs = updatedAtEpochMs)
-        if (after.desktopMode == null && after.darkPages == null) delete(origin) else upsert(after)
+        if (after.hasChoice) upsert(after) else delete(origin)
     }
 
     @Upsert
@@ -69,9 +74,20 @@ internal class RoomSiteOverrideRepository(
         darkPages: Boolean?,
     ) = dao.change(origin, clock()) { it.copy(darkPages = darkPages) }
 
+    override suspend fun setCamera(
+        origin: String,
+        allowed: Boolean?,
+    ) = dao.change(origin, clock()) { it.copy(camera = allowed) }
+
+    override suspend fun setMicrophone(
+        origin: String,
+        allowed: Boolean?,
+    ) = dao.change(origin, clock()) { it.copy(microphone = allowed) }
+
     override suspend fun clear(origin: String) = dao.delete(origin)
 
     override suspend fun clearAll() = dao.deleteAll()
 
-    private fun SiteOverrideEntity.toOverride() = SiteOverride(origin, desktopMode, updatedAtEpochMs, darkPages)
+    private fun SiteOverrideEntity.toOverride() =
+        SiteOverride(origin, desktopMode, updatedAtEpochMs, darkPages, camera, microphone)
 }

@@ -28,11 +28,11 @@ class PageStackSplitTest {
     private lateinit var stack: PageStack
     private var content by mutableStateOf(page("a"))
     private var beside by mutableStateOf<SplitBeside?>(null)
-    private var cut by mutableStateOf(false)
+    private var still by mutableStateOf(false)
 
     private fun show() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { FetchTheme { stack = rememberPageStack(content, cut, beside = beside) } }
+        compose.setContent { FetchTheme { stack = rememberPageStack(content, cut = false, beside = beside, still = still) } }
         frames(2)
     }
 
@@ -118,10 +118,10 @@ class PageStackSplitTest {
     }
 
     @Test
-    fun aFoldCutsToTheFocusedPageInItsOwnLayer() {
+    fun aFoldLeavesTheFocusedPageInItsOwnLayerAndLetsTheOtherGoAtOnce() {
         val (a, _) = openSplit()
         change {
-            cut = true
+            still = true
             beside = null
         }
         frames(1)

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Site settings (ui/sites): the open site's sheet and Settings' Sites page. -->
+<resources>
+    <string name="menu_site_settings">Site settings</string>
+    <string name="settings_page_sites">Sites</string>
+
+    <string name="site_secure">Secure connection</string>
+    <string name="site_not_secure">Not secure</string>
+    <string name="site_private">Changes here last until you close your private tabs.</string>
+
+    <string name="site_automatic">Automatic</string>
+    <string name="site_layout">Page layout</string>
+    <string name="site_layout_mobile">Mobile</string>
+    <string name="site_layout_desktop">Desktop</string>
+    <string name="site_dark">Dark page</string>
+    <string name="site_dark_off">Off</string>
+    <string name="site_dark_on">On</string>
+
+    <string name="site_permissions">Permissions</string>
+    <string name="site_ask">Ask</string>
+    <string name="site_allow">Allow</string>
+    <string name="site_block">Block</string>
+
+    <string name="site_location">Location</string>
+    <string name="site_notifications">Notifications</string>
+    <string name="site_camera">Camera</string>
+    <string name="site_microphone">Microphone</string>
+    <string name="site_persistent_storage">Keep data on this device</string>
+    <string name="site_protected_media">Protected content</string>
+    <string name="site_autoplay">Play media with sound</string>
+    <!-- %1$s is an embedded site that may use its cookies on the site shown. -->
+    <string name="site_storage_access">Cookies of %1$s</string>
+    <string name="site_storage_access_unknown">Cookies of embedded sites</string>
+    <string name="site_local_network">Local network devices</string>
+    <string name="site_local_device">Apps and services on this device</string>
+
+    <string name="site_reset">Reset this site</string>
+
+    <!-- Settings' Sites page. A site's summary lists its choices, such as "Desktop pages, Camera blocked". -->
+    <string name="sites_empty">Sites you change in Site settings, or allow to use something such as your location, are listed here.</string>
+    <string name="sites_footer">Private tabs’ choices are not listed. They are forgotten when you close your private tabs.</string>
+    <string name="sites_summary_desktop">Desktop pages</string>
+    <string name="sites_summary_mobile">Mobile pages</string>
+    <string name="sites_summary_dark">Dark pages</string>
+    <string name="sites_summary_not_dark">Dark pages off</string>
+    <string name="sites_summary_allowed">%1$s allowed</string>
+    <string name="sites_summary_blocked">%1$s blocked</string>
+    <string name="sites_summary_none">No settings of its own</string>
+    <string name="sites_expand">Show settings</string>
+    <string name="sites_collapse">Hide settings</string>
+    <string name="sites_reset_all">Reset all sites</string>
+    <string name="sites_reset_all_detail">Removes every site’s permissions, page layout and dark page choices.</string>
+    <string name="sites_reset_all_title">Reset all sites?</string>
+    <string name="sites_reset_all_body">Every site will ask again before using your camera, microphone, location and anything else you allowed or blocked. Page layout and dark pages go back to Settings.</string>
+    <string name="sites_reset_all_confirm">Reset</string>
+</resources>

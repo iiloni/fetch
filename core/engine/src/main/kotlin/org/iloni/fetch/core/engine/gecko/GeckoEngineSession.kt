@@ -23,9 +23,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.iloni.fetch.core.engine.CapturePolicy
+import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
+import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
@@ -38,11 +41,14 @@ import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
+import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageLinkOf
 import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
+import org.json.JSONException
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -88,6 +94,8 @@ internal class GeckoEngineSession(
     appPermissions: EngineRequestQueue<EnginePermissionRequest>,
     private val iconHelper: PageIconHelper,
     private val iconLoader: PageIconLoader,
+    capturePolicy: CapturePolicy,
+    storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
 
@@ -138,6 +146,8 @@ internal class GeckoEngineSession(
 
     /** The mode the next document loads in; [state] keeps the current page's until then. */
     private var requestedDesktopMode = desktopMode
+
+    private var desktopModePolicy: DesktopModePolicy? = null
 
     /** The latest history and form state, to rebuild the page after its content process dies. */
     private var savedState: GeckoSession.SessionState? = null
@@ -190,6 +200,9 @@ internal class GeckoEngineSession(
                 isPrivate,
                 permissions,
                 appPermissions,
+                capturePolicy,
+                scope,
+                storedChoice,
             ) { state.value.url }
         iconHelper.attach(session, ::onPageIcons)
         session.open(runtime)
@@ -253,9 +266,32 @@ internal class GeckoEngineSession(
         if (!firstPage.admitsDocument) mutableState.update { it.pageStopped() }
     }
 
-    override fun goBack() = session.goBack()
+    override fun goBack() {
+        chooseHistoryMode(offset = -1)
+        session.goBack()
+    }
 
-    override fun goForward() = session.goForward()
+    override fun goForward() {
+        chooseHistoryMode(offset = 1)
+        session.goForward()
+    }
+
+    /**
+     * Gecko does not ask about pages from its history, so their layout is chosen here. What it last
+     * told of its history is only trusted once that has caught up with the page showing.
+     * [offset] is 1 or -1.
+     */
+    private fun chooseHistoryMode(offset: Int) {
+        val policy = desktopModePolicy ?: return
+        val history = savedState ?: return
+        val current = history.currentIndex
+        if (history.getOrNull(current)?.uri != state.value.url) return
+        val used = history.usedEntries()
+        val index = historyDestination(current, offset, history.size) { used.getOrElse(it) { true } }
+        val destination = history.getOrNull(index)?.uri ?: return
+        val navigation = LinkRequest(destination, isDirectNavigation = true).toNavigation() ?: return
+        setDesktopMode(policy.wantsDesktop(navigation))
+    }
 
     override fun setDesktopMode(
         enabled: Boolean,
@@ -263,6 +299,8 @@ internal class GeckoEngineSession(
     ) {
         if (requestedDesktopMode != enabled) {
             requestedDesktopMode = enabled
+            // It would win over the mode.
+            if (enabled) session.settings.userAgentOverride = null
             session.settings.userAgentMode = userAgentMode(enabled)
             session.settings.viewportMode = viewportMode(enabled)
         }
@@ -272,6 +310,10 @@ internal class GeckoEngineSession(
 
             reload -> reload()
         }
+    }
+
+    override fun setDesktopModePolicy(policy: DesktopModePolicy?) {
+        desktopModePolicy = policy
     }
 
     override fun setDynamicToolbarMaxHeight(heightPx: Int) {
@@ -485,21 +527,30 @@ internal class GeckoEngineSession(
         override fun onLoadRequest(
             session: GeckoSession,
             request: LoadRequest,
-        ): GeckoResult<AllowOrDeny>? =
-            when (
-                val decision =
-                    loadDecision(
-                        LinkRequest(
-                            uri = request.uri,
-                            triggerUri = request.triggerUri,
-                            target = request.target,
-                            hasUserGesture = request.hasUserGesture,
-                            isDirectNavigation = request.isDirectNavigation,
-                        ),
-                        externalApps,
-                    )
-            ) {
+        ): GeckoResult<AllowOrDeny>? {
+            val link =
+                LinkRequest(
+                    uri = request.uri,
+                    triggerUri = request.triggerUri,
+                    target = request.target,
+                    hasUserGesture = request.hasUserGesture,
+                    isDirectNavigation = request.isDirectNavigation,
+                    isRedirect = request.isRedirect,
+                )
+            return when (val decision = loadDecision(link, externalApps)) {
                 LoadDecision.Allow -> {
+                    // Gecko holds the request until this returns, and takes up the settings first.
+                    val policy = desktopModePolicy
+                    val navigation = link.toNavigation()
+                    if (!closed && policy != null && navigation != null) {
+                        val desktop = policy.wantsDesktop(navigation)
+                        val override = userAgentOverride(navigation, desktop, wasDesktop = requestedDesktopMode)
+                        if (override != UserAgentOverride.Keep) {
+                            session.settings.userAgentOverride =
+                                GeckoSession.getDefaultUserAgent().takeIf { override == UserAgentOverride.Mobile }
+                        }
+                        setDesktopMode(desktop)
+                    }
                     null
                 }
 
@@ -517,6 +568,7 @@ internal class GeckoEngineSession(
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
             }
+        }
 
         override fun onLoadError(
             session: GeckoSession,
@@ -546,6 +598,8 @@ internal class GeckoEngineSession(
             stoppedAt = SystemClock.elapsedRealtime()
             // A page that loaded without a title has none; one that did not load keeps its own.
             mutableState.update { it.pageStopped(keepTitle = titleReported || !success) }
+            // Otherwise the history arrives seconds later, too late for a quick Back (chooseHistoryMode).
+            if (!closed && desktopModePolicy != null && session.isOpen) session.flushSessionState()
         }
 
         override fun onProgressChange(
@@ -857,7 +911,45 @@ internal data class LinkRequest(
     val hasUserGesture: Boolean = false,
     /** Fetch itself asked for it: a typed address, a restored tab, a link from another app. */
     val isDirectNavigation: Boolean = false,
+    /** The server at the address before sent the navigation on to this one. */
+    val isRedirect: Boolean = false,
 )
+
+/** The navigation whose layout the app chooses, or null for anything but a web page. */
+internal fun LinkRequest.toNavigation(): EngineNavigation? =
+    if (LinkKind.of(uri) == LinkKind.Web) {
+        EngineNavigation(uri, isRedirect, hasUserGesture, isDirectNavigation)
+    } else {
+        null
+    }
+
+/** What a navigation does to the session's user agent beside its mode. */
+internal enum class UserAgentOverride {
+    /** Whatever there is stays. */
+    Keep,
+
+    /** The mode alone decides. */
+    None,
+
+    /** The mobile one is named outright. */
+    Mobile,
+}
+
+/**
+ * GeckoView's mobile mode is the lack of a user agent of its own, and a redirected request copies
+ * the one before it, so a desktop site's redirect would reach a mobile one as desktop. The mobile
+ * user agent is then named, until the tab next sets off for somewhere.
+ */
+internal fun userAgentOverride(
+    navigation: EngineNavigation,
+    desktop: Boolean,
+    wasDesktop: Boolean,
+): UserAgentOverride =
+    when {
+        desktop || !navigation.isRedirect -> UserAgentOverride.None
+        wasDesktop -> UserAgentOverride.Mobile
+        else -> UserAgentOverride.Keep
+    }
 
 /** What to do with a navigation GeckoView asks about. */
 internal sealed interface LoadDecision {
@@ -957,6 +1049,35 @@ private fun GeckoSession.SessionState.currentPage(): SavedPage? =
         // History this engine cannot read (from an older version): the session still restores.
         null
     }
+
+/** Whether the user did anything on each page of the history, which GeckoView only gives out serialized. */
+private fun GeckoSession.SessionState.usedEntries(): List<Boolean> =
+    try {
+        historyUse(toString())
+    } catch (_: JSONException) {
+        emptyList()
+    }
+
+internal fun historyUse(sessionState: String): List<Boolean> {
+    val entries = JSONObject(sessionState).optJSONObject("history")?.optJSONArray("entries") ?: return emptyList()
+    // Gecko takes an entry that does not say for one that was used.
+    return (0 until entries.length()).map { entries.optJSONObject(it)?.optBoolean("hasUserInteraction", true) ?: true }
+}
+
+/**
+ * Where Back ([offset] -1) or Forward (1) leads from the entry [current] of [count]. Gecko passes over
+ * pages the user never touched, so they cannot trap Back, but never over the first or last entry.
+ */
+internal fun historyDestination(
+    current: Int,
+    offset: Int,
+    count: Int,
+    wasUsed: (Int) -> Boolean,
+): Int {
+    var index = current + offset
+    while (index in 1 until count - 1 && !wasUsed(index)) index += offset
+    return index
+}
 
 private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {
     if (width <= maxWidthPx || maxWidthPx <= 0) return this

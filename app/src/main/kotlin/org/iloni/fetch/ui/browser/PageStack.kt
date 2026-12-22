@@ -166,13 +166,15 @@ internal class PageStack(
      * Makes [content] the active tab's page, on the way into composition, so the page before it
      * never leaves the screen in between. A [cut] shows it at once: something else covers the
      * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
-     * With [beside] it has a pane of its own next to that page.
+     * With [beside] it has a pane of its own next to that page; without, a split view ends, and does so
+     * at once if its panes are [still], as in a fold: the page going out is never laid out anew.
      */
     fun show(
         content: PageContent,
         cut: Boolean,
         arriving: Boolean = false,
         beside: SplitBeside? = null,
+        still: Boolean = cut,
     ) {
         if (beside != null) {
             split(content, beside, cut)
@@ -184,17 +186,18 @@ internal class PageStack(
         place(content, cut, arriving)
         current?.let { active ->
             active.isArriving = arriving
-            if (active.side != null) unsplit(active, cut)
+            if (active.side != null) unsplit(active, still = cut || still)
         }
     }
 
     /** [active] takes the whole screen again, and the pane beside it goes out over its edge. */
     private fun unsplit(
         active: PageLayer,
-        cut: Boolean,
+        still: Boolean,
     ) {
         active.side = null
-        if (cut) {
+        if (still) {
+            active.isRevealed = true
             active.pane = PaneMotion()
             layers = listOf(active)
             return
@@ -524,10 +527,11 @@ internal fun rememberPageStack(
     cut: Boolean,
     arriving: Boolean = false,
     beside: SplitBeside? = null,
+    still: Boolean = cut,
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut, arriving, beside)
+    stack.show(content, cut, arriving, beside, still)
     val motion = FetchTheme.motion
     LaunchedEffect(stack, stack.current, stack.companion, arriving) { stack.settle(motion) }
     LaunchedEffect(stack, motion) { stack.followSlide(motion) }

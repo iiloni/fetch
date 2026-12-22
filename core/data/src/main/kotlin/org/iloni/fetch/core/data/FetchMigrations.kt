@@ -64,5 +64,14 @@ internal object FetchMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /** Adds what each site may do with the camera and microphone; sites stored before are asked. */
+    val MIGRATION_3_4 =
+        object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `site_overrides` ADD COLUMN `camera` INTEGER")
+                db.execSQL("ALTER TABLE `site_overrides` ADD COLUMN `microphone` INTEGER")
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
@@ -165,11 +166,13 @@ internal class PaneMotion(
         target: () -> PanePose,
         onRest: () -> Unit,
     ) {
+        val latestTarget by rememberUpdatedState(target)
+        val latestOnRest by rememberUpdatedState(onRest)
         LaunchedEffect(this, motion) {
-            snapshotFlow { target() to (view.isStill || view.isDividing || view.isMaximized) }
+            snapshotFlow { latestTarget() to (view.isStill || view.isDividing || view.isMaximized) }
                 .collectLatest { (to, atOnce) ->
                     if (atOnce || motion.reducedMotion) pose.snapTo(to) else pose.animateTo(to, motion.bar(SETTLED))
-                    onRest()
+                    latestOnRest()
                 }
         }
         LaunchedEffect(this, holds) {

@@ -50,7 +50,8 @@ sealed class EnginePermissionRequest(
      *
      * Allowing is remembered for the site by the engine in a regular tab. In a private tab it
      * lasts only until the private session ends, and is never written to disk. Denying is not
-     * remembered, so the site may ask again on a later visit.
+     * remembered, so the site may ask again on a later visit. Either can be made to last, or taken
+     * back, in the site's settings ([SitePermissions], [CapturePolicy]).
      */
     class ContentPermission(
         val host: String,
