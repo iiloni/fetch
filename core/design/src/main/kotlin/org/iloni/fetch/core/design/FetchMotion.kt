@@ -84,8 +84,8 @@ data class FetchMotion(
         tween(durationMillis = durationMillis, easing = EmphasizedEasing)
 
     /**
-     * The tab switcher zooming out of a tab and back into it: a full-screen change no gesture
-     * drives, which must land on its target rather than overshoot it. It eases out of the start
+     * The tab switcher zooming out of a tab and back into it, and a new tab's page growing out of
+     * the control that opened it: a full-screen change no gesture drives, which must land on its target rather than overshoot it. It eases out of the start
      * and keeps moving until its last frames, so the switcher arrives rather than drifts in: a
      * critically damped spring, or [emphasized]'s long landing, crawls through its last few
      * percent and then reads as a snap. [distance] (of 0 to 1) takes that share of the time,

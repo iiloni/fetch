@@ -135,9 +135,12 @@ import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
+import org.iloni.fetch.ui.tabs.newTabStage
+import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -215,6 +218,7 @@ fun BrowserScreen(
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
+    val newTab = rememberNewTabEntrance()
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
     var finding by remember { mutableStateOf(false) }
@@ -305,10 +309,11 @@ fun BrowserScreen(
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
-    // morph to settle keeps the engine's start off its frames.
+    // morph and a new tab's page to settle keeps the engine's start off their frames.
     LaunchedEffect(editing) {
         if (editing) {
             delay(ENGINE_WARM_UP_DELAY_MS)
+            snapshotFlow { newTab.isRunning }.first { !it }
             controller.openSession()
         }
     }
@@ -354,7 +359,14 @@ fun BrowserScreen(
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
     fun openNewTab(isPrivate: Boolean) {
-        controller.openTab(isPrivate = isPrivate)
+        val opened = controller.openTab(isPrivate = isPrivate)
+        // The switcher brings its own new tabs in; the others grow out of the pill, over the page
+        // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
+        // the very same page: it stays where it is, rather than a copy sliding over it.
+        val samePage = isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false
+        if (!switcherOpen && (newTab.isRunning || !samePage)) {
+            newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
+        }
         startEditing("")
     }
 
@@ -406,6 +418,7 @@ fun BrowserScreen(
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     // Until saved tabs are back, the screen does not know yet whether a page is coming.
     val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
+    RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
     // stacked: the new page then shows at once, under its cover until it has drawn.
     var switcherWasOpen by remember { mutableStateOf(false) }
@@ -420,6 +433,7 @@ fun BrowserScreen(
                 opening = openingUrl != null,
             ),
             cut = switcherOpen || switcherWasOpen || pictureInPicture || !debug.renderBackend.supportsBackdropBlur,
+            arriving = newTab.bringsIn(tabs.activeTabId),
         )
     // The page the user sees, which the status bar goes with: for a moment, the last tab's.
     val shown = pageStack.shown?.content
@@ -524,6 +538,7 @@ fun BrowserScreen(
                 modifier
                     .fillMaxSize()
                     .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .newTabStage(newTab)
                     .then(
                         if (covered) {
                             Modifier
@@ -564,6 +579,7 @@ fun BrowserScreen(
                             // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
                             onBackgroundTap = { if (editing) stopEditing() },
                             splash = splash.takeIf { isActive },
+                            entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -726,6 +742,7 @@ fun BrowserScreen(
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
                 bar = barAnchor,
+                newTab = newTab,
             )
             LibrarySheetHost(
                 sheet = librarySheet,

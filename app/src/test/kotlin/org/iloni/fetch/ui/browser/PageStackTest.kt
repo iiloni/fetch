@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,11 +22,12 @@ class PageStackTest {
     private lateinit var stack: PageStack
     private var content by mutableStateOf(page("a"))
     private var cut by mutableStateOf(false)
+    private var arriving by mutableStateOf(false)
 
     private fun show(reducedMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            FetchTheme(reducedMotion = reducedMotion) { stack = rememberPageStack(content, cut) }
+            FetchTheme(reducedMotion = reducedMotion) { stack = rememberPageStack(content, cut, arriving) }
         }
         frames(2)
     }
@@ -201,9 +203,54 @@ class PageStackTest {
     fun oneNewTabPageTakesTheNextOnesPlaceWithoutAFade() {
         content = page("a").copy(showsNewTabPage = true)
         show()
+        val before = stack.current
         change { content = page("b").copy(showsNewTabPage = true) }
         frames(1)
         assertEquals(listOf("b"), onScreen())
+        assertSame("the page itself stays, not a copy of it", before, stack.current)
+    }
+
+    @Test
+    fun aPageThatBringsItselfInKeepsTheLastOneUnderItUntilItHasArrived() {
+        show()
+        arrive("b")
+        repeat(MANY) {
+            frames(1)
+            assertEquals(listOf("a", "b"), onScreen())
+            assertEquals("no fade of the stack's own", 1f, alpha("b"))
+        }
+        change { arriving = false }
+        settle()
+        assertEquals(listOf("b"), onScreen())
+    }
+
+    @Test
+    fun aSecondNewTabOnTheWayInTakesOverWithThePageStillUnderIt() {
+        show()
+        arrive("b")
+        frames(3)
+        arrive("c")
+        frames(3)
+        assertEquals(listOf("a", "c"), onScreen())
+        change { arriving = false }
+        settle()
+        assertEquals(listOf("c"), onScreen())
+    }
+
+    @Test
+    fun leavingAPageOnItsWayInGoesBackToTheOneUnderIt() {
+        show()
+        arrive("b")
+        frames(3)
+        change {
+            arriving = false
+            content = page("a")
+        }
+        frames(1)
+        assertEquals("a", shown())
+        assertEquals(1f, alpha("a"))
+        settle()
+        assertEquals(listOf("a"), onScreen())
     }
 
     @Test
@@ -241,6 +288,13 @@ class PageStackTest {
     private fun frames(count: Int) = repeat(count) { compose.mainClock.advanceTimeByFrame() }
 
     private fun select(tab: String) = change { content = page(tab) }
+
+    /** A new tab's page, which comes in by itself. */
+    private fun arrive(tab: String) =
+        change {
+            arriving = true
+            content = page(tab).copy(showsNewTabPage = true)
+        }
 
     private fun ready(tab: String) = change { layer(tab).isReady = true }
 
