@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -35,8 +36,8 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.LightFetchColors
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -77,6 +78,7 @@ class BarEdgeScreenTest {
     private var pictureInPicture by mutableStateOf(false)
     private var covered by mutableStateOf(false)
     private var reducedTransparency by mutableStateOf(false)
+    private var darkTheme by mutableStateOf(false)
 
     private val session: FakeEngineSession get() = engine.session
 
@@ -221,29 +223,39 @@ class BarEdgeScreenTest {
     }
 
     @Test
-    fun withoutLiveBlurItIsATintFeatheredUpward() {
+    fun withoutLiveBlurItIsThePagesColorFeatheredUpwardWhateverTheTheme() {
+        darkTheme = true
         show(browserSettings = BrowserSettings(preferLiveBlur = false))
-        load()
+        load(bottom = Color.White)
         val column = edgeColumn()
-        val page = LightFetchColors.background
-        assertColor(LightFetchColors.glassFallbackTint.compositeOver(page), column.last())
-        assertColor(page, column.first())
+        // The fake engine draws no page, so Fetch's own background is behind the band.
+        val behind = DarkFetchColors.background
+        val flat = Color.White.copy(alpha = DarkFetchColors.glassFallbackTint.alpha)
+        assertColor(flat.compositeOver(behind), column.last())
+        assertColor(behind, column.first())
         // No hard line anywhere on the way up.
         val steepest = column.zipWithNext { a, b -> distance(a, b) }.max()
         assertTrue("a step of $steepest between two rows", steepest <= MAX_STEP)
     }
 
     @Test
-    fun withReducedTransparencyItIsTheSolidBackgroundWithoutAFeather() {
+    fun withoutLiveBlurItDrawsNothingUntilThePagesColorIsKnown() {
+        darkTheme = true
+        show(browserSettings = BrowserSettings(preferLiveBlur = false))
+        load(bottom = null)
+        for (color in edgeColumn()) assertColor(DarkFetchColors.background, color)
+    }
+
+    @Test
+    fun withReducedTransparencyItIsThePagesColorSolidWithoutAFeather() {
+        darkTheme = true
         reducedTransparency = true
         show()
-        // Over a private tab's own background, which the band's differs from.
-        compose.runOnIdle { controller.openTab(isPrivate = true) }
-        load()
-        compose.onNodeWithTag(BAR_EDGE_TAG).assertHeightIsEqualTo(BAR_BAND)
+        load(bottom = Color.White)
         val column = edgeColumn()
-        assertColor(LightFetchColors.background, column.first())
-        assertColor(LightFetchColors.background, column.last())
+        // The pill's shadow, over the band, reaches the screen's edge faintly.
+        assertColor(Color.White, column.first(), tolerance = 10)
+        assertColor(Color.White, column.last(), tolerance = 10)
     }
 
     private fun assertCollapseHidesIt() {
@@ -278,7 +290,7 @@ class BarEdgeScreenTest {
     ) {
         settings.current.value = browserSettings
         compose.setContent {
-            FetchTheme(darkTheme = false, reducedTransparency = reducedTransparency) {
+            FetchTheme(darkTheme = darkTheme, reducedTransparency = reducedTransparency) {
                 BrowserScreen(
                     controller = controller,
                     settings = settings,
@@ -293,11 +305,15 @@ class BarEdgeScreenTest {
         compose.waitForIdle()
     }
 
-    private fun load() {
+    private fun load(bottom: Color? = null) {
         compose.runOnIdle {
             controller.openSession().loadUrl("https://www.example.com/")
+            session.pageTopColor = bottom?.toArgb()
             session.finishLoading(title = "A page")
         }
+        compose.waitForIdle()
+        // Past the page's settle, when its colors are read, and the band's fade to them.
+        compose.mainClock.advanceTimeBy(SETTLE_MS)
         compose.waitForIdle()
     }
 
@@ -335,7 +351,8 @@ class BarEdgeScreenTest {
     private fun assertColor(
         expected: Color,
         actual: Color,
-    ) = assertTrue("expected $expected, drew $actual", distance(expected, actual) <= 4)
+        tolerance: Int = 4,
+    ) = assertTrue("expected $expected, drew $actual", distance(expected, actual) <= tolerance)
 
     private fun distance(
         a: Color,
@@ -353,6 +370,9 @@ class BarEdgeScreenTest {
         /** The margin below the pill and half the pill (56 dp), in a window with no navigation bar. */
         val BAR_BAND = 40.dp
         const val FADE_SAMPLE_MS = 48L
-        const val MAX_STEP = 3
+        const val SETTLE_MS = 1_500L
+
+        /** Of 255, a row: the ease from dark to white over 40 dp, at one pixel a dp. */
+        const val MAX_STEP = 20
     }
 }

@@ -1,5 +1,11 @@
 package org.iloni.fetch.core.engine
 
+/** The colors behind the [top] and the [bottom] of a page as it is shown, as ARGB colors. */
+data class PageEdgeColors(
+    val top: Int,
+    val bottom: Int,
+)
+
 /**
  * The background color behind whatever [pixels] (ARGB) show: the average of the most common
  * shade, after grouping colors into bins of nearby shades so antialiased edges and subtle

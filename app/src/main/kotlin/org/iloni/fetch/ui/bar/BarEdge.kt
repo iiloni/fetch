@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -12,16 +13,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import org.iloni.fetch.core.design.FetchGlassEdge
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.fetchGlassEdge
+import org.iloni.fetch.core.design.fetchPageBottomEdge
 
 /**
  * The glass the page scrolls under at the bottom of the screen, behind the full bar in either
  * tier: solid along the edge, easing out to clear halfway up the bar, so none of the page above
- * the bar is under it ([fetchGlassEdge]). It is as wide as the window and fades with [visible],
+ * the bar is under it, in the page's own colors ([fetchPageBottomEdge], where [pageColor] is the
+ * color at the bottom of the page once known). It is as wide as the window and fades with [visible],
  * which the screen turns off for every other form of the bar and whatever covers the page.
  *
  * It also waits while the tab switcher has the bar's pill ([BarAnchor.lent]), so it fades in once
@@ -35,9 +42,14 @@ internal fun BarEdge(
     visible: Boolean,
     anchor: BarAnchor,
     modifier: Modifier = Modifier,
+    pageColor: Color? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
+    // A color no longer known (a new page) fades away from what it was.
+    var lastColor by remember { mutableStateOf(Color.Transparent) }
+    LaunchedEffect(pageColor) { pageColor?.let { lastColor = it } }
+    val color = animateColorAsState(pageColor ?: lastColor.copy(alpha = 0f), motion.quick(), label = "barEdgeColor")
     AnimatedVisibility(
         visible = visible && !anchor.lent,
         modifier = modifier,
@@ -54,7 +66,7 @@ internal fun BarEdge(
             Modifier
                 .fillMaxWidth()
                 .height(inset + spacing.pillMargin + spacing.pillHeight / 2)
-                .fetchGlassEdge(FetchTheme.glass, FetchGlassEdge.Bottom)
+                .fetchPageBottomEdge(FetchTheme.glass) { color.value }
                 .testTag(BAR_EDGE_TAG),
         )
     }

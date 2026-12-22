@@ -6,7 +6,6 @@ import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -117,14 +116,15 @@ private val NoPadding = PaddingValues()
  * [pageColor], the page's own background along its top, flat. As the page's content scrolls up
  * under the status bar, [covered] going from 0 to 1, glass fades in over it: the top of [page]
  * mirrored up from the page's top edge, so whatever color is there continues without a seam, then
- * blurred far enough that its text and pictures become color alone, under thin glass's tint so the
- * system's icons stay legible. The glass follows the page frame by frame and feathers out over the
+ * blurred far enough that its text and pictures become color alone. It has no tint: the theme's
+ * would lay a dark band over a light page, so the system's icons suit the page instead. The glass follows the page frame by frame and feathers out over the
  * first [FetchStatusBarEdgeDefaults.Feather] of the page, so it has no hard edge. Until the page's
  * color is known the glass stays, and a color that becomes known fades in.
  *
- * Without a live blur, or without a [page], the glass is flat [FetchColors.glassFallbackTint],
- * feathered alike; with reduced transparency it is flat [FetchColors.surfaceElevated], with a
- * crisp edge and nothing over the page. It takes no touches and says nothing to accessibility
+ * Without a live blur, or without a [page], the glass is flat [edgeColor], the color now at the
+ * top of the page as it is scrolled, feathered alike; with reduced transparency it is opaque, with
+ * a crisp edge and nothing over the page. Until that is known they are the theme's
+ * [FetchColors.glassFallbackTint] and [FetchColors.surfaceElevated]. It takes no touches and says nothing to accessibility
  * services. It draws nothing while [insets] have no top.
  *
  * [covered] is read only while drawing, so following a scroll redraws the edge alone. Place it
@@ -136,6 +136,7 @@ fun FetchStatusBarEdge(
     modifier: Modifier = Modifier,
     page: FetchPageEdge? = null,
     pageColor: Color? = null,
+    edgeColor: Color? = null,
     covered: () -> Float = { 1f },
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
 ) {
@@ -164,6 +165,7 @@ fun FetchStatusBarEdge(
                 glass = glass,
                 top = top,
                 page = page,
+                edgeColor = edgeColor,
                 modifier =
                     Modifier.graphicsLayer {
                         alpha = 1f - known.value * (1f - covered().coerceIn(0f, 1f))
@@ -188,6 +190,7 @@ private fun StatusBarFill(
     glass: FetchGlass,
     top: Dp,
     page: FetchPageEdge?,
+    edgeColor: Color?,
     modifier: Modifier = Modifier,
 ) {
     val colors = glass.colors
@@ -195,17 +198,21 @@ private fun StatusBarFill(
     // Nothing to feather without a status bar, or with a solid one.
     val feather =
         if (top == 0.dp || glass.mode == FetchGlassMode.Solid) 0.dp else FetchStatusBarEdgeDefaults.Feather
-    val tint =
-        when {
-            glass.mode == FetchGlassMode.Solid -> colors.surfaceElevated
-            live != null -> colors.glassTint
-            else -> colors.glassFallbackTint
-        }
+    val flat =
+        animateColorAsState(
+            if (glass.mode == FetchGlassMode.Solid) {
+                edgeColor ?: colors.surfaceElevated
+            } else {
+                edgeColor?.let(glass::flat) ?: colors.glassFallbackTint
+            },
+            FetchTheme.motion.quick(),
+            label = "statusBarFlat",
+        )
     Box(
         modifier
             .fillMaxWidth()
             .height(top + feather)
-            // Drawn apart, so the feather fades the blur and its tint together.
+            // Drawn apart, so the feather fades only this, not the page under it.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
                 val mask = featherMask(seam = top.toPx(), height = size.height)
@@ -225,8 +232,9 @@ private fun StatusBarFill(
                         clip = true
                     }.drawBehind { drawMirrored(live.layer, seam = top.toPx()) },
             )
+        } else {
+            Box(Modifier.matchParentSize().drawBehind { drawRect(flat.value) })
         }
-        Box(Modifier.matchParentSize().background(tint))
     }
 }
 

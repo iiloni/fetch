@@ -389,8 +389,8 @@ fun BrowserScreen(
     // Fetch's new tab page paints its own background under the status bar.
     val statusBarEdge = !page.isBlank && !page.isFullScreen && !pictureInPicture
     val pageEdge = rememberFetchPageEdge()
-    val pageTopColor =
-        rememberPageTopColor(
+    val pageColors =
+        rememberPageColors(
             session,
             tab = tabs.activeTabId,
             url = page.url,
@@ -399,8 +399,12 @@ fun BrowserScreen(
         )
     val statusBarCovered = rememberStatusBarCovered(session)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
-    // Over the page's own color the icons suit it; over glass they follow the theme.
-    StatusBarIcons(over = pageTopColor.takeIf { statusBarEdge && atPageTop && !covered })
+    // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
+    val pageBehindBars = statusBarEdge && !covered && !switcherOpen
+    SystemBarIcons(
+        overStatusBar = (if (atPageTop) pageColors?.veryTop else pageColors?.top).takeIf { pageBehindBars },
+        overNavigationBar = pageColors?.bottom.takeIf { pageBehindBars && librarySheet == null },
+    )
 
     // Back in the tab: the page's history, then the tab that opened this one or the app that
     // sent it. The floating Back takes the same steps as system Back.
@@ -535,7 +539,8 @@ fun BrowserScreen(
                 visible = statusBarEdge,
                 modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
                 page = pageEdge,
-                pageColor = pageTopColor,
+                pageColor = pageColors?.veryTop,
+                edgeColor = pageColors?.top,
                 covered = { statusBarCovered.floatValue },
             )
             BarEdge(
@@ -548,6 +553,7 @@ fun BrowserScreen(
                     ),
                 anchor = barAnchor,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                pageColor = pageColors?.bottom,
             )
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
@@ -1039,49 +1045,54 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 }
 
 /**
- * The color behind the very top of [session]'s page at [url], in [tab], while [sampling], or null
- * until it is known. It is read back only while the page is at its very top, where nothing under the status
- * bar moves: once the page settles there (it loads, changes title or scrolls back up) and again a
- * moment later, for headers painted after the load. Each tab keeps its page's color, so coming
- * back to the tab, or to the top, shows it at once.
+ * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null
+ * until they are known. They are read back only once the page settles (it loads, changes title or
+ * stops scrolling), so no frame of a scroll waits for it, and again a moment later, for what a page
+ * paints after that. Each tab keeps its page's colors, so coming back to the tab, or to the very
+ * top, shows them at once.
  */
 @Composable
-private fun rememberPageTopColor(
+private fun rememberPageColors(
     session: EngineSession?,
     tab: String?,
     url: String,
     sampling: Boolean,
-): Color? {
+): PageColors? {
     // By tab, not session, so a closed tab's session is not kept.
-    val known = remember { mutableStateMapOf<String, PageTopColor>() }
+    val known = remember { mutableStateMapOf<String, PageColors>() }
     LaunchedEffect(session, tab, sampling) {
         if (session == null || tab == null || !sampling) return@LaunchedEffect
         combine(session.state, session.scroll) { state, scroll ->
-            PageSettleKey(state.url, state.title, state.isLoading, atTop = scroll.scrollY == 0)
+            PageSettleKey(state.url, state.title, state.isLoading, scroll.scrollY)
         }.distinctUntilChanged().collectLatest { key ->
-            if (!key.atTop) return@collectLatest
             for (wait in longArrayOf(PAGE_SETTLE_MS, PAGE_REPAINT_MS)) {
                 delay(wait)
-                val color = session.samplePageTopColor() ?: continue
+                val colors = session.samplePageEdgeColors() ?: continue
                 if (known.size >= REMEMBERED_PAGE_COLORS && tab !in known) known.clear()
-                known[tab] = PageTopColor(key.url, Color(color))
+                val top = Color(colors.top)
+                val veryTop = if (key.scrollY == 0) top else known[tab]?.takeIf { it.url == key.url }?.veryTop
+                known[tab] = PageColors(key.url, veryTop, top, Color(colors.bottom))
             }
         }
     }
-    return tab?.let { known[it] }?.takeIf { it.url == url }?.color
+    return tab?.let { known[it] }?.takeIf { it.url == url }
 }
 
-private data class PageTopColor(
+private data class PageColors(
     val url: String,
-    val color: Color,
+    /** The page's own background along its very top; null for a page not seen there yet. */
+    val veryTop: Color?,
+    /** What was at the top and the bottom of the page where it last settled. */
+    val top: Color,
+    val bottom: Color,
 )
 
-/** What changes the very top of a page; its load progress and media do not. */
+/** What changes the edges of a page; its load progress and media do not. */
 private data class PageSettleKey(
     val url: String,
     val title: String,
     val isLoading: Boolean,
-    val atTop: Boolean,
+    val scrollY: Int,
 )
 
 /**
@@ -1105,23 +1116,35 @@ private fun rememberStatusBarCovered(session: EngineSession?): FloatState {
 }
 
 /**
- * The status bar's icons dark over a light [over] color and light over a dark one, or as the
- * theme has them without one. Keyed on the configuration too: the activity picks the system
- * bars' style again on every configuration change it handles.
+ * Each system bar's icons dark over a light color and light over a dark one, or as the theme has
+ * them without one. The navigation bar's also decides the shade Android puts behind its buttons.
+ * Keyed on the configuration too: the activity picks the system bars' style again on every
+ * configuration change it handles.
  */
 @Composable
-private fun StatusBarIcons(over: Color?) {
+private fun SystemBarIcons(
+    overStatusBar: Color?,
+    overNavigationBar: Color?,
+) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
     val themeDark = FetchTheme.colors.isDark
-    val darkIcons = over?.let { it.luminance() > EQUAL_CONTRAST_LUMINANCE } ?: !themeDark
+    val darkStatusIcons = overStatusBar?.isLight() ?: !themeDark
+    val darkNavigationIcons = overNavigationBar?.isLight() ?: !themeDark
     val configuration = LocalConfiguration.current
-    DisposableEffect(activity, view, darkIcons, themeDark, configuration) {
+    DisposableEffect(activity, view, darkStatusIcons, darkNavigationIcons, themeDark, configuration) {
         val insets = WindowCompat.getInsetsController(activity.window, view)
-        insets.isAppearanceLightStatusBars = darkIcons
-        onDispose { insets.isAppearanceLightStatusBars = !themeDark }
+        insets.isAppearanceLightStatusBars = darkStatusIcons
+        insets.isAppearanceLightNavigationBars = darkNavigationIcons
+        onDispose {
+            insets.isAppearanceLightStatusBars = !themeDark
+            insets.isAppearanceLightNavigationBars = !themeDark
+        }
     }
 }
+
+/** Whether black contrasts with this color more than white does. */
+private fun Color.isLight(): Boolean = luminance() > EQUAL_CONTRAST_LUMINANCE
 
 private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?) {
     clearFocus(force = true)
@@ -1134,10 +1157,10 @@ private val BANNER_MAX_WIDTH = 560.dp
 
 private val PULL_THRESHOLD = 72.dp
 
-/** How long the very top of a page must stay still before its color is read. */
+/** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L
 
-/** When to read it again, for headers a page paints after it loads. */
+/** When to read them again, for what a page paints after it loads or stops. */
 private const val PAGE_REPAINT_MS = 1_000L
 
 /** Enough tabs' page colors to come back to; more are read again when shown. */

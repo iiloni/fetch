@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /**
- * The status bar over a page continues the page's top edge, blurred to color alone under glass,
+ * The status bar over a page continues the page's top edge, blurred to color alone,
  * frame by frame, and feathers out over the top of the page.
  *
  * The page has flat colors at its top left and right, and text-like stripes between them.
@@ -65,6 +65,7 @@ class FetchStatusBarEdgeTest {
     private var visible by mutableStateOf(true)
     private var left by mutableStateOf(LEFT)
     private var pageColor by mutableStateOf<Color?>(null)
+    private var edgeColor by mutableStateOf<Color?>(null)
     private var covered by mutableFloatStateOf(1f)
     private var pageClicks = 0
     private lateinit var host: View
@@ -80,13 +81,13 @@ class FetchStatusBarEdgeTest {
     }
 
     @Test
-    fun theStatusBarContinuesThePagesTopEdgeUnderGlass() {
-        render(darkTheme = false, blurEnabled = true)
+    fun theStatusBarContinuesThePagesTopEdgeInItsOwnColors() {
+        // The dark theme's: a tint of it would show over the page.
+        render(darkTheme = true, blurEnabled = true)
         val pixels = screen()
-        val tint = LightFetchColors.glassTint
-        for (y in listOf(1.dp, STATUS_BAR / 2, STATUS_BAR - 1.dp)) {
-            assertColor(tint.compositeOver(LEFT), pixels.at(LEFT_X, y))
-            assertColor(tint.compositeOver(RIGHT), pixels.at(RIGHT_X, y))
+        for (y in listOf(1.dp, STATUS_BAR / 2, STATUS_BAR - 1.dp, STATUS_BAR + Feather / 2)) {
+            assertColor(LEFT, pixels.at(LEFT_X, y))
+            assertColor(RIGHT, pixels.at(RIGHT_X, y))
         }
     }
 
@@ -97,36 +98,40 @@ class FetchStatusBarEdgeTest {
         for (y in listOf(STATUS_BAR / 2, STATUS_BAR - 1.dp)) {
             val row = (STRIPES_FROM.value.toInt() + 8..STRIPES_TO.value.toInt() - 8).map { x -> pixels.at(x.dp, y) }
             val spread = row.maxOf { it.luminance255() } - row.minOf { it.luminance255() }
-            assertTrue("the stripes show through the status bar ${STATUS_BAR - y} above the page: $spread", spread <= 6)
+            assertTrue(
+                "the stripes show through the status bar ${STATUS_BAR - y} above the page: $spread",
+                spread <= MAX_SPREAD,
+            )
         }
     }
 
     @Test
     fun theStatusBarFollowsThePageFrameByFrame() {
         render(darkTheme = false, blurEnabled = true)
-        assertColor(LightFetchColors.glassTint.compositeOver(LEFT), screen().at(LEFT_X, STATUS_BAR / 2))
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR / 2))
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { left = RIGHT }
         compose.mainClock.advanceTimeByFrame()
-        assertColor(LightFetchColors.glassTint.compositeOver(RIGHT), screen().at(LEFT_X, STATUS_BAR / 2))
+        assertColor(RIGHT, screen().at(LEFT_X, STATUS_BAR / 2))
         compose.mainClock.autoAdvance = true
     }
 
     @Test
-    fun theEdgeFeathersOutOverTheTopOfThePage() {
-        render(darkTheme = false, blurEnabled = true)
+    fun withoutALiveBlurTheStatusBarIsTheColorAtThePagesTopFeatheredOut() {
+        edgeColor = HEADER
+        render(darkTheme = true, blurEnabled = false)
         compose.onNodeWithTag(EDGE).assertHeightIsEqualTo(STATUS_BAR + Feather)
         val pixels = screen()
-        val under = LightFetchColors.glassTint.compositeOver(LEFT)
+        val flat = HEADER.copy(alpha = DarkFetchColors.glassFallbackTint.alpha)
+        for (x in listOf(LEFT_X, MIDDLE_X, RIGHT_X)) {
+            assertColor(flat.compositeOver(BEHIND), pixels.at(x, STATUS_BAR / 2))
+        }
+        val under = flat.compositeOver(LEFT)
         val feather =
             listOf(1.dp, Feather / 4, Feather / 2, Feather * 3 / 4, Feather - 1.dp).map {
-                pixels.at(
-                    LEFT_X,
-                    STATUS_BAR + it,
-                )
+                pixels.at(LEFT_X, STATUS_BAR + it)
             }
-
         assertTrue(
             "the feather starts as the status bar: ${feather.first().hex()}",
             feather.first().distanceTo(under) <= 12,
@@ -144,13 +149,10 @@ class FetchStatusBarEdgeTest {
     }
 
     @Test
-    fun withoutALiveBlurTheStatusBarIsFlatGlassFeatheredAlike() {
+    fun withoutALiveBlurOrAKnownColorTheStatusBarIsTheThemesFlatGlass() {
         render(darkTheme = false, blurEnabled = false)
-        compose.onNodeWithTag(EDGE).assertHeightIsEqualTo(STATUS_BAR + Feather)
-        val pixels = screen()
         val glass = LightFetchColors.glassFallbackTint.compositeOver(BEHIND)
-        for (x in listOf(LEFT_X, MIDDLE_X, RIGHT_X)) assertColor(glass, pixels.at(x, STATUS_BAR / 2))
-        assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + Feather + 1.dp))
+        for (x in listOf(LEFT_X, MIDDLE_X, RIGHT_X)) assertColor(glass, screen().at(x, STATUS_BAR / 2))
     }
 
     @Test
@@ -163,6 +165,10 @@ class FetchStatusBarEdgeTest {
             assertColor(DarkFetchColors.surfaceElevated, pixels.at(x, STATUS_BAR - 1.dp))
         }
         assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + 1.dp))
+
+        compose.runOnIdle { edgeColor = HEADER }
+        compose.waitForIdle()
+        assertColor(HEADER, screen().at(MIDDLE_X, STATUS_BAR / 2))
     }
 
     @Test
@@ -183,7 +189,7 @@ class FetchStatusBarEdgeTest {
 
         compose.runOnIdle { visible = true }
         compose.waitForIdle()
-        assertColor(LightFetchColors.glassTint.compositeOver(LEFT), screen().at(LEFT_X, STATUS_BAR / 2))
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR / 2))
     }
 
     @Test
@@ -217,7 +223,7 @@ class FetchStatusBarEdgeTest {
         pageColor = HEADER
         covered = 0f
         render(darkTheme = false, blurEnabled = true)
-        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+        val glass = LEFT
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { covered = 0.5f }
@@ -227,9 +233,7 @@ class FetchStatusBarEdgeTest {
 
         compose.runOnIdle { covered = 1f }
         compose.mainClock.advanceTimeByFrame()
-        val pixels = screen()
-        assertColor(glass, pixels.at(LEFT_X, STATUS_BAR / 2))
-        assertTrue("the glass feathers over the page again", pixels.at(LEFT_X, STATUS_BAR + 1.dp).distanceTo(LEFT) > 12)
+        assertColor(glass, screen().at(LEFT_X, STATUS_BAR / 2))
 
         compose.runOnIdle { covered = 0f }
         compose.mainClock.advanceTimeByFrame()
@@ -241,14 +245,14 @@ class FetchStatusBarEdgeTest {
     fun untilThePagesColorIsKnownTheTopIsGlass() {
         covered = 0f
         render(darkTheme = false, blurEnabled = true)
-        assertColor(LightFetchColors.glassTint.compositeOver(LEFT), screen().at(LEFT_X, STATUS_BAR / 2))
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR / 2))
     }
 
     @Test
     fun aColorThatBecomesKnownFadesIn() {
         covered = 0f
         render(darkTheme = false, blurEnabled = true)
-        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+        val glass = LEFT
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { pageColor = HEADER }
         // Robolectric only moves animations along between pictures, so take one every frame.
@@ -271,7 +275,7 @@ class FetchStatusBarEdgeTest {
         pageColor = HEADER
         covered = 0f
         render(darkTheme = false, blurEnabled = true)
-        val glass = LightFetchColors.glassTint.compositeOver(LEFT)
+        val glass = LEFT
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { pageColor = null }
         val fade =
@@ -330,6 +334,7 @@ class FetchStatusBarEdgeTest {
                             modifier = Modifier.align(Alignment.TopCenter).testTag(EDGE),
                             page = edge,
                             pageColor = pageColor,
+                            edgeColor = edgeColor,
                             covered = { covered },
                             insets = WindowInsets(top = statusBar),
                         )
@@ -425,5 +430,8 @@ class FetchStatusBarEdgeTest {
         // The page's own background along its top, unlike anything else here.
         val HEADER = Color(0xFF1F6FB2)
         const val FADE_FRAMES = 20
+
+        /** Of the 255 between the black and white stripes: a shade no one can make out as a stripe. */
+        const val MAX_SPREAD = 16
     }
 }

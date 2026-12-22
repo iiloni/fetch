@@ -82,39 +82,41 @@ layer the glass owns. Without it, a container that adds and removes layout modif
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
 
-**The page stays clear of the status bar, which takes the page's color at the top and glass
-over its content.** The page starts below the status bar (`FetchTopSafeArea`), so its top is
+**The page stays clear of the status bar, which takes the page's own colors.** The page starts below the status bar (`FetchTopSafeArea`), so its top is
 always in full view, and `FetchStatusBarEdge` fills the status bar as if the page ran on up
 under it. At the very top of the page nothing of it is under the status bar, so the status
-bar is the page's own background color, flat: `EngineSession.samplePageTopColor` reads a
-thin strip along the top of the page straight from the view GeckoView renders into
+bar is the page's own background color, flat: `EngineSession.samplePageEdgeColors` reads thin
+strips along the top and bottom of the page straight from the view GeckoView renders into
 (`TextureView.getBitmap` scaled down, or `PixelCopy` of a `SurfaceView`), and
-`pageBackgroundColor` takes its most common shade, so text and icons drop out. It is read
-only while the page sits at its very top, where nothing under the status bar moves, once it
-settles there and again a second later for headers painted late; each tab keeps its page's
-color, so coming back to the top or to the tab shows it at once. The status bar's icons turn
+`pageBackgroundColor` takes each one's most common shade, so text and icons drop out. They are
+read once the page settles, wherever it is scrolled to, and again a second later for what paints
+late, never while it moves, so no frame waits for a readback; each tab keeps its page's colors,
+so coming back to the top or to the tab shows them at once. The system bars' icons turn
 dark over a light color and light over a dark one, by the luminance (0.179) at which black
-and white contrast equally. As the page's content scrolls up under the status bar, glass
+and white contrast equally, at any scroll position; over Fetch's own screens they follow the
+theme. As the page's content scrolls up under the status bar, glass
 fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
-continues without a seam, blurred by 32 dp so text and pictures become color alone, under
-`glassTint`, and feathered out over the first 12 dp of the page so there is no hard line. A
+continues without a seam, blurred by 32 dp so text and pictures become color alone, and
+feathered out over the first 12 dp of the page so there is no hard line. It has no tint: under
+the theme's `glassTint`, a dark theme laid brown bands over a white page. A
 recording holds drawing commands, not pixels, so the glass follows every frame of the page
-with nothing read back; over glass the icons follow the theme, as `content` does. Two
+with nothing read back; only the icons wait for the page to settle. Two
 earlier tries failed on a device: stretching the page's top pixel row up drew its text as
 streaks, and a color sampled from the page as it scrolled lagged behind it. Until a page's
 color is known the status bar is glass. Redrawing the page needs a page Compose can draw, as
-a live blur does: over a `SurfaceView`, or with live blur off, the glass is flat
-`glassFallbackTint`, feathered alike, and under reduced transparency it is `surfaceElevated`
-with a crisp edge. The safe area reads the system bars' insets ignoring their visibility, so
+a live blur does: over a `SurfaceView`, or with live blur off, the glass is the color last read
+at the top of the page, as opaque as `glassFallbackTint` and feathered alike, and under reduced
+transparency it is that color, opaque, with a crisp edge (the theme's own until it is known). The safe area reads the system bars' insets ignoring their visibility, so
 the page keeps its size while the bars animate. In fullscreen and picture-in-picture the
 page takes the whole screen, and Fetch's new tab page paints its own background under the
 status bar.
 
 **The page scrolls under feathered glass at the foot of the full bar.** While the bar is browsing
-a loaded page, in either tier, `BarEdge` lays a band of thin glass (`fetchGlassEdge`, as Settings
-has at its edges) across the bottom of the window: solid along the edge, covering the space below
+a loaded page, in either tier, `BarEdge` blurs a band of the page (`fetchPageBottomEdge`) across
+the bottom of the window, in the page's own colors with no tint, as the status bar does (Settings'
+edges, over Fetch's own background, keep the theme's glass): solid along the edge, covering the space below
 the bar, then easing out until it is clear halfway up the bar, so there is no hard line and the
 page above the bar stays as it is. (A first version reached 32 dp above the bar's margin and took
 too much of the page.) It belongs to the full bar, so it fades out on `quick` as the bar collapses
@@ -123,8 +125,9 @@ page's keyboard up, in fullscreen or picture-in-picture, under the tab switcher 
 over the new tab page, which has nothing scrolling under the bar. The menu and sheets leave it, as
 they leave the bar. It is drawn between the page and the bar, outside what glass blurs, so the
 pill, the strip and the band each blur the page itself and never one another's glass. It takes no
-touches. Without a live blur it is `glassFallbackTint`, feathered alike; under reduced transparency
-it is the solid `background`, ending crisp at the same height.
+touches. Without a live blur it is the color last read at the bottom of the page, nearly opaque and
+feathered alike; under reduced transparency it is that color, solid, ending crisp at the same
+height. Until that color is known it draws nothing.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and

@@ -27,6 +27,7 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
+import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -165,9 +166,12 @@ class FakeEngineSession(
     var thumbnailCaptures = 0
         private set
 
-    /** What [samplePageTopColor] returns while the session shows a page, as an ARGB color. */
+    /** What [samplePageEdgeColors] returns while the session shows a page, as ARGB colors. */
     var pageTopColor: Int? = null
-    var pageTopColorSamples = 0
+
+    /** The bottom's, or the top's without one. */
+    var pageBottomColor: Int? = null
+    var pageEdgeSamples = 0
         private set
 
     override fun loadUrl(url: String) {
@@ -312,9 +316,10 @@ class FakeEngineSession(
         return thumbnail.takeUnless { isClosed || state.value.isBlank }
     }
 
-    override suspend fun samplePageTopColor(): Int? {
-        pageTopColorSamples++
-        return pageTopColor.takeUnless { isClosed || state.value.isBlank }
+    override suspend fun samplePageEdgeColors(): PageEdgeColors? {
+        pageEdgeSamples++
+        val top = pageTopColor.takeUnless { isClosed || state.value.isBlank } ?: return null
+        return PageEdgeColors(top, bottom = pageBottomColor ?: top)
     }
 
     /** What find in page searches. */
