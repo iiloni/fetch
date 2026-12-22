@@ -21,6 +21,7 @@ class FetchHapticsTest {
         haptics.pillSnap()
         haptics.holdArm()
         haptics.tabSwitch()
+        haptics.itemMove()
         haptics.sheetOpen()
         haptics.confirm()
         haptics.reject()
@@ -29,6 +30,7 @@ class FetchHapticsTest {
                 HapticFeedbackType.GestureThresholdActivate,
                 HapticFeedbackType.LongPress,
                 HapticFeedbackType.SegmentTick,
+                HapticFeedbackType.SegmentFrequentTick,
                 HapticFeedbackType.ContextClick,
                 HapticFeedbackType.Confirm,
                 HapticFeedbackType.Reject,

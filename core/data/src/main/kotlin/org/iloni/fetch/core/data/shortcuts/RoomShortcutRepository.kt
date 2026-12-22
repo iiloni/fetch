@@ -25,6 +25,22 @@ internal abstract class PinnedShortcutDao {
     @Query("SELECT * FROM pinned_shortcuts ORDER BY position, id")
     abstract fun observeAll(): Flow<List<PinnedShortcutEntity>>
 
+    @Query("SELECT * FROM pinned_shortcuts ORDER BY position, id")
+    protected abstract suspend fun all(): List<PinnedShortcutEntity>
+
+    @Query("UPDATE pinned_shortcuts SET title = :title, url = :url WHERE id = :id")
+    abstract suspend fun update(
+        id: Long,
+        title: String,
+        url: String,
+    )
+
+    @Query("UPDATE pinned_shortcuts SET position = :position WHERE id = :id")
+    protected abstract suspend fun move(
+        id: Long,
+        position: Int,
+    )
+
     @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM pinned_shortcuts")
     protected abstract suspend fun nextPosition(): Int
 
@@ -55,6 +71,13 @@ internal abstract class PinnedShortcutDao {
     ) {
         if (!isPinned(url)) append(title, url, createdAt)
     }
+
+    @Transaction
+    open suspend fun reorder(ids: List<Long>) {
+        all().inOrder(ids) { it.id }.forEachIndexed { position, row ->
+            if (row.position != position) move(row.id, position)
+        }
+    }
 }
 
 internal class RoomShortcutRepository(
@@ -70,6 +93,14 @@ internal class RoomShortcutRepository(
         title: String,
         url: String,
     ): Long = dao.append(title, url, clock())
+
+    override suspend fun update(
+        id: Long,
+        title: String,
+        url: String,
+    ) = dao.update(id, title, url)
+
+    override suspend fun reorder(ids: List<Long>) = dao.reorder(ids)
 
     override suspend fun unpin(id: Long) = dao.delete(id)
 

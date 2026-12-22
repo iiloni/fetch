@@ -21,6 +21,9 @@ enum class FetchHapticIntent(
     /** A swipe on the pill moved to the adjacent tab. */
     TabSwitch(HapticFeedbackType.SegmentTick),
 
+    /** A dragged item took another place among its neighbors; light, as a drag passes several. */
+    ItemMove(HapticFeedbackType.SegmentFrequentTick),
+
     /** A sheet, menu or the tab switcher settled open. */
     SheetOpen(HapticFeedbackType.ContextClick),
 
@@ -47,6 +50,8 @@ class FetchHaptics(
     fun holdArm() = perform(FetchHapticIntent.HoldArm)
 
     fun tabSwitch() = perform(FetchHapticIntent.TabSwitch)
+
+    fun itemMove() = perform(FetchHapticIntent.ItemMove)
 
     fun sheetOpen() = perform(FetchHapticIntent.SheetOpen)
 

@@ -12,6 +12,7 @@ import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.data.shortcuts.inOrder
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 
@@ -72,6 +73,24 @@ internal class FakeShortcutRepository : ShortcutRepository {
         val id = (state.value.maxOfOrNull { it.id } ?: 0) + 1
         state.value += PinnedShortcut(id, title, url, state.value.size)
         return id
+    }
+
+    override suspend fun update(
+        id: Long,
+        title: String,
+        url: String,
+    ) {
+        state.value = state.value.map { if (it.id == id) it.copy(title = title, url = url) else it }
+    }
+
+    /** Every order written, whether or not it is applied ([keepsOrder]). */
+    val reorders = mutableListOf<List<Long>>()
+    var keepsOrder = true
+
+    override suspend fun reorder(ids: List<Long>) {
+        reorders += ids
+        if (!keepsOrder) return
+        state.value = state.value.inOrder(ids).mapIndexed { position, it -> it.copy(position = position) }
     }
 
     override suspend fun unpin(id: Long) {
