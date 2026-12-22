@@ -250,6 +250,17 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun darkWebPagesTogglesFromTheWholeRow() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOff().performClick()
+        compose.runOnIdle { assertTrue(current.darkPages) }
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOn().performClick()
+        compose.runOnIdle { assertFalse(current.darkPages) }
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOff()
+    }
+
+    @Test
     fun trackingProtectionLevelIsStored() {
         show()
         page(SettingsPage.Tracking)
@@ -379,7 +390,7 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                         onBack = {},
                     )
                 }
@@ -483,7 +494,7 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     onBack = {},
                 )
             }

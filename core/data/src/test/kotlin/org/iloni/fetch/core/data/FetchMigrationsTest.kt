@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.bookmarks.RoomBookmarkRepository
 import org.iloni.fetch.core.data.shortcuts.RoomShortcutRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +42,27 @@ class FetchMigrationsTest {
             db.query("SELECT COUNT(*) FROM bookmarks").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun version2To3KeepsSiteOverridesWithoutADarkPagesChoice() {
+        helper.createDatabase(DB_NAME, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO site_overrides (origin, desktop_mode, updated_at) VALUES ('https://example.com', 1, 1000)",
+            )
+        }
+
+        // Validates every table, column and index against 3.json.
+        helper.runMigrationsAndValidate(DB_NAME, 3, true, FetchMigrations.MIGRATION_2_3).use { db ->
+            db.query("SELECT origin, desktop_mode, updated_at, dark_pages FROM site_overrides").use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals("https://example.com", cursor.getString(0))
+                assertEquals(1, cursor.getInt(1))
+                assertEquals(1000L, cursor.getLong(2))
+                assertTrue(cursor.isNull(3))
             }
         }
     }

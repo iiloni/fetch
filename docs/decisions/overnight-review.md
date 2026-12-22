@@ -68,9 +68,8 @@ entry, they may mark it **Reviewed** or delete it.
 - **Address bar input.** `AddressResolver` turns `javascript:`, `data:`, `file:` and any
   other scheme outside a small web allowlist into a search, gives bare (including
   internationalized) domains `https://`, gives `localhost`, IPv4 addresses and dotless
-  `host:port` `http://`, and percent-encodes spaces in a pasted `http(s)` URL. Any
-  `label.label` counts as a host, so `node.js` loads instead of searching; the address bar
-  epic should check the TLD against the public suffix list. No default search engine is
+  `host:port` `http://`, and percent-encodes spaces in a pasted `http(s)` URL. Dotted names
+  are checked against the public suffix list (FET-30, below). No default search engine is
   chosen yet; callers pass a template.
 - **Tracking Protection levels set Gecko's whole configuration.** Standard and Strict each
   set the anti-tracking categories, the ETP level, strict social tracking and Total Cookie
@@ -233,9 +232,10 @@ entry, they may mark it **Reviewed** or delete it.
   kills the content process cannot loop.
 - **Dynamic toolbar.** The page gets the full pill height (plus the navigation bar) as its
   dynamic toolbar maximum and, as the pill collapses or hides, a smaller bottom clipping,
-  so fixed-position page footers sit above the pill. **Check on a device** that GeckoView's
-  `setVerticalClipping` sign matches; if footers jump the wrong way, negate it in
-  `GeckoEngineSession.setVisibleToolbarHeight`.
+  so fixed-position page footers sit above the pill. **Checked since** (FET-60): GeckoView lays
+  the page out above the whole toolbar and takes the part *out of view* as a negative clipping
+  (`verticalClipping`). The visible height passed before counted the bar twice, putting footers
+  far above it, and made the engine refuse pull-to-refresh on every page.
 - **The keyboard.** GeckoView resizes the page for the keyboard itself, so the engine view
   gets no `imePadding`. The bar rides above its own keyboard while editing, and hides while
   the page's keyboard (a form field) is open and while a page is fullscreen.
@@ -1022,3 +1022,25 @@ This updates FET-11's *Hero motion* and dock bullets.
 - **Icons are per origin, not per page.** One file serves a site's tabs, bookmarks and history.
   Deleting a single history entry leaves its site's icon until the cache is cleared or trims it.
 - **Paused media keeps a tab open**, not only playing media: reopening would lose the position.
+
+## FET-30: Public suffixes in the address bar
+
+- **Only the last label of each ICANN rule is bundled** (about 1,450 names, 10 KB, as a generated
+  Kotlin constant split on first use). The address bar asks whether a host has a real suffix, not
+  which part of it is registrable, and a suffix itself (`gov.uk`) has to load, so longer rules,
+  wildcards (`*.ck`) and exceptions (`!www.ck`) change nothing. The one difference from the whole
+  list is `.za`, which has no rule of its own: any name below it loads.
+- **The private section is left out.** Its names (`github.io`) are all below ICANN top-level
+  domains, so they load anyway.
+- **Reserved and local names load** though the list has none of them: `example`, `test`, `invalid`,
+  `localhost`, `local`, `internal`, and `corp`, `hole`, `home`, `intranet`, `lan`, `localdomain`
+  and `private`, which private networks use.
+- **`README.md`, `main.py`, `lib.rs` and `install.sh` still load**: Moldova, Paraguay, Serbia and
+  Saint Helena own those suffixes. Guessing that a real domain is a file would break real sites.
+- **A port or a trailing slash loads any dotted name**, for private networks with suffixes of their
+  own. A path alone does not, so `node.js/docs` is a search.
+- **Code review before merge.** Fixed: `pi.hole` and `.localdomain` names were searched, the
+  refresh script printed a traceback for a broken download, and the spec did not say what a path
+  does. Accepted: a shortcut's address follows the same rule, so an unlisted suffix without a port
+  or trailing slash pins a search. Left as they were before this change: dotted local names get
+  `https://`, `16:9` counts as `host:port`, and a bare `[::1]:8080` is a search.

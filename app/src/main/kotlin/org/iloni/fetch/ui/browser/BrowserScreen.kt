@@ -77,13 +77,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.DarkSiteState
 import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
@@ -189,9 +189,9 @@ fun BrowserScreen(
     val debug by controller.debug.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
     val page by session.collectState()
-    val latestPage by rememberUpdatedState(page)
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
+    val darkSite by controller.darkSite.collectAsStateWithLifecycle()
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
@@ -388,17 +388,14 @@ fun BrowserScreen(
         if (!request.isPrivate) openApp(request)
     }
 
-    val pull = remember(density) { PullRefreshState(thresholdPx = with(density) { PULL_THRESHOLD.toPx() }) }
-    LaunchedEffect(pull.isRefreshing) {
-        if (!pull.isRefreshing) return@LaunchedEffect
-        // A reload that never starts (nothing to reload) must not leave the spinner up.
-        withTimeoutOrNull(RELOAD_START_TIMEOUT_MS) { snapshotFlow { latestPage.isLoading }.first { it } }
-        snapshotFlow { latestPage.isLoading }.first { !it }
-        pull.onRefreshFinished()
-    }
-
-    // A pull belongs to the page it began on, whose view goes without ending it.
-    LaunchedEffect(tabs.activeTabId) { pull.onPullEnd(released = false) }
+    val pull =
+        rememberPullToRefresh(
+            page = session,
+            // Fetch's own new tab page sits over a blank page: nothing to refresh.
+            enabled = !editing && !page.isBlank,
+            isLoading = page.isLoading,
+            onRefresh = { bypassCache -> controller.reload(bypassCache) },
+        )
 
     ToolbarGeometry(
         session = session,
@@ -458,6 +455,7 @@ fun BrowserScreen(
             sampling =
                 statusBarEdge && !pageCovered,
             known = knownColors,
+            isDarkened = darkSite.isDarkened,
         )
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
@@ -599,13 +597,8 @@ fun BrowserScreen(
                         edge = pageEdge,
                         pictureInPicture = pictureInPicture,
                         swipeStyle = browserSettings.tabSwipeStyle,
-                        // Fetch's own new tab page sits over a blank page: nothing to refresh.
-                        onPull = { distance ->
-                            if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
-                        },
-                        onPullEnd = { released ->
-                            if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
-                        },
+                        onPull = pull::onPull,
+                        onPullEnd = pull::onPullEnd,
                         onCover = { cover ->
                             pageCovered = cover.visible
                             splash?.screenReady = tabs.isRestored && cover.isSettled
@@ -671,7 +664,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor,
             )
-            PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
+            PullRefreshIndicator(pull.state, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
@@ -867,7 +860,7 @@ fun BrowserScreen(
                     )
                 OverflowMenu(
                     actions = menuActions(page, bookmarked, controller, hooks),
-                    items = menuItems(page, tabs, session != null, desktopSite, controller, hooks),
+                    items = menuItems(page, tabs, session != null, desktopSite, darkSite, controller, hooks),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },
@@ -1003,6 +996,7 @@ private fun menuItems(
     tabs: BrowserTabsState,
     hasSession: Boolean,
     desktopSite: DesktopSiteState,
+    darkSite: DarkSiteState,
     controller: BrowserController,
     hooks: MenuHooks,
 ): List<MenuItem> {
@@ -1072,6 +1066,22 @@ private fun menuItems(
                         !hasPage || desktopSite.origin == null -> null
                         desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
                         else -> stringResource(R.string.menu_desktop_automatic)
+                    },
+            ),
+        )
+        add(
+            MenuItem(
+                label = stringResource(R.string.menu_dark_page),
+                icon = FetchIcons.Moon,
+                onClick = hooks.closing(controller::toggleDarkPage),
+                enabled = hasPage && darkSite.origin != null,
+                checked = darkSite.isDarkened,
+                tag = MENU_DARK_PAGE_TAG,
+                detail =
+                    when {
+                        !hasPage || darkSite.origin == null -> null
+                        darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
+                        else -> stringResource(R.string.menu_dark_page_automatic)
                     },
             ),
         )
@@ -1178,8 +1188,8 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 
 /**
  * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null
- * until they are known. They are read back once the page settles (it loads, changes title or stops
- * scrolling), and again a moment later, for what a page paints after that. While it scrolls they are
+ * until they are known. They are read back once the page settles (it loads, changes title, stops
+ * scrolling or is darkened, [isDarkened]), and again a moment later, for what a page paints after that. While it scrolls they are
  * read every [PAGE_SCROLL_SAMPLE_MS], often enough to keep up with its background without making
  * every frame wait for a readback. Each tab keeps its page's colors ([known]), so coming back to the tab, or to the very
  * top, shows them at once.
@@ -1191,8 +1201,9 @@ private fun rememberPageColors(
     url: String,
     sampling: Boolean,
     known: KnownPageColors,
+    isDarkened: Boolean,
 ): PageColors? {
-    LaunchedEffect(session, tab, sampling) {
+    LaunchedEffect(session, tab, sampling, isDarkened) {
         if (session == null || tab == null || !sampling) return@LaunchedEffect
 
         suspend fun read(
@@ -1315,8 +1326,6 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
 
-private val PULL_THRESHOLD = 72.dp
-
 /** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L
 
@@ -1335,7 +1344,6 @@ private const val HALF_COVERED = 0.5f
 /** The luminance at which black and white text contrast equally with a color. */
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
-private const val RELOAD_START_TIMEOUT_MS = 2_000L
 
 /** How long a link may take to start loading before the tab shows as the new tab it still is. */
 private const val OPENING_TIMEOUT_MS = 10_000L

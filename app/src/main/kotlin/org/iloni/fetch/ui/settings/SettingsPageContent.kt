@@ -218,6 +218,14 @@ private fun AppearancePage(
         )
         SettingsDivider()
         SettingsSwitchRow(
+            title = stringResource(R.string.settings_dark_pages),
+            detail = stringResource(R.string.settings_dark_pages_detail),
+            checked = settings.darkPages,
+            onCheckedChange = actions.onDarkPages,
+            modifier = Modifier.testTag(SETTINGS_DARK_PAGES_TAG),
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
             title = stringResource(R.string.settings_live_blur),
             detail = stringResource(R.string.settings_live_blur_detail),
             checked = settings.preferLiveBlur,

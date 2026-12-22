@@ -63,6 +63,17 @@ class FetchColorsTest {
         }
     }
 
+    /** The "Hard refresh" pill: a label on the accent's wash over thin glass, over any page. */
+    @Test
+    fun theAccentWashOnThinGlassKeepsContentLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (page in worstCasePages + colors.background) {
+                val washed = colors.accentSubtle.compositeOver(colors.glassTint.compositeOver(page))
+                colors.assertPair(4.5f, colors.content, washed, "content on washed thin glass over ${page.toHex()}")
+            }
+        }
+    }
+
     @Test
     fun thinGlassKeepsContentLegibleOverAnyPage() {
         for (colors in schemes) {

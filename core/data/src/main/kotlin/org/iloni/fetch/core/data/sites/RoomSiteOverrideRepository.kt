@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -14,6 +15,7 @@ internal data class SiteOverrideEntity(
     @PrimaryKey val origin: String,
     @ColumnInfo(name = "desktop_mode") val desktopMode: Boolean?,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
+    @ColumnInfo(name = "dark_pages") val darkPages: Boolean? = null,
 )
 
 @Dao
@@ -23,6 +25,21 @@ internal interface SiteOverrideDao {
 
     @Query("SELECT * FROM site_overrides WHERE origin = :origin")
     fun observe(origin: String): Flow<SiteOverrideEntity?>
+
+    @Query("SELECT * FROM site_overrides WHERE origin = :origin")
+    suspend fun find(origin: String): SiteOverrideEntity?
+
+    /** Changes one of [origin]'s choices and keeps the others; without any left, the row goes. */
+    @Transaction
+    suspend fun change(
+        origin: String,
+        updatedAtEpochMs: Long,
+        change: (SiteOverrideEntity) -> SiteOverrideEntity,
+    ) {
+        val before = find(origin) ?: SiteOverrideEntity(origin, desktopMode = null, updatedAtEpochMs)
+        val after = change(before).copy(updatedAtEpochMs = updatedAtEpochMs)
+        if (after.desktopMode == null && after.darkPages == null) delete(origin) else upsert(after)
+    }
 
     @Upsert
     suspend fun upsert(entity: SiteOverrideEntity)
@@ -45,18 +62,16 @@ internal class RoomSiteOverrideRepository(
     override suspend fun setDesktopMode(
         origin: String,
         desktopMode: Boolean?,
-    ) {
-        // desktop_mode is the only setting so far; once there are more, null clears just it.
-        if (desktopMode == null) {
-            dao.delete(origin)
-        } else {
-            dao.upsert(SiteOverrideEntity(origin = origin, desktopMode = desktopMode, updatedAtEpochMs = clock()))
-        }
-    }
+    ) = dao.change(origin, clock()) { it.copy(desktopMode = desktopMode) }
+
+    override suspend fun setDarkPages(
+        origin: String,
+        darkPages: Boolean?,
+    ) = dao.change(origin, clock()) { it.copy(darkPages = darkPages) }
 
     override suspend fun clear(origin: String) = dao.delete(origin)
 
     override suspend fun clearAll() = dao.deleteAll()
 
-    private fun SiteOverrideEntity.toOverride() = SiteOverride(origin, desktopMode, updatedAtEpochMs)
+    private fun SiteOverrideEntity.toOverride() = SiteOverride(origin, desktopMode, updatedAtEpochMs, darkPages)
 }

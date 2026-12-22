@@ -200,7 +200,7 @@ carries something across the screen (the pill's side, the Back and Forward pill'
 Compose's default ends it with a jump of 1% of the distance, several pixels on a tablet, which
 a 120 Hz screen shows as a hitch on the last frame. Reduced motion keeps each
 spring's speed but removes its overshoot. Haptics follow the same rule: `FetchHaptics` plays
-a small set of intents (`pillSnap`, `tabSwitch`, `sheetOpen`, `confirm`, `reject`) by name.
+a small set of intents (`pillSnap`, `holdArm`, `tabSwitch`, `sheetOpen`, `confirm`, `reject`) by name.
 They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a
 scroll or a tap, is silent.
 

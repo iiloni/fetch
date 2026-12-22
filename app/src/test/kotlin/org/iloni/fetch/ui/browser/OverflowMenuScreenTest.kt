@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -256,6 +257,34 @@ class OverflowMenuScreenTest {
         openMenu()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsOn()
         compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+    }
+
+    // Dark page
+
+    @Test
+    fun darkPageDarkensTheSiteWithoutReloadingAndSaysWhoseChoiceItIs() {
+        show()
+        val session = load("https://example.com/page")
+        openMenu()
+        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOff()
+        compose.onNodeWithText("Follows Settings").assertIsDisplayed()
+
+        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performClick()
+        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(mapOf("https://example.com" to true), engine.darkPageSites)
+            assertEquals(0, session.reloads)
+        }
+        openMenu()
+        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOn()
+        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewTabHasNoPageToDarken() {
+        show()
+        openMenu()
+        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsNotEnabled()
     }
 
     // Downloads, and the hook for Settings

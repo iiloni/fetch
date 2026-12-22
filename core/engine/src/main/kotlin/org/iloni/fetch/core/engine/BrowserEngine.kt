@@ -33,6 +33,23 @@ interface BrowserEngine {
     fun setTrackingProtection(level: TrackingProtection)
 
     /**
+     * Darkens light pages ([enabled]), live and in every session: pages with a dark theme of
+     * their own are asked for it and left as they are, others get dark colors made from theirs.
+     * Sites can differ ([setDarkPageSites]). Remembered until the engine starts; never starts it.
+     */
+    fun setDarkPages(enabled: Boolean)
+
+    /**
+     * The sites that differ from [setDarkPages], by origin (`https://example.com`), true to
+     * darken: [sites] in regular sessions and [privateSites] in private ones. The engine keeps
+     * both in memory alone.
+     */
+    fun setDarkPageSites(
+        sites: Map<String, Boolean>,
+        privateSites: Map<String, Boolean>,
+    )
+
+    /**
      * Where the engine starts system screens it needs an answer from, such as Google Play
      * services' passkey and security key sheets for WebAuthn. The visible activity sets
      * itself here and clears it (null) when it goes away; without one those requests fail

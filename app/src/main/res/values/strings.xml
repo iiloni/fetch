@@ -22,6 +22,7 @@
     <string name="tab_new">New tab</string>
     <string name="tab_untitled">New tab</string>
     <string name="pull_refresh">Refresh</string>
+    <string name="pull_hard_refresh">Hard refresh</string>
     <string name="bar_next_tab">Next tab</string>
     <string name="bar_previous_tab">Previous tab</string>
     <string name="bar_show_tabs">Show all tabs</string>
@@ -74,6 +75,9 @@
     <string name="menu_desktop">Desktop site</string>
     <string name="menu_desktop_automatic">Follows the screen size</string>
     <string name="menu_desktop_overridden">Chosen for this site</string>
+    <string name="menu_dark_page">Dark page</string>
+    <string name="menu_dark_page_automatic">Follows Settings</string>
+    <string name="menu_dark_page_overridden">Chosen for this site</string>
     <string name="menu_share_none">No app can share this page</string>
     <string name="menu_debug">Milestone 1 debug</string>
 

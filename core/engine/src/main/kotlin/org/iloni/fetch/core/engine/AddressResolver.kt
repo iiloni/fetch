@@ -6,8 +6,9 @@ import java.net.URLEncoder
  * Turns what was typed into the address bar into something the engine can load: a URL
  * as typed, a host given a scheme, or a search. Pure, so it is tested without the engine.
  *
- * Any `label.label` is taken as a host, so `node.js` loads rather than searches; telling
- * real suffixes apart needs the public suffix list, which the address bar work adds.
+ * A bare dotted name is a host when its suffix is one ([PublicSuffixes]), so `nodejs.org` loads
+ * and `node.js` searches. File extensions that are also top-level domains (`README.md`,
+ * `main.py`, `lib.rs`) load. A port or a trailing slash says "address" whatever the suffix.
  */
 object AddressResolver {
     /**
@@ -21,11 +22,12 @@ object AddressResolver {
     private val schemePrefix = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
     private val hostPort = Regex("^[^\\s/:?#]+:\\d{1,5}([/?#].*)?$")
 
-    // Labels may be internationalized (münchen.de); Gecko converts them to punycode.
+    // Labels may be internationalized (münchen.de), with combining marks (.भारत); Gecko converts
+    // them to punycode.
     private val domain =
         Regex(
-            "^(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]{0,61}[\\p{L}\\p{N}])?\\.)+\\p{L}[\\p{L}\\p{N}-]{1,62}\\.?" +
-                "(?::\\d{1,5})?(?:[/?#].*)?$",
+            "^((?:[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?\\.)+" +
+                "\\p{L}[\\p{L}\\p{M}\\p{N}-]{1,62}\\.?)(:\\d{1,5})?(/[^?#]*)?(?:[?#].*)?$",
         )
     private val ipv4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?(?:[/?#].*)?$")
     private val localhost = Regex("^localhost(?::\\d{1,5})?(?:[/?#].*)?$", RegexOption.IGNORE_CASE)
@@ -49,7 +51,7 @@ object AddressResolver {
         when {
             localhost.matches(text) || ipv4.matches(text) -> return "http://$text"
 
-            domain.matches(text) -> return "https://$text"
+            isDomain(text) -> return "https://$text"
 
             // A dotless host with a port is a machine on the local network.
             hostPort.matches(text) -> return "http://$text"
@@ -61,6 +63,11 @@ object AddressResolver {
                 ?.get(1)
                 ?.lowercase()
         return if (scheme != null && scheme in passThroughSchemes) text else search(text, searchTemplate)
+    }
+
+    private fun isDomain(text: String): Boolean {
+        val (host, port, path) = domain.matchEntire(text)?.destructured ?: return false
+        return port.isNotEmpty() || path.endsWith('/') || PublicSuffixes.isKnownHost(host)
     }
 
     private fun search(

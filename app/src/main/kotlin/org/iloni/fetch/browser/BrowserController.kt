@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -84,7 +86,8 @@ data class DesktopSiteState(
  *
  * Each tab requests desktop pages in the Expanded tier and mobile ones in Compact, unless its
  * site has an override from the menu: regular tabs keep theirs in [siteOverrides], private
- * tabs in memory until private browsing ends (they still read the regular ones).
+ * tabs in memory until private browsing ends (they still read the regular ones). Darkened pages
+ * ([DarkSites]) keep to the same.
  *
  * Methods must be called on the main thread; [scope] runs on it too.
  */
@@ -102,6 +105,8 @@ class BrowserController(
     private val onError: (String, Throwable) -> Unit = ::logBrowserError,
     /** A tab's page asked to download a file; private tabs' requests say so. */
     private val onDownload: (DownloadRequest) -> Unit = {},
+    /** The Dark web pages setting; the engine is given it elsewhere (`bindDarkPages`). */
+    darkPages: Flow<Boolean> = flowOf(false),
 ) {
     private val mutableTabs = MutableStateFlow(BrowserTabsState())
     val tabs: StateFlow<BrowserTabsState> = mutableTabs.asStateFlow()
@@ -182,6 +187,12 @@ class BrowserController(
 
     /** Site override writes, in order, off the caller's path. Never for a private tab. */
     private val overrideWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    private val darkSites =
+        DarkSites(engine, siteOverrides, tabs, darkPages, scope, write = { overrideWrites.trySend(it) }, onError)
+
+    /** Whether the active tab's site has its pages darkened, and whether that is the site's own choice. */
+    val darkSite: StateFlow<DarkSiteState> get() = darkSites.state
 
     init {
         scope.launch {
@@ -351,8 +362,9 @@ class BrowserController(
         return true
     }
 
-    fun reload() {
-        mutableSession.value?.reload()
+    /** Reloads the active tab's page; with [bypassCache], a hard refresh. */
+    fun reload(bypassCache: Boolean = false) {
+        mutableSession.value?.reload(bypassCache)
     }
 
     fun stop() {
@@ -431,6 +443,15 @@ class BrowserController(
         if (origin != null) rememberSiteMode(tab.isPrivate || liveTab.session.isPrivate, origin, desktop)
         // Other tabs on the site take the choice from their next navigation.
         applySiteModes(except = tab.id)
+    }
+
+    /**
+     * The menu's "Dark page": darkens the active page's site or stops, at once and without
+     * reloading, and remembers it as [toggleDesktopMode] does.
+     */
+    fun toggleDarkPage() {
+        val tab = mutableTabs.value.activeTab ?: return
+        darkSites.toggle(darkSite.value.origin ?: return, tab.isPrivate)
     }
 
     /**
@@ -684,6 +705,7 @@ class BrowserController(
     /** The last private tab closed: what private browsing kept in memory goes. */
     private fun endPrivateBrowsing() {
         privateOverrides.value = emptyMap()
+        darkSites.endPrivateBrowsing()
         favicons.clearPrivate()
     }
 
@@ -908,6 +930,7 @@ class BrowserController(
         lastStoredOverrides = stored
         unsavedOverrides.entries.removeAll { (origin, desktop) -> stored[origin] == desktop }
         storedOverrides.value = stored.withUnsaved()
+        darkSites.onStored(rows)
         // Pages opened before the first read (a link from another app at launch) may have
         // missed their site's override; they reload in it, early in their first load.
         val firstRead = storedOverridesRead.complete(Unit)

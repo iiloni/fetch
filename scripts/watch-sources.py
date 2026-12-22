@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Prints the path of each changed build input, one per line, until stopped.
 
-`./scripts/dev.sh android` uses this when inotifywait is not installed, so the live-reload
-loop works on any Linux or macOS host with Python alone. It polls modification times and
-sizes: cheap for a few hundred source files, and needs no extra packages.
+`./scripts/dev.sh android --watch` uses this when inotifywait is not installed, so the
+live-reload loop works on any Linux or macOS host with Python alone. It polls modification
+times and sizes: cheap for a few hundred source files, and needs no extra packages.
 """
 
 from __future__ import annotations

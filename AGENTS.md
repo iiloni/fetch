@@ -71,7 +71,10 @@ count, previous / next, close; a tab switch, a new page or address, Back or clos
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
-bar expands without a haptic), pull-to-refresh, the page
+bar expands without a haptic), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
+plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
+becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
+refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
 tab) and its top edge live, blurred under a veil of the page's background and feathered into the
@@ -86,7 +89,7 @@ button, which `BarAnchor` follows in either tier and on either side; it grows ou
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, close tab, close private tabs and the debug entry; the
+follows the screen or the site, Dark page with whether it follows Settings or the site, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
@@ -133,7 +136,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse with Expand only on tap (muted under Hide), the tab swipe style and the Expanded URL pill side, theme and live blur (which Settings' own
+engine, scroll collapse with Expand only on tap (muted under Hide), the tab swipe style and the Expanded URL pill side, theme, dark web pages and live blur (which Settings' own
 glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
@@ -201,7 +204,10 @@ desktop pages in Expanded and mobile ones in Compact unless the site has an over
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
 keep theirs in memory), choosing the tier's own mode removes it, a fold changes only each
 tab's next navigation, and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
-whether the active site follows the tier. Nothing of a private tab is written to disk. Site icons
+whether the active site follows the tier. `DarkSites` does the same for darkened pages:
+`toggleDarkPage` stores a site's choice where it differs from the Dark web pages setting, and
+`darkSite` (`DarkSiteState`) tells the menu; the engine applies each change live, and the page's
+edge colors are read again. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
@@ -239,7 +245,8 @@ reduced motion) and haptics (`FetchHaptics`), all provided by
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
 `GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh), `AddressResolver` (typed
-input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
+input to URL or search, a bare dotted name loading only with a suffix `PublicSuffixes` knows: the
+Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, and local names) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
@@ -268,14 +275,21 @@ has no API for it, so a built-in extension (`assets/extensions/favicons`, instal
 `PageIconHelper`; raise its manifest version with any change, or installed copies stay) reports
 each page's `<link rel=icon>`s, `iconChoices` picks from them with `/favicon.ico` last, and
 `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for
-private tabs, checking every address and redirect (`isLoadableIcon`). Autofill is GeckoView's own
+private tabs, checking every address and redirect (`isLoadableIcon`). A second built-in extension
+(`assets/extensions/darkpages`, ADR 0006) darkens light pages with Dark Reader's bundled engine:
+`BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, and `DarkPagesHelper`
+installs it the first time a page is to be darkened, sends it `DarkPages` over a native port and
+sets the preferred color scheme while every page is. Its `background.js` registers the content
+scripts only while needed, apart for regular and private tabs, `content.js` darkens a page from its
+start and lets go of one that is dark by itself (`detector.js`, `sites.js`); raise its manifest
+version with any change too. Autofill is GeckoView's own
 delegate, installed by the view (`FetchGeckoView` marks itself important for autofill).
 `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
 `ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.clearBrowsingData` clears the engine's
 cookies, site data, caches and site permissions for History's "Clear browsing data".
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
-starts); `AppContainer` follows the Tracking Protection setting into it.
+starts); `AppContainer` follows the Tracking Protection and Dark web pages settings into the engine.
 `BrowserEngine.extensions` is the `ExtensionManager`: when the runtime starts,
 `UBlockOriginInstaller` lists GeckoView's add-ons and, if uBlock Origin is missing or older
 than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
@@ -283,11 +297,11 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v2,
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v3,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `TabSwipeStyle`, `UrlPillSide`, the fixed `BarPosition`, the
-`SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel` and live blur), built by
+`SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, dark web pages and live blur), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
@@ -315,9 +329,9 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
-| `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
+| `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
 ## Names
 
@@ -341,16 +355,20 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   and `assembleDevDebug`. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
-- `./scripts/dev.sh android`: live reload of Fetch Dev on the connected device until Ctrl+C.
-  It builds `devDebug` for the device's ABI only (`-Pfetch.abi`), installs it with
-  `adb install -r --fastdeploy` (falling back to a full install) and opens it, then rebuilds,
-  reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the Gradle
-  files (`inotifywait`, else `scripts/watch-sources.py` polls). A failed build waits for the
-  next save. It holds a host slot only while Gradle runs.
-- `./scripts/dev.sh android --static`: build an R8-minified, resource-shrunk `devRelease` for
-  the device's ABI once, install and open it. The dev flavor signs with the debug key, so it
+- `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
+  (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
+  install), open it and exit. It holds a host slot only while Gradle runs.
+- `./scripts/dev.sh android --static`: the same with an R8-minified, resource-shrunk
+  `devRelease`. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
   `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
+- `./scripts/dev.sh android --watch`: live reload. After the first install it rebuilds
+  `devDebug`, reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the
+  Gradle files (`inotifywait`, else `scripts/watch-sources.py` polls) until Ctrl+C. A failed
+  build waits for the next save. It does not combine with `--static`.
+- Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
+  `adb devices` first and keep at most one worker emulator running at a time. Always name an
+  emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
 - `./scripts/dev.sh format`: apply ktlint formatting.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
@@ -463,6 +481,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a
   channel's source set, which would override them. Change `branding/` (the owner's package) and
   run `./scripts/dev.sh icons`.
+- Files in `assets/extensions/darkpages/darkreader` are Dark Reader's, unmodified and pinned by
+  hash in `scripts/tests/test_dark_pages.py`. That engine replaces `runtime.sendMessage` for
+  content scripts; use `bridge.js`'s copies beside it.
 - Never rename or remove the manifest's `*Icon` aliases: Android remembers which is enabled by
   name, so an installed app could lose its launcher entry.
 - Room schema changes need a version bump, a migration and the regenerated JSON in

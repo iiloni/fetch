@@ -66,6 +66,8 @@ data class BrowserSettings(
      */
     val expandOnlyOnTap: Boolean = false,
     val tabSwipeStyle: TabSwipeStyle = TabSwipeStyle.Slide,
+    /** Whether light pages are given dark colors, but for sites that differ (`SiteOverride`). */
+    val darkPages: Boolean = false,
 ) {
     val barPosition: BarPosition get() = BarPosition.Bottom
 
@@ -91,6 +93,8 @@ interface SettingsRepository {
     suspend fun setExpandOnlyOnTap(enabled: Boolean)
 
     suspend fun setTabSwipeStyle(style: TabSwipeStyle)
+
+    suspend fun setDarkPages(enabled: Boolean)
 }
 
 /**
@@ -114,6 +118,7 @@ internal class DataStoreSettingsRepository(
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                     expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
                     tabSwipeStyle = prefs[TAB_SWIPE_STYLE].toEnum(defaults.tabSwipeStyle),
+                    darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                 )
             }
 
@@ -150,6 +155,10 @@ internal class DataStoreSettingsRepository(
         store.edit { it[TAB_SWIPE_STYLE] = style.name }
     }
 
+    override suspend fun setDarkPages(enabled: Boolean) {
+        store.edit { it[DARK_PAGES] = enabled }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -159,6 +168,7 @@ internal class DataStoreSettingsRepository(
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
         val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
         val TAB_SWIPE_STYLE = stringPreferencesKey("tab_swipe_style")
+        val DARK_PAGES = booleanPreferencesKey("dark_pages")
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default

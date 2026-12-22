@@ -73,6 +73,22 @@ object FetchIcons {
         }
     }
 
+    /** Two arrows chasing each other round: everything fetched anew. */
+    val HardRefresh: ImageVector by lazy {
+        icon("HardRefresh") {
+            moveTo(5.24f, 10.19f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 16.95f, y1 = 7.05f)
+            moveTo(16.6f, 3.1f)
+            lineTo(16.95f, 7.05f)
+            lineTo(13f, 6.7f)
+            moveTo(18.76f, 13.81f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 7.05f, y1 = 16.95f)
+            moveTo(7.4f, 20.9f)
+            lineTo(7.05f, 16.95f)
+            lineTo(11f, 17.3f)
+        }
+    }
+
     val Lock: ImageVector by lazy {
         icon("Lock") {
             roundedRect(6f, 11f, 18f, 20f, radius = 2f)
@@ -199,6 +215,16 @@ object FetchIcons {
             lineTo(12f, 20f)
             moveTo(8.5f, 20f)
             lineTo(15.5f, 20f)
+        }
+    }
+
+    /** A crescent moon: dark pages. */
+    val Moon: ImageVector by lazy {
+        icon("Moon") {
+            moveTo(20.5f, 13f)
+            arcTo(8.5f, 8.5f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 11f, y1 = 3.5f)
+            arcTo(7f, 7f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 20.5f, y1 = 13f)
+            close()
         }
     }
 

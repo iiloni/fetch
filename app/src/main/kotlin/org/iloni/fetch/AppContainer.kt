@@ -66,9 +66,12 @@ class AppContainer(
     /** Work that lives as long as the app, such as following settings into the engine. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** The engine, following the Tracking Protection setting live from its creation. */
+    /** The engine, following the Tracking Protection and Dark web pages settings live from its creation. */
     val engine: BrowserEngine by lazy {
-        engineFactory(appContext).also { engine -> appScope.bindTrackingProtection(settings.settings, engine) }
+        engineFactory(appContext).also { engine ->
+            appScope.bindTrackingProtection(settings.settings, engine)
+            appScope.bindDarkPages(settings.settings, engine)
+        }
     }
 
     /** uBlock Origin's install and status (ADR 0004), for the ad blocker banner and Settings. */
@@ -79,8 +82,8 @@ class AppContainer(
     /**
      * The browser's tabs above any activity, so recreating one never reloads a page. Regular
      * tabs are saved in Room and their pictures in the cache; reading them back starts no
-     * engine work until a tab with a page is shown. Regular tabs' per-site desktop choices are
-     * kept in Room; private tabs' only in memory. Downloads its pages ask for go to
+     * engine work until a tab with a page is shown. Regular tabs' per-site desktop and dark
+     * page choices are kept in Room; private tabs' only in memory. Downloads its pages ask for go to
      * [downloadManager], whose private entries end with private browsing.
      */
     val browser: BrowserController get() = lazyBrowser.value
@@ -95,6 +98,7 @@ class AppContainer(
                 thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
                 favicons = favicons,
                 scope = appScope,
+                darkPages = settings.settings.map { it.darkPages },
                 onDownload = { downloadManager.request(it) },
             ).also { controller ->
                 appScope.launch {

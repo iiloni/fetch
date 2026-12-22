@@ -51,6 +51,18 @@ over a page, in either tier, the page is blurred the same way in the space below
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
+### Addresses and searches
+
+What is submitted loads if it is an address and is searched for otherwise:
+
+- **Addresses**: anything with a web scheme, `localhost`, an IPv4 address, a host with a port, and
+  a dotted name with a real suffix (`example.co.uk`), by the ICANN section of the Public Suffix
+  List, or a reserved or local one (`printer.local`, `wiki.internal`, `nas.lan`) **(default)**.
+- **Searches**: everything else, so `node.js`, `main.kt` and `v1.2` are looked up. A path that
+  ends in a slash (`node.js/`, `build.box42/jobs/`) loads a dotted name whatever its suffix; any
+  other path does not (`build.box42/jobs`) **(default)**.
+- A file extension that is also a top-level domain (`README.md`, `main.py`) loads as an address.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
@@ -81,7 +93,10 @@ editing pill, as wide as it is:
   sweep a wave of blur across with the finger, which turns one page into the next.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
-- **Pull down at the top of a page** refreshes it.
+- **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
+  moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
+  fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
+  finger lifts. Pulling back up drops it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step.
@@ -180,6 +195,11 @@ from Jetpack WindowManager's `FoldingFeature`
   verified against a SHA-256 hash pinned in the source. It is never committed to this
   repository or bundled in an APK, which keeps both MIT-clean
   ([ADR 0004](decisions/0004-ublock-origin-amo-licensing.md)).
+- **Dark web pages** (a setting, off by default **(default)**) gives light pages dark colors with
+  Dark Reader's engine, built in ([ADR 0006](decisions/0006-dark-web-pages.md)). A site with a dark
+  theme of its own shows that instead. The menu's "Dark page" turns it on or off for the page's
+  site at once, without reloading; choosing what the setting says removes the site's choice.
+  Private tabs keep theirs in memory until private browsing ends.
 - **Private tabs** are isolated: their cookies, storage, cache and history are kept apart
   from regular tabs and discarded when the last private tab closes. Their site icons are
   fetched in the private context and kept in memory only.
@@ -242,6 +262,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
+- **Dark web pages**: off **(default)** or on, whatever the theme.
 - **Tracking Protection**: `Standard` **(default)** or `Strict`.
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
@@ -254,7 +275,7 @@ for updates), **Clear browsing data** as in History, **Updates** (the self-updat
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
-light or dark mode **(default)**.
+light or dark mode **(default)**, unless Dark web pages is on.
 
 Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
 Appearance under Browsing; Tracking, Ad blocker and Browsing data under Privacy; and Updates and

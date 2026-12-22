@@ -137,6 +137,7 @@ fun SettingsHost(
             onTabSwipeStyle = { style -> write { setTabSwipeStyle(style) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
+            onDarkPages = { enabled -> write { setDarkPages(enabled) } },
             onAppIcon = { icon ->
                 if (!appIcons.select(icon)) {
                     Toast.makeText(context, R.string.settings_app_icon_failed, Toast.LENGTH_SHORT).show()

@@ -35,6 +35,7 @@ class DataStoreSettingsRepositoryTest {
             assertTrue(settings.preferLiveBlur)
             assertFalse(settings.expandOnlyOnTap)
             assertEquals(TabSwipeStyle.Slide, settings.tabSwipeStyle)
+            assertFalse(settings.darkPages)
         }
 
     @Test
@@ -63,6 +64,7 @@ class DataStoreSettingsRepositoryTest {
             repository.setCollapseStrategy(CollapseStrategy.Side)
             repository.setExpandOnlyOnTap(true)
             repository.setTabSwipeStyle(TabSwipeStyle.Blur)
+            repository.setDarkPages(true)
 
             val expected =
                 BrowserSettings(
@@ -73,6 +75,7 @@ class DataStoreSettingsRepositoryTest {
                     preferLiveBlur = false,
                     expandOnlyOnTap = true,
                     tabSwipeStyle = TabSwipeStyle.Blur,
+                    darkPages = true,
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
