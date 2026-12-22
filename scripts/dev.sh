@@ -165,27 +165,104 @@ android_launch() {
     adb shell am start -n "$dev_activity" >/dev/null
 }
 
-# Sets ANDROID_SERIAL to the --target device, else ANDROID_SERIAL's, else the only one.
+# "<serial> (<model>)" for each serial, one per line, by android_select_device's models.
+android_describe() {
+    local serial
+    for serial; do
+        printf '%s%s\n' "$serial" "${models[$serial]:+ (${models[$serial]})}"
+    done
+}
+
+# Asks on the terminal which of the given serials to use and sets target to it: one keystroke,
+# or a line once there are ten.
+android_pick_device() {
+    local choice i=0 line read_args=(-r)
+    (($# > 9)) || read_args+=(-n 1)
+    echo "Several devices are connected:" >&2
+    while IFS= read -r line; do
+        echo "  $((++i))) $line" >&2
+    done < <(android_describe "$@")
+    while :; do
+        # Reading a single key, bash gets Ctrl+D as a character rather than the end of input.
+        if ! read "${read_args[@]}" -p "Device [1-$#]: " choice || [[ $choice == $'\004' ]]; then
+            echo >&2
+            echo "No device picked." >&2
+            exit 1
+        fi
+        (($# > 9)) || echo >&2
+        if [[ $choice =~ ^[1-9][0-9]?$ ]] && ((choice <= $#)); then
+            target=${!choice}
+            return
+        fi
+        echo "Pick a number from 1 to $#, or Ctrl+C to stop." >&2
+    done
+}
+
+# Sets ANDROID_SERIAL to the device --target, else ANDROID_SERIAL, names: an exact serial, else
+# the only serial prefix or model or device name match. With neither set, takes the only
+# physical device, else the only emulator, and asks (on a terminal) or fails when there are
+# several: emulators usually belong to agents, which name theirs.
 android_select_device() {
-    local target=${1:-${ANDROID_SERIAL:-}} devices
+    local target=${1:-${ANDROID_SERIAL:-}} serial model name wanted
+    local devices=() physical=() emulators=() matches=()
+    local -A models=()
     command -v adb >/dev/null || {
         echo "adb not found; install Android platform-tools." >&2
         exit 1
     }
-    mapfile -t devices < <(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }')
+    wanted=${target,,}
+    while IFS='|' read -r serial model name; do
+        devices+=("$serial")
+        models[$serial]=$model
+        if [[ $serial == emulator-* ]]; then
+            emulators+=("$serial")
+        else
+            physical+=("$serial")
+        fi
+        if [[ ${serial,,} == "$wanted"* || ${model,,} == *"$wanted"* || ${name,,} == *"$wanted"* ]]; then
+            matches+=("$serial")
+        fi
+    done < <(adb devices -l | awk 'NR > 1 && $2 == "device" {
+        model = name = ""
+        for (i = 3; i <= NF; i++) {
+            if ($i ~ /^model:/) model = substr($i, 7)
+            if ($i ~ /^device:/) name = substr($i, 8)
+        }
+        print $1 "|" model "|" name
+    }')
     if ((${#devices[@]} == 0)); then
         echo "No Android device connected. Plug one in over USB or run 'adb connect <ip>:<port>'." >&2
         exit 1
     fi
-    if [[ -z $target ]]; then
-        if ((${#devices[@]} > 1)); then
-            echo "Several devices are connected (${devices[*]}); pick one with --target <serial> or ANDROID_SERIAL." >&2
+
+    if [[ -n $target ]]; then
+        if ! printf '%s\n' "${devices[@]}" | grep -qxF -- "$target"; then
+            if ((${#matches[@]} == 0)); then
+                echo "Device $target is not connected; connected: ${devices[*]}." >&2
+                exit 1
+            elif ((${#matches[@]} > 1)); then
+                echo "$target matches several devices; name one with --target <serial> or ANDROID_SERIAL:" >&2
+                android_describe "${matches[@]}" | sed 's/^/  /' >&2
+                exit 1
+            fi
+            target=${matches[0]}
+            echo "Using $(android_describe "$target")."
+        fi
+    else
+        local candidates=("${physical[@]}")
+        ((${#physical[@]} > 0)) || candidates=("${emulators[@]}")
+        if ((${#candidates[@]} == 1)); then
+            target=${candidates[0]}
+            if ((${#physical[@]} == 1 && ${#emulators[@]} > 0)); then
+                echo "Using physical device $target (ignoring ${emulators[*]}; pass --target to override)."
+            fi
+        elif [[ -t 0 && -t 2 ]]; then
+            android_pick_device "${candidates[@]}"
+        else
+            echo "Several devices are connected; pick one with --target <serial> or ANDROID_SERIAL:" >&2
+            android_describe "${candidates[@]}" | sed 's/^/  /' >&2
             exit 1
         fi
-        target=${devices[0]}
-    elif ! printf '%s\n' "${devices[@]}" | grep -qxF -- "$target"; then
-        echo "Device $target is not connected; connected: ${devices[*]}." >&2
-        exit 1
     fi
     export ANDROID_SERIAL=$target
 }
@@ -423,8 +500,11 @@ Usage: ./scripts/dev.sh <command>
                        saved change to app/src, core/*/src or the Gradle files until Ctrl+C.
                        A failed build waits for the next save. --static builds, installs
                        and opens an R8-optimized devRelease once, signed with the debug key so
-                       it replaces devDebug and keeps its data. --target (or ANDROID_SERIAL)
-                       picks among several devices; FETCH_WATCHER=poll skips inotifywait
+                       it replaces devDebug and keeps its data. The only physical device
+                       is preferred over emulators. --target (or ANDROID_SERIAL) picks
+                       another: a serial, or an unambiguous serial prefix or part of the
+                       model or device name in adb devices -l (100.92., sm_f966).
+                       FETCH_WATCHER=poll skips inotifywait
   format               Apply ktlint formatting (spotlessApply)
   icons [--check]      Regenerate launcher icons from branding/
   brand                Validate the brand source package
