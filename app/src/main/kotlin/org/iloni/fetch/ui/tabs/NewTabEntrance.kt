@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.engine.EngineSession
 
 /**
  * A new tab's page growing out of what opened it: the bar's pill, or the tab switcher's New tab
@@ -63,11 +62,8 @@ class NewTabEntrance internal constructor() {
         /** The control it grows out of, in the root's pixels, or null to rise from the bottom edge. */
         val from: Rect?,
         val fromSwitcher: Boolean,
-        /** The new tab, when it opens over the page of [overTab] rather than under the switcher. */
+        /** The new tab, when it opens over the last tab's page rather than under the switcher. */
         val tabId: String?,
-        val overTab: String?,
-        /** The page it opens over, which stays on screen until the new one covers it. */
-        val overPage: EngineSession?,
         /** Shared with a second tab opened before this one has settled, which joins in. */
         val progress: Animatable<Float, AnimationVector1D> = Animatable(0f),
     )
@@ -90,26 +86,24 @@ class NewTabEntrance internal constructor() {
     internal val fraction: Float get() = flight?.progress?.value?.coerceIn(0f, 1f) ?: 1f
 
     /**
-     * Starts the new tab [tabId] at the bar's [pill], over [overTab] and its [overPage].
+     * Starts the new tab [tabId] at the bar's [pill], over the last tab's page.
      * One opened before the last has settled takes over where that one is.
      */
     internal fun beginFromBar(
         pill: Rect,
         tabId: String,
-        overTab: String?,
-        overPage: EngineSession?,
     ) {
         val current = flight?.takeUnless { it.fromSwitcher }
         if (current != null) {
-            flight = with(current) { Flight(from, fromSwitcher, tabId, overTab, overPage, progress) }
+            flight = with(current) { Flight(from, fromSwitcher, tabId, progress) }
             return
         }
-        flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId, overTab, overPage)
+        flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId)
     }
 
     /** Starts at the switcher's New tab [button]; the switcher runs it as it leaves. */
     internal fun beginFromSwitcher(button: Rect?) {
-        flight = Flight(button?.takeUnless { it.isEmpty }, true, null, null, null)
+        flight = Flight(button?.takeUnless { it.isEmpty }, true, null)
     }
 
     /** Lets go of [flight], or of the one that has joined it; never of another begun since. */
@@ -117,12 +111,8 @@ class NewTabEntrance internal constructor() {
         if (flight != null && this.flight?.progress === flight.progress) this.flight = null
     }
 
-    /**
-     * The page to keep on screen while [activeTabId] is showing: the one the new tab opens over,
-     * until that is covered. None once some other tab is.
-     */
-    internal fun pageUnder(activeTabId: String?): EngineSession? =
-        flight?.takeIf { activeTabId == it.tabId || activeTabId == it.overTab }?.overPage
+    /** Whether [tabId] is the new tab coming in over the last tab's page, which stays until it has. */
+    internal fun bringsIn(tabId: String?): Boolean = tabId != null && flight?.tabId == tabId
 
     /** Where the page shows now, in the root's pixels; null while it has the whole screen. */
     internal fun bounds(): Rect? {

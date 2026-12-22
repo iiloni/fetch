@@ -125,7 +125,7 @@ class NewTabEntranceScreenTest {
         repeat(FRAMES) {
             frame()
             if (!present(content)) {
-                assertTrue("the last page stays until the new one shows", present(PAGE_UNDER_TAG))
+                assertTrue("the last page stays until the new one shows", present(LEAVING_PAGE_TAG))
                 return@repeat
             }
             val at = bounds(content)
@@ -139,7 +139,7 @@ class NewTabEntranceScreenTest {
         assertTrue("starts smaller: ${widths.first()} of ${rest.width}", widths.first() < rest.width * 0.9f)
         assertTrue("only rises: $centers", centers.zipWithNext().all { (a, b) -> b <= a + 0.5f })
         assertTrue("moves in many steps: $centers", centers.distinct().size > MIN_STEPS)
-        assertFalse("the last page is let go", present(PAGE_UNDER_TAG))
+        assertFalse("the last page is let go", present(LEAVING_PAGE_TAG))
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
     }
 
@@ -151,11 +151,11 @@ class NewTabEntranceScreenTest {
         holdTheTabCount()
         repeat(MIDWAY_FRAMES) {
             frame()
-            assertTrue("the last page is still there", present(PAGE_UNDER_TAG))
+            assertTrue("the last page is still there", present(LEAVING_PAGE_TAG))
         }
         compose.onNodeWithTag(NEW_TAB_TAG).assertExists()
         settle()
-        assertFalse(present(PAGE_UNDER_TAG))
+        assertFalse(present(LEAVING_PAGE_TAG))
     }
 
     @Test
@@ -204,7 +204,7 @@ class NewTabEntranceScreenTest {
         }
         settle()
         assertEquals("it only fades, where it stands", setOf(bounds(WORDMARK_TAG)), seen.toSet())
-        assertFalse(present(PAGE_UNDER_TAG))
+        assertFalse(present(LEAVING_PAGE_TAG))
     }
 
     @Test
@@ -235,7 +235,7 @@ class NewTabEntranceScreenTest {
         settle()
         compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
         assertTrue(present(ENGINE_SURFACE_TAG))
-        assertFalse(present(PAGE_UNDER_TAG))
+        assertFalse(present(LEAVING_PAGE_TAG))
 
         // The next one comes in from the start again.
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
@@ -325,7 +325,7 @@ class NewTabEntranceScreenTest {
     private fun assertSettled() {
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         assertEquals(1, count(NEW_TAB_TAG))
-        assertFalse("the last page is let go", present(PAGE_UNDER_TAG))
+        assertFalse("the last page is let go", present(LEAVING_PAGE_TAG))
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
         // Its surface takes the whole screen: a tap in its top corner ends editing.
         compose.onRoot().performTouchInput {
