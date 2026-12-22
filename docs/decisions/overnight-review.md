@@ -1032,9 +1032,14 @@ This updates FET-11's *Hero motion* and dock bullets.
 - **The private section is left out.** Its names (`github.io`) are all below ICANN top-level
   domains, so they load anyway.
 - **Reserved and local names load** though the list has none of them: `example`, `test`, `invalid`,
-  `localhost`, `local`, `internal`, and `corp`, `home`, `intranet`, `lan` and `private`, which
-  private networks use.
+  `localhost`, `local`, `internal`, and `corp`, `hole`, `home`, `intranet`, `lan`, `localdomain`
+  and `private`, which private networks use.
 - **`README.md`, `main.py`, `lib.rs` and `install.sh` still load**: Moldova, Paraguay, Serbia and
   Saint Helena own those suffixes. Guessing that a real domain is a file would break real sites.
 - **A port or a trailing slash loads any dotted name**, for private networks with suffixes of their
   own. A path alone does not, so `node.js/docs` is a search.
+- **Code review before merge.** Fixed: `pi.hole` and `.localdomain` names were searched, the
+  refresh script printed a traceback for a broken download, and the spec did not say what a path
+  does. Accepted: a shortcut's address follows the same rule, so an unlisted suffix without a port
+  or trailing slash pins a search. Left as they were before this change: dotted local names get
+  `https://`, `16:9` counts as `host:port`, and a bare `[::1]:8080` is a search.

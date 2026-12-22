@@ -101,6 +101,7 @@ class AddressResolverTest {
     @Test
     fun reservedAndLocalNamesLoad() {
         assertLoads("printer.local", "wiki.internal", "router.lan", "nas.home.arpa", "app.test", "one.example")
+        assertLoads("pi.hole/admin", "server.localdomain/status")
     }
 
     @Test

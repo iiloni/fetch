@@ -15,6 +15,7 @@ Run it now and then, or when a new top-level domain is missing, then run
 from __future__ import annotations
 
 import argparse
+import http.client
 import re
 import sys
 import textwrap
@@ -115,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         text = args.source.read_text(encoding="utf-8") if args.source else download()
         args.output.write_text(render(text), encoding="utf-8")
-    except (ListError, OSError) as error:
+    except (ListError, OSError, UnicodeDecodeError, http.client.HTTPException) as error:
         print(f"Could not update the public suffixes: {error}", file=sys.stderr)
         return 1
     print(f"Wrote {args.output}")

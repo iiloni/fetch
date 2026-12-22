@@ -19,8 +19,9 @@ import java.net.IDN
 internal object PublicSuffixes {
     /**
      * Names that are never in public DNS, so never in the list, but do name hosts: those reserved
-     * by RFC 2606 and RFC 6761, `.local` (mDNS, RFC 6762), ICANN's `.internal`, and the ones
-     * RFC 6762 appendix G found in common use on private networks. `home.arpa` is in the list,
+     * by RFC 2606 and RFC 6761, `.local` (mDNS, RFC 6762), ICANN's `.internal`, the ones
+     * RFC 6762 appendix G found in common use on private networks, `.localdomain` (many routers'
+     * and Linux's default) and `.hole` (Pi-hole's own `pi.hole`). `home.arpa` is in the list,
      * under `arpa`.
      */
     private val localTopLevelDomains =
@@ -32,9 +33,11 @@ internal object PublicSuffixes {
             "local",
             "internal",
             "corp",
+            "hole",
             "home",
             "intranet",
             "lan",
+            "localdomain",
             "private",
         )
 

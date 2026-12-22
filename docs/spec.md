@@ -58,8 +58,9 @@ What is submitted loads if it is an address and is searched for otherwise:
 - **Addresses**: anything with a web scheme, `localhost`, an IPv4 address, a host with a port, and
   a dotted name with a real suffix (`example.co.uk`), by the ICANN section of the Public Suffix
   List, or a reserved or local one (`printer.local`, `wiki.internal`, `nas.lan`) **(default)**.
-- **Searches**: everything else, so `node.js`, `main.kt` and `v1.2` are looked up. A trailing slash
-  (`node.js/`) loads a dotted name whatever its suffix **(default)**.
+- **Searches**: everything else, so `node.js`, `main.kt` and `v1.2` are looked up. A path that
+  ends in a slash (`node.js/`, `build.box42/jobs/`) loads a dotted name whatever its suffix; any
+  other path does not (`build.box42/jobs`) **(default)**.
 - A file extension that is also a top-level domain (`README.md`, `main.py`) loads as an address.
 
 ### Suggestions

@@ -1,11 +1,13 @@
 """Tests for scripts/update-public-suffixes.py. No network."""
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "update-public-suffixes.py"
@@ -66,6 +68,20 @@ class UpdatePublicSuffixesTest(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertIn("Only 6 top-level domains", errors.getvalue())
             self.assertEqual(output.read_text(encoding="utf-8"), "before")
+
+    def test_a_broken_download_is_reported(self):
+        broken = (http.client.IncompleteRead(b"// VERSION"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"))
+        for error in broken:
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory, "Data.kt")
+                with (
+                    mock.patch.object(suffixes, "download", side_effect=error),
+                    contextlib.redirect_stderr(io.StringIO()) as errors,
+                ):
+                    status = suffixes.main(["--output", str(output)])
+                self.assertEqual(status, 1)
+                self.assertIn("Could not update the public suffixes", errors.getvalue())
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
