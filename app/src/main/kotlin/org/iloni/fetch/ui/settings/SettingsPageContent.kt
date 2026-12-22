@@ -27,6 +27,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.ui.extensions.AdBlockerStatusCard
+import org.iloni.fetch.ui.sites.SiteDataListState
 
 /** What a page of Settings shows, beyond the settings themselves. */
 internal class SettingsPageState(
@@ -48,6 +49,8 @@ internal fun SettingsPageBody(
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
+    siteDataContent: (@Composable (SiteDataListState) -> Unit)?,
+    siteData: SiteDataListState,
 ) {
     when (page) {
         SettingsPage.Search -> {
@@ -76,6 +79,7 @@ internal fun SettingsPageBody(
 
         SettingsPage.BrowsingData -> {
             BrowsingDataPage(state.clearing, onClearRequest)
+            siteDataContent?.invoke(siteData)
         }
 
         SettingsPage.Updates -> {
@@ -330,7 +334,7 @@ private fun BrowsingDataPage(
 ) {
     SettingsGroup {
         SettingsActionRow(
-            title = stringResource(if (clearing) R.string.settings_clearing else R.string.history_clear),
+            title = stringResource(if (clearing) R.string.settings_clearing else R.string.settings_clear_data),
             detail = stringResource(R.string.settings_clear_detail),
             onClick = onClearRequest,
             enabled = !clearing,

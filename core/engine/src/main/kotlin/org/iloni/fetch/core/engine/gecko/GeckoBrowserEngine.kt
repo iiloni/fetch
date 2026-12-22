@@ -17,6 +17,7 @@ import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
+import org.iloni.fetch.core.engine.SiteDataStore
 import org.iloni.fetch.core.engine.SitePermissions
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
@@ -36,7 +37,8 @@ import java.io.File
  * app keeps a single instance of this class (`AppContainer`) and the runtime starts on the
  * first session rather than at launch. Starting it also starts uBlock Origin's check and
  * install ([extensions]) and the built-in favicon helper ([PageIconHelper]); the one that
- * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened.
+ * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened, and the one that
+ * lists sites' cookies ([SiteDataHelper]) until they are asked for.
  */
 class GeckoBrowserEngine(
     context: Context,
@@ -90,6 +92,12 @@ class GeckoBrowserEngine(
     private val geckoSitePermissions = GeckoSitePermissions(GeckoPermissionStore { runtime.storageController })
 
     override val sitePermissions: SitePermissions get() = geckoSitePermissions
+
+    /** Lazy like the runtime, which its first use starts. */
+    override val siteData: SiteDataStore =
+        GeckoSiteDataStore(SiteDataHelper(runtime = { runtime })) { site, flags ->
+            runtime.storageController.clearDataFromBaseDomain(site, flags).await()
+        }
 
     private var capturePolicy: CapturePolicy? = null
 

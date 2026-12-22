@@ -35,10 +35,12 @@ import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.BackStepHandler
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.sites.SiteDataListState
 
 /**
  * Settings over the browser, bound to the app's settings, ad blocker and browsing data, laid out
@@ -53,7 +55,8 @@ import org.iloni.fetch.ui.rememberBackPreview
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
  * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
- * [updatesContent] and [sitesContent] go to [SettingsScreen].
+ * [updatesContent], [sitesContent] and [siteDataContent] go to [SettingsScreen]. [isPrivate] is whether
+ * the browser underneath shows private tabs, where the keyboard must not learn what is typed here either.
  */
 @Composable
 fun SettingsHost(
@@ -69,7 +72,9 @@ fun SettingsHost(
     tier: LayoutTier = LayoutTier.Compact,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
+    siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
     openPage: SettingsPage = SettingsPage.First,
+    isPrivate: Boolean = false,
 ) {
     var page by rememberSaveable { mutableStateOf(openPage) }
     // Saved too, so a recreation while open is not taken for opening again.
@@ -185,28 +190,31 @@ fun SettingsHost(
             // Not read yet (only if opened at once): still a solid screen that keeps taps.
             Box(screen.background(FetchTheme.colors.background).consumeTaps())
         } else {
-            SettingsScreen(
-                page = page,
-                onPageChange = { page = it },
-                settings = shown,
-                adBlocker = adBlocker,
-                about = about,
-                actions = actions,
-                onBack = onClose,
-                tier = tier,
-                appIcon = appIcon,
-                appIconChoices = appIcons.choices,
-                clearing = clearsRunning > 0,
-                adBlockerCheck =
-                    when {
-                        adBlockerRunning -> AdBlockerCheck.Running
-                        updatesChecked -> AdBlockerCheck.Done
-                        else -> AdBlockerCheck.None
-                    },
-                updatesContent = updatesContent,
-                sitesContent = sitesContent,
-                modifier = screen,
-            )
+            KeyboardPrivacy(isPrivate) {
+                SettingsScreen(
+                    page = page,
+                    onPageChange = { page = it },
+                    settings = shown,
+                    adBlocker = adBlocker,
+                    about = about,
+                    actions = actions,
+                    onBack = onClose,
+                    tier = tier,
+                    appIcon = appIcon,
+                    appIconChoices = appIcons.choices,
+                    clearing = clearsRunning > 0,
+                    adBlockerCheck =
+                        when {
+                            adBlockerRunning -> AdBlockerCheck.Running
+                            updatesChecked -> AdBlockerCheck.Done
+                            else -> AdBlockerCheck.None
+                        },
+                    updatesContent = updatesContent,
+                    sitesContent = sitesContent,
+                    siteDataContent = siteDataContent,
+                    modifier = screen,
+                )
+            }
         }
     }
 }
