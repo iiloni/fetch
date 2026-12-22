@@ -14,26 +14,29 @@ import kotlin.coroutines.resume
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** ARGB pixels along the top and the bottom of a page. */
+/** ARGB pixels along the top and the bottom of a page, in rows of [SAMPLE_WIDTH_PX]. */
 internal class PageEdgePixels(
     val top: IntArray,
+    /** A deeper strip of the top, for the background at its sides. */
+    val topArea: IntArray,
     val bottom: IntArray,
 )
 
 /**
- * The top [TOP_EDGE_DP] and bottom [BOTTOM_EDGE_DP] of the page this view shows, scaled down to
- * [SAMPLE_WIDTH_PX] wide, as ARGB pixels. Read straight from the view GeckoView renders into, which costs a few rows of
- * pixels: GeckoView's own `capturePixels` reads back the whole page at full size. Null when
- * that view has no frame yet.
+ * The top [TOP_EDGE_DP] and [TOP_AREA_DP] and the bottom [BOTTOM_EDGE_DP] of the page this view
+ * shows, scaled down to [SAMPLE_WIDTH_PX] wide, as ARGB pixels. Read straight from the view
+ * GeckoView renders into, which costs a small picture: GeckoView's own `capturePixels` reads back
+ * the whole page at full size. Null when that view has no frame yet.
  */
 internal suspend fun View.readPageEdges(): PageEdgePixels? {
     if (width <= 0 || height <= 0) return null
     val density = resources.displayMetrics.density
     val topPx = (TOP_EDGE_DP * density).roundToInt().coerceIn(1, height)
+    val areaPx = (TOP_AREA_DP * density).roundToInt().coerceIn(1, height)
     val bottomPx = (BOTTOM_EDGE_DP * density).roundToInt().coerceIn(1, height)
     return when (val target = renderTarget()) {
-        is TextureView -> target.readEdges(topPx, bottomPx)
-        is SurfaceView -> target.readEdges(topPx, bottomPx)
+        is TextureView -> target.readEdges(topPx, areaPx, bottomPx)
+        is SurfaceView -> target.readEdges(topPx, areaPx, bottomPx)
         else -> null
     }
 }
@@ -48,6 +51,7 @@ private fun View.renderTarget(): View? =
 
 private fun TextureView.readEdges(
     topPx: Int,
+    areaPx: Int,
     bottomPx: Int,
 ): PageEdgePixels? {
     if (!isAvailable || width <= 0) return null
@@ -60,6 +64,7 @@ private fun TextureView.readEdges(
     return try {
         PageEdgePixels(
             top = frame.rows(0, rows(topPx)),
+            topArea = frame.rows(0, rows(areaPx)),
             bottom = frame.rows(scaledHeight - bottomRows, bottomRows),
         )
     } finally {
@@ -69,11 +74,13 @@ private fun TextureView.readEdges(
 
 private suspend fun SurfaceView.readEdges(
     topPx: Int,
+    areaPx: Int,
     bottomPx: Int,
 ): PageEdgePixels? {
     val top = readStrip(Rect(0, 0, width, topPx)) ?: return null
+    val topArea = readStrip(Rect(0, 0, width, areaPx)) ?: return null
     val bottom = readStrip(Rect(0, height - bottomPx, width, height)) ?: return null
-    return PageEdgePixels(top, bottom)
+    return PageEdgePixels(top, topArea, bottom)
 }
 
 private suspend fun SurfaceView.readStrip(strip: Rect): IntArray? {
@@ -105,11 +112,14 @@ private fun Bitmap.rows(
 /** How much of the top of the page decides the status bar's color: what sits right below it. */
 private const val TOP_EDGE_DP = 8
 
+/** How much of the top of the page decides its background there: deep enough to look past a line of text. */
+private const val TOP_AREA_DP = 32
+
 /** How much of the bottom of the page decides the bottom edge's: what the space below the bar shows. */
 private const val BOTTOM_EDGE_DP = 32
 
 /** Enough columns that text and icons along the edge stay a minority of the pixels. */
-private const val SAMPLE_WIDTH_PX = 96
+internal const val SAMPLE_WIDTH_PX = 96
 
 /** The rows a `SurfaceView`'s edge is copied into: the copy scales the edge to fit. */
 private const val SURFACE_ROWS = 4

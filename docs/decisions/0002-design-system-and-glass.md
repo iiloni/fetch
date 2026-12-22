@@ -90,7 +90,7 @@ strips along the top and bottom of the page straight from the view GeckoView ren
 (`TextureView.getBitmap` scaled down, or `PixelCopy` of a `SurfaceView`), and
 `pageBackgroundColor` takes each one's most common shade, so text and icons drop out. They are
 read once the page settles, wherever it is scrolled to, and again a second later for what paints
-late, never while it moves, so no frame waits for a readback; each tab keeps its page's colors,
+late, and every 150 ms while it moves, so few frames wait for a readback; each tab keeps its page's colors,
 so coming back to the top or to the tab shows them at once. The system bars' icons turn
 dark over a light color and light over a dark one, by the luminance (0.179) at which black
 and white contrast equally, at any scroll position; over Fetch's own screens they follow the
@@ -99,15 +99,19 @@ fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
 continues without a seam, blurred by 32 dp so text and pictures become color alone, and
-feathered out over the first 12 dp of the page so there is no hard line. It has no tint: under
-the theme's `glassTint`, a dark theme laid brown bands over a white page. A
+feathered out over the first 12 dp of the page so there is no hard line. The theme does not tint
+it: under `glassTint`, a dark theme laid brown bands over a white page. Instead the page's own
+background veils it at 80%: bare, a bold button nearing the top poured its color down the status
+bar, mirrored, against the scroll. That background is read from the sides of the top 32 dp of
+the page (`pageSideColor`), which buttons and pictures keep clear of while headers and banners
+reach them, and the veil fades from one to the next. A
 recording holds drawing commands, not pixels, so the glass follows every frame of the page
-with nothing read back; only the icons wait for the page to settle. Two
+with nothing read back; the veil and the icons follow within a moment. Two
 earlier tries failed on a device: stretching the page's top pixel row up drew its text as
 streaks, and a color sampled from the page as it scrolled lagged behind it. Until a page's
 color is known the status bar is glass. Redrawing the page needs a page Compose can draw, as
-a live blur does: over a `SurfaceView`, or with live blur off, the glass is the color last read
-at the top of the page, as opaque as `glassFallbackTint` and feathered alike, and under reduced
+a live blur does: over a `SurfaceView`, or with live blur off, the glass is that
+background alone, as opaque as `glassFallbackTint` and feathered alike, and under reduced
 transparency it is that color, opaque, with a crisp edge (the theme's own until it is known). The safe area reads the system bars' insets ignoring their visibility, so
 the page keeps its size while the bars animate. In fullscreen and picture-in-picture the
 page takes the whole screen, and Fetch's new tab page paints its own background under the

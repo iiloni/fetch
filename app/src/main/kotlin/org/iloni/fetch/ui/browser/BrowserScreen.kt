@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -402,7 +403,7 @@ fun BrowserScreen(
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
     val pageBehindBars = statusBarEdge && !covered && !switcherOpen
     SystemBarIcons(
-        overStatusBar = (if (atPageTop) pageColors?.veryTop else pageColors?.top).takeIf { pageBehindBars },
+        overStatusBar = (if (atPageTop) pageColors?.veryTop else pageColors?.background).takeIf { pageBehindBars },
         overNavigationBar = pageColors?.bottom.takeIf { pageBehindBars && librarySheet == null },
     )
 
@@ -540,7 +541,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
                 page = pageEdge,
                 pageColor = pageColors?.veryTop,
-                edgeColor = pageColors?.top,
+                backgroundColor = pageColors?.background,
                 covered = { statusBarCovered.floatValue },
             )
             BarEdge(
@@ -1046,9 +1047,10 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 
 /**
  * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null
- * until they are known. They are read back only once the page settles (it loads, changes title or
- * stops scrolling), so no frame of a scroll waits for it, and again a moment later, for what a page
- * paints after that. Each tab keeps its page's colors, so coming back to the tab, or to the very
+ * until they are known. They are read back once the page settles (it loads, changes title or stops
+ * scrolling), and again a moment later, for what a page paints after that. While it scrolls they are
+ * read every [PAGE_SCROLL_SAMPLE_MS], often enough to keep up with its background without making
+ * every frame wait for a readback. Each tab keeps its page's colors, so coming back to the tab, or to the very
  * top, shows them at once.
  */
 @Composable
@@ -1062,16 +1064,30 @@ private fun rememberPageColors(
     val known = remember { mutableStateMapOf<String, PageColors>() }
     LaunchedEffect(session, tab, sampling) {
         if (session == null || tab == null || !sampling) return@LaunchedEffect
+
+        suspend fun read(
+            url: String,
+            atTop: Boolean,
+        ) {
+            val colors = session.samplePageEdgeColors() ?: return
+            if (known.size >= REMEMBERED_PAGE_COLORS && tab !in known) known.clear()
+            val veryTop = if (atTop) Color(colors.top) else known[tab]?.takeIf { it.url == url }?.veryTop
+            known[tab] = PageColors(url, veryTop, Color(colors.background), Color(colors.bottom))
+        }
+        launch {
+            session.scroll.map { it.scrollY }.distinctUntilChanged().drop(1).conflate().collect {
+                val url = session.state.value.url
+                delay(PAGE_SCROLL_SAMPLE_MS)
+                // A page left meanwhile may still be on screen: the new one is read once it settles.
+                if (session.state.value.url == url) read(url, atTop = false)
+            }
+        }
         combine(session.state, session.scroll) { state, scroll ->
             PageSettleKey(state.url, state.title, state.isLoading, scroll.scrollY)
         }.distinctUntilChanged().collectLatest { key ->
             for (wait in longArrayOf(PAGE_SETTLE_MS, PAGE_REPAINT_MS)) {
                 delay(wait)
-                val colors = session.samplePageEdgeColors() ?: continue
-                if (known.size >= REMEMBERED_PAGE_COLORS && tab !in known) known.clear()
-                val top = Color(colors.top)
-                val veryTop = if (key.scrollY == 0) top else known[tab]?.takeIf { it.url == key.url }?.veryTop
-                known[tab] = PageColors(key.url, veryTop, top, Color(colors.bottom))
+                read(key.url, atTop = key.scrollY == 0)
             }
         }
     }
@@ -1082,8 +1098,8 @@ private data class PageColors(
     val url: String,
     /** The page's own background along its very top; null for a page not seen there yet. */
     val veryTop: Color?,
-    /** What was at the top and the bottom of the page where it last settled. */
-    val top: Color,
+    /** The page's background at its top, and what was at its bottom, where they were last read. */
+    val background: Color,
     val bottom: Color,
 )
 
@@ -1159,6 +1175,9 @@ private val PULL_THRESHOLD = 72.dp
 
 /** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L
+
+/** How often its colors are read while it scrolls. */
+private const val PAGE_SCROLL_SAMPLE_MS = 150L
 
 /** When to read them again, for what a page paints after it loads or stops. */
 private const val PAGE_REPAINT_MS = 1_000L

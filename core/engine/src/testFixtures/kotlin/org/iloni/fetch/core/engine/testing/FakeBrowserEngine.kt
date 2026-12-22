@@ -169,6 +169,9 @@ class FakeEngineSession(
     /** What [samplePageEdgeColors] returns while the session shows a page, as ARGB colors. */
     var pageTopColor: Int? = null
 
+    /** The page's background at its top, or the top's color without one. */
+    var pageBackground: Int? = null
+
     /** The bottom's, or the top's without one. */
     var pageBottomColor: Int? = null
     var pageEdgeSamples = 0
@@ -319,7 +322,7 @@ class FakeEngineSession(
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         pageEdgeSamples++
         val top = pageTopColor.takeUnless { isClosed || state.value.isBlank } ?: return null
-        return PageEdgeColors(top, bottom = pageBottomColor ?: top)
+        return PageEdgeColors(top, background = pageBackground ?: top, bottom = pageBottomColor ?: top)
     }
 
     /** What find in page searches. */

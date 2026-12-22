@@ -146,9 +146,10 @@ interface EngineSession : AutoCloseable {
     /**
      * The colors behind the top and the bottom of the page as it is shown: the most common
      * color along each edge, so text, icons and other details there do not count
-     * ([pageBackgroundColor]). Read from a small picture of the page, cheap enough to ask
-     * whenever the page settles, but not on every frame of a scroll. Null when the session is not on screen, shows a blank page or nothing
-     * yet, or its pixels cannot be read back.
+     * ([pageBackgroundColor]), and the page's background at its top ([pageSideColor]). Read
+     * from a small picture of the page, cheap enough to ask a few times a second, but not on
+     * every frame of a scroll. Null when the session is not on screen, shows a blank page or
+     * nothing yet, or its pixels cannot be read back.
      */
     suspend fun samplePageEdgeColors(): PageEdgeColors?
 

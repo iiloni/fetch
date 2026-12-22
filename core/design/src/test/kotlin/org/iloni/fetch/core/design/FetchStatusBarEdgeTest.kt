@@ -65,7 +65,7 @@ class FetchStatusBarEdgeTest {
     private var visible by mutableStateOf(true)
     private var left by mutableStateOf(LEFT)
     private var pageColor by mutableStateOf<Color?>(null)
-    private var edgeColor by mutableStateOf<Color?>(null)
+    private var backgroundColor by mutableStateOf<Color?>(null)
     private var covered by mutableFloatStateOf(1f)
     private var pageClicks = 0
     private lateinit var host: View
@@ -106,6 +106,24 @@ class FetchStatusBarEdgeTest {
     }
 
     @Test
+    fun thePagesBackgroundVeilsWhateverStandsAtItsTop() {
+        backgroundColor = HEADER
+        render(darkTheme = true, blurEnabled = true)
+        val pixels = screen()
+        val veil = HEADER.copy(alpha = FetchStatusBarEdgeDefaults.VEIL)
+        for (y in listOf(1.dp, STATUS_BAR / 2, STATUS_BAR - 1.dp)) {
+            assertColor(veil.compositeOver(LEFT), pixels.at(LEFT_X, y))
+            assertColor(veil.compositeOver(RIGHT), pixels.at(RIGHT_X, y))
+        }
+        assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + Feather + 1.dp))
+
+        // A page whose background is not known has none.
+        compose.runOnIdle { backgroundColor = null }
+        compose.waitForIdle()
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR / 2))
+    }
+
+    @Test
     fun theStatusBarFollowsThePageFrameByFrame() {
         render(darkTheme = false, blurEnabled = true)
         assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR / 2))
@@ -119,7 +137,7 @@ class FetchStatusBarEdgeTest {
 
     @Test
     fun withoutALiveBlurTheStatusBarIsTheColorAtThePagesTopFeatheredOut() {
-        edgeColor = HEADER
+        backgroundColor = HEADER
         render(darkTheme = true, blurEnabled = false)
         compose.onNodeWithTag(EDGE).assertHeightIsEqualTo(STATUS_BAR + Feather)
         val pixels = screen()
@@ -166,7 +184,7 @@ class FetchStatusBarEdgeTest {
         }
         assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + 1.dp))
 
-        compose.runOnIdle { edgeColor = HEADER }
+        compose.runOnIdle { backgroundColor = HEADER }
         compose.waitForIdle()
         assertColor(HEADER, screen().at(MIDDLE_X, STATUS_BAR / 2))
     }
@@ -334,7 +352,7 @@ class FetchStatusBarEdgeTest {
                             modifier = Modifier.align(Alignment.TopCenter).testTag(EDGE),
                             page = edge,
                             pageColor = pageColor,
-                            edgeColor = edgeColor,
+                            backgroundColor = backgroundColor,
                             covered = { covered },
                             insets = WindowInsets(top = statusBar),
                         )

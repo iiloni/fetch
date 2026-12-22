@@ -44,8 +44,8 @@ import kotlin.math.roundToInt
 
 /**
  * At the very top of a page the status bar takes the page's own color, read once the top has
- * settled, with icons to suit it; once the page's content scrolls under it, it is glass with the
- * theme's icons.
+ * settled, with icons to suit it; once the page's content scrolls under it, both follow the page's
+ * background there.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -130,20 +130,34 @@ class StatusBarColorTest {
     }
 
     @Test
-    fun aScrollIsReadOnceItSettlesNotAsItMoves() {
-        show()
+    fun aLongScrollIsReadAFewTimesASecondNotEveryFrame() {
+        show(darkTheme = true)
         load(color = DARK)
         val samples = session.pageEdgeSamples
 
         compose.mainClock.autoAdvance = false
-        for (y in 100..2_000 step 100) {
-            compose.runOnUiThread { session.scrollTo(y) }
+        session.pageTopColor = LIGHT
+        repeat(SCROLL_FRAMES) { frame ->
+            compose.runOnUiThread { session.scrollTo((frame + 1) * 100) }
             compose.mainClock.advanceTimeByFrame()
         }
-        assertEquals("read while it moved", samples, session.pageEdgeSamples)
+        val reads = session.pageEdgeSamples - samples
+        assertTrue("$reads reads over about a second", reads in 3..8)
+        assertTrue("the icons keep up while it moves", darkStatusIcons())
         compose.mainClock.autoAdvance = true
-        settle()
-        assertTrue("read once it stopped", session.pageEdgeSamples > samples)
+    }
+
+    @Test
+    fun aButtonAtTheTopOfAScrolledPageIsNotItsBackground() {
+        settings.current.value = BrowserSettings(preferLiveBlur = false)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        session.pageTopColor = DARK
+        session.pageBackground = LIGHT
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        assertTrue("the icons suit the background", darkStatusIcons())
+        val flat = Color(LIGHT).copy(alpha = DarkFetchColors.glassFallbackTint.alpha)
+        assertColor(flat.compositeOver(Color(LIGHT)), edgeColor())
     }
 
     @Test
@@ -301,5 +315,8 @@ class StatusBarColorTest {
         const val LIGHT = 0xFFF4EBD0.toInt()
         const val SETTLE_MS = 200L
         const val REPAINT_MS = 1_000L
+
+        /** About a second of frames. */
+        const val SCROLL_FRAMES = 60
     }
 }

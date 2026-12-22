@@ -40,6 +40,7 @@ import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
+import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -361,6 +362,7 @@ internal class GeckoEngineSession(
             } ?: return null
         return PageEdgeColors(
             top = pageBackgroundColor(edges.top) ?: return null,
+            background = pageSideColor(edges.topArea, SAMPLE_WIDTH_PX) ?: return null,
             bottom = pageBackgroundColor(edges.bottom) ?: return null,
         )
     }
