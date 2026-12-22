@@ -56,6 +56,13 @@ class FakeDownloadStorage : DownloadStorage {
     var refuseToCreate: Exception? = null
     var refuseToPublish: Exception? = null
 
+    /** The name a published file ends up with, when not the one asked for. */
+    var publishedName: String? = null
+
+    /** Run in the middle of those calls, for what may happen meanwhile. */
+    var onPublish: () -> Unit = {}
+    var onSizeOf: () -> Unit = {}
+
     /** Writing past this many bytes fails, as on a full disk. */
     var capacity = Int.MAX_VALUE
     private var nextId = 1
@@ -91,9 +98,11 @@ class FakeDownloadStorage : DownloadStorage {
         }
     }
 
-    override fun publish(uri: Uri) {
+    override fun publish(uri: Uri): String? {
         refuseToPublish?.let { throw it }
+        onPublish()
         (files[uri] ?: throw FileNotFoundException()).isPending = false
+        return publishedName
     }
 
     override fun delete(uri: Uri) {
@@ -104,12 +113,14 @@ class FakeDownloadStorage : DownloadStorage {
         files.values.removeIf { it.isPending }
     }
 
-    override fun sizeOf(uri: Uri): Long? =
-        files[uri]
+    override fun sizeOf(uri: Uri): Long? {
+        onSizeOf()
+        return files[uri]
             ?.takeUnless { it.isPending }
             ?.bytes
             ?.size()
             ?.toLong()
+    }
 }
 
 /** A whole response's bytes, which says whether it was closed. */

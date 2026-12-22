@@ -310,6 +310,23 @@ class FetchDownloadManagerTest {
         }
 
     @Test
+    fun aFileSavedUnderAnotherNameIsListedByIt() =
+        runTest {
+            val manager = manager()
+            storage.publishedName = "Q4_ report (1).pdf"
+
+            manager.request(pdf.copy(skipConfirmation = true))
+            manager.request(pdf.copy(isPrivate = true, body = TestBody(CONTENT), skipConfirmation = true))
+            advanceUntilIdle()
+
+            assertEquals(List(2) { "Q4_ report (1).pdf" }, manager.items.first().map { it.fileName })
+            assertEquals(
+                List(2) { "Q4_ report (1).pdf" },
+                notices.filterIsInstance<DownloadNotice.Completed>().map { it.fileName },
+            )
+        }
+
+    @Test
     fun aFullDiskOrAFileThatCannotBePublishedFailsAndLeavesNothing() {
         val breakages =
             listOf<() -> Unit>(

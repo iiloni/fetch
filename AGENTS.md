@@ -507,7 +507,7 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
 - Read a `WebResponse.body` in blocks: its single-byte `read()` does not return a byte. Neither
-  closing it nor an interrupt ends a read already waiting (30 s at most), so never wait for one to
+  closing it nor an interrupt ends a read already waiting (`READ_TIMEOUT_MS`, five minutes at most), so never wait for one to
   cancel (`FetchDownloadManager.copy`).
 - The Android SDK packages are installed in `ci.yml`, `release.yml`, `geckoview-bump.yml` and
   `darkreader-bump.yml`; move all four with `compileSdk` or the build tools.

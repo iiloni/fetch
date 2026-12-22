@@ -17,6 +17,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +27,7 @@ import org.robolectric.Robolectric
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.time.LocalDateTime
 
 @RunWith(AndroidJUnit4::class)
 class MediaStoreDownloadsTest {
@@ -33,7 +35,7 @@ class MediaStoreDownloadsTest {
     val folder = TemporaryFolder()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val downloads = MediaStoreDownloads(context, TestFileTypes)
+    private val downloads = MediaStoreDownloads(context, TestFileTypes) { LocalDateTime.of(2026, 12, 22, 1, 18) }
     private lateinit var provider: FakeMediaProvider
 
     @Before
@@ -56,9 +58,21 @@ class MediaStoreDownloadsTest {
         downloads.open(uri).use { it.write("hello".toByteArray()) }
         assertNull("an unfinished file cannot be opened", downloads.sizeOf(uri))
 
-        downloads.publish(uri)
+        assertEquals("report.pdf", downloads.publish(uri))
         assertEquals(0, row.getAsInteger(MediaStore.Downloads.IS_PENDING))
         assertEquals(5L, downloads.sizeOf(uri))
+    }
+
+    @Test
+    fun aNameMediaStoreHasNoNumberLeftForGetsTheDate() {
+        val names =
+            listOf("export.csv", "LICENSE").map { name ->
+                provider.exhausted = name
+                downloads.publish(downloads.create(name))
+            }
+
+        assertEquals(listOf("export 2026-12-22 011800.csv", "LICENSE 2026-12-22 011800"), names)
+        assertTrue(provider.rows.values.all { it.getAsInteger(MediaStore.Downloads.IS_PENDING) == 0 })
     }
 
     @Test
@@ -120,6 +134,9 @@ class MediaStoreDownloadsTest {
         var insertedInto: Uri? = null
         var refuses = false
 
+        /** A name taken, with every number MediaStore would give it. */
+        var exhausted: String? = null
+
         fun fileOf(uri: Uri) = File(folder, ContentUris.parseId(uri).toString())
 
         override fun onCreate() = true
@@ -142,6 +159,10 @@ class MediaStoreDownloadsTest {
             selectionArgs: Array<out String>?,
         ): Int {
             val row = rows[ContentUris.parseId(uri)] ?: return 0
+            val name =
+                values?.getAsString(MediaStore.Downloads.DISPLAY_NAME)
+                    ?: row.getAsString(MediaStore.Downloads.DISPLAY_NAME)
+            check(name != exhausted) { "Failed to build unique file" }
             row.putAll(values)
             return 1
         }
@@ -170,7 +191,19 @@ class MediaStoreDownloadsTest {
         ): Cursor {
             val columns = projection.orEmpty()
             return MatrixCursor(columns).apply {
-                rows[ContentUris.parseId(uri)]?.let { row -> addRow(columns.map { row.getAsInteger(it) ?: 0 }) }
+                rows[ContentUris.parseId(uri)]?.let { row ->
+                    addRow(
+                        columns.map {
+                            if (it == MediaStore.Downloads.DISPLAY_NAME) {
+                                row.getAsString(
+                                    it,
+                                )
+                            } else {
+                                row.getAsInteger(it) ?: 0
+                            }
+                        },
+                    )
+                }
             }
         }
 

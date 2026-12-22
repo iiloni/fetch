@@ -55,7 +55,7 @@ class DownloadNotifications(
                 downloads.notices.collect { notice ->
                     when (notice) {
                         is DownloadNotice.Started -> Unit
-                        is DownloadNotice.Completed -> postCompleted(notice.item)
+                        is DownloadNotice.Completed -> postCompleted(notice)
                         is DownloadNotice.Failed -> postFailed(notice)
                     }
                 }
@@ -120,8 +120,11 @@ class DownloadNotifications(
             .build()
     }
 
-    private suspend fun postCompleted(item: DownloadItem) {
+    private suspend fun postCompleted(notice: DownloadNotice.Completed) {
+        val item = notice.item
         val open = downloads.openIntent(item) ?: return
+        // Private browsing may have ended meanwhile, and [forgetPrivate] with it.
+        if (downloads.isOver(notice)) return
         val pending =
             PendingIntent.getActivity(
                 context,
@@ -137,13 +140,16 @@ class DownloadNotifications(
         )
     }
 
-    private fun postFailed(notice: DownloadNotice.Failed) =
+    private fun postFailed(notice: DownloadNotice.Failed) {
+        if (downloads.isOver(notice)) return
+        val isPrivate = notice.privateSession != null
         post(
-            tag = tagOf("failed:${notice.fileName}", notice.isPrivate),
-            builder(android.R.drawable.stat_notify_error, nameOf(notice.fileName, notice.isPrivate))
+            tag = tagOf("failed:${notice.fileName}", isPrivate),
+            builder(android.R.drawable.stat_notify_error, nameOf(notice.fileName, isPrivate))
                 .setContentText(context.getString(R.string.downloads_notification_failed))
                 .setContentIntent(openList()),
         )
+    }
 
     private fun post(
         tag: String,

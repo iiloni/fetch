@@ -289,6 +289,8 @@ class MainActivity : ComponentActivity() {
     /** A download's notification was tapped. */
     private fun openDownloads(intent: Intent?) {
         if (intent?.action != DownloadNotifications.ACTION_SHOW_DOWNLOADS) return
+        // As with links, a launch from recents replays the old intent.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         settingsOpen = false
         appContainer.downloadManager.requestList()
     }

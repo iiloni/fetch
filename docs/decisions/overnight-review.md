@@ -1084,6 +1084,10 @@ This updates FET-11's *Hero motion* and dock bullets.
   them any more. Finished files stay.
 - **Cancelling does not wait for the engine.** Closing GeckoView's stream does not wake a read that is
   waiting for bytes, so that read is left to time out by itself while the file and entry are settled.
+- **A read waits five minutes, not GeckoView's 30 seconds**: a short loss of signal would otherwise
+  throw the file away. A cancelled read then lingers as long, holding only a thread.
+- **The list shows the name the file ended up with.** `MediaStore` numbers a taken name up to " (31)" and
+  then refuses, so Fetch adds the date and time instead of losing the download.
 - **A `data:` address is recorded as its type alone.** It is the whole file, and a row that large could
   not be read back.
 - **The user confirms the name, so the name wins over the type**: `MediaStore` is told the type of the

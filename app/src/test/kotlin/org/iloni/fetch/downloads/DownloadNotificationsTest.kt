@@ -187,4 +187,36 @@ class DownloadNotificationsTest {
 
             assertEquals(listOf("report.pdf"), posted.map { it.title })
         }
+
+    @Test
+    fun aPrivateDownloadThatEndsAsPrivateBrowsingDoesIsNotShownAfterIt() =
+        runTest {
+            val manager = manager()
+            val notifications = notifications(manager)
+            notifications.start()
+            var ended = 0
+            val endPrivateBrowsing = {
+                ended++
+                manager.forgetPrivate()
+                notifications.forgetPrivate()
+            }
+
+            storage.onPublish = endPrivateBrowsing
+            manager.request(request("secret.pdf", isPrivate = true))
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(1, ended)
+            assertTrue("ended as the file was published", posted.isEmpty())
+
+            storage.onPublish = {}
+            storage.onSizeOf = endPrivateBrowsing
+            manager.request(request("secret.pdf", isPrivate = true))
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(2, ended)
+            assertTrue("ended as the file was looked up", posted.isEmpty())
+
+            assertTrue("the files are the user's", storage.files.values.none { it.isPending })
+            assertEquals(2, storage.files.size)
+        }
 }

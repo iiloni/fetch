@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.iloni.fetch.appContainer
@@ -22,7 +23,11 @@ import org.iloni.fetch.appContainer
 class DownloadService : Service() {
     private val scope = CoroutineScope(Job() + Dispatchers.Main.immediate)
     private var following: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fetch:downloads")
+            .apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,9 +42,14 @@ class DownloadService : Service() {
         following?.cancel()
         following =
             scope.launch {
-                val updates = if (isForeground) launch { showProgress(notifications) } else null
+                val updates =
+                    launch {
+                        if (!isForeground) return@launch
+                        launch { stayAwake() }
+                        showProgress(notifications)
+                    }
                 appContainer.downloadManager.isSaving.first { !it }
-                updates?.cancel()
+                updates.cancel()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 // Not if another start is on its way: that one follows the downloads it came for.
                 stopSelf(startId)
@@ -55,18 +65,20 @@ class DownloadService : Service() {
                 notifications.progressOf(emptyList()),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
-            if (wakeLock == null) {
-                wakeLock =
-                    getSystemService(PowerManager::class.java)
-                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fetch:downloads")
-                        .apply { acquire(MAX_RUN_MS) }
-            }
             true
         } catch (e: IllegalStateException) {
             // Today's allowance is used up (see onTimeout).
             Log.w(LOG_TAG, "Downloading without a foreground service", e)
             false
         }
+
+    /** Renews the wake lock for as long as this runs: before Android 15 that has no limit. */
+    private suspend fun stayAwake() {
+        while (true) {
+            wakeLock.acquire(WAKE_LOCK_MS)
+            delay(WAKE_LOCK_MS / 2)
+        }
+    }
 
     private suspend fun showProgress(notifications: DownloadNotifications) {
         val manager = getSystemService(android.app.NotificationManager::class.java)
@@ -88,12 +100,12 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        wakeLock?.takeIf { it.isHeld }?.release()
+        if (wakeLock.isHeld) wakeLock.release()
         super.onDestroy()
     }
 
     private companion object {
         const val LOG_TAG = "FetchDownloads"
-        const val MAX_RUN_MS = 6 * 60 * 60 * 1_000L
+        const val WAKE_LOCK_MS = 10 * 60 * 1_000L
     }
 }

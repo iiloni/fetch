@@ -64,6 +64,9 @@ data class DownloadItem(
 sealed interface DownloadNotice {
     val fileName: String
 
+    /** The private browsing it belongs to ([FetchDownloadManager.isOver]), or null for a regular tab's. */
+    val privateSession: Int? get() = null
+
     data class Started(
         override val fileName: String,
     ) : DownloadNotice
@@ -71,6 +74,7 @@ sealed interface DownloadNotice {
     /** The file is whole, in the Downloads folder. */
     data class Completed(
         val item: DownloadItem,
+        override val privateSession: Int? = null,
     ) : DownloadNotice {
         override val fileName: String get() = item.fileName
     }
@@ -78,7 +82,7 @@ sealed interface DownloadNotice {
     /** It could not be saved (no storage left), or the site stopped sending it. */
     data class Failed(
         override val fileName: String,
-        val isPrivate: Boolean = false,
+        override val privateSession: Int? = null,
     ) : DownloadNotice
 }
 
@@ -125,6 +129,9 @@ class FetchDownloadManager(
 
     private val privateItems = MutableStateFlow<List<DownloadItem>>(emptyList())
     private var nextPrivateId = -1L
+
+    /** Counts private browsing's ends, to tell what a later one has nothing to do with. */
+    private var privateSession = 0
     private val refreshLock = Mutex()
 
     /** Bytes so far, by the system's id: downloads left to `DownloadManager`. */
@@ -182,7 +189,7 @@ class FetchDownloadManager(
     fun request(suggested: DownloadRequest) {
         val request = suggested.cleaned()
         if (request.body == null) {
-            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
+            tell(DownloadNotice.Failed(request.fileName, request.session()))
             return
         }
         if (request.skipConfirmation) {
@@ -216,12 +223,22 @@ class FetchDownloadManager(
      * arriving stops and is deleted, as nothing would show it any more.
      */
     fun forgetPrivate() {
+        privateSession++
         waiting.filter { it.isPrivate }.forEach(DownloadRequest::close)
         waiting.removeAll { it.isPrivate }
         publish()
         saving.filter { it.request.isPrivate }.forEach { it.job.cancel() }
         privateItems.value = emptyList()
     }
+
+    /** Whether [notice] is about private browsing that has ended since: nothing may show it any more. */
+    fun isOver(notice: DownloadNotice): Boolean = notice.privateSession.let { it != null && it != privateSession }
+
+    private fun tell(notice: DownloadNotice) {
+        if (!isOver(notice)) mutableNotices.tryEmit(notice)
+    }
+
+    private fun DownloadRequest.session(): Int? = if (isPrivate) privateSession else null
 
     /**
      * Brings the unfinished downloads earlier versions left to the system up to date with it:
@@ -335,7 +352,7 @@ class FetchDownloadManager(
 
     private fun start(request: DownloadRequest) {
         // Lazy, so the download is in [saving] before any of it runs.
-        val download = Saving(request)
+        val download = Saving(request, request.session())
         download.job = scope.launch(start = CoroutineStart.LAZY) { save(download) }
         saving += download
         mutableIsSaving.value = true
@@ -358,12 +375,13 @@ class FetchDownloadManager(
         val request = download.request
         recovery.join()
         val place = withContext(NonCancellable) { open(download) } ?: return
-        mutableNotices.tryEmit(DownloadNotice.Started(request.fileName))
+        tell(DownloadNotice.Started(request.fileName))
         var size: Long? = null
+        var name = request.fileName
         val status =
             try {
                 size = copy(request, place)
-                withContext(NonCancellable) { withContext(io) { storage.publish(place.uri) } }
+                withContext(NonCancellable) { withContext(io) { storage.publish(place.uri) } }?.let { name = it }
                 DownloadStatus.Completed
             } catch (_: CancellationException) {
                 DownloadStatus.Cancelled
@@ -373,13 +391,21 @@ class FetchDownloadManager(
             }
         withContext(NonCancellable) {
             if (status != DownloadStatus.Completed) discard(place.uri)
-            settle(place, request.isPrivate, status, size)
+            settle(place, request.isPrivate, status, name, size)
         }
         progress.update { it - place.id }
         when (status) {
-            DownloadStatus.Completed -> mutableNotices.tryEmit(DownloadNotice.Completed(place.finished(request, size)))
-            DownloadStatus.Failed -> mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
-            else -> Unit
+            DownloadStatus.Completed -> {
+                tell(DownloadNotice.Completed(place.finished(request, name, size), download.privateSession))
+            }
+
+            DownloadStatus.Failed -> {
+                tell(DownloadNotice.Failed(name, download.privateSession))
+            }
+
+            else -> {
+                Unit
+            }
         }
     }
 
@@ -400,7 +426,7 @@ class FetchDownloadManager(
         } catch (e: Exception) {
             onError("Could not start a download", e)
             uri?.let { discard(it) }
-            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
+            tell(DownloadNotice.Failed(request.fileName, download.privateSession))
             return null
         }
     }
@@ -439,7 +465,7 @@ class FetchDownloadManager(
 
     /**
      * Copies the response into [place] and returns its size. The engine's stream can sit in a read
-     * for half a minute that neither closing it nor an interrupt ends, so the copy is no child of
+     * for minutes that neither closing it nor an interrupt ends, so the copy is no child of
      * this coroutine: cancelled, this returns at once, and the read ends by itself with nowhere to go.
      */
     private suspend fun copy(
@@ -477,6 +503,7 @@ class FetchDownloadManager(
         place: Place,
         isPrivate: Boolean,
         status: DownloadStatus,
+        name: String,
         size: Long?,
     ) {
         val destination = place.uri.toString().takeIf { status == DownloadStatus.Completed }
@@ -484,14 +511,24 @@ class FetchDownloadManager(
             privateItems.update { items ->
                 items.map {
                     if (it.id != place.id) return@map it
-                    it.copy(status = status, totalBytes = size ?: it.totalBytes, destinationUri = destination)
+                    it.copy(
+                        fileName = name,
+                        status = status,
+                        totalBytes = size ?: it.totalBytes,
+                        destinationUri = destination,
+                    )
                 }
             }
         } else {
             write {
                 repository.get(place.id)?.let {
                     repository.update(
-                        it.copy(status = status, totalBytes = size ?: it.totalBytes, destinationUri = destination),
+                        it.copy(
+                            fileName = name,
+                            status = status,
+                            totalBytes = size ?: it.totalBytes,
+                            destinationUri = destination,
+                        ),
                     )
                 }
             }
@@ -500,10 +537,11 @@ class FetchDownloadManager(
 
     private fun Place.finished(
         request: DownloadRequest,
+        name: String,
         size: Long?,
     ) = DownloadItem(
         id = id,
-        fileName = request.fileName,
+        fileName = name,
         mimeType = request.mimeType,
         status = DownloadStatus.Completed,
         totalBytes = size ?: request.contentLength,
@@ -622,6 +660,7 @@ class FetchDownloadManager(
     /** A download on its way into the Downloads folder. */
     private class Saving(
         val request: DownloadRequest,
+        val privateSession: Int?,
     ) {
         lateinit var job: Job
 

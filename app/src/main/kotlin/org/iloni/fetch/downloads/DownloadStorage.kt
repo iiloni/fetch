@@ -11,6 +11,8 @@ import org.iloni.fetch.core.engine.DownloadRequest
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -26,8 +28,11 @@ interface DownloadStorage {
     /** Where to write the bytes of the unfinished file at [uri]. */
     fun open(uri: Uri): OutputStream
 
-    /** The file at [uri] is whole: other apps may see it. Throws if it is gone. */
-    fun publish(uri: Uri)
+    /**
+     * The file at [uri] is whole: other apps may see it. Returns the name it ended up with, another
+     * than asked for if that was taken, or null if unknown. Throws if the file is gone.
+     */
+    fun publish(uri: Uri): String?
 
     /** Deletes the unfinished file at [uri]. */
     fun delete(uri: Uri)
@@ -46,6 +51,7 @@ interface DownloadStorage {
 class MediaStoreDownloads(
     context: Context,
     private val types: FileTypes = FileTypes.Android,
+    private val now: () -> LocalDateTime = LocalDateTime::now,
 ) : DownloadStorage {
     private val resolver = context.applicationContext.contentResolver
     private val packageName = context.packageName
@@ -68,9 +74,34 @@ class MediaStoreDownloads(
     override fun open(uri: Uri): OutputStream =
         resolver.openOutputStream(uri, "w") ?: throw IOException("MediaStore did not open the file")
 
-    override fun publish(uri: Uri) {
+    override fun publish(uri: Uri): String? {
+        try {
+            show(uri)
+        } catch (e: IllegalStateException) {
+            // MediaStore numbers a name that is taken, but gives up after " (31)".
+            show(uri, datedName(nameOf(uri) ?: throw e))
+        }
+        return nameOf(uri)
+    }
+
+    private fun show(
+        uri: Uri,
+        newName: String? = null,
+    ) {
         val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+        newName?.let { values.put(MediaStore.Downloads.DISPLAY_NAME, it) }
         if (resolver.update(uri, values, null, null) == 0) throw FileNotFoundException("The file is gone")
+    }
+
+    private fun nameOf(uri: Uri): String? =
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null)?.use { row ->
+            if (row.moveToFirst()) row.getString(0) else null
+        }
+
+    /** "export.csv" as "export 2026-12-22 011800.csv". */
+    private fun datedName(name: String): String {
+        val suffix = extensionOf(name)?.let { ".$it" }.orEmpty()
+        return "${name.removeSuffix(suffix)} ${NAME_DATE.format(now())}$suffix"
     }
 
     override fun delete(uri: Uri) {
@@ -103,5 +134,9 @@ class MediaStoreDownloads(
         } catch (_: FileNotFoundException) {
             null
         }
+    }
+
+    private companion object {
+        val NAME_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmmss", Locale.ROOT)
     }
 }

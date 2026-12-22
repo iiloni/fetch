@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
+import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = TestFetchApplication::class)
@@ -47,12 +49,16 @@ class DownloadServiceTest {
         )
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(service.isStoppedBySelf)
+        val wakeLock = ShadowPowerManager.getLatestWakeLock()
+        repeat(100) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5)) }
+        assertTrue("still awake after eight hours", wakeLock.isHeld)
 
         // Without a provider here the file cannot be made: the download ends, which is what counts.
         body.end()
         idleUntil { !manager.isSaving.value && service.isStoppedBySelf }
         assertTrue(service.isForegroundStopped)
         controller.destroy()
+        assertFalse(wakeLock.isHeld)
     }
 
     @Test

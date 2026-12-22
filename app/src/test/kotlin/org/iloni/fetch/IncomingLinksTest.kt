@@ -80,6 +80,19 @@ class IncomingLinksTest {
     }
 
     @Test
+    fun aDownloadsNotificationReplayedFromRecentsOpensNothing() {
+        val old =
+            Intent(DownloadNotifications.ACTION_SHOW_DOWNLOADS)
+                .setClass(app, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        val activity = Robolectric.buildActivity(MainActivity::class.java, old).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        compose.onNodeWithText("Files you download appear here").assertDoesNotExist()
+        activity.pause().stop().destroy()
+    }
+
+    @Test
     fun aLinkWhileFetchRunsOpensAnotherTab() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
         activity.newIntent(view("https://one.example/"))
