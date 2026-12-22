@@ -33,6 +33,7 @@ import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.core.engine.gecko.GeckoBrowserEngine
 import org.iloni.fetch.downloads.AndroidSystemDownloadManager
+import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.downloads.DownloadStorage
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.MediaStoreDownloads
@@ -114,7 +115,10 @@ class AppContainer(
                         .distinctUntilChanged()
                         .drop(1)
                         .filter { it }
-                        .collect { downloadManager.forgetPrivate() }
+                        .collect {
+                            downloadManager.forgetPrivate()
+                            downloadNotifications.forgetPrivate()
+                        }
                 }
             }
         }
@@ -141,6 +145,11 @@ class AppContainer(
             repository = downloads,
             scope = appScope,
         ).also { manager -> appScope.launch { manager.refresh() } }
+    }
+
+    /** The downloads' notifications, and the service that keeps them running (spec: Downloads). */
+    val downloadNotifications: DownloadNotifications by lazy {
+        DownloadNotifications(appContext, appScope, downloadManager)
     }
 
     /** The system's media controls and audio focus for the tab playing media (spec: Media). */

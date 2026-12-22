@@ -1071,12 +1071,15 @@ This updates FET-11's *Hero motion* and dock bullets.
   address to `DownloadManager`, so signed-in, form, `blob:` and `data:` downloads save, and nothing of a
   private download reaches the system's download list. `DownloadManager` remains only for the entries
   earlier versions left to it.
-- **No system notification.** `DownloadManager` showed progress and completion for free. A toast now
-  says when a download ends, and the sheet shows progress. A notification of Fetch's own belongs with
-  whatever keeps a download running in the background.
-- **A download lasts only as long as the process.** `DownloadManager` survived it. Android may freeze
-  or end Fetch in the background, which fails a long download. A user-initiated data transfer job or a
-  foreground service would be the follow-up.
+- **A `dataSync` foreground service keeps downloads running**, as the bytes come from the engine in
+  Fetch's own process. A user-initiated data transfer job has no time limit, but needs Android 14 and is
+  made to stop and start over, which a response already half read cannot. The cost is Android 15's six
+  hours a day in the background; after that a download goes on for as long as the process is left alone.
+- **Fetch asks for the notification permission at the first download**, not at launch. `DownloadManager`
+  posted its notifications as the system, so it needed none.
+- **Notifications are quiet, and the progress has a group of its own**: Android 16 otherwise folds it
+  in with the finished ones, bar and Cancel out of sight. A private download reads "Private download",
+  as Android keeps a history of notifications, and its notifications go when private browsing ends.
 - **Ending private browsing cancels private downloads still arriving**: nothing would show or stop
   them any more. Finished files stay.
 - **Cancelling does not wait for the engine.** Closing GeckoView's stream does not wake a read that is

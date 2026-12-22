@@ -242,10 +242,9 @@ class FetchDownloadManagerTest {
                     record.destinationUri,
                 )
                 assertNull(record.systemDownloadId)
-                assertEquals(
-                    listOf(DownloadNotice.Started("Q4_ report.pdf"), DownloadNotice.Completed("Q4_ report.pdf")),
-                    notices,
-                )
+                assertEquals(listOf("Q4_ report.pdf", "Q4_ report.pdf"), notices.map { it.fileName })
+                assertTrue(notices.first() is DownloadNotice.Started)
+                assertEquals(record.destinationUri, (notices.last() as DownloadNotice.Completed).item.destinationUri)
                 assertTrue(errors.isEmpty())
             }
         }
@@ -255,7 +254,9 @@ class FetchDownloadManagerTest {
     fun progressIsReportedAsTheResponseArrives() =
         whileArriving { manager ->
             val body = ArrivingBody()
+            assertFalse(manager.isSaving.value)
             manager.request(pdf.copy(contentLength = 10, body = body, skipConfirmation = true))
+            assertTrue("before Fetch can leave the screen", manager.isSaving.value)
 
             body.send("1234")
             val started = manager.await { it.bytesSoFar == 4L }
@@ -271,6 +272,7 @@ class FetchDownloadManagerTest {
 
             assertEquals(10L, done.totalBytes)
             assertFalse(file.isPending)
+            manager.isSaving.first { !it }
             assertEquals("the system was never asked", 0, system.queries)
         }
 

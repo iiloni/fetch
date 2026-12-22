@@ -6,9 +6,11 @@ import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
@@ -58,6 +60,22 @@ class IncomingLinksTest {
 
         compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
         assertEquals("https://shared.example/post", tabs.activeTab?.url)
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun aDownloadsNotificationOpensTheListOverSettings() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
+
+        activity.newIntent(
+            Intent(DownloadNotifications.ACTION_SHOW_DOWNLOADS).setClass(app, MainActivity::class.java),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        compose.onNodeWithText("Files you download appear here").assertIsDisplayed()
         activity.pause().stop().destroy()
     }
 

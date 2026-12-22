@@ -158,7 +158,8 @@ permission dialog for the runtime permissions the engine needs. `MainActivity` i
 engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`), which starts WebAuthn's
 Google Play services sheets and returns their results. `MainActivity` also mounts
 `DownloadPromptHost` (`ui/downloads`: a glass "Download file?" dialog before a page's
-download starts, then toasts as it starts and ends), starts the media bridge and keeps picture-in-picture
+download starts, then toasts as it starts and ends, and the notification permission asked for at the
+first one), starts the media bridge and the download notifications, and keeps picture-in-picture
 parameters in step with the active tab (`media/PictureInPicture`: auto-enter during
 fullscreen playback, in the video's aspect ratio clamped to Android's limits; only the page
 shows in the small window, and closing it pauses the media). `AppContainer` also holds the
@@ -185,12 +186,16 @@ arriving), settles on launch what the last run left unfinished, and still follow
 earlier versions handed to Android's `DownloadManager` (`SystemDownloadManager`, on launch and while
 `DownloadsSheet` is shown and one is unfinished)
 (`DownloadsSheet`, opened from the menu, lists downloads with size, status and progress,
-opens finished files and cancels or removes entries), and `MediaSessionBridge`, which follows the tab
+opens finished files and cancels or removes entries), `DownloadNotifications` (one notification with
+the progress of all downloads being saved and a Cancel, one for each that finished, opening its
+file, or failed; a tap on the others opens the Downloads sheet through `requestList`, and private
+downloads are never named), whose `DownloadService`, a `dataSync` foreground service, keeps the
+process running and awake while `FetchDownloadManager.isSaving`, and `MediaSessionBridge`, which follows the tab
 `MediaPlaybackTracker` picks into a platform `MediaSession`, a media notification
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
-microphone and location for sites the user allows, and picture-in-picture for the
-activity. The app icon switcher (`appicon/`: `AppIcon`, `AppIcons`) switches the launcher entry:
+microphone and location for sites the user allows, picture-in-picture for the
+activity, and notifications and the foreground service for downloads. The app icon switcher (`appicon/`: `AppIcon`, `AppIcons`) switches the launcher entry:
 the manifest's `MAIN`/`LAUNCHER` filter is on three `activity-alias`es of `MainActivity`
 (`.StableIcon`, `.PreviewIcon`, `.DevIcon`), each channel enabling its own by default
 (`res/values/app_icons.xml` in its source set), and `AppIcons.select` enables the chosen one before

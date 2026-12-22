@@ -15,6 +15,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -67,12 +70,15 @@ sealed interface DownloadNotice {
 
     /** The file is whole, in the Downloads folder. */
     data class Completed(
-        override val fileName: String,
-    ) : DownloadNotice
+        val item: DownloadItem,
+    ) : DownloadNotice {
+        override val fileName: String get() = item.fileName
+    }
 
     /** It could not be saved (no storage left), or the site stopped sending it. */
     data class Failed(
         override val fileName: String,
+        val isPrivate: Boolean = false,
     ) : DownloadNotice
 }
 
@@ -80,8 +86,9 @@ sealed interface DownloadNotice {
  * Fetch's downloads (spec: Downloads): asks the user before a page's download starts, writes the
  * response the engine already has into the public Downloads folder ([storage]), and keeps the
  * Downloads list. Nothing is fetched again, so a download behind a sign-in or a form, a `blob:`
- * and a `data:` address save like any other. It runs for as long as Fetch's process does: one cut
- * short is shown as failed the next time.
+ * and a `data:` address save like any other. It runs for as long as Fetch's process does, which
+ * [DownloadService] sees to while [isSaving]: one cut short all the same is shown as failed the
+ * next time.
  *
  * A regular tab's download is recorded in [repository]. A private tab's is kept only in
  * memory, until [forgetPrivate] at the end of private browsing, so Fetch writes nothing about
@@ -111,7 +118,7 @@ class FetchDownloadManager(
     val pending: StateFlow<DownloadRequest?> = mutablePending.asStateFlow()
 
     private val mutableNotices =
-        MutableSharedFlow<DownloadNotice>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        MutableSharedFlow<DownloadNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Short confirmations for the screen to show, such as a download starting. */
     val notices: SharedFlow<DownloadNotice> = mutableNotices.asSharedFlow()
@@ -128,6 +135,24 @@ class FetchDownloadManager(
 
     /** Downloads being saved, from the user's go-ahead until nothing of them is left to do. */
     private val saving = mutableListOf<Saving>()
+    private val mutableIsSaving = MutableStateFlow(false)
+
+    /** Whether any download is being saved, from the user's go-ahead until the last is settled. */
+    val isSaving: StateFlow<Boolean> = mutableIsSaving.asStateFlow()
+
+    private val mutableBegun = MutableStateFlow(0)
+
+    /** How many downloads this run has begun to save: unlike [isSaving], it changes with every one. */
+    val begun: StateFlow<Int> = mutableBegun.asStateFlow()
+
+    private val mutableListRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** The user asked for the Downloads list from outside the browser. Kept until a screen takes it. */
+    val listRequests: Flow<Unit> = mutableListRequests.receiveAsFlow()
+
+    fun requestList() {
+        mutableListRequests.trySend(Unit)
+    }
 
     /** Every download, newest first, private ones included while private browsing lasts. */
     val items: Flow<List<DownloadItem>> =
@@ -157,7 +182,7 @@ class FetchDownloadManager(
     fun request(suggested: DownloadRequest) {
         val request = suggested.cleaned()
         if (request.body == null) {
-            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName))
+            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
             return
         }
         if (request.skipConfirmation) {
@@ -249,6 +274,11 @@ class FetchDownloadManager(
         scope.launch { stop(item) }
     }
 
+    /** Stops those of [ids] that are still being saved, as [cancel] does. */
+    fun cancelSaving(ids: Set<Long>) {
+        saving.filter { it.id in ids }.forEach { it.job.cancel() }
+    }
+
     /**
      * Removes [item] from the list. An unfinished download is cancelled first; a finished
      * file stays in the Downloads folder, since it is the user's.
@@ -308,10 +338,13 @@ class FetchDownloadManager(
         val download = Saving(request)
         download.job = scope.launch(start = CoroutineStart.LAZY) { save(download) }
         saving += download
+        mutableIsSaving.value = true
+        mutableBegun.update { it + 1 }
         // Whatever ends it, even before it began.
         download.job.invokeOnCompletion {
             request.close()
             saving -= download
+            mutableIsSaving.value = saving.isNotEmpty()
         }
         download.job.start()
     }
@@ -344,8 +377,8 @@ class FetchDownloadManager(
         }
         progress.update { it - place.id }
         when (status) {
-            DownloadStatus.Completed -> mutableNotices.tryEmit(DownloadNotice.Completed(request.fileName))
-            DownloadStatus.Failed -> mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName))
+            DownloadStatus.Completed -> mutableNotices.tryEmit(DownloadNotice.Completed(place.finished(request, size)))
+            DownloadStatus.Failed -> mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
             else -> Unit
         }
     }
@@ -367,7 +400,7 @@ class FetchDownloadManager(
         } catch (e: Exception) {
             onError("Could not start a download", e)
             uri?.let { discard(it) }
-            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName))
+            mutableNotices.tryEmit(DownloadNotice.Failed(request.fileName, request.isPrivate))
             return null
         }
     }
@@ -464,6 +497,19 @@ class FetchDownloadManager(
             }
         }
     }
+
+    private fun Place.finished(
+        request: DownloadRequest,
+        size: Long?,
+    ) = DownloadItem(
+        id = id,
+        fileName = request.fileName,
+        mimeType = request.mimeType,
+        status = DownloadStatus.Completed,
+        totalBytes = size ?: request.contentLength,
+        isPrivate = request.isPrivate,
+        destinationUri = uri.toString(),
+    )
 
     private suspend fun discard(uri: Uri) {
         try {
@@ -629,9 +675,9 @@ private fun DownloadItem.withProgress(bytes: Long?): DownloadItem {
 private fun DownloadRequest.addressToKeep(): String =
     if (url.startsWith("data:", ignoreCase = true)) "data:$mimeType" else url
 
-/** The latest value at once, then at most one every [intervalMs]: a state flow skips the rest. */
-private fun <T> StateFlow<T>.paced(intervalMs: Long): Flow<T> =
-    transform {
+/** The latest value at once, then at most one every [intervalMs], skipping the rest. */
+internal fun <T> Flow<T>.paced(intervalMs: Long): Flow<T> =
+    conflate().transform {
         emit(it)
         delay(intervalMs)
     }

@@ -247,8 +247,12 @@ from Jetpack WindowManager's `FoldingFeature`
   unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
   once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
   list keeps its file. A private tab's downloads are listed only in memory until private browsing
-  ends, which cancels any still arriving; their finished files stay **(default)**. Downloads run while
-  Fetch's process does, without a notification: one cut short shows as failed on the next launch.
+  ends, which cancels any still arriving; their finished files stay **(default)**. Downloads
+  go on with Fetch in the background, closed from recents or the screen off, under a notification with
+  their progress and a Cancel; another says when each finishes, and opens it, or fails. The first
+  download asks for Android's notification permission, and downloads run without it too. Notifications
+  do not name private downloads **(default)**. A download cut short all the same (Android ends the
+  process, or six hours in the background on Android 15 and later) shows as failed on the next launch.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
   shows a generic title on the lock screen **(default)**.

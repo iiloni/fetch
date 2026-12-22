@@ -504,6 +504,14 @@ fun BrowserScreen(
     // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
     // go to the screen on top, not to the bar or a page field out of sight.
     LaunchedEffect(covered) { if (covered) releaseKeyboard() }
+    LaunchedEffect(downloads) {
+        downloads?.listRequests?.collect {
+            releaseKeyboard()
+            menuOpen = false
+            switcherOpen = false
+            librarySheet = LibrarySheet.Downloads
+        }
+    }
 
     val searchTemplate = browserSettings.searchEngine.searchTemplate
     val label = addressLabel(openingUrl ?: page.url, searchTemplate)
