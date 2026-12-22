@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -550,6 +551,20 @@ class SettingsScreenTest {
         searchField.performTextInput("site1")
         compose.runOnIdle { tier = LayoutTier.Compact }
         searchField.assertTextContains("site1")
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h480dp")
+    fun inAShortWideWindowTheLastPageScrollsClearOfTheGlassBehindTheSearch() {
+        tier = LayoutTier.Expanded
+        showSearchable()
+        val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).performScrollTo()
+        compose.onNodeWithTag(SETTINGS_TAG).performTouchInput {
+            swipe(Offset(100.dp.toPx(), 400.dp.toPx()), Offset(100.dp.toPx(), 100.dp.toPx()))
+        }
+        val last = compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).getUnclippedBoundsInRoot()
+        assertTrue("$last is under the glass behind $field", last.bottom <= field.top)
     }
 
     @Test
