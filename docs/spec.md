@@ -51,6 +51,18 @@ over a page, in either tier, the page is blurred the same way in the space below
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
+### Addresses and searches
+
+What is submitted loads if it is an address and is searched for otherwise:
+
+- **Addresses**: anything with a web scheme, `localhost`, an IPv4 address, a host with a port, and
+  a dotted name with a real suffix (`example.co.uk`), by the ICANN section of the Public Suffix
+  List, or a reserved or local one (`printer.local`, `wiki.internal`, `nas.lan`) **(default)**.
+- **Searches**: everything else, so `node.js`, `main.kt` and `v1.2` are looked up. A path that
+  ends in a slash (`node.js/`, `build.box42/jobs/`) loads a dotted name whatever its suffix; any
+  other path does not (`build.box42/jobs`) **(default)**.
+- A file extension that is also a top-level domain (`README.md`, `main.py`) loads as an address.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
