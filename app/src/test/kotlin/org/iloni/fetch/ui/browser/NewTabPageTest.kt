@@ -1,5 +1,7 @@
 package org.iloni.fetch.ui.browser
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -45,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 // No window qualifiers: with them, Robolectric never idles while a dialog holds text fields.
 @RunWith(AndroidJUnit4::class)
@@ -170,6 +173,25 @@ class NewTabPageTest {
             )
         }
         compose.onNodeWithText("docs.example/start").assertIsDisplayed()
+    }
+
+    @Test
+    fun theKeyboardCapitalizesTheWordsOfANameButNotOfAnAddress() {
+        show()
+        compose.onNodeWithContentDescription("Add a shortcut").performClick()
+        assertTrue(capitalizesWords(SHORTCUT_TITLE_FIELD_TAG))
+        assertFalse(capitalizesWords(SHORTCUT_URL_FIELD_TAG))
+    }
+
+    /** What the field with [tag] in the dialog asks of the keyboard. */
+    private fun capitalizesWords(tag: String): Boolean {
+        compose.onNodeWithTag(tag).performClick()
+        return compose.runOnIdle {
+            val editor = EditorInfo()
+            val field = checkNotNull(ShadowDialog.getLatestDialog().window).decorView.findFocus()
+            checkNotNull(field.onCreateInputConnection(editor)) { "nothing to type into" }
+            editor.inputType and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
+        }
     }
 
     @Test
