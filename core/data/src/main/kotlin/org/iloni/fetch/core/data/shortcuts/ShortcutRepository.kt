@@ -26,6 +26,19 @@ interface ShortcutRepository {
         url: String,
     ): Long
 
+    /** Changes the shortcut [id] where it is. One that has been unpinned stays so. */
+    suspend fun update(
+        id: Long,
+        title: String,
+        url: String,
+    )
+
+    /**
+     * Puts the shortcuts in the order of [ids], all at once ([inOrder]): one pinned or unpinned
+     * since [ids] was read is neither lost nor brought back.
+     */
+    suspend fun reorder(ids: List<Long>)
+
     suspend fun unpin(id: Long)
 
     /** The URLs currently pinned, for marking pinned pages in lists. */
@@ -40,4 +53,21 @@ interface ShortcutRepository {
         url: String,
         pinned: Boolean,
     )
+}
+
+/**
+ * These shortcuts in the order of [ids], as [ShortcutRepository.reorder] would leave them: the ones
+ * it names trade places among themselves, and any other keeps its own. Ids of no shortcut are ignored.
+ */
+fun List<PinnedShortcut>.inOrder(ids: List<Long>): List<PinnedShortcut> = inOrder(ids) { it.id }
+
+internal fun <T : Any> List<T>.inOrder(
+    ids: List<Long>,
+    idOf: (T) -> Long,
+): List<T> {
+    val byId = associateBy(idOf)
+    val named = ids.distinct().mapNotNull(byId::get)
+    val isNamed = named.mapTo(HashSet(), idOf)
+    val next = named.iterator()
+    return map { if (idOf(it) in isNamed) next.next() else it }
 }

@@ -1,33 +1,45 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,20 +55,31 @@ class NewTabPageTest {
     private val shortcuts = FakeShortcutRepository()
     private val opened = mutableListOf<String>()
     private var backgroundTaps = 0
+    private var reducedMotion = false
+
+    /** The window's size once the device was folded. */
+    private var folded by mutableStateOf<IntSize?>(null)
     private var appIcon by mutableStateOf(AppIcon.Stable)
     private val appName get() = compose.activity.getString(R.string.app_name)
 
     private fun show(isPrivate: Boolean = false) {
         compose.setContent {
-            FetchTheme {
-                NewTabPage(
-                    appIcon = appIcon,
-                    shortcuts = shortcuts,
-                    searchTemplate = SEARCH,
-                    onOpen = { opened += it },
-                    isPrivate = isPrivate,
-                    onBackgroundTap = { backgroundTaps++ },
-                )
+            val window = LocalWindowInfo.current
+            val shown =
+                object : WindowInfo by window {
+                    override val containerSize get() = folded ?: window.containerSize
+                }
+            FetchTheme(reducedMotion = reducedMotion) {
+                CompositionLocalProvider(LocalWindowInfo provides shown) {
+                    NewTabPage(
+                        appIcon = appIcon,
+                        shortcuts = shortcuts,
+                        searchTemplate = SEARCH,
+                        onOpen = { opened += it },
+                        isPrivate = isPrivate,
+                        onBackgroundTap = { backgroundTaps++ },
+                    )
+                }
             }
         }
     }
@@ -168,11 +191,11 @@ class NewTabPageTest {
         compose.onNodeWithTag(SHORTCUT_TITLE_FIELD_TAG).performTextReplacement("Inbox")
         compose.onNodeWithText("Save").performClick()
         compose.runOnIdle {
-            assertEquals(listOf("News", "Inbox"), shortcuts.state.value.map { it.title })
+            assertEquals("an edit keeps its place", listOf("Inbox", "News"), titles())
             assertEquals(
                 "https://mail.example/",
                 shortcuts.state.value
-                    .last()
+                    .first()
                     .url,
             )
         }
@@ -180,8 +203,233 @@ class NewTabPageTest {
         compose.onNodeWithText("News").performTouchInput { longClick() }
         compose.onNodeWithText("Remove").performClick()
         compose.onNodeWithText("News").assertDoesNotExist()
-        compose.runOnIdle { assertEquals(listOf("Inbox"), shortcuts.state.value.map { it.title }) }
+        compose.runOnIdle { assertEquals(listOf("Inbox"), titles()) }
         assertTrue("editing never opens a page", opened.isEmpty())
+    }
+
+    private fun titles() = shortcuts.state.value.map { it.title }
+
+    /** The labels in the order they are on screen, all in one row. */
+    private fun shownLabels() =
+        listOf("One", "Two", "Three", "New")
+            .filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+            .sortedBy { left(it) }
+
+    private fun left(label: String) =
+        compose
+            .onNodeWithText(label)
+            .fetchSemanticsNode()
+            .boundsInRoot.left
+
+    private fun pinThree() =
+        pin("One" to "https://one.example/", "Two" to "https://two.example/", "Three" to "https://three.example/")
+
+    /** Holds [label] and takes it to where [target] is, without letting go. */
+    private fun drag(
+        label: String,
+        target: String,
+    ) {
+        val by = left(target) - left(label)
+        val tile = compose.onNodeWithText(label)
+        tile.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        grid().performTouchInput { repeat(DRAG_STEPS) { moveBy(Offset(by / DRAG_STEPS, 0f)) } }
+        compose.waitForIdle()
+    }
+
+    private fun grid() = compose.onNodeWithTag(SHORTCUT_GRID_TAG)
+
+    private fun assertNothingOpened() {
+        compose.onNodeWithTag(SHORTCUT_DIALOG_TAG).assertDoesNotExist()
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun draggingAHeldShortcutMovesItOnceItIsLetGo() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        assertEquals(listOf("Two", "Three", "One"), shownLabels())
+        assertTrue("nothing is written on the way", shortcuts.reorders.isEmpty())
+
+        grid().performTouchInput { up() }
+        compose.runOnIdle {
+            assertEquals(listOf("Two", "Three", "One"), titles())
+            assertEquals(1, shortcuts.reorders.size)
+        }
+        assertEquals(listOf("Two", "Three", "One"), shownLabels())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun withReducedMotionADragStillMovesTheShortcut() {
+        reducedMotion = true
+        pinThree()
+        show()
+        drag("Three", target = "One")
+        grid().performTouchInput { up() }
+        compose.runOnIdle { assertEquals(listOf("Three", "One", "Two"), titles()) }
+        assertEquals(listOf("Three", "One", "Two"), shownLabels())
+    }
+
+    @Test
+    fun aHeldShortcutBroughtBackIsLeftAlone() {
+        pinThree()
+        show()
+        drag("One", target = "Two")
+        grid().performTouchInput { moveBy(Offset(-(TILE_STEP.toPx()), 0f)) }
+        grid().performTouchInput { up() }
+        compose.runOnIdle { assertTrue(shortcuts.reorders.isEmpty()) }
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun aDragTakenAwayChangesNothing() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        grid().performTouchInput { cancel() }
+        compose.waitForIdle()
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+        assertTrue(shortcuts.reorders.isEmpty())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun backCallsTheDragOff() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+        assertFalse("Back went no further", compose.activity.isFinishing)
+
+        grid().performTouchInput {
+            moveBy(Offset(TILE_STEP.toPx(), 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(shortcuts.reorders.isEmpty())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun aFoldCallsTheDragOff() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        compose.runOnIdle { folded = IntSize(700, 900) }
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+        grid().performTouchInput { up() }
+        compose.waitForIdle()
+        assertTrue(shortcuts.reorders.isEmpty())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun aSecondFingerCallsTheDragOff() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        grid().performTouchInput {
+            down(1, centerRight)
+            up(1)
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+        assertTrue(shortcuts.reorders.isEmpty())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun aShortcutPinnedDuringADragStays() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        compose.runOnIdle { runBlocking { shortcuts.pin("New", "https://new.example/") } }
+        grid().performTouchInput { up() }
+        compose.runOnIdle { assertEquals(listOf("Two", "Three", "One", "New"), titles()) }
+    }
+
+    @Test
+    fun theHeldShortcutUnpinnedDuringADragIsGone() {
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        compose.runOnIdle { runBlocking { shortcuts.unpin(1) } }
+        grid().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf("Two", "Three"), shownLabels())
+        assertEquals(listOf("Two", "Three"), titles())
+        assertNothingOpened()
+    }
+
+    @Test
+    fun anOrderThatCouldNotBeWrittenIsGivenUp() {
+        shortcuts.keepsOrder = false
+        pinThree()
+        show()
+        drag("One", target = "Three")
+        grid().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals("it waits for the write", listOf("Two", "Three", "One"), shownLabels())
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        assertEquals(listOf("One", "Two", "Three"), shownLabels())
+    }
+
+    @Test
+    fun assistiveTechnologyMovesAShortcutWithoutADrag() {
+        pinThree()
+        show()
+
+        fun actions(label: String) =
+            compose
+                .onNodeWithText(label)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Move later"), actions("One").map { it.label })
+        assertEquals(listOf("Move earlier", "Move later"), actions("Two").map { it.label })
+        assertEquals(listOf("Move earlier"), actions("Three").map { it.label })
+
+        compose.runOnIdle { actions("Three").single().action() }
+        compose.runOnIdle { assertEquals(listOf("One", "Three", "Two"), titles()) }
+        compose.onNodeWithText("Three").assert(hasStateDescription("2 of 3"))
+
+        // Holding without a finger has nothing to drag: it edits.
+        compose.onNodeWithText("Three").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("Edit shortcut").assertIsDisplayed()
+    }
+
+    @Test
+    fun holdingAShortcutNearTheEndOfALongPageScrollsIt() {
+        shortcuts.state.value = (1L..60L).map { PinnedShortcut(it, "Site $it", "https://$it.example/", it.toInt()) }
+        show()
+        compose.onNodeWithText("Site 1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        val page = compose.onNodeWithTag(NEW_TAB_TAG).fetchSemanticsNode().boundsInRoot
+        val tile = compose.onNodeWithText("Site 1").fetchSemanticsNode().boundsInRoot
+        grid().performTouchInput {
+            repeat(
+                DRAG_STEPS,
+            ) { moveBy(Offset(0f, (page.bottom - tile.center.y) / DRAG_STEPS)) }
+        }
+        compose.waitForIdle()
+        grid().performTouchInput { up() }
+        compose.runOnIdle {
+            val at = shortcuts.state.value.indexOfFirst { it.id == 1L }
+            assertTrue("the page scrolled to its end under the finger: $at", at >= 56)
+            assertEquals(60, shortcuts.state.value.size)
+        }
     }
 
     @Test
@@ -199,6 +447,10 @@ class NewTabPageTest {
     private companion object {
         /** The lettering, the wordmark's widest part, over the icon's width. */
         const val WORDMARK_WIDTH_IN_ICONS = 1.5f
+        const val DRAG_STEPS = 12
+
+        /** From one tile to the next. */
+        val TILE_STEP = 88.dp
         const val SEARCH = "https://search.example/?q=%s"
     }
 }

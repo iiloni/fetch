@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -75,8 +76,9 @@ import org.iloni.fetch.ui.tabs.newTabSurface
 
 /**
  * What a tab shows before its first page (spec: New tab page): the wordmark with [appIcon] and
- * the pinned shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]); a long
- * press edits or removes it, and the `+` tile pins a new one.
+ * the pinned shortcuts from [shortcuts], nothing else. A tap on a shortcut opens it ([onOpen]);
+ * holding it lifts it, to be dragged to another place or, let go where it is, edited or removed
+ * ([ShortcutDrag]). The `+` tile pins a new one.
  *
  * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
  * regular browsing's, so they are neither shown nor editable there, and the page never reads
@@ -109,13 +111,9 @@ fun NewTabPage(
         // An address already pinned is not pinned twice.
         onAdd = { title, url -> write { shortcuts.setPinned(title, url, pinned = true) } },
         onEdit = { shortcut, title, url ->
-            write {
-                // The repository has no edit yet: the shortcut is pinned again, at the end. The
-                // new one comes first, so a failed write never loses the shortcut.
-                shortcuts.pin(title, url)
-                shortcuts.unpin(shortcut.id)
-            }
+            write { shortcuts.update(shortcut.id, title, url) }
         },
+        onReorder = { ids -> write { shortcuts.reorder(ids) } },
         onRemove = { shortcut -> write { shortcuts.unpin(shortcut.id) } },
         onBackgroundTap = onBackgroundTap,
         modifier = modifier,
@@ -133,6 +131,7 @@ internal fun NewTabPageContent(
     onOpen: (PinnedShortcut) -> Unit,
     onAdd: (title: String, url: String) -> Unit,
     onEdit: (PinnedShortcut, title: String, url: String) -> Unit,
+    onReorder: (ids: List<Long>) -> Unit,
     onRemove: (PinnedShortcut) -> Unit,
     onBackgroundTap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -144,6 +143,9 @@ internal fun NewTabPageContent(
     val latestBackgroundTap by rememberUpdatedState(onBackgroundTap)
     var adding by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val scroll = rememberScrollState()
+    val drag = rememberShortcutDrag(shortcuts, scroll, onEdit = { editingId = it }, onReorder = onReorder)
+    val shown = drag.arrange(shortcuts)
 
     BoxWithConstraints(
         modifier =
@@ -157,13 +159,14 @@ internal fun NewTabPageContent(
                 .safeDrawingPadding()
                 // The floating bar sits over the bottom of the page.
                 .padding(bottom = spacing.pillHeight + spacing.pillMargin * 2)
+                .shortcutDragArea(drag)
                 .testTag(NEW_TAB_TAG),
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .heightIn(min = maxHeight)
                     .padding(horizontal = spacing.gutter, vertical = spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -178,18 +181,22 @@ internal fun NewTabPageContent(
                         Modifier
                             .widthIn(max = SHORTCUT_GRID_MAX_WIDTH)
                             .fillMaxWidth()
+                            .shortcutDragGrid(drag)
                             .testTag(SHORTCUT_GRID_TAG),
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(spacing.md),
                     maxItemsInEachRow = SHORTCUTS_PER_ROW,
                 ) {
-                    shortcuts.forEach { shortcut ->
-                        ShortcutTile(
-                            label = shortcut.title.ifBlank { displayUrl(shortcut.url) },
-                            onClick = { onOpen(shortcut) },
-                            onLongClick = { editingId = shortcut.id },
-                            modifier = Modifier.testTag(SHORTCUT_TAG),
-                        )
+                    shown.forEachIndexed { index, shortcut ->
+                        key(shortcut.id) {
+                            ShortcutTile(
+                                label = shortcut.title.ifBlank { displayUrl(shortcut.url) },
+                                place = ShortcutPlace(shortcut.id, index, shown.size),
+                                drag = drag,
+                                onClick = { onOpen(shortcut) },
+                                modifier = Modifier.testTag(SHORTCUT_TAG),
+                            )
+                        }
                     }
                     AddShortcutTile(onClick = { adding = true })
                 }
@@ -268,20 +275,28 @@ private fun Wordmark(
 @Composable
 private fun ShortcutTile(
     label: String,
+    place: ShortcutPlace,
+    drag: ShortcutDrag,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
+    val lift = rememberShortcutLift(drag)
     Tile(
         label = label,
         modifier =
-            modifier.combinedClickable(
-                role = Role.Button,
-                onClick = onClick,
-                onLongClick = onLongClick,
-                onLongClickLabel = stringResource(R.string.new_tab_shortcut_edit_action),
-            ),
+            Modifier
+                .draggedShortcut(drag, lift, place)
+                .then(modifier)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = onClick,
+                    onLongClick = { drag.onHold(place.id, lift) },
+                    onLongClickLabel = stringResource(R.string.new_tab_shortcut_edit_action),
+                    // The drag has its own, for a hold by a finger.
+                    hapticFeedbackEnabled = false,
+                ),
+        glyphModifier = Modifier.liftedShortcut(lift),
     ) {
         Text(
             text = label.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(),
@@ -315,6 +330,7 @@ private fun AddShortcutTile(
 private fun Tile(
     label: String,
     modifier: Modifier = Modifier,
+    glyphModifier: Modifier = Modifier,
     muted: Boolean = false,
     glyph: @Composable () -> Unit,
 ) {
@@ -327,7 +343,7 @@ private fun Tile(
     ) {
         Box(
             modifier =
-                Modifier
+                glyphModifier
                     .size(TILE_GLYPH)
                     .background(if (muted) colors.background else colors.surface, FetchTheme.shapes.card)
                     .border(1.dp, colors.border, FetchTheme.shapes.card),

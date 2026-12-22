@@ -156,8 +156,12 @@ the tab strip slides off the bottom edge as the switcher opens and back up as it
 Clean: the **stacked wordmark** (the app icon in use over the "Fetch" lettering), **pinned
 shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
-menu ("Pin to new tab") or the grid's `+` tile **(default)**, and edited, reordered or
-removed by long-press. A private tab shows no shortcuts, only what private browsing keeps
+menu ("Pin to new tab") or the grid's `+` tile **(default)**. Holding a shortcut lifts it with a haptic:
+let go where it is, it opens to be edited or removed; dragged, it takes another place, the others making
+room as it passes them and the page scrolling by itself near its ends. The order is kept once the finger
+lets go; Back, a second finger or a fold calls the drag off **(default)**. Assistive technology moves a
+shortcut with "Move earlier" and "Move later" instead. An edited shortcut keeps its place. With reduced
+motion the others change place at once. A private tab shows no shortcuts, only what private browsing keeps
 **(default)**.
 
 ### Bookmarks and History
