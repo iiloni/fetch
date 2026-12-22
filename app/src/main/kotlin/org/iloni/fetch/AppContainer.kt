@@ -37,6 +37,7 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.SystemDownloadManager
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
+import org.iloni.fetch.ui.ThemeChoice
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.settings.AboutInfo
@@ -177,14 +178,19 @@ class AppContainer(
     }
 
     /**
-     * The Theme setting, read from when the first screen asks for it, and null until it has
-     * been read. The read starts before the first frame, which it usually beats.
+     * The Theme and Pure black settings, read from when the first screen asks for them, and null
+     * until they have been read. The read starts before the first frame, which it usually beats.
      */
-    val themeMode: StateFlow<ThemeMode?> by lazy {
+    val theme: StateFlow<ThemeChoice?> by lazy {
         settings.settings
-            .map { it.themeMode }
+            .map { ThemeChoice(it.themeMode, it.pureBlack) }
             .distinctUntilChanged()
             .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    /** The Theme setting alone, from [theme]. */
+    val themeMode: StateFlow<ThemeMode?> by lazy {
+        theme.map { it?.mode }.stateIn(appScope, SharingStarted.Eagerly, theme.value?.mode)
     }
 
     private val systemDark = MutableStateFlow(appContext.resources.configuration.isNight)

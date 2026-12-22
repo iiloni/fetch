@@ -42,6 +42,19 @@ object FetchPalette {
     /** Graphite pulled toward the iris hue: private mode's background on dark. */
     val IrisGraphiteDark = Color(0xFF221E2E)
 
+    /**
+     * The pure black dark theme. The background is true black, so an OLED screen turns it off;
+     * what rises from it keeps the graphite's warmth, only darker.
+     */
+    val PaperBlack = Color(0xFF000000)
+    val SurfaceBlack = Color(0xFF14110E)
+    val ElevatedBlack = Color(0xFF1A1713)
+    val SecondaryBlack = Color(0xFF211D19)
+    val BorderBlack = Color(0xFF2F2A25)
+
+    /** Near black with the iris cast: private mode's background in the pure black theme. */
+    val IrisBlack = Color(0xFF0D0A16)
+
     /** Warm red for destructive actions on light surfaces. */
     val EmberLight = Color(0xFFB42318)
 
@@ -160,3 +173,34 @@ val DarkFetchColors =
         privateAccentSubtle = FetchPalette.PaleIrisOnDark.copy(alpha = 0.16f),
         iconPlate = FetchPalette.InkDark,
     )
+
+/**
+ * [DarkFetchColors] on true black (Settings' Pure black). Text and accents stay the same, and gain
+ * contrast. A shadow does not show on black, so glass is the elevated shade with a stronger
+ * hairline and highlight to lift it off the page instead.
+ */
+val BlackFetchColors =
+    DarkFetchColors.copy(
+        background = FetchPalette.PaperBlack,
+        surface = FetchPalette.SurfaceBlack,
+        surfaceElevated = FetchPalette.ElevatedBlack,
+        secondary = FetchPalette.SecondaryBlack,
+        border = FetchPalette.BorderBlack,
+        glassTint = FetchPalette.ElevatedBlack.copy(alpha = 0.78f),
+        glassThickTint = FetchPalette.ElevatedBlack.copy(alpha = 0.90f),
+        glassFallbackTint = FetchPalette.ElevatedBlack.copy(alpha = 0.94f),
+        glassBorder = FetchPalette.InkDark.copy(alpha = 0.14f),
+        glassHighlight = Color.White.copy(alpha = 0.10f),
+        privateSurface = FetchPalette.IrisBlack,
+    )
+
+/** The theme's colors: [pureBlack] only changes the dark ones. */
+fun fetchColors(
+    dark: Boolean,
+    pureBlack: Boolean = false,
+): FetchColors =
+    when {
+        !dark -> LightFetchColors
+        pureBlack -> BlackFetchColors
+        else -> DarkFetchColors
+    }

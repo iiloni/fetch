@@ -138,6 +138,8 @@ fun SettingsHost(
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
             onDarkPages = { enabled -> write { setDarkPages(enabled) } },
+            onPureBlack = { enabled -> write { setPureBlack(enabled) } },
+            onSiteTint = { enabled -> write { setSiteTint(enabled) } },
             onAppIcon = { icon ->
                 if (!appIcons.select(icon)) {
                     Toast.makeText(context, R.string.settings_app_icon_failed, Toast.LENGTH_SHORT).show()

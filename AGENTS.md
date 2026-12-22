@@ -14,10 +14,10 @@ holds, update it in the same change rather than working around it.
 Multiple GeckoView tabs, regular and private, with the floating bar. Four Gradle modules
 build, test and lint. `:app` has `FetchApplication`, the hand-wired `AppContainer` and
 `MainActivity` (edge-to-edge, drawn in the Theme setting by `FetchAppTheme` (`ui/`:
-`FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` live, from
-`AppContainer.themeMode`), opened from a splash in the palette's paper around the app icon in use
+`FetchTheme`, the window's background and the system bars' icons follow `ThemeMode` and the Pure black
+setting live, from `AppContainer.theme`), opened from a splash in the palette's paper around the app icon in use
 (`Theme.Fetch`, with `Theme.Fetch.Splash.Light` and `.Dark` handed to `setSplashScreenTheme`
-for a Theme setting other than the device's, and their `StableIcon` and `PreviewIcon` variants
+for a Theme setting other than the device's, `.Black` and `.SystemBlack` for Pure black, and their `StableIcon` and `PreviewIcon` variants
 for a chosen app icon that is not the application's, and held until the setting and the saved tabs are
 read and the open page's picture is ready, at most 400 ms), which `SplashHandoff` (`ui/splash`)
 hands over: its icon flies to the new tab page's wordmark and becomes it, or it fades over
@@ -91,7 +91,9 @@ kept clear of the status bar and, in landscape, of a side navigation bar or cuto
 the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
 tab) and its top edge live, blurred under a veil of the page's background and feathered into the
 page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the system
-bars' icons suiting the page's colors at any scroll position (`SystemBarIcons`), the bottom of
+bars' icons suiting the page's colors at any scroll position (`SystemBarIcons`), with Site tint on, all
+glass over a regular tab's page washed in a hint of the color at the page's top (`rememberSiteTint`, over
+`rememberFetchSiteWash`; faded out for private tabs, the new tab page and the switcher), the bottom of
 the page blurred in its own colors from below the full bar to halfway up it, in either tier (`BarEdge`, over
 `fetchPageBottomEdge`, between the page and the bar; `barEdgeVisible`: only while the bar is browsing
 a loaded page, fading out as it collapses, hides, edits or finds, for the page's keyboard,
@@ -155,8 +157,8 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, dark web pages (muted under the Light theme, as it only runs while the app is dark) and live blur (which Settings' own
-glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
+engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`), the Sites page, a `sitesContent` slot filled
 with `SitesPageHost` (`ui/sites`: every site with choices, its controls opening in place, reset one
@@ -257,10 +259,11 @@ Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, re
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
 short windows Compact and tablet-sized windows Expanded however elongated.
 `:core:design` has the design system: color tokens
-(`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
-`contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
+(`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles, in light, dark and
+pure black schemes picked by `fetchColors`) with `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
-`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
+`FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, the open site's wash over it
+(`fetchSiteWash`, `LocalFetchGlassWash`, read only while drawing so no Haze style is rebuilt), and `fetchGlassEdge`, the
 glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
 feathered glass Fetch's own screens scroll under, and `fetchPageBottomEdge`, the bottom of a web page blurred in its own colors, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar and clear of side bars and cutouts,
@@ -337,7 +340,7 @@ holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (la
 camera and microphone), downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
-`SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, dark web pages and live blur), built by
+`SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut

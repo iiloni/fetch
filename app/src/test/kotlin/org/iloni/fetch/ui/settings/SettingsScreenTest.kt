@@ -47,6 +47,8 @@ import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.BlackFetchColors
+import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
@@ -104,10 +106,15 @@ class SettingsScreenTest {
     private fun show(updatesContent: (@androidx.compose.runtime.Composable () -> Unit)? = null) {
         compose.setContent {
             val stored by settings.current.collectAsState()
-            FetchAppTheme(mode = stored.themeMode) {
+            FetchAppTheme(mode = stored.themeMode, pureBlack = stored.pureBlack) {
                 Box {
                     Text(
-                        text = if (FetchTheme.colors.isDark) "dark" else "light",
+                        text =
+                            when (FetchTheme.colors) {
+                                BlackFetchColors -> "black"
+                                DarkFetchColors -> "dark"
+                                else -> "light"
+                            },
                         modifier = Modifier.testTag(THEME_PROBE_TAG),
                     )
                     SettingsHost(
@@ -288,6 +295,68 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun pureBlackAppliesAtOnceAndIsMutedUnderTheLightTheme() {
+        show()
+        page(SettingsPage.Appearance)
+        row(themeTag(ThemeMode.Dark)).performClick()
+        row(SETTINGS_PURE_BLACK_TAG)
+            .assertIsOff()
+            .assertIsEnabled()
+            .assertTextContains("on true black", substring = true)
+            .performClick()
+        compose.runOnIdle { assertTrue(current.pureBlack) }
+        row(SETTINGS_PURE_BLACK_TAG).assertIsOn()
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("black")
+
+        row(themeTag(ThemeMode.Light)).performClick()
+        row(SETTINGS_PURE_BLACK_TAG)
+            .assertIsOff()
+            .assertIsNotEnabled()
+            .assertTextContains("Only applies in dark mode", substring = true)
+        compose.runOnIdle { assertTrue("the stored choice is kept", current.pureBlack) }
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
+
+        row(themeTag(ThemeMode.Dark)).performClick()
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("black")
+        row(SETTINGS_PURE_BLACK_TAG).assertIsOn().performClick()
+        compose.runOnIdle { assertFalse(current.pureBlack) }
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("dark")
+    }
+
+    @Test
+    fun pureBlackCanBeSetAheadOfTimeOnALightDevice() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_PURE_BLACK_TAG)
+            .assertIsEnabled()
+            .assertTextContains("Your device is in light mode", substring = true)
+            .performClick()
+        compose.runOnIdle { assertTrue(current.pureBlack) }
+        row(SETTINGS_PURE_BLACK_TAG).assertIsOn()
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun pureBlackFollowsADarkDeviceUnderSystem() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_PURE_BLACK_TAG).performClick()
+        compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("black")
+    }
+
+    @Test
+    fun siteTintIsOffUntilTurnedOnInAnyTheme() {
+        show()
+        page(SettingsPage.Appearance)
+        row(SETTINGS_SITE_TINT_TAG).assertIsOff().assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(current.siteTint) }
+        row(themeTag(ThemeMode.Dark)).performClick()
+        row(SETTINGS_SITE_TINT_TAG).assertIsOn().assertIsEnabled().performClick()
+        compose.runOnIdle { assertFalse(current.siteTint) }
+    }
+
+    @Test
     fun trackingProtectionLevelIsStored() {
         show()
         page(SettingsPage.Tracking)
@@ -417,7 +486,7 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                         onBack = {},
                     )
                 }
@@ -521,7 +590,7 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     onBack = {},
                 )
             }

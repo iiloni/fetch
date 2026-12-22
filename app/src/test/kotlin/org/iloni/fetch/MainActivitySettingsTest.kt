@@ -1,6 +1,8 @@
 package org.iloni.fetch
 
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -14,6 +16,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.design.BlackFetchColors
+import org.iloni.fetch.core.design.DarkFetchColors
+import org.iloni.fetch.core.design.LightFetchColors
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
@@ -100,6 +105,31 @@ class MainActivitySettingsTest {
         // Closing Settings hands the status bar back to the browser, still in the light theme.
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.runOnIdle { assertEquals(true to true, lightSystemBars()) }
+    }
+
+    @Test
+    fun pureBlackReachesTheWindowOnlyWhileDark() {
+        fun background() = (compose.activity.window.decorView.background as ColorDrawable).color
+        val settings = app.container.settings
+        eventually { app.container.theme.value != null }
+
+        runBlocking { settings.setPureBlack(true) }
+        eventually {
+            app.container.theme.value
+                ?.pureBlack == true
+        }
+        compose.runOnIdle { assertEquals(LightFetchColors.background.toArgb(), background()) }
+
+        runBlocking { settings.setThemeMode(ThemeMode.Dark) }
+        eventually { app.container.themeMode.value == ThemeMode.Dark }
+        compose.runOnIdle { assertEquals(BlackFetchColors.background.toArgb(), background()) }
+
+        runBlocking { settings.setPureBlack(false) }
+        eventually {
+            app.container.theme.value
+                ?.pureBlack == false
+        }
+        compose.runOnIdle { assertEquals(DarkFetchColors.background.toArgb(), background()) }
     }
 
     @Test

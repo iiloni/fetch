@@ -41,6 +41,7 @@ private val LocalFetchGlassStyles = staticCompositionLocalOf { FetchGlassStyles(
  * components get a color scheme, typography and shapes derived from them, so they can be
  * used where they fit without bringing Material's look.
  *
+ * [pureBlack] draws the dark theme on true black ([BlackFetchColors]); the light one ignores it.
  * [reducedMotion] defaults to the system's "Remove animations" setting; [reducedTransparency]
  * draws glass as an opaque surface. Glass's backdrop is provided separately, by the screen
  * that owns the page ([LocalFetchGlassState], [LocalFetchGlassBlurEnabled]).
@@ -50,9 +51,10 @@ fun FetchTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     reducedMotion: Boolean = systemReducedMotion(),
     reducedTransparency: Boolean = false,
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkFetchColors else LightFetchColors
+    val colors = fetchColors(darkTheme, pureBlack)
     val glassStyles = remember(colors) { FetchGlassStyles(colors) }
     val motion = remember(reducedMotion) { FetchMotion(reducedMotion = reducedMotion) }
     val hapticFeedback = LocalHapticFeedback.current
@@ -127,6 +129,7 @@ object FetchTheme {
                 state = state,
                 colors = LocalFetchColors.current,
                 styles = LocalFetchGlassStyles.current,
+                wash = LocalFetchGlassWash.current,
             )
         }
 }
