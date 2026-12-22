@@ -3,7 +3,6 @@ package org.iloni.fetch.ui.browser
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -11,7 +10,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -279,8 +278,8 @@ internal fun rememberPullToRefresh(
 /**
  * The refresh indicator: a small glass disc that follows the pull down from the top edge. Armed,
  * its arrow takes the accent and a ring fills around it for as long as the hold takes; then the
- * disc opens into an accent pill that says "Hard refresh". With reduced motion there is no ring,
- * and the pill replaces the disc at once.
+ * ring closes into an accent bead and the disc opens into a pill of accent-washed glass that says
+ * "Hard refresh". With reduced motion there is no ring, and the pill replaces the disc at once.
  */
 @Composable
 fun PullRefreshIndicator(
@@ -305,10 +304,10 @@ fun PullRefreshIndicator(
     if (travel <= 0.5f && !state.isRefreshing && !state.isPulling) return
     val visibility = (travel / restingTravel).coerceIn(0f, 1f)
     val isHard = state.release == PullRelease.HardRefresh
-    val fill by animateColorAsState(
-        if (isHard) colors.accent else colors.accent.copy(alpha = 0f),
+    val hardness by animateFloatAsState(
+        if (isHard) 1f else 0f,
         if (motion.reducedMotion) snap() else motion.quick(),
-        label = "pullFill",
+        label = "pullHardness",
     )
     val tint =
         when (state.release) {
@@ -324,7 +323,10 @@ fun PullRefreshIndicator(
                 .alpha(visibility)
                 .heightIn(min = INDICATOR_SIZE)
                 .fetchGlass(FetchTheme.glass, CircleShape)
-                .background(fill)
+                // The label is in the content color, which the wash leaves legible over any page; the
+                // accent is the bead's, where the arrows have it all to themselves.
+                .drawBehind { drawRect(colors.accentSubtle, alpha = hardness) }
+                .border(1.dp, colors.accent.copy(alpha = RIM_ALPHA * hardness), CircleShape)
                 .testTag(PULL_INDICATOR_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,6 +334,7 @@ fun PullRefreshIndicator(
             modifier =
                 Modifier
                     .size(INDICATOR_SIZE)
+                    .drawBehind { drawCircle(colors.accent, BEAD_SIZE.toPx() / 2, alpha = hardness) }
                     .then(
                         if (state.release == PullRelease.Refresh && !motion.reducedMotion) {
                             Modifier.holdRing(state, colors.accent)
@@ -378,11 +381,11 @@ fun PullRefreshIndicator(
         ) {
             Text(
                 text = stringResource(R.string.pull_hard_refresh),
-                color = colors.onAccent,
+                color = colors.content,
                 style = FetchTheme.typography.label,
                 softWrap = false,
                 maxLines = 1,
-                modifier = Modifier.padding(end = FetchTheme.spacing.lg),
+                modifier = Modifier.padding(start = FetchTheme.spacing.xs, end = FetchTheme.spacing.lg),
             )
         }
     }
@@ -409,8 +412,10 @@ private fun Modifier.holdRing(
 
 private val PULL_THRESHOLD = 72.dp
 private val INDICATOR_SIZE = 40.dp
+private val BEAD_SIZE = 32.dp
 private val RING_STROKE = 2.5.dp
 private val RING_INSET = 2.dp
+private const val RIM_ALPHA = 0.35f
 private const val REFRESHING_TRAVEL = 0.75f
 private const val RELOAD_START_TIMEOUT_MS = 2_000L
 
