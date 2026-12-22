@@ -159,19 +159,36 @@ class NewTabEntranceScreenTest {
     }
 
     @Test
-    fun aNewTabOverAnotherKeepsThatOneUnderIt() {
+    fun aNewTabOverAnotherLeavesThePageWhereItIs() {
         show()
         compose.waitForIdle()
+        assertStaysPut(WORDMARK_TAG)
+        assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun aNewPrivateTabOverAnotherLeavesThePageWhereItIs() {
+        show()
+        compose.runOnIdle { controller.openTab(isPrivate = true) }
+        compose.waitForIdle()
+        assertStaysPut(PRIVATE_NEW_TAB_TAG)
+        assertEquals(2, tabs.privateTabs.size)
+    }
+
+    /** The page showing is the very page the new tab has: one copy of it, which never moves. */
+    private fun assertStaysPut(content: String) {
+        val rest = bounds(content)
         compose.mainClock.autoAdvance = false
         holdTheTabCount()
         repeat(FRAMES) {
             frame()
-            // To accessibility services there is one page throughout, the new one.
-            assertEquals(1, compose.onAllNodes(hasTestTag(WORDMARK_TAG)).fetchSemanticsNodes().size)
+            assertEquals(1, count(content))
+            assertEquals(rest, bounds(content))
         }
         settle()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
         assertEquals(1, count(NEW_TAB_TAG))
-        compose.onNodeWithTag(WORDMARK_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(content).assertIsDisplayed()
     }
 
     @Test

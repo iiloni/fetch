@@ -6,11 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -59,9 +57,7 @@ import org.iloni.fetch.core.engine.EngineSession
  * switcher's own curve (`FetchMotion.zoom`), which keeps moving until the page is all over the screen.
  */
 @Stable
-class NewTabEntrance internal constructor(
-    generation: Int = 0,
-) {
+class NewTabEntrance internal constructor() {
     /** One new tab on its way in. */
     internal class Flight(
         /** The control it grows out of, in the root's pixels, or null to rise from the bottom edge. */
@@ -72,8 +68,6 @@ class NewTabEntrance internal constructor(
         val overTab: String?,
         /** The page it opens over, which stays on screen until the new one covers it. */
         val overPage: EngineSession?,
-        /** A new tab page is what it opens over: that one stays under the new one meanwhile. */
-        val overNewTab: Boolean,
         /** Shared with a second tab opened before this one has settled, which joins in. */
         val progress: Animatable<Float, AnimationVector1D> = Animatable(0f),
     )
@@ -83,13 +77,6 @@ class NewTabEntrance internal constructor(
 
     /** With reduced motion the page only fades. */
     internal var fades by mutableStateOf(false)
-
-    /**
-     * Counts new tab pages opened over another, so each is drawn afresh over the last one, which
-     * keeps what it shows (its shortcuts, already read).
-     */
-    internal var generation by mutableIntStateOf(generation)
-        private set
 
     /** The whole area the page opens to, in the root's pixels. */
     internal var stage by mutableStateOf(Rect.Zero)
@@ -102,35 +89,27 @@ class NewTabEntrance internal constructor(
     /** How far in the page is: 0 at the control, 1 all over the screen. Read it while drawing. */
     internal val fraction: Float get() = flight?.progress?.value?.coerceIn(0f, 1f) ?: 1f
 
-    /** The new tab pages to draw, from the bottom up, by generation. */
-    internal val pages: List<Int>
-        get() = if (flight?.overNewTab == true) listOf(generation - 1, generation) else listOf(generation)
-
     /**
-     * Starts the new tab [tabId] at the bar's [pill], over [overTab]: its [overPage] or, if
-     * [overNewTab], its new tab page. One opened before the last has settled takes over where that
-     * one is.
+     * Starts the new tab [tabId] at the bar's [pill], over [overTab] and its [overPage].
+     * One opened before the last has settled takes over where that one is.
      */
     internal fun beginFromBar(
         pill: Rect,
         tabId: String,
         overTab: String?,
         overPage: EngineSession?,
-        overNewTab: Boolean,
     ) {
         val current = flight?.takeUnless { it.fromSwitcher }
         if (current != null) {
-            flight =
-                with(current) { Flight(from, fromSwitcher, tabId, overTab, overPage, overNewTab, progress) }
+            flight = with(current) { Flight(from, fromSwitcher, tabId, overTab, overPage, progress) }
             return
         }
-        if (overNewTab) generation++
-        flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId, overTab, overPage, overNewTab)
+        flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId, overTab, overPage)
     }
 
     /** Starts at the switcher's New tab [button]; the switcher runs it as it leaves. */
     internal fun beginFromSwitcher(button: Rect?) {
-        flight = Flight(button?.takeUnless { it.isEmpty }, true, null, null, null, overNewTab = false)
+        flight = Flight(button?.takeUnless { it.isEmpty }, true, null, null, null)
     }
 
     /** Lets go of [flight], or of the one that has joined it; never of another begun since. */
@@ -160,17 +139,12 @@ class NewTabEntrance internal constructor(
     /** The wordmark and shortcuts come in once the surface has room for them. */
     internal val contentAlpha: Float
         get() = if (fades) 1f else ((fraction - CONTENT_FROM) / (CONTENT_SOLID - CONTENT_FROM)).coerceIn(0f, 1f)
-
-    internal companion object {
-        /** The generation outlives the activity, as what a page saves is kept under it. */
-        val Saver = Saver<NewTabEntrance, Int>(save = { it.generation }, restore = { NewTabEntrance(it) })
-    }
 }
 
 /** The screen's [NewTabEntrance]. */
 @Composable
 internal fun rememberNewTabEntrance(): NewTabEntrance {
-    val entrance = rememberSaveable(saver = NewTabEntrance.Saver) { NewTabEntrance() }
+    val entrance = remember { NewTabEntrance() }
     entrance.fades = FetchTheme.motion.reducedMotion
     return entrance
 }

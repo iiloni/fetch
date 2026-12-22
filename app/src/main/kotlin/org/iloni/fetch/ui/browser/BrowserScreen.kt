@@ -346,16 +346,17 @@ fun BrowserScreen(
         val opened = controller.openTab(isPrivate = isPrivate)
         // The switcher brings its own new tabs in; the others grow out of the pill, over the page
         // they leave. That one stays up meanwhile unless it is of the other mode, not drawn yet or
-        // in a SurfaceView, which the pill's glass cannot blur.
-        if (!switcherOpen) {
-            val sameMode = isPrivate == tabs.isPrivate
+        // in a SurfaceView, which the pill's glass cannot blur. A new tab page already showing is
+        // the very same page: it stays where it is, rather than a copy sliding over it.
+        val sameMode = isPrivate == tabs.isPrivate
+        val samePage = sameMode && page.isBlank && tabs.activeTab?.isBlank != false
+        if (!switcherOpen && (newTab.isRunning || !samePage)) {
             val drawn = !page.isBlank && page.hasPainted && debug.renderBackend.supportsBackdropBlur
             newTab.beginFromBar(
                 pill = barAnchor.bounds,
                 tabId = opened,
                 overTab = tabs.activeTabId,
                 overPage = session.takeIf { sameMode && drawn },
-                overNewTab = sameMode && page.isBlank && tabs.activeTab?.isBlank != false,
             )
         }
         startEditing("")
@@ -549,27 +550,18 @@ fun BrowserScreen(
                     }
                 }
                 if (showNewTabPage) {
-                    for (generation in newTab.pages) {
-                        key(generation) {
-                            // One opened over another new tab page has that one under it at first.
-                            val onTop = generation == newTab.generation
-                            NewTabPage(
-                                appIcon = appIcon,
-                                shortcuts = shortcuts,
-                                searchTemplate = searchTemplate,
-                                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .then(if (onTop) Modifier else Modifier.clearAndSetSemantics {}),
-                                isPrivate = tabs.isPrivate,
-                                // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
-                                onBackgroundTap = { if (editing) stopEditing() },
-                                splash = splash.takeIf { onTop },
-                                entrance = newTab.takeIf { onTop },
-                            )
-                        }
-                    }
+                    NewTabPage(
+                        appIcon = appIcon,
+                        shortcuts = shortcuts,
+                        searchTemplate = searchTemplate,
+                        onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+                        modifier = Modifier.fillMaxSize(),
+                        isPrivate = tabs.isPrivate,
+                        // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                        onBackgroundTap = { if (editing) stopEditing() },
+                        splash = splash,
+                        entrance = newTab,
+                    )
                 }
             }
             FetchStatusBarEdge(

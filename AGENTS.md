@@ -98,9 +98,9 @@ place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in us
 private tab shows only its explanation; a new tab's page comes in by `NewTabEntrance` (`ui/tabs`):
 the real page, cut to a rounded surface that grows on `FetchMotion.zoom` out of the bar's pill (from
 the held tab count, the strip's New tab or the menu) or the switcher's New tab button to the whole
-screen, with the wordmark and shortcuts riding in it, over the last tab's live page or new tab page,
+screen, with the wordmark and shortcuts riding in it, over the last tab's live page,
 kept until it is covered when both are of the same mode and the page can be blurred (not in a
-`SurfaceView`); the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
+`SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
 engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
 Over `BrowserScreen`, `MainActivity`
