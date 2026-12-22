@@ -344,6 +344,9 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   the device's ABI once, install and open it. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
   `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
+- Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
+  `adb devices` first and keep at most one worker emulator running at a time. Always name an
+  emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
 - `./scripts/dev.sh format`: apply ktlint formatting.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
