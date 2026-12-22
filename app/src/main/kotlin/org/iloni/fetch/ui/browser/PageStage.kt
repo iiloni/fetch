@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,6 +30,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.design.FetchPageEdge
 import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.engine.EngineSession
@@ -34,12 +38,14 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.tabs.TabPictures
+import kotlin.math.abs
 
 /**
  * The page area: the active tab's page and, for a moment after a switch, the one before it
  * ([PageStack]). Only the active tab's page takes touches, keeps focus and speaks to
  * accessibility services. The page the user sees is recorded into [edge] for the status bar.
- * While a swipe slides between tabs ([PageSlide]), the pages move side by side.
+ * While a swipe goes between tabs ([PageSlide]), the pages move side by side or blur into one
+ * another, by [swipeStyle].
  *
  * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
@@ -51,6 +57,7 @@ internal fun PageStage(
     backend: RenderBackend,
     edge: FetchPageEdge,
     pictureInPicture: Boolean,
+    swipeStyle: TabSwipeStyle,
     onPull: (distancePx: Float) -> Unit,
     onPullEnd: (released: Boolean) -> Unit,
     onCover: (PageCoverState) -> Unit,
@@ -59,7 +66,13 @@ internal fun PageStage(
 ) {
     val layers = stack.layers
     val slide = stack.slide
-    val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
+    val blurs = swipeStyle == TabSwipeStyle.Blur
+    val gap = if (blurs) 0f else with(LocalDensity.current) { SLIDE_GAP.toPx() }
+    SideEffect { slide.measure(slide.width, gap) }
+    // Of two pages blurring into one another, one lies over the other.
+    val over = if (blurs) stack.over else null
+
+    fun lift(slot: Int) = if (slot == over) layers.size + 1f else 0f
     Box(modifier.onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
         for (layer in layers.sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
@@ -87,10 +100,16 @@ internal fun PageStage(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .zIndex(layers.indexOf(layer).toFloat())
+                        .zIndex(layers.indexOf(layer) + lift(layer.slot))
                         .graphicsLayer {
                             alpha = layer.alpha.value
-                            translationX = slide.offsetOf(layer.slot)
+                            if (blurs) {
+                                blurPage(stack, layer.slot)
+                                // Only its face shows: the two together would show twice.
+                                if (stack.over == layer.slot && stack.isFaced(layer)) alpha = 0f
+                            } else {
+                                translationX = slide.offsetOf(layer.slot)
+                            }
                         }.leaving(!isActive),
                 ) {
                     if (session != null) {
@@ -126,13 +145,39 @@ internal fun PageStage(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .zIndex(layers.size.toFloat())
-                            .graphicsLayer { translationX = slide.offsetOf(face.slot) },
+                            .zIndex(layers.size + lift(face.slot))
+                            .graphicsLayer {
+                                if (blurs) blurPage(stack, face.slot) else translationX = slide.offsetOf(face.slot)
+                            },
                 )
             }
         }
     }
 }
+
+/**
+ * Draws the page in [slot] as far into a blur as the swipe is: smeared sideways, the way the finger
+ * goes, and fading out if it lies over the other page, which stays solid so that nothing shows
+ * through the two.
+ */
+private fun GraphicsLayerScope.blurPage(
+    stack: PageStack,
+    slot: Int,
+) {
+    val away = abs(slot - stack.slide.position)
+    alpha *=
+        when {
+            stack.over == slot -> stack.presenceOf(slot)
+            away < 1f -> 1f
+            else -> 0f
+        }
+    val radius = away.coerceAtMost(1f) * SWIPE_BLUR.toPx()
+    renderEffect = if (radius >= 1f) BlurEffect(radius, 0f, TileMode.Clamp) else null
+    clip = radius >= 1f
+}
+
+/** How far a page is blurred by the time the next one has taken its place. */
+private val SWIPE_BLUR = 48.dp
 
 /** What shows between two pages as they slide, of Fetch's own background. */
 private val SLIDE_GAP = 16.dp

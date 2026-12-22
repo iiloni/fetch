@@ -76,7 +76,7 @@ holding the old page any longer. The fade has no slide: page-sized text moving u
 shimmers, and direction is left to gestures. With reduced motion the page is replaced at once,
 still only when the new one is there.
 
-**A swipe between tabs slides the pages; it does not blur them.** Swiping the pill sideways moves
+**A swipe between tabs slides the pages; blurring them is a setting.** Swiping the pill sideways moves
 the open page and its neighbor with the finger, 16 dp apart (`PageSlide`). Every page has a slot
 on one strip and only the strip's position moves, so letting go, springing back and catching the
 strip again on its way change where it is heading and never make it jump. It lands on `pane`,
@@ -87,11 +87,13 @@ site's icon, or the new tab page itself. Opening its own surface during the drag
 attached when the finger lets go, and the face fades once the page is in place and drawn. Until
 then the status bar's fill slides with its own page, the face carries its page's color or its
 picture's, and from halfway the system bars' icons and the bottom edge's color go over to the
-page coming in. The alternative, a blur and fade that progress with the drag, was tried in a
-throwaway build and dropped. Its radius follows the finger, so it blurs two page-sized layers again
-on every frame, where the slide only moves layers that are already drawn: over the same swipes on a
-software-rendered emulator it drew under half as many frames. It would also need another look
-with live blur off, and it shows less of where the swipe is going. One motion needs no setting.
+page coming in. The alternative, blurring one page into the next as the finger moves, is
+offered as a setting (`TabSwipeStyle.Blur`) and is not the default. It runs on the same strip, which
+then only says how far the swipe is: the pages stay in place, smeared sideways, and the one leaving
+fades over the one coming in, which stays solid so the background never shows through. Its radius
+follows the finger, so it blurs two page-sized layers again on every frame, where the slide only
+moves layers that are already drawn: over the same swipes on a software-rendered emulator, a
+prototype drew under half as many frames. It also shows less of where the swipe is going.
 Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
 the page as any other switch does.
 

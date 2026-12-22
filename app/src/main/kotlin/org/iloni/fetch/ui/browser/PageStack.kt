@@ -22,6 +22,8 @@ import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.ui.tabs.TabPictures
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** What the page area shows for one tab. */
@@ -78,6 +80,8 @@ internal class PageLayer(
  * on becomes the active one in the slot it came in from, so nothing jumps, and its face goes once
  * the page is in place and ready. Pages in other slots leave when out of view.
  *
+ * Drawn as a blur instead, the same strip only says how far the swipe is ([over], [presenceOf]).
+ *
  * A page that brings itself in, as a new tab's does, comes in on top at once, without the fade,
  * and the page before it stays up until it has arrived.
  */
@@ -125,6 +129,28 @@ internal class PageStack(
         slot != null && !slide.isDragged &&
             slide.inView(slot) && !slide.inView(slot - 1) && !slide.inView(slot + 1)
     }
+
+    /**
+     * The slot whose page is drawn over the other one in view, when pages blur into one another:
+     * the live one a swipe leaves, so the face coming in lies solid under it. Null with one in view.
+     */
+    val over: Int? by derivedStateOf {
+        val first = floor(slide.position).toInt()
+        if (slide.position == first.toFloat() || !holds(first) || !holds(first + 1)) return@derivedStateOf null
+        shown?.takeIf { !isFaced(it) && it.slot in first..first + 1 }?.slot ?: first
+    }
+
+    /**
+     * How much of the page in [slot] a blur shows: all of it in place, none a page away. With no
+     * page to blur into, past the last tab, it stays whole.
+     */
+    fun presenceOf(slot: Int): Float {
+        val away = slot - slide.position
+        val hasOther = if (away < 0f) holds(slot + 1) else holds(slot - 1)
+        return if (away == 0f || (abs(away) < 1f && !hasOther)) 1f else (1f - abs(away)).coerceAtLeast(0f)
+    }
+
+    private fun holds(slot: Int) = faceIn(slot) != null || layers.any { it.slot == slot && it.isRevealed }
 
     fun isFaced(layer: PageLayer): Boolean = faceIn(layer.slot) != null
 

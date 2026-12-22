@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
@@ -41,6 +43,7 @@ class TabSwipeScreenTest {
 
     private val engine = FakeBrowserEngine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val settings = FakeSettingsRepository()
     private val controller: BrowserController = testBrowserController(engine, scope)
 
     @After
@@ -140,6 +143,68 @@ class TabSwipeScreenTest {
         assertTrue("still the first page's: ${left(STATUS_BAR_EDGE_TAG)}", left(STATUS_BAR_EDGE_TAG) <= -249f)
         compose.mainClock.advanceTimeBy(1_500)
         assertEquals(0f, left(STATUS_BAR_EDGE_TAG))
+    }
+
+    @Test
+    fun setToBlurThePagesStayPutAndTheSwipeStillChangesTabs() {
+        settings.current.value = BrowserSettings(tabSwipeStyle = TabSwipeStyle.Blur)
+        show()
+        open("one")
+        open("two")
+        select(0)
+
+        hold(-250f)
+        assertEquals(0f, surfaceLeft())
+        assertEquals(0f, faceLeft())
+        assertEquals(0f, left(STATUS_BAR_EDGE_TAG))
+        letGo()
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals("two", activeHost())
+        compose.onNodeWithTag(PAGE_FACE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(LEAVING_PAGE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theStyleCanChangeWhileTheBrowserIsOpen() {
+        settings.current.value = BrowserSettings(tabSwipeStyle = TabSwipeStyle.Blur)
+        show()
+        open("one")
+        open("two")
+        select(0)
+        compose.runOnUiThread { settings.current.value = BrowserSettings() }
+        frame()
+        frame()
+
+        hold(-150f)
+        assertEquals(-150f, surfaceLeft(), 1f)
+        assertTrue("with its gap: ${faceLeft()}", faceLeft() > width - 149f)
+    }
+
+    @Test
+    fun aSecondFlickIsNeverTakenForATapHoweverSoonItComes() {
+        show()
+        open("one")
+        open("two")
+        open("three")
+        select(0)
+        for (style in TabSwipeStyle.entries) {
+            for (gap in 0..20) {
+                compose.runOnUiThread {
+                    settings.current.value = BrowserSettings(tabSwipeStyle = style)
+                    controller.selectTab(
+                        controller.tabs.value.tabs[0]
+                            .id,
+                    )
+                }
+                compose.mainClock.advanceTimeBy(1_500)
+                flick()
+                repeat(gap) { frame() }
+                flick()
+                compose.mainClock.advanceTimeBy(1_500)
+                assertEquals("$style, $gap frames apart", "three", activeHost())
+                compose.onNodeWithTag(EDITING_SCRIM_TAG).assertDoesNotExist()
+            }
+        }
     }
 
     @Test
@@ -243,7 +308,7 @@ class TabSwipeScreenTest {
             FetchTheme(reducedMotion = reducedMotion) {
                 BrowserScreen(
                     controller = controller,
-                    settings = FakeSettingsRepository(),
+                    settings = settings,
                     window = WindowGeometry(widthDp = 411f, heightDp = 914f),
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
@@ -297,6 +362,23 @@ class TabSwipeScreenTest {
         isDown = true
         frame()
         frame()
+    }
+
+    /** A quick swipe to the next tab, with a frame between its moves. */
+    private fun flick() {
+        val bar = compose.onNodeWithTag(BAR_TAG)
+        bar.performTouchInput { down(center) }
+        repeat(4) {
+            frame()
+            bar.performTouchInput {
+                moveBy(
+                    androidx.compose.ui.geometry
+                        .Offset(-60f, 0f),
+                )
+            }
+        }
+        frame()
+        bar.performTouchInput { up() }
     }
 
     private fun letGo() {

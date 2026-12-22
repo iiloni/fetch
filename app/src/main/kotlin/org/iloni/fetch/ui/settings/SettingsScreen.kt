@@ -71,6 +71,7 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngine
+import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -117,6 +118,7 @@ class SettingsActions(
     val onCollapseStrategy: (CollapseStrategy) -> Unit,
     val onUrlPillSide: (UrlPillSide) -> Unit,
     val onExpandOnlyOnTap: (Boolean) -> Unit,
+    val onTabSwipeStyle: (TabSwipeStyle) -> Unit,
     val onThemeMode: (ThemeMode) -> Unit,
     val onLiveBlur: (Boolean) -> Unit,
     val onAppIcon: (AppIcon) -> Unit,
@@ -129,7 +131,7 @@ class SettingsActions(
 
 /**
  * The v1 Settings screen (spec: Settings), one topic to a [page] ([SettingsPage]): the search
- * engine; how the bar gets out of the way and the address's side on wide screens; theme, live
+ * engine; how the bar gets out of the way, how a swipe on it changes tabs and the address's side on wide screens; theme, live
  * blur and the app icon; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
  * bar's anchor is not offered: v1 keeps it at the bottom.
  *
@@ -512,6 +514,8 @@ internal fun searchEngineTag(engine: SearchEngine) = "settings_search_${engine.i
 
 internal fun collapseTag(strategy: CollapseStrategy) = "settings_collapse_${strategy.name}"
 
+internal fun tabSwipeTag(style: TabSwipeStyle) = "settings_tab_swipe_${style.name}"
+
 internal fun pillSideTag(side: UrlPillSide) = "settings_pill_side_${side.name}"
 
 internal fun themeTag(mode: ThemeMode) = "settings_theme_${mode.name}"
@@ -552,7 +556,7 @@ private fun SettingsScreenPreview() {
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
             about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             onBack = {},
         )
     }

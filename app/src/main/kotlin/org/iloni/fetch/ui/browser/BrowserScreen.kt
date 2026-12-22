@@ -90,6 +90,7 @@ import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchStatusBarEdge
@@ -594,6 +595,7 @@ fun BrowserScreen(
                     backend = debug.renderBackend,
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
+                    swipeStyle = browserSettings.tabSwipeStyle,
                     // Fetch's own new tab page sits over a blank page: nothing to refresh.
                     onPull = { distance ->
                         if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
@@ -622,7 +624,7 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // It slides with its page. The page a swipe brings in has its own, which fades in over
+            // It slides, or fades, with its page. The page a swipe brings in has its own, which fades in over
             // its face's rather than from the color of the page before it.
             val shownSlot = pageStack.shown?.slot ?: 0
             key(shownSlot) {
@@ -633,8 +635,12 @@ fun BrowserScreen(
                     modifier =
                         Modifier
                             .align(Alignment.TopCenter)
-                            .graphicsLayer { translationX = pageStack.slide.offsetOf(shownSlot) }
-                            .testTag(STATUS_BAR_EDGE_TAG),
+                            .graphicsLayer {
+                                when (browserSettings.tabSwipeStyle) {
+                                    TabSwipeStyle.Slide -> translationX = pageStack.slide.offsetOf(shownSlot)
+                                    TabSwipeStyle.Blur -> alpha = pageStack.presenceOf(shownSlot)
+                                }
+                            }.testTag(STATUS_BAR_EDGE_TAG),
                     page = pageEdge,
                     pageColor = pageColors?.veryTop,
                     backgroundColor = pageColors?.background,

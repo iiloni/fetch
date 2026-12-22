@@ -21,6 +21,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -142,6 +143,26 @@ private fun ToolbarPage(
             onCheckedChange = actions.onExpandOnlyOnTap,
             enabled = !hiding,
             modifier = Modifier.testTag(SETTINGS_EXPAND_ON_TAP_TAG),
+        )
+    }
+    SettingsGroup(
+        title = stringResource(R.string.settings_tab_swipe_title),
+        footer = stringResource(R.string.settings_tab_swipe_footer),
+    ) {
+        SettingsSegmentedRow(
+            title = stringResource(R.string.settings_tab_swipe),
+            options = TabSwipeStyle.entries,
+            selected = settings.tabSwipeStyle,
+            label = { style ->
+                stringResource(
+                    when (style) {
+                        TabSwipeStyle.Slide -> R.string.settings_tab_swipe_slide
+                        TabSwipeStyle.Blur -> R.string.settings_tab_swipe_blur
+                    },
+                )
+            },
+            onSelect = actions.onTabSwipeStyle,
+            optionTag = ::tabSwipeTag,
         )
     }
     SettingsGroup(

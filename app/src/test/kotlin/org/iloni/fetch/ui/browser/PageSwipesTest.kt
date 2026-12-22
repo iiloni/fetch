@@ -383,6 +383,62 @@ class PageSwipesTest {
         assertEquals("the status bar still slides with b", "b", shown())
     }
 
+    // Blurring into one another
+
+    @Test
+    fun thePageLeavingFadesOverTheOneComingIn() {
+        show()
+        assertNull("one page, whole", stack.over)
+        drag(-250f)
+        assertEquals("b", tabIn(stack.over))
+        assertEquals(0.75f, stack.presenceOf(layer("b").slot), 0.001f)
+        assertEquals(0.25f, stack.presenceOf(face("c").slot), 0.001f)
+
+        swipeOn(PillSwipe.NextTab, to = "c")
+        frames(3)
+        assertEquals("still the page leaving, over the face", "b", tabIn(stack.over))
+        ready("c")
+        settle()
+        assertAtRest("c")
+        assertNull(stack.over)
+        assertEquals(1f, stack.presenceOf(layer("c").slot))
+    }
+
+    @Test
+    fun pastTheLastTabThePageHasNothingToFadeInto() {
+        active = "e"
+        show()
+        drag(-90f)
+        assertNull(stack.over)
+        assertEquals(1f, stack.presenceOf(layer("e").slot))
+    }
+
+    @Test
+    fun betweenTwoFacesOneStillFadesOverTheOther() {
+        show()
+        drag(-900f)
+        swipeOn(PillSwipe.NextTab, to = "c")
+        // Caught again before c's page is ready, and dragged on to d.
+        drag(-400f)
+        assertEquals(listOf("c", "d"), faces().takeLast(2))
+        assertEquals(
+            "c",
+            stack.over?.let { slot ->
+                stack.faces
+                    .single { it.slot == slot }
+                    .tab.tabId
+            },
+        )
+        val shares = stack.faces.takeLast(2).map { stack.presenceOf(it.slot) }
+        assertEquals("together they make one page", 1f, shares.sum(), 0.001f)
+    }
+
+    private fun tabIn(slot: Int?) =
+        stack.layers
+            .singleOrNull { it.slot == slot }
+            ?.content
+            ?.tabId
+
     private fun drag(offset: Float) = change { swipes.onDrag(offset) }
 
     private fun release(

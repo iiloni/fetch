@@ -36,7 +36,8 @@ internal class PageSlide(
     var position by mutableFloatStateOf(0f)
         private set
 
-    private var width by mutableFloatStateOf(0f)
+    var width by mutableFloatStateOf(0f)
+        private set
     private var gap by mutableFloatStateOf(0f)
 
     /** Where the strip was when the finger took it; null while no finger holds it. */
@@ -49,7 +50,7 @@ internal class PageSlide(
 
     val isDragged: Boolean get() = heldAt != null
 
-    /** The page area is [width] pixels wide, and its pages slide [gap] pixels apart. */
+    /** The page area is [width] pixels wide, and its pages stand [gap] pixels apart. */
     fun measure(
         width: Float,
         gap: Float,
