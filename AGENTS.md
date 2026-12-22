@@ -88,7 +88,10 @@ controls growing in at their own pace once the glass has passed them, and going 
 off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view) and a few seconds' undo
-for a closed regular tab), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
+for a closed regular tab: its card goes as the button is tapped or the swipe let go, and the undo
+bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
+switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
+place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
 `ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
 private tab shows only its explanation), the private-tab confirmation before a link leaves
