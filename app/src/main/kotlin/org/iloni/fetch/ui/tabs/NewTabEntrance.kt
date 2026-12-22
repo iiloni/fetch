@@ -128,7 +128,7 @@ class NewTabEntrance internal constructor(
         flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId, overTab, overPage, overNewTab)
     }
 
-    /** Starts at the switcher's New tab [button]; the switcher runs it as it leaves ([run]). */
+    /** Starts at the switcher's New tab [button]; the switcher runs it as it leaves. */
     internal fun beginFromSwitcher(button: Rect?) {
         flight = Flight(button?.takeUnless { it.isEmpty }, true, null, null, null, overNewTab = false)
     }
