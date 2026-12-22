@@ -32,6 +32,7 @@ You need JDK 21 and the Android SDK (platform `android-37.2`, build-tools 36.0.0
 ./scripts/dev.sh build     # assemble Fetch Dev (debug); `build stable release` for release APKs
 ./scripts/dev.sh android   # build Fetch Dev, install it on the device and open it
 ./scripts/dev.sh android --static  # the same with an optimized (R8) build, installed over the debug one
+./scripts/dev.sh android --watch   # live reload: rebuild, reinstall and reopen on each save
 ./scripts/dev.sh format    # apply ktlint formatting
 ```
 

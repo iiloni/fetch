@@ -308,7 +308,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
@@ -341,6 +341,10 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   `devRelease`. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
   `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
+- `./scripts/dev.sh android --watch`: live reload. After the first install it rebuilds
+  `devDebug`, reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the
+  Gradle files (`inotifywait`, else `scripts/watch-sources.py` polls) until Ctrl+C. A failed
+  build waits for the next save. It does not combine with `--static`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
   `adb devices` first and keep at most one worker emulator running at a time. Always name an
   emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.

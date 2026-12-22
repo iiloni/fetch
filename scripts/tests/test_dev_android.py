@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -38,7 +39,11 @@ for arg; do
     esac
 done
 mkdir -p "$(dirname "$apk")"
-echo apk >"$apk"
+# Like Gradle, leave an up-to-date APK alone.
+if [[ ! -e $apk ]] || [[ -n $(find "$root/app/src" -newer "$apk" -type f) ]]; then
+    sleep 0.01
+    date +%s%N >"$apk"
+fi
 """
 
 FAKE_ADB = r"""#!/usr/bin/env bash
@@ -83,7 +88,12 @@ class Harness:
         test.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.repo = self.tmp / "repo"
         (self.repo / "scripts").mkdir(parents=True)
-        shutil.copy2(SCRIPTS / "dev.sh", self.repo / "scripts/dev.sh")
+        for name in ("dev.sh", "watch-sources.py"):
+            shutil.copy2(SCRIPTS / name, self.repo / "scripts" / name)
+        self.source = self.repo / "app/src/main/kotlin/Main.kt"
+        self.source.parent.mkdir(parents=True)
+        self.source.write_text("fun main() {}\n")
+        (self.repo / "docs").mkdir()
         self._executable(self.repo / "gradlew", FAKE_GRADLEW)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
 
@@ -127,9 +137,10 @@ class AndroidArgumentsTest(unittest.TestCase):
     def setUp(self):
         self.h = Harness(self)
 
-    def test_help_documents_static_and_target(self):
+    def test_help_documents_static_watch_and_target(self):
         usage = self.h.run("help").stdout
-        self.assertIn("android [--static] [--target <serial>] [gradle args]", usage)
+        self.assertIn("android [--static | --watch] [--target <serial>] [gradle args]", usage)
+        self.assertIn("live-reload loop", usage)
         self.assertIn("--fastdeploy", usage)
         self.assertIn("preferred over emulators", usage)
 
@@ -138,6 +149,12 @@ class AndroidArgumentsTest(unittest.TestCase):
             result = self.h.run("android", *args)
             self.assertEqual(result.returncode, 2, args)
             self.assertIn("--target needs a device serial", result.stderr)
+
+    def test_static_and_watch_do_not_combine(self):
+        result = self.h.run("android", "--static", "--watch")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--watch rebuilds devDebug only", result.stderr)
+        self.assertEqual(self.h.log("gradle.log"), [])
 
     def test_unknown_target_is_refused(self):
         for args, env in ((["--target", "tablet-2"], {}), ([], {"ANDROID_SERIAL": "tablet-2"})):
@@ -414,7 +431,7 @@ class OneShotTests:
     def test_a_misconfigured_slot_pool_builds_nothing(self):
         result = self.h.run("android", *self.flags, FETCH_TEST_SLOTS="0")
 
-        self.assertEqual(result.returncode, 2)
+        self.assertNotEqual(result.returncode, 0)
         self.assertIn("FETCH_TEST_SLOTS must be a positive integer", result.stderr)
         self.assertEqual(self.h.log("gradle.log"), [])
         self.assertEqual(self.adb_calls(" install "), [])
@@ -434,6 +451,148 @@ class AndroidStaticTest(OneShotTests, unittest.TestCase):
     task = "assembleDevRelease"
     apk = "release/app-dev-release.apk"
     label = "optimized Fetch Dev"
+
+
+class LiveSession:
+    """A running `dev.sh android --watch` whose output is collected on a thread."""
+
+    def __init__(self, harness: Harness, test: unittest.TestCase, **env: str):
+        self.h = harness
+        self.process = subprocess.Popen(
+            [str(harness.repo / "scripts/dev.sh"), "android", "--watch", "--offline"],
+            env={**harness.env, **env},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        test.addCleanup(self._kill)
+        self.lines: list[str] = []
+        self.reader = threading.Thread(target=self._collect, daemon=True)
+        self.reader.start()
+
+    def _collect(self):
+        for line in self.process.stdout:
+            self.lines.append(line.rstrip("\n"))
+
+    def _drain(self):
+        # The process can exit before the reader has taken its last lines from the pipe. The
+        # timeout is for a stray child that still holds the pipe open.
+        self.reader.join(timeout=5)
+
+    def _kill(self):
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait()
+        self._drain()
+        self.process.stdout.close()
+
+    def wait_for(self, text: str, count: int = 1, timeout: float = 20) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            exited = self.process.poll() is not None
+            if exited:
+                self._drain()
+            if sum(text in line for line in self.lines) >= count:
+                return
+            if exited:
+                break
+            time.sleep(0.05)
+        raise AssertionError(f"Expected {count}x {text!r}; output:\n" + "\n".join(self.lines))
+
+    def interrupt(self) -> int:
+        os.killpg(self.process.pid, signal.SIGINT)
+        status = self.process.wait(timeout=10)
+        self._drain()
+        return status
+
+
+@unittest.skipUnless(HAS_JAVA, "dev.sh needs a JDK on PATH or JAVA_HOME")
+class AndroidLiveReloadTest(unittest.TestCase):
+    watcher = "poll"
+
+    def setUp(self):
+        self.h = Harness(self)
+
+    def assert_slots_free(self):
+        if not HAS_FLOCK:
+            return
+        for lock in (self.h.tmp / "turn/slot-1.lock", self.h.repo / ".git/fetch-turn.lock"):
+            self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, lock)
+
+    def test_rebuilds_on_save_survives_failures_and_stops_cleanly(self):
+        session = LiveSession(self.h, self, FETCH_WATCHER=self.watcher)
+        up_to_date = "Fetch Dev is up to date. Watching"
+        session.wait_for(up_to_date)
+        # Idle in the watcher: no slot or checkout lock is held.
+        self.assert_slots_free()
+
+        # A broken save reports the failure and keeps watching.
+        (self.h.repo / "FAIL").touch()
+        self.h.source.write_text("fun main() {\n")
+        session.wait_for("Build failed; fix the error above")
+        self.assert_slots_free()
+
+        # A burst of saves across modules builds once, then installs and reopens.
+        (self.h.repo / "FAIL").unlink()
+        self.h.source.write_text("fun main() {}\n// edited\n")
+        other = self.h.repo / "core/data/src/main/kotlin/Data.kt"
+        other.parent.mkdir(parents=True)
+        other.write_text("object Data\n")
+        session.wait_for(up_to_date, count=2)
+
+        # Files outside the build inputs are ignored.
+        (self.h.repo / "docs/notes.md").write_text("notes\n")
+        time.sleep(1.5)
+
+        self.assertEqual(session.interrupt(), 130)
+        self.assertIn("Stopped watching.", session.lines)
+        builds = self.h.log("gradle.log")
+        self.assertEqual(len(builds), 3, builds)
+        held = "held" if HAS_FLOCK else "free"
+        self.assertTrue(all(b == f"{held} assembleDevDebug -Pfetch.abi=arm64-v8a --offline" for b in builds), builds)
+        apk = self.h.repo / "app/build/outputs/apk/dev/debug/app-dev-debug.apk"
+        installs = [line for line in self.h.log("adb.log") if " install " in line]
+        self.assertEqual(installs, [f"phone-1 install -r --fastdeploy {apk}"] * 2)
+        launches = [line for line in self.h.log("adb.log") if "am start" in line]
+        self.assertEqual(len(launches), 2)
+        self.assertEqual(list(self.h.tmp.glob("fetch-android.*")), [])
+
+    def test_an_unchanged_apk_is_not_reinstalled(self):
+        session = LiveSession(self.h, self, FETCH_WATCHER=self.watcher)
+        session.wait_for("Fetch Dev is up to date. Watching")
+        # Touching a build file without changing sources leaves the fake APK as it was.
+        (self.h.repo / "settings.gradle.kts").write_text("// settings\n")
+        session.wait_for("The APK is unchanged since the last install")
+
+        self.assertEqual(session.interrupt(), 130)
+        self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
+
+    def test_a_misconfigured_slot_pool_stops_the_session(self):
+        result = self.h.run("android", "--watch", FETCH_WATCHER="poll", FETCH_TEST_SLOTS="0")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("FETCH_TEST_SLOTS must be a positive integer", result.stderr)
+        self.assertIn("No build ran", result.stderr)
+        self.assertNotIn("Build failed", result.stderr)
+        self.assertEqual(list(self.h.tmp.glob("fetch-android.*")), [])
+
+
+@unittest.skipUnless(shutil.which("inotifywait"), "inotifywait is not installed")
+class AndroidLiveReloadInotifyTest(AndroidLiveReloadTest):
+    watcher = ""
+
+    def test_a_parent_directory_named_build_is_still_watched(self):
+        parent = self.h.tmp / "build"
+        parent.mkdir()
+        self.h.repo = self.h.repo.rename(parent / "repo")
+        self.h.source = self.h.repo / "app/src/main/kotlin/Main.kt"
+        session = LiveSession(self.h, self, FETCH_WATCHER=self.watcher)
+        session.wait_for("Fetch Dev is up to date. Watching")
+        self.h.source.write_text("fun main() {}\n// edited\n")
+        session.wait_for("Changed: app/src/main/kotlin/Main.kt.")
+
+        self.assertEqual(session.interrupt(), 130)
 
 
 if __name__ == "__main__":

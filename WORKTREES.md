@@ -17,8 +17,9 @@ are admitted in the kernel's lock order, which is usually, but not strictly, fir
 first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
 Without `flock`, these commands run immediately.
 
-`android` takes a slot (and this checkout's lock) only for its Gradle build and releases it
-before installing on the device, so a slow install never keeps other runs waiting.
+`android` takes a slot (and this checkout's lock) only for each Gradle build and releases it
+before installing on the device, so neither a slow install nor an `android --watch` session
+left open keeps other runs waiting.
 
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer
