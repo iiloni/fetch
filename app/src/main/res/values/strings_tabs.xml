@@ -26,12 +26,77 @@
     </plurals>
     <string name="tabs_done">Done</string>
     <string name="tabs_close_all_private">Close all private tabs</string>
+    <string name="tabs_close_all">Close all tabs</string>
     <string name="tabs_closed">Closed %1$s</string>
+    <plurals name="tabs_closed_count">
+        <item quantity="one">Closed %d tab</item>
+        <item quantity="other">Closed %d tabs</item>
+    </plurals>
     <string name="tabs_undo">Undo</string>
     <string name="tabs_empty_title">No open tabs</string>
     <string name="tabs_empty_body">A new tab starts with your pinned shortcuts.</string>
     <string name="tabs_private_empty_title">No private tabs</string>
     <string name="tabs_private_empty_body">Private tabs keep no history, and their cookies and site data go when the last one closes.</string>
+    <plurals name="tabs_close_private_title">
+        <item quantity="one">Close %d private tab?</item>
+        <item quantity="other">Close %d private tabs?</item>
+    </plurals>
+    <string name="tabs_close_private_body">Private tabs can\'t be brought back.</string>
+
+    <!-- Selecting tabs in the switcher -->
+    <string name="tabs_select">Select tabs</string>
+    <string name="tab_select">Select</string>
+    <string name="tabs_select_end">Stop selecting</string>
+    <plurals name="tabs_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <string name="tabs_select_all">Select all</string>
+    <string name="tabs_deselect">Deselect</string>
+    <string name="tabs_deselect_description">Deselect all</string>
+    <string name="tabs_bulk_group">Group</string>
+    <string name="tabs_bulk_group_description">Group selected tabs</string>
+    <string name="tabs_bulk_bookmark">Bookmark</string>
+    <string name="tabs_bulk_bookmark_description">Bookmark selected tabs</string>
+    <string name="tabs_bulk_close">Close</string>
+    <string name="tabs_bulk_close_description">Close selected tabs</string>
+    <plurals name="tabs_bookmarked">
+        <item quantity="one">Bookmarked %d page</item>
+        <item quantity="other">Bookmarked %d pages</item>
+    </plurals>
+    <string name="tabs_bookmarked_already">Already in your bookmarks</string>
+
+    <!-- Tab groups -->
+    <plurals name="tab_group_count">
+        <item quantity="one">%d tab</item>
+        <item quantity="other">%d tabs</item>
+    </plurals>
+    <string name="tab_group_new">New group</string>
+    <string name="tab_group_edit">Edit group</string>
+    <string name="tab_group_edit_named">Edit group %1$s</string>
+    <string name="tab_group_pick">Move to a group</string>
+    <string name="tab_group_remove">Remove from group</string>
+    <string name="tab_group_ungroup">Ungroup</string>
+    <string name="tab_group_name">Name (optional)</string>
+    <string name="tab_group_create">Create</string>
+    <string name="tab_group_save">Save</string>
+    <string name="tab_group_cancel">Cancel</string>
+    <string name="tab_group_select">Select its tabs</string>
+    <string name="tab_group_collapse">Collapse</string>
+    <string name="tab_group_expand">Expand</string>
+    <string name="tab_group_collapsed">Collapsed</string>
+    <string name="tab_group_expanded">Expanded</string>
+    <!-- The strip's label of a group, and what it reads as; the first is a collapsed one's name and number of tabs. -->
+    <string name="tab_group_label_collapsed">%1$s · %2$d</string>
+    <string name="tab_group_label">Group %1$s</string>
+    <string name="tab_group_in">In group %1$s</string>
+    <string name="tab_group_blue">Blue</string>
+    <string name="tab_group_teal">Teal</string>
+    <string name="tab_group_green">Green</string>
+    <string name="tab_group_amber">Amber</string>
+    <string name="tab_group_rose">Rose</string>
+    <string name="tab_group_slate">Slate</string>
+
     <string name="new_tab_private_title">Private tab</string>
     <string name="new_tab_private_body">Fetch forgets this tab\'s history, cookies and site data when you close your last private tab.</string>
 

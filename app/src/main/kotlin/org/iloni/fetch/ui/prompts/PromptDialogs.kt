@@ -465,7 +465,7 @@ private fun ResubmitDialog(request: EnginePromptRequest.Resubmit) {
 }
 
 @Composable
-private fun promptFieldColors(): TextFieldColors {
+internal fun promptFieldColors(): TextFieldColors {
     val colors = FetchTheme.colors
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = colors.content,

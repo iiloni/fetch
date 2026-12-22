@@ -51,7 +51,6 @@ import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.PRIVATE_TABS_EMPTY_TAG
 import org.iloni.fetch.ui.tabs.PRIVATE_TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TABS_EMPTY_TAG
-import org.iloni.fetch.ui.tabs.TAB_CLOSE_ALL_PRIVATE_TAG
 import org.iloni.fetch.ui.tabs.TAB_DOCK_SHELL_TAG
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
@@ -398,10 +397,10 @@ class MultiTabScreenTest {
         // The switcher opens on the private set and leads back to the regular one, which kept its tab.
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
         compose.onNodeWithTag(PRIVATE_TAB_GRID_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close all private tabs").assertIsDisplayed()
 
         compose.onNodeWithTag(TAB_SEGMENT_REGULAR_TAG).performClick()
-        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close all private tabs").assertDoesNotExist()
         compose.onNode(hasText("One") and hasAncestorTag(TAB_GRID_TAG)).performClick()
         compose.onNodeWithContentDescription("1 open tab").assertIsDisplayed()
         compose.onNodeWithText("one.example").assertIsDisplayed()

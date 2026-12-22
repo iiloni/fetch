@@ -86,7 +86,7 @@ class TabSwitcherColumnsTest {
                             onClose = {},
                             onNewTab = {},
                             onShowPrivate = {},
-                            onCloseAllPrivate = {},
+                            onCloseAll = {},
                             onUndo = {},
                             onDismiss = {},
                         ),

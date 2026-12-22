@@ -94,6 +94,45 @@ class FetchMigrationsTest {
     }
 
     @Test
+    fun version4To5KeepsSavedTabsOutsideAnyGroup() {
+        helper.createDatabase(DB_NAME, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO saved_tabs (id, url, title, position, is_active, session_state_json, thumbnail_path, " +
+                    "updated_at) VALUES ('a', 'https://a.example/', 'A', 0, 0, NULL, NULL, 1000), " +
+                    "('b', 'https://b.example/', 'B', 1, 1, '{\"history\":[]}', '/cache/b', 2000)",
+            )
+        }
+
+        // Validates every table, column and index against 5.json.
+        helper.runMigrationsAndValidate(DB_NAME, 5, true, FetchMigrations.MIGRATION_4_5).use { db ->
+            db
+                .query(
+                    "SELECT id, url, title, position, is_active, session_state_json, thumbnail_path, updated_at, " +
+                        "group_id FROM saved_tabs ORDER BY position",
+                ).use { cursor ->
+                    assertEquals(2, cursor.count)
+                    cursor.moveToFirst()
+                    assertEquals("a", cursor.getString(0))
+                    assertTrue(cursor.isNull(8))
+                    cursor.moveToNext()
+                    assertEquals("b", cursor.getString(0))
+                    assertEquals("https://b.example/", cursor.getString(1))
+                    assertEquals("B", cursor.getString(2))
+                    assertEquals(1, cursor.getInt(3))
+                    assertEquals(1, cursor.getInt(4))
+                    assertEquals("{\"history\":[]}", cursor.getString(5))
+                    assertEquals("/cache/b", cursor.getString(6))
+                    assertEquals(2000L, cursor.getLong(7))
+                    assertTrue(cursor.isNull(8))
+                }
+            db.query("SELECT COUNT(*) FROM tab_groups").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test
     fun roomOpensAMigratedDatabase() =
         runTest {
             helper.createDatabase(DB_NAME, 1).use { db ->

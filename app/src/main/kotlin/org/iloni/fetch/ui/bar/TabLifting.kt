@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 
 /** Takes a tab held in the strip out of it, and carries it with the finger. Positions are the root's. */
@@ -52,7 +53,7 @@ interface TabLift {
  * Press and hold on a chip of the strip lifts its tab out ([TabLift]). It watches ahead of everything
  * else in the strip and takes the touch over only once the hold is up, so taps, the list's scroll
  * and the swipe up stay as they are, and none of them answers a touch that lifted a tab. [inset] is
- * around the list in the strip, and chips under the New tab button, in the last [endZone], do not count.
+ * around the list in the strip, [gap] is the end of every entry's room in it, and chips under the New tab button, in the last [endZone], do not count.
  */
 @Composable
 internal fun Modifier.tabLifting(
@@ -61,6 +62,7 @@ internal fun Modifier.tabLifting(
     tabs: List<TabStripItem>,
     inset: Dp,
     endZone: Dp,
+    gap: Dp,
     enabled: Boolean,
 ): Modifier {
     val latestTabs by rememberUpdatedState(tabs)
@@ -68,11 +70,11 @@ internal fun Modifier.tabLifting(
     val direction = LocalLayoutDirection.current
     if (lift == null || !enabled) return this
     return onPlaced { place.coordinates = it }
-        .pointerInput(lift, list, inset, endZone, direction) {
+        .pointerInput(lift, list, inset, endZone, gap, direction) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val chip =
-                    chipAt(down.position, list, inset.toPx(), endZone.toPx(), size.width, size.height, direction)
+                    chipAt(down.position, list, inset.toPx(), endZone.toPx(), gap.toPx(), size, direction)
                         ?: return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 // Null once the hold is up; anything else is a tap, a scroll or a swipe.
@@ -128,18 +130,18 @@ private fun chipAt(
     list: LazyListState,
     inset: Float,
     endZone: Float,
-    width: Int,
-    height: Int,
+    gap: Float,
+    size: IntSize,
     direction: LayoutDirection,
 ): HitChip? {
-    val fromStart = (if (direction == LayoutDirection.Ltr) at.x else width - at.x) - inset
-    if (fromStart < 0f || fromStart > width - inset * 2 - endZone) return null
+    val fromStart = (if (direction == LayoutDirection.Ltr) at.x else size.width - at.x) - inset
+    if (fromStart < 0f || fromStart > size.width - inset * 2 - endZone) return null
     val item =
-        list.layoutInfo.visibleItemsInfo.firstOrNull { fromStart >= it.offset && fromStart < it.offset + it.size }
+        list.layoutInfo.visibleItemsInfo.firstOrNull { fromStart >= it.offset && fromStart < it.offset + it.size - gap }
             ?: return null
-    val left =
-        if (direction == LayoutDirection.Ltr) inset + item.offset else width - inset - item.offset - item.size
-    return HitChip(item.key as? String ?: return null, Rect(left, inset, left + item.size, height - inset))
+    val width = item.size - gap
+    val left = if (direction == LayoutDirection.Ltr) inset + item.offset else size.width - inset - item.offset - width
+    return HitChip(item.key as? String ?: return null, Rect(left, inset, left + width, size.height - inset))
 }
 
 /** Where the strip is. Not state: only a touch asks. */

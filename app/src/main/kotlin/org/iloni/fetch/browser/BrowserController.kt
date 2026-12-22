@@ -34,7 +34,9 @@ import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.sites.siteOrigin
 import org.iloni.fetch.core.data.tabs.SavedTab
+import org.iloni.fetch.core.data.tabs.SavedTabGroup
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
+import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DesktopModePolicy
@@ -73,9 +75,9 @@ data class DesktopSiteState(
  * wants memory back ([onTrimMemory]), tabs in the background close theirs and keep its state, to
  * open again the same way.
  *
- * Regular tabs are saved to [savedTabs] as they change (order, the active tab, each one's
+ * Regular tabs are saved to [savedTabs] as they change (order, the active tab, their groups, each one's
  * engine state) and restored at launch; their visits go to [history]. Private tabs touch
- * neither, and their pictures, their sites' [favicons] and the state of a suspended one stay in
+ * neither, and their groups, their pictures, their sites' [favicons] and the state of a suspended one stay in
  * memory: nothing of a private tab reaches the disk.
  *
  * Each tab requests desktop pages in the Expanded tier and mobile ones in Compact, unless its
@@ -291,7 +293,7 @@ class BrowserController(
         return tab.id
     }
 
-    /** Puts a new [tab] in its set, after its opener or at the end. */
+    /** Puts a new [tab] in its set, after its opener and in its group, or at the end. */
     private fun add(
         tab: TabModel,
         select: Boolean,
@@ -299,7 +301,8 @@ class BrowserController(
         mutableTabs.update { state ->
             val list = state.tabsOf(tab.isPrivate)
             val position = tab.parentId?.let { list.positionAfterChildrenOf(it) } ?: list.size
-            val added = state.withTabs(tab.isPrivate, list.toMutableList().apply { add(position, tab) })
+            val placed = tab.copy(groupId = list.firstOrNull { it.id == tab.parentId }?.groupId)
+            val added = state.withTabs(tab.isPrivate, list.toMutableList().apply { add(position, placed) })
             if (select) added.showing(tab) else added
         }
     }
@@ -345,14 +348,31 @@ class BrowserController(
         id: String,
         selectInstead: String? = null,
     ) {
-        val tab = mutableTabs.value.find(id) ?: return
-        mutableTabs.update { it.without(tab, selectInstead) }
-        if (tab.isPrivate) holdPrivateContext()
-        release(tab)
+        close(listOfNotNull(mutableTabs.value.find(id)), selectInstead)
+    }
+
+    /**
+     * Closes the tabs with [ids] together, as [closeTab] closes one: whatever shows in the end, none of
+     * them opens on the way there. A group left without tabs is gone.
+     */
+    fun closeTabs(ids: Collection<String>) {
+        val closing = ids.toSet()
+        val state = mutableTabs.value
+        close((state.normalTabs + state.privateTabs).filter { it.id in closing })
+    }
+
+    private fun close(
+        tabs: List<TabModel>,
+        selectInstead: String? = null,
+    ) {
+        if (tabs.isEmpty()) return
+        mutableTabs.update { state -> tabs.fold(state) { left, tab -> left.without(tab, selectInstead) } }
+        if (tabs.any { it.isPrivate }) holdPrivateContext()
+        tabs.forEach(::release)
         keepATab()
         if (mutableTabs.value.privateTabs.isEmpty()) endPrivateBrowsing()
         syncActiveSession()
-        if (!tab.isPrivate) stripChanged()
+        if (tabs.any { !it.isPrivate }) stripChanged()
     }
 
     /** Closes every private tab and returns to regular browsing. */
@@ -368,6 +388,7 @@ class BrowserController(
                 activePrivateTabId = null,
                 mode = BrowsingMode.Normal,
                 privateSplit = null,
+                privateGroups = emptyList(),
             )
         }
         keepATab()
@@ -386,6 +407,52 @@ class BrowserController(
         val active = (if (isPrivate) state.activePrivateTabId else state.activeNormalTabId) ?: target.last().id
         captureLeaving { mutableTabs.update { it.showing(target.first { tab -> tab.id == active }) } }
         syncActiveSession()
+    }
+
+    // Groups (ADR 0007). They only arrange the tabs: none of these changes which tab shows.
+
+    /**
+     * Gathers the tabs with [ids], all of one set, into a new group where the first of them stands,
+     * out of any group they were in. Returns its id, or null when there is nothing to group.
+     */
+    fun groupTabs(
+        ids: Collection<String>,
+        name: String,
+        color: TabGroupColor,
+    ): String? {
+        val group = TabGroup(UUID.randomUUID().toString(), name.trim(), color)
+        return group.id.takeIf { regroup(mutableTabs.value.grouping(ids.toSet(), group)) }
+    }
+
+    /** Moves the tabs with [ids] to the end of the group [groupId], of the same set. */
+    fun addToGroup(
+        ids: Collection<String>,
+        groupId: String,
+    ): Boolean = regroup(mutableTabs.value.addingToGroup(ids.toSet(), groupId))
+
+    /** Takes the tabs with [ids] out of their groups. They stay open, right after the group they left. */
+    fun removeFromGroup(ids: Collection<String>): Boolean = regroup(mutableTabs.value.removingFromGroups(ids.toSet()))
+
+    /** Dissolves the group [groupId]; its tabs stay open where they are. */
+    fun ungroup(groupId: String): Boolean = regroup(mutableTabs.value.ungrouping(groupId))
+
+    fun updateGroup(
+        groupId: String,
+        name: String,
+        color: TabGroupColor,
+    ): Boolean = regroup(mutableTabs.value.changingGroup(groupId) { it.copy(name = name.trim(), color = color) })
+
+    /** Folds the group [groupId] away, or unfolds it. */
+    fun toggleGroup(groupId: String): Boolean =
+        regroup(mutableTabs.value.changingGroup(groupId) { it.copy(isCollapsed = !it.isCollapsed) })
+
+    /** False when there is nothing to change. A change to private groups alone is not one to save. */
+    private fun regroup(state: BrowserTabsState?): Boolean {
+        val before = mutableTabs.value
+        if (state == null || state == before) return false
+        mutableTabs.value = state
+        if (state.normalTabs != before.normalTabs || state.normalGroups != before.normalGroups) stripChanged()
+        return true
     }
 
     // Split view (ADR 0003): two tabs of the set showing, side by side in the Expanded tier. The
@@ -1180,8 +1247,11 @@ class BrowserController(
     // Restoring and saving
 
     private suspend fun restore() {
+        var savedGroups = emptyList<TabGroup>()
         val saved =
             try {
+                savedGroups =
+                    savedTabs.restoreGroups().map { TabGroup(it.id, it.name, it.color, it.isCollapsed) }
                 savedTabs.restore()
             } catch (e: CancellationException) {
                 throw e
@@ -1206,12 +1276,13 @@ class BrowserController(
             val restored =
                 saved
                     .filter { it.id !in opened }
-                    .map { TabModel(id = it.id, isPrivate = false, url = it.url, title = it.title) }
-            state.copy(
-                normalTabs = restored + state.normalTabs,
-                activeNormalTabId = state.activeNormalTabId ?: savedActive,
-                isRestored = true,
-            )
+                    .map {
+                        TabModel(id = it.id, isPrivate = false, url = it.url, title = it.title, groupId = it.groupId)
+                    }
+            val groups = savedGroups + state.normalGroups
+            state
+                .withTabs(isPrivate = false, (restored + state.normalTabs).tidied(groups), groups)
+                .copy(activeNormalTabId = state.activeNormalTabId ?: savedActive, isRestored = true)
         }
         keepATab()
         syncActiveSession()
@@ -1245,13 +1316,23 @@ class BrowserController(
                 ->
                 tab.toSaved(index, tab.id == state.activeNormalTabId, now)
             }
+        val groups = state.normalGroups.map { SavedTabGroup(it.id, it.name, it.color, it.isCollapsed, now) }
         persistLock.withLock {
             withContext(NonCancellable) {
                 try {
                     when {
-                        wholeStrip && !savedTabsUnread -> savedTabs.replaceAll(all)
-                        wholeStrip -> all.forEach { savedTabs.save(it) }
-                        else -> all.filter { it.id in changed }.forEach { savedTabs.save(it) }
+                        wholeStrip && !savedTabsUnread -> {
+                            savedTabs.replaceAll(all, groups)
+                        }
+
+                        wholeStrip -> {
+                            groups.forEach { savedTabs.saveGroup(it) }
+                            all.forEach { savedTabs.save(it) }
+                        }
+
+                        else -> {
+                            all.filter { it.id in changed }.forEach { savedTabs.save(it) }
+                        }
                     }
                 } catch (e: Exception) {
                     onError("Could not save tabs", e)
@@ -1277,6 +1358,7 @@ class BrowserController(
             sessionStateJson = live[id]?.session?.saveState() ?: pendingStates[id],
             thumbnailPath = thumbnails.savedPath(id),
             updatedAtEpochMs = now,
+            groupId = groupId,
         )
     }
 
@@ -1337,13 +1419,6 @@ class BrowserController(
 
 // State transitions, pure.
 
-private fun BrowserTabsState.tabsOf(isPrivate: Boolean): List<TabModel> = if (isPrivate) privateTabs else normalTabs
-
-private fun BrowserTabsState.withTabs(
-    isPrivate: Boolean,
-    tabs: List<TabModel>,
-): BrowserTabsState = if (isPrivate) copy(privateTabs = tabs) else copy(normalTabs = tabs)
-
 /** Shows [tab], switching to its set. */
 private fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState =
     if (tab.isPrivate) {
@@ -1361,19 +1436,10 @@ private fun BrowserTabsState.updating(
         privateTabs = privateTabs.map { if (it.id == id) transform(it) else it },
     )
 
-/** Where a tab opened from [parentId] goes: after it and the tabs it already opened. */
-private fun List<TabModel>.positionAfterChildrenOf(parentId: String): Int? {
-    val parent = indexOfFirst { it.id == parentId }
-    if (parent < 0) return null
-    var position = parent + 1
-    while (position < size && this[position].parentId == parentId) position++
-    return position
-}
-
 /**
  * The state without [tab], which ends a split view it was in. If it was its set's active tab,
- * [preferred] (when still open), the tab beside it in split view or the tab now in its place, else
- * the one before, becomes active. Tabs it opened forget it.
+ * [preferred] (when still open), the tab beside it in split view or its [neighborOf] becomes active.
+ * Tabs it opened forget it, and a group it was the last of is gone.
  * Without private tabs left, private browsing ends.
  */
 internal fun BrowserTabsState.without(
@@ -1401,18 +1467,17 @@ internal fun BrowserTabsState.without(
             active
         } else {
             (preferred ?: pair?.other(tab.id))?.takeIf { id -> remaining.any { it.id == id } }
-                ?: remaining.getOrNull(index)?.id
-                ?: remaining.getOrNull(index - 1)?.id
+                ?: remaining.neighborOf(index, tab.groupId, groupsOf(tab.isPrivate))?.id
         }
+    val left = withTabs(tab.isPrivate, remaining)
     return if (tab.isPrivate) {
-        copy(
-            privateTabs = remaining,
+        left.copy(
             activePrivateTabId = nextActive,
             mode = if (remaining.isEmpty()) BrowsingMode.Normal else mode,
             privateSplit = split,
         )
     } else {
-        copy(normalTabs = remaining, activeNormalTabId = nextActive, normalSplit = split)
+        left.copy(activeNormalTabId = nextActive, normalSplit = split)
     }
 }
 

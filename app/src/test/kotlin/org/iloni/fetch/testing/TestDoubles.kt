@@ -31,6 +31,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTab
+import org.iloni.fetch.core.data.tabs.SavedTabGroup
 import org.iloni.fetch.core.data.tabs.SavedTabRepository
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
@@ -144,9 +145,29 @@ class FakeSavedTabRepository(
         return state.value
     }
 
-    override suspend fun replaceAll(tabs: List<SavedTab>) {
+    val groups = MutableStateFlow(emptyList<SavedTabGroup>())
+
+    /** Each write's groups, as [writes] has its tabs. */
+    val groupWrites = mutableListOf<List<SavedTabGroup>>()
+
+    override fun groups(): Flow<List<SavedTabGroup>> = groups
+
+    override suspend fun restoreGroups(): List<SavedTabGroup> = groups.value
+
+    override suspend fun saveGroup(group: SavedTabGroup) {
+        groupWrites += listOf(group)
+        groups.update { all -> all.filterNot { it.id == group.id } + group }
+    }
+
+    override suspend fun replaceAll(
+        tabs: List<SavedTab>,
+        groups: List<SavedTabGroup>,
+    ) {
         require(tabs.count { it.isActive } <= 1)
+        require(tabs.all { tab -> tab.groupId == null || groups.any { it.id == tab.groupId } })
         writes += tabs
+        groupWrites += groups
+        this.groups.value = groups
         state.value = tabs.mapIndexed { index, tab -> tab.copy(position = index) }
     }
 
@@ -171,6 +192,7 @@ class FakeSavedTabRepository(
 
     override suspend fun clear() {
         state.value = emptyList()
+        groups.value = emptyList()
     }
 }
 

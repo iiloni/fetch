@@ -5,15 +5,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +58,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import kotlinx.coroutines.delay
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.design.FetchPopover
@@ -76,8 +70,10 @@ import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.rememberHoldToName
 import kotlin.math.roundToInt
 
 @Immutable
@@ -219,36 +215,14 @@ private fun SplitButton(
     onClick: () -> Unit,
     onName: (Boolean) -> Unit,
 ) {
-    val haptics = FetchTheme.haptics
     val label = stringResource(option.label)
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    var held by remember { mutableStateOf(false) }
-    LaunchedEffect(held, pressed) {
-        if (held && !pressed) {
-            delay(TOOLTIP_LINGER_MS)
-            held = false
-        }
-    }
-    val latestOnName by rememberUpdatedState(onName)
-    LaunchedEffect(held || hovered) { latestOnName(held || hovered) }
+    val hold = rememberHoldToName(onName)
     Box(
         Modifier
             .size(BUTTON_HEIGHT)
             .clip(CircleShape)
-            .combinedClickable(
-                interactionSource = interactions,
-                indication = LocalIndication.current,
-                enabled = enabled,
-                role = Role.Button,
-                hapticFeedbackEnabled = false,
-                onLongClick = {
-                    haptics.holdArm()
-                    held = true
-                },
-                onClick = onClick,
-            ).semantics { contentDescription = label }
+            .holdToName(hold, enabled, onClick)
+            .semantics { contentDescription = label }
             .testTag(option.tag),
         contentAlignment = Alignment.Center,
     ) {
@@ -466,9 +440,6 @@ private val PILL_HEIGHT = BUTTON_HEIGHT * SplitOption.entries.size + PILL_INSET 
 private const val REVEAL_FROM = 0.4f
 
 private val TOOLTIP_GAP = 8.dp
-
-/** How long a name stays after the finger lifts, to be read. */
-private const val TOOLTIP_LINGER_MS = 1_000L
 
 const val SPLIT_DIVIDER_TAG = "split_divider"
 const val SPLIT_MENU_TAG = "split_menu"

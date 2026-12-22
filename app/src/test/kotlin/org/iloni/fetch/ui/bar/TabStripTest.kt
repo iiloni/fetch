@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,10 +14,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -31,9 +34,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
@@ -69,6 +74,7 @@ class TabStripTest {
 
     /** Dark glass over the light window, so the active backing stands out from the strip. */
     private var dark = false
+    private var direction = LayoutDirection.Ltr
 
     private fun show(tabs: List<TabStripItem>) {
         shown = tabs
@@ -76,20 +82,22 @@ class TabStripTest {
             FetchTheme(darkTheme = dark) {
                 colors = FetchTheme.colors
                 list = rememberLazyListState()
-                TabStrip(
-                    tabs = shown,
-                    isPrivate = isPrivate,
-                    actions =
-                        TabStripActions(
-                            onSelect = { selected += it },
-                            onClose = { closed += it },
-                            onNewTab = { newTabs++ },
-                            onSwipeUp = { swipesUp++ },
-                        ),
-                    list = list,
-                    modifier = Modifier.width(600.dp),
-                    swipeable = swipeable,
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    TabStrip(
+                        tabs = shown,
+                        isPrivate = isPrivate,
+                        actions =
+                            TabStripActions(
+                                onSelect = { selected += it },
+                                onClose = { closed += it },
+                                onNewTab = { newTabs++ },
+                                onSwipeUp = { swipesUp++ },
+                            ),
+                        list = list,
+                        modifier = Modifier.width(600.dp),
+                        swipeable = swipeable,
+                    )
+                }
             }
         }
     }
@@ -205,6 +213,8 @@ class TabStripTest {
             .onAllNodesWithTag(TAB_CHIP_TAG)
             .fetchSemanticsNodes()
             .map { it.boundsInRoot }
+            // One that has yet to get any room, or has none left, is nowhere.
+            .filter { it.width > 0f }
             .sortedBy { it.left }
 
     /** The strip's color just inside [index]'s chip, clear of its monogram, title and close. */
@@ -219,6 +229,97 @@ class TabStripTest {
         a: Color,
         b: Color,
     ) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
+
+    // Tab groups
+
+    private fun grouped(
+        collapsed: Boolean,
+        active: Int = 0,
+    ): List<TabStripItem> {
+        val group = TabStripGroup("g", "", TabGroupColor.Teal, collapsed, count = 3)
+        return tabs(3, active).map { it.copy(group = group) }
+    }
+
+    @Test
+    fun aGroupStandsOnOneUnbrokenTint() = assertUnbrokenTint()
+
+    @Test
+    fun soItDoesReadFromRightToLeft() {
+        direction = LayoutDirection.Rtl
+        assertUnbrokenTint()
+    }
+
+    /** Along the chips' top edge, clear of the label's tag and what is on the chips, from the label to the active tab. */
+    private fun assertUnbrokenTint() {
+        dark = true
+        show(grouped(collapsed = false, active = 2))
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val active = chip("Tab 2").boundsPx()
+        val y = (active.top + 2.dp.px() - strip.top).toInt()
+        val along =
+            if (direction == LayoutDirection.Ltr) {
+                24.dp.px().toInt()..(active.left - 6.dp.px() - strip.left).toInt()
+            } else {
+                (active.right + 6.dp.px() - strip.left).toInt()..(strip.width - 24.dp.px()).toInt()
+            }
+        assertTrue("it spans the label and two chips", along.count() > 300.dp.px())
+
+        fun colors() =
+            compose.onNodeWithTag(TAB_STRIP_TAG).captureToImage().toPixelMap().let { pixels ->
+                along.map { pixels[it, y] }
+            }
+        val tint = colors()
+        tint.forEachIndexed { x, color -> assertTrue("a seam at $x", distance(tint[0], color) < 0.02f) }
+        compose.runOnIdle { shown = tabs(3, active = 2) }
+        assertTrue("it is tinted", distance(tint[0], colors()[0]) > 0.02f)
+    }
+
+    @Test
+    fun groupingTheFirstTabsOfALongStripShowsTheirLabel() {
+        show(tabs(14))
+        val group = TabStripGroup("g", "", TabGroupColor.Teal, isCollapsed = false, count = 2)
+        compose.runOnIdle { shown = shown.mapIndexed { index, tab -> if (index < 2) tab.copy(group = group) else tab } }
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).boundsPx()
+        assertNear(strip.left + 4.dp.px(), compose.onNodeWithTag(TAB_STRIP_GROUP_TAG).boundsPx().left)
+    }
+
+    @Test
+    fun foldingAGroupResizesItsChipsWithoutAJump() {
+        show(grouped(collapsed = false))
+        val open = chips()[0].width
+        compose.mainClock.autoAdvance = false
+        for (collapsed in listOf(true, false)) {
+            val from = chips()[0].width
+            shown = grouped(collapsed)
+            val widths = mutableListOf(from)
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                widths += chips()[0].width
+                // The close control keeps to the chip's end all the way.
+                val close = compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[0].boundsPx()
+                assertNear(chips()[0].right, close.right)
+            }
+            val whole = abs(widths.last() - from)
+            assertTrue("it is resized", whole > 24.dp.px())
+            val largest = widths.zipWithNext { a, b -> abs(b - a) }.max()
+            assertTrue("$largest of $whole in one frame", largest < whole / 4)
+        }
+        assertNear(open, chips()[0].width)
+    }
+
+    @Test
+    fun aChipFoldingAwayTakesNoTouch() {
+        show(grouped(collapsed = false))
+        compose.mainClock.autoAdvance = false
+        shown = grouped(collapsed = true)
+        compose.waitForIdle()
+        repeat(6) { compose.mainClock.advanceTimeByFrame() }
+        chip("Tab 1").assertIsNotEnabled()
+        // Nor does it gain a close control as the chips around it get the room for one.
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true).assertCountEquals(1)
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        chip("Tab 1").assertDoesNotExist()
+    }
 
     // The new tab end
 
