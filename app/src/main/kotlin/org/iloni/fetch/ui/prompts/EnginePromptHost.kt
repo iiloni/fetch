@@ -19,6 +19,7 @@ import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequest
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.ui.KeyboardPrivacy
 
 /**
  * Answers what [session]'s page is waiting on: its dialogs (`alert()`, `confirm()`,
@@ -37,7 +38,12 @@ fun EnginePromptHost(
 ) {
     Box(modifier) {
         // A new session gets its own launchers, so a late result never answers another tab.
-        if (session != null) key(session) { SessionPrompts(session) }
+        if (session != null) {
+            key(session) {
+                // By the page that asks: a preview's or the other pane's, not always the active tab's.
+                KeyboardPrivacy(session.isPrivate) { SessionPrompts(session) }
+            }
+        }
     }
 }
 

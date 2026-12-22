@@ -293,7 +293,11 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   Private tabs keep theirs in memory until private browsing ends.
 - **Private tabs** are isolated: their cookies, storage, cache and history are kept apart
   from regular tabs and discarded when the last private tab closes. Their site icons are
-  fetched in the private context and kept in memory only.
+  fetched in the private context and kept in memory only. The keyboard is asked not to learn from
+  what is typed in private browsing: in the address, Find in page, the search and bookmark fields of
+  the sheets, a private group's name and the dialogs of private pages, as the engine asks for the
+  pages' own fields. It is only a request, which a keyboard app may ignore, so Fetch does not
+  promise it **(default)**.
 - **Background tabs** are suspended when Android asks for memory back or Fetch leaves the
   screen, and reopen where they were when next shown. The active tab and tabs with media never
   are **(default)**.

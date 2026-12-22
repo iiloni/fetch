@@ -1034,6 +1034,7 @@ fun BrowserScreen(
                 TabGroupDialog(
                     group = group,
                     color = group.color,
+                    isPrivate = group in tabs.privateGroups,
                     onSave = { name, color ->
                         editedGroup = null
                         controller.updateGroup(group.id, name, color)
@@ -1067,6 +1068,7 @@ fun BrowserScreen(
                             isDarkPaused = darkSite.isPaused,
                         )
                     },
+                isPrivate = tabs.isPrivate,
                 back = sheetBack,
             )
             val splits = tier == LayoutTier.Expanded
