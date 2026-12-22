@@ -60,7 +60,7 @@ kept clear of the status bar and, in landscape, of a side navigation bar or cuto
 the status bar taking the page's color at its very top (read while the page sits there, kept per
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
 page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the bottom of
-the page under feathered glass behind the full bar in either tier (`BarEdge`, over
+the page under feathered glass from below the full bar to halfway up it, in either tier (`BarEdge`, over
 `fetchGlassEdge`, between the page and the bar; `barEdgeVisible`: only while the bar is browsing
 a loaded page, fading out as it collapses, hides, edits or finds, for the page's keyboard,
 fullscreen and picture-in-picture, and under the tab switcher and Settings), the thick-glass

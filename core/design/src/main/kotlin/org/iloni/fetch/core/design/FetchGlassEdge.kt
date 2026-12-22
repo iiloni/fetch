@@ -6,19 +6,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 
 /** The screen edge a [fetchGlassEdge] stands at. */
 enum class FetchGlassEdge { Top, Bottom }
-
-/** The sizes of [fetchGlassEdge]. */
-object FetchGlassEdgeDefaults {
-    /** How far a band reaches past whatever floats over it, for its feather to ease out in. */
-    val Feather: Dp = 32.dp
-}
 
 /**
  * The glass that content scrolls under at an [edge] of the screen, after Catch's: thin

@@ -46,8 +46,8 @@ the status bar takes the page's own background color, with its icons light or da
 Once the page's content scrolls under it, the status bar fades to the page's top edge blurred
 under the same glass, following the page as it scrolls and feathering out over the top of the
 page (flat glass where the page cannot be blurred). While the bar is in its full Browsing form
-over a page, in either tier, the bottom of the page scrolls under the same glass behind the bar,
-feathering out above it; it fades out as the bar collapses or hides, and for editing and Find in
+over a page, in either tier, the page scrolls under the same glass in the space below the bar,
+feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
 ### Gestures

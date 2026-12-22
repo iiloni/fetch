@@ -14,24 +14,20 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.design.FetchGlassEdge
-import org.iloni.fetch.core.design.FetchGlassEdgeDefaults
-import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassEdge
 
 /**
  * The glass the page scrolls under at the bottom of the screen, behind the full bar in either
- * tier: solid along the edge, easing out behind the pill to clear just above it
- * ([fetchGlassEdge]). It is as wide as the window and fades with [visible], which the screen
- * turns off for every other form of the bar and whatever covers the page.
+ * tier: solid along the edge, easing out to clear halfway up the bar, so none of the page above
+ * the bar is under it ([fetchGlassEdge]). It is as wide as the window and fades with [visible],
+ * which the screen turns off for every other form of the bar and whatever covers the page.
  *
  * It also waits while the tab switcher has the bar's pill ([BarAnchor.lent]), so it fades in once
  * the page is back rather than appearing whole from behind the switcher's last frame.
  *
- * Without transparency there is nothing to feather, so the band ends crisp at the bar's own top
- * margin. Place it over the page and under the bar: both blur the page itself, so the pill's glass
+ * Place it over the page and under the bar: both blur the page itself, so the pill's glass
  * never blurs this one. It takes no touches and says nothing to accessibility services.
  */
 @Composable
@@ -42,7 +38,6 @@ internal fun BarEdge(
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
-    val glass = FetchTheme.glass
     AnimatedVisibility(
         visible = visible && !anchor.lent,
         modifier = modifier,
@@ -55,12 +50,11 @@ internal fun BarEdge(
                 .union(WindowInsets.displayCutout)
                 .asPaddingValues()
                 .calculateBottomPadding()
-        val feather = if (glass.mode == FetchGlassMode.Solid) 0.dp else FetchGlassEdgeDefaults.Feather
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(inset + spacing.pillHeight + spacing.pillMargin * 2 + feather)
-                .fetchGlassEdge(glass, FetchGlassEdge.Bottom)
+                .height(inset + spacing.pillMargin + spacing.pillHeight / 2)
+                .fetchGlassEdge(FetchTheme.glass, FetchGlassEdge.Bottom)
                 .testTag(BAR_EDGE_TAG),
         )
     }

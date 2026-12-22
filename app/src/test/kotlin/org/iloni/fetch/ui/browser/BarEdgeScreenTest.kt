@@ -35,7 +35,6 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
-import org.iloni.fetch.core.design.FetchGlassEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LightFetchColors
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -259,12 +258,12 @@ class BarEdgeScreenTest {
         compose
             .onNodeWithTag(BAR_EDGE_TAG)
             .assertWidthIsEqualTo(window.widthDp.dp)
-            .assertHeightIsEqualTo(BAR_BAND + FetchGlassEdgeDefaults.Feather)
+            .assertHeightIsEqualTo(BAR_BAND)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         val edge = compose.onNodeWithTag(BAR_EDGE_TAG).getBoundsInRoot()
         val pill = compose.onNodeWithTag(BAR_TAG).getBoundsInRoot()
         assertEquals(compose.onRoot().getBoundsInRoot().bottom, edge.bottom)
-        assertTrue("the feather starts above the pill", edge.top + FetchGlassEdgeDefaults.Feather <= pill.top)
+        assertEquals("it ends halfway up the pill", (pill.top + pill.bottom).value / 2, edge.top.value, 0.5f)
     }
 
     private fun assertShown() = compose.onNodeWithTag(BAR_EDGE_TAG).assertExists()
@@ -351,8 +350,8 @@ class BarEdgeScreenTest {
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val KEYBOARD = 300.dp
 
-        /** The pill (56 dp) and its margins, in a window with no navigation bar. */
-        val BAR_BAND = 80.dp
+        /** The margin below the pill and half the pill (56 dp), in a window with no navigation bar. */
+        val BAR_BAND = 40.dp
         const val FADE_SAMPLE_MS = 48L
         const val MAX_STEP = 3
     }

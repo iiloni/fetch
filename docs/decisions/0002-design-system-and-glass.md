@@ -112,18 +112,19 @@ the page keeps its size while the bars animate. In fullscreen and picture-in-pic
 page takes the whole screen, and Fetch's new tab page paints its own background under the
 status bar.
 
-**The page scrolls under feathered glass behind the full bar.** While the bar is browsing a
-loaded page, in either tier, `BarEdge` lays a band of thin glass (`fetchGlassEdge`, as Settings
-has at its edges) across the bottom of the window: solid along the edge, then easing out until
-it is clear 32 dp above the bar's own margin, so there is no hard line. It belongs to the full
-bar, so it fades out on `quick` as the bar collapses to the mini-pill or hides, and shows for no
-other state: not while editing or finding, with the page's keyboard up, in fullscreen or
-picture-in-picture, under the tab switcher or Settings, nor over the new tab page, which has
-nothing scrolling under the bar. The menu and sheets leave it, as they leave the bar. It is drawn
-between the page and the bar, outside what glass blurs, so the pill, the strip and the band each
-blur the page itself and never one another's glass. It takes no touches. Without a live blur it
-is `glassFallbackTint`, feathered alike; under reduced transparency it is the solid `background`,
-ending crisp at the bar's top margin with no feather to fade in.
+**The page scrolls under feathered glass at the foot of the full bar.** While the bar is browsing
+a loaded page, in either tier, `BarEdge` lays a band of thin glass (`fetchGlassEdge`, as Settings
+has at its edges) across the bottom of the window: solid along the edge, covering the space below
+the bar, then easing out until it is clear halfway up the bar, so there is no hard line and the
+page above the bar stays as it is. (A first version reached 32 dp above the bar's margin and took
+too much of the page.) It belongs to the full bar, so it fades out on `quick` as the bar collapses
+to the mini-pill or hides, and shows for no other state: not while editing or finding, with the
+page's keyboard up, in fullscreen or picture-in-picture, under the tab switcher or Settings, nor
+over the new tab page, which has nothing scrolling under the bar. The menu and sheets leave it, as
+they leave the bar. It is drawn between the page and the bar, outside what glass blurs, so the
+pill, the strip and the band each blur the page itself and never one another's glass. It takes no
+touches. Without a live blur it is `glassFallbackTint`, feathered alike; under reduced transparency
+it is the solid `background`, ending crisp at the same height.
 
 **Type: Figtree and Bricolage Grotesque.** Figtree for interface text, Bricolage Grotesque
 for display text (the new tab page, empty states, sheet titles). Both are OFL-licensed and
