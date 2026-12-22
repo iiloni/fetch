@@ -88,10 +88,8 @@ editing pill, as wide as it is:
   Expanded tier has its tab strip) **(default)**. The pill stays put: the page's address slides
   out of it and the next tab's slides in from the side that tab comes from. The pages slide side by side under the finger,
   as in a phone's app switcher: the open one live, the next one as its last picture until it has
-  drawn. A drag that stops short springs back, and past the last tab the page only stretches.
-  With reduced motion the pages stay put and the new one replaces the old **(default)**. The
-  **Swipe between tabs** setting can instead keep them in place and
-  sweep a wave of blur across with the finger, which turns one page into the next.
+  drawn, both a touch smaller with rounded corners while they move. A drag that stops short springs back, and past the last tab the page only stretches.
+  With reduced motion the pages stay put and the new one replaces the old **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
@@ -258,7 +256,6 @@ from Jetpack WindowManager's `FoldingFeature`
 Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
-- **Swipe between tabs**: `Slide` **(default)** or `Blur`.
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.

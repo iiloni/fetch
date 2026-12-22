@@ -134,7 +134,6 @@ fun SettingsHost(
             onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> write { setUrlPillSide(side) } },
             onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
-            onTabSwipeStyle = { style -> write { setTabSwipeStyle(style) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
             onDarkPages = { enabled -> write { setDarkPages(enabled) } },

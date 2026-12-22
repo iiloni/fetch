@@ -34,7 +34,6 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(TrackingProtectionLevel.Standard, settings.trackingProtectionLevel)
             assertTrue(settings.preferLiveBlur)
             assertFalse(settings.expandOnlyOnTap)
-            assertEquals(TabSwipeStyle.Slide, settings.tabSwipeStyle)
             assertFalse(settings.darkPages)
         }
 
@@ -63,7 +62,6 @@ class DataStoreSettingsRepositoryTest {
             repository.setPreferLiveBlur(false)
             repository.setCollapseStrategy(CollapseStrategy.Side)
             repository.setExpandOnlyOnTap(true)
-            repository.setTabSwipeStyle(TabSwipeStyle.Blur)
             repository.setDarkPages(true)
 
             val expected =
@@ -74,7 +72,6 @@ class DataStoreSettingsRepositoryTest {
                     trackingProtectionLevel = TrackingProtectionLevel.Strict,
                     preferLiveBlur = false,
                     expandOnlyOnTap = true,
-                    tabSwipeStyle = TabSwipeStyle.Blur,
                     darkPages = true,
                 )
             assertEquals(expected, repository.settings.first())

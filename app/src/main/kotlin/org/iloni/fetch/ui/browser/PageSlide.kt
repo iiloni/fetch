@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -9,8 +10,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -20,6 +24,7 @@ import org.iloni.fetch.ui.bar.PillSwipe
 import org.iloni.fetch.ui.bar.PillSwipeFollower
 import org.iloni.fetch.ui.tabs.TabPictures
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -36,8 +41,7 @@ internal class PageSlide(
     var position by mutableFloatStateOf(0f)
         private set
 
-    var width by mutableFloatStateOf(0f)
-        private set
+    private var width by mutableFloatStateOf(0f)
     private var gap by mutableFloatStateOf(0f)
 
     /** Where the strip was when the finger took it; null while no finger holds it. */
@@ -50,7 +54,7 @@ internal class PageSlide(
 
     val isDragged: Boolean get() = heldAt != null
 
-    /** The page area is [width] pixels wide, and its pages stand [gap] pixels apart. */
+    /** The page area is [width] pixels wide, and its pages slide [gap] pixels apart. */
     fun measure(
         width: Float,
         gap: Float,
@@ -61,6 +65,16 @@ internal class PageSlide(
 
     /** How far to the right of its place the page in [slot] is drawn, in pixels. */
     fun offsetOf(slot: Int): Float = (slot - position) * (width + gap)
+
+    /**
+     * How far the pages are lifted into cards: 0 in place, 1 from [LIFTED_AT] of a page away from
+     * it. It starts and ends gently, so neither the finger's first move nor the last of the way shows a step.
+     */
+    val lift: Float
+        get() {
+            val part = (abs(position - position.roundToInt()) / LIFTED_AT).coerceAtMost(1f)
+            return part * part * (3f - 2f * part)
+        }
 
     fun inView(slot: Int): Boolean = if (width > 0f) abs(offsetOf(slot)) < width else position == slot.toFloat()
 
@@ -119,7 +133,38 @@ internal class PageSlide(
         target = slot
         position = slot.toFloat()
     }
+
+    private companion object {
+        const val LIFTED_AT = 0.2f
+    }
 }
+
+/**
+ * The page in [slot], or what goes with it, where [slide] has it. On its way it is a card: drawn
+ * back a little, with round corners, so what shows between two pages is space around them. The
+ * element must be as large as the page area, to shrink about the same point as the rest of its page.
+ */
+internal fun Modifier.slidingPage(
+    slide: PageSlide,
+    slot: Int,
+    fade: () -> Float = { 1f },
+): Modifier =
+    graphicsLayer {
+        alpha = fade()
+        translationX = slide.offsetOf(slot)
+        val lift = slide.lift
+        if (lift > 0f) {
+            val scale = 1f - CARD_INSET * lift
+            scaleX = scale
+            scaleY = scale
+            shape = RoundedCornerShape(CARD_CORNER * lift)
+            clip = true
+        }
+    }
+
+/** How much smaller a page is as a card: its top edge stays above the status bar's icons. */
+private const val CARD_INSET = 0.03f
+private val CARD_CORNER = 28.dp
 
 /** Slides the pages of [stack] with the pill's sideways swipes. */
 @Stable

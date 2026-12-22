@@ -152,6 +152,24 @@ class PageSwipesTest {
         assertAtRest("c")
     }
 
+    @Test
+    fun thePagesLiftGentlyAndLieFlatInPlace() {
+        show()
+        assertEquals(0f, stack.slide.lift)
+        drag(-STEP * 0.02f)
+        assertTrue("hardly at first: ${stack.slide.lift}", stack.slide.lift in 0.001f..0.05f)
+        for (part in listOf(0.2f, 0.5f, 0.8f)) {
+            drag(-STEP * part)
+            assertEquals("at $part", 1f, stack.slide.lift, 0.001f)
+        }
+        drag(-STEP * 0.98f)
+        assertTrue("and at the other end: ${stack.slide.lift}", stack.slide.lift in 0.001f..0.05f)
+        swipeOn(PillSwipe.NextTab, to = "c")
+        ready("c")
+        settle()
+        assertEquals(0f, stack.slide.lift)
+    }
+
     // Letting go
 
     @Test
@@ -382,65 +400,6 @@ class PageSwipesTest {
         assertEquals("c", stack.leaning?.tab?.tabId)
         assertEquals("the status bar still slides with b", "b", shown())
     }
-
-    // Under a wave of blur
-
-    @Test
-    fun thePageLeavingLiesOverTheOneComingInUntilTheWaveHasPassed() {
-        show()
-        assertNull("one page, whole", stack.over)
-        drag(-250f)
-        assertEquals("b", tabIn(stack.over))
-
-        swipeOn(PillSwipe.NextTab, to = "c")
-        frames(3)
-        assertEquals("still the page leaving, over the face", "b", tabIn(stack.over))
-        ready("c")
-        settle()
-        assertAtRest("c")
-        assertNull(stack.over)
-    }
-
-    @Test
-    fun pastTheLastTabThereIsNoPageToTurnInto() {
-        active = "e"
-        show()
-        drag(-90f)
-        assertNull(stack.over)
-    }
-
-    @Test
-    fun betweenTwoFacesOneStillLiesOverTheOther() {
-        show()
-        drag(-900f)
-        swipeOn(PillSwipe.NextTab, to = "c")
-        // Caught again before c's page is ready, and dragged on to d.
-        drag(-400f)
-        assertEquals(listOf("c", "d"), faces().takeLast(2))
-        assertEquals(
-            "c",
-            stack.over
-                ?.let { slot -> stack.faces.single { it.slot == slot } }
-                ?.tab
-                ?.tabId,
-        )
-    }
-
-    @Test
-    fun theWaveCrossesWithTheFingerAndIsGoneWithAPageInPlace() {
-        assertNull(waveCrest(position = 3f, width = 1_000f, reach = 300f))
-        val crests = listOf(0.01f, 0.25f, 0.5f, 0.75f, 0.99f).map { waveCrest(3f + it, 1_000f, 300f)!! }
-        assertEquals("from right to left", crests.sortedDescending(), crests)
-        assertEquals("halfway in the middle", 500f, crests[2], SUBPIXEL)
-        assertTrue("it comes from past the right edge: ${crests.first()}", crests.first() > 1_250f)
-        assertTrue("and goes past the left one: ${crests.last()}", crests.last() < -250f)
-    }
-
-    private fun tabIn(slot: Int?) =
-        stack.layers
-            .singleOrNull { it.slot == slot }
-            ?.content
-            ?.tabId
 
     private fun drag(offset: Float) = change { swipes.onDrag(offset) }
 

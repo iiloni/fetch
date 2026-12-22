@@ -32,15 +32,6 @@ enum class UrlPillSide { Right, Left }
  */
 enum class BarPosition { Bottom, Top }
 
-/** How a sideways swipe on the pill goes from one tab's page to the next (spec: Gestures). */
-enum class TabSwipeStyle {
-    /** The pages move side by side with the finger. */
-    Slide,
-
-    /** The pages stay put, and a wave of blur turns one into the next as it crosses with the finger. */
-    Blur,
-}
-
 /** Light or dark appearance; [System] follows the device. */
 enum class ThemeMode { System, Light, Dark }
 
@@ -65,7 +56,6 @@ data class BrowserSettings(
      * leaves nothing on screen to tap, so it always comes back on an upward scroll.
      */
     val expandOnlyOnTap: Boolean = false,
-    val tabSwipeStyle: TabSwipeStyle = TabSwipeStyle.Slide,
     /** Whether light pages are given dark colors, but for sites that differ (`SiteOverride`). */
     val darkPages: Boolean = false,
 ) {
@@ -92,8 +82,6 @@ interface SettingsRepository {
 
     suspend fun setExpandOnlyOnTap(enabled: Boolean)
 
-    suspend fun setTabSwipeStyle(style: TabSwipeStyle)
-
     suspend fun setDarkPages(enabled: Boolean)
 }
 
@@ -117,7 +105,6 @@ internal class DataStoreSettingsRepository(
                     trackingProtectionLevel = prefs[TRACKING_PROTECTION].toEnum(defaults.trackingProtectionLevel),
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                     expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
-                    tabSwipeStyle = prefs[TAB_SWIPE_STYLE].toEnum(defaults.tabSwipeStyle),
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                 )
             }
@@ -151,10 +138,6 @@ internal class DataStoreSettingsRepository(
         store.edit { it[EXPAND_ONLY_ON_TAP] = enabled }
     }
 
-    override suspend fun setTabSwipeStyle(style: TabSwipeStyle) {
-        store.edit { it[TAB_SWIPE_STYLE] = style.name }
-    }
-
     override suspend fun setDarkPages(enabled: Boolean) {
         store.edit { it[DARK_PAGES] = enabled }
     }
@@ -167,7 +150,6 @@ internal class DataStoreSettingsRepository(
         val TRACKING_PROTECTION = stringPreferencesKey("tracking_protection_level")
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
         val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
-        val TAB_SWIPE_STYLE = stringPreferencesKey("tab_swipe_style")
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =

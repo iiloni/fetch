@@ -76,8 +76,8 @@ holding the old page any longer. The fade has no slide: page-sized text moving u
 shimmers, and direction is left to gestures. With reduced motion the page is replaced at once,
 still only when the new one is there.
 
-**A swipe between tabs slides the pages; blurring them is a setting.** Swiping the pill sideways moves
-the open page and its neighbor with the finger, 16 dp apart (`PageSlide`). Every page has a slot
+**A swipe between tabs slides the pages; it does not blur them.** Swiping the pill sideways moves
+the open page and its neighbor with the finger (`PageSlide`). Every page has a slot
 on one strip and only the strip's position moves, so letting go, springing back and catching the
 strip again on its way change where it is heading and never make it jump. It lands on `pane`,
 started at the finger's speed but never fast enough to swing past the page. The page leaving is
@@ -87,16 +87,18 @@ site's icon, or the new tab page itself. Opening its own surface during the drag
 attached when the finger lets go, and the face fades once the page is in place and drawn. Until
 then the status bar's fill slides with its own page, the face carries its page's color or its
 picture's, and from halfway the system bars' icons and the bottom edge's color go over to the
-page coming in. The alternative is
-a setting (`TabSwipeStyle.Blur`, `PageWave`) and not the default. The pages stay in place and a band
-of blur crosses them with the finger, turning one into the other along its crest: everything it has
-not reached, or has passed, stays sharp and still. The same strip says how far it has come. One
-shader blurs the pages together, in two passes and over the band alone, with a radius that thins out
-to both sides; before Android 13, which has no such shaders, the pages only melt along the line.
-Blurring and fading both pages as a whole was built first and dropped: the whole screen went out of
-focus on every swipe, which was hard to look at, and on a software-rendered emulator it drew under
-half as many frames as the slide.
-In either style the pill stays put and the addresses slide through it (`AddressSlide`), read off
+page coming in. Between their places the pages draw back to 97% and round their corners
+(`Modifier.slidingPage`), all the way once a fifth of a page from the nearest place and in step with
+the strip, so they read as two cards passing. Edge to edge and square, the gap was a hard line of a
+third color down the whole screen. The scale is slight on purpose: any smaller and the pages' top
+edge would run through the status bar's icons, which keep the color that suits the page.
+
+A blur was built twice and dropped, first of both pages as a whole and then as a band crossing them
+with the finger. The first put the whole screen out of focus on every swipe and drew under half as
+many frames on a software-rendered emulator, and neither showed where the swipe was going as plainly
+as the slide. One motion needs no setting.
+
+The pill stays put and the addresses slide through it (`AddressSlide`), read off
 the same strip. It used to go with the finger, and then had to come back as the next tab's, which
 showed as a jump at the very moment the swipe was let go.
 Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace

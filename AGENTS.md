@@ -35,8 +35,8 @@ instead, under the cover, while a new tab's page brings itself in over the last 
 goes with the page in sight; a sideways swipe on the pill
 slides the pages with the finger instead (`PageSwipes` over `PageSlide`: each page in a slot of one
 strip, the page leaving live and the one coming in behind its `PageFace`, the tab's picture, a
-stand-in or the new tab page, until it is in place and drawn; or, with `TabSwipeStyle.Blur`, keeps
-them in place while a wave of blur crosses with the finger and turns one into the other, `PageWave`), except with reduced motion or a
+stand-in or the new tab page, until it is in place and drawn, both drawn back a little into
+round-cornered cards on the way, `Modifier.slidingPage`), except with reduced motion or a
 `SurfaceView`), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
@@ -137,7 +137,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse with Expand only on tap (muted under Hide), the tab swipe style and the Expanded URL pill side, theme, dark web pages and live blur (which Settings' own
+engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, dark web pages and live blur (which Settings' own
 glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
@@ -301,7 +301,7 @@ for newer releases without installing them. Its `testFixtures` hold `FakeBrowser
 `requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v3,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
 saved tabs, each behind a repository interface) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `TabSwipeStyle`, `UrlPillSide`, the fixed `BarPosition`, the
+(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, dark web pages and live blur), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and

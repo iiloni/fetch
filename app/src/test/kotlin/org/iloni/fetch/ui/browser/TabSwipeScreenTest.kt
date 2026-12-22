@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -12,8 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.core.data.settings.BrowserSettings
-import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
@@ -45,7 +44,6 @@ class TabSwipeScreenTest {
 
     private val engine = FakeBrowserEngine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val settings = FakeSettingsRepository()
     private val controller: BrowserController = testBrowserController(engine, scope)
 
     @After
@@ -148,38 +146,28 @@ class TabSwipeScreenTest {
     }
 
     @Test
-    fun setToBlurThePagesStayPutAndTheSwipeStillChangesTabs() {
-        settings.current.value = BrowserSettings(tabSwipeStyle = TabSwipeStyle.Blur)
+    fun thePagesDrawBackIntoCardsOnTheWayAndFillTheScreenInPlace() {
         show()
         open("one")
         open("two")
         select(0)
+        val top = top(ENGINE_SURFACE_TAG)
+        assertEquals(1f, scale(ENGINE_SURFACE_TAG))
 
-        hold(-250f)
-        assertEquals(0f, surfaceLeft())
-        assertEquals(0f, faceLeft())
-        assertEquals(0f, left(STATUS_BAR_EDGE_TAG))
+        hold(-200f)
+        val card = scale(ENGINE_SURFACE_TAG)
+        assertTrue("a little smaller: $card", card in 0.95f..0.98f)
+        assertEquals("both alike", card, scale(PAGE_FACE_TAG), 0.001f)
+        assertEquals("the status bar with its page", card, scale(STATUS_BAR_EDGE_TAG), 0.001f)
+        assertEquals("about the same point", top(PAGE_FACE_TAG), top(STATUS_BAR_EDGE_TAG), 0.1f)
+        assertTrue("space between them", faceLeft() - surfaceLeft() - width * card >= 16f)
+
         letGo()
         compose.mainClock.advanceTimeBy(1_500)
         assertEquals("two", activeHost())
-        compose.onNodeWithTag(PAGE_FACE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(LEAVING_PAGE_TAG).assertDoesNotExist()
-    }
-
-    @Test
-    fun theStyleCanChangeWhileTheBrowserIsOpen() {
-        settings.current.value = BrowserSettings(tabSwipeStyle = TabSwipeStyle.Blur)
-        show()
-        open("one")
-        open("two")
-        select(0)
-        compose.runOnUiThread { settings.current.value = BrowserSettings() }
-        frame()
-        frame()
-
-        hold(-150f)
-        assertEquals(-150f, surfaceLeft(), 1f)
-        assertTrue("with its gap: ${faceLeft()}", faceLeft() > width - 149f)
+        assertEquals(1f, scale(ENGINE_SURFACE_TAG))
+        assertEquals(top, top(ENGINE_SURFACE_TAG))
+        assertEquals(1f, scale(STATUS_BAR_EDGE_TAG))
     }
 
     @Test
@@ -189,23 +177,20 @@ class TabSwipeScreenTest {
         open("two")
         open("three")
         select(0)
-        for (style in TabSwipeStyle.entries) {
-            for (gap in 0..20) {
-                compose.runOnUiThread {
-                    settings.current.value = BrowserSettings(tabSwipeStyle = style)
-                    controller.selectTab(
-                        controller.tabs.value.tabs[0]
-                            .id,
-                    )
-                }
-                compose.mainClock.advanceTimeBy(1_500)
-                flick()
-                repeat(gap) { frame() }
-                flick()
-                compose.mainClock.advanceTimeBy(1_500)
-                assertEquals("$style, $gap frames apart", "three", activeHost())
-                compose.onNodeWithTag(EDITING_SCRIM_TAG).assertDoesNotExist()
+        for (gap in 0..20) {
+            compose.runOnUiThread {
+                controller.selectTab(
+                    controller.tabs.value.tabs[0]
+                        .id,
+                )
             }
+            compose.mainClock.advanceTimeBy(1_500)
+            flick()
+            repeat(gap) { frame() }
+            flick()
+            compose.mainClock.advanceTimeBy(1_500)
+            assertEquals("$gap frames apart", "three", activeHost())
+            compose.onNodeWithTag(EDITING_SCRIM_TAG).assertDoesNotExist()
         }
     }
 
@@ -379,7 +364,7 @@ class TabSwipeScreenTest {
             FetchTheme(reducedMotion = reducedMotion) {
                 BrowserScreen(
                     controller = controller,
-                    settings = settings,
+                    settings = FakeSettingsRepository(),
                     window = WindowGeometry(widthDp = 411f, heightDp = 914f),
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
@@ -425,8 +410,7 @@ class TabSwipeScreenTest {
             if (!isDown) down(center)
             repeat(HOLD_MOVES) {
                 moveBy(
-                    androidx.compose.ui.geometry
-                        .Offset(dx / HOLD_MOVES, 0f),
+                    Offset(dx / HOLD_MOVES, 0f),
                 )
             }
         }
@@ -443,8 +427,7 @@ class TabSwipeScreenTest {
             frame()
             bar.performTouchInput {
                 moveBy(
-                    androidx.compose.ui.geometry
-                        .Offset(-60f, 0f),
+                    Offset(-60f, 0f),
                 )
             }
         }
@@ -469,12 +452,26 @@ class TabSwipeScreenTest {
 
     private fun faceLeft() = left(PAGE_FACE_TAG)
 
-    /** Where the element is drawn, off screen or not. */
-    private fun left(tag: String) =
+    /** Where the element's left edge is drawn, off screen or not, but for how much smaller a card is. */
+    private fun left(tag: String): Float {
+        val drawn = coordinates(tag)
+        return drawn.localToRoot(Offset(drawn.size.width / 2f, 0f)).x - drawn.size.width / 2f
+    }
+
+    /** How large the element is drawn, 1 being its own size. */
+    private fun scale(tag: String): Float {
+        val drawn = coordinates(tag)
+        return (drawn.localToRoot(Offset(drawn.size.width.toFloat(), 0f)).x - drawn.localToRoot(Offset.Zero).x) /
+            drawn.size.width
+    }
+
+    private fun top(tag: String) = coordinates(tag).localToRoot(Offset.Zero).y
+
+    private fun coordinates(tag: String) =
         compose
             .onNodeWithTag(tag, useUnmergedTree = tag == ADDRESS_LABEL_TAG || tag == COMING_ADDRESS_TAG)
             .fetchSemanticsNode()
-            .positionInRoot.x
+            .layoutInfo.coordinates
 
     private companion object {
         const val HOLD_MOVES = 5

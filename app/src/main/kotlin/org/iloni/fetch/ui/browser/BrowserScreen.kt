@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +91,6 @@ import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
-import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchStatusBarEdge
@@ -602,65 +600,46 @@ fun BrowserScreen(
                         },
                     ),
         ) {
-            // The status bar goes under the wave with the pages, or its edge would show as a line.
-            val waves = browserSettings.tabSwipeStyle == TabSwipeStyle.Blur
-            Box(Modifier.fillMaxSize().pageWave(pageStack, enabled = waves)) {
-                Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
-                    PageStage(
-                        stack = pageStack,
-                        pictures = pictures,
-                        backend = debug.renderBackend,
-                        edge = pageEdge,
-                        pictureInPicture = pictureInPicture,
-                        swipeStyle = browserSettings.tabSwipeStyle,
-                        onPull = pull::onPull,
-                        onPullEnd = pull::onPullEnd,
-                        onCover = { cover ->
-                            pageCovered = cover.visible
-                            splash?.screenReady = tabs.isRestored && cover.isSettled
-                        },
-                        newTabPage = { content, isActive ->
-                            NewTabPage(
-                                appIcon = appIcon,
-                                shortcuts = shortcuts,
-                                searchTemplate = searchTemplate,
-                                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
-                                modifier = Modifier.fillMaxSize(),
-                                isPrivate = content.isPrivate,
-                                // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
-                                onBackgroundTap = { if (editing) stopEditing() },
-                                splash = splash.takeIf { isActive },
-                                entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
-                            )
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                // It slides, or ends at the wave, with its page. The page a swipe brings in has its own, which fades in over
-                // its face's rather than from the color of the page before it.
-                val shownSlot = pageStack.shown?.slot ?: 0
-                key(shownSlot) {
-                    var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
-                    LaunchedEffect(Unit) { entered = true }
+            Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
+                PageStage(
+                    stack = pageStack,
+                    pictures = pictures,
+                    backend = debug.renderBackend,
+                    edge = pageEdge,
+                    pictureInPicture = pictureInPicture,
+                    onPull = pull::onPull,
+                    onPullEnd = pull::onPullEnd,
+                    onCover = { cover ->
+                        pageCovered = cover.visible
+                        splash?.screenReady = tabs.isRestored && cover.isSettled
+                    },
+                    newTabPage = { content, isActive ->
+                        NewTabPage(
+                            appIcon = appIcon,
+                            shortcuts = shortcuts,
+                            searchTemplate = searchTemplate,
+                            onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+                            modifier = Modifier.fillMaxSize(),
+                            isPrivate = content.isPrivate,
+                            // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                            onBackgroundTap = { if (editing) stopEditing() },
+                            splash = splash.takeIf { isActive },
+                            entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // It slides with its page. The page a swipe brings in has its own, which fades in over
+            // its face's rather than from the color of the page before it.
+            val shownSlot = pageStack.shown?.slot ?: 0
+            key(shownSlot) {
+                var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
+                LaunchedEffect(Unit) { entered = true }
+                Box(Modifier.fillMaxSize().slidingPage(pageStack.slide, shownSlot)) {
                     FetchStatusBarEdge(
                         visible = statusBarEdge && entered,
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .then(
-                                    when (browserSettings.tabSwipeStyle) {
-                                        TabSwipeStyle.Slide -> {
-                                            Modifier.graphicsLayer {
-                                                translationX = pageStack.slide.offsetOf(shownSlot)
-                                            }
-                                        }
-
-                                        // Always on top, so it ends there whichever page is under the other.
-                                        TabSwipeStyle.Blur -> {
-                                            Modifier.wavedPage(pageStack, shownSlot, isOver = { true })
-                                        }
-                                    },
-                                ).testTag(STATUS_BAR_EDGE_TAG),
+                        modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
                         page = pageEdge,
                         pageColor = pageColors?.veryTop,
                         backgroundColor = pageColors?.background,

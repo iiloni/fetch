@@ -30,12 +30,6 @@
     <string name="settings_expand_on_tap_detail">Scrolling back up leaves the bar small until you tap it.</string>
     <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
 
-    <string name="settings_tab_swipe_title">Swipe between tabs</string>
-    <string name="settings_tab_swipe">Style</string>
-    <string name="settings_tab_swipe_slide">Slide</string>
-    <string name="settings_tab_swipe_blur">Blur</string>
-    <string name="settings_tab_swipe_footer">When you swipe the address bar sideways, pages slide past side by side, or a wave of blur sweeps from one to the next.</string>
-
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>
     <string name="settings_pill_side_left">Left</string>

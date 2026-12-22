@@ -24,7 +24,6 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
-import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -79,10 +78,6 @@ class FakeSettingsRepository(
 
     override suspend fun setExpandOnlyOnTap(enabled: Boolean) {
         current.update { it.copy(expandOnlyOnTap = enabled) }
-    }
-
-    override suspend fun setTabSwipeStyle(style: TabSwipeStyle) {
-        current.update { it.copy(tabSwipeStyle = style) }
     }
 
     override suspend fun setDarkPages(enabled: Boolean) {

@@ -44,7 +44,6 @@ import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
-import org.iloni.fetch.core.data.settings.TabSwipeStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -187,19 +186,6 @@ class SettingsScreenTest {
         row(collapseTag(CollapseStrategy.Center)).performClick()
         row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOn().assertIsEnabled().performClick()
         compose.runOnIdle { assertFalse(current.expandOnlyOnTap) }
-    }
-
-    @Test
-    fun theTabSwipeStyleIsStored() {
-        show()
-        page(SettingsPage.Toolbar)
-        row(tabSwipeTag(TabSwipeStyle.Slide)).assertIsSelected()
-
-        row(tabSwipeTag(TabSwipeStyle.Blur)).performClick()
-
-        compose.runOnIdle { assertEquals(TabSwipeStyle.Blur, current.tabSwipeStyle) }
-        row(tabSwipeTag(TabSwipeStyle.Blur)).assertIsSelected()
-        row(tabSwipeTag(TabSwipeStyle.Slide)).assertIsNotSelected()
     }
 
     @Test
@@ -390,7 +376,7 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                         onBack = {},
                     )
                 }
@@ -494,7 +480,7 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
                     onBack = {},
                 )
             }
