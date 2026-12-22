@@ -57,7 +57,7 @@ internal fun pageBackgroundColor(pixels: IntArray): Int? {
  * keep clear of a page's sides, however much of its middle they fill, while its background and
  * the headers and banners that take its place reach them. Null when nothing there is opaque.
  */
-internal fun pageSideColor(
+fun pageSideColor(
     pixels: IntArray,
     width: Int,
 ): Int? {

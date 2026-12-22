@@ -13,13 +13,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +38,7 @@ import org.iloni.fetch.ui.tabs.TabPictures
  * The page area: the active tab's page and, for a moment after a switch, the one before it
  * ([PageStack]). Only the active tab's page takes touches, keeps focus and speaks to
  * accessibility services. The page the user sees is recorded into [edge] for the status bar.
+ * While a swipe slides between tabs ([PageSlide]), the pages move side by side.
  *
  * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
@@ -55,7 +57,9 @@ internal fun PageStage(
     modifier: Modifier = Modifier,
 ) {
     val layers = stack.layers
-    Box(modifier) {
+    val slide = stack.slide
+    val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
+    Box(modifier.onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
         for (layer in layers.sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
             // stays as it is from one new tab to the next.
@@ -83,7 +87,7 @@ internal fun PageStage(
                     Modifier
                         .fillMaxSize()
                         .zIndex(layers.indexOf(layer).toFloat())
-                        .graphicsLayer { alpha = layer.alpha.value }
+                        .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
                         .leaving(!isActive),
                 ) {
                     if (session != null) {
@@ -111,8 +115,24 @@ internal fun PageStage(
                 }
             }
         }
+        for (face in stack.faces) {
+            key(face) {
+                PageFaceContent(
+                    face = face,
+                    newTabPage = newTabPage,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(layers.size.toFloat())
+                            .slidingPage(slide, face.slot),
+                )
+            }
+        }
     }
 }
+
+/** Between two pages at full size; as cards they stand a little further apart ([slidingPage]). */
+private val SLIDE_GAP = 8.dp
 
 /** The cover a page had while its tab was active. Not state: it changes as its page composes. */
 private class KeptCover(
@@ -121,7 +141,10 @@ private class KeptCover(
 
 /** For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. */
 @Composable
-private fun Modifier.leaving(isLeaving: Boolean): Modifier {
+internal fun Modifier.leaving(
+    isLeaving: Boolean,
+    tag: String = LEAVING_PAGE_TAG,
+): Modifier {
     val focus = LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
     // Keys must not reach the last tab's page. Focus that has moved on, to the bar, stays there.
@@ -129,7 +152,7 @@ private fun Modifier.leaving(isLeaving: Boolean): Modifier {
     val followed = onFocusChanged { hasFocus = it.hasFocus }
     if (!isLeaving) return followed
     return followed
-        .clearAndSetSemantics { testTag = LEAVING_PAGE_TAG }
+        .clearAndSetSemantics { testTag = tag }
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }

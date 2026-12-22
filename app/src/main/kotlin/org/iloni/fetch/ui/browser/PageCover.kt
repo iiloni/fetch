@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.delay
@@ -109,21 +110,29 @@ internal fun PageCover(
                     .clipToBounds()
                     .drawBehind {
                         if (picture != null && pictureFits(picture.width, picture.height, size)) {
-                            drawImage(
-                                image = picture,
-                                dstSize =
-                                    IntSize(
-                                        width = size.width.roundToInt(),
-                                        height = (size.width * picture.height / picture.width).roundToInt(),
-                                    ),
-                                alpha = shown.value,
-                                filterQuality = FilterQuality.Medium,
-                            )
+                            drawPagePicture(picture, alpha = shown.value)
                         }
                     }.testTag(PAGE_COVER_TAG),
             )
         }
     }
+}
+
+/** Draws a tab's [picture] where its page is, as wide as the page area. */
+internal fun DrawScope.drawPagePicture(
+    picture: ImageBitmap,
+    alpha: Float = 1f,
+) {
+    drawImage(
+        image = picture,
+        dstSize =
+            IntSize(
+                width = size.width.roundToInt(),
+                height = (size.width * picture.height / picture.width).roundToInt(),
+            ),
+        alpha = alpha,
+        filterQuality = FilterQuality.Medium,
+    )
 }
 
 /**
