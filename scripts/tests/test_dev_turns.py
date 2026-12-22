@@ -1,0 +1,289 @@
+"""Tests for how `./scripts/dev.sh` takes turns: the shared slot pool and Fetch's own limit.
+
+Each run is a copy of dev.sh in a throwaway repository of its own, whose `gradlew` builds until
+it is told to finish. They share a private slot directory and a faked host size, so nothing
+touches the real queue.
+"""
+
+import fcntl
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+HAS_FLOCK = shutil.which("flock") is not None
+
+FAKE_GRADLEW = r"""#!/usr/bin/env bash
+root=$(cd "$(dirname "$0")" && pwd)
+touch "$root/started"
+until [[ -e $root/finish ]]; do sleep 0.05; done
+"""
+
+# The part of Catch's, Throw's and Bounce's dev.sh that shares the queue.
+COMPANION = r"""#!/usr/bin/env bash
+root=$(cd "$(dirname "$0")/.." && pwd)
+exec 7>>"$DEV_TURN_DIR/queue.lock"
+flock 7
+while :; do
+    for slot in 1 2 3 4; do
+        lock="$DEV_TURN_DIR/slot-$slot.lock"
+        exec 9>>"$lock"
+        if flock -n 9; then
+            echo "test in $root since 00:00" >"$lock"
+            exec 7>&-
+            exec "$root/gradlew"
+        fi
+        exec 9>&-
+    done
+    sleep 0.1
+done
+"""
+
+FAKE_JAVA = """#!/usr/bin/env bash
+echo "    java.specification.version = 21" >&2
+"""
+
+FAKE_GETCONF = """#!/usr/bin/env bash
+echo "$FAKE_CPUS"
+"""
+
+FAKE_AWK = r"""#!/usr/bin/env bash
+if [[ ${!#} == /proc/meminfo ]]; then
+    echo $((32 * 1024 * 1024))
+else
+    exec "$REAL_AWK" "$@"
+fi
+"""
+
+# Notes at install which of the locks a build takes are still held.
+FAKE_ADB = r"""#!/usr/bin/env bash
+case "$1 ${2:-}" in
+    "devices -l") printf 'List of devices attached\nphone-1 device\n' ;;
+    "shell getprop") echo arm64-v8a ;;
+    "install -r")
+        for lock in "$DEV_TURN_DIR"/*.lock; do
+            flock -n "$lock" true || echo "held: ${lock##*/}"
+        done
+        echo Installed
+        ;;
+esac
+"""
+
+FETCH_WAIT = "Waiting for a free Fetch build slot (at most 2 at once). Active runs:"
+SHARED_WAIT = "Waiting for a free dev test slot. Active runs:"
+SHARED_QUEUED = "Queued behind earlier runs for a dev test slot."
+
+
+def executable(path: Path, text: str):
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+class Run:
+    """One dev.sh (or companion) run in its own checkout."""
+
+    def __init__(self, repo: Path, args: list[str], env: dict[str, str]):
+        self.repo = repo
+        self.log = repo / "output.log"
+        with self.log.open("w") as output:
+            self.process = subprocess.Popen(
+                [str(repo / "scripts/dev.sh"), *args],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+
+    @property
+    def output(self) -> str:
+        return self.log.read_text()
+
+    @property
+    def started(self) -> bool:
+        return (self.repo / "started").exists()
+
+    def finish(self) -> int:
+        (self.repo / "finish").touch()
+        return self.process.wait(timeout=20)
+
+    def kill_all(self):
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        self.process.wait()
+
+
+@unittest.skipUnless(HAS_FLOCK, "without flock there is no slot pool")
+class TurnsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.turn = self.tmp / "turn"
+        self.turn.mkdir(mode=0o700)
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        fakes = {"java": FAKE_JAVA, "getconf": FAKE_GETCONF, "awk": FAKE_AWK, "adb": FAKE_ADB}
+        for name, text in fakes.items():
+            executable(bin_dir / name, text)
+        self.env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "REAL_AWK": shutil.which("awk"),
+            "ANDROID_HOME": str(self.tmp),
+            "DEV_TURN_DIR": str(self.turn),
+            "FAKE_CPUS": "16",
+        }
+        for name in ("JAVA_HOME", "ANDROID_SERIAL", "FETCH_TEST_SLOTS", "DEV_TEST_SLOTS"):
+            self.env.pop(name, None)
+
+    def start(self, name: str, *args: str, script: str | None = None, **env: str) -> Run:
+        repo = self.tmp / name
+        (repo / "scripts").mkdir(parents=True)
+        if script is None:
+            shutil.copy2(SCRIPTS / "dev.sh", repo / "scripts/dev.sh")
+        else:
+            executable(repo / "scripts/dev.sh", script)
+        executable(repo / "gradlew", FAKE_GRADLEW)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        run = Run(repo, list(args) or ["test"], {**self.env, **env})
+        self.addCleanup(run.kill_all)
+        return run
+
+    def companion(self, name: str) -> Run:
+        return self.start(name, script=COMPANION)
+
+    def wait_until(self, condition, what: str):
+        deadline = time.monotonic() + 20
+        while not condition():
+            if time.monotonic() > deadline:
+                logs = "\n".join(f"{p.parent.name}: {p.read_text()}" for p in self.tmp.glob("*/output.log"))
+                self.fail(f"timed out: {what}\n{logs}")
+            time.sleep(0.02)
+
+    def building(self, *runs: Run):
+        for run in runs:
+            self.wait_until(lambda: run.started, f"{run.repo.name} builds")
+
+    def says(self, run: Run, text: str):
+        self.wait_until(lambda: text in run.output, f"{run.repo.name} says {text!r}")
+
+    def assert_all_free(self):
+        for lock in [*self.turn.glob("*.lock"), *self.tmp.glob("*/.git/fetch-turn.lock")]:
+            with lock.open("a") as file:
+                try:
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    self.fail(f"{lock.name} is still held")
+
+    def test_a_third_run_waits_and_takes_over_from_one_that_exits(self):
+        first, second = self.start("first"), self.start("second")
+        self.building(first, second)
+        third = self.start("third")
+        self.says(third, FETCH_WAIT)
+        self.wait_until(lambda: third.output.count("  Slot ") == 2, "both holders are listed")
+        self.assertIn(f"test in {first.repo} since ", third.output)
+        self.assertIn(f"test in {second.repo} since ", third.output)
+        self.assertFalse(third.started)
+
+        self.assertEqual(first.finish(), 0)
+        self.building(third)
+        self.assertEqual((second.finish(), third.finish()), (0, 0))
+        self.assert_all_free()
+
+    def test_companions_get_free_slots_while_a_run_waits_on_the_limit(self):
+        self.building(self.start("first"), self.start("second"))
+        third = self.start("third")
+        self.says(third, FETCH_WAIT)
+
+        self.building(self.companion("catch"), self.companion("throw"))
+        self.assertFalse(third.started)
+
+    def test_runs_use_the_later_slots_when_companions_hold_the_first(self):
+        self.building(self.companion("catch"), self.companion("throw"))
+        self.building(self.start("first"), self.start("second"))
+
+    def test_a_full_pool_makes_runs_within_the_limit_wait_in_the_shared_queue(self):
+        companions = [self.companion(f"companion-{i}") for i in range(4)]
+        self.building(*companions)
+        run = self.start("first")
+        self.says(run, SHARED_WAIT)
+        self.assertNotIn(FETCH_WAIT, run.output)
+
+        companions[2].finish()
+        self.building(run)
+
+    def test_a_host_with_one_slot_stays_at_one(self):
+        first = self.start("first", FAKE_CPUS="8")
+        self.building(first)
+        second = self.start("second", FAKE_CPUS="8")
+        self.says(second, SHARED_WAIT)
+        self.assertFalse(second.started)
+        self.assertEqual(first.finish(), 0)
+        self.building(second)
+
+    def test_the_settings_override_the_limit(self):
+        for setting in ("FETCH_TEST_SLOTS", "DEV_TEST_SLOTS"):
+            with self.subTest(setting):
+                runs = [self.start(f"{setting}-{i}", **{setting: "3"}) for i in range(3)]
+                self.building(*runs)
+                fourth = self.start(f"{setting}-3", **{setting: "3"})
+                self.says(fourth, SHARED_WAIT)
+                self.assertFalse(fourth.started)
+                for run in (*runs, fourth):
+                    self.assertEqual(run.finish(), 0)
+
+    def test_fetch_test_slots_wins_over_dev_test_slots(self):
+        slots = {"FETCH_TEST_SLOTS": "1", "DEV_TEST_SLOTS": "3"}
+        self.building(self.start("first", **slots))
+        second = self.start("second", **slots)
+        self.says(second, SHARED_WAIT)
+        self.assertFalse(second.started)
+
+    def test_a_killed_build_releases_its_slot(self):
+        for sent in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(sent.name):
+                first, second = self.start(f"{sent.name}-1"), self.start(f"{sent.name}-2")
+                self.building(first, second)
+                third = self.start(f"{sent.name}-3")
+                self.says(third, FETCH_WAIT)
+
+                os.killpg(first.process.pid, sent)
+                self.assertNotEqual(first.process.wait(timeout=20), 0)
+                self.building(third)
+                self.assertEqual((second.finish(), third.finish()), (0, 0))
+                self.assert_all_free()
+
+    def test_a_run_killed_in_the_shared_queue_releases_its_turn(self):
+        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
+        head = self.start("head")
+        self.says(head, SHARED_WAIT)
+        queued = self.start("queued")
+        self.says(queued, SHARED_QUEUED)
+        third = self.start("third")
+        self.says(third, FETCH_WAIT)
+
+        # Only dev.sh itself: the flock it waits in lives on, still queued.
+        queued.process.kill()
+        self.says(third, SHARED_QUEUED)
+
+    def test_android_holds_its_turn_only_while_gradle_builds(self):
+        run = self.start("first", "android", "--static")
+        self.building(run)
+        with (self.turn / "fetch-slot-1.lock").open("a") as lock:
+            with self.assertRaises(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        self.assertEqual(run.finish(), 0, run.output)
+        self.assertIn("Installed", run.output)
+        self.assertNotIn("held: ", run.output)
+
+
+if __name__ == "__main__":
+    unittest.main()

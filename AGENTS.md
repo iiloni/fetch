@@ -425,7 +425,8 @@ Update this section as features land, rather than describing what is planned.
 
 Always build through `./scripts/dev.sh` from the checkout you are working in. It sets
 `ANDROID_HOME` (default `~/Android/Sdk`), checks for JDK 21 and queues heavy runs in a
-host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
+host-wide slot pool shared with the companion repos, at most two Fetch runs at once (see
+`WORKTREES.md`).
 
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
@@ -446,6 +447,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
   `adb devices` first and keep at most one worker emulator running at a time. Always name an
   emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
+- Keep large files (AVDs, unpacked APKs and AARs, recordings) out of `/tmp`, which some hosts
+  hold in RAM: use a directory under `~/.cache` and delete them when finished.
 - `./scripts/dev.sh format`: apply ktlint formatting.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
