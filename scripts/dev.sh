@@ -127,9 +127,11 @@ static_checks() {
 # Always the separate Fetch Dev app: a debug-signed build under a released id would make the
 # installer remove that app and its data.
 dev_activity=org.iloni.fetch.dev/org.iloni.fetch.MainActivity
-# Seconds of quiet after a change before rebuilding, so a multi-file save builds once. The
-# poller scans more often than this, so one burst never reaches the loop as two.
+# Seconds of quiet after a change before rebuilding, so a multi-file save builds once.
 android_debounce=0.4
+# The poller waits out a burst itself, by scans rather than by the clock, and prints it whole.
+# What is left to drain then is only bursts that came in during a build.
+android_poll_debounce=0.1
 android_poll_interval=0.25
 # android_build's status when no build ran because the slot pool is misconfigured.
 android_setup_failed=125
@@ -297,8 +299,14 @@ android_start_watcher() {
         android_watcher="polling (install inotify-tools for instant events)"
         exec {android_watch_fd}< <(exec python3 -I "$repo_root/scripts/watch-sources.py" \
             --interval "$android_poll_interval" "$repo_root")
+        android_debounce=$android_poll_debounce
     fi
     android_watcher_pid=$!
+    if [[ $android_watcher != inotifywait ]]; then
+        # Its first line says that saves are seen from here on. If it died instead, the --watch
+        # loop finds out on its next read.
+        IFS= read -r -u "$android_watch_fd" _ || true
+    fi
 }
 
 # Blocks until a build input changes, then waits out the rest of the burst. Sets
