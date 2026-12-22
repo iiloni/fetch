@@ -219,26 +219,36 @@ class LiveSession:
         for line in self.process.stdout:
             self.lines.append(line.rstrip("\n"))
 
+    def _drain(self):
+        # The process can exit before the reader has taken its last lines from the pipe. The
+        # timeout is for a stray child that still holds the pipe open.
+        self.reader.join(timeout=5)
+
     def _kill(self):
         if self.process.poll() is None:
             os.killpg(self.process.pid, signal.SIGKILL)
             self.process.wait()
-        self.reader.join(timeout=5)
+        self._drain()
         self.process.stdout.close()
 
     def wait_for(self, text: str, count: int = 1, timeout: float = 20) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            exited = self.process.poll() is not None
+            if exited:
+                self._drain()
             if sum(text in line for line in self.lines) >= count:
                 return
-            if self.process.poll() is not None:
+            if exited:
                 break
             time.sleep(0.05)
         raise AssertionError(f"Expected {count}x {text!r}; output:\n" + "\n".join(self.lines))
 
     def interrupt(self) -> int:
         os.killpg(self.process.pid, signal.SIGINT)
-        return self.process.wait(timeout=10)
+        status = self.process.wait(timeout=10)
+        self._drain()
+        return status
 
 
 @unittest.skipUnless(HAS_JAVA, "dev.sh needs a JDK on PATH or JAVA_HOME")
