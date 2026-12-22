@@ -1,13 +1,16 @@
 package org.iloni.fetch.browser
 
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.DownloadRequest
+import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.testBrowserController
+import org.iloni.fetch.tier.LayoutTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +46,34 @@ class BrowserDownloadsTest {
             runCurrent()
 
             assertEquals(listOf(request), downloads)
+        }
+
+    @Test
+    fun theOtherPaneOfASplitMayStillAsk() =
+        runTest {
+            val controller =
+                testBrowserController(
+                    engine = engine,
+                    scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
+                    onDownload = downloads::add,
+                )
+            controller.onTierChanged(LayoutTier.Expanded)
+            runCurrent()
+            val first = controller.openTab("https://first.example/")
+            runCurrent()
+            val session = engine.session
+            val second = controller.openTab("https://second.example/")
+            runCurrent()
+            controller.openInSplit(first, SplitSide.Left)
+            controller.selectTab(second)
+
+            session.requestDownload(request)
+            val link = ExternalLink("mailto:someone@example.com", Intent(Intent.ACTION_VIEW), fallbackUrl = null)
+            session.followExternalLink(link)
+            runCurrent()
+
+            assertEquals(listOf(request), downloads)
+            assertEquals(first, controller.pendingAppLink.value?.tabId)
         }
 
     @Test

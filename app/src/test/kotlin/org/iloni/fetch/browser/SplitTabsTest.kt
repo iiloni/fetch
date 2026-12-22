@@ -78,6 +78,36 @@ class SplitTabsTest {
         }
 
     @Test
+    fun aPageLeavingEitherPaneHasItsPictureTaken() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, second) = open("two")
+            val (three, _) = open("three")
+            controller.selectTab(two)
+            val leaves: List<() -> Unit> =
+                listOf(
+                    { controller.selectTab(three) },
+                    { controller.openInSplit(three, SplitSide.Right) },
+                    { controller.openTab("https://new.example/") },
+                    { controller.switchPrivateMode(true) },
+                    { controller.exitSplit() },
+                    { controller.onTierChanged(LayoutTier.Compact) },
+                )
+            leaves.forEachIndexed { index, leave ->
+                controller.selectTab(two)
+                controller.exitSplit()
+                controller.openInSplit(one, SplitSide.Left)
+                assertEquals(two, state.pairedTab?.id)
+                settle()
+                val before = second.thumbnailCaptures
+                leave()
+                assertFalse(state.isOnScreen(two))
+                assertEquals("way $index", before + 1, second.thumbnailCaptures)
+            }
+        }
+
+    @Test
     fun selectingTheOtherPaneMovesTheFocusAndNothingElse() =
         runTest {
             start()

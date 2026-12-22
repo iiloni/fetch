@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -356,6 +357,9 @@ private fun Grip(
         }
         end = null
     }
+
+    // Gone under the finger (a fold, a link from another app), it is never told that the drag ended.
+    DisposableEffect(view) { onDispose { view.release() } }
 
     val label = stringResource(R.string.split_divider)
     val share = stringResource(R.string.split_share, (view.ratio * 100).roundToInt())

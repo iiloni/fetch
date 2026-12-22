@@ -197,6 +197,18 @@ class SplitScreenTest {
     }
 
     @Test
+    fun theActiveTabTooLandsWhereTheSideShowsIt() {
+        show()
+        val (one, two) = openTabs("One", "Two")
+        drag("Two", leftSide, release = false)
+        val zone = bounds(SPLIT_DROP_ZONE_TAG)
+        assertTrue("under the finger: $zone", zone.contains(leftSide))
+        chipRoot { up() }
+        assertEquals(two, tabs.split?.leftId)
+        assertEquals(one, tabs.split?.rightId)
+    }
+
+    @Test
     fun letGoInTheMiddleEverythingGoesBack() {
         show()
         openTabs("One", "Two")
@@ -312,6 +324,46 @@ class SplitScreenTest {
             1,
             compose.onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size,
         )
+    }
+
+    private fun assertHalves() {
+        assertEquals(0.5f, tabs.split!!.ratio)
+        val (left, right) = bounds(SPLIT_LEFT_TAG) to bounds(SPLIT_RIGHT_TAG)
+        assertEquals("$left $right", left.width, right.width, 2f)
+        // The panes report where they are laid out; the handle, where they are drawn.
+        assertEquals(root.center.x, bounds(SPLIT_DIVIDER_TAG).center.x, 2f)
+    }
+
+    @Test
+    fun aSplitAfterOnePushedOverTheEdgeStartsInTheMiddle() {
+        show()
+        val (one, two) = openSplit()
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performTouchInput { swipeBy(-root.width * 0.46f) }
+        compose.waitForIdle()
+        assertNull(tabs.split)
+        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
+        compose.waitForIdle()
+        assertEquals(two, tabs.split?.rightId)
+        assertHalves()
+    }
+
+    @Test
+    fun aFoldWithAFingerOnTheDividerLeavesNothingOfTheDrag() {
+        show()
+        val (one, _) = openSplit()
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(root.width * 0.2f / STEPS, 0f)) }
+        }
+        window = PHONE
+        compose.waitForIdle()
+        assertFalse(exists(SPLIT_DIVIDER_TAG))
+        compose.onRoot().performTouchInput { up() }
+        window = TABLET
+        compose.waitForIdle()
+        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
+        compose.waitForIdle()
+        assertHalves()
     }
 
     private fun TouchInjectionScope.swipeBy(x: Float) {

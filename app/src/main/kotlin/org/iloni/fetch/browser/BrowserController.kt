@@ -285,8 +285,7 @@ class BrowserController(
         select: Boolean = true,
     ): String {
         val tab = TabModel(newTabId(), isPrivate, url = url.orEmpty(), parentId = parentId, openedByApp = openedByApp)
-        if (select) captureThumbnail(mutableTabs.value.activeTabId)
-        add(tab, select)
+        captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
         if (!isPrivate) stripChanged()
         return tab.id
@@ -318,8 +317,7 @@ class BrowserController(
         val state = mutableTabs.value
         val tab = state.find(id) ?: return
         if (id == state.activeTabId) return
-        captureThumbnail(state.activeTabId)
-        mutableTabs.update { it.showing(tab) }
+        captureLeaving { mutableTabs.update { it.showing(tab) } }
         syncActiveSession()
         if (!tab.isPrivate) stripChanged()
     }
@@ -385,9 +383,8 @@ class BrowserController(
             openTab(isPrivate = isPrivate)
             return
         }
-        captureThumbnail(state.activeTabId)
         val active = (if (isPrivate) state.activePrivateTabId else state.activeNormalTabId) ?: target.last().id
-        mutableTabs.update { it.showing(target.first { tab -> tab.id == active }) }
+        captureLeaving { mutableTabs.update { it.showing(target.first { tab -> tab.id == active }) } }
         syncActiveSession()
     }
 
@@ -452,14 +449,11 @@ class BrowserController(
         val state = mutableTabs.value
         val pair = state.split ?: return
         if (keep == null || keep !in pair) return
-        captureThumbnail(pair.other(keep))
         show(state.withSplit(state.isPrivate, null).focusing(keep))
     }
 
     private fun show(state: BrowserTabsState): Boolean {
-        val before = mutableTabs.value
-        if (before.activeTabId != state.activeTabId) captureThumbnail(before.activeTabId)
-        mutableTabs.value = state
+        captureLeaving { mutableTabs.value = state }
         syncActiveSession()
         if (!state.isPrivate) stripChanged()
         return true
@@ -495,9 +489,8 @@ class BrowserController(
         val source = taken.sourceTabId.takeIf { mutableTabs.value.find(it) != null }
         val tab = TabModel(newTabId(), taken.isPrivate, url = url, title = page.title, parentId = source)
         val inSplit = beside && tier == LayoutTier.Expanded
-        if (!inSplit) captureThumbnail(mutableTabs.value.activeTabId)
         adopt(tab, taken.session)
-        add(tab, select = !inSplit)
+        captureLeaving { add(tab, select = !inSplit) }
         // A peek leaves no trace in history; a page that is kept is a visit like any other.
         if (!tab.isPrivate) recordVisit(tab.id, url)
         if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
@@ -603,8 +596,7 @@ class BrowserController(
     private fun leaveSplits() {
         val state = mutableTabs.value
         if (state.normalSplit == null && state.privateSplit == null) return
-        captureThumbnail(state.pairedTab?.id)
-        mutableTabs.value = state.copy(normalSplit = null, privateSplit = null)
+        captureLeaving { mutableTabs.value = state.copy(normalSplit = null, privateSplit = null) }
         syncActiveSession()
     }
 
@@ -805,6 +797,8 @@ class BrowserController(
         event: EngineEvent,
     ) {
         val active = tabId == mutableTabs.value.activeTabId
+        // The user may have gone on to the other pane by the time a page answers.
+        val onScreen = mutableTabs.value.isOnScreen(tabId)
         when (event) {
             is EngineEvent.OpenInNewTab -> {
                 if (mutableTabs.value.find(tabId) != null) {
@@ -812,18 +806,18 @@ class BrowserController(
                 }
             }
 
-            // Only the tab on screen may send the user to another app.
+            // Only a tab on screen may send the user to another app.
             is EngineEvent.ExternalAppLink -> {
-                if (active) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link)
+                if (onScreen) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link)
             }
 
             is EngineEvent.PageVisited -> {
                 if (!isPrivate) recordVisit(tabId, event.url)
             }
 
-            // Only the tab on screen may ask, so a background page cannot put a dialog over another site.
+            // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
-                if (active) requestDownload(event.request, isPrivate)
+                if (onScreen) requestDownload(event.request, isPrivate)
             }
 
             is EngineEvent.LinkLongPressed -> {
@@ -1294,6 +1288,19 @@ class BrowserController(
     }
 
     // Thumbnails
+
+    /**
+     * Makes [change] to the tabs and takes a picture of every page that leaves the screen with it, from
+     * either pane: at once, while the page still has the surface the screen is about to take away.
+     */
+    private inline fun captureLeaving(change: () -> Unit) {
+        val before = mutableTabs.value
+        change()
+        val after = mutableTabs.value
+        listOfNotNull(before.activeTabId, before.pairedTab?.id)
+            .filterNot(after::isOnScreen)
+            .forEach(::captureThumbnail)
+    }
 
     /** Takes a picture of [tabId]'s page, starting at once so it is still on screen. */
     private fun captureThumbnail(tabId: String?) {

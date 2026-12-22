@@ -360,6 +360,8 @@ private fun DropZone(
     isPrivate: Boolean,
 ) {
     val lean = view.lean ?: return
+    // Where the tab goes is where it is let go, also when it is the page's own and the page goes along.
+    val side = drag.approach?.side ?: return
     if (drag.phase != TabDrag.Phase.Held) return
     val colors = FetchTheme.colors
     val motion = FetchTheme.motion
@@ -383,7 +385,7 @@ private fun DropZone(
         Modifier
             .placedAt {
                 val split = drag.target.split
-                view.area.bounds(PanePose.pane(lean.vacates, if (split != null) view.ratio else SplitPair.EVEN))
+                view.area.bounds(PanePose.pane(side, if (split != null) view.ratio else SplitPair.EVEN))
             }.graphicsLayer {
                 val progress = shown.value
                 alpha = progress.coerceIn(0f, 1f)

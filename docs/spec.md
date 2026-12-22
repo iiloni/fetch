@@ -217,8 +217,8 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
 
 - **Drag a tab out of the strip.** Held, a tab lifts out with a haptic as a glass card with its
   icon, title and picture, and follows the finger. As it nears the left or right side, the page on
-  screen gives way: it draws back into the other half as a card, blurring as it goes, and the free
-  half shows where the tab will land. Let go there and the card grows into its pane, passing under the
+  screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
+  the finger is on shows where the tab will land. Let go there and the card grows into its pane, passing under the
   bar, where the tab's chip is back at once, and gives way to the page as soon as it is in place and
   the page has drawn; anywhere else it returns to its place in the strip and the page to the whole screen. Dragged over an open split
   view, a tab replaces the pane on that side. The active tab dragged out itself leaves the tab shown

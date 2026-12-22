@@ -108,7 +108,8 @@ internal class FetchGeckoView(
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()
                 rememberTouch(event)
-                val gesture = tracker.down(event.x, event.y)
+                // On the screen, not in the view: what the pull moves may be the view itself.
+                val gesture = tracker.down(event.rawX, event.rawY)
                 val atTop = isPageAtTop()
                 // The engine answers asynchronously, usually before the drag passes the slop. On a
                 // busy page it takes longer, and the finger may be resting by then.
@@ -128,7 +129,7 @@ internal class FetchGeckoView(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                tracker.move(event.x, event.y)?.let { pullListener?.onPull(it) }
+                tracker.move(event.rawX, event.rawY)?.let { pullListener?.onPull(it) }
             }
 
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {

@@ -78,6 +78,12 @@ internal class SplitView {
         dragged = at?.takeIf { it != ratio }
     }
 
+    /** No split view, or no divider, is there to be dragged: nothing of a drag is left for the next one. */
+    fun release() {
+        isDividing = false
+        dragged = null
+    }
+
     /** What the page of a pane on [side] is laid out for; null is the whole area. */
     fun restOf(
         side: SplitSide?,

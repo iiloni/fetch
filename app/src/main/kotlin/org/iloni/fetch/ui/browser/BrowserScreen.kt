@@ -12,10 +12,10 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -475,7 +475,7 @@ fun BrowserScreen(
         )
     splitView.isStill = cutsPages || tier != LayoutTier.Expanded || FetchTheme.motion.reducedMotion
     splitView.isMaximized = split != null && (page.isFullScreen || pictureInPicture)
-    split?.let { splitView.follow(it.ratio) }
+    if (split != null) splitView.follow(split.ratio) else splitView.release()
     val pairedTab = tabs.pairedTab.takeIf { split != null }
     val beside =
         pairedTab?.let { tab ->
@@ -757,8 +757,8 @@ fun BrowserScreen(
             )
             PullRefreshIndicator(
                 pull.state,
-                Modifier.align(Alignment.TopCenter).offset {
-                    // Over the pane it refreshes.
+                Modifier.align(Alignment.TopCenter).absoluteOffset {
+                    // Over the pane it refreshes, whose side is the same in every layout direction.
                     val side = pageStack.current?.side.takeUnless { splitView.isMaximized }
                     val pane = side?.let { splitView.area.bounds(PanePose.pane(it, splitView.liveRatio)) }
                     IntOffset(pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0, 0)
