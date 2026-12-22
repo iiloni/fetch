@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -117,6 +116,9 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
@@ -148,6 +150,7 @@ import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekSheet
 import org.iloni.fetch.ui.peek.copyLink
+import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
@@ -183,7 +186,7 @@ import kotlin.math.roundToInt
  * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
- * gives up the keyboard and focus, lets the status bar's icons follow the theme and holds
+ * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
  * back its ad blocker banner. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
@@ -577,17 +580,59 @@ fun BrowserScreen(
         }
 
     // Back (spec: Gestures): the chrome's own layers, then back in the tab, then out of Fetch.
-    val backAction: (() -> Unit)? =
+    // Each layer has its own preview, so a gesture only ever does what it showed. The link menu, the
+    // peek and split view's handle are over these, with handlers of their own further down. Without a
+    // step, Android has Back, and previews what is behind Fetch.
+    val menuBack = rememberBackPreview()
+    val sheetBack = rememberBackPreview()
+    val switcherBack = rememberBackPreview()
+    val editingBack = rememberBackPreview()
+    val findingBack = rememberBackPreview()
+    val fullScreenBack = rememberBackPreview()
+    val pageBack = rememberBackPreview()
+    BackStepHandler(
         when {
-            menuOpen -> ({ menuOpen = false })
-            librarySheet != null -> ({ librarySheet = null })
-            switcherOpen -> ({ switcherOpen = false })
-            editing -> ({ stopEditing() })
-            finding -> ({ stopFinding() })
-            page.isFullScreen -> ({ session?.exitFullScreen() })
-            else -> tabBack
-        }
-    BackHandler(enabled = backAction != null) { backAction?.invoke() }
+            covered -> {
+                null
+            }
+
+            menuOpen -> {
+                BackStep(menuBack) { menuOpen = false }
+            }
+
+            librarySheet != null -> {
+                BackStep(sheetBack) { librarySheet = null }
+            }
+
+            switcherOpen -> {
+                BackStep(switcherBack) { switcherOpen = false }
+            }
+
+            editing -> {
+                BackStep(editingBack) { stopEditing() }
+            }
+
+            finding -> {
+                BackStep(findingBack) { stopFinding() }
+            }
+
+            page.isFullScreen -> {
+                BackStep(fullScreenBack) { session?.exitFullScreen() }
+            }
+
+            else -> {
+                tabBack?.let { goBack ->
+                    BackStep(pageBack) {
+                        // The page area stays, whatever it shows next.
+                        pageBack.settle()
+                        goBack()
+                    }
+                }
+            }
+        },
+    )
+    // A SurfaceView's page cannot be moved with the finger, and with reduced motion none is.
+    val pageCue = pageBack.takeUnless { cutsPages || FetchTheme.motion.reducedMotion }
 
     // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
     // go to the screen on top, not to the bar or a page field out of sight.
@@ -730,6 +775,7 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                     split = splitView,
                     onFocusPane = controller::selectTab,
+                    back = pageCue,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -738,7 +784,7 @@ fun BrowserScreen(
             key(shownSlot) {
                 var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
                 LaunchedEffect(Unit) { entered = true }
-                Box(Modifier.fillMaxSize().slidingPage(pageStack.slide, shownSlot)) {
+                Box(Modifier.fillMaxSize().pageBack(pageCue).slidingPage(pageStack.slide, shownSlot)) {
                     FetchStatusBarEdge(
                         visible = statusBarEdge && entered,
                         modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
@@ -936,6 +982,7 @@ fun BrowserScreen(
                 liveBlur = browserSettings.preferLiveBlur,
                 bar = barAnchor,
                 newTab = newTab,
+                back = switcherBack,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
@@ -958,6 +1005,7 @@ fun BrowserScreen(
                             isDarkPaused = darkSite.isPaused,
                         )
                     },
+                back = sheetBack,
             )
             val splits = tier == LayoutTier.Expanded
             LinkMenu(
@@ -1005,10 +1053,12 @@ fun BrowserScreen(
                             },
                     ),
                 backend = renderBackend,
+                takesBack = !covered,
             )
             // Composed until it has gone back into its button, a moment after it closes.
-            val menu = rememberFetchPopover(menuOpen)
+            val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
             if (menu.isPresent) {
+                BackPreviewSurface(menuBack, menuOpen)
                 // Null until the repository answers, so the star never acts on a guess.
                 val stored by remember(library, page.url) {
                     if (page.isBlank) flowOf(false) else library.bookmarks.isBookmarked(page.url)

@@ -27,13 +27,18 @@ class FetchPopover internal constructor(
     grown: State<Float>,
     opacity: State<Float>,
     private val moves: State<Boolean>,
+    back: State<() -> Float>,
 ) {
-    /**
-     * 0 where it comes out of its anchor, 1 at rest; the spring takes it a little past 1. Public for a
-     * surface that its anchor itself grows into, rather than one that scales up beside it.
-     */
-    val grown: Float by grown
+    private val spring by grown
     private val opacity by opacity
+    private val back by back
+
+    /**
+     * 0 where it comes out of its anchor, 1 at rest; the spring takes it a little past 1, and a
+     * Back gesture back toward 0. Public for a surface that its anchor itself grows into, rather
+     * than one that scales up beside it.
+     */
+    val grown: Float get() = spring * (1f - back())
 
     /** Whether it is open or opening. False as soon as it is dismissed, while it still fades. */
     val isOpen: Boolean get() = transition.targetState
@@ -41,7 +46,9 @@ class FetchPopover internal constructor(
     /** Whether there is anything to compose: open, or still on its way out. */
     val isPresent: Boolean get() = transition.currentState || transition.targetState
 
-    internal val alpha: Float get() = opacity.coerceIn(0f, 1f)
+    /** Held halfway by a finger, a faded menu would mix the page's text with its own: it moves instead. */
+    internal val alpha: Float
+        get() = opacity.coerceIn(0f, 1f) * if (moves.value) 1f else 1f - BACK_FADE * back()
 
     internal val scale: Float
         get() = if (moves.value) FetchMotion.MENU_SCALE + (1f - FetchMotion.MENU_SCALE) * grown else 1f
@@ -54,9 +61,15 @@ class FetchPopover internal constructor(
  * Follows [open] with the motion every anchored menu shares: in on [FetchMotion.menu], out on
  * [FetchMotion.quick], fading on the latter both ways. With reduced motion it only fades. One
  * that starts out open (restored with its screen) is simply there.
+ *
+ * [back] is how far a Back gesture has taken it, from 0 to 1, read while drawing: that far back to its
+ * anchor, or with reduced motion a little faded. Held as the gesture goes through, it leaves from there.
  */
 @Composable
-fun rememberFetchPopover(open: Boolean): FetchPopover {
+fun rememberFetchPopover(
+    open: Boolean,
+    back: () -> Float = { 0f },
+): FetchPopover {
     val motion = FetchTheme.motion
     val transition = updateTransition(open, label = "popover")
     val grown =
@@ -67,7 +80,10 @@ fun rememberFetchPopover(open: Boolean): FetchPopover {
     val opacity =
         transition.animateFloat(transitionSpec = { motion.quick() }, label = "popoverOpacity") { if (it) 1f else 0f }
     val moves = rememberUpdatedState(!motion.reducedMotion)
-    return remember(transition, grown, opacity, moves) { FetchPopover(transition, grown, opacity, moves) }
+    val latestBack = rememberUpdatedState(back)
+    return remember(transition, grown, opacity, moves) {
+        FetchPopover(transition, grown, opacity, moves, latestBack)
+    }
 }
 
 /**
@@ -112,6 +128,9 @@ private fun outset(
     layer: Float,
     reach: Int,
 ): Float = if (layer > 0f) (reach + fraction * (layer - reach * 2)) / layer else fraction
+
+/** How much of it a whole Back gesture fades with reduced motion, short of going through. */
+private const val BACK_FADE = 0.2f
 
 /** How far a popover rises from its anchor as it opens. */
 private val RISE = 8.dp

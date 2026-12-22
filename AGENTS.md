@@ -267,6 +267,16 @@ always stays open, since Gecko drops private cookies with the last. `LayoutTierP
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
 short windows Compact and tablet-sized windows Expanded however elongated.
+System Back is one `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` that picks the top
+layer's `BackStep` (menu, library sheet, switcher, editing, find, fullscreen, then the tab's own Back),
+with handlers of their own above it for split view's handle, the link menu and the peek; none of them
+takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
+`BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
+library sheets and the peek, `rememberFetchPopover`'s `back` for the overflow and link menus, split
+view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
+the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
+draws its own. Editing, find and fullscreen have no preview to draw. A gesture called off springs
+back, and one that goes through hands over to the surface's exit where it is.
 `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles, in light, dark and
 pure black schemes picked by `fetchColors`) with `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
@@ -281,8 +291,8 @@ with glass fading in as the page's content covers it: that recording mirrored up
 top edge, blurred under a veil of the page's background and feathered into the page, or that
 background alone without a live blur, never the theme's tint), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
 that crosses the screen), the motion menus and popovers share (`rememberFetchPopover` and
-`fetchPopover`: out of the control that opened them on `FetchMotion.menu`, a fade alone with
-reduced motion) and haptics (`FetchHaptics`), all provided by
+`fetchPopover`: out of the control that opened them on `FetchMotion.menu`, and back toward it with a
+Back gesture, a fade alone with reduced motion) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -18,12 +19,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.bar.BarAnchor
+import org.iloni.fetch.ui.rememberBackPreview
 
 /** What the switcher asks of the browser. */
 data class TabSwitcherCallbacks(
@@ -44,7 +49,9 @@ data class TabSwitcherCallbacks(
  * pill, the dock's Tabs / Private toggle grows out of it and goes back into it, the pill's face
  * giving way to the toggle's, as Catch's dock becomes a note's toolbar. The page is never
  * moved or detached for it. It shows the set [showingPrivate] picks, which only changes what is
- * listed: the tab on screen changes when one is picked or opened.
+ * listed: the tab on screen changes when one is picked or opened. A Back gesture ([back], which the
+ * switcher's owner handles) takes it part of the way back to the page, and going through or being
+ * called off, it goes on from there. With reduced motion it stays put until Back goes through.
  *
  * A regular tab closed here can be brought back for a few seconds: it stays open, hidden, and
  * really closes when the undo bar goes, another tab closes, a tab is picked or opened, the
@@ -64,6 +71,7 @@ fun TabSwitcherHost(
     liveBlur: Boolean = true,
     bar: BarAnchor? = null,
     newTab: NewTabEntrance = rememberNewTabEntrance(),
+    back: BackPreview = rememberBackPreview(),
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
@@ -88,6 +96,8 @@ fun TabSwitcherHost(
 
     LaunchedEffect(open) {
         val progress = transition.progress
+        // The progress it had taken the switcher to stays, for either way on.
+        back.reset()
         if (open) {
             picked = null
             leftWith = null
@@ -102,9 +112,22 @@ fun TabSwitcherHost(
                 }
             }
             transition.startFlight(id, opening = true)
-            progress.animateTo(1f, motion.zoom(1f - progress.value))
-            transition.endFlight()
-            haptics.sheetOpen()
+            var arrived = false
+            var spec = motion.zoom<Float>(1f - progress.value)
+            snapshotFlow { back.isEngaged && !motion.reducedMotion }.collectLatest { engaged ->
+                if (engaged) {
+                    val from = progress.value
+                    // Still as on the way in: what the shell passes goes, and comes back behind it.
+                    transition.startFlight(latestTabs.activeTabId, opening = true)
+                    spec = motion.pane(FetchMotion.FRACTION_THRESHOLD)
+                    snapshotFlow { back.progress }.collect { progress.snapTo(from * (1f - BACK_SHARE * it)) }
+                } else {
+                    progress.animateTo(1f, spec)
+                    transition.endFlight()
+                    if (!arrived) haptics.sheetOpen()
+                    arrived = true
+                }
+            }
         } else {
             commitPendingClose()
             val opened = newTab.flight?.takeIf { it.fromSwitcher }
@@ -240,6 +263,9 @@ fun TabThumbnailStore.asTabPictures(): TabPictures =
  * the switcher comes in from the pill, and a tab with no picture yet shows its stand-in.
  */
 private const val LAYOUT_FRAMES = 2
+
+/** How much of the way back to the page a Back gesture takes the switcher before it goes through. */
+private const val BACK_SHARE = 0.4f
 
 /** How long a closed regular tab can be brought back. */
 internal const val UNDO_TIMEOUT_MS = 4_000L

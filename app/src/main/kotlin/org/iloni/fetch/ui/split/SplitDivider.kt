@@ -1,6 +1,5 @@
 package org.iloni.fetch.ui.split
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -72,9 +71,13 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.core.design.rememberFetchPopover
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.rememberBackPreview
 import kotlin.math.roundToInt
 
 @Immutable
@@ -103,7 +106,8 @@ internal fun SplitDivider(
     val motion = FetchTheme.motion
     var open by remember { mutableStateOf(false) }
     if (!visible) open = false
-    val menu = rememberFetchPopover(open)
+    val back = rememberBackPreview()
+    val menu = rememberFetchPopover(open, back = { back.progress })
     // The button whose name shows.
     var named by remember { mutableStateOf<SplitOption?>(null) }
     Box(modifier.fillMaxSize()) {
@@ -117,6 +121,7 @@ internal fun SplitDivider(
                 Grip(view, menu, focused, actions, onOpen = { open = it })
                 // Over the grip, whose touch area is as large as the pill.
                 if (menu.isPresent) {
+                    BackPreviewSurface(back, open)
                     SplitPill(
                         view = view,
                         menu = menu,
@@ -135,7 +140,7 @@ internal fun SplitDivider(
                 SplitTooltip(view, named.takeIf { open })
             }
         }
-        BackHandler(enabled = open) { open = false }
+        BackStepHandler(BackStep(back) { open = false }.takeIf { open })
     }
 }
 

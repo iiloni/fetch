@@ -1,6 +1,5 @@
 package org.iloni.fetch.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,9 +85,13 @@ import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BackStep
+import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
+import org.iloni.fetch.ui.rememberBackPreview
 
 /** How the ad blocker's update check that Settings can start is going. */
 enum class AdBlockerCheck {
@@ -272,8 +275,9 @@ private fun CompactSettings(
     var hovered by remember { mutableStateOf<SettingsPage?>(null) }
     val rows = remember { PageRowBounds() }
     // Back closes the picker before it closes Settings.
-    BackHandler(enabled = pickerOpen) { pickerOpen = false }
-    val picker = rememberFetchPopover(pickerOpen)
+    val back = rememberBackPreview()
+    BackStepHandler(BackStep(back) { pickerOpen = false }.takeIf { pickerOpen })
+    val picker = rememberFetchPopover(pickerOpen, back = { back.progress })
     val pick: (SettingsPage) -> Unit = { next ->
         // Once: on its way out, the picker no longer picks.
         if (pickerOpen) {
@@ -309,6 +313,7 @@ private fun CompactSettings(
             verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.Bottom),
         ) {
             if (picker.isPresent) {
+                BackPreviewSurface(back, pickerOpen)
                 SettingsPicker(
                     current = page,
                     hovered = hovered,
