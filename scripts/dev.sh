@@ -27,16 +27,62 @@ require_toolchain() {
     fi
 }
 
+# At most this many Fetch runs hold a slot at once by default, whatever the host's slot count:
+# one can take 10 GB with its Gradle and Kotlin daemons.
+fetch_limit=2
+
+# Claims the first free slot of a pool on descriptor 9, waiting for one if need be. Waiters
+# queue on the pool's gate lock, so the earliest takes the next free slot. Pool "" is the
+# host-wide one, whose file names the companion repos share. Never unlink lock files: a
+# waiter could still be locking the original inode.
+claim_slot() {
+    local run=$1 pool=$2 slots=$3 name=$4 slot lock status announced=false holders=()
+    exec 7>>"$turn_dir/${pool}queue.lock"
+    if ! flock -n 7; then
+        echo "Queued behind earlier runs for a $name."
+        # Should this run be killed here, flock outlives it until its turn comes; do not let it
+        # keep the locks already taken.
+        flock 7 6>&- 8>&-
+    fi
+    while :; do
+        for ((slot = 1; slot <= slots; slot++)); do
+            lock="$turn_dir/${pool}slot-$slot.lock"
+            exec 9>>"$lock"
+            if flock -n 9; then
+                echo "$run in $repo_root since $(date +%H:%M)" >"$lock"
+                # Let the next run in line take the head of the queue.
+                exec 7>&-
+                return 0
+            else
+                status=$?
+                [[ $status == 1 ]] || return "$status"
+            fi
+            exec 9>&-
+            if ! $announced; then
+                holders+=("  Slot $slot: $(<"$lock")")
+            fi
+        done
+        if ! $announced; then
+            echo "Waiting for a free $name. Active runs:"
+            printf '%s\n' "${holders[@]}"
+            announced=true
+        fi
+        sleep 1
+    done
+}
+
 # Keep heavy runs in one checkout serial, then claim a slot in the host-wide pool shared
-# with Catch, Throw and Bounce. Waiters queue on one gate lock, so the earliest takes the
-# next free slot. Keep the descriptors open until the command finishes. Never unlink lock
-# files: a waiter could still be locking the original inode.
+# with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
+# head of the shared queue holds up every repo behind it, so a run must not wait there for
+# another Fetch run while slots are free. Every run takes the locks in this order (checkout,
+# Fetch, shared), so none can deadlock. Descriptors 6, 8 and 9 stay open, in Gradle's client
+# too, until the command finishes.
 wait_for_turn() {
     if ! command -v flock >/dev/null; then
         echo "flock not found; running $1 without waiting for other worktrees." >&2
         return
     fi
-    local slots setting turn_dir checkout lock slot status cpus mem_kb
+    local slots setting detected=false turn_dir checkout cpus mem_kb
     if [[ -n ${FETCH_TEST_SLOTS+x} ]]; then
         slots=$FETCH_TEST_SLOTS setting=FETCH_TEST_SLOTS
     elif [[ -n ${DEV_TEST_SLOTS+x} ]]; then
@@ -44,7 +90,7 @@ wait_for_turn() {
     else
         # The companion repos' rule: a quarter of the logical CPUs, up to four, on hosts
         # with at least 12 CPUs and 24 GiB of RAM; one slot otherwise.
-        setting="The detected slot count"
+        setting="The detected slot count" detected=true
         cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
         mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)
         if [[ $cpus =~ ^[0-9]+$ && $mem_kb =~ ^[0-9]+$ ]] && ((cpus >= 12 && mem_kb >= 24 * 1024 * 1024)); then
@@ -74,37 +120,11 @@ wait_for_turn() {
         flock 8
     fi
 
-    exec 7>>"$turn_dir/queue.lock"
-    if ! flock -n 7; then
-        echo "Queued behind earlier runs for a dev test slot."
-        flock 7
+    if $detected && ((slots > fetch_limit)); then
+        claim_slot "$1" fetch- "$fetch_limit" "Fetch build slot (at most $fetch_limit at once)" || return
+        exec 6>&9 9>&-
     fi
-    local announced=false holders=()
-    while :; do
-        for ((slot = 1; slot <= slots; slot++)); do
-            lock="$turn_dir/slot-$slot.lock"
-            exec 9>>"$lock"
-            if flock -n 9; then
-                echo "$1 in $repo_root since $(date +%H:%M)" >"$lock"
-                # Let the next run in line take the head of the queue.
-                exec 7>&-
-                return 0
-            else
-                status=$?
-                [[ $status == 1 ]] || return "$status"
-            fi
-            exec 9>&-
-            if ! $announced; then
-                holders+=("  Slot $slot: $(<"$lock")")
-            fi
-        done
-        if ! $announced; then
-            echo "Waiting for a free dev test slot. Active runs:"
-            printf '%s\n' "${holders[@]}"
-            announced=true
-        fi
-        sleep 1
-    done
+    claim_slot "$1" "" "$slots" "dev test slot"
 }
 
 capitalize() {
@@ -541,7 +561,9 @@ check, test, lint, build and android queue for a host-wide pool of dev test slot
 with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>);
 android holds a slot only while Gradle builds, not while it installs or waits for changes.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
-12 logical CPUs and 24 GiB RAM. Set DEV_TEST_SLOTS (or FETCH_TEST_SLOTS, which wins) to override.
+12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
+outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS
+(or FETCH_TEST_SLOTS, which wins) to override both the slot count and Fetch's limit.
 USAGE
         ;;
     *)
