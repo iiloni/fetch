@@ -147,6 +147,7 @@ fun TabSwitcherHost(
             undoTitle = pendingClose?.let(title),
             liveBlur = liveBlur,
             transition = transition,
+            leaving = !open,
             modifier = modifier,
             actions =
                 TabSwitcherActions(
