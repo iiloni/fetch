@@ -9,6 +9,8 @@ import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,5 +41,18 @@ class EngineSettingsBindingTest {
                 listOf(TrackingProtection.Strict, TrackingProtection.Standard),
                 engine.trackingProtectionChanges,
             )
+        }
+
+    @Test
+    fun theDarkPagesSettingReachesTheEngineAndFollowsChangesLive() =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = FakeSettingsRepository(BrowserSettings(darkPages = true))
+            val engine = FakeBrowserEngine()
+
+            backgroundScope.bindDarkPages(settings.settings, engine)
+            assertTrue(engine.darkPages)
+
+            settings.setDarkPages(false)
+            assertFalse(engine.darkPages)
         }
 }

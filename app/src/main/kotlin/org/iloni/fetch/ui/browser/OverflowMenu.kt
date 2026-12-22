@@ -300,6 +300,7 @@ private const val DISABLED_ALPHA = 0.55f
 const val MENU_TAG = "overflow_menu"
 const val MENU_DEBUG_TAG = "menu_debug"
 const val MENU_DESKTOP_TAG = "menu_desktop"
+const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"
 const val MENU_NEW_PRIVATE_TAB_TAG = "menu_new_private_tab"
 const val MENU_CLOSE_TAB_TAG = "menu_close_tab"

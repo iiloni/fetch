@@ -34,6 +34,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(TrackingProtectionLevel.Standard, settings.trackingProtectionLevel)
             assertTrue(settings.preferLiveBlur)
             assertFalse(settings.expandOnlyOnTap)
+            assertFalse(settings.darkPages)
         }
 
     @Test
@@ -61,6 +62,7 @@ class DataStoreSettingsRepositoryTest {
             repository.setPreferLiveBlur(false)
             repository.setCollapseStrategy(CollapseStrategy.Side)
             repository.setExpandOnlyOnTap(true)
+            repository.setDarkPages(true)
 
             val expected =
                 BrowserSettings(
@@ -70,6 +72,7 @@ class DataStoreSettingsRepositoryTest {
                     trackingProtectionLevel = TrackingProtectionLevel.Strict,
                     preferLiveBlur = false,
                     expandOnlyOnTap = true,
+                    darkPages = true,
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)

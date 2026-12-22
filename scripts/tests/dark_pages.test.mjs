@@ -1,0 +1,303 @@
+// The dark pages helper's scripts, run as they ship against a stand-in for Gecko's `browser`.
+// test_dark_pages.py runs this with `node --test`.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const ROOT = new URL("../../core/engine/src/main/assets/extensions/darkpages/", import.meta.url);
+const read = path => readFileSync(new URL(path, ROOT), "utf8");
+const lists = {
+  fixes: read("darkreader/dynamic-theme-fixes.config"),
+  hints: read("darkreader/detector-hints.config"),
+  dark: read("darkreader/dark-sites.config"),
+};
+// Objects made in another realm have other prototypes: compare what they hold.
+const plain = value => JSON.parse(JSON.stringify(value));
+const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+
+function sitesOf(given) {
+  const context = vm.createContext({ URL });
+  vm.runInContext(`${read("sites.js")}; globalThis.create = DarkSites.create;`, context);
+  return context.create(given);
+}
+
+const small = sitesOf({
+  fixes: "*\n\nINVERT\n.common\n\nCSS\n.a { color: red }\n\n====\n\nexample.com\n\nCSS\n.b { color: blue }\n\nIGNORE INLINE STYLE\n.c\n\n====\n\nexample.com/docs/*\n\nINVERT\n.docs\n",
+  hints: "hinted.example\n\nTARGET\nhtml\n\nMATCH\n.dark\n.night\n\n====\n\nlight.example\n\nNO DARK THEME\n\n====\n\nsystem.example\n\nSYSTEM THEME\n",
+  dark: "dark.example\n*.wide.example\nhost.example/dark/\n/^https:\\/\\/re[0-9]\\.example/\n^exact.example$\nported.example:8080",
+});
+
+test("a site's fix is added to the common one, and the longest name wins", () => {
+  assert.equal(small.about("https://plain.example/").fix, null);
+  const site = plain(small.about("https://www.example.com/page").fix);
+  assert.deepEqual(site.invert, [".common"]);
+  assert.equal(site.css, ".a { color: red }\n.b { color: blue }");
+  assert.deepEqual(site.ignoreInlineStyle, [".c"]);
+  assert.deepEqual(plain(small.about("https://example.com/docs/x").fix.invert), [".common", ".docs"]);
+});
+
+test("addresses match as in Dark Reader", () => {
+  const isDark = url => small.about(url).isDark;
+  for (const url of [
+    "https://dark.example/any",
+    "https://www.dark.example/",
+    "https://a.wide.example/",
+    "https://host.example/dark/x",
+    "https://re1.example/",
+    "https://exact.example/",
+    "http://ported.example:8080/",
+  ]) {
+    assert.equal(isDark(url), true, url);
+  }
+  for (const url of [
+    "https://sub.dark.example/",
+    "https://notdark.example/",
+    "https://host.example/light/",
+    "https://www.exact.example/",
+    "https://exact.example/page",
+    "https://ported.example/",
+    "http://[::1]/",
+    "http://localhost:3000/",
+  ]) {
+    assert.equal(isDark(url), false, url);
+  }
+});
+
+test("hints say how a site's own dark theme shows", () => {
+  assert.deepEqual(plain(small.about("https://hinted.example/").hint), {
+    noDarkTheme: false,
+    systemTheme: false,
+    target: "html",
+    match: [".dark", ".night"],
+  });
+  assert.equal(small.about("https://light.example/").hint.noDarkTheme, true);
+  assert.equal(small.about("https://system.example/").hint.systemTheme, true);
+  assert.equal(small.about("https://plain.example/").hint, null);
+});
+
+test("the shipped lists are read whole", () => {
+  const sites = sitesOf(lists);
+  assert.ok(sites.common.invert.includes(".jfk-bubble.gtx-bubble"));
+  assert.ok(sites.common.css.includes("--darkreader-neutral-background"));
+  const wikipedia = sites.about("https://en.wikipedia.org/wiki/Moon");
+  assert.equal(wikipedia.hint.match[0], ".skin-theme-clientpref-night");
+  assert.equal(sites.about("https://arxiv.org/abs/1").hint.noDarkTheme, true);
+  assert.equal(sites.about("https://www.newgrounds.com/").isDark, true);
+});
+
+// The background page with everything it does to Gecko written down.
+function background({ tabs = [], unreachable = [] } = {}) {
+  const calls = { registered: [], unregistered: 0, sent: [], executed: [] };
+  let onMessage;
+  let onSettings;
+  const browser = {
+    runtime: {
+      getURL: path => path,
+      connectNative: app => {
+        calls.app = app;
+        return { onMessage: { addListener: listener => (onSettings = listener) } };
+      },
+      onMessage: { addListener: listener => (onMessage = listener) },
+    },
+    contentScripts: {
+      register: async options => {
+        calls.registered.push(plain(options));
+        return { unregister: async () => calls.unregistered++ };
+      },
+    },
+    tabs: {
+      query: async () => tabs,
+      sendMessage: async (id, message, options) => {
+        if (unreachable.includes(id)) {
+          throw new Error("Receiving end does not exist");
+        }
+        calls.sent.push(plain({ id, message, options: options ?? null }));
+        return true;
+      },
+      executeScript: async (id, details) => calls.executed.push({ id, ...details }),
+    },
+  };
+  const context = vm.createContext({ URL, console, browser, fetch: async path => ({ text: async () => read(path) }) });
+  vm.runInContext(read("sites.js"), context);
+  vm.runInContext(read("background.js"), context);
+  return {
+    calls,
+    apply: async message => {
+      onSettings(message);
+      await settled();
+    },
+    ask: (message, tab) => onMessage(message, { tab }),
+  };
+}
+
+const set = (enabled, sites = {}) => ({ enabled, sites });
+
+test("nothing is registered while no page is to be darkened", async () => {
+  const page = background({ tabs: [{ id: 1, incognito: false }], unreachable: [1] });
+  assert.equal(page.calls.app, "org.iloni.fetch.darkpages");
+  await page.apply({ regular: set(false, { "https://a.example": false }), private: set(false) });
+  assert.equal(page.calls.registered.length, 0);
+  assert.equal(page.calls.executed.length, 0);
+});
+
+test("a private tab's sites are given to private tabs alone", async () => {
+  const page = background({
+    tabs: [
+      { id: 1, incognito: false },
+      { id: 2, incognito: true },
+    ],
+  });
+  await page.apply({ regular: set(true), private: set(true, { "https://secret.example": false }) });
+  const [regular, secret] = page.calls.registered;
+  assert.equal(regular.cookieStoreId, "firefox-default");
+  assert.equal(secret.cookieStoreId, "firefox-private");
+  assert.ok(!JSON.stringify(regular).includes("secret.example"));
+  assert.ok(secret.js[0].code.includes("secret.example"));
+  assert.ok(!JSON.stringify(page.calls.sent.filter(sent => sent.id === 1)).includes("secret.example"));
+  assert.ok(JSON.stringify(page.calls.sent.filter(sent => sent.id === 2)).includes("secret.example"));
+});
+
+test("only private tabs are touched when only a private site is darkened", async () => {
+  const page = background();
+  await page.apply({ regular: set(false), private: set(false, { "https://secret.example": true }) });
+  assert.deepEqual(page.calls.registered.map(script => script.cookieStoreId), ["firefox-private"]);
+});
+
+test("settings come before the engine, as the document starts and in every frame", async () => {
+  const page = background();
+  await page.apply({ regular: set(true), private: set(false) });
+  const [script] = page.calls.registered;
+  assert.match(script.js[0].code, /^globalThis\.fetchDarkPages = /);
+  assert.deepEqual(
+    script.js.slice(1).map(js => js.file),
+    ["bridge.js", "darkreader/darkreader.js", "detector.js", "content.js"],
+  );
+  assert.equal(script.runAt, "document_start");
+  assert.ok(script.allFrames && script.matchAboutBlank);
+});
+
+test("open pages follow: told if they can hear, given the engine if not", async () => {
+  const page = background({ tabs: [{ id: 1 }, { id: 2 }], unreachable: [2] });
+  await page.apply({ regular: set(true), private: set(false) });
+  assert.deepEqual(page.calls.sent, [{ id: 1, message: { type: "settings", settings: set(true) }, options: null }]);
+  assert.ok(page.calls.executed.length > 1 && page.calls.executed.every(script => script.id === 2));
+
+  await page.apply({ regular: set(false), private: set(false) });
+  assert.equal(page.calls.unregistered, 1);
+  assert.deepEqual(plain(page.calls.sent.at(-1).message.settings), set(false));
+});
+
+test("frames hear from the page around them", async () => {
+  const page = background();
+  assert.equal(await page.ask({ type: "frame" }, { id: 7 }), true);
+  assert.deepEqual(page.calls.sent.at(-1), { id: 7, message: { type: "isDarkened" }, options: { frameId: 0 } });
+  page.ask({ type: "page", darken: false }, { id: 7 });
+  assert.deepEqual(page.calls.sent.at(-1).message, { type: "frame", darken: false });
+});
+
+// A document with an engine that only writes down what it is asked.
+function page({ url = "https://example.com/a", settings = set(true), about = {}, framed, looksDark = false } = {}) {
+  const calls = { engine: [], sent: [] };
+  let listener;
+  let fetcher;
+  const isFrame = framed !== undefined;
+  const runtime = {
+    sendMessage: async message => {
+      calls.sent.push(plain(message));
+      if (message.type === "about") return { fix: null, hint: null, isDark: false, ...about };
+      if (message.type === "frame") return framed;
+      return undefined;
+    },
+    onMessage: { addListener: added => (listener = added) },
+  };
+  const window = { addEventListener() {} };
+  window.top = isFrame ? {} : window;
+  const context = vm.createContext({
+    URL,
+    window,
+    location: new URL(url),
+    browser: { runtime },
+    chrome: { runtime },
+    matchMedia: () => ({ matches: true }),
+    fetch: async address => ({ url: address, headers: new Headers({ "content-type": "text/css" }) }),
+    fetchDarkTheme: { detect: callback => callback(looksDark), follow() {}, stop() {} },
+  });
+  vm.runInContext(`globalThis.fetchDarkPages = ${JSON.stringify({ settings, common: { css: "common" } })}`, context);
+  vm.runInContext(read("bridge.js"), context);
+  // As the published engine does when it loads.
+  context.chrome.runtime.sendMessage = () => undefined;
+  context.DarkReader = {
+    enable: (theme, fix) => calls.engine.push(fix.css),
+    disable: () => calls.engine.push("off"),
+    setFetchMethod: method => (fetcher = method),
+  };
+  vm.runInContext(read("content.js"), context);
+  return { calls, tell: message => listener(message), load: address => fetcher(address) };
+}
+
+test("a light page is darkened at once, and once", async () => {
+  const light = page();
+  assert.deepEqual(light.calls.engine, ["common"], "before anything answers");
+  await settled();
+  assert.deepEqual(light.calls.engine, ["common"]);
+  assert.deepEqual(light.calls.sent.at(-1), { type: "page", darken: true });
+});
+
+test("a page dark by itself, by a list or by its looks, keeps its colors", async () => {
+  for (const given of [{ about: { isDark: true } }, { looksDark: true }, { about: { hint: { systemTheme: true, match: [] } } }]) {
+    const dark = page(given);
+    await settled();
+    assert.equal(dark.calls.engine.at(-1), "off");
+    assert.equal(dark.calls.sent.at(-1).darken, false);
+  }
+});
+
+test("a site's fix replaces the common one", async () => {
+  const fixed = page({ about: { fix: { css: "site" } } });
+  await settled();
+  assert.deepEqual(fixed.calls.engine, ["common", "site"]);
+});
+
+test("the site's own choice wins, live, and another site's changes nothing", async () => {
+  const left = page({ settings: set(true, { "https://example.com": false }) });
+  await settled();
+  assert.deepEqual(left.calls.engine, []);
+  left.tell({ type: "settings", settings: set(true) });
+  await settled();
+  assert.deepEqual(left.calls.engine, ["common"]);
+  left.tell({ type: "settings", settings: set(true, { "https://other.example": false }) });
+  await settled();
+  assert.deepEqual(left.calls.engine, ["common"]);
+  left.tell({ type: "settings", settings: set(false) });
+  assert.deepEqual(left.calls.engine, ["common", "off"]);
+});
+
+test("a frame does as the page around it", async () => {
+  const dark = page({ framed: true, settings: set(false, { "https://around.example": true }) });
+  await settled();
+  assert.deepEqual(dark.calls.engine, ["common"]);
+  const light = page({ framed: false });
+  await settled();
+  assert.deepEqual(light.calls.engine, ["common", "off"]);
+});
+
+test("nothing on the device or its network is read for a page from elsewhere", async () => {
+  const web = page({ url: "https://example.com/" });
+  await web.load("https://cdn.example/a.css");
+  for (const address of [
+    "https://localhost/a.css",
+    "https://router/a.css",
+    "https://nas.local/a.css",
+    "https://192.168.1.1/a.css",
+    "https://0x7f000001/a.css",
+    "https://172.16.0.1/a.css",
+    "https://[::1]/a.css",
+    "https://[fe80::1]/a.css",
+    "http://cdn.example/a.css",
+    "file:///etc/hosts",
+  ]) {
+    await assert.rejects(web.load(address), address);
+  }
+  await page({ url: "http://192.168.1.1/" }).load("http://192.168.1.1/a.css");
+});

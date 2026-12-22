@@ -4,29 +4,36 @@ import kotlinx.coroutines.flow.Flow
 import java.net.IDN
 
 /**
- * Per-site choices that win over the responsive tier (spec: Responsive tiers). A null
- * setting follows the tier; an origin with no settings left has no override at all.
+ * Per-site choices that win over the responsive tier (spec: Responsive tiers) and the Dark web
+ * pages setting. A null choice follows those; an origin with no choices left has no override at all.
  */
 data class SiteOverride(
     val origin: String,
     val desktopMode: Boolean?,
     val updatedAtEpochMs: Long,
+    val darkPages: Boolean? = null,
 )
 
 interface SiteOverrideRepository {
     /** Every override, most recently changed first, for a site settings list. */
     fun overrides(): Flow<List<SiteOverride>>
 
-    /** The override for [origin] (see [siteOrigin]), or null while it follows the tier. */
+    /** The override for [origin] (see [siteOrigin]), or null while it has none. */
     fun override(origin: String): Flow<SiteOverride?>
 
     /**
      * Requests desktop (true) or mobile (false) sites for [origin]; null returns it to
-     * following the tier and removes the override.
+     * following the tier.
      */
     suspend fun setDesktopMode(
         origin: String,
         desktopMode: Boolean?,
+    )
+
+    /** Darkens [origin]'s pages (true) or never does (false); null returns it to the setting. */
+    suspend fun setDarkPages(
+        origin: String,
+        darkPages: Boolean?,
     )
 
     suspend fun clear(origin: String)

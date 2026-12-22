@@ -1,0 +1,15 @@
+{
+  "manifest_version": 2,
+  "name": "Fetch dark pages",
+  "description": "Gives light pages dark colors with Dark Reader's engine, when Fetch asks for it.",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "darkpages@fetch.iloni.org"
+    }
+  },
+  "background": {
+    "scripts": ["sites.js", "background.js"]
+  },
+  "permissions": ["geckoViewAddons", "nativeMessaging", "http://*/*", "https://*/*"]
+}

@@ -21,7 +21,8 @@ import org.iloni.fetch.core.data.tabs.SavedTabEntity
  * The app's one local database. Schemas are exported to `core/data/schemas`; every
  * version bump needs a migration in [FetchMigrations] and a test against the exported schema.
  *
- * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data).
+ * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data). Version 3
+ * adds a site's dark pages choice to its overrides.
  */
 @Database(
     entities = [
@@ -32,7 +33,7 @@ import org.iloni.fetch.core.data.tabs.SavedTabEntity
         DownloadRecordEntity::class,
         SavedTabEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 internal abstract class FetchDatabase : RoomDatabase() {

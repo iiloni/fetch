@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.AppContainer
@@ -77,6 +78,10 @@ class FakeSettingsRepository(
 
     override suspend fun setExpandOnlyOnTap(enabled: Boolean) {
         current.update { it.copy(expandOnlyOnTap = enabled) }
+    }
+
+    override suspend fun setDarkPages(enabled: Boolean) {
+        current.update { it.copy(darkPages = enabled) }
     }
 }
 
@@ -196,8 +201,29 @@ class MemorySiteOverrideRepository(
     ) {
         writes += origin to desktopMode
         failWrites?.let { throw it }
-        val others = state.value.filterNot { it.origin == origin }
-        state.value = if (desktopMode == null) others else listOf(SiteOverride(origin, desktopMode, 0)) + others
+        change(origin) { it.copy(desktopMode = desktopMode) }
+    }
+
+    /** Every [setDarkPages] call, as [writes] has the desktop ones. */
+    val darkWrites = mutableListOf<Pair<String, Boolean?>>()
+
+    override suspend fun setDarkPages(
+        origin: String,
+        darkPages: Boolean?,
+    ) {
+        darkWrites += origin to darkPages
+        failWrites?.let { throw it }
+        change(origin) { it.copy(darkPages = darkPages) }
+    }
+
+    private fun change(
+        origin: String,
+        change: (SiteOverride) -> SiteOverride,
+    ) {
+        val (before, others) = state.value.partition { it.origin == origin }
+        val after = change(before.firstOrNull() ?: SiteOverride(origin, desktopMode = null, updatedAtEpochMs = 0))
+        val isEmpty = after.desktopMode == null && after.darkPages == null
+        state.value = if (isEmpty) others else listOf(after) + others
     }
 
     override suspend fun clear(origin: String) {
@@ -221,6 +247,7 @@ fun testBrowserController(
     siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
     onDownload: (DownloadRequest) -> Unit = {},
+    darkPages: Flow<Boolean> = flowOf(false),
 ): BrowserController =
     BrowserController(
         engine = engine,
@@ -232,6 +259,7 @@ fun testBrowserController(
         scope = scope,
         onError = onError,
         onDownload = onDownload,
+        darkPages = darkPages,
     )
 
 /**
