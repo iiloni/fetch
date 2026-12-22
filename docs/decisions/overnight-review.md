@@ -623,7 +623,8 @@ entry, they may mark it **Reviewed** or delete it.
   showing them in a private tab would invite edits (written to disk) from private mode,
   and Firefox and Chrome show none there either. The page never reads the repository in
   private mode.
-- **Editing a shortcut re-pins it at the end.** `ShortcutRepository` has no update or
+- **Editing a shortcut re-pins it at the end.** *No longer so: `ShortcutRepository` has `update` and
+  `reorder`, an edit keeps its place and shortcuts are dragged into order.* It had no update or
   reorder, and `:core:data` was out of bounds for this change, so an edit pins the new
   shortcut, then unpins the old one (a failed write never loses it). Reordering by
   long-press (spec) is deferred until the repository can move a shortcut. Adding an address
