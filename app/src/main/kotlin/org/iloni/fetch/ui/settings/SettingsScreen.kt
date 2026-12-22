@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -62,6 +61,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
@@ -207,34 +207,35 @@ fun SettingsScreen(
                     .testTag(SETTINGS_TAG),
         ) {
             if (tier == LayoutTier.Expanded) {
-                Row(Modifier.fillMaxSize()) {
-                    SettingsNavColumn(
-                        current = page,
-                        onSelect = select,
-                        onBack = onBack,
-                        modifier =
-                            Modifier
-                                .width(NAV_COLUMN_WIDTH)
-                                .fillMaxHeight()
-                                .windowInsetsPadding(
-                                    WindowInsets.safeDrawing.only(
-                                        WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                SettingsPages(
+                    page = page,
+                    scrolls = scrolls,
+                    sides = WindowInsetsSides.End,
+                    bottomReserve = 0.dp,
+                    body = body,
+                    modifier = Modifier.fillMaxSize(),
+                    columnWidth = NAV_COLUMN_WIDTH,
+                    column = {
+                        SettingsNavColumn(
+                            current = page,
+                            onSelect = select,
+                            onBack = onBack,
+                            modifier =
+                                Modifier
+                                    .width(NAV_COLUMN_WIDTH)
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                                        ),
+                                    ).padding(
+                                        start = FetchTheme.spacing.gutter,
+                                        top = FetchTheme.spacing.pillMargin,
+                                        bottom = FetchTheme.spacing.pillMargin,
                                     ),
-                                ).padding(
-                                    start = FetchTheme.spacing.gutter,
-                                    top = FetchTheme.spacing.pillMargin,
-                                    bottom = FetchTheme.spacing.pillMargin,
-                                ),
-                    )
-                    SettingsPages(
-                        page = page,
-                        scrolls = scrolls,
-                        sides = WindowInsetsSides.End,
-                        bottomReserve = 0.dp,
-                        body = body,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
+                        )
+                    },
+                )
             } else {
                 CompactSettings(
                     page = page,
@@ -356,7 +357,9 @@ private fun CompactSettings(
  * The open page, scrolled under feathered glass at the top and bottom: its large title, which
  * settles into a glass pill in the top corner as the page scrolls, then its settings at a reading
  * width. [sides] are the horizontal window insets it keeps clear of, and [bottomReserve] what
- * floats over its bottom (the dock), which the last setting scrolls clear of.
+ * floats over its bottom (the dock), which the last setting scrolls clear of. A wide screen's
+ * [column] of pages stands in the first [columnWidth], with the glass running across it too: over
+ * the top edge, so its Back pill stays crisp, and under the bottom one, as its list scrolls there.
  */
 @Composable
 private fun SettingsPages(
@@ -366,6 +369,8 @@ private fun SettingsPages(
     bottomReserve: Dp,
     body: @Composable (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
+    columnWidth: Dp = 0.dp,
+    column: @Composable () -> Unit = {},
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -383,12 +388,19 @@ private fun SettingsPages(
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Box(modifier) {
+        // First, so the keyboard's focus reaches it before the page; what it stands over goes below it.
+        column()
         AnimatedContent(
             targetState = page,
             transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
             contentAlignment = Alignment.TopCenter,
             label = "settingsPage",
-            modifier = Modifier.fillMaxSize().fetchGlassSource(glass),
+            modifier =
+                Modifier
+                    .zIndex(UNDER_COLUMN)
+                    .fillMaxSize()
+                    .fetchGlassSource(glass)
+                    .padding(start = columnWidth),
         ) { shown ->
             val shownScroll = scrolls.getValue(shown)
             Column(
@@ -428,6 +440,7 @@ private fun SettingsPages(
         }
         Box(
             Modifier
+                .zIndex(UNDER_COLUMN)
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(statusBar + spacing.pillMargin + spacing.touchTarget + EDGE_FEATHER)
@@ -447,7 +460,7 @@ private fun SettingsPages(
             visible = collapsed,
             scroll = scroll,
             sides = sides,
-            modifier = Modifier.align(Alignment.TopStart),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = columnWidth),
         )
     }
 }
@@ -551,6 +564,8 @@ private val EDGE_FEATHER = 32.dp
 
 /** How far around the picker a held finger still picks its nearest page. */
 private val PICKER_SLOP = 24.dp
+
+private const val UNDER_COLUMN = -1f
 
 private const val TITLE_PILL_SCALE = 0.85f
 private val BOTTOM_CENTER = TransformOrigin(0.5f, 1f)

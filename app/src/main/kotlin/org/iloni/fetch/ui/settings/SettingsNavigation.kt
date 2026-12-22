@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
+import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.icons.FetchIcons
 
@@ -451,7 +452,12 @@ internal fun SettingsNavColumn(
             current = current,
             onSelect = onSelect,
             rows = rows,
-            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    // In a short window it scrolls under the glass at the bottom of the screen.
+                    .fetchGlassSource(FetchTheme.glass)
+                    .verticalScroll(rememberScrollState()),
         )
     }
 }
