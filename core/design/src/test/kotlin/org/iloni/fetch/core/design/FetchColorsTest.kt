@@ -142,6 +142,58 @@ class FetchColorsTest {
         LightFetchColors.assertPair(3f, LightFetchColors.accent, LightFetchColors.iconPlate, "accent ring on plate")
     }
 
+    /** A group's label is lettering on its color; its lines and dots stand on glass, the active backing and surfaces. */
+    @Test
+    fun tabGroupColorsKeepTheirLabelsLegibleAndStandOutWhereverTheyAreDrawn() {
+        for (colors in schemes) {
+            val glass =
+                (worstCasePages + colors.background).flatMap { page ->
+                    val backing = colors.glassFallbackTint.compositeOver(page)
+                    listOf(
+                        colors.glassTint.compositeOver(page),
+                        colors.glassThickTint.compositeOver(page),
+                        backing,
+                        colors.accentSubtle.compositeOver(backing),
+                        colors.privateAccentSubtle.compositeOver(backing),
+                    )
+                }
+            for (fill in colors.groups.fills) {
+                colors.assertPair(4.5f, colors.groups.onGroup, fill, "lettering on a group's color")
+                for (ground in glass + colors.surfaces().values + colors.privateSurface) {
+                    colors.assertPair(3f, fill, ground, "a group's color")
+                }
+            }
+            assertEquals(
+                "every group color is its own",
+                6,
+                colors.groups.fills
+                    .distinct()
+                    .size,
+            )
+            assertTrue("none passes for the active tab", colors.accent !in colors.groups.fills)
+        }
+    }
+
+    /** A group's tint lies on the switcher's background and on the strip's glass, with text straight on it. */
+    @Test
+    fun aGroupsTintKeepsTheTextOnItLegible() {
+        for (colors in schemes) {
+            for (fill in colors.groups.fills) {
+                val tint = colors.groups.tint(fill)
+                for (ground in listOf(colors.background, colors.privateSurface)) {
+                    val card = tint.compositeOver(ground)
+                    colors.assertPair(7f, colors.content, card, "content on a group's card")
+                    colors.assertPair(4.5f, colors.groups.onGroup, fill, "a group's tag")
+                    colors.assertPair(3f, fill, card, "a group's tag against its card")
+                }
+                for (page in worstCasePages) {
+                    val glass = colors.glassTint.compositeOver(page)
+                    colors.assertPair(4.5f, colors.content, tint.compositeOver(glass), "a grouped chip's title")
+                }
+            }
+        }
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

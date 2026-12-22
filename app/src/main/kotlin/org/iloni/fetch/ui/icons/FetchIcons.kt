@@ -411,6 +411,43 @@ object FetchIcons {
         }
     }
 
+    /** A tab with a cross, and another behind it: close them all. */
+    val CloseAll: ImageVector by lazy {
+        icon("CloseAll") {
+            roundedRect(3.5f, 8f, 16f, 20.5f, radius = 2.5f)
+            moveTo(7.75f, 12.25f)
+            lineTo(11.75f, 16.25f)
+            moveTo(11.75f, 12.25f)
+            lineTo(7.75f, 16.25f)
+            moveTo(8f, 3.5f)
+            lineTo(18f, 3.5f)
+            arcTo(2.5f, 2.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 20.5f, y1 = 6f)
+            lineTo(20.5f, 16f)
+        }
+    }
+
+    /** A checked box; [Deselect] is the empty one. */
+    val Select: ImageVector by lazy {
+        icon("Select") {
+            roundedRect(4f, 4f, 20f, 20f, radius = 3f)
+            moveTo(8f, 12.5f)
+            lineTo(11f, 15.5f)
+            lineTo(16f, 9f)
+        }
+    }
+
+    val Deselect: ImageVector by lazy { icon("Deselect") { roundedRect(4f, 4f, 20f, 20f, radius = 3f) } }
+
+    /** Four tabs gathered together. */
+    val Group: ImageVector by lazy {
+        icon("Group") {
+            roundedRect(4f, 4f, 10f, 10f, radius = 1.5f)
+            roundedRect(14f, 4f, 20f, 10f, radius = 1.5f)
+            roundedRect(4f, 14f, 10f, 20f, radius = 1.5f)
+            roundedRect(14f, 14f, 20f, 20f, radius = 1.5f)
+        }
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,

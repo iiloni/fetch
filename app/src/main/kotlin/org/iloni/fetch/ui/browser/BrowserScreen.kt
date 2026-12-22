@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -135,6 +136,7 @@ import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
+import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.barEdgeVisible
@@ -143,6 +145,7 @@ import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.library.addMissing
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.peek.LinkMenu
@@ -163,11 +166,13 @@ import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberTabDrag
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
+import org.iloni.fetch.ui.tabs.TabGroupDialog
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
 import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
+import org.iloni.fetch.ui.tabs.rememberTabSelection
 import kotlin.math.roundToInt
 
 /**
@@ -244,6 +249,9 @@ fun BrowserScreen(
     var editedFrom by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
+    val tabSelection = rememberTabSelection()
+    // The group whose name and color are being changed, from its header in the switcher or its label.
+    var editedGroup by remember { mutableStateOf<String?>(null) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
@@ -586,6 +594,7 @@ fun BrowserScreen(
     val menuBack = rememberBackPreview()
     val sheetBack = rememberBackPreview()
     val switcherBack = rememberBackPreview()
+    val selectionBack = rememberBackPreview()
     val editingBack = rememberBackPreview()
     val findingBack = rememberBackPreview()
     val fullScreenBack = rememberBackPreview()
@@ -602,6 +611,10 @@ fun BrowserScreen(
 
             librarySheet != null -> {
                 BackStep(sheetBack) { librarySheet = null }
+            }
+
+            switcherOpen && tabSelection.isActive -> {
+                BackStep(selectionBack) { tabSelection.end() }
             }
 
             switcherOpen -> {
@@ -659,6 +672,11 @@ fun BrowserScreen(
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
         )
+    val stripGroups =
+        tabs.groups.associate { group ->
+            val count = tabs.tabs.count { it.groupId == group.id }
+            group.id to TabStripGroup(group.id, group.name, group.color, group.isCollapsed, count)
+        }
     val stripTabs =
         tabs.tabs.map { tab ->
             TabStripItem(
@@ -668,6 +686,7 @@ fun BrowserScreen(
                 host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
                 url = tab.url,
                 inSplit = split?.contains(tab.id) == true,
+                group = stripGroups[tab.groupId],
             )
         }
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
@@ -896,6 +915,11 @@ fun BrowserScreen(
                             },
                             onCloseTab = { id -> controller.closeTab(id) },
                             onExitSplit = { controller.exitSplit() },
+                            onToggleGroup = { id ->
+                                haptics.tabSwitch()
+                                controller.toggleGroup(id)
+                            },
+                            onEditGroup = { id -> editedGroup = id },
                             onMenu = {
                                 switcherOpen = false
                                 menuOpen = true
@@ -963,6 +987,8 @@ fun BrowserScreen(
                             bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
             )
+            val write = rememberLibraryWriter()
+            val resources = LocalResources.current
             TabSwitcherHost(
                 open = switcherOpen,
                 tabs = tabs,
@@ -970,11 +996,28 @@ fun BrowserScreen(
                 callbacks =
                     TabSwitcherCallbacks(
                         onSelect = controller::selectTab,
-                        onClose = { id -> controller.closeTab(id) },
+                        onClose = controller::closeTabs,
                         onNewTab = ::openNewTab,
-                        onCloseAllPrivate = controller::closeAllPrivateTabs,
                         onShowPrivate = { switcherShowsPrivate = it },
                         onDismiss = { switcherOpen = false },
+                        onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
+                        onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
+                        onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
+                        onToggleGroup = { id -> controller.toggleGroup(id) },
+                        onEditGroup = { id -> editedGroup = id },
+                        onBookmark = { ids ->
+                            val pages = ids.mapNotNull(tabs::find).map { it.url to it.title }
+                            write {
+                                val added = library.bookmarks.addMissing(pages)
+                                val said =
+                                    if (added > 0) {
+                                        resources.getQuantityString(R.plurals.tabs_bookmarked, added, added)
+                                    } else {
+                                        resources.getString(R.string.tabs_bookmarked_already)
+                                    }
+                                Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
+                            }
+                        },
                     ),
                 title = { it.displayTitle(searchTemplate) },
                 host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
@@ -983,7 +1026,26 @@ fun BrowserScreen(
                 bar = barAnchor,
                 newTab = newTab,
                 back = switcherBack,
+                selection = tabSelection,
+                selectionBack = selectionBack,
             )
+            // Gone with the group, should its last tab close meanwhile.
+            editedGroup?.let(tabs::findGroup)?.takeUnless { covered || pictureInPicture }?.let { group ->
+                TabGroupDialog(
+                    group = group,
+                    color = group.color,
+                    onSave = { name, color ->
+                        editedGroup = null
+                        controller.updateGroup(group.id, name, color)
+                    },
+                    onDismiss = { editedGroup = null },
+                    onUngroup = {
+                        editedGroup = null
+                        haptics.confirm()
+                        controller.ungroup(group.id)
+                    },
+                )
+            }
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,

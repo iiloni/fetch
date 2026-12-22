@@ -3,7 +3,6 @@ package org.iloni.fetch.ui.tabs
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -102,9 +101,6 @@ class TabSwitcherTransition internal constructor() {
      */
     private var cards: LayoutCoordinates? = null
 
-    /** The grids showing, whose visible items are the only cards a hero may fly to. */
-    private val grids = mutableSetOf<LazyGridState>()
-
     /** The height of the dock and what sits on it, which cards scroll clear of. */
     internal var dockHeightPx: Int = 0
 
@@ -139,6 +135,12 @@ class TabSwitcherTransition internal constructor() {
     /** Where the dock's toggle sits, in the switcher's coordinates. */
     private var toggleBounds by mutableStateOf<Rect?>(null)
 
+    /** The dock turning into the selection's bar, which the shell widens for. */
+    internal var dock: DockMorph? = null
+
+    /** Where that bar sits, in the switcher's coordinates. */
+    private var bulkBounds by mutableStateOf<Rect?>(null)
+
     /** Read while drawing or laying out: it changes every frame. */
     internal val fraction: Float get() = progress.value
 
@@ -154,8 +156,8 @@ class TabSwitcherTransition internal constructor() {
                 1f
             }
 
-    /** The undo bar goes with the switcher as it leaves, holding its place meanwhile. */
-    internal val undoAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
+    /** The undo bar and the controls in the top corners come and go with the switcher, holding their places. */
+    internal val overlayAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
 
     /**
      * The switcher's background during a hero flight, behind the hero, which is always whole.
@@ -251,6 +253,10 @@ class TabSwitcherTransition internal constructor() {
         toggleBounds = root.localBoundingBoxOf(toggle, clipBounds = false)
     }
 
+    internal fun bulkPlaced(bar: LayoutCoordinates) {
+        bulkBounds = placedInSwitcher(bar)
+    }
+
     /**
      * Whether the shell knows where it stands, so the bar can lend its pill without the pill
      * going missing for a frame while the switcher lays itself out.
@@ -262,14 +268,24 @@ class TabSwitcherTransition internal constructor() {
         switcher = null
         cards = null
         toggleBounds = null
+        bulkBounds = null
     }
 
     /**
      * Where the dock's glass shows now, in the switcher's coordinates: on the bar's pill at 0,
      * on the toggle at 1. A bar off screen (in fullscreen, or with the keyboard up) has no pill
-     * to grow from, so the toggle rises from below the screen instead.
+     * to grow from, so the toggle rises from below the screen instead. While tabs are being
+     * selected it widens on, into the bar of what can be done with them.
      */
     internal fun shellBounds(): Rect? {
+        val rest = toggleShell() ?: return null
+        val bulk = dock?.fraction ?: 0f
+        val bar = bulkBounds
+        return if (bar == null || bulk == 0f) rest else lerp(rest, bar, bulk)
+    }
+
+    /** [shellBounds] on its way between the pill and the toggle alone, which the segments follow. */
+    internal fun toggleShell(): Rect? {
         // Read first, so whoever lays the shell out follows the morph even while it has nothing
         // to show yet.
         val fraction = fraction.coerceIn(0f, 1f)
@@ -341,7 +357,7 @@ class TabSwitcherTransition internal constructor() {
     internal val toggle: Rect? get() = toggleBounds
 
     /**
-     * Whether New tab, Done or "Close all private tabs" should be in: on the way in, once the
+     * Whether New tab or Done should be in: on the way in, once the
      * shell has passed where it sits ([control], or the usual timing before it is placed), and
      * never on the way out, so each goes as the shell sets off rather than under it. They then
      * grow in and out at their own pace ([rememberDockSpot]), not squeezed into what is left
@@ -365,14 +381,6 @@ class TabSwitcherTransition internal constructor() {
         cardBounds[tabId] = root.localBoundingBoxOf(picture, clipBounds = false)
     }
 
-    internal fun gridShown(grid: LazyGridState) {
-        grids += grid
-    }
-
-    internal fun gridGone(grid: LazyGridState) {
-        grids -= grid
-    }
-
     internal fun forget(tabId: String) {
         cardBounds.remove(tabId)
         pictures.remove(tabId)
@@ -382,9 +390,6 @@ class TabSwitcherTransition internal constructor() {
     internal fun canFly(tabId: String?): Boolean {
         if (pageIsSplit) return false
         val bounds = tabId?.let(cardBounds::get) ?: return false
-        // A card the grid keeps after it scrolled away is no longer placed, so its bounds are old.
-        val laidOut = grids.any { grid -> grid.layoutInfo.visibleItemsInfo.any { it.key == tabId } }
-        if (!laidOut) return false
         val root = switcher?.takeIf { it.isAttached } ?: return false
         val viewport = Rect(0f, 0f, root.size.width.toFloat(), (root.size.height - dockHeightPx).toFloat())
         return !bounds.isEmpty &&
@@ -452,12 +457,22 @@ internal class DockSpot {
     var arrival: State<Float> = mutableFloatStateOf(1f)
 }
 
-/** A dock control's [DockSpot], growing in once [transition]'s shell has passed it. */
+/**
+ * A dock control's [DockSpot], growing in once [transition]'s shell has passed it, and gone while the
+ * [morph]'s glass covers it: past [coveredFrom] of its way.
+ */
 @Composable
-internal fun rememberDockSpot(transition: TabSwitcherTransition?): DockSpot {
+internal fun rememberDockSpot(
+    transition: TabSwitcherTransition?,
+    morph: DockMorph,
+    coveredFrom: Float,
+): DockSpot {
     val spot = remember { DockSpot() }
-    val shown by remember(transition) {
-        derivedStateOf { transition?.bar == null || transition.arrives(spot.bounds) }
+    val shown by remember(transition, morph) {
+        derivedStateOf {
+            val covered = morph.selecting || morph.fraction > coveredFrom
+            !covered && (transition?.bar == null || transition.arrives(spot.bounds))
+        }
     }
     val motion = FetchTheme.motion
     spot.arrival =
@@ -478,17 +493,13 @@ internal fun Modifier.dockArrival(
     spot: DockSpot,
     opens: Boolean = false,
 ): Modifier =
-    if (transition?.bar == null) {
-        this
-    } else {
-        onPlaced { spot.bounds = transition.placedInSwitcher(it) }.graphicsLayer {
-            val arrival = spot.arrival.value
-            alpha = arrival
-            val gone = if (opens && transition.makesWay) 1f else ARRIVAL_SCALE
-            val scale = gone + (1f - gone) * arrival
-            scaleX = scale
-            scaleY = scale
-        }
+    onPlaced { spot.bounds = transition?.placedInSwitcher(it) }.graphicsLayer {
+        val arrival = spot.arrival.value
+        alpha = arrival
+        val gone = if (opens && transition?.makesWay == true) 1f else ARRIVAL_SCALE
+        val scale = gone + (1f - gone) * arrival
+        scaleX = scale
+        scaleY = scale
     }
 
 /**
@@ -506,7 +517,7 @@ internal fun Modifier.dockSegments(
         graphicsLayer {
             val segments = transition.segmentsAlpha
             alpha = segments
-            val shell = transition.shellBounds()
+            val shell = transition.toggleShell()
             val toggle = transition.toggle
             if (shell == null || toggle == null || segments >= 1f) {
                 translationX = 0f
@@ -540,7 +551,7 @@ private class CenteredRoundRect(
 }
 
 /** A blur of [radius] pixels, or none once it is too small to see. */
-private fun morphBlur(radius: Float): RenderEffect? =
+internal fun morphBlur(radius: Float): RenderEffect? =
     if (radius <
         MIN_BLUR_PX
     ) {
@@ -721,7 +732,7 @@ internal fun StripStandIn(
 }
 
 /** 0 at [fraction] 0 (or below), rising to 1 by [over]. */
-private fun ramp(
+internal fun ramp(
     fraction: Float,
     over: Float,
 ): Float = (fraction / over).coerceIn(0f, 1f)
@@ -729,7 +740,7 @@ private fun ramp(
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
 
-/** The undo bar has gone by here on the way out. */
+/** The undo bar and the top controls have gone by here on the way out. */
 private const val UNDO_FROM = 0.5f
 
 /** The background goes over this last stretch of the way out ([backdropAlpha]). */
@@ -748,14 +759,14 @@ private const val FACE_FADE = 0.35f
 private const val SHELL_THICKEN = 0.5f
 
 /** How blurred the pill's face and the toggle's segments are as each fades all the way out. */
-private val MORPH_BLUR = 10.dp
+internal val MORPH_BLUR = 10.dp
 
 private const val MIN_BLUR_PX = 0.5f
 
 /** The toggle's segments start to come in here. */
 private const val SEGMENTS_FROM = 0.25f
 
-/** New tab, Done and "Close all private tabs" start to grow in here, from this scale. */
+/** New tab and Done start to grow in here, from this scale. */
 private const val ARRIVAL_FROM = 0.3f
 
 /** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
