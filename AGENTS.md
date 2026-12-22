@@ -146,7 +146,11 @@ bar and the room the cards make for it move on one progress (`UndoRoom`), which 
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
-`ShortcutRepository`, opened by tap, edited or removed by long-press, added with `+`; a
+`ShortcutRepository`, opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
+place, the editor opens; dragged, the others make room, the page scrolls at its ends and the order is
+written once on letting go, shown until the repository has it, while Back, a second finger, a fold or the
+shortcut being unpinned meanwhile calls it off; "Move earlier" and "Move later" are the same moves as
+accessibility actions); a
 private tab shows only its explanation; a new tab's page comes in by `NewTabEntrance` (`ui/tabs`):
 the real page, cut to a rounded surface that grows on `FetchMotion.zoom` out of the bar's pill (from
 the held tab count, the strip's New tab or the menu) or the switcher's New tab button to the whole
@@ -389,8 +393,7 @@ saved tabs and their groups, each behind a repository interface) and DataStore s
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
-Settings status card (`AdBlockerStatusCard`, mounted by Settings). Shortcut
-reordering is still to come.
+Settings status card (`AdBlockerStatusCard`, mounted by Settings).
 Launcher icons and Fetch's own drawings of them (`ic_brand`) are generated from `branding/`, all three
 channels' into `app/src/main/res` (`_preview` and `_dev` suffixes; stable's have none). CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,

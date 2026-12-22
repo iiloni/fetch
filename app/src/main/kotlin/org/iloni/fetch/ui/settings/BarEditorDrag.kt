@@ -156,7 +156,7 @@ internal class BarEditorState(
         isRefused = refused
         if (drop.buttons != current) {
             arranged = drop.buttons
-            haptics?.pillSnap()
+            haptics?.itemMove()
         }
     }
 
@@ -225,7 +225,7 @@ internal class BarEditorState(
         arranged = to
         isRefused = false
         if (selected?.let { it !in to } == true) selected = null
-        haptics?.pillSnap()
+        haptics?.itemMove()
         onChange(to)
     }
 
