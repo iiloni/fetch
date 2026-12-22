@@ -172,7 +172,7 @@ fun SettingsHost(
             Modifier.fillMaxSize().graphicsLayer {
                 // The screen shrinks back from the edge the gesture started at, as Android's
                 // own predictive back previews do.
-                val progress = back.progress
+                val progress = if (motion.reducedMotion) 0f else back.progress
                 val scale = 1f - BACK_SCALE * progress
                 scaleX = scale
                 scaleY = scale

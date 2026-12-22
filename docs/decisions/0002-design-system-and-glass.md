@@ -250,11 +250,10 @@ the surface's own exit goes on from there rather than starting over; and one who
 meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown. Sheets shrink to
 92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
 `back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
-switcher takes 40% of its zoom, which shows where it leads with
-the grid still in sight, and settles on `pane` when called off. A page shifts by up to 24 dp and
-draws back into the card a swipe between tabs makes of it, or by 8 dp in a split view's pane, within
-the gap. With reduced motion nothing moves: menus and sheets fade a little instead. Without a step the handler is
-off, so Android previews what is behind Fetch; `enableOnBackInvokedCallback` asks for that on
+switcher takes 40% of its zoom, which shows where it leads with the grid still in sight, and settles
+on `pane` when called off. A page shifts by up to 24 dp and draws back into the card a swipe between
+tabs makes of it, or by 8 dp in a split view's pane, within the gap. With reduced motion nothing
+moves: menus and sheets fade a little instead. Without a step the handler is off, so Android previews what is behind Fetch; `enableOnBackInvokedCallback` asks for that on
 Android 13 to 15, where it is not the default for apps.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it

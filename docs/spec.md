@@ -106,8 +106,8 @@ editing pill, as wide as it is:
   goes back toward the control it came from, the tab switcher zooms part of the way back into the
   tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
   finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
-  in the page or fullscreen has none. With reduced motion, menus and sheets only fade a little, and the page
-  and the switcher stay put until Back goes through.
+  in the page or fullscreen has none. With reduced motion, menus and sheets
+  only fade a little, and the page, the switcher and Settings stay put until Back goes through.
 
 ### Links and peek previews
 

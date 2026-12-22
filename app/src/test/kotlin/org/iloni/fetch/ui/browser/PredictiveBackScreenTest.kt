@@ -622,6 +622,15 @@ class PredictiveBackScreenTest {
     }
 
     @Test
+    fun withReducedMotionSettingsStaysPut() {
+        show(reducedMotion = true)
+        load()
+        settingsOpen = true
+        compose.waitForIdle()
+        assertStaysPut(SETTINGS_TAG)
+    }
+
+    @Test
     fun withReducedMotionThePageStaysPut() {
         show(reducedMotion = true)
         load()
