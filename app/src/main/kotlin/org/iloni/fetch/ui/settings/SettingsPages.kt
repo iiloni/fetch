@@ -27,6 +27,7 @@ enum class SettingsPage(
     Appearance(R.string.settings_page_appearance, SettingsSection.Browsing),
     Tracking(R.string.settings_page_tracking, SettingsSection.Privacy),
     AdBlocker(R.string.settings_page_adblock, SettingsSection.Privacy),
+    Sites(R.string.settings_page_sites, SettingsSection.Privacy),
     BrowsingData(R.string.settings_page_data, SettingsSection.Privacy),
     Updates(R.string.updates_title, SettingsSection.App),
     About(R.string.settings_page_about, SettingsSection.App),
@@ -40,6 +41,7 @@ enum class SettingsPage(
                 Appearance -> FetchIcons.Appearance
                 Tracking -> FetchIcons.Shield
                 AdBlocker -> FetchIcons.Block
+                Sites -> FetchIcons.Site
                 BrowsingData -> FetchIcons.Delete
                 Updates -> FetchIcons.Update
                 About -> FetchIcons.Info

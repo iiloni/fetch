@@ -5,13 +5,17 @@ import java.net.IDN
 
 /**
  * Per-site choices that win over the responsive tier (spec: Responsive tiers) and the Dark web
- * pages setting. A null choice follows those; an origin with no choices left has no override at all.
+ * pages setting, and what the site may do with the [camera] and the [microphone] (true allows,
+ * false blocks), which the engine does not remember itself. A null choice follows the tier or the
+ * setting, or asks; an origin with no choices left has no override at all.
  */
 data class SiteOverride(
     val origin: String,
     val desktopMode: Boolean?,
     val updatedAtEpochMs: Long,
     val darkPages: Boolean? = null,
+    val camera: Boolean? = null,
+    val microphone: Boolean? = null,
 )
 
 interface SiteOverrideRepository {
@@ -34,6 +38,18 @@ interface SiteOverrideRepository {
     suspend fun setDarkPages(
         origin: String,
         darkPages: Boolean?,
+    )
+
+    /** Allows [origin] the camera (true) or blocks it (false); null asks each time. */
+    suspend fun setCamera(
+        origin: String,
+        allowed: Boolean?,
+    )
+
+    /** Allows [origin] the microphone (true) or blocks it (false); null asks each time. */
+    suspend fun setMicrophone(
+        origin: String,
+        allowed: Boolean?,
     )
 
     suspend fun clear(origin: String)

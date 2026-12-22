@@ -47,6 +47,7 @@ internal fun SettingsPageBody(
     actions: SettingsActions,
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
+    sitesContent: (@Composable () -> Unit)?,
 ) {
     when (page) {
         SettingsPage.Search -> {
@@ -67,6 +68,10 @@ internal fun SettingsPageBody(
 
         SettingsPage.AdBlocker -> {
             AdBlockerPage(state.adBlocker, state.adBlockerCheck, actions)
+        }
+
+        SettingsPage.Sites -> {
+            sitesContent?.invoke()
         }
 
         SettingsPage.BrowsingData -> {

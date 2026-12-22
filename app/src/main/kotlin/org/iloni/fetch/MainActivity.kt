@@ -43,6 +43,7 @@ import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
 import org.iloni.fetch.ui.settings.SettingsHost
 import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.sites.SitesPageHost
 import org.iloni.fetch.ui.splash.AndroidSplashLayer
 import org.iloni.fetch.ui.splash.SplashExit
 import org.iloni.fetch.ui.splash.SplashHandoff
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         updatesContent = {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
+                        sitesContent = { SitesPageHost(container.browser.siteSettings) },
                         openPage = settingsOpenPage,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()

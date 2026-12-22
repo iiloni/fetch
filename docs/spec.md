@@ -177,11 +177,12 @@ from Jetpack WindowManager's `FoldingFeature`
   any playing media survive; nothing reloads. The layout morphs between tiers on the shared
   springs.
 - **Desktop or mobile sites switch automatically**: the Expanded tier requests desktop sites
-  and Compact mobile ones. A per-site override (from the menu) wins over the tier and is
-  remembered. A tier change applies to each tab's next navigation, so continuity is never
+  and Compact mobile ones. A per-site override (from the menu or Site settings) wins over the tier
+  and is remembered. It is chosen before a page is requested, so a link, redirect, Back or Forward
+  to another site asks for that site's layout the first time. A tier change applies to each tab's next navigation, so continuity is never
   broken by a reload; the menu reloads the current page in the other mode on request
-  **(default)**. Choosing the mode the tier would pick removes the site's override, so it
-  follows the tier again. Private tabs keep their overrides in memory until private browsing
+  **(default)**. Choosing the mode the tier would pick from the menu removes the site's override,
+  so it follows the tier again; Site settings can keep a site on either whatever the screen. Private tabs keep their overrides in memory until private browsing
   ends.
 
 ## Engine and privacy
@@ -219,9 +220,18 @@ from Jetpack WindowManager's `FoldingFeature`
   after the user allows a site's location, and before the site dialog for camera and
   microphone, as GeckoView orders them. Approximate location is enough. Allowing is remembered for the site in regular tabs and lasts only for the private
   session in private tabs; denying is not remembered, so the site may ask again; camera and
-  microphone are asked for each call **(default)**. Web notifications and WebXR are not
+  microphone are asked for each call, unless Site settings allows or blocks them **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
+- **Site settings**, opened from the menu on a glass sheet over the page, holds everything of the
+  open site: its layout (Automatic, Mobile, Desktop), dark pages (Automatic, Off, On) and its
+  permissions (Ask, Allow, Block), with a reset of them all. Camera and microphone are always
+  listed, other permissions once the site has asked for them. A new layout reloads the page; a page
+  already using a permission keeps it until it reloads. In a private tab the sheet shows and changes
+  private browsing's own choices, in memory until it ends: the layout and dark page start from the
+  regular ones, and no permission carries over in either direction **(default)**. Settings' Sites
+  page lists every site with choices in regular browsing, with the same controls, and resets one or
+  all of them.
 - **Downloads** go through Android's `DownloadManager`, with a Downloads list in the app,
   a sheet opened from the menu like Bookmarks and History.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
@@ -269,14 +279,14 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
-for updates), **Clear browsing data** as in History, **Updates** (the self-updater: its status, a
+for updates), every site's settings (**Sites**), **Clear browsing data** as in History, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**, unless Dark web pages is on.
 
 Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
-Appearance under Browsing; Tracking, Ad blocker and Browsing data under Privacy; and Updates and
+Appearance under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
 About. It has no top bar: each page's large title settles into a small glass pill in the top
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);

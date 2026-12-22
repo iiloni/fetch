@@ -91,6 +91,13 @@ interface EngineSession : AutoCloseable {
     )
 
     /**
+     * Who chooses each page's layout as it is about to be requested, in place of what
+     * [setDesktopMode] last asked for. That still decides for Back, Forward and a session without
+     * a policy.
+     */
+    fun setDesktopModePolicy(policy: DesktopModePolicy?)
+
+    /**
      * The tallest the chrome over the bottom of the page can get, in pixels. The engine lays
      * out `position: fixed` content and viewport units with it, so set it when the chrome's
      * size changes, not while it animates.

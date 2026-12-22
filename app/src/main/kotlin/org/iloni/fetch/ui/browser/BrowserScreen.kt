@@ -138,6 +138,7 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
+import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
@@ -810,6 +811,16 @@ fun BrowserScreen(
                 },
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
+                site =
+                    desktopSite.origin?.takeIf { !page.isBlank }?.let { origin ->
+                        ActiveSite(
+                            settings = controller.siteSettings,
+                            origin = origin,
+                            isPrivate = tabs.isPrivate,
+                            // Reset as a page starts loading, before the new one's is known.
+                            isSecure = page.isSecure.takeIf { it || !page.isLoading },
+                        )
+                    },
             )
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen)
@@ -1079,6 +1090,15 @@ private fun menuItems(
                         darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
                         else -> stringResource(R.string.menu_dark_page_automatic)
                     },
+            ),
+        )
+        add(
+            MenuItem(
+                stringResource(R.string.menu_site_settings),
+                FetchIcons.Site,
+                hooks.closing { hooks.onOpenSheet(LibrarySheet.Site) },
+                enabled = hasPage && desktopSite.origin != null,
+                tag = MENU_SITE_TAG,
             ),
         )
         hooks.onOpenSettings?.let { open ->

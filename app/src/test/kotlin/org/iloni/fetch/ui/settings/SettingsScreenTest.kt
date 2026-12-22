@@ -625,16 +625,17 @@ class SettingsScreenTest {
 
     @Test
     fun aTapBesideThePickerPutsItAwayAndDoesNothingElse() {
+        settings.current.value = BrowserSettings(searchEngineId = SearchEngines.DuckDuckGo.id)
         show()
         compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
 
-        // Over a search engine near the top, which the tap must not choose.
-        val engine = compose.onNodeWithTag(searchEngineTag(SearchEngines.DuckDuckGo)).fetchSemanticsNode().boundsInRoot
+        // Over the search engine at the top, which the tap must not choose.
+        val engine = compose.onNodeWithTag(searchEngineTag(SearchEngines.Google)).fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag(SETTINGS_TAG).performTouchInput { click(engine.center) }
 
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
-        compose.runOnIdle { assertEquals(SearchEngines.Google, current.searchEngine) }
+        compose.runOnIdle { assertEquals(SearchEngines.DuckDuckGo, current.searchEngine) }
         assertOnPage(SettingsPage.Search)
     }
 
