@@ -11,10 +11,7 @@ import org.junit.Test
  * 1968 × 2184 px at 2.625×, Galaxy Tab S8+ 2800 × 1752 px at 2.1875×.
  */
 class LayoutTierPolicyTest {
-    private fun tier(
-        window: WindowGeometry,
-        override: TierOverride = TierOverride.Auto,
-    ) = LayoutTierPolicy.tier(window, override)
+    private fun tier(window: WindowGeometry) = LayoutTierPolicy.tier(window)
 
     @Test
     fun theFoldCoverScreenIsCompactInBothOrientations() {
@@ -117,23 +114,6 @@ class LayoutTierPolicyTest {
         assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 410f, folds = listOf(BOOK))))
         assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 479f, folds = listOf(BOOK))))
         assertEquals(Expanded, tier(WindowGeometry(widthDp = 560f, heightDp = 480f, folds = listOf(BOOK))))
-    }
-
-    @Test
-    fun theWideOrLandscapeRuleExpandsLandscapePhones() {
-        val rule = TierOverride.WideOrLandscape
-        assertEquals(Expanded, tier(PHONE_PORTRAIT.rotated(), rule))
-        assertEquals(Expanded, tier(FOLD7_COVER.rotated(), rule))
-        assertEquals(Compact, tier(FOLD7_COVER, rule))
-        assertEquals(Expanded, tier(FOLD7_INNER, rule))
-        assertEquals(Expanded, tier(TAB_S8_PLUS_LANDSCAPE.rotated(), rule))
-        assertEquals(Compact, tier(WindowGeometry(widthDp = 699f, heightDp = 900f), rule))
-    }
-
-    @Test
-    fun forcedTiersIgnoreTheWindow() {
-        assertEquals(Expanded, tier(FOLD7_COVER, TierOverride.ForceExpanded))
-        assertEquals(Compact, tier(TAB_S8_PLUS_LANDSCAPE, TierOverride.ForceCompact))
     }
 
     @Test

@@ -14,14 +14,12 @@ import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.tabs.SavedTab
 import org.iloni.fetch.core.engine.ExternalLink
-import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSavedTabRepository
 import org.iloni.fetch.testing.temporaryDirectory
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.LayoutTier
-import org.iloni.fetch.tier.TierOverride
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,16 +177,6 @@ class BrowserControllerTest {
             controller.onTierChanged(LayoutTier.Compact)
             assertTrue(chosen.requestedDesktopMode)
             assertFalse(engine.session.requestedDesktopMode)
-        }
-
-    @Test
-    fun debugOptionsChangeLive() =
-        runTest {
-            start()
-            assertEquals(DebugOptions(RenderBackend.TextureView, TierOverride.Auto), controller.debug.value)
-            controller.setRenderBackend(RenderBackend.SurfaceView)
-            controller.setTierOverride(TierOverride.ForceExpanded)
-            assertEquals(DebugOptions(RenderBackend.SurfaceView, TierOverride.ForceExpanded), controller.debug.value)
         }
 
     @Test

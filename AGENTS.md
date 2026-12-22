@@ -90,7 +90,7 @@ button, which `BarAnchor` follows in either tier and on either side; it grows ou
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab, close private tabs and the debug entry; the
+follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
@@ -124,8 +124,8 @@ the held tab count, the strip's New tab or the menu) or the switcher's New tab b
 screen, with the wordmark and shortcuts riding in it, over the last tab's live page,
 kept until it is covered when both are of the same mode and the page can be blurred (not in a
 `SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
-engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
-for an app (`AppLinkDialog`) and, in debug and dev builds, the Milestone 1 debug panel.
+engine's warm-up waits for it, and with reduced motion it only fades in) and the private-tab confirmation before a link leaves
+for an app (`AppLinkDialog`).
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
@@ -236,8 +236,8 @@ a prompt or permission are skipped, checked again after the snapshot, and one pr
 always stays open, since Gecko drops private cookies with the last. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
-short windows Compact and tablet-sized windows Expanded however elongated; the debug
-panel's tier override wins over it. `:core:design` has the design system: color tokens
+short windows Compact and tablet-sized windows Expanded however elongated.
+`:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
