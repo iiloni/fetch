@@ -51,9 +51,18 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.SiteDataList
 import org.iloni.fetch.core.data.history.HistoryEntry
+import org.iloni.fetch.core.data.settings.AddressShortcut
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.GestureChoice
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.SideSwipe
+import org.iloni.fetch.core.data.settings.SwipeUp
+import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -162,6 +171,12 @@ class SettingsScreenTest {
 
     private fun row(tag: String) = compose.onNodeWithTag(tag).performScrollTo()
 
+    /** Where the last rows are clear of the dock, which covers one that is only just scrolled into view. */
+    private fun scrollToEnd() {
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performTouchInput { swipeUp(durationMillis = 100) }
+        compose.waitForIdle()
+    }
+
     private fun page(page: SettingsPage) = compose.openSettingsPage(page)
 
     private fun assertOnPage(page: SettingsPage) {
@@ -201,6 +216,7 @@ class SettingsScreenTest {
     fun expandOnlyOnTapIsStoredAndStepsAsideForHide() {
         show()
         page(SettingsPage.Toolbar)
+        scrollToEnd()
         row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOff().assertIsEnabled().performClick()
         compose.runOnIdle { assertTrue(current.expandOnlyOnTap) }
         row(SETTINGS_EXPAND_ON_TAP_TAG).assertIsOn()
@@ -216,9 +232,81 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun theGesturesStartAsTheyWereAndEachChoiceIsStored() {
+        show()
+        page(SettingsPage.Toolbar)
+        val off = AddressShortcut.Off
+        for ((tag, chosen) in listOf(
+            SETTINGS_SIDE_SWIPE_TAG to "Switch tabs",
+            SETTINGS_SWIPE_UP_TAG to "Show all tabs",
+            SETTINGS_HOLD_TAB_COUNT_TAG to "New tab",
+            SETTINGS_HOLD_ADDRESS_TAG to "Off",
+            SETTINGS_DOUBLE_TAP_TAG to "Off",
+        )) {
+            row(tag).assertIsEnabled().assertTextContains(chosen)
+        }
+        row(SETTINGS_PULL_TO_REFRESH_TAG).assertIsOn()
+
+        for (choice in SideSwipe.entries.reversed()) {
+            choose(SETTINGS_SIDE_SWIPE_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.sideSwipe) }
+        }
+        for (choice in SwipeUp.entries.reversed()) {
+            choose(SETTINGS_SWIPE_UP_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.swipeUp) }
+        }
+        for (choice in TabCountHold.entries.reversed()) {
+            choose(SETTINGS_HOLD_TAB_COUNT_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.holdTabCount) }
+        }
+        for (choice in AddressShortcut.entries - off + off) {
+            choose(SETTINGS_HOLD_ADDRESS_TAG, choice)
+            choose(SETTINGS_DOUBLE_TAP_TAG, choice)
+            compose.runOnIdle {
+                assertEquals(choice, current.gestures.holdAddress)
+                assertEquals(choice, current.gestures.doubleTapAddress)
+            }
+        }
+        compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
+        row(SETTINGS_PULL_TO_REFRESH_TAG).performClick()
+        compose.runOnIdle { assertEquals(BarGestures(pullToRefresh = false), current.gestures) }
+    }
+
+    @Test
+    fun gesturesThisBarHasNoUseForStepAside() {
+        tier = LayoutTier.Expanded
+        show()
+        page(SettingsPage.Toolbar)
+        // The unfolded bar switches tabs in its strip, and starts without a tab count.
+        compose.onNodeWithTag(SETTINGS_SIDE_SWIPE_TAG).assertDoesNotExist()
+        row(SETTINGS_SWIPE_UP_TAG).assertIsEnabled()
+        row(SETTINGS_HOLD_TAB_COUNT_TAG).assertIsNotEnabled()
+
+        compose.runOnIdle {
+            settings.current.value =
+                BrowserSettings(
+                    customBarButtons =
+                        mapOf(BarForm.OneRow to BarButtons(after = listOf(BarAction.Tabs, BarAction.Menu))),
+                )
+        }
+        row(SETTINGS_HOLD_TAB_COUNT_TAG).assertIsEnabled()
+    }
+
+    /** Picks [choice] from the options of the gesture's [row]. */
+    private fun choose(
+        row: String,
+        choice: GestureChoice,
+    ) {
+        row(row).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(row, choice)).performScrollTo().performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
     fun theUrlPillSideIsStoredButTheBarStaysAtTheBottom() {
         show()
         page(SettingsPage.Toolbar)
+        scrollToEnd()
         row(pillSideTag(UrlPillSide.Right)).assertIsSelected()
 
         row(pillSideTag(UrlPillSide.Left)).performClick()

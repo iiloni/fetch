@@ -119,7 +119,7 @@ class PageSwipesTest {
         show()
         val before = stack.current
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         assertEquals("both are there, not one page renamed", listOf("b", "c"), onScreen())
         assertTrue(stack.current !== before)
         ready("c")
@@ -145,7 +145,7 @@ class PageSwipesTest {
         show(direction = LayoutDirection.Rtl)
         drag(200f)
         assertEquals(-STEP + 200f, faceOffset("c"), SUBPIXEL)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         assertEquals("no jump", 200f, offset("b"), SUBPIXEL)
         ready("c")
         settle()
@@ -164,7 +164,7 @@ class PageSwipesTest {
         }
         drag(-STEP * 0.98f)
         assertTrue("and at the other end: ${stack.slide.lift}", stack.slide.lift in 0.001f..0.05f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         ready("c")
         settle()
         assertEquals(0f, stack.slide.lift)
@@ -176,7 +176,7 @@ class PageSwipesTest {
     fun aSwipeGoesOnFromTheFingerAndNeverPastTheNextPage() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c", velocity = -20_000f)
+        swipeOn(PillSwipe.Next, to = "c", velocity = -20_000f)
         assertEquals("the tabs trade places without a jump", -300f, offset("b"), SUBPIXEL)
         assertEquals(STEP - 300f, offset("c"), SUBPIXEL)
         assertEquals("the page on its way out is the one in sight", "b", shown())
@@ -195,7 +195,7 @@ class PageSwipesTest {
     fun theFaceStaysUntilThePageIsInPlaceAndReady() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         ready("c")
         frames(3)
         assertEquals("still on its way", 1f, face("c").alpha.value)
@@ -208,7 +208,7 @@ class PageSwipesTest {
     fun aPageThatIsNotReadyKeepsItsFaceAMomentLonger() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         while (shown() != "c") frames(1)
         compose.mainClock.advanceTimeBy(PageStack.HOLD_MS - 100)
         assertEquals("nothing empty is seen", 1f, face("c").alpha.value)
@@ -236,7 +236,7 @@ class PageSwipesTest {
     fun aTabThatIsGoneByTheTimeItIsChosenLeavesThePageWhereItWas() {
         show()
         drag(-300f)
-        release(PillSwipe.NextTab)
+        release(PillSwipe.Next)
         compose.mainClock.advanceTimeBy(1_500)
         assertAtRest("b")
     }
@@ -245,7 +245,7 @@ class PageSwipesTest {
     fun anotherTabComingInsteadFadesInWithoutBeingTakenForTheSwipes() {
         show()
         drag(-300f)
-        release(PillSwipe.NextTab)
+        release(PillSwipe.Next)
         change { active = "e" }
         ready("e")
         compose.mainClock.advanceTimeBy(1_500)
@@ -258,7 +258,7 @@ class PageSwipesTest {
     fun aSecondSwipeCatchesThePagesWhereTheyAre() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         frames(5)
         val caught = offset("c")
         assertTrue("on its way: $caught", caught > 0f)
@@ -268,7 +268,7 @@ class PageSwipesTest {
         frames(10)
         assertEquals("it waits for the finger", caught - 10f, offset("c"), SUBPIXEL)
         drag(-200f)
-        swipeOn(PillSwipe.NextTab, to = "d")
+        swipeOn(PillSwipe.Next, to = "d")
         assertEquals("no jump", caught - 200f, faceOffset("c"), SUBPIXEL)
         assertEquals(STEP + caught - 200f, offset("d"), SUBPIXEL)
         ready("d")
@@ -280,7 +280,7 @@ class PageSwipesTest {
     fun aSwipeThatComesAsTheFaceFadesLeavesNoPageHalfFaded() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         ready("c")
         val page = stack.current
         var waited = 0
@@ -296,7 +296,7 @@ class PageSwipesTest {
 
         // Straight back, before the face has gone.
         drag(100f)
-        swipeOn(PillSwipe.PreviousTab, to = "b")
+        swipeOn(PillSwipe.Previous, to = "b")
         assertTrue("c leaves live, not as what is left of its face", page in stack.layers)
         assertEquals(1f, page!!.alpha.value)
         compose.mainClock.advanceTimeBy(300)
@@ -315,13 +315,13 @@ class PageSwipesTest {
         show()
         val before = stack.current
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         frames(3)
         val caught = offset("b")
         drag(100f)
         assertEquals(caught + 100f, offset("b"), SUBPIXEL)
         assertEquals("live, not a picture of itself", listOf("c"), faces())
-        swipeOn(PillSwipe.PreviousTab, to = "b")
+        swipeOn(PillSwipe.Previous, to = "b")
         assertTrue("the page never left", stack.current === before)
         settle()
         assertAtRest("b")
@@ -338,7 +338,7 @@ class PageSwipesTest {
             drag(if (forward) -90f else 90f)
             assertEquals("turn $turn", from + (if (forward) 90f else -90f) / STEP, stack.slide.position, 0.01f)
             val held = stack.slide.position
-            swipeOn(if (forward) PillSwipe.NextTab else PillSwipe.PreviousTab, to = tab)
+            swipeOn(if (forward) PillSwipe.Next else PillSwipe.Previous, to = tab)
             assertEquals("turn $turn jumped", held, stack.slide.position, 0.001f)
             if (turn % 3 == 0) ready(tab)
             frames(2 + turn * 5 % 11)
@@ -354,7 +354,7 @@ class PageSwipesTest {
     fun aTabOpenedDuringASlideFadesInWhereItLands() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         frames(3)
         change {
             tabs = listOf("a", "b", "c", "x", "d", "e")
@@ -373,7 +373,7 @@ class PageSwipesTest {
         drag(-300f)
         assertEquals(0f, offset("b"))
         assertEquals(emptyList<String>(), faces())
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         frames(3)
         assertEquals("b holds the screen until c is ready", "b", shown())
         assertEquals(0f, offset("b"))
@@ -386,7 +386,7 @@ class PageSwipesTest {
     fun aCutPutsTheSlideInPlaceAtOnce() {
         show()
         drag(-300f)
-        swipeOn(PillSwipe.NextTab, to = "c")
+        swipeOn(PillSwipe.Next, to = "c")
         frames(2)
         change { cut = true }
         assertEquals("the tab switcher opened over it", 0f, offset("c"))

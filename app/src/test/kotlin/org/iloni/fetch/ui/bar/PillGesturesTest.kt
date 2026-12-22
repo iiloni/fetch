@@ -15,8 +15,8 @@ import kotlin.math.abs
 class PillGesturesTest {
     private val policy =
         PillSwipePolicy(
-            tabDistance = 100f,
-            switcherDistance = 60f,
+            sideDistance = 100f,
+            upDistance = 60f,
             flingVelocity = 1000f,
             flingMinDistance = 20f,
             stretch = 30f,
@@ -48,14 +48,14 @@ class PillGesturesTest {
 
     @Test
     fun draggingTowardTheStartBringsTheNextTab() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = -120f))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = 120f))
+        assertEquals(PillSwipe.Next, swipe(dx = -120f))
+        assertEquals(PillSwipe.Previous, swipe(dx = 120f))
     }
 
     @Test
     fun rightToLeftLayoutsMirrorTheDirection() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = 120f, layoutDirection = LayoutDirection.Rtl))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = -120f, layoutDirection = LayoutDirection.Rtl))
+        assertEquals(PillSwipe.Next, swipe(dx = 120f, layoutDirection = LayoutDirection.Rtl))
+        assertEquals(PillSwipe.Previous, swipe(dx = -120f, layoutDirection = LayoutDirection.Rtl))
     }
 
     // Thresholds
@@ -68,8 +68,8 @@ class PillGesturesTest {
 
     @Test
     fun aFlickCommitsAShorterSwipe() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = -30f, velocity = Offset(-1500f, 0f)))
-        assertEquals(PillSwipe.TabSwitcher, swipe(dy = -25f, velocity = Offset(0f, -1200f)))
+        assertEquals(PillSwipe.Next, swipe(dx = -30f, velocity = Offset(-1500f, 0f)))
+        assertEquals(PillSwipe.Up, swipe(dy = -25f, velocity = Offset(0f, -1200f)))
     }
 
     @Test
@@ -85,12 +85,12 @@ class PillGesturesTest {
     fun theEndsOfTheTabsGoNowhere() {
         assertEquals(PillSwipe.None, swipe(dx = -150f, hasNext = false))
         assertEquals(PillSwipe.None, swipe(dx = 150f, hasPrevious = false))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = 150f, hasNext = false))
+        assertEquals(PillSwipe.Previous, swipe(dx = 150f, hasNext = false))
     }
 
     @Test
-    fun swipingUpFarEnoughOpensTheSwitcher() {
-        assertEquals(PillSwipe.TabSwitcher, swipe(dy = -60f, hasPrevious = false, hasNext = false))
+    fun swipingUpFarEnoughCommits() {
+        assertEquals(PillSwipe.Up, swipe(dy = -60f, hasPrevious = false, hasNext = false))
     }
 
     @Test

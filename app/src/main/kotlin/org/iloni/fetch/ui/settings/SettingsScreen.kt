@@ -77,6 +77,7 @@ import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -145,6 +146,7 @@ class SettingsActions(
     val onCheckAdBlockerUpdates: () -> Unit,
     val onClearBrowsingData: (ClearBrowsingDataScope) -> Unit,
     val onOpenLink: (url: String) -> Unit,
+    val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
 )
 
 /**

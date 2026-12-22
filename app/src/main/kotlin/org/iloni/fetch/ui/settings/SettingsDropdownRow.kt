@@ -48,7 +48,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
 
 /**
  * A setting with a few options in one line: its name, and the chosen option at the end, which opens
- * the others beside it. The whole row opens them.
+ * the others beside it. The whole row opens them. [enabled] false mutes it while the setting does not
+ * apply, still showing what is chosen.
  */
 @Composable
 internal fun <T> SettingsDropdownRow(
@@ -59,24 +60,27 @@ internal fun <T> SettingsDropdownRow(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     optionTag: (T) -> String? = { null },
+    detail: String? = null,
+    enabled: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
+    val valueColor = if (enabled) colors.accent else colors.contentMuted
     var open by remember { mutableStateOf(false) }
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = spacing.pillHeight)
-                .clickable(role = Role.DropdownList) { open = true }
+                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .padding(horizontal = spacing.lg, vertical = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        Text(
-            text = title,
-            style = FetchTheme.typography.body,
-            color = colors.content,
+        RowText(
+            title = title,
+            detail = detail,
+            titleColor = if (enabled) colors.content else colors.contentMuted,
             modifier = Modifier.weight(1f),
         )
         Box {
@@ -84,11 +88,11 @@ internal fun <T> SettingsDropdownRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
-                Text(text = label(selected), style = FetchTheme.typography.label, color = colors.accent)
+                Text(text = label(selected), style = FetchTheme.typography.label, color = valueColor)
                 Icon(
                     imageVector = FetchIcons.ChevronDown,
                     contentDescription = null,
-                    tint = colors.accent,
+                    tint = valueColor,
                     modifier = Modifier.size(CHEVRON_SIZE),
                 )
             }

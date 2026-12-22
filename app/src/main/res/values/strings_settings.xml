@@ -59,6 +59,24 @@
     <string name="bar_editor_sample_two">Example</string>
     <string name="bar_editor_sample_three">Trains</string>
 
+    <string name="settings_gestures_title">Gestures</string>
+    <string name="settings_side_swipe">Swipe sideways</string>
+    <string name="settings_side_swipe_folded">While folded</string>
+    <string name="settings_side_swipe_tabs">Switch tabs</string>
+    <string name="settings_side_swipe_history">Back and forward</string>
+    <string name="settings_swipe_up">Swipe up</string>
+    <string name="settings_swipe_up_edit">Edit address</string>
+    <string name="settings_swipe_up_tabs_elsewhere">See all tabs from the tab count or the menu.</string>
+    <string name="settings_hold_tab_count">Hold the tab count</string>
+    <string name="settings_hold_tab_count_none">Add the tab count to the bar to use this.</string>
+    <string name="settings_hold_tab_count_mode">Switch private mode</string>
+    <string name="settings_hold_address">Hold the address</string>
+    <string name="settings_double_tap_address">Double-tap the address</string>
+    <string name="settings_double_tap_delay">A single tap takes a moment longer to open it.</string>
+    <string name="settings_gesture_off">Off</string>
+    <string name="settings_pull_to_refresh">Pull to refresh</string>
+    <string name="settings_pull_to_refresh_detail">Pull down at the top of a page to reload it.</string>
+
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>
     <string name="settings_pill_side_left">Left</string>

@@ -162,6 +162,7 @@ fun SettingsHost(
             },
             onClearBrowsingData = ::clear,
             onOpenLink = onOpenLink,
+            onGestures = { change -> write { changeGestures(change) } },
         )
 
     val motion = FetchTheme.motion

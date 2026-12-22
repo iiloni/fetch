@@ -34,7 +34,7 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 | State | What it shows |
 | --- | --- |
-| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
+| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing, or does what the user chose) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (see *Suggestions*). Back, a tap outside or another tab showing returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
@@ -79,8 +79,8 @@ these, to be put anywhere on it.
   narrow window shows fewer, leaving out the last ones but never those two **(default)**.
 - **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
   stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
-  address, and a swipe up on the pill opens the switcher as ever. Unfolded, where the tab strip shows
-  the tabs, the count can be added **(default)**.
+  address. Unfolded, where the tab strip shows the tabs, the count can be added, and the menu has Show all tabs
+  once a swipe up does something else (see *Gestures*). So the switcher is always a visible tap or two away **(default)**.
 - **A button on the bar leaves the menu**, and one there is no room for stays in it, so every action is always in
   one place or the other. Back and Forward leave their floating pill the same way, which goes once both
   have. A single icon left at the top of the menu becomes a row **(default)**.
@@ -118,6 +118,8 @@ editing pill, as wide as it is:
 
 ### Gestures
 
+What a gesture on the bar does can be changed in Settings › Toolbar. This is how they start:
+
 - **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier (the
   Expanded tier has its tab strip) **(default)**. The pill stays put: the page's address slides
   out of it and the next tab's slides in from the side that tab comes from. The pages slide side by side under the finger,
@@ -126,13 +128,14 @@ editing pill, as wide as it is:
   With reduced motion the pages stay put and the new one replaces the old **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
+- **Hold the tab count** for a new tab in the mode showing.
 - **Hold a tab in the Expanded tier's strip and drag it out** to put it beside the open page (see
   *Split view*).
 - **Hold a link** for its menu (see *Links and peek previews*).
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
-  finger lifts. Pulling back up drops it.
+  finger lifts. Pulling back up drops it. It can be turned off.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
@@ -142,6 +145,26 @@ editing pill, as wide as it is:
   finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
   in the page or fullscreen has none. With reduced motion, menus and sheets
   only fade a little, and the page, the switcher and Settings stay put until Back goes through.
+
+#### Choices
+
+- **Swipe sideways**: `Switch tabs` **(default)**, `Back and forward` or `Off`. In a left-to-right layout a swipe to the right
+  goes back, and to the left forward, the other way around in a right-to-left one. Back takes the steps the
+  floating Back does. No page slides in, as there is no picture of the one to come: the open page
+  leans away with the finger as for system Back, and an arrow on a glass disc comes in from the edge it leaves,
+  in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
+  arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
+- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `New tab` in the mode showing,
+  `Edit address` or `Off`.
+- **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
+  which goes to the private tabs, opening the first one, or back to the regular ones. Close tab closes at once, as
+  the menu's row does: only the tab switcher has an undo.
+- **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
+  `History`, `Share` or `Desktop site`. They are on the full bar in either tier, not the mini-pill, and what needs a page does
+  nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
+- An address copied in a private tab is marked sensitive, so Android's preview and keyboards leave it out.
+- A drag along the pill whose gesture is off does nothing, rather than counting as a tap on what is under it.
+- Assistive technology is offered what each gesture does as an action, and nothing for one that is off.
 
 ### Links and peek previews
 
@@ -424,6 +447,9 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
+- **Gestures**: what a sideways swipe, a swipe up, holding the tab count, and holding or double-tapping the
+  address do, and **Pull to refresh**, on **(default)** or off (see *Gestures*). Swiping sideways is left out on a
+  device without the phone's bar, and holding the tab count is muted while no bar of the device has one.
 - **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`
   **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,

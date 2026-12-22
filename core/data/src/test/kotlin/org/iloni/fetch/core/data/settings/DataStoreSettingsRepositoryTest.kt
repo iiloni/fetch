@@ -94,6 +94,71 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun gesturesStartAsTheyWereAndKeepWhatIsChosen() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+            assertEquals(
+                BarGestures(
+                    sideSwipe = SideSwipe.Tabs,
+                    swipeUp = SwipeUp.TabSwitcher,
+                    holdTabCount = TabCountHold.NewTab,
+                    holdAddress = AddressShortcut.Off,
+                    doubleTapAddress = AddressShortcut.Off,
+                    pullToRefresh = true,
+                ),
+                repository.settings.first().gestures,
+            )
+
+            val chosen =
+                BarGestures(
+                    sideSwipe = SideSwipe.History,
+                    swipeUp = SwipeUp.Off,
+                    holdTabCount = TabCountHold.SwitchMode,
+                    holdAddress = AddressShortcut.CopyAddress,
+                    doubleTapAddress = AddressShortcut.DesktopSite,
+                    pullToRefresh = false,
+                )
+            repository.changeGestures { chosen }
+            assertEquals(BrowserSettings(gestures = chosen), repository.settings.first())
+            repository.changeGestures { it.copy(swipeUp = SwipeUp.EditAddress) }
+            assertEquals(chosen.copy(swipeUp = SwipeUp.EditAddress), repository.settings.first().gestures)
+            repository.changeGestures { BarGestures() }
+            assertEquals(BrowserSettings(), repository.settings.first())
+        }
+
+    @Test
+    fun aGestureThisVersionDoesNotKnowIsAsByDefaultAndStaysStored() =
+        runTest {
+            val store = store()
+            val swipeUp = stringPreferencesKey("gesture_swipe_up")
+            store.edit {
+                it[swipeUp] = "teleport"
+                it[stringPreferencesKey("gesture_side_swipe")] = "history"
+                it[stringPreferencesKey("gesture_hold_address")] = "Reload"
+            }
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(BarGestures(sideSwipe = SideSwipe.History), repository.settings.first().gestures)
+
+            repository.changeGestures { it.copy(sideSwipe = SideSwipe.Off) }
+            assertEquals(BarGestures(sideSwipe = SideSwipe.Off), repository.settings.first().gestures)
+            assertEquals("teleport", store.data.first()[swipeUp])
+        }
+
+    @Test
+    fun theIdsGesturesAreStoredByNeverChange() {
+        assertEquals(listOf("tabs", "history", "off"), SideSwipe.entries.map { it.id })
+        assertEquals(listOf("tab_switcher", "new_tab", "edit_address", "off"), SwipeUp.entries.map { it.id })
+        assertEquals(
+            listOf("new_tab", "new_private_tab", "close_tab", "switch_mode"),
+            TabCountHold.entries.map { it.id },
+        )
+        assertEquals(
+            listOf("off", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
+            AddressShortcut.entries.map { it.id },
+        )
+    }
+
+    @Test
     fun changesArePersisted() =
         runTest {
             val repository = DataStoreSettingsRepository(store())
