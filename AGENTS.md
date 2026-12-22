@@ -310,7 +310,9 @@ self-updater reads. `app/build.gradle.kts` signs preview and stable release buil
 `ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
 `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
-any Kotlin or compileSdk raise it needs.
+any Kotlin or compileSdk raise it needs. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
+the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version, and flags
+upstream changes to the files `detector.js` and `sites.js` are ported from.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout
@@ -322,7 +324,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
@@ -469,8 +471,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
-- The Android SDK packages are installed in `ci.yml`, `release.yml` and `geckoview-bump.yml`;
-  move all three with `compileSdk` or the build tools.
+- The Android SDK packages are installed in `ci.yml`, `release.yml`, `geckoview-bump.yml` and
+  `darkreader-bump.yml`; move all four with `compileSdk` or the build tools.
 - Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a
   channel's source set, which would override them. Change `branding/` (the owner's package) and
   run `./scripts/dev.sh icons`.
