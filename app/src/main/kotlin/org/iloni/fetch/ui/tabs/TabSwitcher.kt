@@ -79,6 +79,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -98,9 +99,11 @@ import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.rememberFavicon
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -113,6 +116,8 @@ data class TabCard(
     /** The page's host, for the picture's stand-in; empty when there is none. */
     val host: String,
     val isActive: Boolean,
+    /** The page's address, for its site's icon. */
+    val url: String = "",
 )
 
 /** Pictures of tabs, read as the switcher shows them. */
@@ -427,13 +432,14 @@ private fun TabCardView(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
             Text(
                 text = title,
                 style = FetchTheme.typography.tabTitle,
                 color = colors.content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = spacing.md),
+                modifier = Modifier.weight(1f).padding(start = spacing.sm),
             )
             PillIconButton(
                 icon = FetchIcons.Close,
@@ -480,7 +486,49 @@ private fun rememberTabPicture(
     return produceState(null, pictures, tabId, version) { value = pictures?.load(tabId) }
 }
 
-/** A tab's [picture], or a calm stand-in with its host's initial while there is none. */
+/** The site's icon, or a disc with its host's initial while there is none, [size] across. */
+@Composable
+private fun SiteIcon(
+    card: TabCard,
+    isPrivate: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val icon = rememberFavicon(card.url, isPrivate)
+    if (icon != null) {
+        FaviconPlate(icon = icon, size = size, modifier = modifier, ring = FetchTheme.colors.border)
+        return
+    }
+    val colors = FetchTheme.colors
+    val ink = if (isPrivate) colors.onPrivateAccent else colors.accent
+    val small = size < MONOGRAM_SIZE
+    Box(
+        modifier =
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(if (isPrivate) colors.privateAccent else colors.accentSubtle)
+                .testTag(TAB_CARD_MONOGRAM_TAG)
+                // Beside the title, its initial read out would only repeat it.
+                .then(if (small) Modifier.clearAndSetSemantics {} else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        val initial = (card.host.ifEmpty { card.title }).firstOrNull { it.isLetterOrDigit() }?.uppercase()
+        if (initial != null) {
+            val type = FetchTheme.typography
+            Text(text = initial, style = if (small) type.caption else type.title, color = ink, maxLines = 1)
+        } else {
+            Icon(
+                imageVector = if (isPrivate) FetchIcons.Private else FetchIcons.Plus,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(size / 2),
+            )
+        }
+    }
+}
+
+/** A tab's [picture], or a calm stand-in with its site's icon or initial while there is none. */
 @Composable
 internal fun TabPictureContent(
     card: TabCard,
@@ -505,29 +553,7 @@ internal fun TabPictureContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm, Alignment.CenterVertically),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(MONOGRAM_SIZE)
-                    .clip(CircleShape)
-                    .background(if (isPrivate) colors.privateAccent else colors.accentSubtle),
-            contentAlignment = Alignment.Center,
-        ) {
-            val initial = (card.host.ifEmpty { card.title }).firstOrNull { it.isLetterOrDigit() }?.uppercase()
-            if (initial != null) {
-                Text(
-                    text = initial,
-                    style = FetchTheme.typography.title,
-                    color = if (isPrivate) colors.onPrivateAccent else colors.accent,
-                )
-            } else {
-                Icon(
-                    imageVector = if (isPrivate) FetchIcons.Private else FetchIcons.Plus,
-                    contentDescription = null,
-                    tint = if (isPrivate) colors.onPrivateAccent else colors.accent,
-                )
-            }
-        }
+        SiteIcon(card, isPrivate, MONOGRAM_SIZE)
         if (card.host.isNotEmpty()) {
             Text(
                 text = card.host,
@@ -874,6 +900,7 @@ private const val SWIPE_FADE = 0.7f
 private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
+private val HEADER_ICON_SIZE = 24.dp
 private val DOCK_MAX_WIDTH = 480.dp
 
 /** Four cards of about 240 dp across, with their gaps and the gutters. */
@@ -884,6 +911,7 @@ const val TAB_SWITCHER_TAG = "tab_switcher"
 const val TAB_GRID_TAG = "tab_grid"
 const val PRIVATE_TAB_GRID_TAG = "tab_grid_private"
 const val TAB_CARD_TAG = "tab_card"
+const val TAB_CARD_MONOGRAM_TAG = "tab_card_monogram"
 const val TAB_PICTURE_TAG = "tab_picture"
 const val TAB_DOCK_TAG = "tab_dock"
 const val TAB_SEGMENTS_TAG = "tab_segments"

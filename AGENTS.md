@@ -30,8 +30,8 @@ taken in the same layout, or Fetch's background, so the engine's blank colors ne
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
-with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the host's
-monogram, the active one in the accent or private accent on one accent-washed backing that
+with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the site's
+icon or, without one, its host's monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
 no press tint on the chips, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
@@ -75,7 +75,7 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
-from `TabThumbnailStore` or a host monogram, close by button or sideways swipe, over a
+from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
 dock of detached controls: the Tabs / Private toggle and a caret-down Done on thick glass with
 a New tab action button between them, and "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
 (`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
@@ -174,7 +174,21 @@ desktop pages in Expanded and mobile ones in Compact unless the site has an over
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
 keep theirs in memory), choosing the tier's own mode removes it, a fold changes only each
 tab's next navigation, and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
-whether the active site follows the tier. Nothing of a private tab is written to disk. `LayoutTierPolicy` picks
+whether the active site follows the tier. Nothing of a private tab is written to disk. Site icons
+(`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
+`cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
+bounded memory cache over them, and memory only for private tabs until the last one closes;
+clearing browsing data clears them but for open regular tabs' sites. `ui/Favicons.kt` draws them
+on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
+thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
+`FetchApplication.onTrimMemory` goes through `AppContainer` (which never starts anything for it)
+to `BrowserController.onTrimMemory`, whose thresholds are `MemoryPressure.of`: hidden, it
+suspends all background tabs but the three shown last; in the background or low on memory, all
+of them. Suspending takes an `EngineSession.snapshot`, closes the session and reopens it from
+that state when the tab is next shown; regular tabs' state is also saved to Room, private tabs'
+stays in memory. The active tab, tabs loading, with media (paused too), capturing or waiting on
+a prompt or permission are skipped, checked again after the snapshot, and one private session
+always stays open, since Gecko drops private cookies with the last. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
 short windows Compact and tablet-sized windows Expanded however elongated; the debug
@@ -220,7 +234,12 @@ waits on as one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt`
 `GeckoPromptDelegate` and `GeckoPermissionDelegate` and dismissed when the session closes or
 its content process dies, so no `GeckoResult` is left pending. Android runtime permission
 requests go to one queue the engine shares, which every session's `permissionRequest` shows
-first. Autofill is GeckoView's own
+first. `EngineSession.favicon` is the page's icon (`EngineFavicon`): GeckoView
+has no API for it, so a built-in extension (`assets/extensions/favicons`, installed by
+`PageIconHelper`; raise its manifest version with any change, or installed copies stay) reports
+each page's `<link rel=icon>`s, `iconChoices` picks from them with `/favicon.ico` last, and
+`PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for
+private tabs, checking every address and redirect (`isLoadableIcon`). Autofill is GeckoView's own
 delegate, installed by the view (`FetchGeckoView` marks itself important for autofill).
 `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
 `ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.clearBrowsingData` clears the engine's

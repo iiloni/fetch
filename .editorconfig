@@ -19,8 +19,8 @@ ktlint_code_style = ktlint_official
 max_line_length = 120
 # Composables are PascalCase functions.
 ktlint_function_naming_ignore_when_annotated_with = Composable
-# Compose rules (io.nlopez.compose.rules): the theme's CompositionLocals are deliberate.
-compose_allowed_composition_locals = LocalFetchColors,LocalFetchTypography,LocalFetchShapes,LocalFetchSpacing,LocalFetchMotion,LocalFetchHaptics,LocalFetchReducedTransparency,LocalFetchGlassStyles,LocalFetchGlassState,LocalFetchGlassBlurEnabled
+# Compose rules (io.nlopez.compose.rules): the theme's CompositionLocals, and the sites' icons, are deliberate.
+compose_allowed_composition_locals = LocalFetchColors,LocalFetchTypography,LocalFetchShapes,LocalFetchSpacing,LocalFetchMotion,LocalFetchHaptics,LocalFetchReducedTransparency,LocalFetchGlassStyles,LocalFetchGlassState,LocalFetchGlassBlurEnabled,LocalFavicons
 
 [*.gradle.kts]
 # Keeps catalog lookups such as libs.versions.minSdk.get().toInt() on one line.

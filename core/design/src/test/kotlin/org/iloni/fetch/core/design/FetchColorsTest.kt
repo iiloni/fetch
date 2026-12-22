@@ -110,6 +110,24 @@ class FetchColorsTest {
         }
     }
 
+    /**
+     * Sites draw their icons for a light ground, many of them near black: the plate behind one
+     * is opaque and light in either theme, and an accent ring around it still reads.
+     */
+    @Test
+    fun theIconPlateShowsADarkIconInEitherTheme() {
+        for (colors in schemes) {
+            assertEquals("nothing behind the plate shows through", 1f, colors.iconPlate.alpha)
+            colors.assertPair(15f, Color.Black, colors.iconPlate, "a black icon on its plate")
+        }
+        for (page in worstCasePages + DarkFetchColors.background) {
+            val glass = DarkFetchColors.glassTint.compositeOver(page)
+            DarkFetchColors.assertPair(3f, DarkFetchColors.iconPlate, glass, "plate on glass over ${page.toHex()}")
+        }
+        // On dark the ring is as light as the plate, and stands out from the glass around both.
+        LightFetchColors.assertPair(3f, LightFetchColors.accent, LightFetchColors.iconPlate, "accent ring on plate")
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

@@ -131,7 +131,8 @@ fun TabSwitcherHost(
         DisposableEffect(transition) { onDispose { transition.switcherGone() } }
         val hidden = pendingClose?.id
 
-        fun TabModel.toCard(activeId: String?) = TabCard(id, title(this), host(this), isActive = id == activeId)
+        fun TabModel.toCard(activeId: String?) =
+            TabCard(id, title(this), host(this), isActive = id == activeId, url = url)
 
         // Once the switcher is leaving, its cards and buttons no longer act: the hero is already
         // on its way back to the page it was given.
