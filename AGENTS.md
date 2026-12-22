@@ -232,7 +232,8 @@ reduced motion) and haptics (`FetchHaptics`), all provided by
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
 `GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh), `AddressResolver` (typed
-input to URL or search) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
+input to URL or search, a bare dotted name loading only with a suffix `PublicSuffixes` knows: the
+Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, and local names) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
@@ -308,7 +309,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
