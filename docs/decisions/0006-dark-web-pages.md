@@ -66,5 +66,7 @@ the device or its network for a page from elsewhere, because what the engine rea
 
 - Moving to a new Dark Reader means replacing its files, their hashes and the versions in
   `THIRD_PARTY_LICENSES/README.md`, and raising the extension's manifest version.
+  `darkreader-bump.yml` proposes that weekly. It does not touch the ports: a person reviews them
+  when its PR says their originals changed, then raises the version they follow in that README.
 - The site lists age with the app: fixes for a redesigned site arrive with a Fetch release.
 - `site_overrides` has a `dark_pages` column from database version 3.
