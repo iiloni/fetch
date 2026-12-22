@@ -122,7 +122,7 @@ class MediaSessionBridge(
     }
 
     // Notifications tied to a media session (MediaStyle with its token) are exempt from
-    // POST_NOTIFICATIONS on Android 13+, so Fetch asks for no notification permission.
+    // POST_NOTIFICATIONS on Android 13+, so they show whatever the user answered for downloads.
     @SuppressLint("NotificationPermission")
     private fun post(
         platform: MediaSession,

@@ -18,14 +18,31 @@
     <string name="downloads_open_failed">No app can open this file</string>
     <string name="downloads_file_missing">This file is no longer in Downloads</string>
 
+    <!-- The notification channel is named after downloads_title. -->
+    <string name="downloads_channel_description">Progress of your downloads, and when they finish</string>
+    <string name="downloads_notification_starting">Starting download</string>
+    <plurals name="downloads_notification_many">
+        <item quantity="one">Downloading %1$d file</item>
+        <item quantity="other">Downloading %1$d files</item>
+    </plurals>
+    <!-- Stands in for the file name of a private tab's download. -->
+    <string name="downloads_notification_private">Private download</string>
+    <string name="downloads_notification_cancel_all">Cancel all</string>
+    <!-- The file's size: "Downloaded · 4.0 MB". -->
+    <string name="downloads_notification_done">Downloaded · %1$s</string>
+    <string name="downloads_notification_failed">Download failed</string>
+
     <string name="download_confirm_title">Download file?</string>
     <!-- The site's host, then the file's size when known. -->
     <string name="download_confirm_from">From %1$s</string>
     <string name="download_confirm_from_size">From %1$s · %2$s</string>
+    <!-- For a file made by a page without an address of its own. -->
+    <string name="download_confirm_from_page">From this page</string>
+    <string name="download_confirm_from_page_size">From this page · %1$s</string>
     <string name="download_confirm_private">This tab is private, but the file is saved to Downloads, where other apps can see it.</string>
     <string name="download_confirm_download">Download</string>
     <string name="download_confirm_cancel">Cancel</string>
     <string name="download_started">Downloading %1$s</string>
     <string name="download_failed">Could not download %1$s</string>
-    <string name="download_unsupported">Fetch can\'t save this kind of download yet</string>
+    <string name="download_completed">Downloaded %1$s</string>
 </resources>

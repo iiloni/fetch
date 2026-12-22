@@ -16,9 +16,10 @@ enum class DownloadStatus {
 }
 
 /**
- * A download handed to Android's `DownloadManager` (spec: Engine and privacy).
- * [systemDownloadId] is `DownloadManager`'s id once enqueued; [totalBytes] is -1 while
- * unknown, and [destinationUri] is null until the file has a place.
+ * A download (spec: Engine and privacy). [destinationUri] is where its file is, `content://` for
+ * one Fetch saved itself, or null while it has no place; [totalBytes] is -1 while unknown.
+ * [systemDownloadId] is only set on downloads that earlier versions handed to Android's
+ * `DownloadManager`: its id for them.
  */
 data class DownloadRecord(
     val id: Long,
@@ -32,7 +33,7 @@ data class DownloadRecord(
     val createdAtEpochMs: Long,
 )
 
-/** The in-app Downloads list. Local-only; the files themselves belong to `DownloadManager`. */
+/** The in-app Downloads list. Local-only; the files themselves are the user's. */
 interface DownloadRepository {
     /** Every download, newest first. */
     fun downloads(): Flow<List<DownloadRecord>>

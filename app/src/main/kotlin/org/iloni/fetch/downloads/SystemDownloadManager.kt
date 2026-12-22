@@ -4,16 +4,6 @@ import android.app.DownloadManager
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
-import android.os.Environment
-
-/** What Fetch asks the system to download: everything is already sanitized. */
-data class SystemDownloadSpec(
-    val url: String,
-    /** A safe file name, saved in the public Downloads folder. */
-    val fileName: String,
-    val mimeType: String,
-    val headers: Map<String, String> = emptyMap(),
-)
 
 /** Where a system download stands. [Missing] means the system no longer knows it. */
 enum class SystemDownloadState { Pending, Running, Paused, Successful, Failed, Missing }
@@ -28,14 +18,12 @@ data class SystemDownloadInfo(
 )
 
 /**
- * Android's `DownloadManager` as Fetch uses it, behind an interface so the bookkeeping around
- * it ([FetchDownloadManager]) is tested without the system service. Every call is a blocking
- * IPC to the downloads provider: call it off the main thread.
+ * Android's `DownloadManager`, for the downloads earlier versions of Fetch handed to it: they
+ * finish, cancel and open as they did. Fetch saves new ones itself ([DownloadStorage]). An
+ * interface so the bookkeeping around it ([FetchDownloadManager]) is tested without the system
+ * service. Every call is a blocking IPC to the downloads provider: call it off the main thread.
  */
 interface SystemDownloadManager {
-    /** Starts [spec] and returns the system's id for it; throws if the system refuses it. */
-    fun enqueue(spec: SystemDownloadSpec): Long
-
     /** Where each of [ids] stands; an id the system forgot is [SystemDownloadState.Missing]. */
     fun query(ids: Collection<Long>): Map<Long, SystemDownloadInfo>
 
@@ -49,17 +37,11 @@ interface SystemDownloadManager {
     fun fileMimeType(id: Long): String?
 }
 
-/**
- * [SystemDownloadManager] over the platform service. Files go to the public Downloads folder,
- * which needs no storage permission on Android 10 and later; the system shows the progress
- * notification and a completed one that opens the file.
- */
+/** [SystemDownloadManager] over the platform service. */
 class AndroidSystemDownloadManager(
     context: Context,
 ) : SystemDownloadManager {
     private val manager = context.applicationContext.getSystemService(DownloadManager::class.java)
-
-    override fun enqueue(spec: SystemDownloadSpec): Long = manager.enqueue(spec.toRequest())
 
     override fun query(ids: Collection<Long>): Map<Long, SystemDownloadInfo> {
         if (ids.isEmpty()) return emptyMap()
@@ -95,16 +77,6 @@ class AndroidSystemDownloadManager(
             localUri = string(DownloadManager.COLUMN_LOCAL_URI),
         )
 }
-
-/** The platform request for [this]: a visible download into the public Downloads folder. */
-internal fun SystemDownloadSpec.toRequest(): DownloadManager.Request =
-    DownloadManager
-        .Request(Uri.parse(url))
-        .setTitle(fileName)
-        .setMimeType(mimeType)
-        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-        .apply { headers.forEach { (name, value) -> addRequestHeader(name, value) } }
 
 // The provider fills every column it lists; a column it lacks reads as unknown.
 private fun Cursor.long(column: String): Long = getColumnIndex(column).let { if (it < 0) -1 else getLong(it) }

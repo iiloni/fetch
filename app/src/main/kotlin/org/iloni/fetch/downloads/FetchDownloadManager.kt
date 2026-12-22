@@ -1,13 +1,23 @@
 package org.iloni.fetch.downloads
 
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +39,7 @@ import org.iloni.fetch.core.data.downloads.DownloadRecord
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.engine.DownloadRequest
+import java.io.IOException
 
 /** A download as the Downloads list shows it. */
 data class DownloadItem(
@@ -40,6 +54,9 @@ data class DownloadItem(
     val bytesSoFar: Long = -1,
     val isPrivate: Boolean = false,
     val createdAtEpochMs: Long = 0,
+    /** Where the file is, once it has a place. */
+    internal val destinationUri: String? = null,
+    /** Set on a download an earlier version left to Android's `DownloadManager`. */
     internal val systemDownloadId: Long? = null,
 )
 
@@ -47,35 +64,49 @@ data class DownloadItem(
 sealed interface DownloadNotice {
     val fileName: String
 
+    /** The private browsing it belongs to ([FetchDownloadManager.isOver]), or null for a regular tab's. */
+    val privateSession: Int? get() = null
+
     data class Started(
         override val fileName: String,
     ) : DownloadNotice
 
-    /** The system refused it (no storage, a disabled download manager). */
+    /** The file is whole, in the Downloads folder. */
+    data class Completed(
+        val item: DownloadItem,
+        override val privateSession: Int? = null,
+    ) : DownloadNotice {
+        override val fileName: String get() = item.fileName
+    }
+
+    /** It could not be saved (no storage left), or the site stopped sending it. */
     data class Failed(
         override val fileName: String,
-    ) : DownloadNotice
-
-    /** Not a web address (`blob:`, `data:`): the system cannot fetch it. */
-    data class Unsupported(
-        override val fileName: String,
+        override val privateSession: Int? = null,
     ) : DownloadNotice
 }
 
 /**
- * Fetch's downloads (spec: Downloads): asks the user before a page's download starts, hands it
- * to Android's `DownloadManager` ([system]), and keeps the Downloads list in step with it.
+ * Fetch's downloads (spec: Downloads): asks the user before a page's download starts, writes the
+ * response the engine already has into the public Downloads folder ([storage]), and keeps the
+ * Downloads list. Nothing is fetched again, so a download behind a sign-in or a form, a `blob:`
+ * and a `data:` address save like any other. It runs for as long as Fetch's process does, which
+ * [DownloadService] sees to while [isSaving]: one cut short all the same is shown as failed the
+ * next time.
  *
  * A regular tab's download is recorded in [repository]. A private tab's is kept only in
  * memory, until [forgetPrivate] at the end of private browsing, so Fetch writes nothing about
- * it; its file, like any download, stays in the Downloads folder, and the system's own
- * download list knows its address.
+ * it; its finished file, like any download, stays in the Downloads folder.
  *
- * The system reports progress to whoever asks, so the list asks: [refresh] when it is shown
- * and on launch, and every second while it stays open ([track]). Methods must be called on
- * the main thread; [scope] runs there too.
+ * Downloads that earlier versions handed to Android's `DownloadManager` ([system]) stay in the
+ * list. The system reports on those to whoever asks, so the list asks: [refresh] on launch, and
+ * every second while it is shown and one is unfinished ([track]).
+ *
+ * Every [DownloadRequest] given to [request] is closed here, whatever becomes of it. Methods must
+ * be called on the main thread; [scope] runs there too.
  */
 class FetchDownloadManager(
+    private val storage: DownloadStorage,
     private val system: SystemDownloadManager,
     private val repository: DownloadRepository,
     private val scope: CoroutineScope,
@@ -91,41 +122,84 @@ class FetchDownloadManager(
     val pending: StateFlow<DownloadRequest?> = mutablePending.asStateFlow()
 
     private val mutableNotices =
-        MutableSharedFlow<DownloadNotice>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        MutableSharedFlow<DownloadNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Short confirmations for the screen to show, such as a download starting. */
     val notices: SharedFlow<DownloadNotice> = mutableNotices.asSharedFlow()
 
     private val privateItems = MutableStateFlow<List<DownloadItem>>(emptyList())
     private var nextPrivateId = -1L
-    private val progress = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    /** Counts private browsing's ends, to tell what a later one has nothing to do with. */
+    private var privateSession = 0
     private val refreshLock = Mutex()
+
+    /** Bytes so far, by the system's id: downloads left to `DownloadManager`. */
+    private val systemProgress = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    /** Bytes so far, by the item's id: downloads being saved now, and no others. */
+    private val progress = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    /** Downloads being saved, from the user's go-ahead until nothing of them is left to do. */
+    private val saving = mutableListOf<Saving>()
+    private val mutableIsSaving = MutableStateFlow(false)
+
+    /** Whether any download is being saved, from the user's go-ahead until the last is settled. */
+    val isSaving: StateFlow<Boolean> = mutableIsSaving.asStateFlow()
+
+    private val mutableBegun = MutableStateFlow(0)
+
+    /** How many downloads this run has begun to save: unlike [isSaving], it changes with every one. */
+    val begun: StateFlow<Int> = mutableBegun.asStateFlow()
+
+    private val mutableListRequests = Channel<Unit>(Channel.CONFLATED)
+
+    /** The user asked for the Downloads list from outside the browser. Kept until a screen takes it. */
+    val listRequests: Flow<Unit> = mutableListRequests.receiveAsFlow()
+
+    fun requestList() {
+        mutableListRequests.trySend(Unit)
+    }
 
     /** Every download, newest first, private ones included while private browsing lasts. */
     val items: Flow<List<DownloadItem>> =
-        combine(repository.downloads(), privateItems, progress) { records, privates, arrived ->
+        combine(
+            repository.downloads(),
+            privateItems,
+            systemProgress,
+            progress.paced(PROGRESS_INTERVAL_MS),
+        ) { records, privates, bySystemId, byId ->
             (privates + records.map { it.toItem() })
-                .map { item -> item.systemDownloadId?.let(arrived::get)?.let { item.copy(bytesSoFar = it) } ?: item }
+                .map { item -> item.withProgress(item.systemDownloadId?.let(bySystemId::get) ?: byId[item.id]) }
                 .sortedWith(compareByDescending<DownloadItem> { it.createdAtEpochMs }.thenByDescending { it.id })
         }
+
+    /** Tidies up after the last run; no download starts before it is done. */
+    private val recovery: Job = scope.launch { recover() }
+
+    init {
+        scope.coroutineContext[Job]?.invokeOnCompletion { waiting.forEach(DownloadRequest::close) }
+    }
 
     /**
      * A page asked to download [suggested]. Its name is made safe first, so the user confirms
      * the name that will be saved. It waits for the user unless the page already asked them;
-     * no more than [MAX_WAITING] requests wait at once, and never the same address twice. A
-     * download the system cannot fetch is refused at once.
+     * no more than [MAX_WAITING] requests wait at once, and never the same address twice.
      */
     fun request(suggested: DownloadRequest) {
         val request = suggested.cleaned()
-        if (!request.isFetchable) {
-            mutableNotices.tryEmit(DownloadNotice.Unsupported(request.fileName))
+        if (request.body == null) {
+            tell(DownloadNotice.Failed(request.fileName, request.session()))
             return
         }
         if (request.skipConfirmation) {
             start(request)
             return
         }
-        if (waiting.size >= MAX_WAITING || waiting.any { it.url == request.url }) return
+        if (waiting.size >= MAX_WAITING || waiting.any { it.url == request.url }) {
+            request.close()
+            return
+        }
         waiting.addLast(request)
         publish()
     }
@@ -139,37 +213,45 @@ class FetchDownloadManager(
 
     /** The user declined [request]. */
     fun decline(request: DownloadRequest) {
-        if (waiting.remove(request)) publish()
-    }
-
-    /** Private browsing ended: its downloads leave the list (their files stay). */
-    fun forgetPrivate() {
-        waiting.removeAll { it.isPrivate }
+        if (!waiting.remove(request)) return
+        request.close()
         publish()
-        privateItems.value = emptyList()
     }
 
     /**
-     * Brings every unfinished download up to date with the system: progress, completion,
-     * failure, or a download the user removed from the system's list, which counts as
-     * cancelled.
+     * Private browsing ended: its downloads leave the list. Finished files stay; what is still
+     * arriving stops and is deleted, as nothing would show it any more.
      */
-    suspend fun refresh() {
+    fun forgetPrivate() {
+        privateSession++
+        waiting.filter { it.isPrivate }.forEach(DownloadRequest::close)
+        waiting.removeAll { it.isPrivate }
+        publish()
+        saving.filter { it.request.isPrivate }.forEach { it.job.cancel() }
+        privateItems.value = emptyList()
+    }
+
+    /** Whether [notice] is about private browsing that has ended since: nothing may show it any more. */
+    fun isOver(notice: DownloadNotice): Boolean = notice.privateSession.let { it != null && it != privateSession }
+
+    private fun tell(notice: DownloadNotice) {
+        if (!isOver(notice)) mutableNotices.tryEmit(notice)
+    }
+
+    private fun DownloadRequest.session(): Int? = if (isPrivate) privateSession else null
+
+    /**
+     * Brings the unfinished downloads earlier versions left to the system up to date with it:
+     * progress, completion, failure, or a download the user removed from the system's list,
+     * which counts as cancelled. Returns whether any may still be unfinished.
+     */
+    suspend fun refresh(): Boolean =
         refreshLock.withLock {
-            val records =
-                try {
-                    repository.downloads().first().filter { !it.status.isFinished && it.systemDownloadId != null }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onError("Could not read downloads", e)
-                    emptyList()
-                }
-            val privates = privateItems.value.filter { !it.status.isFinished && it.systemDownloadId != null }
-            val ids = records.mapNotNull { it.systemDownloadId } + privates.mapNotNull { it.systemDownloadId }
+            val records = unfinishedRecords().filter { it.systemDownloadId != null }
+            val ids = records.mapNotNull { it.systemDownloadId }
             if (ids.isEmpty()) {
-                progress.value = emptyMap()
-                return
+                systemProgress.value = emptyMap()
+                return false
             }
             val infos =
                 try {
@@ -178,9 +260,9 @@ class FetchDownloadManager(
                     throw e
                 } catch (e: Exception) {
                     onError("Could not query downloads", e)
-                    return
+                    return true
                 }
-            progress.value =
+            systemProgress.value =
                 infos.filterValues { it.state != SystemDownloadState.Missing && it.bytesSoFar >= 0 }.mapValues {
                     it.value.bytesSoFar
                 }
@@ -189,21 +271,15 @@ class FetchDownloadManager(
                 val updated = record.updatedWith(info)
                 if (updated != record) write { repository.update(updated) }
             }
-            privateItems.update { items ->
-                items.map { item ->
-                    val info = item.systemDownloadId?.let(infos::get)
-                    if (info == null || item.status.isFinished) item else item.updatedWith(info)
-                }
-            }
+            infos.values.any { !it.state.toStatus().isFinished }
         }
-    }
 
-    /** Keeps the list current while it is shown: run it for as long as the list is open. */
+    /**
+     * Keeps the list current while it is shown: run it for as long as the list is open. It ends
+     * by itself once the system has nothing left to finish; Fetch's own downloads report as they go.
+     */
     suspend fun track(intervalMs: Long = TRACK_INTERVAL_MS) {
-        while (true) {
-            refresh()
-            delay(intervalMs)
-        }
+        while (refresh()) delay(intervalMs)
     }
 
     /**
@@ -212,10 +288,12 @@ class FetchDownloadManager(
      */
     fun cancel(item: DownloadItem) {
         if (item.status.isFinished) return
-        scope.launch {
-            // Under the refresh's lock, so a refresh already running cannot write the old state back.
-            refreshLock.withLock { setStatus(item, stopSystemDownload(item)) }
-        }
+        scope.launch { stop(item) }
+    }
+
+    /** Stops those of [ids] that are still being saved, as [cancel] does. */
+    fun cancelSaving(ids: Set<Long>) {
+        saving.filter { it.id in ids }.forEach { it.job.cancel() }
     }
 
     /**
@@ -224,13 +302,12 @@ class FetchDownloadManager(
      */
     fun remove(item: DownloadItem) {
         scope.launch {
-            refreshLock.withLock {
-                if (!item.status.isFinished) stopSystemDownload(item)
-                if (item.isPrivate) {
-                    privateItems.update { items -> items.filterNot { it.id == item.id } }
-                } else {
-                    write { repository.delete(item.id) }
-                }
+            if (!item.status.isFinished) stop(item)
+            if (item.isPrivate) {
+                privateItems.update { items -> items.filterNot { it.id == item.id } }
+            } else {
+                // Under the refresh's lock, so a refresh already running cannot write to it after.
+                refreshLock.withLock { write { repository.delete(item.id) } }
             }
         }
     }
@@ -240,21 +317,31 @@ class FetchDownloadManager(
      * null when the file is not there any more.
      */
     suspend fun openIntent(item: DownloadItem): Intent? {
-        val id = item.systemDownloadId ?: return null
         if (item.status != DownloadStatus.Completed) return null
         val (uri, type) =
             try {
-                withContext(io) { system.fileUri(id) to system.fileMimeType(id) }
+                withContext(io) { systemFile(item) ?: savedFile(item) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 onError("Could not find a downloaded file", e)
-                return null
-            }
-        if (uri == null) return null
+                null
+            } ?: return null
         return Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, type ?: item.mimeType)
+            .setDataAndType(uri, type)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private fun systemFile(item: DownloadItem): Pair<Uri, String>? {
+        val id = item.systemDownloadId ?: return null
+        val uri = system.fileUri(id) ?: return null
+        return uri to (system.fileMimeType(id) ?: item.mimeType)
+    }
+
+    /** Only a `content://` address can be shared; the system's own records may hold a `file://` one. */
+    private fun savedFile(item: DownloadItem): Pair<Uri, String>? {
+        val uri = item.destinationUri?.toUri()?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT } ?: return null
+        return if (storage.sizeOf(uri) == null) null else uri to item.mimeType
     }
 
     /** [this] with a name safe to save and the best type for it. */
@@ -264,56 +351,273 @@ class FetchDownloadManager(
     }
 
     private fun start(request: DownloadRequest) {
-        val fileName = request.fileName
-        val mimeType = request.mimeType
-        val spec = SystemDownloadSpec(request.url, fileName, mimeType, request.requestHeaders)
-        scope.launch {
-            val systemId =
-                try {
-                    withContext(io) { system.enqueue(spec) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onError("The system refused a download", e)
-                    mutableNotices.tryEmit(DownloadNotice.Failed(fileName))
-                    return@launch
+        // Lazy, so the download is in [saving] before any of it runs.
+        val download = Saving(request, request.session())
+        download.job = scope.launch(start = CoroutineStart.LAZY) { save(download) }
+        saving += download
+        mutableIsSaving.value = true
+        mutableBegun.update { it + 1 }
+        // Whatever ends it, even before it began.
+        download.job.invokeOnCompletion {
+            request.close()
+            saving -= download
+            mutableIsSaving.value = saving.isNotEmpty()
+        }
+        download.job.start()
+    }
+
+    /**
+     * Saves [download] from its first byte to its last. Cancelling its job stops it at once and
+     * deletes what was saved, until the file is whole. The steps around the copy run to their end
+     * regardless, so no file is left without an entry, or entry without its outcome.
+     */
+    private suspend fun save(download: Saving) {
+        val request = download.request
+        recovery.join()
+        val place = withContext(NonCancellable) { open(download) } ?: return
+        tell(DownloadNotice.Started(request.fileName))
+        var size: Long? = null
+        var name = request.fileName
+        val status =
+            try {
+                size = copy(request, place)
+                withContext(NonCancellable) { withContext(io) { storage.publish(place.uri) } }?.let { name = it }
+                DownloadStatus.Completed
+            } catch (_: CancellationException) {
+                DownloadStatus.Cancelled
+            } catch (e: Exception) {
+                onError("Could not save a download", e)
+                DownloadStatus.Failed
+            }
+        withContext(NonCancellable) {
+            if (status != DownloadStatus.Completed) discard(place.uri)
+            settle(place, request.isPrivate, status, name, size)
+        }
+        progress.update { it - place.id }
+        when (status) {
+            DownloadStatus.Completed -> {
+                tell(DownloadNotice.Completed(place.finished(request, name, size), download.privateSession))
+            }
+
+            DownloadStatus.Failed -> {
+                tell(DownloadNotice.Failed(name, download.privateSession))
+            }
+
+            else -> {
+                Unit
+            }
+        }
+    }
+
+    /** Gives [download] a file and an entry in the list. Null when it cannot have both, or was stopped first. */
+    private suspend fun open(download: Saving): Place? {
+        val request = download.request
+        var uri: Uri? = null
+        try {
+            uri = withContext(io) { storage.create(request.fileName) }
+            if (!download.job.isActive) {
+                discard(uri)
+                return null
+            }
+            val id = if (request.isPrivate) addPrivate(request, uri) else addRecord(request, uri)
+            download.id = id
+            progress.update { it + (id to 0L) }
+            return Place(id, uri)
+        } catch (e: Exception) {
+            onError("Could not start a download", e)
+            uri?.let { discard(it) }
+            tell(DownloadNotice.Failed(request.fileName, download.privateSession))
+            return null
+        }
+    }
+
+    private fun addPrivate(
+        request: DownloadRequest,
+        uri: Uri,
+    ): Long {
+        val item =
+            DownloadItem(
+                id = nextPrivateId--,
+                fileName = request.fileName,
+                mimeType = request.mimeType,
+                status = DownloadStatus.Running,
+                totalBytes = request.contentLength,
+                isPrivate = true,
+                createdAtEpochMs = clock(),
+                destinationUri = uri.toString(),
+            )
+        privateItems.update { listOf(item) + it }
+        return item.id
+    }
+
+    private suspend fun addRecord(
+        request: DownloadRequest,
+        uri: Uri,
+    ): Long =
+        repository.add(
+            url = request.addressToKeep(),
+            fileName = request.fileName,
+            mimeType = request.mimeType,
+            totalBytes = request.contentLength,
+            destinationUri = uri.toString(),
+            status = DownloadStatus.Running,
+        )
+
+    /**
+     * Copies the response into [place] and returns its size. The engine's stream can sit in a read
+     * for minutes that neither closing it nor an interrupt ends, so the copy is no child of
+     * this coroutine: cancelled, this returns at once, and the read ends by itself with nowhere to go.
+     */
+    private suspend fun copy(
+        request: DownloadRequest,
+        place: Place,
+    ): Long {
+        val body = request.body ?: throw IOException("The response has no body")
+        val copying =
+            CoroutineScope(io).async {
+                var size = 0L
+                storage.open(place.uri).use { output ->
+                    val block = ByteArray(BLOCK_BYTES)
+                    while (true) {
+                        val count = body.read(block)
+                        ensureActive()
+                        if (count < 0) break
+                        output.write(block, 0, count)
+                        size += count
+                        progress.update { if (place.id in it) it + (place.id to size) else it }
+                    }
                 }
-            if (request.isPrivate) {
-                val item =
-                    DownloadItem(
-                        id = nextPrivateId--,
-                        fileName = fileName,
-                        mimeType = mimeType,
-                        status = DownloadStatus.Pending,
-                        totalBytes = request.contentLength,
-                        isPrivate = true,
-                        createdAtEpochMs = clock(),
-                        systemDownloadId = systemId,
-                    )
-                privateItems.update { listOf(item) + it }
-            } else {
-                write {
-                    repository.add(
-                        url = request.url,
-                        fileName = fileName,
-                        mimeType = mimeType,
-                        totalBytes = request.contentLength,
-                        systemDownloadId = systemId,
+                size
+            }
+        try {
+            return copying.await()
+        } catch (e: CancellationException) {
+            copying.cancel()
+            request.close()
+            throw e
+        }
+    }
+
+    /** Writes down how the download at [place] ended, unless it left the list meanwhile. */
+    private suspend fun settle(
+        place: Place,
+        isPrivate: Boolean,
+        status: DownloadStatus,
+        name: String,
+        size: Long?,
+    ) {
+        val destination = place.uri.toString().takeIf { status == DownloadStatus.Completed }
+        if (isPrivate) {
+            privateItems.update { items ->
+                items.map {
+                    if (it.id != place.id) return@map it
+                    it.copy(
+                        fileName = name,
+                        status = status,
+                        totalBytes = size ?: it.totalBytes,
+                        destinationUri = destination,
                     )
                 }
             }
-            mutableNotices.tryEmit(DownloadNotice.Started(fileName))
+        } else {
+            write {
+                repository.get(place.id)?.let {
+                    repository.update(
+                        it.copy(
+                            fileName = name,
+                            status = status,
+                            totalBytes = size ?: it.totalBytes,
+                            destinationUri = destination,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun Place.finished(
+        request: DownloadRequest,
+        name: String,
+        size: Long?,
+    ) = DownloadItem(
+        id = id,
+        fileName = name,
+        mimeType = request.mimeType,
+        status = DownloadStatus.Completed,
+        totalBytes = size ?: request.contentLength,
+        isPrivate = request.isPrivate,
+        destinationUri = uri.toString(),
+    )
+
+    private suspend fun discard(uri: Uri) {
+        try {
+            withContext(io) { storage.delete(uri) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not delete an unfinished download", e)
+        }
+    }
+
+    /** Settles what the last run was still saving when it ended, and deletes the pieces. */
+    private suspend fun recover() {
+        for (record in unfinishedRecords()) if (record.systemDownloadId == null) reconcile(record)
+        try {
+            withContext(io) { storage.deleteUnfinished() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not delete unfinished downloads", e)
+        }
+    }
+
+    /** Corrects [record], which nothing is saving: done if its file was finished after all, or failed. */
+    private suspend fun reconcile(record: DownloadRecord) =
+        write {
+            val size = record.destinationUri?.let { withContext(io) { finishedSize(it.toUri()) } }
+            repository.update(
+                if (size != null) {
+                    record.copy(status = DownloadStatus.Completed, totalBytes = size)
+                } else {
+                    record.copy(status = DownloadStatus.Failed, destinationUri = null)
+                },
+            )
+        }
+
+    /** A file Fetch may not look at is as good as gone. */
+    private fun finishedSize(uri: Uri): Long? =
+        try {
+            storage.sizeOf(uri)
+        } catch (e: Exception) {
+            onError("Could not look for a downloaded file", e)
+            null
+        }
+
+    private suspend fun stop(item: DownloadItem) {
+        val systemId = item.systemDownloadId
+        if (systemId != null) {
+            // Under the refresh's lock, so a refresh already running cannot write the old state back.
+            refreshLock.withLock {
+                val status = stopSystemDownload(systemId)
+                write { repository.get(item.id)?.let { repository.update(it.copy(status = status)) } }
+            }
+            return
+        }
+        val download = saving.firstOrNull { it.id == item.id }
+        if (download != null) {
+            download.job.cancelAndJoin()
+        } else {
+            unfinishedRecords().firstOrNull { it.id == item.id }?.let { reconcile(it) }
         }
     }
 
     /**
-     * Removes [item]'s unfinished download from the system and returns its new status:
-     * cancelled, or completed if it finished since the list last looked, in which case it is
-     * left alone, since removing a finished download deletes its file.
+     * Removes an unfinished download from the system and returns its new status: cancelled, or
+     * completed if it finished since the list last looked, in which case it is left alone, since
+     * removing a finished download deletes its file.
      */
-    private suspend fun stopSystemDownload(item: DownloadItem): DownloadStatus {
-        val id = item.systemDownloadId ?: return DownloadStatus.Cancelled
-        return try {
+    private suspend fun stopSystemDownload(id: Long): DownloadStatus =
+        try {
             withContext(io) {
                 if (system.query(listOf(id))[id]?.state == SystemDownloadState.Successful) {
                     DownloadStatus.Completed
@@ -328,18 +632,16 @@ class FetchDownloadManager(
             onError("Could not cancel a download", e)
             DownloadStatus.Cancelled
         }
-    }
 
-    private suspend fun setStatus(
-        item: DownloadItem,
-        status: DownloadStatus,
-    ) {
-        if (item.isPrivate) {
-            privateItems.update { items -> items.map { if (it.id == item.id) it.copy(status = status) else it } }
-        } else {
-            write { repository.get(item.id)?.let { repository.update(it.copy(status = status)) } }
+    private suspend fun unfinishedRecords(): List<DownloadRecord> =
+        try {
+            repository.downloads().first().filter { !it.status.isFinished }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not read downloads", e)
+            emptyList()
         }
-    }
 
     private suspend fun write(block: suspend () -> Unit) {
         try {
@@ -355,10 +657,31 @@ class FetchDownloadManager(
         mutablePending.value = waiting.firstOrNull()
     }
 
+    /** A download on its way into the Downloads folder. */
+    private class Saving(
+        val request: DownloadRequest,
+        val privateSession: Int?,
+    ) {
+        lateinit var job: Job
+
+        /** Its item's id, once it is in the list. */
+        var id: Long? = null
+    }
+
+    /** A download's entry in the list and its file. */
+    private class Place(
+        val id: Long,
+        val uri: Uri,
+    )
+
     companion object {
         /** Requests a page can have waiting for the user at once; more are dropped. */
         const val MAX_WAITING = 3
         const val TRACK_INTERVAL_MS = 1_000L
+
+        /** How often the list hears of progress, however fast the bytes come. */
+        internal const val PROGRESS_INTERVAL_MS = 100L
+        private const val BLOCK_BYTES = 64 * 1024
         private const val LOG_TAG = "FetchDownloads"
     }
 }
@@ -381,8 +704,22 @@ private fun DownloadRecord.updatedWith(info: SystemDownloadInfo): DownloadRecord
         destinationUri = info.localUri ?: destinationUri,
     )
 
-private fun DownloadItem.updatedWith(info: SystemDownloadInfo): DownloadItem =
-    copy(status = info.state.toStatus(), totalBytes = info.totalBytes.takeIf { it >= 0 } ?: totalBytes)
+/** With the [bytes] that have arrived; a total they have passed was wrong, so it is dropped. */
+private fun DownloadItem.withProgress(bytes: Long?): DownloadItem {
+    if (bytes == null || status.isFinished) return this
+    return copy(bytesSoFar = bytes, totalBytes = if (bytes > totalBytes) DownloadRequest.UNKNOWN_LENGTH else totalBytes)
+}
+
+/** The address for the list. A `data:` one is the file itself, too large for a row and no use there. */
+private fun DownloadRequest.addressToKeep(): String =
+    if (url.startsWith("data:", ignoreCase = true)) "data:$mimeType" else url
+
+/** The latest value at once, then at most one every [intervalMs], skipping the rest. */
+internal fun <T> Flow<T>.paced(intervalMs: Long): Flow<T> =
+    conflate().transform {
+        emit(it)
+        delay(intervalMs)
+    }
 
 private fun DownloadRecord.toItem(): DownloadItem =
     DownloadItem(
@@ -392,5 +729,6 @@ private fun DownloadRecord.toItem(): DownloadItem =
         status = status,
         totalBytes = totalBytes,
         createdAtEpochMs = createdAtEpochMs,
+        destinationUri = destinationUri,
         systemDownloadId = systemDownloadId,
     )

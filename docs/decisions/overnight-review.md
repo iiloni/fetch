@@ -1064,3 +1064,31 @@ This updates FET-11's *Hero motion* and dock bullets.
 - **Revoking cookies Gecko allowed by itself clears the host's permissions.** Blocks and everything
   else come back, but other embedded sites that were allowed are asked about again: Gecko's passing
   grants cannot be told from the user's.
+
+## FET-47: Downloads saved from the engine's own response
+
+- **Three FET-17 entries no longer hold.** Fetch writes the files itself instead of handing the
+  address to `DownloadManager`, so signed-in, form, `blob:` and `data:` downloads save, and nothing of a
+  private download reaches the system's download list. `DownloadManager` remains only for the entries
+  earlier versions left to it.
+- **A `dataSync` foreground service keeps downloads running**, as the bytes come from the engine in
+  Fetch's own process. A user-initiated data transfer job has no time limit, but needs Android 14 and is
+  made to stop and start over, which a response already half read cannot. The cost is Android 15's six
+  hours a day in the background; after that a download goes on for as long as the process is left alone.
+- **Fetch asks for the notification permission at the first download**, not at launch. `DownloadManager`
+  posted its notifications as the system, so it needed none.
+- **Notifications are quiet, and the progress has a group of its own**: Android 16 otherwise folds it
+  in with the finished ones, bar and Cancel out of sight. A private download reads "Private download",
+  as Android keeps a history of notifications, and its notifications go when private browsing ends.
+- **Ending private browsing cancels private downloads still arriving**: nothing would show or stop
+  them any more. Finished files stay.
+- **Cancelling does not wait for the engine.** Closing GeckoView's stream does not wake a read that is
+  waiting for bytes, so that read is left to time out by itself while the file and entry are settled.
+- **A read waits five minutes, not GeckoView's 30 seconds**: a short loss of signal would otherwise
+  throw the file away. A cancelled read then lingers as long, holding only a thread.
+- **The list shows the name the file ended up with.** `MediaStore` numbers a taken name up to " (31)" and
+  then refuses, so Fetch adds the date and time instead of losing the download.
+- **A `data:` address is recorded as its type alone.** It is the whole file, and a row that large could
+  not be read back.
+- **The user confirms the name, so the name wins over the type**: `MediaStore` is told the type of the
+  name's extension, or it would add a second one when the site's type disagrees.

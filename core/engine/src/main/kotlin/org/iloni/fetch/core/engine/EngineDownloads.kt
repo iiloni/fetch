@@ -1,6 +1,9 @@
 package org.iloni.fetch.core.engine
 
+import android.net.Uri
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.InputStream
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
@@ -10,71 +13,87 @@ import java.util.Locale
 
 /**
  * A response the engine will not show as a page, which the user can save instead (spec:
- * Downloads). The engine has not saved anything: the app hands [url] to Android's
- * `DownloadManager`, which fetches it again, so [requestHeaders] carries what the engine
- * would have sent that the fetch can reuse.
+ * Downloads). The engine has not saved anything: [body] is its own copy of the response, still
+ * arriving, so what the page was sent is what is saved, whatever cookies, form or `blob:` it
+ * came from, and nothing is fetched twice.
+ *
+ * Whoever holds the request owns [body]: save it, or [close] the request. The engine keeps the
+ * connection open until one of the two happens.
  */
 data class DownloadRequest(
-    /** The address to fetch. Only `http` and `https` can be handed to `DownloadManager`. */
+    /** The response's address: `http`, `https`, `blob:` or `data:` (which holds the whole file). */
     val url: String,
     /** The name the site suggested, or one taken from [url]; not yet safe as a file name. */
     val fileName: String,
     /** The response's type without parameters, lower case; [DEFAULT_MIME_TYPE] when unknown. */
     val mimeType: String,
-    /** The response's size in bytes, or [UNKNOWN_LENGTH]. */
+    /** The file's size in bytes, or [UNKNOWN_LENGTH]. A hint: the site may have it wrong. */
     val contentLength: Long = UNKNOWN_LENGTH,
-    /**
-     * Headers for the fetch: the engine's `User-Agent`, and for a regular tab the page's
-     * origin as `Referer`. The engine shares no cookies, so a download that needs a signed-in
-     * session may be refused by its site.
-     */
-    val requestHeaders: Map<String, String> = emptyMap(),
+    /** The page the download started from, if any. */
+    val pageUrl: String? = null,
     /** Started from a private tab: nothing about it may be written down by Fetch. */
     val isPrivate: Boolean = false,
     /** The page already asked the user (the PDF viewer's save button), so Fetch need not. */
     val skipConfirmation: Boolean = false,
-) {
-    /** Whether `DownloadManager` can fetch it; `blob:` and `data:` downloads it cannot. */
-    val isFetchable: Boolean get() = LinkKind.of(url) == LinkKind.Web
+    /**
+     * The response's bytes, to be read once and off the main thread; null when the engine has
+     * none to give. Read it in blocks: the engine's single-byte `read()` does not return bytes.
+     */
+    val body: InputStream? = null,
+) : Closeable {
+    /**
+     * The host the file comes from: the address's own, the one that made a `blob:`, or for an
+     * address without one (`data:`, a sandboxed page's `blob:`) the page's. Null if none has any.
+     */
+    val sourceHost: String?
+        get() {
+            val source = if (url.startsWith(BLOB_SCHEME, ignoreCase = true)) url.substring(BLOB_SCHEME.length) else url
+            return hostOf(source) ?: pageUrl?.takeUnless { LinkKind.of(source) == LinkKind.Web }?.let(::hostOf)
+        }
+
+    /** Lets go of [body], read or not. Safe to call from any thread, and more than once. */
+    override fun close() {
+        try {
+            body?.close()
+        } catch (_: Exception) {
+            // The stream is abandoned either way.
+        }
+    }
 
     companion object {
         const val UNKNOWN_LENGTH = -1L
         const val DEFAULT_MIME_TYPE = "application/octet-stream"
         const val FALLBACK_FILE_NAME = "download"
+        private const val BLOB_SCHEME = "blob:"
     }
 }
 
 /**
- * Builds a [DownloadRequest] from a response's address and headers. [responseHeaders] are
- * matched without regard to case. [pageUrl] is the page the download started from: its
- * origin is sent as `Referer` (the engine's default referrer policy), except from a private
- * tab, whose request headers `DownloadManager` would keep, or when it would leak an `https`
- * page to an `http` address.
+ * Builds a [DownloadRequest] from a response's address, headers and [body]. [responseHeaders]
+ * are matched without regard to case. [pageUrl] is the page the download started from.
  */
 fun downloadRequestOf(
     url: String,
     responseHeaders: Map<String, String>,
     pageUrl: String?,
-    userAgent: String?,
     isPrivate: Boolean,
     skipConfirmation: Boolean = false,
+    body: InputStream? = null,
 ): DownloadRequest {
     val headers = responseHeaders.mapKeys { it.key.lowercase(Locale.ROOT) }
-    val requestHeaders =
-        buildMap {
-            userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
-            if (!isPrivate) refererFor(pageUrl, url)?.let { put("Referer", it) }
-        }
+    // The engine decodes a compressed response, whose length then says nothing of the file's.
+    val isEncoded = headers["content-encoding"]?.trim().let { !it.isNullOrEmpty() && !it.equals("identity", true) }
     return DownloadRequest(
         url = url,
         fileName = downloadFileName(headers["content-disposition"], url),
-        mimeType = mimeTypeOf(headers["content-type"]),
+        mimeType = mimeTypeOf(headers["content-type"] ?: dataUrlType(url)),
         contentLength =
-            headers["content-length"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
+            headers["content-length"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 && !isEncoded }
                 ?: DownloadRequest.UNKNOWN_LENGTH,
-        requestHeaders = requestHeaders,
+        pageUrl = pageUrl,
         isPrivate = isPrivate,
         skipConfirmation = skipConfirmation,
+        body = body,
     )
 }
 
@@ -104,22 +123,21 @@ fun mimeTypeOf(contentType: String?): String =
         ?.takeIf { it.isNotEmpty() && '/' in it }
         ?: DownloadRequest.DEFAULT_MIME_TYPE
 
-/**
- * The `Referer` for fetching [target] from [pageUrl]: the page's origin, as the default
- * `strict-origin-when-cross-origin` policy sends across sites, or null for a page that is not
- * on the web or an `https` page fetching over `http`.
- */
-internal fun refererFor(
-    pageUrl: String?,
-    target: String,
-): String? {
-    if (pageUrl == null || LinkKind.of(pageUrl) != LinkKind.Web) return null
-    val page = runCatching { URI(pageUrl) }.getOrNull() ?: return null
-    val scheme = page.scheme?.lowercase(Locale.ROOT) ?: return null
-    val host = page.host ?: return null
-    if (scheme == "https" && target.startsWith("http:", ignoreCase = true)) return null
-    val port = if (page.port == -1) "" else ":${page.port}"
-    return "$scheme://$host$port/"
+/** The type a `data:` address gives its content, parameters included, or null. */
+private fun dataUrlType(url: String): String? =
+    url
+        .takeIf { it.startsWith("data:", ignoreCase = true) }
+        ?.substring("data:".length)
+        ?.substringBefore(',')
+
+/** A web address's host as the address bar would name it, or null. */
+private fun hostOf(url: String): String? {
+    if (LinkKind.of(url) != LinkKind.Web) return null
+    return Uri
+        .parse(url)
+        .host
+        ?.removePrefix("www.")
+        ?.takeIf { it.isNotEmpty() }
 }
 
 /** Splits a `Content-Disposition` value into its parameters, names in lower case. */
