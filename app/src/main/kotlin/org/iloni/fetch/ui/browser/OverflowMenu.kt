@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -36,6 +39,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -43,8 +47,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchPopover
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.consumeTaps
@@ -83,11 +89,18 @@ data class MenuAction(
  * of icon [actions] (forward, reload, share, bookmark) sits on top of the [items]; the items
  * scroll when the window is too short for all of them. Drawn in the screen's own tree so its
  * glass can blur the page. A tap outside closes it.
+ *
+ * It grows out of the menu button and shrinks back into it with [popover]; compose it while that
+ * is present. On its way out it is only a picture of the menu: it keeps the rows, state and place
+ * it had, whatever the tapped row changes, it takes no action and accessibility no longer sees
+ * it. Taps on it go nowhere, so a hurried second tap on a row never lands on the page behind,
+ * while the rest of the screen answers at once.
  */
 @Composable
 fun OverflowMenu(
     items: List<MenuItem>,
     side: UrlPillSide,
+    popover: FetchPopover,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
@@ -98,8 +111,16 @@ fun OverflowMenu(
     val insets = WindowInsets.safeDrawing
     // Where this layer sits in the root, which the anchor's bounds are measured in.
     val origin = remember { mutableStateOf(Offset.Zero) }
+    val open = popover.isOpen
+    val last = remember { LastMenu() }
+    if (open) {
+        last.items = items
+        last.actions = actions
+    }
+    // Where the menu button is along the menu's bottom edge, as a fraction of the menu's width.
+    val buttonFraction = remember { mutableFloatStateOf(if (side == UrlPillSide.Left) 0f else 1f) }
     Box(modifier = modifier.fillMaxSize().onPlaced { origin.value = it.positionInRoot() }) {
-        DismissScrim(onDismiss)
+        if (open) DismissScrim(onDismiss)
         Column(
             modifier =
                 Modifier
@@ -109,7 +130,9 @@ fun OverflowMenu(
                         val right = constraints.maxWidth - insets.getRight(this, layoutDirection) - gutter
                         val top = insets.getTop(this) + gutter
                         // Read here, in layout, so the menu follows the pill without recomposing.
-                        val pill = anchor?.bounds?.takeUnless { it.isEmpty }?.translate(-origin.value)
+                        // Closing, it stays put: the pill may be off to edit an address or find.
+                        if (open) last.pill = anchor?.bounds?.takeUnless { it.isEmpty }?.translate(-origin.value)
+                        val pill = last.pill
                         val bottom =
                             if (pill != null) {
                                 pill.top.roundToInt() - spacing.pillMargin.roundToPx()
@@ -131,21 +154,31 @@ fun OverflowMenu(
                                 layoutDirection == LayoutDirection.Rtl -> pill.left.roundToInt()
                                 else -> pill.right.roundToInt() - menu.width
                             }.coerceIn(left, (right - menu.width).coerceAtLeast(left))
+                        if (pill != null && menu.width > 0) {
+                            // The button ends the pill's row, inset by the pill's padding.
+                            val inset = (spacing.pillInset + spacing.touchTarget / 2).toPx()
+                            val button =
+                                if (layoutDirection == LayoutDirection.Rtl) pill.left + inset else pill.right - inset
+                            buttonFraction.floatValue = ((button - x) / menu.width).coerceIn(0f, 1f)
+                        }
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             menu.place(x, (bottom - menu.height).coerceAtLeast(top))
                         }
-                    }.width(MENU_WIDTH)
+                    }.fetchPopover(popover) { TransformOrigin(buttonFraction.floatValue, 1f) }
+                    .width(MENU_WIDTH)
                     .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
                     .consumeTaps()
-                    .semantics { paneTitle = title }
-                    .testTag(MENU_TAG),
+                    .testTag(MENU_TAG)
+                    .then(
+                        if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {},
+                    ),
         ) {
-            if (actions.isNotEmpty()) {
+            if (last.actions.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.xs, vertical = spacing.xs),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    actions.forEach { action -> MenuActionButton(action) }
+                    last.actions.forEach { action -> MenuActionButton(action, live = open) }
                 }
                 HorizontalDivider(color = FetchTheme.colors.glassBorder)
             }
@@ -156,15 +189,24 @@ fun OverflowMenu(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = spacing.xs),
             ) {
-                items.forEach { item -> MenuRow(item) }
+                last.items.forEach { item -> MenuRow(item, live = open) }
             }
         }
     }
 }
 
+/** What the menu last showed while open. A plain holder, not state: it only follows the menu. */
+private class LastMenu {
+    var items: List<MenuItem> = emptyList()
+    var actions: List<MenuAction> = emptyList()
+    var pill: Rect? = null
+}
+
+/** [live] is whether it can be tapped at all; it looks the same either way. */
 @Composable
 private fun MenuActionButton(
     action: MenuAction,
+    live: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -173,7 +215,7 @@ private fun MenuActionButton(
             modifier
                 .size(FetchTheme.spacing.touchTarget)
                 .clip(FetchTheme.shapes.control)
-                .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+                .clickable(enabled = live && action.enabled, role = Role.Button, onClick = action.onClick)
                 .alpha(if (action.enabled) 1f else DISABLED_ALPHA)
                 .then(if (action.tag != null) Modifier.testTag(action.tag) else Modifier),
         contentAlignment = Alignment.Center,
@@ -187,9 +229,11 @@ private fun MenuActionButton(
     }
 }
 
+/** [live] is whether it can be tapped at all; it looks the same either way. */
 @Composable
 private fun MenuRow(
     item: MenuItem,
+    live: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -205,12 +249,16 @@ private fun MenuRow(
                     if (checked != null) {
                         Modifier.toggleable(
                             value = checked,
-                            enabled = item.enabled,
+                            enabled = live && item.enabled,
                             role = Role.Switch,
                             onValueChange = { item.onClick() },
                         )
                     } else {
-                        Modifier.clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
+                        Modifier.clickable(
+                            enabled = live && item.enabled,
+                            role = Role.Button,
+                            onClick = item.onClick,
+                        )
                     },
                 ).alpha(if (item.enabled) 1f else DISABLED_ALPHA)
                 .padding(horizontal = spacing.lg, vertical = spacing.xs)
