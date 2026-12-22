@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toRect
 import org.iloni.fetch.browser.TabGroup
@@ -61,8 +63,9 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.ui.HoldTooltipState
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
-/** Where the grid's cards are, for the controls over it, which only need glass with cards under them. */
+/** Where one set's cards are, for the controls over it, which only need glass with cards under them. */
 @Stable
 internal class SwitcherCover {
     /** How far down the switcher the first of them starts, or null without any. */
@@ -227,6 +230,7 @@ private fun PlannedGrid(
     }
 
     val finger = remember { SelectingFinger() }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     fun hold(tabIds: List<String>) {
         if (leaving) return
@@ -248,15 +252,18 @@ private fun PlannedGrid(
         val up = ((topPadding + zone - position.y) / zone).coerceIn(0f, 1f)
         val down = ((position.y - (viewport - bottom - zone)) / zone).coerceIn(0f, 1f)
         finger.pull = down - up
-        val x = position.x - with(density) { spacing.gutter.toPx() }
+        // The plan is measured from the side the tabs are read from, and the finger from the left.
+        val gutter = with(density) { spacing.gutter.toPx() }
+        val x = if (isRtl) metrics.width + gutter - position.x else position.x - gutter
         val over = latestPlan.tabsAt(x, position.y + state.value - planTop())
         if (over.isNotEmpty() && selection.dragTo(over, latestOrder)) haptics.tabSwitch()
     }
     val latestFollow by rememberUpdatedState(::follow)
-    val pulls by remember { derivedStateOf { finger.pull != 0f } }
+    // Which way, not only whether: it can turn about without a moment of neither, after one end was reached.
+    val pulls by remember { derivedStateOf { sign(finger.pull) } }
     LaunchedEffect(state, pulls) {
         val speed = with(density) { SCROLL_SPEED.toPx() }
-        var last = if (pulls) withFrameNanos { it } else return@LaunchedEffect
+        var last = if (pulls != 0f) withFrameNanos { it } else return@LaunchedEffect
         do {
             val now = withFrameNanos { it }
             val moved = state.scrollBy(finger.pull * speed * (now - last) / NANOS_PER_SECOND)

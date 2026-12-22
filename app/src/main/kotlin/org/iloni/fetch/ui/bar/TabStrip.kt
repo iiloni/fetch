@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -335,6 +336,7 @@ internal fun TabStrip(
                     !it.isLeaving && it.entry is StripEntry.Chip &&
                         it.entry.tab.isActive
                 }
+            KeepAtStart(strip.slots.firstOrNull()?.key, list)
             RevealActiveTab(tabs, active, list, strip, viewport)
             val indicator = rememberActiveIndicator(active, isPrivate, strip)
             val corners = FetchTheme.shapes.pillInner
@@ -856,6 +858,22 @@ private fun RevealActiveTab(
             animate -> list.animateScrollBy((target - current).toFloat(), motion.pane())
             else -> layout.entryAt(target).let { (entry, into) -> list.scrollToItem(entry, into) }
         }
+    }
+}
+
+/**
+ * Keeps a strip that is at its start there as something else comes to stand [first] in it, such as the
+ * label of a group its first tab has joined. The list would stay with that tab, and leave the label out of sight.
+ */
+@Composable
+private fun KeepAtStart(
+    first: String?,
+    list: LazyListState,
+) {
+    // Before the list is laid out with it, which is when it would look for the tab.
+    DisposableEffect(first, list) {
+        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0)
+        onDispose {}
     }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.iloni.fetch.core.design.FetchTheme
@@ -153,14 +154,16 @@ internal fun HoldTooltip(
         style = FetchTheme.typography.label,
         color = FetchTheme.colors.content,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier =
             modifier
                 .fillMaxSize()
                 .onPlaced { origin = it.positionInRoot() }
                 .layout { measurable, constraints ->
-                    val tip = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                    val button = shown.bounds.translate(-origin)
                     val margin = spacing.sm.roundToPx()
+                    val room = (constraints.maxWidth - margin * 2).coerceAtLeast(0)
+                    val tip = measurable.measure(constraints.copy(minWidth = 0, maxWidth = room, minHeight = 0))
+                    val button = shown.bounds.translate(-origin)
                     val gap = GAP.toPx()
                     val below = button.center.y < constraints.maxHeight / 2f
                     val x =

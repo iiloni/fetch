@@ -1,14 +1,13 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +28,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.BrowsingMode
@@ -65,11 +65,12 @@ class TabSwitcherGroupsTest {
     private val closes = mutableListOf<List<String>>()
     private val bookmarked = mutableListOf<List<String>>()
     private val edited = mutableListOf<String>()
+    private var direction = LayoutDirection.Ltr
 
     private fun show(reducedMotion: Boolean = false) {
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
-                Box(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     TabSwitcherHost(
                         open = open,
                         tabs = tabs,
@@ -307,6 +308,23 @@ class TabSwitcherGroupsTest {
     }
 
     @Test
+    fun readFromRightToLeftADragChoosesWhatIsUnderTheFinger() {
+        direction = LayoutDirection.Rtl
+        show()
+        val one = center("One")
+        val three = center("Three")
+        assertTrue("the first card is on the right", one.x > center("Two").x)
+        root().performTouchInput {
+            down(one)
+            advanceEventTime(HOLD_MS)
+            moveTo(three)
+            up()
+        }
+        compose.onNodeWithText("3 selected").assertIsDisplayed()
+        card("Four").assertIsOff()
+    }
+
+    @Test
     fun aSecondDragAddsToWhatIsChosen() {
         show()
         hold("One")
@@ -353,9 +371,20 @@ class TabSwitcherGroupsTest {
             moveTo(Offset(first.x, dock.top - 30f))
         }
         compose.waitForIdle()
-        root().performTouchInput { up() }
         assertTrue("it went on to the end", "t19" in selection)
         assertTrue("t1" in selection)
+
+        // Straight to the other end, with nowhere between them where it pulls neither way.
+        root().performTouchInput { moveTo(Offset(first.x, 10f)) }
+        compose.waitForIdle()
+        root().performTouchInput { up() }
+        val scrolled =
+            compose
+                .onNodeWithTag(
+                    TAB_GRID_TAG,
+                ).fetchSemanticsNode()
+                .config[SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals("and back to the start", 0f, scrolled.value(), 0f)
     }
 
     @Test
@@ -409,6 +438,28 @@ class TabSwitcherGroupsTest {
     }
 
     @Test
+    fun theyStillHaveGlassAfterAQuickLookAtTheOtherSet() {
+        tabs =
+            BrowserTabsState(
+                normalTabs = (1..12).map { tab("t$it", title = "Tab $it") },
+                privateTabs = listOf(tab("p1", true)),
+                activeNormalTabId = "t1",
+                activePrivateTabId = "p1",
+            )
+        show()
+        compose.mainClock.autoAdvance = false
+        for (private in listOf(true, false)) {
+            compose.runOnUiThread { showingPrivate = private }
+            advance(32)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
+        compose.waitForIdle()
+        assertTrue(present(TAB_TOP_GLASS_TAG))
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp")
     fun besideTheGridTheControlsStayFlat() {
         tabs = BrowserTabsState(normalTabs = (1..30).map { tab("t$it", title = "Tab $it") }, activeNormalTabId = "t30")
@@ -431,6 +482,24 @@ class TabSwitcherGroupsTest {
         assertFalse("nothing was selected", selection.isActive)
         assertEquals("nothing was closed", 4, cards().size)
         assertFalse(present(TAB_UNDO_TAG))
+    }
+
+    @Test
+    fun aLongNameStaysClearOfTheSides() {
+        tabs =
+            BrowserTabsState(
+                normalTabs = listOf(tab("one", title = "A headline that goes on ".repeat(30))),
+                activeNormalTabId = "one",
+            )
+        show()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Close A headline", substring = true).performTouchInput { down(center) }
+        advance(SETTLE_MS)
+        val tip = bounds(HOLD_TOOLTIP_TAG)
+        val screen = bounds(TAB_SWITCHER_TAG)
+        assertTrue("$tip in $screen", tip.left >= screen.left + 8f && tip.right <= screen.right - 8f)
+        compose.onNodeWithContentDescription("Close A headline", substring = true).performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
     }
 
     // What is done with them

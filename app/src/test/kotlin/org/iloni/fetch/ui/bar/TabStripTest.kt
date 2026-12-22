@@ -275,6 +275,15 @@ class TabStripTest {
     }
 
     @Test
+    fun groupingTheFirstTabsOfALongStripShowsTheirLabel() {
+        show(tabs(14))
+        val group = TabStripGroup("g", "", TabGroupColor.Teal, isCollapsed = false, count = 2)
+        compose.runOnIdle { shown = shown.mapIndexed { index, tab -> if (index < 2) tab.copy(group = group) else tab } }
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).boundsPx()
+        assertNear(strip.left + 4.dp.px(), compose.onNodeWithTag(TAB_STRIP_GROUP_TAG).boundsPx().left)
+    }
+
+    @Test
     fun foldingAGroupResizesItsChipsWithoutAJump() {
         show(grouped(collapsed = false))
         val open = chips()[0].width

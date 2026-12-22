@@ -57,6 +57,12 @@ class StripMotionTest {
     }
 
     @Test
+    fun whatComesFirstIsNeverWithoutSize() {
+        val move = StripMove.at(listOf(chip("a", 110)), gapPx = 10).toward(listOf(label(60), chip("a", 110, group)))
+        assertEquals(listOf(1, 110), move.layout.extents)
+    }
+
+    @Test
     fun aMoveTurnedBackMidwayGoesOnFromWhereItIs() {
         val places = listOf(label(60), chip("a", 110), chip("b", 110))
         val folding = StripMove.at(places, gapPx = 10).toward(listOf(label(60), chip("a", 210))).to(0.4f)
@@ -100,5 +106,24 @@ class StripMotionTest {
         val folding = open.toward(listOf(chip("x", 160), label(60), chip("y", 160)))
         assertEquals(listOf(1 to 3), groupSpans(folding.slots).map { it.first to it.last })
         assertEquals(listOf(1 to 1), groupSpans(folding.landed.slots).map { it.first to it.last })
+    }
+
+    @Test
+    fun theTintOfADissolvedGroupStaysUnderItsTabsUntilItHasFaded() {
+        val open =
+            StripMove.at(
+                listOf(label(60), chip("a", 110, group), chip("b", 110, group), chip("y", 110)),
+                gapPx = 10,
+            )
+        val apart = open.toward(listOf(chip("a", 130), chip("b", 130), chip("y", 130)))
+        val span = groupSpans(apart.slots).single()
+        assertEquals(0 to 2, span.first to span.last)
+        // It fades with its label.
+        assertEquals(0.5f, apart.to(0.5f).alpha(span.first), 0.001f)
+        assertTrue(groupSpans(apart.landed.slots).isEmpty())
+
+        // A tab that only leaves a group that goes on has nothing to fade.
+        val left = open.toward(listOf(label(60), chip("a", 110, group), chip("y", 110), chip("b", 110)))
+        assertTrue(left.slots.none { it.formerGroup != null })
     }
 }

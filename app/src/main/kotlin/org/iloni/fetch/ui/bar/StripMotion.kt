@@ -63,8 +63,13 @@ internal data class StripSlot(
     val from: StripRoom,
     val to: StripRoom,
     val isLeaving: Boolean = false,
+    /** The group that was just dissolved around it, whose tint is still going. */
+    val formerGroup: TabStripGroup? = null,
 ) {
     val key: String get() = entry.key
+
+    /** The group whose tint it stands on. */
+    val tintGroup: TabStripGroup? get() = entry.group ?: formerGroup
 
     fun at(fraction: Float): StripRoom = from.toward(to, fraction)
 }
@@ -100,13 +105,22 @@ internal class StripMove(
         if (slots.none { it.isLeaving || it.from != it.to }) {
             this
         } else {
-            StripMove(slots.filterNot { it.isLeaving }.map { it.copy(from = it.to) }, gapPx, Animatable(1f))
+            StripMove(
+                slots.filterNot { it.isLeaving }.map { it.copy(from = it.to, formerGroup = null) },
+                gapPx,
+                Animatable(1f),
+            )
         }
     }
 
     fun alpha(index: Int): Float = slots[index].at(progress.value).alpha
 
-    private fun layoutAt(fraction: Float) = StripLayout(slots.map { it.at(fraction).extent.roundToInt() }, gapPx)
+    private fun layoutAt(fraction: Float): StripLayout {
+        val extents = slots.map { it.at(fraction).extent.roundToInt() }.toMutableList()
+        // A list takes a first item without any size for one scrolled past, and would leave it there as it grows.
+        if (slots.firstOrNull()?.isLeaving == false) extents[0] = extents[0].coerceAtLeast(1)
+        return StripLayout(extents, gapPx)
+    }
 
     /**
      * The move from here to [places]. New names or widths for the same entries (a page's title, a strip
@@ -153,6 +167,11 @@ internal class StripMove(
             val shown = slots.associateBy { it.key }
             val next = places.mapTo(HashSet()) { it.entry.key }
             val leaving = mutableMapOf<String?, MutableList<StripSlot>>()
+            // Without its label a group is no more, though its tabs stay.
+            val dissolved =
+                slots.mapNotNullTo(HashSet()) { slot ->
+                    slot.tintGroup?.id.takeIf { slot.entry is StripEntry.Label && slot.key !in next }
+                }
             var after: String? = null
             for (slot in slots) {
                 if (slot.key in next) {
@@ -171,6 +190,7 @@ internal class StripMove(
                             entry = place.entry,
                             from = shown[key]?.at(fraction) ?: StripRoom.None,
                             to = StripRoom(place.extent.toFloat()),
+                            formerGroup = shown[key]?.tintGroup?.takeIf { it.id in dissolved },
                         ),
                     )
                     addAll(leaving[key].orEmpty())
@@ -220,7 +240,7 @@ internal data class StripGroupSpan(
 internal fun groupSpans(slots: List<StripSlot>): List<StripGroupSpan> =
     buildList {
         slots.forEachIndexed { index, slot ->
-            val group = slot.entry.group ?: return@forEachIndexed
+            val group = slot.tintGroup ?: return@forEachIndexed
             val open = lastOrNull()
             if (open != null && open.last == index - 1 && open.group.id == group.id) {
                 this[lastIndex] = open.copy(last = index)

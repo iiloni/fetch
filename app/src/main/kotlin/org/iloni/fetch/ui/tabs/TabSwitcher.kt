@@ -214,7 +214,9 @@ fun TabSwitcher(
             )
     val motion = FetchTheme.motion
     val tooltips = remember { HoldTooltipState() }
-    val cover = remember { SwitcherCover() }
+    // One for each set: both have their grids for a moment as the one fades into the other.
+    val regularCover = remember { SwitcherCover() }
+    val privateCover = remember { SwitcherCover() }
     val morph = rememberDockMorph(selection.isActive, selectionBack)
     transition?.dock = morph
     val undo = rememberUndoRoom(shown = undoCount > 0, leaving = leaving, barHeight = controlHeight)
@@ -284,7 +286,7 @@ fun TabSwitcher(
                         actions = actions,
                         selection = selection,
                         tooltips = tooltips,
-                        cover = cover,
+                        cover = if (private) privateCover else regularCover,
                         bottomPadding = dockHeight + spacing.lg,
                         undo = undo,
                         transition = transition,
@@ -332,7 +334,7 @@ fun TabSwitcher(
                 selectedCount = shown.count { it.id in selection },
                 hasTabs = shown.isNotEmpty(),
                 isPrivate = showingPrivate,
-                cover = cover,
+                cover = if (showingPrivate) privateCover else regularCover,
                 tooltips = tooltips,
                 onSelect = { if (!leaving) selection.start() },
                 onEndSelection = selection::end,
