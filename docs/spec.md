@@ -159,7 +159,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   offered only for its bar.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as soon as the finger has rested, for as long as
   Android has a hold take, past where letting go would commit, with a firmer haptic; letting go sooner is a swipe up.
-  While it is off, resting makes no difference.
+  It never waits for the finger to lift, and a finger that creeps on a little (24 dp in that time) still rests. While it
+  is off, resting makes no difference.
 - **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,

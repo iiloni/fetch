@@ -21,6 +21,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -355,6 +356,45 @@ class GestureChoicesScreenTest {
         }
 
         swipeUpAndHold(holdMs = 100)
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
+    }
+
+    @Test
+    fun aHeldSwipeUpActsOnTimeThoughTheFingerKeepsStill() {
+        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        pageWithHistory()
+        // No move comes to tell the time by.
+        node(BAR_TAG).performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -20.dp.toPx())) }
+        }
+        compose.runOnIdle { assertEquals(2, tabs.normalTabs.size) }
+        compose.mainClock.advanceTimeBy(HOLD_MS)
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
+        node(BAR_TAG).performTouchInput { up() }
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aCreepingFingerStillHoldsAndASlowSwipeDoesNot() {
+        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        pageWithHistory()
+
+        fun swipeUpGoingOnBy(step: Dp) =
+            node(BAR_TAG).performTouchInput {
+                down(center)
+                repeat(4) { moveBy(Offset(0f, -20.dp.toPx())) }
+                repeat(15) { moveBy(Offset(0f, -step.toPx()), delayMillis = 40) }
+            }
+        swipeUpGoingOnBy(1.5.dp)
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
+        node(BAR_TAG).performTouchInput { up() }
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        swipeUpGoingOnBy(6.dp)
+        node(BAR_TAG).performTouchInput { up() }
         node(TAB_SWITCHER_TAG).assertIsDisplayed()
         compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
     }

@@ -88,6 +88,11 @@ data class PillSwipePolicy(
     val flingMinDistance: Float,
     /** How far the pill may follow a drag that leads nowhere (the end of the tabs or the history, or up). */
     val stretch: Float,
+    /**
+     * How far a finger holding a swipe up may stray in the time a hold takes. More than the touch slop: a thumb
+     * goes on creeping after a swipe, and would otherwise start the wait over until it is let go.
+     */
+    val restSlack: Float,
 ) {
     companion object {
         fun of(density: Density): PillSwipePolicy =
@@ -98,6 +103,7 @@ data class PillSwipePolicy(
                     flingVelocity = 900.dp.toPx(),
                     flingMinDistance = 16.dp.toPx(),
                     stretch = 28.dp.toPx(),
+                    restSlack = 24.dp.toPx(),
                 )
             }
     }
@@ -276,7 +282,7 @@ internal class PillSwipeState(
                         withVelocity,
                     ).takeUnless { it == PillSwipe.Up && !hasUp.value } ?: PillSwipe.None
 
-                val rest = DragRest(viewConfiguration.touchSlop, viewConfiguration.longPressTimeoutMillis)
+                val rest = DragRest(policy.restSlack, viewConfiguration.longPressTimeoutMillis)
 
                 fun restAt(time: Long) =
                     rest.moved(
@@ -453,15 +459,21 @@ internal class PillSwipeState(
 private enum class DragEnd { Released, Held, Cancelled }
 
 /**
- * Tells when a drag has come to rest: within [slop] of one spot for [timeoutMillis], which is Android's own
- * time for a hold, so its accessibility setting counts here too.
+ * Tells when a drag has come to rest: no further than [slack] from where it is now for the last [timeoutMillis],
+ * which is Android's own time for a hold, so its accessibility setting counts here too. Looking back from the
+ * finger, rather than from where it first stopped, a creep never starts the wait over.
  */
 internal class DragRest(
-    private val slop: Float,
+    private val slack: Float,
     private val timeoutMillis: Long,
 ) {
-    private var spot: Offset? = null
-    private var since = 0L
+    private class Spot(
+        val at: Offset,
+        val time: Long,
+    )
+
+    /** Where the drag has been since it was last out of [slack]'s reach, oldest first. */
+    private val spots = ArrayDeque<Spot>()
 
     /** The drag is at [total] by [time]. Only where it [counts] can it rest. */
     fun moved(
@@ -469,17 +481,17 @@ internal class DragRest(
         time: Long,
         counts: Boolean,
     ) {
-        val last = spot
         if (!counts) {
-            spot = null
-        } else if (last == null || (total - last).getDistance() > slop) {
-            spot = total
-            since = time
+            spots.clear()
+            return
         }
+        val away = spots.indexOfLast { (total - it.at).getDistance() > slack }
+        repeat(away + 1) { spots.removeFirst() }
+        spots.addLast(Spot(total, time))
     }
 
     /** How long the finger has yet to stay, as of [time]; null while it is nowhere to rest. */
-    fun left(time: Long): Long? = if (spot == null) null else timeoutMillis - (time - since)
+    fun left(time: Long): Long? = spots.firstOrNull()?.let { timeoutMillis - (time - it.time) }
 }
 
 /**

@@ -20,6 +20,7 @@ class PillGesturesTest {
             flingVelocity = 1000f,
             flingMinDistance = 20f,
             stretch = 30f,
+            restSlack = 24f,
         )
 
     private fun swipe(
@@ -62,7 +63,7 @@ class PillGesturesTest {
 
     @Test
     fun aDragRestsOnceItStaysNearOneSpotForLongEnough() {
-        val rest = DragRest(slop = 10f, timeoutMillis = 400)
+        val rest = DragRest(slack = 10f, timeoutMillis = 400)
         assertEquals("nowhere to rest yet", null, rest.left(0))
         rest.moved(Offset(0f, -50f), time = 100, counts = false)
         assertEquals(null, rest.left(100))
@@ -76,7 +77,7 @@ class PillGesturesTest {
 
     @Test
     fun movingOnOrBackStartsTheRestAfresh() {
-        val rest = DragRest(slop = 10f, timeoutMillis = 400)
+        val rest = DragRest(slack = 10f, timeoutMillis = 400)
         rest.moved(Offset(0f, -60f), time = 0, counts = true)
         rest.moved(Offset(0f, -90f), time = 300, counts = true)
         assertEquals(400L, rest.left(300))
@@ -84,6 +85,18 @@ class PillGesturesTest {
         assertEquals(null, rest.left(900))
         rest.moved(Offset(0f, -61f), time = 900, counts = true)
         assertEquals(400L, rest.left(900))
+    }
+
+    @Test
+    fun aCreepingFingerNeverStartsTheWaitOver() {
+        val rest = DragRest(slack = 10f, timeoutMillis = 400)
+        // 2 px every 100 ms: 8 px in the time of a hold, though 12 px from where it began.
+        repeat(7) { rest.moved(Offset(0f, -60f - 2f * it), time = 100L * it, counts = true) }
+        assertEquals(-100L, rest.left(600))
+        // Twice as fast it is out of reach of where it was, but only of that.
+        val faster = DragRest(slack = 10f, timeoutMillis = 400)
+        repeat(7) { faster.moved(Offset(0f, -60f - 4f * it), time = 100L * it, counts = true) }
+        assertEquals(200L, faster.left(600))
     }
 
     // Thresholds
