@@ -418,8 +418,8 @@ android() {
     fi
 
     if $watch; then
+        # Never returns: the loop runs until it is stopped.
         android_watch
-        return
     fi
 
     if $static; then
