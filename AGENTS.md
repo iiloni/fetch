@@ -84,7 +84,9 @@ and switcher), pill gestures (`PillGestures`, which only tells the way a drag
 went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
-one on the strip is `Left` to it. As they start: in
+one on the strip is `Left` to it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
+`BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
+`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings). As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
 `PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
 (`AddressSlide`, off the pages' own strip), with
@@ -188,7 +190,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, and Pull to refresh), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, and Pull to refresh, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with

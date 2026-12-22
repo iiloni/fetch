@@ -205,12 +205,20 @@ internal class DataStoreSettingsRepository(
             // Only what changed: a choice another version stored stays until the user makes another.
             fun MutablePreferences.store(
                 key: Preferences.Key<String>,
-                choice: (BarGestures) -> GestureChoice,
+                choice: (BarGestures) -> GestureChoice?,
             ) {
-                if (choice(after) != choice(before)) this[key] = choice(after).id
+                val chosen = choice(after)
+                when {
+                    chosen == choice(before) -> Unit
+                    chosen == null -> remove(key)
+                    else -> this[key] = chosen.id
+                }
             }
             prefs.store(SIDE_SWIPE) { it.sideSwipe }
             prefs.store(SWIPE_UP) { it.swipeUp }
+            prefs.store(SWIPE_UP_HOLD) { it.swipeUpHold }
+            prefs.store(UNFOLDED_SWIPE_UP) { it.unfoldedSwipeUp }
+            prefs.store(UNFOLDED_SWIPE_UP_HOLD) { it.unfoldedSwipeUpHold }
             prefs.store(HOLD_TAB_COUNT) { it.holdTabCount }
             prefs.store(HOLD_ADDRESS) { it.holdAddress }
             prefs.store(DOUBLE_TAP_ADDRESS) { it.doubleTapAddress }
@@ -232,6 +240,9 @@ internal class DataStoreSettingsRepository(
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
         val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")
         val SWIPE_UP = stringPreferencesKey("gesture_swipe_up")
+        val SWIPE_UP_HOLD = stringPreferencesKey("gesture_swipe_up_hold")
+        val UNFOLDED_SWIPE_UP = stringPreferencesKey("gesture_unfolded_swipe_up")
+        val UNFOLDED_SWIPE_UP_HOLD = stringPreferencesKey("gesture_unfolded_swipe_up_hold")
         val HOLD_TAB_COUNT = stringPreferencesKey("gesture_hold_tab_count")
         val HOLD_ADDRESS = stringPreferencesKey("gesture_hold_address")
         val DOUBLE_TAP_ADDRESS = stringPreferencesKey("gesture_double_tap_address")
@@ -249,14 +260,20 @@ internal class DataStoreSettingsRepository(
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default
 
+        inline fun <reified T> String?.toChoice(): T? where T : Enum<T>, T : GestureChoice =
+            enumValues<T>().firstOrNull { it.id == this }
+
         inline fun <reified T> String?.toChoice(default: T): T where T : Enum<T>, T : GestureChoice =
-            enumValues<T>().firstOrNull { it.id == this } ?: default
+            toChoice<T>() ?: default
 
         fun Preferences.gestures(): BarGestures {
             val defaults = BarGestures()
             return BarGestures(
                 sideSwipe = this[SIDE_SWIPE].toChoice(defaults.sideSwipe),
                 swipeUp = this[SWIPE_UP].toChoice(defaults.swipeUp),
+                swipeUpHold = this[SWIPE_UP_HOLD].toChoice(defaults.swipeUpHold),
+                unfoldedSwipeUp = this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>(),
+                unfoldedSwipeUpHold = this[UNFOLDED_SWIPE_UP_HOLD].toChoice<SwipeUp>(),
                 holdTabCount = this[HOLD_TAB_COUNT].toChoice(defaults.holdTabCount),
                 holdAddress = this[HOLD_ADDRESS].toChoice(defaults.holdAddress),
                 doubleTapAddress = this[DOUBLE_TAP_ADDRESS].toChoice(defaults.doubleTapAddress),

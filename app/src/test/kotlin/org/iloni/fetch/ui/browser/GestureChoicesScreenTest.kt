@@ -321,6 +321,131 @@ class GestureChoicesScreenTest {
         node(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 
+    // Up, and held there
+
+    /** Up past where letting go commits, and [holdMs] there before letting go. */
+    private fun swipeUpAndHold(
+        tag: String = BAR_TAG,
+        holdMs: Long = HOLD_MS,
+        up: Boolean = true,
+    ) = node(tag).performTouchInput {
+        down(center)
+        repeat(5) { moveBy(Offset(0f, -20.dp.toPx())) }
+        advanceEventTime(holdMs)
+        move()
+        if (up) up()
+    }
+
+    @Test
+    fun heldASwipeUpDoesItsOwnThingAndLetGoTheOther() {
+        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        pageWithHistory()
+        assertEquals(listOf("Previous tab", "New tab"), offered())
+        // Before the finger lifts, and lifting it adds nothing.
+        swipeUpAndHold(up = false)
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
+        node(BAR_TAG).performTouchInput {
+            moveBy(Offset(0f, -40.dp.toPx()))
+            up()
+        }
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(3, tabs.normalTabs.size)
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+
+        swipeUpAndHold(holdMs = 100)
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
+    }
+
+    @Test
+    fun byDefaultHoldingASwipeUpChangesNothing() {
+        show()
+        pageWithHistory()
+        swipeUpAndHold(up = false)
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        node(BAR_TAG).performTouchInput { up() }
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSwipeUpCanBeForHoldingAlone() {
+        show(BarGestures(swipeUp = SwipeUp.Off, swipeUpHold = SwipeUp.TabSwitcher))
+        val session = pageWithHistory()
+        swipeUpAndHold(holdMs = 100)
+        assertNothingHappened(session)
+        swipeUpAndHold()
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aFingerThatStopsShortHoldsNothing() {
+        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        val session = pageWithHistory()
+        node(ADDRESS_TAG).performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, -10.dp.toPx())) }
+            advanceEventTime(HOLD_MS)
+            move()
+            up()
+        }
+        assertNothingHappened(session)
+    }
+
+    @Test
+    fun onThePhonesBarTheUnfoldedChoicesAndTheRowsDoNotCount() {
+        show(
+            BarGestures(
+                swipeUp = SwipeUp.ToggleRows,
+                unfoldedSwipeUp = SwipeUp.NewTab,
+                unfoldedSwipeUpHold = SwipeUp.NewTab,
+            ),
+        )
+        val session = pageWithHistory()
+        swipeUp()
+        swipeUpAndHold()
+        assertNothingHappened(session)
+        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedHoldingASwipeUpCanSwitchBetweenOneRowAndTwo() {
+        show(
+            BarGestures(swipeUpHold = SwipeUp.NewTab, unfoldedSwipeUpHold = SwipeUp.ToggleRows),
+            window = TABLET,
+        )
+        pageWithHistory()
+        val style = { settings.current.value.expandedBarStyle }
+        assertEquals(listOf("Switch to two rows", "Show all tabs"), offered())
+        swipeUpAndHold(TAB_STRIP_TAG)
+        compose.runOnIdle { assertEquals(ExpandedBarStyle.TwoRows, style()) }
+        assertEquals(listOf("Switch to one row", "Show all tabs"), offered())
+        // From the tabs on the card, then from the address in one row.
+        swipeUpAndHold(TAB_STRIP_TAG)
+        compose.runOnIdle { assertEquals(ExpandedBarStyle.OneRow, style()) }
+        swipeUpAndHold(ADDRESS_TAG)
+        compose.runOnIdle {
+            assertEquals(ExpandedBarStyle.TwoRows, style())
+            assertEquals(2, tabs.normalTabs.size)
+        }
+        swipeUp()
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedASwipeUpCanSwitchTheRowsAndTheMenuHasTheTabs() {
+        show(BarGestures(unfoldedSwipeUp = SwipeUp.ToggleRows), window = TABLET)
+        pageWithHistory()
+        swipeUp()
+        compose.runOnIdle { assertEquals(ExpandedBarStyle.TwoRows, settings.current.value.expandedBarStyle) }
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        node(MENU_BUTTON_TAG).performClick()
+        node(MENU_TABS_TAG).assertExists()
+    }
+
     // Beside a tab strip
 
     @Test
@@ -574,6 +699,7 @@ class GestureChoicesScreenTest {
 
     private companion object {
         const val DOUBLE_TAP_WAIT_MS = 500L
+        const val HOLD_MS = 1_000L
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
 

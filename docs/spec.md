@@ -155,7 +155,13 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
   arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
 - **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `New tab` in the mode showing,
-  `Edit address` or `Off`.
+  `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
+  offered only for its bar.
+- **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as soon as the finger has rested, for as long as
+  Android has a hold take, past where letting go would commit, with a firmer haptic; letting go sooner is a swipe up.
+  While it is off, resting makes no difference.
+- **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
+  unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
   which goes to the private tabs, opening the first one, or back to the regular ones. Close tab closes at once, as
   the menu's row does: only the tab switcher has an undo.
@@ -447,9 +453,10 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
-- **Gestures**: what a sideways swipe, a swipe up, holding the tab count, and holding or double-tapping the
+- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count, and holding or double-tapping the
   address do, and **Pull to refresh**, on **(default)** or off (see *Gestures*). Swiping sideways is left out on a
-  device without the phone's bar, and holding the tab count is muted while no bar of the device has one.
+  device without the phone's bar, and holding the tab count is muted while no bar of the device has one. A foldable
+  has **Unfolded gestures** below them, for the two swipes up.
 - **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`
   **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,

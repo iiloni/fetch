@@ -93,6 +93,7 @@ import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -132,6 +133,7 @@ import org.iloni.fetch.ui.bar.BarEdge
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
+import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
@@ -154,6 +156,7 @@ import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekSheet
 import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.rememberSettingsWriter
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
@@ -216,6 +219,7 @@ fun BrowserScreen(
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
+    val settingsWriter = rememberSettingsWriter(settings)
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
@@ -932,9 +936,18 @@ fun BrowserScreen(
                     go()
                     collapse.expand()
                 }
+            val twoRows = browserSettings.expandedBarStyle == ExpandedBarStyle.TwoRows
+            val toggleRows =
+                GestureAction(stringResource(if (twoRows) R.string.gesture_one_row else R.string.gesture_two_rows)) {
+                    val style = if (twoRows) ExpandedBarStyle.OneRow else ExpandedBarStyle.TwoRows
+                    settingsWriter.write { setExpandedBarStyle(style) }
+                    // Shrunk, both look the same.
+                    collapse.expand()
+                }
             val gestures =
                 barGestureActions(
                     gestures = browserSettings.gestures,
+                    unfolded = tier == LayoutTier.Expanded,
                     tabs = tabs,
                     actions = pageActions,
                     controller = controller,
@@ -949,6 +962,7 @@ fun BrowserScreen(
                             onTabs = ::openSwitcher,
                             onNewTab = ::openNewTab,
                             onEditAddress = editAddress,
+                            rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
                             tabFollower = pageSwipes,
                             historyFollower = historySwipes,
@@ -1210,7 +1224,7 @@ fun BrowserScreen(
                             // The strip has them all, and a swipe up on it their switcher, unless that does something else.
                             listsTabs =
                                 tier != LayoutTier.Expanded ||
-                                    browserSettings.gestures.swipeUp != SwipeUp.TabSwitcher,
+                                    browserSettings.gestures.swipeUp(unfolded = true) != SwipeUp.TabSwitcher,
                             tabs,
                             controller,
                             closing,

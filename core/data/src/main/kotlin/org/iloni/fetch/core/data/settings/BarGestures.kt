@@ -17,7 +17,7 @@ enum class SideSwipe(
     Off("off"),
 }
 
-/** What a swipe up on the pill or the Expanded tier's tab strip does. */
+/** What a swipe up on the pill or the Expanded tier's tab strip does, let go at once or held. */
 enum class SwipeUp(
     override val id: String,
 ) : GestureChoice {
@@ -26,6 +26,9 @@ enum class SwipeUp(
     /** A new tab in the mode showing. */
     NewTab("new_tab"),
     EditAddress("edit_address"),
+
+    /** The Expanded tier's bar from one row to two, or back ([ExpandedBarStyle]); nothing in Compact. */
+    ToggleRows("toggle_rows"),
     Off("off"),
 }
 
@@ -55,12 +58,24 @@ enum class AddressShortcut(
     DesktopSite("desktop_site"),
 }
 
-/** What the user's gestures on the bar and the page do (spec: Gestures). */
+/**
+ * What the user's gestures on the bar and the page do (spec: Gestures). On a foldable the swipes up can
+ * do something else unfolded; null, they do the same there.
+ */
 data class BarGestures(
     val sideSwipe: SideSwipe = SideSwipe.Tabs,
     val swipeUp: SwipeUp = SwipeUp.TabSwitcher,
+    /** Swiping up and keeping the finger there. */
+    val swipeUpHold: SwipeUp = SwipeUp.Off,
+    val unfoldedSwipeUp: SwipeUp? = null,
+    val unfoldedSwipeUpHold: SwipeUp? = null,
     val holdTabCount: TabCountHold = TabCountHold.NewTab,
     val holdAddress: AddressShortcut = AddressShortcut.Off,
     val doubleTapAddress: AddressShortcut = AddressShortcut.Off,
     val pullToRefresh: Boolean = true,
-)
+) {
+    /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */
+    fun swipeUp(unfolded: Boolean): SwipeUp = unfoldedSwipeUp?.takeIf { unfolded } ?: swipeUp
+
+    fun swipeUpHold(unfolded: Boolean): SwipeUp = unfoldedSwipeUpHold?.takeIf { unfolded } ?: swipeUpHold
+}

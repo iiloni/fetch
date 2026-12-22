@@ -40,6 +40,7 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.rememberSettingsWriter
 import org.iloni.fetch.ui.sites.SiteDataListState
 
 /**
@@ -95,23 +96,9 @@ fun SettingsHost(
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val writer = rememberSettingsWriter(settings)
     var clearsRunning by remember { mutableIntStateOf(0) }
     var updatesChecked by remember { mutableStateOf(false) }
-
-    // A write starts on the spot and finishes even if Settings closes in the same frame.
-    fun write(block: suspend SettingsRepository.() -> Unit) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                try {
-                    settings.block()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Log.w(LOG_TAG, "Settings write failed", error)
-                }
-            }
-        }
-    }
 
     fun clear(clearScope: ClearBrowsingDataScope) {
         clearsRunning++
@@ -138,23 +125,23 @@ fun SettingsHost(
 
     val actions =
         SettingsActions(
-            onSearchEngine = { engine -> write { setSearchEngine(engine) } },
-            onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
-            onUrlPillSide = { side -> write { setUrlPillSide(side) } },
-            onExpandedBarStyle = { style -> write { setExpandedBarStyle(style) } },
-            onBarButtons = { form, buttons -> write { setBarButtons(form, buttons) } },
-            onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
-            onThemeMode = { mode -> write { setThemeMode(mode) } },
-            onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
-            onDarkPages = { enabled -> write { setDarkPages(enabled) } },
-            onPureBlack = { enabled -> write { setPureBlack(enabled) } },
-            onSiteTint = { enabled -> write { setSiteTint(enabled) } },
+            onSearchEngine = { engine -> writer.write { setSearchEngine(engine) } },
+            onCollapseStrategy = { strategy -> writer.write { setCollapseStrategy(strategy) } },
+            onUrlPillSide = { side -> writer.write { setUrlPillSide(side) } },
+            onExpandedBarStyle = { style -> writer.write { setExpandedBarStyle(style) } },
+            onBarButtons = { form, buttons -> writer.write { setBarButtons(form, buttons) } },
+            onExpandOnlyOnTap = { enabled -> writer.write { setExpandOnlyOnTap(enabled) } },
+            onThemeMode = { mode -> writer.write { setThemeMode(mode) } },
+            onLiveBlur = { enabled -> writer.write { setPreferLiveBlur(enabled) } },
+            onDarkPages = { enabled -> writer.write { setDarkPages(enabled) } },
+            onPureBlack = { enabled -> writer.write { setPureBlack(enabled) } },
+            onSiteTint = { enabled -> writer.write { setSiteTint(enabled) } },
             onAppIcon = { icon ->
                 if (!appIcons.select(icon)) {
                     Toast.makeText(context, R.string.settings_app_icon_failed, Toast.LENGTH_SHORT).show()
                 }
             },
-            onTrackingProtection = { level -> write { setTrackingProtectionLevel(level) } },
+            onTrackingProtection = { level -> writer.write { setTrackingProtectionLevel(level) } },
             onRetryAdBlocker = extensions::retryInstall,
             onCheckAdBlockerUpdates = {
                 updatesChecked = true
@@ -162,7 +149,7 @@ fun SettingsHost(
             },
             onClearBrowsingData = ::clear,
             onOpenLink = onOpenLink,
-            onGestures = { change -> write { changeGestures(change) } },
+            onGestures = { change -> writer.write { changeGestures(change) } },
         )
 
     val motion = FetchTheme.motion

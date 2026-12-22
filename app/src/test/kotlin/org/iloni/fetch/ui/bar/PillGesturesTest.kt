@@ -58,6 +58,34 @@ class PillGesturesTest {
         assertEquals(PillSwipe.Previous, swipe(dx = -120f, layoutDirection = LayoutDirection.Rtl))
     }
 
+    // Holding
+
+    @Test
+    fun aDragRestsOnceItStaysNearOneSpotForLongEnough() {
+        val rest = DragRest(slop = 10f, timeoutMillis = 400)
+        assertEquals("nowhere to rest yet", null, rest.left(0))
+        rest.moved(Offset(0f, -50f), time = 100, counts = false)
+        assertEquals(null, rest.left(100))
+        rest.moved(Offset(0f, -60f), time = 200, counts = true)
+        assertEquals(400L, rest.left(200))
+        // A finger never keeps quite still.
+        rest.moved(Offset(4f, -66f), time = 500, counts = true)
+        assertEquals(100L, rest.left(500))
+        assertTrue(rest.left(650)!! < 0)
+    }
+
+    @Test
+    fun movingOnOrBackStartsTheRestAfresh() {
+        val rest = DragRest(slop = 10f, timeoutMillis = 400)
+        rest.moved(Offset(0f, -60f), time = 0, counts = true)
+        rest.moved(Offset(0f, -90f), time = 300, counts = true)
+        assertEquals(400L, rest.left(300))
+        rest.moved(Offset(0f, -30f), time = 500, counts = false)
+        assertEquals(null, rest.left(900))
+        rest.moved(Offset(0f, -61f), time = 900, counts = true)
+        assertEquals(400L, rest.left(900))
+    }
+
     // Thresholds
 
     @Test

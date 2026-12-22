@@ -28,6 +28,8 @@ internal class GestureHooks(
     val onTabs: () -> Unit,
     val onNewTab: (isPrivate: Boolean) -> Unit,
     val onEditAddress: () -> Unit,
+    /** From one row to two, or back, while the bar showing is one that has them. */
+    val rows: GestureAction?,
     val onCopyAddress: () -> Unit,
     /** Move with a swipe between tabs, and with one through the history. */
     val tabFollower: PillSwipeFollower,
@@ -35,12 +37,13 @@ internal class GestureHooks(
 )
 
 /**
- * The user's [gestures] as they are for the tab on screen (spec: Gestures). The shortcuts on the address do
+ * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address do
  * what the menu's rows of the same name do ([actions]), and like them nothing where there is no page.
  */
 @Composable
 internal fun barGestureActions(
     gestures: BarGestures,
+    unfolded: Boolean,
     tabs: BrowserTabsState,
     actions: Map<BarAction, BrowserAction>,
     controller: BrowserController,
@@ -69,21 +72,31 @@ internal fun barGestureActions(
                     null
                 }
             },
-        up =
-            when (gestures.swipeUp) {
-                // Assistive technology has these two on the bar already.
-                SwipeUp.TabSwitcher -> GestureAction(label = null, hooks.onTabs)
-
-                SwipeUp.EditAddress -> GestureAction(label = null, hooks.onEditAddress)
-
-                SwipeUp.NewTab -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
-
-                SwipeUp.Off -> null
-            },
+        up = swipeUp(gestures.swipeUp(unfolded), tabs, hooks),
+        upHold = swipeUp(gestures.swipeUpHold(unfolded), tabs, hooks),
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
         holdAddress = addressShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = addressShortcut(gestures.doubleTapAddress, actions, controller, hooks),
     )
+
+@Composable
+private fun swipeUp(
+    choice: SwipeUp,
+    tabs: BrowserTabsState,
+    hooks: GestureHooks,
+): GestureAction? =
+    when (choice) {
+        // Assistive technology has these two on the bar already.
+        SwipeUp.TabSwitcher -> GestureAction(label = null, hooks.onTabs)
+
+        SwipeUp.EditAddress -> GestureAction(label = null, hooks.onEditAddress)
+
+        SwipeUp.NewTab -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
+
+        SwipeUp.ToggleRows -> hooks.rows
+
+        SwipeUp.Off -> null
+    }
 
 @Composable
 private fun tabCountHold(

@@ -280,7 +280,7 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  *
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
  * count and the strip. [tabs] fill the Expanded tier's strip. The browsing and collapsed pill take
- * [gestures]: swipes sideways in the Compact tier, and up in either, where the Expanded tier's tab
+ * [gestures]: swipes sideways in the Compact tier, and up, let go or held, in either, where the Expanded tier's tab
  * strip takes them too; the full bar's tab count can be held, and its address held or tapped twice. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
@@ -372,6 +372,7 @@ fun BrowserBar(
                 onEditGroup = actions.onEditGroup,
                 onNewTab = actions.onNewTab,
                 onSwipeUp = gestures.up?.onPerform,
+                onSwipeUpHold = gestures.upHold?.onPerform,
             )
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
         val stripFace = rememberGraphicsLayer()
@@ -445,7 +446,9 @@ fun BrowserBar(
                         expanded -> PillDragUse.Left
                         else -> whenOff
                     },
-                upward = if (gestures.up != null) PillDragUse.Swipes else whenOff,
+                upward = if (gestures.up != null || gestures.upHold != null) PillDragUse.Swipes else whenOff,
+                hasUp = gestures.up != null,
+                hasUpHold = gestures.upHold != null,
                 hasPrevious = sideSwipes?.previous != null,
                 hasNext = sideSwipes?.next != null,
                 follower = sideSwipes?.follower,
@@ -455,6 +458,7 @@ fun BrowserBar(
                     PillSwipe.Next -> sideSwipes?.next?.onPerform?.invoke()
                     PillSwipe.Previous -> sideSwipes?.previous?.onPerform?.invoke()
                     PillSwipe.Up -> gestures.up?.onPerform?.invoke()
+                    PillSwipe.UpHold -> gestures.upHold?.onPerform?.invoke()
                     PillSwipe.None -> Unit
                 }
             }
@@ -471,8 +475,13 @@ fun BrowserBar(
                 sideSwipes?.next,
                 sideSwipes?.previous,
                 gestures.up,
+                gestures.upHold,
                 showTabs.takeIf { expanded || BarAction.Tabs !in shownButtons },
-            ).takeIf { swipeable }.orEmpty().mapNotNull { it.accessibilityAction() }
+            ).takeIf { swipeable }
+                .orEmpty()
+                // A swipe up may do the same held.
+                .distinctBy { it.label }
+                .mapNotNull { it.accessibilityAction() }
         // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.

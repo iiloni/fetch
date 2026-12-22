@@ -101,6 +101,9 @@ class DataStoreSettingsRepositoryTest {
                 BarGestures(
                     sideSwipe = SideSwipe.Tabs,
                     swipeUp = SwipeUp.TabSwitcher,
+                    swipeUpHold = SwipeUp.Off,
+                    unfoldedSwipeUp = null,
+                    unfoldedSwipeUpHold = null,
                     holdTabCount = TabCountHold.NewTab,
                     holdAddress = AddressShortcut.Off,
                     doubleTapAddress = AddressShortcut.Off,
@@ -113,6 +116,9 @@ class DataStoreSettingsRepositoryTest {
                 BarGestures(
                     sideSwipe = SideSwipe.History,
                     swipeUp = SwipeUp.Off,
+                    swipeUpHold = SwipeUp.NewTab,
+                    unfoldedSwipeUp = SwipeUp.TabSwitcher,
+                    unfoldedSwipeUpHold = SwipeUp.ToggleRows,
                     holdTabCount = TabCountHold.SwitchMode,
                     holdAddress = AddressShortcut.CopyAddress,
                     doubleTapAddress = AddressShortcut.DesktopSite,
@@ -135,6 +141,7 @@ class DataStoreSettingsRepositoryTest {
                 it[swipeUp] = "teleport"
                 it[stringPreferencesKey("gesture_side_swipe")] = "history"
                 it[stringPreferencesKey("gesture_hold_address")] = "Reload"
+                it[stringPreferencesKey("gesture_unfolded_swipe_up")] = "teleport"
             }
             val repository = DataStoreSettingsRepository(store)
             assertEquals(BarGestures(sideSwipe = SideSwipe.History), repository.settings.first().gestures)
@@ -145,9 +152,38 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun unfoldedASwipeUpDoesTheSameUntilItIsGivenItsOwn() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+            repository.changeGestures { it.copy(swipeUp = SwipeUp.NewTab, swipeUpHold = SwipeUp.EditAddress) }
+            var gestures = repository.settings.first().gestures
+            assertEquals(SwipeUp.NewTab, gestures.swipeUp(unfolded = true))
+            assertEquals(SwipeUp.EditAddress, gestures.swipeUpHold(unfolded = true))
+
+            repository.changeGestures {
+                it.copy(unfoldedSwipeUp = SwipeUp.Off, unfoldedSwipeUpHold = SwipeUp.ToggleRows)
+            }
+            gestures = repository.settings.first().gestures
+            assertEquals(SwipeUp.Off, gestures.swipeUp(unfolded = true))
+            assertEquals(SwipeUp.ToggleRows, gestures.swipeUpHold(unfolded = true))
+            assertEquals(SwipeUp.NewTab, gestures.swipeUp(unfolded = false))
+            assertEquals(SwipeUp.EditAddress, gestures.swipeUpHold(unfolded = false))
+
+            // Back to following the other, whatever that becomes.
+            repository.changeGestures { it.copy(unfoldedSwipeUp = null) }
+            repository.changeGestures { it.copy(swipeUp = SwipeUp.TabSwitcher) }
+            gestures = repository.settings.first().gestures
+            assertEquals(null, gestures.unfoldedSwipeUp)
+            assertEquals(SwipeUp.TabSwitcher, gestures.swipeUp(unfolded = true))
+        }
+
+    @Test
     fun theIdsGesturesAreStoredByNeverChange() {
         assertEquals(listOf("tabs", "history", "off"), SideSwipe.entries.map { it.id })
-        assertEquals(listOf("tab_switcher", "new_tab", "edit_address", "off"), SwipeUp.entries.map { it.id })
+        assertEquals(
+            listOf("tab_switcher", "new_tab", "edit_address", "toggle_rows", "off"),
+            SwipeUp.entries.map { it.id },
+        )
         assertEquals(
             listOf("new_tab", "new_private_tab", "close_tab", "switch_mode"),
             TabCountHold.entries.map { it.id },
