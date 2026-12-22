@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -224,6 +225,38 @@ internal fun SettingsActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowText(title = title, detail = detail, titleColor = titleColor, modifier = Modifier.weight(1f))
+    }
+}
+
+/** A row that opens a page of its own. */
+@Composable
+internal fun SettingsPageRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = ROW_MIN_HEIGHT)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = FetchTheme.spacing.lg, vertical = FetchTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowText(title = title, detail = detail, modifier = Modifier.weight(1f))
+        Icon(
+            imageVector = FetchIcons.ArrowForward,
+            contentDescription = null,
+            tint = FetchTheme.colors.contentMuted,
+            modifier =
+                Modifier
+                    .padding(start = FetchTheme.spacing.md)
+                    .size(ICON_SIZE)
+                    .graphicsLayer { if (rtl) scaleX = -1f },
+        )
     }
 }
 

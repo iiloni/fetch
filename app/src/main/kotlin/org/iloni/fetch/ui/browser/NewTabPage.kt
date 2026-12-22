@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
@@ -99,6 +100,7 @@ fun NewTabPage(
     onBackgroundTap: () -> Unit = {},
     splash: SplashHandoff? = null,
     entrance: NewTabEntrance? = null,
+    barHeight: Dp = FetchTheme.spacing.pillHeight,
 ) {
     val source: Flow<List<PinnedShortcut>> =
         remember(shortcuts, isPrivate) { if (isPrivate) flowOf(emptyList()) else shortcuts.shortcuts() }
@@ -121,6 +123,7 @@ fun NewTabPage(
         modifier = modifier,
         splash = splash,
         entrance = entrance,
+        barHeight = barHeight,
     )
 }
 
@@ -139,6 +142,7 @@ internal fun NewTabPageContent(
     modifier: Modifier = Modifier,
     splash: SplashHandoff? = null,
     entrance: NewTabEntrance? = null,
+    barHeight: Dp = FetchTheme.spacing.pillHeight,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -160,7 +164,7 @@ internal fun NewTabPageContent(
                 .newTabContent(entrance)
                 .safeDrawingPadding()
                 // The floating bar sits over the bottom of the page.
-                .padding(bottom = spacing.pillHeight + spacing.pillMargin * 2)
+                .padding(bottom = barHeight + spacing.pillMargin * 2)
                 .shortcutDragArea(drag)
                 .testTag(NEW_TAB_TAG),
     ) {

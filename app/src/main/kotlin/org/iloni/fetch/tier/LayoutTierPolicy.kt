@@ -86,4 +86,14 @@ object LayoutTierPolicy {
                 window.folds.any { it.orientation == FoldOrientation.Vertical }
         return if (roomy || bookPosture) LayoutTier.Expanded else LayoutTier.Compact
     }
+
+    /**
+     * Whether the device has both tiers by folding, as a book-style foldable does. Open, its fold and the
+     * size of its whole [screen] tell it from a flip phone, which only unfolds into a phone. Closed, neither
+     * is known, and a hinge ([hasHinge]) has to do.
+     */
+    fun foldsBetweenTiers(
+        screen: WindowGeometry,
+        hasHinge: Boolean,
+    ): Boolean = if (screen.folds.isEmpty()) hasHinge else tier(screen) == LayoutTier.Expanded
 }

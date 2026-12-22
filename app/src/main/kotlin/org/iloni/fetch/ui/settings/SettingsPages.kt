@@ -24,6 +24,9 @@ enum class SettingsPage(
 ) {
     Search(R.string.settings_page_search, SettingsSection.Browsing),
     Toolbar(R.string.settings_page_toolbar, SettingsSection.Browsing),
+
+    /** The toolbar's buttons and layout, opened from [Toolbar]. */
+    ToolbarEditor(R.string.settings_page_toolbar_editor, SettingsSection.Browsing),
     Appearance(R.string.settings_page_appearance, SettingsSection.Browsing),
     Tracking(R.string.settings_page_tracking, SettingsSection.Privacy),
     AdBlocker(R.string.settings_page_adblock, SettingsSection.Privacy),
@@ -33,11 +36,15 @@ enum class SettingsPage(
     About(R.string.settings_page_about, SettingsSection.App),
     ;
 
+    /** The page this one is opened from, which Back goes to; null for those listed in Settings' navigation. */
+    val parent: SettingsPage?
+        get() = if (this == ToolbarEditor) Toolbar else null
+
     val icon: ImageVector
         get() =
             when (this) {
                 Search -> FetchIcons.Search
-                Toolbar -> FetchIcons.Toolbar
+                Toolbar, ToolbarEditor -> FetchIcons.Toolbar
                 Appearance -> FetchIcons.Appearance
                 Tracking -> FetchIcons.Shield
                 AdBlocker -> FetchIcons.Block
@@ -53,6 +60,9 @@ enum class SettingsPage(
 
         /** The pages under their headings. */
         val bySection: List<Pair<SettingsSection, List<SettingsPage>>> =
-            SettingsSection.entries.map { section -> section to entries.filter { it.section == section } }
+            SettingsSection.entries.map { section ->
+                section to
+                    entries.filter { it.section == section && it.parent == null }
+            }
     }
 }

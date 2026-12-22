@@ -1,7 +1,10 @@
 package org.iloni.fetch.ui.bar
 
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,5 +244,31 @@ class BarModelTest {
             assertFalse(barEdgeVisible(mode, hasPage = false, pageInView = true))
             assertFalse(barEdgeVisible(mode, hasPage = true, pageInView = false))
         }
+    }
+
+    @Test
+    fun buttonsLeaveTheAddressRoomToBeRead() {
+        // A phone's pill, at the usual widths less the gutters.
+        assertEquals(3, BarForm.Pill.buttonsThatFit(328.dp))
+        assertEquals(4, BarForm.Pill.buttonsThatFit(379.dp))
+        assertEquals(5, BarForm.Pill.buttonsThatFit(398.dp))
+        assertEquals(BarForm.Pill.capacity, BarForm.Pill.buttonsThatFit(560.dp))
+        assertEquals(0, BarForm.Pill.buttonsThatFit(120.dp))
+        // The URL pill widens for them, so there is room for most at an unfolded phone's width.
+        val spacing = FetchSpacing()
+        assertEquals(5, spacing.roomForButtons(BarForm.OneRow, 841.dp))
+        assertEquals(BarForm.OneRow.capacity, spacing.roomForButtons(BarForm.OneRow, 1280.dp))
+        assertEquals(4, spacing.roomForButtons(BarForm.Pill, 411.dp))
+        assertEquals(BarForm.TwoRows.capacity, spacing.roomForButtons(BarForm.TwoRows, 841.dp))
+        assertEquals(10, BarForm.TwoRows.buttonsThatFit(720.dp))
+    }
+
+    @Test
+    fun theUrlPillWidensForItsButtonsUpToHalfTheRow() {
+        assertEquals(240.dp, expandedUrlPillWidth(720.dp))
+        assertEquals(288.dp, expandedUrlPillWidth(720.dp, buttons = 48.dp))
+        assertEquals(360.dp, expandedUrlPillWidth(720.dp, buttons = 240.dp))
+        // Never narrower than without them, in a row where half is less.
+        assertEquals(240.dp, expandedUrlPillWidth(460.dp, buttons = 96.dp))
     }
 }

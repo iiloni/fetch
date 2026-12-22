@@ -55,8 +55,9 @@ import org.iloni.fetch.ui.sites.SiteDataListState
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
  * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
- * [updatesContent], [sitesContent] and [siteDataContent] go to [SettingsScreen]. [isPrivate] is whether
- * the browser underneath shows private tabs, where the keyboard must not learn what is typed here either.
+ * [foldsBetweenTiers], [updatesContent], [sitesContent] and [siteDataContent] go to [SettingsScreen].
+ * [isPrivate] is whether the browser underneath shows private tabs, where the keyboard must not learn what
+ * is typed here either.
  */
 @Composable
 fun SettingsHost(
@@ -70,6 +71,7 @@ fun SettingsHost(
     onOpenLink: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
+    foldsBetweenTiers: Boolean = false,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
@@ -139,6 +141,8 @@ fun SettingsHost(
             onSearchEngine = { engine -> write { setSearchEngine(engine) } },
             onCollapseStrategy = { strategy -> write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> write { setUrlPillSide(side) } },
+            onExpandedBarStyle = { style -> write { setExpandedBarStyle(style) } },
+            onBarButtons = { form, buttons -> write { setBarButtons(form, buttons) } },
             onExpandOnlyOnTap = { enabled -> write { setExpandOnlyOnTap(enabled) } },
             onThemeMode = { mode -> write { setThemeMode(mode) } },
             onLiveBlur = { enabled -> write { setPreferLiveBlur(enabled) } },
@@ -162,6 +166,17 @@ fun SettingsHost(
 
     val motion = FetchTheme.motion
     val back = rememberBackPreview()
+    // A page opened from another goes back to it, and only that page moves with the gesture.
+    val pageBack = rememberBackPreview()
+    val parent = page.parent
+    val goBack = {
+        if (parent != null) {
+            page = parent
+            pageBack.settle()
+        } else {
+            onClose()
+        }
+    }
 
     AnimatedVisibility(
         visible = open,
@@ -171,7 +186,7 @@ fun SettingsHost(
         modifier = modifier,
     ) {
         BackPreviewSurface(back, open)
-        BackStepHandler(BackStep(back, onClose).takeIf { open })
+        BackStepHandler(BackStep(if (parent != null) pageBack else back, goBack).takeIf { open })
         val cornerRadius = FetchTheme.shapes.radii.dialog
         val screen =
             Modifier.fillMaxSize().graphicsLayer {
@@ -198,8 +213,10 @@ fun SettingsHost(
                     adBlocker = adBlocker,
                     about = about,
                     actions = actions,
-                    onBack = onClose,
+                    onBack = goBack,
+                    pageBack = { pageBack.progress },
                     tier = tier,
+                    foldsBetweenTiers = foldsBetweenTiers,
                     appIcon = appIcon,
                     appIconChoices = appIcons.choices,
                     clearing = clearsRunning > 0,

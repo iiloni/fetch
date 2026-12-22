@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -96,9 +99,21 @@ class SettingsEdgeTest {
         compose.runOnIdle { assertEquals(1, backs) }
     }
 
+    @Test
+    fun aBackGestureDrawsThePageTowardItsOwnMiddleNotTheScreens() {
+        var progress by mutableFloatStateOf(0f)
+        show(pageBack = { progress })
+        val before = compose.onNodeWithTag(SETTINGS_LIST_TAG).fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { progress = 1f }
+        val after = compose.onNodeWithTag(SETTINGS_LIST_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("$after is no narrower than $before", after.width < before.width)
+        assertEquals(before.center.x, after.center.x, 1f)
+    }
+
     private fun show(
         colors: FetchColors = LightFetchColors,
         direction: LayoutDirection = LayoutDirection.Ltr,
+        pageBack: () -> Float = { 0f },
     ) {
         compose.setContent {
             FetchTheme(
@@ -114,9 +129,29 @@ class SettingsEdgeTest {
                         settings = BrowserSettings(preferLiveBlur = false),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = AboutInfo("0.1.0", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions =
+                            SettingsActions(
+                                {},
+                                {},
+                                {},
+                                {},
+                                { _, _ -> },
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                            ),
                         onBack = { backs++ },
                         tier = LayoutTier.Expanded,
+                        pageBack = pageBack,
                         // Longer than the screen, however tall that is.
                         sitesContent = { Spacer(Modifier.height(2_000.dp)) },
                     )

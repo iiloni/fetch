@@ -87,7 +87,7 @@ internal fun Modifier.holdToName(
 
 /** The one name showing among a screen's icon buttons, which [HoldTooltip] draws. */
 @Stable
-internal class HoldTooltipState {
+class HoldTooltipState {
     internal data class Named(
         val button: Any,
         val label: String,

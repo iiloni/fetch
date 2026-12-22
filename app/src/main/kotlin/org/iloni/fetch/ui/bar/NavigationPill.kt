@@ -31,7 +31,7 @@ import org.iloni.fetch.ui.icons.FetchIcons
 /**
  * Back and Forward on a small glass pill of their own, which [BrowserBar] floats by the thumb
  * (spec: The bar), so the page's history is a thumb away rather than in the menu. Each button
- * dims while there is nowhere to go that way.
+ * dims while there is nowhere to go that way, and is left out (null) once it is a button on the bar.
  *
  * It flies in from the screen edge on [towardLeft]'s side on the bar spring, and flies back out
  * past that edge when [visible] turns off, rather than shrinking with the pill as it collapses.
@@ -40,8 +40,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
 internal fun NavigationPill(
     visible: Boolean,
     towardLeft: Boolean,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
+    canGoBack: Boolean?,
+    canGoForward: Boolean?,
     onBack: () -> Unit,
     onForward: () -> Unit,
     modifier: Modifier = Modifier,
@@ -81,25 +81,29 @@ internal fun NavigationPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Flush with the pill's edges, so the buttons take its own radius.
-            PillIconButton(
-                icon = FetchIcons.ArrowBack,
-                label = stringResource(R.string.bar_back),
-                onClick = onBack,
-                enabled = canGoBack,
-                shape = shape,
-                // Arrows point the way the reading direction goes back and forward.
-                mirrored = rtl,
-                modifier = Modifier.testTag(NAV_BACK_TAG),
-            )
-            PillIconButton(
-                icon = FetchIcons.ArrowForward,
-                label = stringResource(R.string.bar_forward),
-                onClick = onForward,
-                enabled = canGoForward,
-                shape = shape,
-                mirrored = rtl,
-                modifier = Modifier.testTag(NAV_FORWARD_TAG),
-            )
+            if (canGoBack != null) {
+                PillIconButton(
+                    icon = FetchIcons.ArrowBack,
+                    label = stringResource(R.string.bar_back),
+                    onClick = onBack,
+                    enabled = canGoBack,
+                    shape = shape,
+                    // Arrows point the way the reading direction goes back and forward.
+                    mirrored = rtl,
+                    modifier = Modifier.testTag(NAV_BACK_TAG),
+                )
+            }
+            if (canGoForward != null) {
+                PillIconButton(
+                    icon = FetchIcons.ArrowForward,
+                    label = stringResource(R.string.bar_forward),
+                    onClick = onForward,
+                    enabled = canGoForward,
+                    shape = shape,
+                    mirrored = rtl,
+                    modifier = Modifier.testTag(NAV_FORWARD_TAG),
+                )
+            }
         }
     }
 }

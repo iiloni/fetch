@@ -25,6 +25,9 @@ interface TabLift {
     /** How much of [tabId]'s chip shows, from 0 while the tab is out of the strip to 1. Read while drawing. */
     fun chipAlpha(tabId: String): Float
 
+    /** Whether a tab is out of the strip under the finger. */
+    val isHolding: Boolean
+
     /** Whether [tab] can go to a side of the screen by the chip's own actions, for assistive technology. */
     val offersSides: Boolean
 
