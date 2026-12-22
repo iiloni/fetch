@@ -69,8 +69,10 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           title="chore(engine): bump GeckoView to $VERSION"
-          declined=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE" --state closed --limit 100 \
-            --json title,mergedAt | jq --arg title "$title" '[.[] | select(.title == $title and .mergedAt == null)] | length')
+          # By owner as well as branch: a fork's PR from a branch of the same name declines nothing.
+          declined=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" -f state=closed -f per_page=100 \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -f base="$BASE" |
+            jq --slurp --arg title "$title" '[flatten[] | select(.title == $title and .merged_at == null)] | length')
           if [[ "$declined" != 0 ]]; then
             echo "A closed PR already declined GeckoView $VERSION." >> "$GITHUB_STEP_SUMMARY"
             echo 'declined=true' >> "$GITHUB_OUTPUT"
@@ -177,18 +179,18 @@ jobs:
           if [[ $status == 0 ]]; then
             git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
             lease=$(git rev-parse "refs/remotes/origin/$BRANCH")
-            # Never overwrite work someone added to the bump branch.
+            # Never overwrite work someone added to the bump branch, amending its commit included,
+            # unless a closed PR ended there: that PR keeps the commits, and the branch is free.
+            pulls=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" -f state=all -f per_page=100 \
+              -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[] | "\(.state) \(.head.sha)"')
             # Read the log first: under pipefail, grep -q quitting early could SIGPIPE git log
             # and turn a match into a pass.
-            authors=$(git log --format=%ae "$SHA..$lease")
-            if [[ -n "$authors" ]] && grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com' <<< "$authors"; then
+            authors=$(git log --format='%ae%n%ce' "$SHA..$lease")
+            if ! grep -q '^open ' <<< "$pulls" && grep -qxF "closed $lease" <<< "$pulls"; then
+              echo "$BRANCH is left over from a closed PR; replacing it."
+            elif [[ -n "$authors" ]] && grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com' <<< "$authors"; then
               echo "::error::$BRANCH has commits from someone other than this workflow; update it by hand."
               exit 1
-            fi
-            if git show "$lease:gradle/libs.versions.toml" | grep -qxF "geckoview = \"$VERSION\"" &&
-              git merge-base --is-ancestor "$SHA" "$lease"; then
-              echo 'push=false' >> "$GITHUB_OUTPUT"
-              exit 0
             fi
           elif [[ $status != 2 ]]; then
             echo "::error::Could not read $BRANCH from origin."
@@ -198,6 +200,11 @@ jobs:
           if [[ "$(git diff --numstat | awk '{print $1 "+" $2 " " $3}')" != "1+1 gradle/libs.versions.toml" ]]; then
             echo '::error::The bump must change exactly the geckoview line of the version catalog.'
             exit 1
+          fi
+          # Nothing to push when the branch already holds this bump, and only it, on top of this commit.
+          if [[ -n "$lease" ]] && git diff --quiet "$lease" -- && git merge-base --is-ancestor "$SHA" "$lease"; then
+            echo 'push=false' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           git switch --quiet -C "$BRANCH"
           git commit --quiet -am "chore(engine): bump GeckoView to $VERSION"
@@ -228,7 +235,9 @@ jobs:
             echo 'Closing this PR unmerged declines this version; a newer GeckoView opens a new PR.'
           } >> "$body"
           title="chore(engine): bump GeckoView to $VERSION"
-          number=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
+          # By owner as well as branch, so a fork's PR never gets this title and validation.
+          number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -f base="$BASE" --jq '.[0].number // empty')
           if [[ -n "$number" ]]; then
             gh pr edit "$number" --title "$title" --body-file "$body"
           else
