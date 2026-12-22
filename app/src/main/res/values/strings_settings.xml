@@ -100,6 +100,7 @@
     <!-- %1$s: a uBlock Origin version, such as 1.62.0. -->
     <string name="settings_adblock_check_newer">Version %1$s is on addons.mozilla.org. Fetch moves to it once that release is verified.</string>
 
+    <string name="settings_clear_data">Clear browsing data and history</string>
     <string name="settings_clear_detail">Open tabs and pinned shortcuts are kept</string>
     <string name="settings_clearing">Clearing…</string>
     <string name="settings_cleared">Browsing data cleared</string>
