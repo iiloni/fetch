@@ -308,7 +308,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts). |
 
@@ -334,14 +334,11 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
   and `assembleDevDebug`. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
-- `./scripts/dev.sh android`: live reload of Fetch Dev on the connected device until Ctrl+C.
-  It builds `devDebug` for the device's ABI only (`-Pfetch.abi`), installs it with
-  `adb install -r --fastdeploy` (falling back to a full install) and opens it, then rebuilds,
-  reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the Gradle
-  files (`inotifywait`, else `scripts/watch-sources.py` polls). A failed build waits for the
-  next save. It holds a host slot only while Gradle runs.
-- `./scripts/dev.sh android --static`: build an R8-minified, resource-shrunk `devRelease` for
-  the device's ABI once, install and open it. The dev flavor signs with the debug key, so it
+- `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
+  (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
+  install), open it and exit. It holds a host slot only while Gradle runs.
+- `./scripts/dev.sh android --static`: the same with an R8-minified, resource-shrunk
+  `devRelease`. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
   `ANDROID_SERIAL`) picks among several devices; other arguments go to Gradle.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
