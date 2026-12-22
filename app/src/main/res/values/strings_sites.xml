@@ -13,6 +13,7 @@
     <string name="site_layout_mobile">Mobile</string>
     <string name="site_layout_desktop">Desktop</string>
     <string name="site_dark">Dark page</string>
+    <string name="site_dark_paused">Paused in the light theme</string>
     <string name="site_dark_off">Off</string>
     <string name="site_dark_on">On</string>
 

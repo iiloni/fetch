@@ -2,12 +2,19 @@ package org.iloni.fetch.core.engine.gecko
 
 import org.json.JSONObject
 
-/** Which pages to darken: every site or none ([enabled]), and the origins that differ. */
+/**
+ * Which pages to darken: every site or none ([enabled]), and the origins that differ. While
+ * [isPaused], none at all: what was chosen is only kept.
+ */
 internal data class DarkPages(
     val enabled: Boolean = false,
     val sites: Map<String, Boolean> = emptyMap(),
     val privateSites: Map<String, Boolean> = emptyMap(),
+    val isPaused: Boolean = false,
 ) {
+    /** What applies now: nothing while paused. One value, so no page is caught between two changes. */
+    val effective: DarkPages get() = if (isPaused) DarkPages() else this
+
     /** Whether any page may be darkened, which takes the helper. */
     val isNeeded: Boolean get() = enabled || true in sites.values || true in privateSites.values
 

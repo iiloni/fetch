@@ -1,15 +1,20 @@
 package org.iloni.fetch
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.TrackingProtection
+import org.iloni.fetch.ui.isDark
 
 /** The engine's level for the stored setting; `:core:data` and `:core:engine` stay independent. */
 internal fun TrackingProtectionLevel.toEngine(): TrackingProtection =
@@ -30,12 +35,27 @@ internal fun CoroutineScope.bindTrackingProtection(
             .collect(engine::setTrackingProtection)
     }
 
-/** Applies the Dark web pages setting to [engine] now and whenever it changes, live. */
+/**
+ * Whether Fetch draws dark: the Theme setting ([themeMode]) with the device's mode ([systemDark]).
+ * Not while the setting is still unread, so no page is darkened in an app that turns out light.
+ */
+internal fun appDark(
+    themeMode: Flow<ThemeMode?>,
+    systemDark: Flow<Boolean>,
+): Flow<Boolean> = combine(themeMode, systemDark) { mode, dark -> mode?.isDark(dark) ?: false }.distinctUntilChanged()
+
+/**
+ * Applies the Dark web pages setting to [engine] now and whenever it changes, live. It only runs
+ * while the app is dark ([isAppDark]): in light, every site's own choice is paused with it.
+ */
 internal fun CoroutineScope.bindDarkPages(
     settings: Flow<BrowserSettings>,
+    isAppDark: StateFlow<Boolean>,
     engine: BrowserEngine,
 ): Job =
     launch {
+        // First, so nothing is darkened before the engine knows whether it may be.
+        launch(start = CoroutineStart.UNDISPATCHED) { isAppDark.collect { engine.setDarkPagesPaused(!it) } }
         settings
             .map { it.darkPages }
             .distinctUntilChanged()

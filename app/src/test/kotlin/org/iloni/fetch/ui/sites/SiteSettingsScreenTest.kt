@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.design.FetchTheme
@@ -50,6 +51,7 @@ import org.robolectric.annotation.Config
 
 private const val SITE = "https://example.com"
 private const val MAPS = "https://maps.example"
+private const val PAUSED = "Paused in the light theme"
 
 /** The open site's sheet over the browser, and Settings' Sites page. */
 @RunWith(AndroidJUnit4::class)
@@ -59,9 +61,11 @@ class SiteSettingsScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val engine = FakeBrowserEngine()
+    private val isAppDark = MutableStateFlow(true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val repository = MemorySiteOverrideRepository()
-    private val controller: BrowserController = testBrowserController(engine, scope, siteOverrides = repository)
+    private val controller: BrowserController =
+        testBrowserController(engine, scope, siteOverrides = repository, isAppDark = isAppDark)
 
     @After
     fun stopController() {
@@ -97,9 +101,9 @@ class SiteSettingsScreenTest {
         compose.onNodeWithTag(SITE_SHEET_TAG).assertIsDisplayed()
     }
 
-    private fun showSites() {
+    private fun showSites(darkTheme: Boolean = false) {
         compose.setContent {
-            FetchTheme {
+            FetchTheme(darkTheme = darkTheme) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { SitesPageHost(controller.siteSettings) }
             }
         }
@@ -271,5 +275,53 @@ class SiteSettingsScreenTest {
         engine.sitePermissions.stored += location(SitePermissionChoice.Allow).copy(isPrivate = true)
         showSites()
         compose.onNodeWithTag(SITES_EMPTY_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSheetShowsDarkPagesPausedWhileTheAppIsLight() {
+        isAppDark.value = false
+        repository.state.value = listOf(SiteOverride(SITE, null, 0, darkPages = true))
+        showBrowser("$SITE/page")
+        openSheet()
+        compose.onNodeWithText(PAUSED).performScrollTo().assertIsDisplayed()
+        // What was chosen still shows, but cannot be changed where it would not show.
+        compose.onNodeWithTag(siteDarkTag(true)).assertIsSelected().assertIsNotEnabled()
+        tap(siteDarkTag(false))
+        compose.runOnIdle { assertTrue(repository.darkWrites.isEmpty()) }
+        compose.onNodeWithTag(siteLayoutTag(true)).performScrollTo().assertIsEnabled()
+
+        compose.runOnIdle { isAppDark.value = true }
+        compose.onNodeWithText(PAUSED).assertDoesNotExist()
+        compose.onNodeWithTag(siteDarkTag(true)).assertIsSelected().assertIsEnabled()
+    }
+
+    @Test
+    fun theSitesPageChangesAndResetsDarkPagesWhileTheAppIsLight() {
+        repository.state.value = listOf(SiteOverride(SITE, null, 0, darkPages = true))
+        showSites()
+        compose.onNodeWithText("Dark pages").assertIsDisplayed()
+        tap(siteRowTag(SITE))
+        compose.onNodeWithText(PAUSED).performScrollTo().assertIsDisplayed()
+
+        tap(siteDarkTag(false))
+        compose.runOnIdle {
+            assertEquals(
+                false,
+                repository.state.value
+                    .single()
+                    .darkPages,
+            )
+        }
+        tap(SITE_RESET_TAG)
+        compose.runOnIdle { assertTrue(repository.state.value.isEmpty()) }
+    }
+
+    @Test
+    fun theSitesPageSaysNothingOfAPauseInTheDarkTheme() {
+        repository.state.value = listOf(SiteOverride(SITE, null, 0, darkPages = true))
+        showSites(darkTheme = true)
+        tap(siteRowTag(SITE))
+        compose.onNodeWithTag(siteDarkTag(true)).performScrollTo().assertIsSelected()
+        compose.onNodeWithText(PAUSED).assertDoesNotExist()
     }
 }

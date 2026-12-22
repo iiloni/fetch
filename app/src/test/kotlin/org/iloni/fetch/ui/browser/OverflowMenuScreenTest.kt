@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
@@ -63,8 +65,9 @@ class OverflowMenuScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val engine = FakeBrowserEngine()
+    private val isAppDark = MutableStateFlow(true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val controller: BrowserController = testBrowserController(engine, scope)
+    private val controller: BrowserController = testBrowserController(engine, scope, isAppDark = isAppDark)
     private val bookmarks = FakeBookmarkRepository()
     private val history =
         FakeHistoryRepository(
@@ -277,6 +280,28 @@ class OverflowMenuScreenTest {
         }
         openMenu()
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOn()
+        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+    }
+
+    @Test
+    fun darkPageIsPausedWhileTheAppIsLight() {
+        show()
+        load("https://example.com/page")
+        compose.runOnIdle {
+            controller.toggleDarkPage()
+            isAppDark.value = false
+        }
+        openMenu()
+        compose
+            .onNodeWithTag(MENU_DARK_PAGE_TAG)
+            .performScrollTo()
+            .assertIsOff()
+            .assertIsNotEnabled()
+        compose.onNodeWithText("Paused in the light theme").assertIsDisplayed()
+
+        // The menu follows the theme while it is open, and the site's choice is still there.
+        compose.runOnIdle { isAppDark.value = true }
+        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).assertIsOn().assertIsEnabled()
         compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
     }
 

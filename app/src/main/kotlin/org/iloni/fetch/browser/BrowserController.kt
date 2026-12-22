@@ -108,6 +108,8 @@ class BrowserController(
     private val onDownload: (DownloadRequest) -> Unit = {},
     /** The Dark web pages setting; the engine is given it elsewhere (`bindDarkPages`). */
     darkPages: Flow<Boolean> = flowOf(false),
+    /** Whether Fetch draws dark; while it does not, darkened pages are paused, there as here. */
+    isAppDark: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     private val mutableTabs = MutableStateFlow(BrowserTabsState())
     val tabs: StateFlow<BrowserTabsState> = mutableTabs.asStateFlow()
@@ -191,7 +193,7 @@ class BrowserController(
 
     private val darkChoices = siteChoices("dark pages", siteOverrides::setDarkPages)
 
-    private val darkSites = DarkSites(engine, darkChoices, tabs, darkPages, scope)
+    private val darkSites = DarkSites(engine, darkChoices, tabs, darkPages, isAppDark, scope)
 
     // The engine keeps every other permission apart for private browsing, so these are too.
     private val cameraChoices =
@@ -471,7 +473,7 @@ class BrowserController(
 
     /**
      * The menu's "Dark page": darkens the active page's site or stops, at once and without
-     * reloading, and remembers it as [toggleDesktopMode] does.
+     * reloading, and remembers it as [toggleDesktopMode] does. Nothing while the app is light.
      */
     fun toggleDarkPage() {
         val tab = mutableTabs.value.activeTab ?: return
