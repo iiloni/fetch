@@ -16,13 +16,14 @@ import org.iloni.fetch.core.data.sites.SiteOverrideDao
 import org.iloni.fetch.core.data.sites.SiteOverrideEntity
 import org.iloni.fetch.core.data.tabs.SavedTabDao
 import org.iloni.fetch.core.data.tabs.SavedTabEntity
+import org.iloni.fetch.core.data.tabs.TabGroupEntity
 
 /**
  * The app's one local database. Schemas are exported to `core/data/schemas`; every
  * version bump needs a migration in [FetchMigrations] and a test against the exported schema.
  *
  * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data). Version 3
- * adds a site's dark pages choice to its overrides, and version 4 its camera and microphone ones.
+ * adds a site's dark pages choice to its overrides, version 4 its camera and microphone ones, and version 5 tab groups.
  */
 @Database(
     entities = [
@@ -32,8 +33,9 @@ import org.iloni.fetch.core.data.tabs.SavedTabEntity
         SiteOverrideEntity::class,
         DownloadRecordEntity::class,
         SavedTabEntity::class,
+        TabGroupEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 internal abstract class FetchDatabase : RoomDatabase() {

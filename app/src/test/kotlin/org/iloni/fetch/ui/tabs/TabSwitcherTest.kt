@@ -45,7 +45,7 @@ class TabSwitcherTest {
     private val closed = mutableListOf<String>()
     private val shownSets = mutableListOf<Boolean>()
     private var newTabs = 0
-    private var closedAllPrivate = 0
+    private var closedAll = 0
     private var undos = 0
     private var dismissals = 0
 
@@ -55,7 +55,7 @@ class TabSwitcherTest {
             onClose = { closed += it },
             onNewTab = { newTabs++ },
             onShowPrivate = { shownSets += it },
-            onCloseAllPrivate = { closedAllPrivate++ },
+            onCloseAll = { closedAll++ },
             onUndo = { undos++ },
             onDismiss = { dismissals++ },
         )
@@ -75,7 +75,8 @@ class TabSwitcherTest {
                     showingPrivate = showingPrivate,
                     actions = actions,
                     pictures = pictures,
-                    undoTitle = undoTitle,
+                    undoCount = if (undoTitle != null) 1 else 0,
+                    undoTitle = undoTitle.orEmpty(),
                 )
             }
         }
@@ -171,7 +172,6 @@ class TabSwitcherTest {
         }
         compose.onNodeWithContentDescription("Tabs, 3 open").assertIsSelected()
         compose.onNodeWithContentDescription("Private tabs, 1 open").assertIsNotSelected()
-        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertDoesNotExist()
 
         compose.onNodeWithTag(TAB_SEGMENT_PRIVATE_TAG).performClick()
         compose.onNodeWithTag(TAB_SEGMENT_PRIVATE_TAG).assertIsSelected()
@@ -186,10 +186,40 @@ class TabSwitcherTest {
     }
 
     @Test
-    fun thePrivateSetCanCloseEveryTab() {
+    fun closeAllIsAnIconAloneInTheTopRightCorner() {
+        show()
+        val root = bounds(TAB_SWITCHER_TAG)
+        val closeAll = bounds(TAB_CLOSE_ALL_TAG)
+        assertTrue("it is at the top", closeAll.bottom < root.height / 8)
+        assertEquals(
+            "a gutter from the right",
+            16f,
+            with(compose.density) { (root.right - closeAll.right).toDp().value },
+            1f,
+        )
+        assertTrue("Select is at the far left", bounds(TAB_SELECT_TAG).right < root.width / 4)
+        compose.onNodeWithText("Close all tabs").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close all tabs").performClick()
+        assertEquals(1, closedAll)
+    }
+
+    @Test
+    fun thePrivateSetHasTheSameIconUnderItsOwnName() {
         show(private = PRIVATE, showingPrivate = true)
-        compose.onNodeWithText("Close all private tabs").performClick()
-        assertEquals(1, closedAllPrivate)
+        compose.onNodeWithContentDescription("Close all private tabs").performClick()
+        assertEquals(1, closedAll)
+    }
+
+    @Test
+    fun theCardsStartClearOfTheTopControls() {
+        show(normal = List(12) { TabCard("t$it", "Tab $it", "", isActive = it == 0) })
+        val first =
+            compose
+                .onAllNodesWithTag(TAB_CARD_TAG)
+                .fetchSemanticsNodes()
+                .first()
+                .boundsInRoot
+        assertTrue(first.top >= bounds(TAB_CLOSE_ALL_TAG).bottom)
     }
 
     @Test
@@ -214,7 +244,7 @@ class TabSwitcherTest {
     fun aNarrowPhoneKeepsTheDockInOneRow() {
         show(private = PRIVATE, showingPrivate = true)
         assertDockInOrder()
-        listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_PRIVATE_TAG)
+        listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_TAG)
             .forEach { tag -> assertTouchTarget(bounds(tag), tag) }
     }
 
@@ -230,18 +260,6 @@ class TabSwitcherTest {
     }
 
     @Test
-    fun closingEveryPrivateTabSitsAboveTheDock() {
-        show(private = PRIVATE, showingPrivate = true, undoTitle = "Three")
-        val closeAll = bounds(TAB_CLOSE_ALL_PRIVATE_TAG)
-        val dock = bounds(TAB_DOCK_TAG)
-        val undo = bounds(TAB_UNDO_TAG)
-        assertTrue("close all ends above the dock", closeAll.bottom <= dock.top)
-        // All of its glass takes taps, like the buttons below it.
-        assertEquals(bounds(TAB_DONE_TAG).height, closeAll.height, 1f)
-        assertTrue("the undo bar floats above both", undo.bottom <= closeAll.top)
-    }
-
-    @Test
     fun anEmptySetSaysSo() {
         show(normal = emptyList())
         compose.onNodeWithTag(TABS_EMPTY_TAG).assertIsDisplayed()
@@ -253,7 +271,8 @@ class TabSwitcherTest {
     fun anEmptyPrivateSetSaysSo() {
         show(showingPrivate = true)
         compose.onNodeWithTag(PRIVATE_TABS_EMPTY_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(TAB_CLOSE_ALL_PRIVATE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SELECT_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_CLOSE_ALL_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -268,7 +287,7 @@ class TabSwitcherTest {
     @Test
     fun everyControlIsAFullTouchTarget() {
         show(private = PRIVATE, showingPrivate = true)
-        listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_PRIVATE_TAG)
+        listOf(TAB_NEW_TAG, TAB_DONE_TAG, TAB_SEGMENT_REGULAR_TAG, TAB_SEGMENT_PRIVATE_TAG, TAB_CLOSE_ALL_TAG)
             .forEach { tag -> assertTouchTarget(compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot, tag) }
         assertTouchTarget(
             compose.onNodeWithContentDescription("Close Secret").fetchSemanticsNode().boundsInRoot,

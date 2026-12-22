@@ -21,6 +21,8 @@ data class TabModel(
     val parentId: String? = null,
     /** Another app sent its link: back from its first page closes it and returns to that app. */
     val openedByApp: Boolean = false,
+    /** The [TabGroup] it is in, if any. */
+    val groupId: String? = null,
 ) {
     /** Nothing loaded yet: the new tab page. */
     val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK
@@ -41,11 +43,17 @@ data class BrowserTabsState(
     /** The tabs paired in split view, one pair to a set at most. Never saved. */
     val normalSplit: SplitPair? = null,
     val privateSplit: SplitPair? = null,
+    /** The groups of each set, in no particular order; every one has a tab. Private ones are never saved. */
+    val normalGroups: List<TabGroup> = emptyList(),
+    val privateGroups: List<TabGroup> = emptyList(),
 ) {
     val isPrivate: Boolean get() = mode == BrowsingMode.Private
 
     /** The tabs of the set that is showing. */
     val tabs: List<TabModel> get() = if (isPrivate) privateTabs else normalTabs
+
+    /** The groups of the set that is showing. */
+    val groups: List<TabGroup> get() = groupsOf(isPrivate)
 
     val activeTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
 
@@ -64,6 +72,8 @@ data class BrowserTabsState(
     fun isOnScreen(id: String): Boolean = id == activeTabId || split?.contains(id) == true
 
     fun find(id: String): TabModel? = normalTabs.firstOrNull { it.id == id } ?: privateTabs.firstOrNull { it.id == id }
+
+    fun findGroup(id: String): TabGroup? = (normalGroups + privateGroups).firstOrNull { it.id == id }
 
     /**
      * What system back does once the active tab's page has no history left (spec: Gestures):

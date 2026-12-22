@@ -103,8 +103,8 @@ editing pill, as wide as it is:
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
   springs back if the gesture is called off: a sheet, the peek preview or Settings draws back, a menu
-  goes back toward the control it came from, the tab switcher zooms part of the way back into the
-  tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
+  goes back toward the control it came from, a selection of tabs lets go of its bar,
+  the tab switcher zooms part of the way back into the tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
   finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
   in the page or fullscreen has none. With reduced motion, menus and sheets
   only fade a little, and the page, the switcher and Settings stay put until Back goes through.
@@ -151,6 +151,23 @@ rather than growing its cards. Cards close by swiping sideways or with their clo
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes.
 
+- **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
+  under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
+- **Close all** is a red icon alone at the top right, for the set showing. Regular tabs can be brought back
+  from the undo bar for a few seconds, all at once and as they were; closing several private tabs asks
+  first, as they never come back **(default)**.
+- **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
+  on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
+  ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
+  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet) and Close. Back ends
+  the selection before it closes the switcher.
+- **Tab groups** gather tabs of one set under a color and, if wanted, a name
+  ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
+  name on a colored tag and its tabs' cards on it. It takes the grid's whole width, on
+  phones and tablets alike, with its tabs in as many columns as the grid has. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
+  color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
+  **(default)**, and a group ends with its last tab. Private groups are never saved.
+
 ### New tab page
 
 Clean: the **stacked wordmark** (the app icon in use over the "Fetch" lettering), **pinned
@@ -196,16 +213,20 @@ from Jetpack WindowManager's `FoldingFeature`
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
   tab as a segmented control's does, lifting behind the tabs with a soft shadow while it
   moves (tabs show no press tint of their own), each with its site's icon (its host's initial
-  when it has none) and title, and ends
+  when it has none) and title, which fades out where its room ends, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in
-  view. Each tab is one surface that selects it, with a circular close control over its end
+  view. As tabs open, close and fold away, the others take or give up the room in one movement, and a tab's
+  close control stays at its end throughout. Each tab is one surface that selects it, with a circular close control over its end
   while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
   the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
+- **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
+  of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
+  color.
 - **Split view** puts two tabs side by side (below).
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
@@ -324,7 +345,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
   shows a generic title on the lock screen **(default)**. In split view a fullscreen page covers both
   panes, and only the focused one is shown in picture-in-picture.
-- **Data stays local.** History, bookmarks, tabs, shortcuts, site overrides, the downloads
+- **Data stays local.** History, bookmarks, tabs and their groups, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
   added later without changing their callers. Android backup and device transfer exclude
   browsing data **(default)**.

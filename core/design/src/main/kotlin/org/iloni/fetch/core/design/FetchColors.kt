@@ -61,11 +61,52 @@ object FetchPalette {
     /** The same red lifted for dark surfaces. */
     val EmberDark = Color(0xFFFFA094)
 
+    /** Tab groups on light surfaces: OKLCH lightness 0.45, one hue each, all dark enough for cream lettering. */
+    val GroupBlueLight = Color(0xFF035798)
+    val GroupTealLight = Color(0xFF036262)
+    val GroupGreenLight = Color(0xFF1E6626)
+    val GroupAmberLight = Color(0xFF774A03)
+    val GroupRoseLight = Color(0xFF94234A)
+    val GroupSlateLight = Color(0xFF5A544E)
+
+    /** The same hues at OKLCH lightness 0.8 for dark surfaces, under graphite lettering. */
+    val GroupBlueDark = Color(0xFF8CC3FC)
+    val GroupTealDark = Color(0xFF65D2D2)
+    val GroupGreenDark = Color(0xFF8BD28D)
+    val GroupAmberDark = Color(0xFFEFB062)
+    val GroupRoseDark = Color(0xFFFA9FB4)
+    val GroupSlateDark = Color(0xFFC3BDB6)
+
     /** Warm graphite shadow (OKLCH 0.3 0.025 70) for light glass. */
     val ShadowLight = Color(0xFF362C20)
 
     /** Near-black shadow (OKLCH 0.08 0.01 70) for dark glass. */
     val ShadowDark = Color(0xFF030101)
+}
+
+/**
+ * The colors tab groups are told apart by, none of them the accent, which marks the active tab. Each
+ * fills a group's label under [onGroup] lettering, straight on glass and surfaces, and washes what holds
+ * the group together ([tint]).
+ */
+@Immutable
+data class FetchGroupColors(
+    val blue: Color,
+    val teal: Color,
+    val green: Color,
+    val amber: Color,
+    val rose: Color,
+    val slate: Color,
+    val onGroup: Color,
+) {
+    val fills: List<Color> get() = listOf(blue, teal, green, amber, rose, slate)
+
+    /** One of the [fills] as a wash behind a whole group, thin enough for [FetchColors.content] on top. */
+    fun tint(fill: Color): Color = fill.copy(alpha = TINT)
+
+    private companion object {
+        const val TINT = 0.14f
+    }
 }
 
 /**
@@ -116,6 +157,8 @@ data class FetchColors(
     val privateAccentSubtle: Color,
     /** The ground behind a site's own icon: light in either theme, as sites draw icons for one. */
     val iconPlate: Color,
+    /** Tab groups' labels and marks. */
+    val groups: FetchGroupColors,
 )
 
 val LightFetchColors =
@@ -144,6 +187,16 @@ val LightFetchColors =
         onPrivateAccent = FetchPalette.Cream,
         privateAccentSubtle = FetchPalette.RoyalIrisEnd.copy(alpha = 0.12f),
         iconPlate = FetchPalette.SurfaceLight,
+        groups =
+            FetchGroupColors(
+                blue = FetchPalette.GroupBlueLight,
+                teal = FetchPalette.GroupTealLight,
+                green = FetchPalette.GroupGreenLight,
+                amber = FetchPalette.GroupAmberLight,
+                rose = FetchPalette.GroupRoseLight,
+                slate = FetchPalette.GroupSlateLight,
+                onGroup = FetchPalette.Cream,
+            ),
     )
 
 val DarkFetchColors =
@@ -172,6 +225,16 @@ val DarkFetchColors =
         onPrivateAccent = FetchPalette.PaperDark,
         privateAccentSubtle = FetchPalette.PaleIrisOnDark.copy(alpha = 0.16f),
         iconPlate = FetchPalette.InkDark,
+        groups =
+            FetchGroupColors(
+                blue = FetchPalette.GroupBlueDark,
+                teal = FetchPalette.GroupTealDark,
+                green = FetchPalette.GroupGreenDark,
+                amber = FetchPalette.GroupAmberDark,
+                rose = FetchPalette.GroupRoseDark,
+                slate = FetchPalette.GroupSlateDark,
+                onGroup = FetchPalette.PaperDark,
+            ),
     )
 
 /**
