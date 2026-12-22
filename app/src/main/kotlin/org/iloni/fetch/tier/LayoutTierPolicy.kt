@@ -43,19 +43,6 @@ data class WindowGeometry(
             val short = min(widthDp, heightDp)
             return if (short <= 0f) Float.POSITIVE_INFINITY else max(widthDp, heightDp) / short
         }
-
-    val isLandscape: Boolean get() = widthDp > heightDp
-}
-
-/** A debug override of the tier rule, to compare layouts live on a device. */
-enum class TierOverride {
-    /** The rule in ADR 0003. */
-    Auto,
-
-    /** Expanded from 700 dp wide, or in any landscape window: the rule ADR 0003 decided against. */
-    WideOrLandscape,
-    ForceCompact,
-    ForceExpanded,
 }
 
 /**
@@ -80,27 +67,13 @@ object LayoutTierPolicy {
      */
     const val MIN_FOLD_EXPANDED_WIDTH_DP = 520f
 
-    /** The width at which [TierOverride.WideOrLandscape] expands a portrait window. */
-    const val WIDE_WIDTH_DP = 700f
-
-    fun tier(
-        window: WindowGeometry,
-        override: TierOverride = TierOverride.Auto,
-    ): LayoutTier =
-        when (override) {
-            TierOverride.Auto -> auto(window)
-            TierOverride.WideOrLandscape -> expandedIf(window.widthDp >= WIDE_WIDTH_DP || window.isLandscape)
-            TierOverride.ForceCompact -> LayoutTier.Compact
-            TierOverride.ForceExpanded -> LayoutTier.Expanded
-        }
-
     /**
      * Expanded when the window is wide and tall enough and either not elongated (so a
      * landscape phone stays Compact) or tablet-sized on its short side; or when a vertical
      * fold says an unfolded foldable is open flat or like a book, in a window tall enough and
      * not a split-screen column. A short window is always Compact.
      */
-    private fun auto(window: WindowGeometry): LayoutTier {
+    fun tier(window: WindowGeometry): LayoutTier {
         val tallEnough = window.heightDp >= MIN_EXPANDED_HEIGHT_DP
         val shortSide = min(window.widthDp, window.heightDp)
         val roomy =
@@ -111,8 +84,6 @@ object LayoutTierPolicy {
             tallEnough &&
                 window.widthDp >= MIN_FOLD_EXPANDED_WIDTH_DP &&
                 window.folds.any { it.orientation == FoldOrientation.Vertical }
-        return expandedIf(roomy || bookPosture)
+        return if (roomy || bookPosture) LayoutTier.Expanded else LayoutTier.Compact
     }
-
-    private fun expandedIf(expanded: Boolean) = if (expanded) LayoutTier.Expanded else LayoutTier.Compact
 }

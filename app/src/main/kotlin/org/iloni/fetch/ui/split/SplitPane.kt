@@ -259,7 +259,7 @@ private class PaneShape(
 }
 
 private val PANE_MARGIN = 8.dp
-private val PANE_GAP = 14.dp
+private val PANE_GAP = 16.dp
 private val RING_WIDTH = 2.dp
 
 /** Enough that a page's text becomes color alone. */

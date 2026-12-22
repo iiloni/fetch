@@ -43,6 +43,8 @@ data class ScrollCollapsePolicy(
      * the page or the page's own request does.
      */
     val expandOnScrollUp: Boolean = true,
+    /** Whether a collapsed bar leaves something to tap. */
+    val leavesHandle: Boolean = true,
 ) {
     companion object {
         /**
@@ -56,6 +58,7 @@ data class ScrollCollapsePolicy(
             ScrollCollapsePolicy(
                 expandOnScrollUp =
                     !expandOnlyOnTap || strategy == CollapseStrategy.Hide,
+                leavesHandle = strategy != CollapseStrategy.Hide,
             )
     }
 }
@@ -80,6 +83,11 @@ data class ScrollCollapse(
         val delta = newScrollY - scrollY
         val towardOtherState = if (collapsed) delta < 0 && policy.expandOnScrollUp else delta > 0
         return when {
+            // Already there, as in the split view's other pane: only scrolling up to the top counts.
+            collapsed && newScrollY <= policy.topZone && delta >= 0 -> {
+                copy(scrollY = newScrollY, travel = 0)
+            }
+
             newScrollY <= policy.topZone -> {
                 ScrollCollapse(collapsed = false, scrollY = newScrollY)
             }
@@ -103,6 +111,20 @@ data class ScrollCollapse(
             }
         }
     }
+
+    /**
+     * The focus moved to another page already on screen, at [newScrollY]: the bar stays as it is, and
+     * counting starts over there. A hidden bar comes back over the top of a page, which may have
+     * nowhere to scroll to bring it back.
+     */
+    fun movedTo(
+        newScrollY: Int,
+        policy: ScrollCollapsePolicy = ScrollCollapsePolicy(),
+    ): ScrollCollapse =
+        ScrollCollapse(
+            collapsed = collapsed && (policy.leavesHandle || newScrollY > policy.topZone),
+            scrollY = newScrollY,
+        )
 
     /** Shown again by a tap, a new page or the page's request; the scroll position is kept. */
     fun expanded(): ScrollCollapse = copy(collapsed = false, travel = 0)

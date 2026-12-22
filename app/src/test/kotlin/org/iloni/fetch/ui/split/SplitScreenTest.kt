@@ -12,6 +12,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -27,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.design.FetchTheme
@@ -38,8 +40,11 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
+import org.iloni.fetch.ui.bar.TAB_CHIP_EXIT_SPLIT_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_NEW_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -318,7 +323,16 @@ class SplitScreenTest {
     }
 
     @Test
-    fun theDividersMenuSwapsExitsAndCloses() {
+    fun theHandleStandsClearOfBothPanes() {
+        show()
+        openSplit()
+        val handle = 6 * compose.activity.resources.displayMetrics.density
+        val gap = bounds(SPLIT_RIGHT_TAG).left - bounds(SPLIT_LEFT_TAG).right
+        assertTrue("$gap", gap >= handle * 2)
+    }
+
+    @Test
+    fun theHandleOpensIntoTwoButtonsThatSwapAndExit() {
         show()
         val (one, two) = openSplit()
 
@@ -326,6 +340,7 @@ class SplitScreenTest {
             compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performClick()
             compose.onNodeWithTag(tag).performClick()
             compose.waitForIdle()
+            assertFalse(exists(SPLIT_MENU_TAG))
         }
         choose(SPLIT_SWAP_TAG)
         assertEquals(two, tabs.split?.leftId)
@@ -335,10 +350,94 @@ class SplitScreenTest {
         assertNull(tabs.split)
         assertEquals(one, tabs.activeTabId)
         assertEquals(2, tabs.normalTabs.size)
+    }
 
-        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
-        choose(SPLIT_CLOSE_TAG)
-        assertEquals(listOf(one), tabs.normalTabs.map { it.id })
+    @Test
+    fun aButtonHeldShowsItsNameAndDoesNothing() {
+        show()
+        val (one, _) = openSplit()
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performClick()
+        compose.waitForIdle()
+        assertFalse(exists(SPLIT_TOOLTIP_TAG))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(SPLIT_SWAP_TAG).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithTag(SPLIT_TOOLTIP_TAG).assertTextEquals("Swap sides")
+        compose.onNodeWithTag(SPLIT_SWAP_TAG).performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue("long enough to be read", exists(SPLIT_TOOLTIP_TAG))
+        compose.mainClock.advanceTimeBy(3_000)
+        assertFalse(exists(SPLIT_TOOLTIP_TAG))
+        assertTrue("still open", exists(SPLIT_MENU_TAG))
+        assertEquals("nothing was swapped", one, tabs.split?.leftId)
+    }
+
+    @Test
+    fun bothChipsOfTheSplitEndItInsteadOfClosing() {
+        for (chip in 0..1) {
+            if (chip == 0) show()
+            val (one, two) = openSplit()
+            val ends = compose.onAllNodesWithTag(TAB_CHIP_EXIT_SPLIT_TAG)
+            assertEquals(2, ends.fetchSemanticsNodes().size)
+            assertFalse(exists(TAB_CHIP_CLOSE_TAG))
+            ends[chip].performClick()
+            compose.waitForIdle()
+            assertNull(tabs.split)
+            assertEquals("the focused tab stays on screen", one, tabs.activeTabId)
+            assertEquals(listOf(one, two), tabs.normalTabs.map { it.id })
+            assertFalse(exists(TAB_CHIP_EXIT_SPLIT_TAG))
+            assertEquals(2, compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG).fetchSemanticsNodes().size)
+        }
+    }
+
+    private fun session(title: String) = engine.sessions.last { it.state.value.title == title }
+
+    private fun scroll(
+        title: String,
+        vararg positions: Int,
+    ) = positions.forEach { y ->
+        compose.runOnIdle { session(title).scrollTo(y) }
+        compose.waitForIdle()
+    }
+
+    private fun touch(pane: String) {
+        compose.onNodeWithTag(pane, useUnmergedTree = true).performTouchInput { click(topCenter + Offset(0f, 200f)) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun aCollapsedBarStaysCollapsedAsTheFocusMovesBetweenPanes() {
+        settings.current.update { it.copy(expandOnlyOnTap = true) }
+        show()
+        val (one, two) = openSplit()
+        scroll("One", 200, 400)
+        assertFalse(exists(TAB_STRIP_TAG))
+
+        touch(SPLIT_RIGHT_TAG)
+        assertEquals(two, tabs.activeTabId)
+        assertFalse("the other page is at its top, but nobody scrolled there", exists(TAB_STRIP_TAG))
+        scroll("Two", 5, 60, 200)
+        assertFalse("scrolling down", exists(TAB_STRIP_TAG))
+        scroll("Two", 100)
+        assertFalse("up, with Expand only on tap", exists(TAB_STRIP_TAG))
+        touch(SPLIT_LEFT_TAG)
+        assertEquals(one, tabs.activeTabId)
+        assertFalse(exists(TAB_STRIP_TAG))
+        scroll("One", 0)
+        assertTrue("the top of a page always shows it", exists(TAB_STRIP_TAG))
+    }
+
+    @Test
+    fun anExpandedBarStaysExpandedAsTheFocusMoves() {
+        show()
+        openSplit()
+        touch(SPLIT_RIGHT_TAG)
+        assertTrue(exists(TAB_STRIP_TAG))
+        scroll("Two", 200)
+        assertFalse(exists(TAB_STRIP_TAG))
+        compose.runOnIdle { controller.openTab("https://three.example/") }
+        compose.waitForIdle()
+        assertTrue("another tab's page brings it back", exists(TAB_STRIP_TAG))
     }
 
     @Test

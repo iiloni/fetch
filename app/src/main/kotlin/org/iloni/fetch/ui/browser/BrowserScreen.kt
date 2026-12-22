@@ -36,7 +36,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -112,6 +111,7 @@ import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
@@ -137,9 +137,6 @@ import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
-import org.iloni.fetch.ui.debug.DebugPanel
-import org.iloni.fetch.ui.debug.DebugPanelActions
-import org.iloni.fetch.ui.debug.DebugPanelState
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
@@ -177,7 +174,7 @@ import kotlin.math.roundToInt
  * [window] decides the tier (ADR 0003). A new [window] (a fold, a rotation, a resize in
  * multi-window) only changes the layout: the page, its scroll position, the address being
  * typed, a search in the page and any open sheet stay as they are, and no page reloads.
- * [showDebugTools] adds Milestone 1's debug panel to the menu. [appLauncher] starts links that
+ * [renderBackend] is what pages draw through (ADR 0001). [appLauncher] starts links that
  * belong to other apps, and [onReturnToApp] leaves Fetch for the app that sent a tab's link
  * (both default to the activity's). The new tab page's icon ([appIcons]) and pinned
  * [shortcuts], and the menu's Bookmarks and History sheets ([library]), default to the app's.
@@ -195,7 +192,7 @@ fun BrowserScreen(
     settings: SettingsRepository,
     window: WindowGeometry,
     modifier: Modifier = Modifier,
-    showDebugTools: Boolean = false,
+    renderBackend: RenderBackend = RenderBackend.Default,
     appLauncher: ExternalAppLauncher? = null,
     onReturnToApp: (() -> Unit)? = null,
     pictureInPicture: Boolean = false,
@@ -209,7 +206,6 @@ fun BrowserScreen(
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
-    val debug by controller.debug.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
@@ -222,7 +218,7 @@ fun BrowserScreen(
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
-    val tier = LayoutTierPolicy.tier(window, debug.tierOverride)
+    val tier = LayoutTierPolicy.tier(window)
     // The small window of picture-in-picture is not a fold: the tabs come back to the tier they left.
     LaunchedEffect(controller, tier, pictureInPicture) { if (!pictureInPicture) controller.onTierChanged(tier) }
 
@@ -232,7 +228,6 @@ fun BrowserScreen(
     val launcher = appLauncher ?: remember(context) { contextAppLauncher(context) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
 
     val collapse = remember { BarCollapse() }
     val collapsePolicy by rememberUpdatedState(
@@ -246,7 +241,6 @@ fun BrowserScreen(
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
-    var debugOpen by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
@@ -295,11 +289,15 @@ fun BrowserScreen(
         onDispose { searched?.clearFind() }
     }
 
+    // The tabs whose pages are on screen, as of the last change of page: one, or split view's two.
+    val inSight = remember { mutableSetOf<String>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
-        collapse.reset(scrollY = current?.scroll?.value?.scrollY ?: 0)
+        val scrollY = current?.scroll?.value?.scrollY ?: 0
+        // Moving between two panes is no new page: the bar stays as the user left it.
+        if (tabs.activeTabId in inSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -338,6 +336,12 @@ fun BrowserScreen(
                 if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
             }
         }
+    }
+
+    // After the effect above, which asks what was in sight before the change.
+    LaunchedEffect(tabs.activeTabId, tabs.split) {
+        inSight.clear()
+        inSight += listOfNotNull(tabs.activeTabId, tabs.pairedTab?.id)
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
@@ -426,15 +430,18 @@ fun BrowserScreen(
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
 
-    for (visible in listOf(session, pairedSession)) {
-        ToolbarGeometry(
-            session = visible,
-            mode = mode,
-            strategy = browserSettings.collapseStrategy,
-            hidden = barHidden,
-            // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
-            navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
-        )
+    for (visible in listOfNotNull(session, pairedSession)) {
+        // Its own, so moving the focus between two panes tells neither page anything anew.
+        key(visible) {
+            ToolbarGeometry(
+                session = visible,
+                mode = mode,
+                strategy = browserSettings.collapseStrategy,
+                hidden = barHidden,
+                // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
+                navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+            )
+        }
     }
     FullScreenSystemBars(page.isFullScreen)
     // The tab has a page on the way whose session has not reported it yet (a link from another app).
@@ -456,7 +463,7 @@ fun BrowserScreen(
     var switcherWasOpen by remember { mutableStateOf(false) }
     SideEffect { switcherWasOpen = switcherOpen }
     val cutsPages =
-        switcherOpen || switcherWasOpen || pictureInPicture || !debug.renderBackend.supportsBackdropBlur
+        switcherOpen || switcherWasOpen || pictureInPicture || !renderBackend.supportsBackdropBlur
     val splitView = remember { SplitView() }
     val split = tabs.split?.takeIf { tier == LayoutTier.Expanded || pictureInPicture }
     val tabDrag =
@@ -563,7 +570,6 @@ fun BrowserScreen(
     // Back (spec: Gestures): the chrome's own layers, then back in the tab, then out of Fetch.
     val backAction: (() -> Unit)? =
         when {
-            debugOpen -> ({ debugOpen = false })
             menuOpen -> ({ menuOpen = false })
             librarySheet != null -> ({ librarySheet = null })
             switcherOpen -> ({ switcherOpen = false })
@@ -647,7 +653,7 @@ fun BrowserScreen(
         // Fetch's own new tab page can always be blurred; a page only through a TextureView.
         // The live blur setting turns it off everywhere, for the plain tint.
         LocalFetchGlassBlurEnabled provides
-            (browserSettings.preferLiveBlur && (debug.renderBackend.supportsBackdropBlur || page.isBlank)),
+            (browserSettings.preferLiveBlur && (renderBackend.supportsBackdropBlur || page.isBlank)),
     ) {
         val glass = FetchTheme.glass
         val colors = FetchTheme.colors
@@ -677,7 +683,7 @@ fun BrowserScreen(
                 PageStage(
                     stack = pageStack,
                     pictures = pictures,
-                    backend = debug.renderBackend,
+                    backend = renderBackend,
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
                     onPull = pull::onPull,
@@ -763,10 +769,6 @@ fun BrowserScreen(
                                     ?.at(side),
                             )
                         },
-                        onCloseOther = {
-                            controller.tabs.value.pairedTab
-                                ?.let { controller.closeTab(it.id) }
-                        },
                     ),
             )
             if (editing && !showNewTabPage) {
@@ -824,6 +826,7 @@ fun BrowserScreen(
                                 controller.selectTab(id)
                             },
                             onCloseTab = { id -> controller.closeTab(id) },
+                            onExitSplit = { controller.exitSplit() },
                             onMenu = {
                                 switcherOpen = false
                                 menuOpen = true
@@ -979,7 +982,7 @@ fun BrowserScreen(
                                 null
                             },
                     ),
-                backend = debug.renderBackend,
+                backend = renderBackend,
             )
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen)
@@ -1022,7 +1025,6 @@ fun BrowserScreen(
                         onFind = ::startFinding,
                         onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
                         onOpenSettings = onOpenSettings,
-                        onOpenDebug = { debugOpen = true }.takeIf { showDebugTools },
                     )
                 OverflowMenu(
                     actions = menuActions(page, bookmarked, controller, hooks),
@@ -1031,30 +1033,6 @@ fun BrowserScreen(
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
-                )
-            }
-            if (debugOpen) {
-                DebugPanel(
-                    state =
-                        DebugPanelState(
-                            backend = debug.renderBackend,
-                            strategy = browserSettings.collapseStrategy,
-                            expandOnlyOnTap = browserSettings.expandOnlyOnTap,
-                            side = browserSettings.urlPillSide,
-                            tierOverride = debug.tierOverride,
-                            window = window,
-                            tier = tier,
-                            glassMode = glass.mode,
-                        ),
-                    actions =
-                        DebugPanelActions(
-                            onBackend = controller::setRenderBackend,
-                            onStrategy = { scope.launch { settings.setCollapseStrategy(it) } },
-                            onExpandOnlyOnTap = { scope.launch { settings.setExpandOnlyOnTap(it) } },
-                            onSide = { scope.launch { settings.setUrlPillSide(it) } },
-                            onTierOverride = controller::setTierOverride,
-                            onDismiss = { debugOpen = false },
-                        ),
                 )
             }
             pendingAppLink?.takeIf { it.isPrivate }?.let { request ->
@@ -1113,7 +1091,6 @@ private class MenuHooks(
     val onFind: () -> Unit,
     val onOpenDownloads: (() -> Unit)?,
     val onOpenSettings: (() -> Unit)?,
-    val onOpenDebug: (() -> Unit)?,
 ) {
     /**
      * Runs [run] after closing the menu. Only once: a second tap can arrive before the menu has
@@ -1313,9 +1290,6 @@ private fun menuItems(
                     tag = MENU_CLOSE_PRIVATE_TABS_TAG,
                 ),
             )
-        }
-        hooks.onOpenDebug?.let { open ->
-            add(MenuItem(stringResource(R.string.menu_debug), null, hooks.closing(open), tag = MENU_DEBUG_TAG))
         }
     }
 }

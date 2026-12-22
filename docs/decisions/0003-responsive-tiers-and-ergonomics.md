@@ -26,8 +26,7 @@ which keeps the inner screen Expanded at a large display size but leaves the lar
 an uneven split-screen, which the fold also crosses, Compact. Everything else is Compact,
 which keeps a landscape phone, a split-screen column and any window under 480 dp tall on
 the bottom pill. The function has unit tests for each target device's screens, their
-split-screen windows and each boundary. The debug panel's tier override (dev and debug
-builds) can force either tier, or the wide-or-landscape rule, for tuning on a device.
+split-screen windows and each boundary.
 
 **Fold and unfold never recreate the activity.** `MainActivity` handles size, layout,
 density, orientation and color mode changes itself (`android:configChanges` in the

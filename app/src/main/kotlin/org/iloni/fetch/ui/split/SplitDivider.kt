@@ -1,24 +1,32 @@
 package org.iloni.fetch.ui.split
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +35,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -42,17 +59,19 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import kotlinx.coroutines.delay
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.core.design.FetchPopover
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.ui.DismissScrim
-import org.iloni.fetch.ui.browser.MenuItem
-import org.iloni.fetch.ui.browser.MenuRow
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import kotlin.math.roundToInt
@@ -63,15 +82,14 @@ internal data class SplitActions(
     val onSwap: () -> Unit,
     /** Leaves the split view with the pane on that side on screen. The other tab stays open. */
     val onKeep: (SplitSide) -> Unit,
-    /** Closes the tab in the pane without the focus. */
-    val onCloseOther: () -> Unit,
 )
 
 /**
- * The glass grip between the panes. Dragged, it resizes them, ticking as a pane is about to close and
- * where the middle holds it; past that, letting go leaves the other pane alone on screen. Tapped, it
- * offers to swap sides, end the split view or close the other tab. Assistive technology moves it as a
- * slider, and has the same actions on it.
+ * The handle between the panes, slim enough to stand clear of both. Dragged, it resizes them, ticking
+ * as a pane is about to close and where the middle holds it; past that, letting go leaves the other
+ * pane alone on screen. Tapped, it grows into an upright glass pill with two buttons, swap sides and
+ * end the split view, whose names show while one is held. Assistive technology moves it as a slider,
+ * and has the same actions on it.
  */
 @Composable
 internal fun SplitDivider(
@@ -82,92 +100,229 @@ internal fun SplitDivider(
     modifier: Modifier = Modifier,
 ) {
     val motion = FetchTheme.motion
-    var menuOpen by remember { mutableStateOf(false) }
-    if (!visible) menuOpen = false
+    var open by remember { mutableStateOf(false) }
+    if (!visible) open = false
+    val menu = rememberFetchPopover(open)
+    // The button whose name shows.
+    var named by remember { mutableStateOf<SplitOption?>(null) }
     Box(modifier.fillMaxSize()) {
-        val menu = rememberFetchPopover(menuOpen)
-        if (menuOpen) DismissScrim({ menuOpen = false }, Modifier.testTag(SPLIT_MENU_SCRIM_TAG))
+        if (open) DismissScrim({ open = false }, Modifier.testTag(SPLIT_MENU_SCRIM_TAG))
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(motion.quick()),
             exit = fadeOut(motion.quick()),
         ) {
-            Box(Modifier.fillMaxSize()) { Grip(view, focused, actions, onTap = { menuOpen = !menuOpen }) }
-        }
-        if (menu.isPresent) {
-            val title = stringResource(R.string.split_menu)
-            val rows = splitMenuItems(focused, actions) { menuOpen = false }
-            Column(
-                Modifier
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                        val x = view.area.xOf(view.liveRatio) + (GRIP_WIDTH / 2 + 4.dp).toPx()
-                        // To its right, or where there is no room for it there, to its left.
-                        val fits = x + placeable.width <= constraints.maxWidth
-                        val left = if (fits) x else 2 * view.area.xOf(view.liveRatio) - x - placeable.width
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            placeable.place(
-                                left.roundToInt().coerceAtLeast(0),
-                                (constraints.maxHeight - placeable.height) / 2,
-                            )
-                        }
-                    }.fetchPopover(menu) { TransformOrigin(0f, 0.5f) }
-                    .width(MENU_WIDTH)
-                    .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
-                    .consumeTaps()
-                    .semantics { paneTitle = title }
-                    .testTag(SPLIT_MENU_TAG)
-                    .padding(vertical = FetchTheme.spacing.xs),
-            ) {
-                rows.forEach { MenuRow(it, live = menu.isOpen) }
+            Box(Modifier.fillMaxSize()) {
+                Grip(view, menu, focused, actions, onOpen = { open = it })
+                // Over the grip, whose touch area is as large as the pill.
+                if (menu.isPresent) {
+                    SplitPill(
+                        view = view,
+                        menu = menu,
+                        focused = focused,
+                        actions = actions,
+                        onDone = { open = false },
+                        onName = { option, show ->
+                            if (show) {
+                                named = option
+                            } else if (named == option) {
+                                named = null
+                            }
+                        },
+                    )
+                }
+                SplitTooltip(view, named.takeIf { open })
             }
         }
-        BackHandler(enabled = menuOpen) { menuOpen = false }
+        BackHandler(enabled = open) { open = false }
     }
 }
 
+/** One button of the pill the handle grows into. */
+private enum class SplitOption(
+    val icon: ImageVector,
+    @param:StringRes val label: Int,
+    val tag: String,
+) {
+    Swap(FetchIcons.Swap, R.string.split_swap, SPLIT_SWAP_TAG),
+    Exit(FetchIcons.SplitExit, R.string.split_exit, SPLIT_EXIT_TAG),
+}
+
+/** What the handle opens into: it starts as large as the handle, under it, and grows from there. */
 @Composable
-private fun splitMenuItems(
+private fun SplitPill(
+    view: SplitView,
+    menu: FetchPopover,
     focused: SplitSide,
     actions: SplitActions,
     onDone: () -> Unit,
-): List<MenuItem> =
-    listOf(
-        MenuItem(
-            label = stringResource(R.string.split_swap),
-            icon = FetchIcons.Swap,
-            onClick = {
-                onDone()
-                actions.onSwap()
-            },
-            tag = SPLIT_SWAP_TAG,
-        ),
-        MenuItem(
-            label = stringResource(R.string.split_exit),
-            icon = FetchIcons.SplitExit,
-            onClick = {
-                onDone()
-                actions.onKeep(focused)
-            },
-            tag = SPLIT_EXIT_TAG,
-        ),
-        MenuItem(
-            label = stringResource(R.string.split_close_other),
-            icon = FetchIcons.Close,
-            onClick = {
-                onDone()
-                actions.onCloseOther()
-            },
-            tag = SPLIT_CLOSE_TAG,
-        ),
+    onName: (option: SplitOption, show: Boolean) -> Unit,
+) {
+    val title = stringResource(R.string.split_menu)
+    val grows = !FetchTheme.motion.reducedMotion
+    val line = FetchTheme.colors.contentMuted
+    Box(
+        Modifier
+            .onDivider(view)
+            .then(if (grows) Modifier.grownFromHandle(menu) else Modifier.fetchPopover(menu) { TransformOrigin.Center })
+            .fetchGlassThick(FetchTheme.glass, CircleShape)
+            .clip(CircleShape)
+            // The handle it grows out of, giving way to the buttons.
+            .drawBehind {
+                drawHandle(
+                    line,
+                    HANDLE_WIDTH,
+                    HANDLE_HEIGHT,
+                    (1f - menu.grown / REVEAL_FROM).coerceIn(0f, 1f),
+                )
+            }.consumeTaps()
+            .semantics { paneTitle = title }
+            .testTag(SPLIT_MENU_TAG),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                // At its full size from the start: the pill uncovers the buttons rather than squeezing them.
+                .requiredSize(PILL_WIDTH, PILL_HEIGHT)
+                .graphicsLayer { alpha = if (grows) menu.revealed else 1f }
+                .padding(PILL_INSET),
+        ) {
+            SplitOption.entries.forEach { option ->
+                SplitButton(
+                    option = option,
+                    enabled = menu.isOpen,
+                    onClick = {
+                        onDone()
+                        when (option) {
+                            SplitOption.Swap -> actions.onSwap()
+                            SplitOption.Exit -> actions.onKeep(focused)
+                        }
+                    },
+                    onName = { onName(option, it) },
+                )
+            }
+        }
+    }
+}
+
+/** Held, or under a mouse, it says what it does ([onName]); let go of then, it does nothing. */
+@Composable
+private fun SplitButton(
+    option: SplitOption,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onName: (Boolean) -> Unit,
+) {
+    val haptics = FetchTheme.haptics
+    val label = stringResource(option.label)
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(held, pressed) {
+        if (held && !pressed) {
+            delay(TOOLTIP_LINGER_MS)
+            held = false
+        }
+    }
+    val latestOnName by rememberUpdatedState(onName)
+    LaunchedEffect(held || hovered) { latestOnName(held || hovered) }
+    Box(
+        Modifier
+            .size(BUTTON_HEIGHT)
+            .clip(CircleShape)
+            .combinedClickable(
+                interactionSource = interactions,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                hapticFeedbackEnabled = false,
+                onLongClick = {
+                    haptics.holdArm()
+                    held = true
+                },
+                onClick = onClick,
+            ).semantics { contentDescription = label }
+            .testTag(option.tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = option.icon,
+            contentDescription = null,
+            tint = FetchTheme.colors.content,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** The name of the button held, beside it: to its right, or where there is no room there, to its left. */
+@Composable
+private fun SplitTooltip(
+    view: SplitView,
+    named: SplitOption?,
+) {
+    // Kept for the way out.
+    var last by remember { mutableStateOf(named) }
+    if (named != null) last = named
+    val tooltip = rememberFetchPopover(named != null)
+    val option = last ?: return
+    if (!tooltip.isPresent) return
+    var onRight by remember { mutableStateOf(true) }
+    Text(
+        text = stringResource(option.label),
+        style = FetchTheme.typography.label,
+        color = FetchTheme.colors.content,
+        maxLines = 1,
+        modifier =
+            Modifier
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    val center = view.area.xOf(view.liveRatio)
+                    val reach = (PILL_WIDTH / 2 + TOOLTIP_GAP).toPx()
+                    onRight = center + reach + placeable.width <= constraints.maxWidth
+                    val x = if (onRight) center + reach else center - reach - placeable.width
+                    val row = option.ordinal - (SplitOption.entries.size - 1) / 2f
+                    val y = (constraints.maxHeight - placeable.height) / 2f + row * BUTTON_HEIGHT.toPx()
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.place(x.roundToInt(), y.roundToInt())
+                    }
+                }.fetchPopover(tooltip) { TransformOrigin(if (onRight) 0f else 1f, 0.5f) }
+                .fetchGlassThick(FetchTheme.glass, CircleShape)
+                .padding(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm)
+                .testTag(SPLIT_TOOLTIP_TAG),
     )
+}
+
+/** Centered on the line between the panes, wherever that is. */
+private fun Modifier.onDivider(view: SplitView): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val x = view.area.xOf(view.liveRatio) - placeable.width / 2f
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.place(x.roundToInt(), (constraints.maxHeight - placeable.height) / 2)
+        }
+    }
+
+private fun Modifier.grownFromHandle(menu: FetchPopover): Modifier =
+    layout { measurable, _ ->
+        // The spring goes a little past both ends: never thinner than the handle.
+        val grown = menu.grown.coerceAtLeast(0f)
+        val width = lerp(HANDLE_WIDTH, PILL_WIDTH, grown).roundToPx()
+        val height = lerp(HANDLE_HEIGHT, PILL_HEIGHT, grown).roundToPx()
+        val placeable = measurable.measure(Constraints.fixed(width, height))
+        layout(width, height) { placeable.place(0, 0) }
+    }
+
+/** The buttons come in once the pill is wide enough to hold them, and are gone before it is not. */
+private val FetchPopover.revealed: Float get() = ((grown - REVEAL_FROM) / (1f - REVEAL_FROM)).coerceIn(0f, 1f)
 
 @Composable
 private fun Grip(
     view: SplitView,
+    menu: FetchPopover,
     focused: SplitSide,
     actions: SplitActions,
-    onTap: () -> Unit,
+    onOpen: (Boolean) -> Unit,
 ) {
     val haptics = FetchTheme.haptics
     val minPane = with(LocalDensity.current) { MIN_PANE.toPx() }
@@ -206,16 +361,10 @@ private fun Grip(
     val share = stringResource(R.string.split_share, (view.ratio * 100).roundToInt())
     val swap = stringResource(R.string.split_swap)
     val exit = stringResource(R.string.split_exit)
-    val close = stringResource(R.string.split_close_other)
     Box(
         Modifier
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                val x = view.area.xOf(view.liveRatio) - placeable.width / 2f
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    placeable.place(x.roundToInt(), (constraints.maxHeight - placeable.height) / 2)
-                }
-            }.size(GRIP_WIDTH, GRIP_HEIGHT)
+            .onDivider(view)
+            .size(GRIP_WIDTH, GRIP_HEIGHT)
             .draggable(
                 state =
                     rememberDraggableState { delta ->
@@ -226,12 +375,13 @@ private fun Grip(
                 orientation = Orientation.Horizontal,
                 interactionSource = interactions,
                 onDragStarted = {
+                    onOpen(false)
                     ratio = view.ratio
                     end = settleDivider(ratio, minShare())
                     view.divide(ratio)
                 },
                 onDragStopped = { letGo() },
-            ).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onTap)
+            ).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = { onOpen(true) })
             .semantics {
                 contentDescription = label
                 stateDescription = share
@@ -251,40 +401,69 @@ private fun Grip(
                             latest.onKeep(focused)
                             true
                         },
-                        CustomAccessibilityAction(close) {
-                            latest.onCloseOther()
-                            true
-                        },
                     )
             }.testTag(SPLIT_DIVIDER_TAG),
         contentAlignment = Alignment.Center,
     ) {
+        // Thicker and longer in the hand.
+        val held by animateFloatAsState(if (view.isDividing) 1f else 0f, FetchTheme.motion.bar(), label = "handle")
+        val color = FetchTheme.colors.contentMuted
         Box(
-            Modifier.size(KNOB_WIDTH, KNOB_HEIGHT).fetchGlass(FetchTheme.glass, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(KNOB_LINE_WIDTH, KNOB_LINE_HEIGHT)
-                    .background(FetchTheme.colors.contentMuted, CircleShape),
-            )
-        }
+            Modifier
+                .size(HANDLE_WIDTH_HELD, HANDLE_HEIGHT_HELD)
+                .drawBehind {
+                    if (menu.isPresent) return@drawBehind
+                    drawHandle(
+                        color = color,
+                        width = lerp(HANDLE_WIDTH, HANDLE_WIDTH_HELD, held),
+                        height = lerp(HANDLE_HEIGHT, HANDLE_HEIGHT_HELD, held),
+                    )
+                },
+        )
     }
+}
+
+private fun DrawScope.drawHandle(
+    color: Color,
+    width: Dp,
+    height: Dp,
+    alpha: Float = 1f,
+) {
+    val handle = Size(width.toPx(), height.toPx())
+    drawRoundRect(
+        color = color,
+        topLeft = Offset((size.width - handle.width) / 2, (size.height - handle.height) / 2),
+        size = handle,
+        cornerRadius = CornerRadius(handle.width / 2),
+        alpha = alpha,
+    )
 }
 
 /** A page narrower than this no longer reads as one. */
 private val MIN_PANE = 280.dp
 private val GRIP_WIDTH = 48.dp
 private val GRIP_HEIGHT = 112.dp
-private val KNOB_WIDTH = 16.dp
-private val KNOB_HEIGHT = 64.dp
-private val KNOB_LINE_WIDTH = 4.dp
-private val KNOB_LINE_HEIGHT = 32.dp
-private val MENU_WIDTH = 232.dp
+
+/** Clear of the panes on either side of the gap it stands in, also while it is held. */
+private val HANDLE_WIDTH = 4.dp
+private val HANDLE_HEIGHT = 48.dp
+private val HANDLE_WIDTH_HELD = 6.dp
+private val HANDLE_HEIGHT_HELD = 72.dp
+
+private val BUTTON_HEIGHT = 48.dp
+private val PILL_INSET = 4.dp
+private val PILL_WIDTH = BUTTON_HEIGHT + PILL_INSET * 2
+private val PILL_HEIGHT = BUTTON_HEIGHT * SplitOption.entries.size + PILL_INSET * 2
+private const val REVEAL_FROM = 0.4f
+
+private val TOOLTIP_GAP = 8.dp
+
+/** How long a name stays after the finger lifts, to be read. */
+private const val TOOLTIP_LINGER_MS = 1_000L
 
 const val SPLIT_DIVIDER_TAG = "split_divider"
 const val SPLIT_MENU_TAG = "split_menu"
 const val SPLIT_MENU_SCRIM_TAG = "split_menu_scrim"
 const val SPLIT_SWAP_TAG = "split_swap"
 const val SPLIT_EXIT_TAG = "split_exit"
-const val SPLIT_CLOSE_TAG = "split_close"
+const val SPLIT_TOOLTIP_TAG = "split_tooltip"

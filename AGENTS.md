@@ -42,7 +42,8 @@ round-cornered cards on the way, `Modifier.slidingPage`), except with reduced mo
 layers and views they had; `Modifier.splitPane` lays a page out for its resting pane and draws it
 anywhere else as a scaled, rounded picture that `paneBlur` blurs by how far off its width is, each on
 a `PaneMotion`; touching the other pane (`focusesPane`) makes its tab the active one; `SplitDivider`
-is the glass grip, whose tap offers to swap, exit or close the other tab and which, pushed
+is the slim handle in the gap, which a tap grows into a pill of two icon buttons, swap and exit, each named by
+a tooltip while held, and which, pushed
 well past `MIN_PANE`, leaves the split with the other pane's tab still open; a tier change to Compact ends the split in one frame), opened by holding a
 chip and dragging it out of the strip (`TabDrag`, over `Modifier.tabLifting` in `ui/bar`: the chip
 rises into a card (`TabDragLayer`), the page leans away from the side it nears (`SplitLean`), and
@@ -56,7 +57,7 @@ slides between tabs on the bar spring, lifted with a shadow behind them while it
 no press tint on the chips, that share the strip down to a
 minimum width and then scroll, keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
-active one, a "Close" accessibility action on every chip, and New tab, a bare plus over the
+active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
 strip's end that chips slip under through a feathered blur; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
@@ -81,7 +82,7 @@ count, previous / next, close; a tab switch, a new page or address, Back or clos
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
 tap setting into a policy whose upward scrolls never expand the bar, except under `Hide`; the
-bar expands without a haptic), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
+bar expands without a haptic, and `movedTo` leaves it as it is when the focus moves between split view's panes), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
 plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
 becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
 refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), the page
@@ -99,7 +100,7 @@ button, which `BarAnchor` follows in either tier and on either side; it grows ou
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab, close private tabs and the debug entry; the
+follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`) and, in the same host, the
@@ -136,7 +137,7 @@ for an app (`AppLinkDialog`), what a held link offers (`ui/peek`: `LinkMenu`, th
 peek, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
 page) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
 button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
-split pane, by handing over its session, so nothing reloads) and, in debug and dev builds, the Milestone 1 debug panel.
+split pane, by handing over its session, so nothing reloads).
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
@@ -251,8 +252,8 @@ a prompt or permission are skipped, checked again after the snapshot, and one pr
 always stays open, since Gecko drops private cookies with the last. `LayoutTierPolicy` picks
 Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, read by
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
-short windows Compact and tablet-sized windows Expanded however elongated; the debug
-panel's tier override wins over it. `:core:design` has the design system: color tokens
+short windows Compact and tablet-sized windows Expanded however elongated.
+`:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles) with
 `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,

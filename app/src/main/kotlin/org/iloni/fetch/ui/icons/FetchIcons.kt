@@ -227,16 +227,16 @@ object FetchIcons {
         }
     }
 
-    /** One pane, as wide as it goes: out of split view. */
+    /** Two panes, one of them crossed out: out of split view. */
     val SplitExit: ImageVector by lazy {
         icon("SplitExit") {
-            roundedRect(3f, 5f, 21f, 19f, radius = 2.5f)
-            moveTo(9.5f, 9.75f)
-            lineTo(7.25f, 12f)
-            lineTo(9.5f, 14.25f)
-            moveTo(14.5f, 9.75f)
-            lineTo(16.75f, 12f)
-            lineTo(14.5f, 14.25f)
+            roundedRect(2.5f, 4.5f, 21.5f, 19.5f, radius = 3f)
+            moveTo(8.5f, 4.5f)
+            lineTo(8.5f, 19.5f)
+            moveTo(12.75f, 9.75f)
+            lineTo(17.25f, 14.25f)
+            moveTo(17.25f, 9.75f)
+            lineTo(12.75f, 14.25f)
         }
     }
 

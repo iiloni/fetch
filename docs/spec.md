@@ -221,13 +221,16 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   before it on the other side **(default)**.
 - **The focused pane is the active tab.** It has a thin ring in the accent (the private accent in
   private browsing), and the address, Back and Forward, Reload, Find in page and the menu act on it.
-  Touching the other pane moves the focus there, and the touch still reaches the page. The strip
-  marks both tabs. Picking a third tab shows it alone; going back to either of the two brings the
+  Touching the other pane moves the focus there, and the touch still reaches the page. The bar stays as
+  it is then, collapsed or not: only scrolling, a tap or the page itself changes it. In the strip the
+  focused tab alone has the active backing, and both tabs have an **Exit split view** control where
+  the close control would be; it leaves the focused tab on screen and both tabs open, with their close
+  controls back. Picking a third tab shows it alone; going back to either of the two brings the
   split view back **(default)**.
-- **The divider** is a glass grip between the panes. Dragging it resizes them, with a light hold at
+- **The divider** is a slim handle between the panes, clear of both. Dragging it resizes them, with a light hold at
   the middle. No pane stays narrower than 280 dp; one pushed well past that leaves the split view,
-  its tab still open **(default)**. A tap offers **Swap sides**, **Exit split view** and **Close
-  other tab**.
+  its tab still open **(default)**. Tapped, it grows into an upright glass pill with two icons, **Swap
+  sides** and **Exit split view**; holding one shows its name.
 - **Closing either tab** leaves the other on the whole screen.
 - **Folding ends it without a reload**: in the Compact tier the focused tab has the screen, and the
   other stays open in its set. Unfolding does not bring the split view back **(default)**.

@@ -5,7 +5,6 @@
     <string name="split_menu">Split view</string>
     <string name="split_swap">Swap sides</string>
     <string name="split_exit">Exit split view</string>
-    <string name="split_close_other">Close other tab</string>
     <string name="split_drop_here">Open here</string>
     <string name="split_open_left">Open in split view on the left</string>
     <string name="split_open_right">Open in split view on the right</string>

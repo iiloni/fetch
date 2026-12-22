@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import android.graphics.BlurMaskFilter
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
@@ -72,6 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -169,6 +171,8 @@ internal data class TabStripActions(
     val onNewTab: () -> Unit,
     /** A swipe up anywhere on the strip: the tab switcher. */
     val onSwipeUp: () -> Unit,
+    /** Ends the split view on screen; both of its tabs stay open. */
+    val onExitSplit: () -> Unit = {},
 )
 
 /**
@@ -178,7 +182,8 @@ internal data class TabStripActions(
  * Chips share the strip's width until they reach their minimum, then the strip scrolls; it
  * keeps the active tab in view as tabs switch, open and close. Each chip carries its site's
  * icon, or its host's monogram without one, raised in the accent for the active tab. Chips have a close control while they
- * are wide enough, and the active one always does; assistive technology can close any of them.
+ * are wide enough, and the active one always does; assistive technology can close any of them. The two
+ * tabs of a split view have a control that ends it in that place instead, which marks them as a pair.
  * The new tab control is a bare plus over the strip's end, and chips scrolling toward it
  * slip under it through a feathered blur rather than being cut off at a hard edge.
  *
@@ -248,7 +253,7 @@ internal fun TabStrip(
                     TabChip(
                         tab = tab,
                         isPrivate = isPrivate,
-                        showClose = tab.closable && (tab.isActive || closeOnEveryChip),
+                        showEnd = tab.closable && (tab.isActive || tab.inSplit || closeOnEveryChip),
                         actions = actions,
                         lift = lift,
                         modifier =
@@ -623,14 +628,14 @@ private class RevealState {
 
 /**
  * One tab: a single surface that selects it, so its press and hover cover the whole chip, with
- * the close control as a circular button laid over its trailing end. The title stops short of
+ * the close control (or out of split view, in one) as a circular button laid over its trailing end. The title stops short of
  * that button, and its touch target is the full height of the chip.
  */
 @Composable
 private fun TabChip(
     tab: TabStripItem,
     isPrivate: Boolean,
-    showClose: Boolean,
+    showEnd: Boolean,
     actions: TabStripActions,
     modifier: Modifier = Modifier,
     lift: TabLift? = null,
@@ -645,21 +650,13 @@ private fun TabChip(
     val openLeft = stringResource(R.string.split_open_left)
     val openRight = stringResource(R.string.split_open_right)
     val offersSides = tab.closable && lift?.offersSides == true
-    val paired = tab.inSplit && !tab.isActive
+    val exitLabel = stringResource(R.string.split_exit)
     Box(
         modifier =
             modifier
                 .fillMaxHeight()
                 // The active tab's backing is the strip's, which slides between tabs.
-                .clip(shape)
-                // The other tab on screen, ringed where the active one is filled.
-                .then(
-                    if (paired) {
-                        Modifier.border(1.5.dp, if (isPrivate) colors.privateAccent else colors.accent, shape)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .clip(shape),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -702,7 +699,7 @@ private fun TabChip(
                                     }
                                 }
                         }
-                    }.padding(start = CHIP_START_PADDING, end = if (showClose) spacing.touchTarget else spacing.md)
+                    }.padding(start = CHIP_START_PADDING, end = if (showEnd) spacing.touchTarget else spacing.md)
                     .testTag(TAB_CHIP_TAG),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
@@ -716,10 +713,11 @@ private fun TabChip(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (showClose) {
-            ChipCloseButton(
-                label = closeLabel,
-                onClick = { actions.onClose(tab.id) },
+        if (showEnd) {
+            ChipEndButton(
+                exitsSplit = tab.inSplit,
+                label = if (tab.inSplit) exitLabel else closeLabel,
+                onClick = { if (tab.inSplit) actions.onExitSplit() else actions.onClose(tab.id) },
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
@@ -727,11 +725,12 @@ private fun TabChip(
 }
 
 /**
- * A chip's close control: a touch target the chip's height, whose press and hover show as a
- * circle around the glyph rather than a block of the chip.
+ * A chip's close control, or in split view the way out of it: a touch target the chip's height, whose
+ * press and hover show as a circle around the glyph rather than a block of the chip.
  */
 @Composable
-private fun ChipCloseButton(
+private fun ChipEndButton(
+    exitsSplit: Boolean,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -742,7 +741,8 @@ private fun ChipCloseButton(
             modifier
                 .size(FetchTheme.spacing.touchTarget)
                 .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-                .testTag(TAB_CHIP_CLOSE_TAG),
+                .semantics { contentDescription = label }
+                .testTag(if (exitsSplit) TAB_CHIP_EXIT_SPLIT_TAG else TAB_CHIP_CLOSE_TAG),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -753,12 +753,18 @@ private fun ChipCloseButton(
                     .indication(interactions, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = FetchIcons.Close,
-                contentDescription = label,
-                tint = FetchTheme.colors.content,
-                modifier = Modifier.size(CLOSE_ICON_SIZE),
-            )
+            Crossfade(exitsSplit, animationSpec = FetchTheme.motion.quick(), label = "chipEnd") { exits ->
+                Icon(
+                    imageVector = if (exits) FetchIcons.SplitExit else FetchIcons.Close,
+                    contentDescription = null,
+                    tint = FetchTheme.colors.content,
+                    modifier =
+                        Modifier
+                            .padding(
+                                if (exits) 0.dp else 1.dp,
+                            ).size(if (exits) EXIT_ICON_SIZE else CLOSE_ICON_SIZE),
+                )
+            }
         }
     }
 }
@@ -870,9 +876,11 @@ private val MONOGRAM_SIZE = 24.dp
 private val ACTIVE_RING = 2.dp
 private val CLOSE_CIRCLE_SIZE = 28.dp
 private val CLOSE_ICON_SIZE = 16.dp
+private val EXIT_ICON_SIZE = 18.dp
 
 const val TAB_STRIP_TAG = "tab_strip"
 const val TAB_CHIP_TAG = "tab_chip"
 const val TAB_CHIP_CLOSE_TAG = "tab_chip_close"
+const val TAB_CHIP_EXIT_SPLIT_TAG = "tab_chip_exit_split"
 const val TAB_MONOGRAM_TAG = "tab_monogram"
 const val TAB_STRIP_NEW_TAG = "tab_strip_new"

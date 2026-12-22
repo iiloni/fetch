@@ -95,6 +95,24 @@ class BarModelTest {
     }
 
     @Test
+    fun movingToAnotherPageOnScreenLeavesTheBarAsItIs() {
+        val collapsed = ScrollCollapse(collapsed = true, scrollY = 900, travel = 10)
+        assertEquals(ScrollCollapse(collapsed = true, scrollY = 300), collapsed.movedTo(300))
+        val atTop = collapsed.movedTo(0)
+        assertTrue("nobody scrolled to this top", atTop.scroll(0, 5, 12, 300).collapsed)
+        assertFalse(atTop.scroll(300, 0).collapsed)
+        assertFalse(ScrollCollapse(scrollY = 900).movedTo(300).collapsed)
+    }
+
+    @Test
+    fun aHiddenBarComesBackOverTheTopOfAPageThatMayHaveNowhereToScroll() {
+        val hide = ScrollCollapsePolicy.of(CollapseStrategy.Hide, expandOnlyOnTap = false)
+        val hidden = ScrollCollapse(collapsed = true, scrollY = 900)
+        assertFalse(hidden.movedTo(0, hide).collapsed)
+        assertTrue(hidden.movedTo(300, hide).collapsed)
+    }
+
+    @Test
     fun expandingKeepsThePosition() {
         val expanded = ScrollCollapse().scroll(100, 400).expanded()
         assertFalse(expanded.collapsed)

@@ -122,12 +122,10 @@ class MainActivity : ComponentActivity() {
             FetchAppTheme(mode = themeMode ?: ThemeMode.System) {
                 Box(Modifier.fillMaxSize()) {
                     val window = rememberWindowGeometry()
-                    val debug by container.browser.debug.collectAsStateWithLifecycle()
                     BrowserScreen(
                         controller = container.browser,
                         settings = container.settings,
                         window = window,
-                        showDebugTools = container.showDebugTools,
                         pictureInPicture = inPictureInPicture,
                         appIcons = container.appIcons,
                         shortcuts = container.shortcuts,
@@ -150,7 +148,7 @@ class MainActivity : ComponentActivity() {
                         about = container.about,
                         appIcons = container.appIcons,
                         // The browser's tier, so Settings' dock takes the place of the bar it shows.
-                        tier = LayoutTierPolicy.tier(window, debug.tierOverride),
+                        tier = LayoutTierPolicy.tier(window),
                         onOpenLink = ::openFromSettings,
                         updatesContent = {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
