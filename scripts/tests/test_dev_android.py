@@ -127,6 +127,16 @@ class Harness:
             timeout=60,
         )
 
+    def save(self, files: dict[Path, str]):
+        """Saves files as one burst: written elsewhere first, so only renames can be spread out."""
+        staged = []
+        for i, (path, text) in enumerate(files.items()):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            staged.append((self.tmp / f"staged-{i}", path))
+            staged[-1][0].write_text(text)
+        for source, path in staged:
+            source.replace(path)
+
     def log(self, name: str) -> list[str]:
         path = self.tmp / name
         return path.read_text().splitlines() if path.exists() else []
@@ -529,16 +539,14 @@ class AndroidLiveReloadTest(unittest.TestCase):
 
         # A broken save reports the failure and keeps watching.
         (self.h.repo / "FAIL").touch()
-        self.h.source.write_text("fun main() {\n")
+        self.h.save({self.h.source: "fun main() {\n"})
         session.wait_for("Build failed; fix the error above")
         self.assert_slots_free()
 
         # A burst of saves across modules builds once, then installs and reopens.
         (self.h.repo / "FAIL").unlink()
-        self.h.source.write_text("fun main() {}\n// edited\n")
         other = self.h.repo / "core/data/src/main/kotlin/Data.kt"
-        other.parent.mkdir(parents=True)
-        other.write_text("object Data\n")
+        self.h.save({self.h.source: "fun main() {}\n// edited\n", other: "object Data\n"})
         session.wait_for(up_to_date, count=2)
 
         # Files outside the build inputs are ignored.
