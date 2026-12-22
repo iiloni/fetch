@@ -15,6 +15,9 @@ enum class FetchHapticIntent(
     /** A drag on the pill crossed the point where it will snap to a new state. */
     PillSnap(HapticFeedbackType.GestureThresholdActivate),
 
+    /** A gesture held in place turned into its stronger form: a pull that will now hard refresh. */
+    HoldArm(HapticFeedbackType.LongPress),
+
     /** A swipe on the pill moved to the adjacent tab. */
     TabSwitch(HapticFeedbackType.SegmentTick),
 
@@ -40,6 +43,8 @@ class FetchHaptics(
     fun perform(intent: FetchHapticIntent) = feedback.performHapticFeedback(intent.type)
 
     fun pillSnap() = perform(FetchHapticIntent.PillSnap)
+
+    fun holdArm() = perform(FetchHapticIntent.HoldArm)
 
     fun tabSwitch() = perform(FetchHapticIntent.TabSwitch)
 

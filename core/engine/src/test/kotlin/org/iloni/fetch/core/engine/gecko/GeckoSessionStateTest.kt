@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.HistoryDelegate
 import org.mozilla.geckoview.GeckoSession.NavigationDelegate
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -183,6 +184,22 @@ class GeckoSessionStateTest {
         assertEquals(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP, desktop.userAgentMode)
         assertEquals(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP, desktop.viewportMode)
         assertTrue(desktop.usePrivateMode)
+    }
+
+    @Test
+    fun clippingIsWhatTheBarDoesNotShowOfItself() {
+        assertEquals("the whole bar", 0, verticalClipping(visible = 431, max = 431))
+        assertEquals("collapsed", -179, verticalClipping(visible = 252, max = 431))
+        assertEquals("gone", -431, verticalClipping(visible = 0, max = 431))
+    }
+
+    @Test
+    fun onlyAHardRefreshGoesPastEveryCache() {
+        assertEquals(GeckoSession.LOAD_FLAGS_NONE, reloadFlags(bypassCache = false))
+        assertEquals(
+            GeckoSession.LOAD_FLAGS_BYPASS_CACHE or GeckoSession.LOAD_FLAGS_BYPASS_PROXY,
+            reloadFlags(bypassCache = true),
+        )
     }
 
     @Test

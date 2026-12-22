@@ -65,6 +65,7 @@ private fun GeckoEngineSurface(
                 FetchGeckoView(context).apply {
                     useBackend(backend)
                     pullListener = listener
+                    isPageAtTop = { session.scroll.value.scrollY <= 0 }
                     onUserInput = session::onUserInput
                     onFrame = session::onSurfaceFrame
                     session.attach(this)

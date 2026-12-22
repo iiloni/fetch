@@ -159,6 +159,10 @@ class FakeEngineSession(
     val loadedUrls = mutableListOf<String>()
     var reloads = 0
         private set
+
+    /** How many of the [reloads] bypassed the cache. */
+    var hardReloads = 0
+        private set
     var stops = 0
         private set
     var desktopReloads = 0
@@ -209,6 +213,7 @@ class FakeEngineSession(
 
     override fun reload(bypassCache: Boolean) {
         reloads++
+        if (bypassCache) hardReloads++
         startReload()
     }
 

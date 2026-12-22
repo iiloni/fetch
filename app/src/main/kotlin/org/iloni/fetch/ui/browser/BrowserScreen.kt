@@ -75,7 +75,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
@@ -110,6 +109,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
+import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarCollapse
@@ -185,7 +185,6 @@ fun BrowserScreen(
     val debug by controller.debug.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
     val page by session.collectState()
-    val latestPage by rememberUpdatedState(page)
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
     val darkSite by controller.darkSite.collectAsStateWithLifecycle()
@@ -209,6 +208,9 @@ fun BrowserScreen(
     )
     var editing by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    // The tab the address is edited in and the text that editing began with, which is not typing yet.
+    var editedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var editedFrom by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
@@ -325,11 +327,26 @@ fun BrowserScreen(
     fun startEditing(text: String) {
         finding = false
         editor = TextFieldValue(text, TextRange(0, text.length))
+        editedFrom = text
+        editedTab = controller.tabs.value.activeTabId
         editing = true
         imeFromBar = true
         menuOpen = false
         switcherOpen = false
         librarySheet = null
+    }
+
+    // An address belongs to the tab it was typed in: another one showing (a link from another
+    // app) ends editing. Before the first tab opens there is none yet, and it takes the first.
+    LaunchedEffect(editing, tabs.activeTabId) {
+        // Read afresh: [tabs] can be a frame behind a tab that opened with the field ready.
+        val active = controller.tabs.value.activeTabId
+        if (!editing || active == null) return@LaunchedEffect
+        if (editedTab == null) {
+            editedTab = active
+        } else if (editedTab != active) {
+            stopEditing()
+        }
     }
 
     fun openSwitcher() {
@@ -367,17 +384,14 @@ fun BrowserScreen(
         if (!request.isPrivate) openApp(request)
     }
 
-    val pull = remember(density) { PullRefreshState(thresholdPx = with(density) { PULL_THRESHOLD.toPx() }) }
-    LaunchedEffect(pull.isRefreshing) {
-        if (!pull.isRefreshing) return@LaunchedEffect
-        // A reload that never starts (nothing to reload) must not leave the spinner up.
-        withTimeoutOrNull(RELOAD_START_TIMEOUT_MS) { snapshotFlow { latestPage.isLoading }.first { it } }
-        snapshotFlow { latestPage.isLoading }.first { !it }
-        pull.onRefreshFinished()
-    }
-
-    // A pull belongs to the page it began on, whose view goes without ending it.
-    LaunchedEffect(tabs.activeTabId) { pull.onPullEnd(released = false) }
+    val pull =
+        rememberPullToRefresh(
+            page = session,
+            // Fetch's own new tab page sits over a blank page: nothing to refresh.
+            enabled = !editing && !page.isBlank,
+            isLoading = page.isLoading,
+            onRefresh = { bypassCache -> controller.reload(bypassCache) },
+        )
 
     ToolbarGeometry(
         session = session,
@@ -541,13 +555,8 @@ fun BrowserScreen(
                     backend = debug.renderBackend,
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
-                    // Fetch's own new tab page sits over a blank page: nothing to refresh.
-                    onPull = { distance ->
-                        if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
-                    },
-                    onPullEnd = { released ->
-                        if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
-                    },
+                    onPull = pull::onPull,
+                    onPullEnd = pull::onPullEnd,
                     onCover = { cover ->
                         pageCovered = cover.visible
                         splash?.screenReady = tabs.isRestored && cover.isSettled
@@ -589,11 +598,25 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = pageColors?.bottom,
             )
-            PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
+            PullRefreshIndicator(pull.state, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+            // Under the bar, so its shadow never falls on the pill it grows out of.
+            AddressSuggestions(
+                // Nothing until something is typed: a page's own address is not a search for it.
+                query =
+                    editor.text.takeIf {
+                        mode == BarMode.Editing && !barHidden && !covered && it.isNotBlank() && it != editedFrom
+                    },
+                isPrivate = tabs.isPrivate,
+                shortcuts = shortcuts,
+                bookmarks = library.bookmarks,
+                history = library.history,
+                anchor = barAnchor,
+                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+            )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
             // chrome's other layers.
             val chromeAtRest =
@@ -1222,8 +1245,6 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
 
-private val PULL_THRESHOLD = 72.dp
-
 /** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L
 
@@ -1242,7 +1263,6 @@ private const val HALF_COVERED = 0.5f
 /** The luminance at which black and white text contrast equally with a color. */
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
-private const val RELOAD_START_TIMEOUT_MS = 2_000L
 
 /** How long a link may take to start loading before the tab shows as the new tab it still is. */
 private const val OPENING_TIMEOUT_MS = 10_000L

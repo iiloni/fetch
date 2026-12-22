@@ -36,7 +36,7 @@ within thumb reach. It has four states, morphing between them on the shared moti
 | --- | --- |
 | **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
-| **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
+| **Editing / Search** | The address field with the keyboard, suggestions above the pill (see *Suggestions*). Back, a tap outside or another tab showing returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
 
 The bar is glass: the page shows blurred through it where the engine's surface allows,
@@ -51,13 +51,47 @@ over a page, in either tier, the page is blurred the same way in the space below
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
+### Addresses and searches
+
+What is submitted loads if it is an address and is searched for otherwise:
+
+- **Addresses**: anything with a web scheme, `localhost`, an IPv4 address, a host with a port, and
+  a dotted name with a real suffix (`example.co.uk`), by the ICANN section of the Public Suffix
+  List, or a reserved or local one (`printer.local`, `wiki.internal`, `nas.lan`) **(default)**.
+- **Searches**: everything else, so `node.js`, `main.kt` and `v1.2` are looked up. A path that
+  ends in a slash (`node.js/`, `build.box42/jobs/`) loads a dotted name whatever its suffix; any
+  other path does not (`build.box42/jobs`) **(default)**.
+- A file extension that is also a top-level domain (`README.md`, `main.py`) loads as an address.
+
+### Suggestions
+
+While an address or a search is typed, up to five matching pages float on thick glass above the
+editing pill, as wide as it is:
+
+- **Only what is on the device**: pinned shortcuts, bookmarks and history. Nothing typed is sent
+  anywhere until it is submitted, so there are no search suggestions **(default)**.
+- **Nothing until typing starts**: a field just opened, cleared or still holding the page's own
+  address shows no panel **(default)**.
+- **Best match nearest the pill**, under the thumb. A whole address or title comes first, then
+  the start of one, then the start of a word, then a match anywhere. Among equals, pinned and
+  bookmarked pages start ahead of history, and frequent and recent visits count for more. A page
+  shows once, and a site takes two places at most while others match **(default)**.
+- Each row has the site's icon (or its host's initial), the title, the address and a mark for its
+  source. A tap opens it. Above the keyboard in a short window, the best matches stay in view and
+  the rest scroll.
+- **A private tab** is offered shortcuts and bookmarks, never history, and shows no icon kept by
+  regular browsing **(default)**.
+
 ### Gestures
 
 - **Swipe left or right on the pill** moves to the adjacent tab, following the finger, in
   the Compact tier (the Expanded tier has its tab strip) **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
-- **Pull down at the top of a page** refreshes it.
+- **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
+  moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
+  fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
+  finger lifts. Pulling back up drops it.
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step.

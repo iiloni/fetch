@@ -202,7 +202,7 @@ internal class GeckoEngineSession(
         target.setSession(session)
         view = target
         target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
-        target.setVerticalClipping(visibleToolbarHeight)
+        target.setVerticalClipping(verticalClipping(visibleToolbarHeight, toolbarMaxHeight))
     }
 
     /** Releases the session from [target]; a no-op if another view has taken it since. */
@@ -243,7 +243,7 @@ internal class GeckoEngineSession(
             recover()
             return
         }
-        session.reload(if (bypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
+        session.reload(reloadFlags(bypassCache))
     }
 
     override fun stop() {
@@ -280,14 +280,14 @@ internal class GeckoEngineSession(
         visibleToolbarHeight = visibleToolbarHeight.coerceAtMost(height)
         // GeckoView resets the clipping when the maximum changes, so it is applied again.
         view?.setDynamicToolbarMaxHeight(height)
-        view?.setVerticalClipping(visibleToolbarHeight)
+        view?.setVerticalClipping(verticalClipping(visibleToolbarHeight, height))
     }
 
     override fun setVisibleToolbarHeight(heightPx: Int) {
         val height = heightPx.coerceIn(0, toolbarMaxHeight)
         if (height == visibleToolbarHeight) return
         visibleToolbarHeight = height
-        view?.setVerticalClipping(height)
+        view?.setVerticalClipping(verticalClipping(height, toolbarMaxHeight))
     }
 
     override fun exitFullScreen() = session.exitFullScreen()
@@ -995,6 +995,27 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         isCapturing = false,
         hasPainted = false,
     )
+
+/**
+ * GeckoView's vertical clipping for a toolbar showing [visible] of its [max] height. The engine
+ * already lays the page out above the whole toolbar, and the clipping moves its fixed content
+ * from there: 0 with the toolbar all in view, and down (negative) by what is out of it.
+ */
+internal fun verticalClipping(
+    visible: Int,
+    max: Int,
+): Int = visible - max
+
+/**
+ * How the engine is asked to reload. A hard refresh sets both flags, as desktop Firefox does, so
+ * a proxy's cache on the way does not answer for the site either.
+ */
+internal fun reloadFlags(bypassCache: Boolean): Int =
+    if (bypassCache) {
+        GeckoSession.LOAD_FLAGS_BYPASS_CACHE or GeckoSession.LOAD_FLAGS_BYPASS_PROXY
+    } else {
+        GeckoSession.LOAD_FLAGS_NONE
+    }
 
 /**
  * A saved session was restored: until its page reports itself, the state shows the address
