@@ -136,6 +136,17 @@ layer the glass owns. Without it, a container that adds and removes layout modif
 it (`AnimatedContent`'s size clip, under the morphing pill) moved the glass into another
 layer without redrawing it, and the pill lost its glass after every morph (FET-23).
 
+**A `TextureView` gets a `SurfaceView`'s lifecycle.** Android keeps a `TextureView`'s
+`SurfaceTexture` while the window is hidden and drops only the layer drawing it, so the engine never
+paused, and GeckoView handed it the surface again on every frame shown instead. That repainted even a
+still page without end, and after a trip to the home screen it could leave a black frame up until
+the page was scrolled. `TextureSurface` takes the surface from the engine as the window is hidden and
+gives it back as a new one when it is shown, does not pass frames on to GeckoView, and renews the
+surface when the engine asks (its GPU process died) or the page's process died and its session was
+opened again. The page's cover stands in from then until the page is drawn. Unlike with a
+`SurfaceView`, the page is not told it is hidden, so its media plays on behind other apps. Check this
+again when moving GeckoView: it wraps the listener GeckoView sets on its view.
+
 **A site may tint the glass, as a wash over it.** With Site tint on (off by default), glass over a
 regular tab's page takes a hint of the color at the very top of the page, which the status bar
 already reads. Only the hue comes through: `fetchSiteWash` gives every hue the same faint chroma, a
