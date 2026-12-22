@@ -133,6 +133,9 @@ class TabSwitcherTransition internal constructor() {
     /** The switcher's chrome (the other cards and the dock) during a hero flight. */
     internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
 
+    /** The undo bar goes with the switcher as it leaves, holding its place meanwhile. */
+    internal val undoAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
+
     /**
      * The switcher's background during a hero flight, behind the hero, which is always whole.
      * On the way in both are there from the first frame, the hero exactly over the page, so the
@@ -690,6 +693,9 @@ private fun ramp(
 
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
+
+/** The undo bar has gone by here on the way out. */
+private const val UNDO_FROM = 0.5f
 
 /** The background goes over this last stretch of the way out ([backdropAlpha]). */
 private const val CLOSE_BACKDROP_FADE = 0.03f
