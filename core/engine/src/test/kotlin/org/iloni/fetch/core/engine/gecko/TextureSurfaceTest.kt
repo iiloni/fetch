@@ -97,7 +97,8 @@ class TextureSurfaceTest {
     fun aSurfaceTheEngineCannotUseIsRenewedOnlyWhileItHasOne() {
         surface.onSurfaceTextureAvailable(texture, 100, 200)
         surface.renew()
-        assertEquals(listOf("available 100x200", "available 100x200"), gecko.calls)
+        assertEquals(listOf("available 100x200", "destroyed", "available 100x200"), gecko.calls)
+        assertEquals("the page is covered until it is drawn again", 1, losses)
         surface.onHidden()
         gecko.calls.clear()
         surface.renew()

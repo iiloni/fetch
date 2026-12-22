@@ -455,6 +455,8 @@ internal class GeckoEngineSession(
         dismissRequests()
         mediaSession = null
         if (!session.isOpen) session.open(runtime)
+        // Closing it, the session let go of the view's surface, and asks for none as it opens.
+        (view as? FetchGeckoView)?.requestNewSurface()
         val now = SystemClock.elapsedRealtime()
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
         lastCrashAt = now

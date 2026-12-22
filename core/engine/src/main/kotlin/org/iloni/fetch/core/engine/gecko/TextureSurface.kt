@@ -31,6 +31,9 @@ internal class TextureSurface(
     /** Whether the engine has [surface] to draw in. */
     private var isGiven = false
 
+    /** Whether there is a surface the engine is kept from, as the window is hidden. */
+    val isWithheld: Boolean get() = surface != null && !isGiven
+
     override fun onSurfaceTextureAvailable(
         surface: SurfaceTexture,
         width: Int,
@@ -67,11 +70,7 @@ internal class TextureSurface(
 
     /** The window went out of sight: the engine stops drawing and lets go of the surface. */
     fun onHidden() {
-        val surface = surface ?: return
-        if (!isGiven) return
-        isGiven = false
-        gecko.onSurfaceTextureDestroyed(surface)
-        onLost()
+        if (isGiven) take()
     }
 
     /** The window is in sight again: the engine takes the surface up as a new one, and draws. */
@@ -79,9 +78,21 @@ internal class TextureSurface(
         if (!isGiven) give()
     }
 
-    /** The engine could not use the surface it has (its GPU process died) and asks for another. */
+    /**
+     * The engine cannot use the surface it has (its GPU process died), or lost track of it (the
+     * session was closed and opened again): it lets go of it and takes it up as a new one.
+     */
     fun renew() {
-        if (isGiven) give()
+        if (!isGiven) return
+        take()
+        give()
+    }
+
+    private fun take() {
+        val surface = surface ?: return
+        isGiven = false
+        gecko.onSurfaceTextureDestroyed(surface)
+        onLost()
     }
 
     /** GeckoView makes a new `Surface` of the texture each time it becomes available. */
