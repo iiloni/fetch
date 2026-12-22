@@ -176,7 +176,7 @@ android_describe() {
 # Asks on the terminal which of the given serials to use and sets target to it: one keystroke,
 # or a line once there are ten.
 android_pick_device() {
-    local choice i=0 line read_args=(-r)
+    local choice i=0 line read_args=()
     (($# > 9)) || read_args+=(-n 1)
     echo "Several devices are connected:" >&2
     while IFS= read -r line; do
@@ -184,7 +184,7 @@ android_pick_device() {
     done < <(android_describe "$@")
     while :; do
         # Reading a single key, bash gets Ctrl+D as a character rather than the end of input.
-        if ! read "${read_args[@]}" -p "Device [1-$#]: " choice || [[ $choice == $'\004' ]]; then
+        if ! read -r "${read_args[@]}" -p "Device [1-$#]: " choice || [[ $choice == $'\004' ]]; then
             echo >&2
             echo "No device picked." >&2
             exit 1
