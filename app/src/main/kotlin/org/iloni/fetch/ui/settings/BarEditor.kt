@@ -211,6 +211,7 @@ internal fun BarEditorPage(
                 title = stringResource(R.string.bar_editor_reset),
                 onClick = state::reset,
                 enabled = buttons != form.defaultButtons,
+                destructive = true,
                 modifier = Modifier.testTag(BAR_EDITOR_RESET_TAG),
             )
         }
