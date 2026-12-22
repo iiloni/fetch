@@ -21,6 +21,15 @@ import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.design.FetchHaptics
 
+/** Why something asked of the bar in the editor was not done. */
+internal enum class BarNotice {
+    /** It has no room for another button. */
+    Full,
+
+    /** The menu is the one button it cannot do without. */
+    MenuStays,
+}
+
 /**
  * Arranging one bar form's buttons by hand (spec: Buttons on the bar). Holding an action lifts it, on
  * the bar or in the tray, and it goes with the finger while the others make room. The new bar is written
@@ -31,7 +40,6 @@ import org.iloni.fetch.core.design.FetchHaptics
 @Stable
 internal class BarEditorState(
     val form: BarForm,
-    val fixed: Int,
 ) {
     var sizes by mutableStateOf<BarEditorSizes?>(null)
     var direction = LayoutDirection.Ltr
@@ -58,8 +66,8 @@ internal class BarEditorState(
     var held by mutableStateOf<BarAction?>(null)
         private set
 
-    /** Whether the bar had no room for the action held over it, or tapped last. */
-    var isRefused by mutableStateOf(false)
+    /** Why the action held now, or tapped last, is not where it was meant to go. */
+    var notice by mutableStateOf<BarNotice?>(null)
         private set
 
     /** The button on the bar whose controls are showing. */
@@ -101,7 +109,7 @@ internal class BarEditorState(
     /** The action whose tile is at [at], in the editor. */
     fun actionAt(at: Offset): BarAction? {
         val sizes = sizes ?: return null
-        val plan = barEditorPlan(buttons, fixed, sizes)
+        val plan = barEditorPlan(buttons, sizes)
         val point = toStart(at)
         val half = sizes.button / 2
         return BarAction.entries.firstOrNull { action ->
@@ -118,14 +126,14 @@ internal class BarEditorState(
         at: Offset,
     ) {
         val sizes = sizes ?: return
-        val center = barEditorPlan(buttons, fixed, sizes).centerOf(action) ?: return
+        val center = barEditorPlan(buttons, sizes).centerOf(action) ?: return
         val root = place?.takeIf { it.isAttached }?.localToRoot(at) ?: return
         before = arranged
         selected = null
         grip = toStart(at) - center
         finger = root
         liftedY = root.y
-        isRefused = false
+        notice = null
         held = action
         haptics?.holdArm()
     }
@@ -146,14 +154,18 @@ internal class BarEditorState(
                 center,
                 current,
                 capacity,
-                fixed,
                 sizes,
                 reach = sizes.button / 2,
                 reluctance = sizes.button / 4,
             )
-        val refused = drop is BarDrop.Full
-        if (refused && !isRefused) haptics?.reject()
-        isRefused = refused
+        val refused =
+            when (drop) {
+                is BarDrop.Placed -> null
+                is BarDrop.Full -> BarNotice.Full
+                is BarDrop.Stays -> BarNotice.MenuStays
+            }
+        if (refused != null && refused != notice) haptics?.reject()
+        notice = refused
         if (drop.buttons != current) {
             arranged = drop.buttons
             haptics?.itemMove()
@@ -182,24 +194,24 @@ internal class BarEditorState(
         // From where the finger left it, in the same frame.
         heldAt?.let { tiles[action]?.startFrom(it) }
         held = null
-        isRefused = false
+        notice = null
         finger = null
     }
 
-    /** Puts [action] at the bar's end without a drag. False if the bar has no room. */
+    /** Puts [action] on the bar without a drag. False if the bar has no room. */
     fun add(action: BarAction): Boolean {
         if (held != null || action in buttons) return true
         if (isFull) {
-            isRefused = true
+            notice = BarNotice.Full
             haptics?.reject()
             return false
         }
-        change(buttons.with(action, buttons.size + 1))
+        change(buttons.adding(action))
         return true
     }
 
     fun remove(action: BarAction) {
-        if (held == null && action in buttons) change(buttons.without(action))
+        if (held == null && action.isRemovable && action in buttons) change(buttons.without(action))
     }
 
     /** Moves [action] one place along the bar. False at its end. */
@@ -217,13 +229,13 @@ internal class BarEditorState(
     }
 
     fun select(action: BarAction?) {
-        isRefused = false
+        notice = null
         selected = action?.takeIf { it != selected }
     }
 
     private fun change(to: BarButtons) {
         arranged = to
-        isRefused = false
+        notice = null
         if (selected?.let { it !in to } == true) selected = null
         haptics?.itemMove()
         onChange(to)

@@ -174,7 +174,7 @@ private fun SampleBar(
             ),
         editor = TextFieldValue(),
         actions = remember { BarActions() },
-        tabCount = titles.size,
+        tabCount = SAMPLE_TAB_COUNT,
         tabs =
             titles.mapIndexed { index, title ->
                 TabStripItem("sample$index", title, isActive = index == 1, host = title)
@@ -230,6 +230,9 @@ private fun PageSketch(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** As many as [SampleBar] has titles for. */
+internal const val SAMPLE_TAB_COUNT = 3
 
 /** A site that is nobody's (RFC 2606). */
 private const val SAMPLE_HOST = "example.com"

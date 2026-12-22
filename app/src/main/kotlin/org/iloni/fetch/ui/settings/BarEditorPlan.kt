@@ -30,8 +30,6 @@ internal data class BarEditorSizes(
 internal data class BarEditorPlan(
     val onBar: Map<BarAction, Offset>,
     val address: Rect,
-    /** The bar's own controls at its end, which stay there. */
-    val fixed: List<Offset>,
     val barHeight: Float,
     val inTray: Map<BarAction, Offset>,
     val trayCellWidth: Float,
@@ -40,15 +38,14 @@ internal data class BarEditorPlan(
     fun centerOf(action: BarAction): Offset? = onBar[action] ?: inTray[action]
 }
 
-/** The editor's plan with [buttons] on a bar that ends in [fixed] controls of its own. */
+/** The editor's plan with [buttons] on the bar. */
 internal fun barEditorPlan(
     buttons: BarButtons,
-    fixed: Int,
     sizes: BarEditorSizes,
 ): BarEditorPlan {
     val room = (sizes.width - sizes.inset * 2).coerceAtLeast(sizes.addressMin)
     val widths =
-        buttons.before.map { sizes.button } + sizes.addressMin + List(buttons.after.size + fixed) { sizes.button }
+        buttons.before.map { sizes.button } + sizes.addressMin + buttons.after.map { sizes.button }
     val addressAt = buttons.before.size
 
     // Which row each item is in, filled one after the other.
@@ -90,7 +87,6 @@ internal fun barEditorPlan(
                 action to centers[if (index < addressAt) index else index + 1]!!
             },
         address = address,
-        fixed = centers.takeLast(fixed).map { it!! },
         barHeight = barHeight,
         inTray =
             offBar.withIndex().associate { (index, action) ->
@@ -119,6 +115,11 @@ internal sealed interface BarDrop {
     data class Full(
         override val buttons: BarButtons,
     ) : BarDrop
+
+    /** Off the bar, which the action cannot leave, so it keeps a place there. */
+    data class Stays(
+        override val buttons: BarButtons,
+    ) : BarDrop
 }
 
 /**
@@ -131,17 +132,17 @@ internal fun dropAt(
     center: Offset,
     buttons: BarButtons,
     capacity: Int,
-    fixed: Int,
     sizes: BarEditorSizes,
     reach: Float,
     reluctance: Float,
 ): BarDrop {
     val rest = buttons.without(action)
-    if (center.y > barEditorPlan(buttons, fixed, sizes).barHeight + reach) return BarDrop.Placed(rest)
+    val isOff = center.y > barEditorPlan(buttons, sizes).barHeight + reach
+    if (isOff) return if (action.isRemovable) BarDrop.Placed(rest) else BarDrop.Stays(buttons)
     if (rest.size >= capacity) return BarDrop.Full(rest)
 
     fun distance(candidate: BarButtons): Float =
-        (barEditorPlan(candidate, fixed, sizes).onBar.getValue(action) - center).getDistance()
+        (barEditorPlan(candidate, sizes).onBar.getValue(action) - center).getDistance()
     // The address has a place too.
     val nearest = (0..rest.size + 1).map { rest.with(action, it) }.distinct().minBy(::distance)
     val stays = action in buttons && distance(nearest) + reluctance > distance(buttons)

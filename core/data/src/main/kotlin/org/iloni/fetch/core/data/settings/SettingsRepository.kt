@@ -132,7 +132,7 @@ internal class DataStoreSettingsRepository(
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
                     customBarButtons =
                         BarForm.entries
-                            .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it) } }
+                            .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it, form) } }
                             .toMap(),
                 )
             }

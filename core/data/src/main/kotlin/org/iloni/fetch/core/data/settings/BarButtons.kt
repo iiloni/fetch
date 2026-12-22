@@ -7,6 +7,11 @@ package org.iloni.fetch.core.data.settings
 enum class BarAction(
     val id: String,
 ) {
+    /** The open tabs' count, which opens the tab switcher. */
+    Tabs("tabs"),
+
+    /** The overflow menu. The one button a bar always has, as the menu leads to everything else. */
+    Menu("menu"),
     Back("back"),
     Forward("forward"),
     Reload("reload"),
@@ -24,6 +29,11 @@ enum class BarAction(
     Settings("settings"),
     ;
 
+    val isRemovable: Boolean get() = this != Menu
+
+    /** One of the bar's own controls, which it goes on showing however narrow it is. */
+    val isControl: Boolean get() = this == Tabs || this == Menu
+
     companion object {
         fun byId(id: String): BarAction? = entries.firstOrNull { it.id == id }
     }
@@ -40,26 +50,26 @@ enum class ExpandedBarStyle {
 
 /**
  * The forms the full bar takes, each with buttons of its own: what suits a wide address row would
- * leave no room for the host on a phone's pill. [capacity] is the most buttons it is given; a
- * narrow window shows fewer.
+ * leave no room for the host on a phone's pill. [capacity] is the most buttons it is given, the tab
+ * count and the menu among them; a narrow window shows fewer.
  */
 enum class BarForm(
     val capacity: Int,
     val defaultButtons: BarButtons,
 ) {
     /** The Compact tier's pill. */
-    Pill(capacity = 3, defaultButtons = BarButtons()),
+    Pill(capacity = 5, defaultButtons = BarButtons(after = listOf(BarAction.Tabs, BarAction.Menu))),
 
     /** The Expanded tier's URL pill, in [ExpandedBarStyle.OneRow]. */
-    OneRow(capacity = 5, defaultButtons = BarButtons()),
+    OneRow(capacity = 6, defaultButtons = BarButtons(after = listOf(BarAction.Menu))),
 
     /** The Expanded tier's address row, in [ExpandedBarStyle.TwoRows]. */
     TwoRows(
-        capacity = 10,
+        capacity = 11,
         defaultButtons =
             BarButtons(
                 before = listOf(BarAction.Back, BarAction.Forward, BarAction.Reload),
-                after = listOf(BarAction.Bookmark),
+                after = listOf(BarAction.Bookmark, BarAction.Menu),
             ),
     ),
 }
@@ -77,9 +87,19 @@ data class BarButtons(
 
     fun without(action: BarAction): BarButtons = BarButtons(before - action, after - action)
 
-    /** The first [count] in reading order. */
-    fun take(count: Int): BarButtons =
-        BarButtons(before.take(count), after.take((count - before.size).coerceAtLeast(0)))
+    /** Those shown where there is room for [count]: the bar's own controls, and the first of the others. */
+    fun fitting(count: Int): BarButtons {
+        val (controls, others) = all.partition { it.isControl }
+        val shown = controls + others.take((count - controls.size).coerceAtLeast(0))
+        return filter { it in shown }
+    }
+
+    /** With [action] at the bar's end, but for the controls that end it. */
+    fun adding(action: BarAction): BarButtons {
+        val rest = without(action)
+        val ending = rest.after.takeLastWhile { it.isControl }.size
+        return rest.with(action, rest.size + 1 - if (action == BarAction.Menu) 0 else ending)
+    }
 
     fun filter(keep: (BarAction) -> Boolean): BarButtons = BarButtons(before.filter(keep), after.filter(keep))
 
@@ -119,17 +139,27 @@ data class BarButtons(
             at: Int,
         ): List<BarAction> = toMutableList().apply { add(at, action) }
 
-        /** What [encode] wrote, without the actions this version does not know and any repeats. */
-        internal fun decode(stored: String): BarButtons {
+        /**
+         * What [encode] wrote for [form], without the actions this version does not know and any repeats. One
+         * without the menu is not a bar the user made, so it gets back the controls [form] comes with.
+         */
+        internal fun decode(
+            stored: String,
+            form: BarForm,
+        ): BarButtons {
             val items = stored.split(SEPARATOR).map(String::trim)
             val address = items.indexOf(ADDRESS)
             val seen = mutableSetOf<BarAction>()
 
             fun known(ids: List<String>) = ids.mapNotNull(BarAction::byId).filter(seen::add)
-            return BarButtons(
-                before = known(items.take(address.coerceAtLeast(0))),
-                after = known(items.drop(address + 1)),
-            )
+            val buttons =
+                BarButtons(
+                    before = known(items.take(address.coerceAtLeast(0))),
+                    after = known(items.drop(address + 1)),
+                )
+            if (BarAction.Menu in buttons) return buttons
+            val controls = form.defaultButtons.all.filter { it.isControl && it !in buttons }
+            return buttons.copy(after = buttons.after + controls)
         }
     }
 }

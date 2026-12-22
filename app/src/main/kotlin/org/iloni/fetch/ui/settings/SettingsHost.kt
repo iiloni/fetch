@@ -53,7 +53,7 @@ import org.iloni.fetch.ui.rememberBackPreview
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
  * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
- * [updatesContent] and [sitesContent] go to [SettingsScreen].
+ * [foldsBetweenTiers], [updatesContent] and [sitesContent] go to [SettingsScreen].
  */
 @Composable
 fun SettingsHost(
@@ -67,6 +67,7 @@ fun SettingsHost(
     onOpenLink: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
+    foldsBetweenTiers: Boolean = false,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
     openPage: SettingsPage = SettingsPage.First,
@@ -208,6 +209,7 @@ fun SettingsHost(
                 onBack = goBack,
                 pageBack = { pageBack.progress },
                 tier = tier,
+                foldsBetweenTiers = foldsBetweenTiers,
                 appIcon = appIcon,
                 appIconChoices = appIcons.choices,
                 clearing = clearsRunning > 0,

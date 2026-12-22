@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
@@ -47,11 +48,13 @@ import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.NAV_BACK_TAG
 import org.iloni.fetch.ui.bar.NAV_FORWARD_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -85,7 +88,7 @@ class BarButtonsScreenTest {
         form: BarForm = BarForm.Pill,
         withDownloads: Boolean = true,
     ) {
-        settings.current.value = BrowserSettings(customBarButtons = mapOf(form to buttons))
+        use(buttons, form)
         compose.setContent {
             FetchTheme {
                 BrowserScreen(
@@ -99,6 +102,16 @@ class BarButtonsScreenTest {
                 )
             }
         }
+    }
+
+    /** With the bar's own controls at its end, unless [buttons] has the menu somewhere. */
+    private fun use(
+        buttons: BarButtons,
+        form: BarForm = BarForm.Pill,
+    ) {
+        val controls = form.defaultButtons.all.filter { it.isControl && BarAction.Menu !in buttons }
+        settings.current.value =
+            BrowserSettings(customBarButtons = mapOf(form to buttons.copy(after = buttons.after + controls)))
     }
 
     private fun load(finish: Boolean = true): FakeEngineSession {
@@ -175,11 +188,7 @@ class BarButtonsScreenTest {
         compose.onNodeWithTag(NAV_FORWARD_TAG).assertExists()
 
         compose.runOnIdle {
-            settings.current.value =
-                BrowserSettings(
-                    customBarButtons =
-                        mapOf(BarForm.Pill to BarButtons(before = listOf(BarAction.Back, BarAction.Forward))),
-                )
+            use(BarButtons(before = listOf(BarAction.Back, BarAction.Forward)))
         }
         compose.waitForIdle()
         compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
@@ -223,6 +232,59 @@ class BarButtonsScreenTest {
         load()
         button(BarAction.Downloads).assertDoesNotExist()
         button(BarAction.Share).assertExists()
+    }
+
+    @Test
+    fun theMenuOpensOverItsButtonWhereverThatIs() {
+        show(BarButtons(before = listOf(BarAction.Menu), after = listOf(BarAction.Tabs)))
+        load()
+        assertTrue(left(MENU_BUTTON_TAG) < left(ADDRESS_TAG))
+        assertTrue(left(ADDRESS_TAG) < left(TAB_COUNT_TAG))
+        openMenu()
+        val menu = compose.onNodeWithTag(MENU_TAG).getBoundsInRoot()
+        assertEquals(left(BAR_TAG).value, menu.left.value, 1f)
+
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { use(BarButtons()) }
+        openMenu()
+        val bar = compose.onNodeWithTag(BAR_TAG).getBoundsInRoot()
+        val atEnd = compose.onNodeWithTag(MENU_TAG).getBoundsInRoot()
+        assertEquals(bar.right.value, atEnd.right.value, 1f)
+    }
+
+    @Test
+    fun withoutTheTabCountTheMenuAndTheAddressLeadToTheTabs() {
+        show(BarButtons(after = listOf(BarAction.Menu)))
+        load()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+        val actions = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertTrue(actions.any { it.label == "Show all tabs" })
+        openMenu()
+        compose.onNodeWithTag(MENU_TABS_TAG).assertTextEquals("Show all tabs").performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+    }
+
+    @Test
+    fun withTheTabCountTheMenuDoesNotRepeatIt() {
+        show(BarButtons())
+        load()
+        openMenu()
+        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun besideATabStripTheCountIsThereForTheAsking() {
+        show(BarButtons(), window = TABLET, form = BarForm.OneRow)
+        load()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
+        openMenu()
+        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+
+        compose.runOnIdle { use(BarButtons(after = listOf(BarAction.Tabs, BarAction.Menu)), BarForm.OneRow) }
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
     }
 
     @Test

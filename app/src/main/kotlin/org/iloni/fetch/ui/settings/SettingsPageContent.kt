@@ -49,6 +49,7 @@ internal fun SettingsPageBody(
     actions: SettingsActions,
     onOpenPage: (SettingsPage) -> Unit,
     tier: LayoutTier,
+    foldsBetweenTiers: Boolean,
     scroll: ScrollState,
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
@@ -60,11 +61,16 @@ internal fun SettingsPageBody(
         }
 
         SettingsPage.Toolbar -> {
-            ToolbarPage(state.settings, actions, onOpenEditor = { onOpenPage(SettingsPage.ToolbarEditor) })
+            ToolbarPage(
+                state.settings,
+                actions,
+                hasLayouts = foldsBetweenTiers || tier == LayoutTier.Expanded,
+                onOpenEditor = { onOpenPage(SettingsPage.ToolbarEditor) },
+            )
         }
 
         SettingsPage.ToolbarEditor -> {
-            BarEditorPage(state.settings, actions, tier, scroll)
+            BarEditorPage(state.settings, actions, tier, foldsBetweenTiers, scroll)
         }
 
         SettingsPage.Appearance -> {
@@ -129,12 +135,20 @@ private fun SearchPage(
 private fun ToolbarPage(
     settings: BrowserSettings,
     actions: SettingsActions,
+    hasLayouts: Boolean,
     onOpenEditor: () -> Unit,
 ) {
     SettingsGroup {
         SettingsPageRow(
             title = stringResource(R.string.settings_page_toolbar_editor),
-            detail = stringResource(R.string.settings_toolbar_editor_detail),
+            detail =
+                stringResource(
+                    if (hasLayouts) {
+                        R.string.settings_toolbar_editor_detail
+                    } else {
+                        R.string.settings_toolbar_editor_detail_phone
+                    },
+                ),
             onClick = onOpenEditor,
             modifier = Modifier.testTag(SETTINGS_TOOLBAR_EDITOR_TAG),
         )

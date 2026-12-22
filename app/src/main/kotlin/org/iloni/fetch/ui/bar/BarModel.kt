@@ -247,16 +247,13 @@ fun FetchSpacing.barHeight(form: BarForm): Dp =
     if (form == BarForm.TwoRows) pillHeight + touchTarget + pillInset else pillHeight
 
 /**
- * How many buttons fit on a bar of this form [width] wide beside its own controls, leaving the address
- * enough room to be read: at most its [BarForm.capacity].
+ * How many buttons fit on a bar of this form [width] wide, its own controls among them, leaving the
+ * address enough room to be read: at most its [BarForm.capacity].
  */
 internal fun BarForm.buttonsThatFit(width: Dp): Int {
-    val room = width - PILL_INSETS - BUTTON * controls - addressMin
+    val room = width - PILL_INSETS - addressMin
     return (room / BUTTON).toInt().coerceIn(0, capacity)
 }
-
-/** What always stands at the bar's end: the menu, and on a phone's pill the tab count. */
-private val BarForm.controls: Int get() = if (this == BarForm.Pill) 2 else 1
 
 /** The lock and a host of a dozen characters, or more where there is plenty of room. */
 private val BarForm.addressMin: Dp get() = if (this == BarForm.TwoRows) 200.dp else 144.dp

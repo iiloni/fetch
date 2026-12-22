@@ -39,26 +39,28 @@ class DataStoreSettingsRepositoryTest {
             assertFalse(settings.siteTint)
             // The bar as it was before it could be changed.
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
-            assertEquals(BarButtons(), settings.barButtons(BarForm.Pill))
-            assertEquals(BarButtons(), settings.barButtons(BarForm.OneRow))
+            val controls = listOf(BarAction.Tabs, BarAction.Menu)
+            assertEquals(BarButtons(after = controls), settings.barButtons(BarForm.Pill))
+            assertEquals(BarButtons(after = listOf(BarAction.Menu)), settings.barButtons(BarForm.OneRow))
         }
 
     @Test
     fun eachBarKeepsButtonsOfItsOwn() =
         runTest {
             val repository = DataStoreSettingsRepository(store())
-            val pill = BarButtons(before = listOf(BarAction.Share), after = listOf(BarAction.Reload))
+            val pill = BarButtons(before = listOf(BarAction.Share), after = listOf(BarAction.Reload, BarAction.Menu))
+            val bare = BarButtons(after = listOf(BarAction.Menu))
 
             repository.setExpandedBarStyle(ExpandedBarStyle.TwoRows)
             repository.setBarButtons(BarForm.Pill, pill)
-            // An empty bar is a choice too, where the default has buttons.
-            repository.setBarButtons(BarForm.TwoRows, BarButtons())
+            // A bare bar is a choice too, where the default has buttons.
+            repository.setBarButtons(BarForm.TwoRows, bare)
 
             val settings = repository.settings.first()
             assertEquals(ExpandedBarStyle.TwoRows, settings.expandedBarStyle)
             assertEquals(pill, settings.barButtons(BarForm.Pill))
-            assertEquals(BarButtons(), settings.barButtons(BarForm.OneRow))
-            assertEquals(BarButtons(), settings.barButtons(BarForm.TwoRows))
+            assertEquals(BarForm.OneRow.defaultButtons, settings.barButtons(BarForm.OneRow))
+            assertEquals(bare, settings.barButtons(BarForm.TwoRows))
 
             repository.setBarButtons(BarForm.TwoRows, BarForm.TwoRows.defaultButtons)
             repository.setBarButtons(BarForm.Pill, BarForm.Pill.defaultButtons)
@@ -78,11 +80,14 @@ class DataStoreSettingsRepositoryTest {
             val settings = DataStoreSettingsRepository(store).settings.first()
 
             assertEquals(
-                BarButtons(before = listOf(BarAction.Back), after = listOf(BarAction.Share)),
+                BarButtons(
+                    before = listOf(BarAction.Back),
+                    after = listOf(BarAction.Share, BarAction.Tabs, BarAction.Menu),
+                ),
                 settings.barButtons(BarForm.Pill),
             )
             assertEquals(
-                BarButtons(after = listOf(BarAction.Reload, BarAction.Share)),
+                BarButtons(after = listOf(BarAction.Reload, BarAction.Share, BarAction.Menu)),
                 settings.barButtons(BarForm.OneRow),
             )
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)

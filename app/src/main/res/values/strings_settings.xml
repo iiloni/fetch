@@ -32,6 +32,7 @@
     <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
 
     <string name="settings_toolbar_editor_detail">Choose its buttons and layout</string>
+    <string name="settings_toolbar_editor_detail_phone">Choose and arrange its buttons</string>
     <string name="bar_editor_phone">Phone</string>
     <string name="bar_editor_unfolded">Unfolded</string>
     <string name="bar_editor_layout">Layout</string>
@@ -45,6 +46,7 @@
     <string name="bar_editor_tray">More buttons</string>
     <string name="bar_editor_hint">Hold and drag to arrange, or tap a button.</string>
     <string name="bar_editor_full">The bar is full. Take a button off first.</string>
+    <string name="bar_editor_menu_stays">The menu always stays on the bar.</string>
     <string name="bar_editor_address">Address</string>
     <string name="bar_editor_add">Add to the bar</string>
     <string name="bar_editor_remove">Take off the bar</string>
@@ -53,8 +55,6 @@
     <string name="bar_editor_more">Show what it can do</string>
     <string name="bar_editor_place">On the bar, %1$d of %2$d</string>
     <string name="bar_editor_reset">Reset to default</string>
-    <string name="bar_editor_reset_detail">Puts this layout’s buttons back as they came.</string>
-    <string name="bar_editor_footer">Buttons on the bar leave the menu. Any that a narrow screen has no room for stay in it.</string>
     <string name="bar_editor_sample_one">Recipes</string>
     <string name="bar_editor_sample_two">Example</string>
     <string name="bar_editor_sample_three">Trains</string>

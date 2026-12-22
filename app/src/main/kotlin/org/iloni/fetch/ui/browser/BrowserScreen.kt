@@ -907,6 +907,7 @@ fun BrowserScreen(
                     hooks =
                         ActionHooks(
                             onBack = tabBack,
+                            onTabs = ::openSwitcher,
                             onNewTab = ::openNewTab,
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
@@ -1169,7 +1170,15 @@ fun BrowserScreen(
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
                     actions = menuActions(pageActions, onBar = barAnchor.buttons, closing),
-                    items = menuItems(pageActions, onBar = barAnchor.buttons, tabs, controller, closing),
+                    items =
+                        menuItems(
+                            pageActions,
+                            onBar = barAnchor.buttons,
+                            hasStrip = tier == LayoutTier.Expanded,
+                            tabs,
+                            controller,
+                            closing,
+                        ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },

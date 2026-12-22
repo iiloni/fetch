@@ -70,6 +70,7 @@
     <string name="menu_share_chooser">Share page</string>
     <string name="menu_bookmark_add">Bookmark this page</string>
     <string name="menu_bookmark_remove">Remove bookmark</string>
+    <string name="action_tabs">Tabs</string>
     <string name="action_bookmark">Bookmark</string>
     <string name="menu_bookmarks">Bookmarks</string>
     <string name="menu_history">History</string>

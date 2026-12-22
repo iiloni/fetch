@@ -154,7 +154,8 @@ class SettingsActions(
  * Appearance offers the [appIconChoices], [appIcon] being the one in use, when there is a choice.
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
  * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
- * page, and [sitesContent] every site's settings, shown as the Sites page. [pageBack] is how far a
+ * page, and [sitesContent] every site's settings, shown as the Sites page. A device that
+ * [foldsBetweenTiers] has the toolbar of either to customize, any other only its own. [pageBack] is how far a
  * Back gesture has taken a page opened from another one toward that one.
  */
 @Composable
@@ -168,6 +169,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
+    foldsBetweenTiers: Boolean = false,
     appIcon: AppIcon = AppIcon.Stable,
     appIconChoices: List<AppIcon> = emptyList(),
     clearing: Boolean = false,
@@ -189,6 +191,7 @@ fun SettingsScreen(
             actions = actions,
             onOpenPage = onPageChange,
             tier = tier,
+            foldsBetweenTiers = foldsBetweenTiers,
             scroll = scrolls.getValue(shown),
             onClearRequest = { clearDialogOpen = true },
             updatesContent = updatesContent,

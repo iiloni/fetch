@@ -3,6 +3,8 @@ package org.iloni.fetch.tier
 import org.iloni.fetch.tier.LayoutTier.Compact
 import org.iloni.fetch.tier.LayoutTier.Expanded
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -114,6 +116,18 @@ class LayoutTierPolicyTest {
         assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 410f, folds = listOf(BOOK))))
         assertEquals(Compact, tier(WindowGeometry(widthDp = 750f, heightDp = 479f, folds = listOf(BOOK))))
         assertEquals(Expanded, tier(WindowGeometry(widthDp = 560f, heightDp = 480f, folds = listOf(BOOK))))
+    }
+
+    @Test
+    fun onlyABookStyleFoldableFoldsBetweenTiers() {
+        assertTrue(LayoutTierPolicy.foldsBetweenTiers(FOLD7_COVER, hasHinge = true))
+        assertTrue(LayoutTierPolicy.foldsBetweenTiers(FOLD7_INNER, hasHinge = true))
+        assertTrue("not every foldable reports its hinge", LayoutTierPolicy.foldsBetweenTiers(FOLD7_INNER, false))
+        assertFalse(LayoutTierPolicy.foldsBetweenTiers(PHONE_PORTRAIT, hasHinge = false))
+        assertFalse(LayoutTierPolicy.foldsBetweenTiers(TAB_S8_PLUS_LANDSCAPE, hasHinge = false))
+        // A flip phone, open.
+        val flip = PHONE_PORTRAIT.copy(folds = listOf(TABLETOP.copy(state = FoldState.Flat)))
+        assertFalse(LayoutTierPolicy.foldsBetweenTiers(flip, hasHinge = true))
     }
 
     @Test

@@ -32,6 +32,8 @@ data class BrowserAction(
 val BarAction.title: Int
     get() =
         when (this) {
+            BarAction.Tabs -> R.string.action_tabs
+            BarAction.Menu -> R.string.bar_menu
             BarAction.Back -> R.string.bar_back
             BarAction.Forward -> R.string.menu_forward
             BarAction.Reload -> R.string.menu_reload
@@ -53,6 +55,8 @@ val BarAction.title: Int
 val BarAction.icon: ImageVector
     get() =
         when (this) {
+            BarAction.Tabs -> FetchIcons.Tabs
+            BarAction.Menu -> FetchIcons.More
             BarAction.Back -> FetchIcons.ArrowBack
             BarAction.Forward -> FetchIcons.ArrowForward
             BarAction.Reload -> FetchIcons.Refresh

@@ -2,9 +2,12 @@ package org.iloni.fetch.core.data.settings
 
 import org.iloni.fetch.core.data.settings.BarAction.Back
 import org.iloni.fetch.core.data.settings.BarAction.Forward
+import org.iloni.fetch.core.data.settings.BarAction.Menu
 import org.iloni.fetch.core.data.settings.BarAction.Reload
 import org.iloni.fetch.core.data.settings.BarAction.Share
+import org.iloni.fetch.core.data.settings.BarAction.Tabs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,14 +37,51 @@ class BarButtonsTest {
 
     @Test
     fun whatIsStoredComesBack() {
-        for (buttons in listOf(bar, BarButtons(), BarButtons(after = BarAction.entries))) {
-            assertEquals(buttons, BarButtons.decode(buttons.encode()))
+        val menuAlone = BarButtons(before = listOf(Menu))
+        for (buttons in listOf(bar.with(Menu, 0), menuAlone, BarButtons(after = BarAction.entries))) {
+            for (form in BarForm.entries) assertEquals(buttons, BarButtons.decode(buttons.encode(), form))
         }
     }
 
     @Test
+    fun oneStoredWithoutTheMenuGetsItsFormsControls() {
+        assertEquals(bar.copy(after = listOf(Reload, Tabs, Menu)), BarButtons.decode(bar.encode(), BarForm.Pill))
+        assertEquals(bar.copy(after = listOf(Reload, Menu)), BarButtons.decode(bar.encode(), BarForm.OneRow))
+        assertEquals(BarForm.Pill.defaultButtons, BarButtons.decode("", BarForm.Pill))
+        // Taken off by the user, the tab count stays off.
+        assertFalse(Tabs in BarButtons.decode("back,address,menu", BarForm.Pill))
+    }
+
+    @Test
+    fun aNarrowBarKeepsItsControlsWhereverTheyAre() {
+        val buttons = BarButtons(before = listOf(Menu, Back, Forward), after = listOf(Reload, Tabs))
+        assertEquals(buttons, buttons.fitting(5))
+        assertEquals(BarButtons(listOf(Menu, Back), listOf(Tabs)), buttons.fitting(3))
+        assertEquals(BarButtons(listOf(Menu), listOf(Tabs)), buttons.fitting(0))
+    }
+
+    @Test
+    fun oneAddedGoesBeforeTheControlsThatEndTheBar() {
+        val pill = BarForm.Pill.defaultButtons
+        assertEquals(listOf(Share, Tabs, Menu), pill.adding(Share).after)
+        assertEquals(
+            listOf(Share, Tabs, Menu),
+            pill
+                .without(Tabs)
+                .adding(Share)
+                .adding(Tabs)
+                .after,
+        )
+        val moved = BarButtons(before = listOf(Menu), after = listOf(Tabs, Reload))
+        assertEquals(BarButtons(listOf(Menu), listOf(Tabs, Reload, Share)), moved.adding(Share))
+    }
+
+    @Test
     fun theDefaultsFitTheirBarsAndIdsAreUnique() {
-        for (form in BarForm.entries) assertTrue(form.defaultButtons.size <= form.capacity)
+        for (form in BarForm.entries) {
+            assertTrue(form.defaultButtons.size <= form.capacity)
+            assertTrue(Menu in form.defaultButtons)
+        }
         assertEquals(
             BarAction.entries.size,
             BarAction.entries

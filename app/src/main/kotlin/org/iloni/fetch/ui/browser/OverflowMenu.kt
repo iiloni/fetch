@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -132,7 +131,9 @@ fun OverflowMenu(
                         // Read here, in layout, so the menu follows the pill without recomposing.
                         // Closing, it stays put: the pill may be off to edit an address or find.
                         if (open) last.pill = anchor?.bounds?.takeUnless { it.isEmpty }?.translate(-origin.value)
+                        if (open) last.button = anchor?.menuButton?.takeUnless { it.isEmpty }?.translate(-origin.value)
                         val pill = last.pill
+                        val button = last.button
                         val bottom =
                             if (pill != null) {
                                 pill.top.roundToInt() - spacing.pillMargin.roundToPx()
@@ -147,19 +148,19 @@ fun OverflowMenu(
                                     maxHeight = (bottom - top).coerceAtLeast(0),
                                 ),
                             )
+                        // Its edge over the button's, out to the pill's own where the button is at an end of it,
+                        // and spreading toward the pill's middle.
+                        val inset = spacing.pillInset.toPx()
                         val x =
                             when {
                                 pill == null && side == UrlPillSide.Left -> left
                                 pill == null -> right - menu.width
-                                layoutDirection == LayoutDirection.Rtl -> pill.left.roundToInt()
-                                else -> pill.right.roundToInt() - menu.width
+                                button == null -> pill.right.roundToInt() - menu.width
+                                button.center.x < pill.center.x -> (button.left - inset).roundToInt()
+                                else -> (button.right + inset).roundToInt() - menu.width
                             }.coerceIn(left, (right - menu.width).coerceAtLeast(left))
-                        if (pill != null && menu.width > 0) {
-                            // The button ends the pill's row, inset by the pill's padding.
-                            val inset = (spacing.pillInset + spacing.touchTarget / 2).toPx()
-                            val button =
-                                if (layoutDirection == LayoutDirection.Rtl) pill.left + inset else pill.right - inset
-                            buttonFraction.floatValue = ((button - x) / menu.width).coerceIn(0f, 1f)
+                        if (pill != null && button != null && menu.width > 0) {
+                            buttonFraction.floatValue = ((button.center.x - x) / menu.width).coerceIn(0f, 1f)
                         }
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             menu.place(x, (bottom - menu.height).coerceAtLeast(top))
@@ -200,6 +201,7 @@ private class LastMenu {
     var items: List<MenuItem> = emptyList()
     var actions: List<MenuAction> = emptyList()
     var pill: Rect? = null
+    var button: Rect? = null
 }
 
 /** [live] is whether it can be tapped at all; it looks the same either way. */
@@ -301,6 +303,7 @@ const val MENU_TAG = "overflow_menu"
 const val MENU_DESKTOP_TAG = "menu_desktop"
 const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_SITE_TAG = "menu_site"
+const val MENU_TABS_TAG = "menu_tabs"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"
 const val MENU_NEW_PRIVATE_TAB_TAG = "menu_new_private_tab"
 const val MENU_CLOSE_TAB_TAG = "menu_close_tab"

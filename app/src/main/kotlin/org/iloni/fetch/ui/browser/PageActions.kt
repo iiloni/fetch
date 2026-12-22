@@ -32,6 +32,7 @@ import org.iloni.fetch.ui.library.toggle
 internal class ActionHooks(
     /** Back in the tab, while there is anywhere to go. */
     val onBack: (() -> Unit)?,
+    val onTabs: () -> Unit,
     val onNewTab: (isPrivate: Boolean) -> Unit,
     val onShare: () -> Unit,
     val onToggleBookmark: () -> Unit,
@@ -108,6 +109,8 @@ internal fun pageActions(
     ) = BrowserAction(id, stringResource(id.title), id.icon, onClick, enabled, checked, detail = detail)
 
     return listOfNotNull(
+        // On the bar it is the count, and says so there.
+        action(BarAction.Tabs, onClick = hooks.onTabs).copy(label = stringResource(R.string.bar_show_tabs)),
         action(BarAction.Back, onClick = { hooks.onBack?.invoke() }, enabled = hooks.onBack != null),
         action(BarAction.Forward, onClick = controller::goForward, enabled = page.canGoForward),
         if (page.isLoading) {
@@ -204,19 +207,22 @@ internal fun menuActions(
 
 /**
  * The menu's rows, without what has its button [onBar]: every other action, then closing the tab,
- * which the bar does not offer.
+ * which the bar does not offer. A tab strip ([hasStrip]) shows the tabs already.
  */
 @Composable
 internal fun menuItems(
     actions: Map<BarAction, BrowserAction>,
     onBar: BarButtons,
+    hasStrip: Boolean,
     tabs: BrowserTabsState,
     controller: BrowserController,
     menu: MenuClosing,
 ): List<MenuItem> =
     buildList {
         val lone = listOfNotNull(menuIcons(actions, onBar).singleOrNull())
-        for (action in lone + MENU_ROWS.mapNotNull { actions[it] }.filter { it.id !in onBar }) {
+        val rows = MENU_ROWS.mapNotNull { actions[it] }.filter { it.id !in onBar }
+        for (action in lone + rows) {
+            if (hasStrip && action.id == BarAction.Tabs) continue
             add(
                 MenuItem(
                     label = action.label,
@@ -260,6 +266,7 @@ private val MENU_ICONS = listOf(BarAction.Forward, BarAction.Reload, BarAction.S
 /** Back is not among them: off the bar, it floats above it with Forward. */
 private val MENU_ROWS =
     listOf(
+        BarAction.Tabs,
         BarAction.NewTab,
         BarAction.NewPrivateTab,
         BarAction.Bookmarks,
@@ -278,6 +285,7 @@ private val MENU_TAGS =
         BarAction.Reload to MENU_RELOAD_TAG,
         BarAction.Share to MENU_SHARE_TAG,
         BarAction.Bookmark to MENU_BOOKMARK_TAG,
+        BarAction.Tabs to MENU_TABS_TAG,
         BarAction.NewTab to MENU_NEW_TAB_TAG,
         BarAction.NewPrivateTab to MENU_NEW_PRIVATE_TAB_TAG,
         BarAction.Bookmarks to MENU_BOOKMARKS_TAG,

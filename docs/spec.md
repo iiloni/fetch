@@ -67,26 +67,35 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
-site, Dark page, Site settings and Settings.
+site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+these, to be put anywhere on it.
 
 - **Each form of the bar has its own buttons**: the phone's pill, the unfolded row and the two-row card
-  (see *Responsive tiers*). The first two start with none, so the bar is as it always was until it is changed, and the
-  card with Back, Forward and Reload before the address and Bookmark after it **(default)**.
-- **The address stays readable.** A phone's pill takes up to three, the unfolded row five, for which its
-  URL pill grows up to half the row, and the card ten; a narrow window shows fewer, leaving out the last
-  ones **(default)**.
+  (see *Responsive tiers*). The first two start with only their own controls (the tab count and the menu on the pill, the menu on
+  the row), so the bar is as it always was until it is changed, and the card with Back, Forward and Reload before
+  the address and Bookmark and the menu after it **(default)**.
+- **The address stays readable.** Beside the tab count and the menu, a phone's pill takes up to three, and beside
+  the menu the unfolded row takes five, for which its URL pill grows up to half the row, and the card ten; a
+  narrow window shows fewer, leaving out the last ones but never those two **(default)**.
+- **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
+  stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
+  address, and a swipe up on the pill opens the switcher as ever. Unfolded, where the tab strip shows
+  the tabs, the count can be added **(default)**.
 - **A button on the bar leaves the menu**, and one there is no room for stays in it, so every action is always in
   one place or the other. Back and Forward leave their floating pill the same way, which goes once both
   have. A single icon left at the top of the menu becomes a row **(default)**.
 - A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
   in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one shows its name.
-- **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be, for a phone or unfolded, over
+- **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
   the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
   kept as the button is let go; Back, a second finger or a fold calls the drag off. Without dragging, a tap
   on a button in the tray adds it, and a tap on one on the bar offers Move earlier, Move later and
   Take off the bar, which assistive technology also has as actions. **Reset to default** is for the
   layout showing **(default)**.
+- **It shows the bar the device has**: the pill on a phone, the unfolded bar on a tablet. Only a foldable that opens
+  into the unfolded bar has a Phone / Unfolded switch, starting with the one in use. A flip phone, which opens
+  into a phone, has none.
 
 ### Suggestions
 

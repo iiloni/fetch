@@ -81,8 +81,10 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -114,6 +116,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
@@ -233,6 +236,10 @@ class BarAnchor {
     var buttons: BarButtons by mutableStateOf(BarButtons())
         internal set
 
+    /** Where the menu button is, in the root's pixels, for the menu to open from. */
+    var menuButton: Rect by mutableStateOf(Rect.Zero)
+        internal set
+
     /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
     var stripFace: GraphicsLayer? = null
         internal set
@@ -303,7 +310,7 @@ fun BrowserBar(
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
     style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
-    pinned: BarButtons = BarButtons(),
+    pinned: BarButtons = barForm(tier, style).defaultButtons,
     pageActions: Map<BarAction, BrowserAction> = emptyMap(),
     tooltips: HoldTooltipState? = null,
     swipeFollower: PillSwipeFollower? = null,
@@ -331,12 +338,12 @@ fun BrowserBar(
     ) {
         val expanded = tier == LayoutTier.Expanded
         // An action this browser has no use for (Downloads, on a screen without them) takes no place.
-        val offered = pinned.filter(pageActions::containsKey)
+        val offered = pinned.filter { it.isControl || it in pageActions }
         val offeredCount = offered.size.coerceAtMost(form.capacity)
         val urlPillWidth = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
         val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
         val fullWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
-        val shownButtons = offered.take(form.buttonsThatFit(fullWidth))
+        val shownButtons = offered.fitting(form.buttonsThatFit(fullWidth))
         if (anchor != null) SideEffect { anchor.buttons = shownButtons }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
@@ -448,7 +455,8 @@ fun BrowserBar(
             if (expanded) {
                 switcherAction(enabled = swipeable, actions)
             } else {
-                tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions)
+                tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions) +
+                    switcherAction(enabled = swipeable && BarAction.Tabs !in shownButtons, actions)
             }
         // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
@@ -541,6 +549,12 @@ fun BrowserBar(
                 label = "pill",
             ) { target ->
                 val resting = transition.targetState == EnterExitState.Visible
+                val onMenuPlace: ((LayoutCoordinates) -> Unit)? =
+                    if (anchor != null && resting && !offScreen) {
+                        { anchor.menuButton = Rect(it.positionInRoot(), it.size.toSize()) }
+                    } else {
+                        null
+                    }
                 KeyboardPrivacy(isPrivate) {
                     when (target) {
                         PillContent.Card -> {
@@ -562,14 +576,15 @@ fun BrowserBar(
                                 BrowsingRow(
                                     page,
                                     addresses,
-                                    tabCount = null,
+                                    tabCount,
                                     isPrivate,
                                     actions,
                                     tabActions,
-                                    before = shownButtons.before.mapNotNull(pageActions::get),
-                                    after = shownButtons.after.mapNotNull(pageActions::get),
+                                    buttons = shownButtons,
+                                    pageActions = pageActions,
                                     tooltips = tooltips,
                                     enabled = resting,
+                                    onMenuPlace = onMenuPlace,
                                     outlined = true,
                                 )
                             }
@@ -579,16 +594,17 @@ fun BrowserBar(
                             BrowsingPill(
                                 page,
                                 addresses,
-                                tabCount.takeUnless { expanded },
+                                tabCount,
                                 isPrivate,
                                 actions,
                                 tabActions,
-                                Modifier.width(browsingWidth),
-                                before = shownButtons.before.mapNotNull(pageActions::get),
-                                after = shownButtons.after.mapNotNull(pageActions::get),
+                                buttons = shownButtons,
+                                pageActions = pageActions,
                                 tooltips = tooltips,
                                 // Not again on its way out: a new tab's bar already has the address field.
                                 enabled = resting,
+                                onMenuPlace = onMenuPlace,
+                                modifier = Modifier.width(browsingWidth),
                             )
                         }
 
@@ -651,7 +667,8 @@ private fun FetchSpacing.fullBarWidth(
             expandedUrlPillWidth(
                 rowWidth,
                 reserved = md + tabStripMinWidth(pillInset, touchTarget),
-                buttons = touchTarget * buttons,
+                // The menu has always been there; the others widen it.
+                buttons = touchTarget * (buttons - 1).coerceAtLeast(0),
             )
         }
 
@@ -697,8 +714,8 @@ private fun <T> morphAcrossTiers(
 }
 
 /**
- * The Expanded tier opens the tab switcher with a swipe up and has no tab count, so
- * assistive technology reaches it through an action on the pill instead.
+ * The tab switcher opens with a swipe up where there is no tab count (the Expanded tier, or a pill the
+ * user took it off), so assistive technology reaches it through an action on the pill instead.
  */
 @Composable
 private fun switcherAction(
@@ -763,16 +780,16 @@ private const val PLACEHOLDER_TAB_ID = "placeholder"
 private fun BrowsingPill(
     page: PageChrome,
     addresses: AddressSlide,
-    /** Null in the Expanded tier, whose tab strip shows the tabs. */
-    tabCount: Int?,
+    tabCount: Int,
     isPrivate: Boolean,
     actions: BarActions,
     tabActions: List<CustomAccessibilityAction>,
+    buttons: BarButtons,
+    pageActions: Map<BarAction, BrowserAction>,
+    tooltips: HoldTooltipState?,
+    enabled: Boolean,
+    onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
-    before: List<BrowserAction> = emptyList(),
-    after: List<BrowserAction> = emptyList(),
-    tooltips: HoldTooltipState? = null,
-    enabled: Boolean = true,
 ) {
     Box(modifier.height(FetchTheme.spacing.pillHeight)) {
         BrowsingRow(
@@ -782,10 +799,11 @@ private fun BrowsingPill(
             isPrivate,
             actions,
             tabActions,
-            before,
-            after,
+            buttons,
+            pageActions,
             tooltips,
             enabled,
+            onMenuPlace,
             Modifier.fillMaxSize().padding(FetchTheme.spacing.pillInset),
         )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
@@ -813,26 +831,51 @@ private fun BrowsingCard(
     }
 }
 
-/** The address with the user's buttons [before] and [after] it, then the bar's own controls. */
+/** The address with the bar's [buttons] before and after it. */
 @Composable
 private fun BrowsingRow(
     page: PageChrome,
     addresses: AddressSlide,
-    tabCount: Int?,
+    tabCount: Int,
     isPrivate: Boolean,
     actions: BarActions,
     tabActions: List<CustomAccessibilityAction>,
-    before: List<BrowserAction>,
-    after: List<BrowserAction>,
+    buttons: BarButtons,
+    pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
     /** False on its way out, when the user's buttons take no more taps. */
     enabled: Boolean,
+    /** Follows the menu button, for the menu to open from. */
+    onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
     /** Draws the address as a field of its own, where the row is too wide for it to read as one. */
     outlined: Boolean = false,
 ) {
+    val button: @Composable (BarAction) -> Unit = { id ->
+        when (id) {
+            BarAction.Tabs -> {
+                TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
+            }
+
+            BarAction.Menu -> {
+                PillIconButton(
+                    icon = FetchIcons.More,
+                    label = stringResource(R.string.bar_menu),
+                    onClick = actions.onMenu,
+                    modifier =
+                        Modifier
+                            .then(onMenuPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
+                            .testTag(MENU_BUTTON_TAG),
+                )
+            }
+
+            else -> {
+                pageActions[id]?.let { PinnedButton(it, isPrivate, tooltips, enabled) }
+            }
+        }
+    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        before.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
+        buttons.before.forEach { button(it) }
         AddressButton(
             page,
             addresses,
@@ -843,21 +886,14 @@ private fun BrowsingRow(
                 .then(
                     if (outlined) {
                         Modifier
-                            .padding(start = if (before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
+                            .padding(start = if (buttons.before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
                             .border(1.dp, FetchTheme.colors.glassBorder, FetchTheme.shapes.pillInner)
                     } else {
                         Modifier
                     },
                 ).semantics { customActions = tabActions },
         )
-        after.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
-        if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
-        PillIconButton(
-            icon = FetchIcons.More,
-            label = stringResource(R.string.bar_menu),
-            onClick = actions.onMenu,
-            modifier = Modifier.testTag(MENU_BUTTON_TAG),
-        )
+        buttons.after.forEach { button(it) }
     }
 }
 

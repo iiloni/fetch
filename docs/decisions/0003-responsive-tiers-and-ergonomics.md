@@ -63,8 +63,16 @@ ordered list on either side of the address, and folding changes from one to the 
 differs from the form's default is stored, by stable ids, and ids this version does not know are dropped as it is
 read, so an action can be added or removed later. How many show is decided from the width at hand
 (`buttonsThatFit`), keeping room for the lock and a host; the menu asks the bar what it really shows
-(`BarAnchor.buttons`), so an action is never in neither. Bar and menu draw from one catalog
+(`BarAnchor.buttons`), so an action is never in neither. The tab count and the menu button are entries of the
+same list (`BarAction.isControl`), kept when room runs out; the menu cannot be removed, so a stored list
+without it is an older or damaged one and gets its form's controls back, while one with it but without the
+count is the user's choice. Bar and menu draw from one catalog
 (`BrowserAction`). **Revisit trigger:** gestures the user can choose, which would pick from the same catalog.
+
+**Only a foldable is offered both bars to customize.** Android has no "is this a foldable" question, so
+`LayoutTierPolicy.foldsBetweenTiers` infers it: open, from a reported fold on a screen that is Expanded; closed, when neither
+is known, from the hinge sensor. That leaves out flip phones, but for one on its cover screen, which looks as a closed
+book-style foldable does and is offered a bar it never shows.
 
 **Back and Forward float by the thumb.** While the pill is browsing a page, in either tier, a
 small glass pill with Back and Forward floats above the bar, part of it. In Compact it sits over

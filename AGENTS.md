@@ -67,10 +67,10 @@ on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the Expanded bar is one card,
 `PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, which is that pill again to edit, find and
-collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), the user's own buttons on it
+collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
 (`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
 `NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
-(`ui/actions`) for each `BarAction`), suggestions while typing (`AddressSuggestions`: a thick-glass
+(`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), suggestions while typing (`AddressSuggestions`: a thick-glass
 `FetchPopover` over the editing pill, placed by `BarAnchor` and drawn under the bar, best match
 at the bottom; `localSuggestions` looks in shortcuts, bookmarks and, except in private tabs,
 history, and `rankSuggestions` (`SuggestionRanking`) ranks and deduplicates; nothing shows until
@@ -195,7 +195,7 @@ license and the source link, which opens in a tab); `SettingsHost`'s `openPage` 
 other than the first; `BarPosition` is not offered. The Toolbar page opens `SettingsPage.ToolbarEditor`, a page with a `parent`, which Back goes to
 and the lists of pages leave out (`BarEditorPage`: `BarPreview`, the real `BrowserBar` over a sketch of a page at the
 tier's width, scaled by its density; `BarBoard`, the bar's buttons over a tray, laid out by the pure `barEditorPlan` and
-dragged by `BarEditorState`, which `dropAt` tells where a held button lands). Every change goes to `SettingsRepository` at
+dragged by `BarEditorState`, which `dropAt` tells where a held button lands; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the session that asks, the preview's first, then the active
 tab's, then the other pane's (`rememberAskingSession`): glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a

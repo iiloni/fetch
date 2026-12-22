@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -93,19 +94,21 @@ import kotlin.math.sign
 /**
  * The toolbar editor (spec: Buttons on the bar): a live preview of the bar in either tier, the
  * Expanded tier's layout, and the bar's buttons over a tray of the actions still in the menu, moved
- * between the two by holding and dragging, or by a tap. It opens on the [tier] the window has.
+ * between the two by holding and dragging, or by a tap. Only a device that [foldsBetweenTiers] has both to
+ * choose from, starting with the [tier] the window has; any other has the bar of its own.
  */
 @Composable
 internal fun BarEditorPage(
     settings: BrowserSettings,
     actions: SettingsActions,
     tier: LayoutTier,
+    foldsBetweenTiers: Boolean,
     scroll: ScrollState,
 ) {
-    var edited by rememberSaveable { mutableStateOf(tier) }
+    var chosen by rememberSaveable { mutableStateOf(tier) }
+    val edited = if (foldsBetweenTiers) chosen else tier
     val form = barForm(edited, settings.expandedBarStyle)
-    val fixed = if (form == BarForm.Pill) 2 else 1
-    val state = remember(form) { BarEditorState(form, fixed) }
+    val state = remember(form) { BarEditorState(form) }
     val stored = settings.barButtons(form)
     val haptics = FetchTheme.haptics
     val direction = LocalLayoutDirection.current
@@ -135,17 +138,19 @@ internal fun BarEditorPage(
 
     Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xl)) {
         Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.md)) {
-            SegmentedControl(
-                options = listOf(LayoutTier.Compact, LayoutTier.Expanded),
-                selected = edited,
-                label = {
-                    stringResource(
-                        if (it == LayoutTier.Expanded) R.string.bar_editor_unfolded else R.string.bar_editor_phone,
-                    )
-                },
-                onSelect = { edited = it },
-                optionTag = ::barEditorTierTag,
-            )
+            if (foldsBetweenTiers) {
+                SegmentedControl(
+                    options = listOf(LayoutTier.Compact, LayoutTier.Expanded),
+                    selected = edited,
+                    label = {
+                        stringResource(
+                            if (it == LayoutTier.Expanded) R.string.bar_editor_unfolded else R.string.bar_editor_phone,
+                        )
+                    },
+                    onSelect = { chosen = it },
+                    optionTag = ::barEditorTierTag,
+                )
+            }
             BarPreview(edited, settings, buttons, previewWidth)
         }
         if (edited == LayoutTier.Expanded) {
@@ -186,16 +191,24 @@ internal fun BarEditorPage(
                 Text(
                     text = stringResource(R.string.bar_editor_count, buttons.size, state.capacity),
                     style = FetchTheme.typography.label,
-                    color = if (state.isRefused) FetchTheme.colors.destructive else FetchTheme.colors.contentMuted,
+                    color =
+                        with(FetchTheme.colors) {
+                            if (state.notice ==
+                                BarNotice.Full
+                            ) {
+                                destructive
+                            } else {
+                                contentMuted
+                            }
+                        },
                     modifier = Modifier.testTag(BAR_EDITOR_COUNT_TAG),
                 )
             }
             BarBoard(state)
         }
-        SettingsGroup(footer = stringResource(R.string.bar_editor_footer)) {
+        SettingsGroup {
             SettingsActionRow(
                 title = stringResource(R.string.bar_editor_reset),
-                detail = stringResource(R.string.bar_editor_reset_detail),
                 onClick = state::reset,
                 enabled = buttons != form.defaultButtons,
                 modifier = Modifier.testTag(BAR_EDITOR_RESET_TAG),
@@ -245,7 +258,7 @@ private fun BarBoardContent(
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
     val density = LocalDensity.current
-    val plan = barEditorPlan(state.buttons, state.fixed, sizes)
+    val plan = barEditorPlan(state.buttons, sizes)
     val isHeld = state.held != null
     // The page keeps its length under a finger that is dragging, so that it does not scroll away.
     val lifted = remember(isHeld) { plan.height }
@@ -291,19 +304,6 @@ private fun BarBoardContent(
                     layout(wide, tall) { placeable.place(0, 0) }
                 },
         ) { AddressBlock() }
-        plan.fixed.forEachIndexed { index, center ->
-            FixedControl(
-                isMenu = index == plan.fixed.lastIndex,
-                modifier =
-                    Modifier
-                        .offset {
-                            IntOffset(
-                                (center.x - sizes.button / 2).roundToInt(),
-                                (center.y - sizes.button / 2).roundToInt(),
-                            )
-                        }.size(spacing.touchTarget),
-            )
-        }
         // Under it, what a tap or a full bar has to say, then the tray's heading.
         Column(Modifier.fillMaxWidth().offset { IntOffset(0, barHeight.roundToInt()) }) {
             BarHint(state, Modifier.fillMaxWidth().height(hintHeight))
@@ -398,12 +398,17 @@ private fun BarTile(
             contentAlignment = Alignment.Center,
         ) {
             val rtl = action.isDirectional && LocalLayoutDirection.current == LayoutDirection.Rtl
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                tint = if (muted) colors.contentMuted else colors.content,
-                modifier = Modifier.graphicsLayer { if (rtl) scaleX = -1f },
-            )
+            val tint = if (muted) colors.contentMuted else colors.content
+            if (action == BarAction.Tabs) {
+                TabCountIcon(tint)
+            } else {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.graphicsLayer { if (rtl) scaleX = -1f },
+                )
+            }
         }
         Text(
             text = name,
@@ -450,12 +455,14 @@ private fun Modifier.tileSemantics(
                 if (buttons.moved(action, 1) != null) {
                     add(CustomAccessibilityAction(later) { state.move(action, 1) })
                 }
-                add(
-                    CustomAccessibilityAction(remove) {
-                        state.remove(action)
-                        true
-                    },
-                )
+                if (action.isRemovable) {
+                    add(
+                        CustomAccessibilityAction(remove) {
+                            state.remove(action)
+                            true
+                        },
+                    )
+                }
             }
     }
 }
@@ -483,13 +490,20 @@ private fun BarHint(
         ) {
             if (action == null) {
                 Text(
-                    text = stringResource(if (state.isRefused) R.string.bar_editor_full else R.string.bar_editor_hint),
+                    text =
+                        stringResource(
+                            when (state.notice) {
+                                BarNotice.Full -> R.string.bar_editor_full
+                                BarNotice.MenuStays -> R.string.bar_editor_menu_stays
+                                null -> R.string.bar_editor_hint
+                            },
+                        ),
                     style = FetchTheme.typography.bodySmall,
-                    color = if (state.isRefused) colors.destructive else colors.contentMuted,
+                    color = if (state.notice != null) colors.destructive else colors.contentMuted,
                     modifier =
                         Modifier
                             .padding(end = spacing.lg)
-                            .semantics { if (state.isRefused) liveRegion = LiveRegionMode.Polite }
+                            .semantics { if (state.notice != null) liveRegion = LiveRegionMode.Polite }
                             .testTag(BAR_EDITOR_HINT_TAG),
                 )
             } else {
@@ -521,6 +535,7 @@ private fun BarHint(
                 HintButton(
                     FetchIcons.Close,
                     stringResource(R.string.bar_editor_remove),
+                    enabled = action.isRemovable,
                     onClick = { state.remove(action) },
                     modifier = Modifier.testTag(BAR_EDITOR_REMOVE_TAG),
                 )
@@ -578,19 +593,14 @@ private fun AddressBlock() {
     }
 }
 
-/** The tab count or the menu button, which are always at the bar's end; nothing to arrange, so not read out. */
+/** The tab count as the bar draws it, over the same tabs as the preview. */
 @Composable
-private fun FixedControl(
-    isMenu: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-        if (isMenu) {
-            Icon(FetchIcons.More, contentDescription = null, tint = colors.contentMuted)
-        } else {
-            Box(Modifier.size(COUNT_SIZE).border(COUNT_STROKE, colors.contentMuted, FetchTheme.shapes.pillBadge))
-        }
+private fun TabCountIcon(tint: Color) {
+    Box(
+        Modifier.size(COUNT_SIZE).border(COUNT_STROKE, tint, FetchTheme.shapes.pillBadge).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = SAMPLE_TAB_COUNT.toString(), style = FetchTheme.typography.caption, color = tint)
     }
 }
 
