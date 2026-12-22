@@ -108,6 +108,7 @@ import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
+import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
@@ -459,11 +460,13 @@ fun BrowserScreen(
                 title = tab.displayTitle(searchTemplate),
                 isActive = tab.id == tabs.activeTabId,
                 host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
+                url = tab.url,
             )
         }
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     CompositionLocalProvider(
+        LocalFavicons provides controller.favicons,
         LocalFetchGlassState provides rememberHazeState(),
         // Fetch's own new tab page can always be blurred; a page only through a TextureView.
         // The live blur setting turns it off everywhere, for the plain tint.

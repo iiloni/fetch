@@ -75,7 +75,14 @@ class GeckoSessionStateTest {
 
     @Test
     fun aCrashedPageKeepsOnlyItsAddress() {
-        val gone = loaded.copy(isLoading = true, canGoForward = true, isFullScreen = true).contentProcessGone()
+        val gone =
+            loaded
+                .copy(
+                    isLoading = true,
+                    canGoForward = true,
+                    isFullScreen = true,
+                    isCapturing = true,
+                ).contentProcessGone()
 
         assertEquals("the address stays, to reload", loaded.url, gone.url)
         assertFalse(gone.isLoading)
@@ -83,6 +90,7 @@ class GeckoSessionStateTest {
         assertFalse(gone.canGoForward)
         assertFalse(gone.isSecure)
         assertFalse(gone.isFullScreen)
+        assertFalse(gone.isCapturing)
     }
 
     @Test

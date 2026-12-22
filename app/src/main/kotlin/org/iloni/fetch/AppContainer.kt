@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
@@ -82,26 +83,41 @@ class AppContainer(
      * kept in Room; private tabs' only in memory. Downloads its pages ask for go to
      * [downloadManager], whose private entries end with private browsing.
      */
-    val browser: BrowserController by lazy {
-        BrowserController(
-            engine = engine,
-            savedTabs = savedTabs,
-            history = history,
-            siteOverrides = siteOverrides,
-            thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
-            scope = appScope,
-            onDownload = { downloadManager.request(it) },
-        ).also { controller ->
-            appScope.launch {
-                controller.tabs
-                    .map { it.privateTabs.isEmpty() }
-                    .distinctUntilChanged()
-                    .drop(1)
-                    .filter { it }
-                    .collect { downloadManager.forgetPrivate() }
+    val browser: BrowserController get() = lazyBrowser.value
+
+    private val lazyBrowser =
+        lazy {
+            BrowserController(
+                engine = engine,
+                savedTabs = savedTabs,
+                history = history,
+                siteOverrides = siteOverrides,
+                thumbnails = TabThumbnailStore(File(appContext.cacheDir, "tab_thumbnails")),
+                favicons = favicons,
+                scope = appScope,
+                onDownload = { downloadManager.request(it) },
+            ).also { controller ->
+                appScope.launch {
+                    controller.tabs
+                        .map { it.privateTabs.isEmpty() }
+                        .distinctUntilChanged()
+                        .drop(1)
+                        .filter { it }
+                        .collect { downloadManager.forgetPrivate() }
+                }
             }
         }
+
+    /**
+     * Android's `onTrimMemory`: background tabs give their memory back
+     * ([BrowserController.onTrimMemory]). Never what first opens the browser.
+     */
+    fun onTrimMemory(level: Int) {
+        if (lazyBrowser.isInitialized()) browser.onTrimMemory(level)
     }
+
+    /** Sites' icons: regular browsing's in the cache, private browsing's in memory alone. */
+    private val favicons by lazy { FaviconStore(File(appContext.cacheDir, "favicons")) }
 
     /**
      * Downloads through Android's `DownloadManager`, and the Downloads list (spec: Downloads).
@@ -130,13 +146,26 @@ class AppContainer(
 
     /**
      * The menu's Bookmarks and History sheets. Clearing everything also clears the engine's
-     * site data, which starts the engine only when the user asks for it.
+     * site data, which starts the engine only when the user asks for it. Clearing history takes
+     * the sites' icons with it, but for the regular tabs still open.
      */
     val library: LibraryRepositories by lazy {
         LibraryRepositories(
             bookmarks = bookmarks,
             history = history,
-            cleaner = BrowsingDataCleaner(history, siteOverrides, downloads) { engine.clearBrowsingData() },
+            cleaner =
+                BrowsingDataCleaner(
+                    history,
+                    siteOverrides,
+                    downloads,
+                    clearFavicons = {
+                        favicons.clear(
+                            keepFor =
+                                browser.tabs.value.normalTabs
+                                    .map { it.url },
+                        )
+                    },
+                ) { engine.clearBrowsingData() },
         )
     }
 

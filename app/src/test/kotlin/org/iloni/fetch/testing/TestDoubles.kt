@@ -1,6 +1,7 @@
 package org.iloni.fetch.testing
 
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import org.iloni.fetch.FetchApplication
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.LauncherEntries
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -215,6 +217,7 @@ fun testBrowserController(
     history: HistoryRepository = FakeHistoryRepository(),
     // Reads its files at once: restoring waits for them, and must not resume on another thread.
     thumbnails: TabThumbnailStore = TabThumbnailStore(temporaryDirectory(), io = Dispatchers.Unconfined),
+    favicons: FaviconStore = FaviconStore(temporaryDirectory(), io = Dispatchers.Unconfined),
     siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
     onDownload: (DownloadRequest) -> Unit = {},
@@ -225,6 +228,7 @@ fun testBrowserController(
         history = history,
         siteOverrides = siteOverrides,
         thumbnails = thumbnails,
+        favicons = favicons,
         scope = scope,
         onError = onError,
         onDownload = onDownload,
@@ -285,3 +289,6 @@ internal class FakeLauncherEntries(
         }
     }
 }
+
+/** A site's icon in one [color]. */
+fun solidIcon(color: Int): Bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }

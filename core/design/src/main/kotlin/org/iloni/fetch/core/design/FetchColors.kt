@@ -101,6 +101,8 @@ data class FetchColors(
     val onPrivateAccent: Color,
     /** The active private tab: [privateAccent] washed over the surface below, as [accentSubtle]. */
     val privateAccentSubtle: Color,
+    /** The ground behind a site's own icon: light in either theme, as sites draw icons for one. */
+    val iconPlate: Color,
 )
 
 val LightFetchColors =
@@ -128,6 +130,7 @@ val LightFetchColors =
         privateAccent = FetchPalette.RoyalIrisEnd,
         onPrivateAccent = FetchPalette.Cream,
         privateAccentSubtle = FetchPalette.RoyalIrisEnd.copy(alpha = 0.12f),
+        iconPlate = FetchPalette.SurfaceLight,
     )
 
 val DarkFetchColors =
@@ -155,4 +158,5 @@ val DarkFetchColors =
         privateAccent = FetchPalette.PaleIrisOnDark,
         onPrivateAccent = FetchPalette.PaperDark,
         privateAccentSubtle = FetchPalette.PaleIrisOnDark.copy(alpha = 0.16f),
+        iconPlate = FetchPalette.InkDark,
     )

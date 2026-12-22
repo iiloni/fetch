@@ -292,6 +292,7 @@ private fun BookmarkList(
                 LibraryRow(
                     title = bookmark.title.ifBlank { displayUrl(bookmark.url) },
                     subtitle = displayUrl(bookmark.url),
+                    url = bookmark.url,
                     onClick = { onOpen(bookmark.url) },
                     modifier =
                         Modifier.animateItem(

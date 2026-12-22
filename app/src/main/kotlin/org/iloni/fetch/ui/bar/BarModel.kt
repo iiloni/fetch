@@ -167,7 +167,7 @@ fun addressLabel(
  * hand rather than with `java.net.URI`, which rejects characters Gecko leaves unescaped
  * (`|`, `^`, `{`) and would leave the whole address, credentials included, to be shown.
  */
-private fun webHost(url: String): String? {
+internal fun webHost(url: String): String? {
     val schemeEnd = url.indexOf("://")
     if (schemeEnd < 0) return null
     val scheme = url.substring(0, schemeEnd).lowercase()
