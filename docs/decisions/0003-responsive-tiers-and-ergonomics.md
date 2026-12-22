@@ -12,7 +12,8 @@ browser needs, and width alone misclassifies a landscape phone or a half-open fo
 ## Decisions
 
 **Two tiers, Compact and Expanded.** Compact is the floating bottom pill; Expanded is a
-single bottom row with a detached URL pill and an inline tab strip ([spec](../spec.md)).
+single bottom row with a detached URL pill and an inline tab strip, or both on one card
+([spec](../spec.md)).
 There is no medium layout.
 
 **The tier is computed from width, height, aspect ratio and the fold.** A pure function in
@@ -47,6 +48,23 @@ comes back is a separate boolean, `expandOnlyOnTap`: it applies to `Center` and 
 and keeping it apart from the strategy leaves every stored strategy valid. With it on, an upward
 scroll never expands the bar; a tap, the top of the page or the page's own request does. `Hide`
 ignores it, since a hidden bar leaves nothing to tap.
+
+**The Expanded bar can be a card of two rows instead.** Some prefer the full address, and more buttons
+beside it, to the page's bottom 52 dp, so `ExpandedBarStyle` offers the tab strip over a full-width address row; one row stays the default.
+It is one more content of the same morphing pill (`PillContent.Card`), not a second bar: editing, find
+and collapse, the switcher's dock (`BarAnchor` holds the whole card) and the menu work as they did, and the
+strip is laid bare on the card's glass. The swipe up is claimed on the card ahead of the strip's list, and yields to a
+tab lifted out of it. What depends on the bar's height (the engine's toolbar height, the
+Back / Forward pill, the ad blocker banner, the new tab page) takes it from `barHeight(form)`.
+
+**The user's buttons belong to a form of the bar, not to the browser.** What suits a wide row would
+leave a phone's pill no room for the host, so the pill, the row and the card (`BarForm`) each keep an
+ordered list on either side of the address, and folding changes from one to the other. Only a list that
+differs from the form's default is stored, by stable ids, and ids this version does not know are dropped as it is
+read, so an action can be added or removed later. How many show is decided from the width at hand
+(`buttonsThatFit`), keeping room for the lock and a host; the menu asks the bar what it really shows
+(`BarAnchor.buttons`), so an action is never in neither. Bar and menu draw from one catalog
+(`BrowserAction`). **Revisit trigger:** gestures the user can choose, which would pick from the same catalog.
 
 **Back and Forward float by the thumb.** While the pill is browsing a page, in either tier, a
 small glass pill with Back and Forward floats above the bar, part of it. In Compact it sits over
