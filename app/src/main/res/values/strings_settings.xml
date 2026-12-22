@@ -40,12 +40,18 @@
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
+    <string name="settings_pure_black">Pure black</string>
+    <string name="settings_pure_black_detail">Draws the dark theme on true black, which uses less power on an OLED screen.</string>
+    <string name="settings_pure_black_light">Only applies in dark mode. Set the theme to System or Dark to use it.</string>
+    <string name="settings_pure_black_system_light">Your device is in light mode. In dark mode, Fetch is drawn on true black.</string>
     <string name="settings_dark_pages">Dark web pages</string>
     <string name="settings_dark_pages_detail">Gives light sites dark colors while Fetch is dark. Sites with their own dark theme use it. Change it for one site from the menu.</string>
     <string name="settings_dark_pages_light">Only runs in dark mode. Set the theme to System or Dark to use it.</string>
     <string name="settings_dark_pages_system_light">Paused while your device is in light mode. In dark mode, gives light sites dark colors.</string>
     <string name="settings_live_blur">Live blur</string>
     <string name="settings_live_blur_detail">Glass blurs the page behind it. Off, it is a plain tint that uses less power.</string>
+    <string name="settings_site_tint">Site tint</string>
+    <string name="settings_site_tint_detail">The toolbar and menus take a hint of the open site\'s color. Private tabs keep their own.</string>
     <string name="settings_app_icon">App icon</string>
     <!-- Describes the picture of the icon in use. %1$s: its name: Stable, Preview or Dev. -->
     <string name="settings_app_icon_preview">%1$s app icon</string>

@@ -58,6 +58,10 @@ data class BrowserSettings(
     val expandOnlyOnTap: Boolean = false,
     /** Whether light pages are given dark colors, but for sites that differ (`SiteOverride`). */
     val darkPages: Boolean = false,
+    /** Whether the dark theme is drawn on true black rather than warm graphite. */
+    val pureBlack: Boolean = false,
+    /** Whether glass over a page takes a hint of the site's color; never in private tabs. */
+    val siteTint: Boolean = false,
 ) {
     val barPosition: BarPosition get() = BarPosition.Bottom
 
@@ -83,6 +87,10 @@ interface SettingsRepository {
     suspend fun setExpandOnlyOnTap(enabled: Boolean)
 
     suspend fun setDarkPages(enabled: Boolean)
+
+    suspend fun setPureBlack(enabled: Boolean)
+
+    suspend fun setSiteTint(enabled: Boolean)
 }
 
 /**
@@ -106,6 +114,8 @@ internal class DataStoreSettingsRepository(
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                     expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
+                    pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
+                    siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                 )
             }
 
@@ -142,6 +152,14 @@ internal class DataStoreSettingsRepository(
         store.edit { it[DARK_PAGES] = enabled }
     }
 
+    override suspend fun setPureBlack(enabled: Boolean) {
+        store.edit { it[PURE_BLACK] = enabled }
+    }
+
+    override suspend fun setSiteTint(enabled: Boolean) {
+        store.edit { it[SITE_TINT] = enabled }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -151,6 +169,8 @@ internal class DataStoreSettingsRepository(
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
         val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
+        val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val SITE_TINT = booleanPreferencesKey("site_tint")
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default

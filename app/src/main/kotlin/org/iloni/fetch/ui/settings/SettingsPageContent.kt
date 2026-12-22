@@ -183,8 +183,8 @@ private fun AppearancePage(
     actions: SettingsActions,
 ) {
     val settings = state.settings
-    // Dark web pages only runs while the app is dark. The Light theme never is; System may be
-    // later, so the switch can be set ahead of time. Settings is drawn in the app's theme.
+    // Pure black and Dark web pages only count while the app is dark. The Light theme never is;
+    // System may be later, so they can be set ahead of time. Settings is drawn in the app's theme.
     val light = settings.themeMode == ThemeMode.Light
     SettingsGroup {
         SettingsSegmentedRow(
@@ -202,6 +202,22 @@ private fun AppearancePage(
             },
             onSelect = actions.onThemeMode,
             optionTag = ::themeTag,
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_pure_black),
+            detail =
+                stringResource(
+                    when {
+                        light -> R.string.settings_pure_black_light
+                        !FetchTheme.colors.isDark -> R.string.settings_pure_black_system_light
+                        else -> R.string.settings_pure_black_detail
+                    },
+                ),
+            checked = settings.pureBlack && !light,
+            onCheckedChange = actions.onPureBlack,
+            enabled = !light,
+            modifier = Modifier.testTag(SETTINGS_PURE_BLACK_TAG),
         )
         SettingsDivider()
         SettingsSwitchRow(
@@ -226,6 +242,14 @@ private fun AppearancePage(
             checked = settings.preferLiveBlur,
             onCheckedChange = actions.onLiveBlur,
             modifier = Modifier.testTag(SETTINGS_LIVE_BLUR_TAG),
+        )
+        SettingsDivider()
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_site_tint),
+            detail = stringResource(R.string.settings_site_tint_detail),
+            checked = settings.siteTint,
+            onCheckedChange = actions.onSiteTint,
+            modifier = Modifier.testTag(SETTINGS_SITE_TINT_TAG),
         )
     }
     if (state.appIconChoices.size > 1) {

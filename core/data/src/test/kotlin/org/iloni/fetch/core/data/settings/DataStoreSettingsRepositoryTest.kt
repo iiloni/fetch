@@ -35,6 +35,8 @@ class DataStoreSettingsRepositoryTest {
             assertTrue(settings.preferLiveBlur)
             assertFalse(settings.expandOnlyOnTap)
             assertFalse(settings.darkPages)
+            assertFalse(settings.pureBlack)
+            assertFalse(settings.siteTint)
         }
 
     @Test
@@ -63,6 +65,8 @@ class DataStoreSettingsRepositoryTest {
             repository.setCollapseStrategy(CollapseStrategy.Side)
             repository.setExpandOnlyOnTap(true)
             repository.setDarkPages(true)
+            repository.setPureBlack(true)
+            repository.setSiteTint(true)
 
             val expected =
                 BrowserSettings(
@@ -73,9 +77,24 @@ class DataStoreSettingsRepositoryTest {
                     preferLiveBlur = false,
                     expandOnlyOnTap = true,
                     darkPages = true,
+                    pureBlack = true,
+                    siteTint = true,
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
+        }
+
+    @Test
+    fun pureBlackAndSiteTintAreStoredApart() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+
+            repository.setPureBlack(true)
+            assertEquals(BrowserSettings(pureBlack = true), repository.settings.first())
+
+            repository.setSiteTint(true)
+            repository.setPureBlack(false)
+            assertEquals(BrowserSettings(siteTint = true), repository.settings.first())
         }
 
     @Test

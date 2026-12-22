@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = appContainer
         // Starts reading the Theme setting now, so it is usually known by the first frame.
-        container.themeMode
+        container.theme
         container.onConfigurationChanged(resources.configuration)
         holdSplashUntilReady()
         splashScreen.setOnExitAnimationListener { view -> splash.begin(AndroidSplashLayer(view, window)) }
@@ -113,12 +113,12 @@ class MainActivity : ComponentActivity() {
         // At most daily, on stable and preview only; what it finds is offered by the prompt below.
         container.updater.checkOnLaunch()
         setContent {
-            val themeMode by container.themeMode.collectAsStateWithLifecycle()
+            val theme by container.theme.collectAsStateWithLifecycle()
             // After the composition applies the setting and before that frame draws: the splash
             // may go once the frame it uncovers is in the setting's theme.
-            SideEffect { if (themeMode != null) themeComposed = true }
+            SideEffect { if (theme != null) themeComposed = true }
             // Until the setting is read (usually before the first frame), the device's mode.
-            FetchAppTheme(mode = themeMode ?: ThemeMode.System) {
+            FetchAppTheme(mode = theme?.mode ?: ThemeMode.System, pureBlack = theme?.pureBlack == true) {
                 Box(Modifier.fillMaxSize()) {
                     val window = rememberWindowGeometry()
                     val debug by container.browser.debug.collectAsStateWithLifecycle()
@@ -244,10 +244,11 @@ class MainActivity : ComponentActivity() {
     private fun followSettingsInSplash() {
         val icons = appContainer.appIcons
         lifecycleScope.launch {
-            appContainer.themeMode
+            appContainer.theme
                 .filterNotNull()
-                .combine(icons.current) { mode, icon -> splashThemeFor(mode, icons.splashOverride(icon)) }
-                .distinctUntilChanged()
+                .combine(icons.current) { theme, icon ->
+                    splashThemeFor(theme.mode, icons.splashOverride(icon), theme.pureBlack)
+                }.distinctUntilChanged()
                 .collect(splashScreen::setSplashScreenTheme)
         }
     }
@@ -299,42 +300,76 @@ internal fun splashMayEnd(
 ): Boolean = (themeKnown && screenReady) || heldMillis >= SPLASH_HOLD_MAX_MS
 
 /**
- * The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. It
- * shows [icon], or without one the icon Android picks for the launch.
+ * The splash theme for [mode]: its own for Light and Dark, the manifest's (none) for System. With
+ * [pureBlack] it is on true black wherever that is dark. It shows [icon], or without one the icon
+ * Android picks for the launch.
  */
 @StyleRes
 internal fun splashThemeFor(
     mode: ThemeMode,
     icon: AppIcon? = null,
+    pureBlack: Boolean = false,
 ): Int =
     when (icon) {
         null -> {
             when (mode) {
-                ThemeMode.System -> Resources.ID_NULL
+                ThemeMode.System -> if (pureBlack) R.style.Theme_Fetch_Splash_SystemBlack else Resources.ID_NULL
                 ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light
-                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark
+                ThemeMode.Dark -> if (pureBlack) R.style.Theme_Fetch_Splash_Black else R.style.Theme_Fetch_Splash_Dark
             }
         }
 
         AppIcon.Stable -> {
             when (mode) {
-                ThemeMode.System -> R.style.Theme_Fetch_Splash_StableIcon
-                ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light_StableIcon
-                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark_StableIcon
+                ThemeMode.System -> {
+                    if (pureBlack) {
+                        R.style.Theme_Fetch_Splash_SystemBlack_StableIcon
+                    } else {
+                        R.style.Theme_Fetch_Splash_StableIcon
+                    }
+                }
+
+                ThemeMode.Light -> {
+                    R.style.Theme_Fetch_Splash_Light_StableIcon
+                }
+
+                ThemeMode.Dark -> {
+                    if (pureBlack) {
+                        R.style.Theme_Fetch_Splash_Black_StableIcon
+                    } else {
+                        R.style.Theme_Fetch_Splash_Dark_StableIcon
+                    }
+                }
             }
         }
 
         AppIcon.Preview -> {
             when (mode) {
-                ThemeMode.System -> R.style.Theme_Fetch_Splash_PreviewIcon
-                ThemeMode.Light -> R.style.Theme_Fetch_Splash_Light_PreviewIcon
-                ThemeMode.Dark -> R.style.Theme_Fetch_Splash_Dark_PreviewIcon
+                ThemeMode.System -> {
+                    if (pureBlack) {
+                        R.style.Theme_Fetch_Splash_SystemBlack_PreviewIcon
+                    } else {
+                        R.style.Theme_Fetch_Splash_PreviewIcon
+                    }
+                }
+
+                ThemeMode.Light -> {
+                    R.style.Theme_Fetch_Splash_Light_PreviewIcon
+                }
+
+                ThemeMode.Dark -> {
+                    if (pureBlack) {
+                        R.style.Theme_Fetch_Splash_Black_PreviewIcon
+                    } else {
+                        R.style.Theme_Fetch_Splash_Dark_PreviewIcon
+                    }
+                }
             }
         }
 
         // Only dev offers it, where it is the application's own icon.
         AppIcon.Dev -> {
-            splashThemeFor(mode)
+            splashThemeFor(mode, pureBlack = pureBlack)
         }
     }
 

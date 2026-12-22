@@ -120,6 +120,8 @@ class SettingsActions(
     val onThemeMode: (ThemeMode) -> Unit,
     val onLiveBlur: (Boolean) -> Unit,
     val onDarkPages: (Boolean) -> Unit,
+    val onPureBlack: (Boolean) -> Unit,
+    val onSiteTint: (Boolean) -> Unit,
     val onAppIcon: (AppIcon) -> Unit,
     val onTrackingProtection: (TrackingProtectionLevel) -> Unit,
     val onRetryAdBlocker: () -> Unit,
@@ -130,8 +132,8 @@ class SettingsActions(
 
 /**
  * The v1 Settings screen (spec: Settings), one topic to a [page] ([SettingsPage]): the search
- * engine; how the bar gets out of the way and the address's side on wide screens; theme, dark web
- * pages, live blur and the app icon; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
+ * engine; how the bar gets out of the way and the address's side on wide screens; theme, pure
+ * black, dark web pages, live blur, site tint and the app icon; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
  * bar's anchor is not offered: v1 keeps it at the bottom.
  *
  * There is no top bar. Each page opens under its large title, which settles into a small glass
@@ -500,6 +502,8 @@ internal const val SETTINGS_PAGE_TITLE_TAG = "settings_page_title"
 internal const val SETTINGS_TITLE_PILL_TAG = "settings_title_pill"
 internal const val SETTINGS_LIVE_BLUR_TAG = "settings_live_blur"
 internal const val SETTINGS_DARK_PAGES_TAG = "settings_dark_pages"
+internal const val SETTINGS_PURE_BLACK_TAG = "settings_pure_black"
+internal const val SETTINGS_SITE_TINT_TAG = "settings_site_tint"
 internal const val SETTINGS_EXPAND_ON_TAP_TAG = "settings_expand_on_tap"
 internal const val SETTINGS_ADBLOCK_CHECK_TAG = "settings_adblock_check"
 internal const val SETTINGS_CLEAR_DATA_TAG = "settings_clear_data"
@@ -556,7 +560,7 @@ private fun SettingsScreenPreview() {
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
             about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             onBack = {},
         )
     }
