@@ -160,7 +160,7 @@ private fun AdBlockerBannerContent(
 
 /**
  * uBlock Origin's state in one compact row, with Retry when the install needs it. Built for
- * Settings (FET-18) and the debug panel; it draws on the secondary surface, not glass.
+ * Settings; it draws on the secondary surface, not glass.
  */
 @Composable
 fun AdBlockerStatusCard(

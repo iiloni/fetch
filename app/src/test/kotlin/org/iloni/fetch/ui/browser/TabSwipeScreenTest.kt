@@ -341,8 +341,7 @@ class TabSwipeScreenTest {
 
     @Test
     fun aSurfaceViewCannotSlideSoItsPageIsReplaced() {
-        show()
-        compose.runOnIdle { controller.setRenderBackend(RenderBackend.SurfaceView) }
+        show(renderBackend = RenderBackend.SurfaceView)
         open("one")
         open("two")
         select(0)
@@ -359,13 +358,17 @@ class TabSwipeScreenTest {
         compose.activity.window.decorView.width
             .toFloat()
 
-    private fun show(reducedMotion: Boolean = false) {
+    private fun show(
+        reducedMotion: Boolean = false,
+        renderBackend: RenderBackend = RenderBackend.Default,
+    ) {
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
                 BrowserScreen(
                     controller = controller,
                     settings = FakeSettingsRepository(),
                     window = WindowGeometry(widthDp = 411f, heightDp = 914f),
+                    renderBackend = renderBackend,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
                 )

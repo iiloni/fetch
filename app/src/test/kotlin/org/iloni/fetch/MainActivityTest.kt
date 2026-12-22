@@ -60,7 +60,6 @@ class MainActivityTest {
     fun theBuildKnowsItsChannel() {
         assertEquals(ReleaseChannel.Dev, compose.activity.appContainer.channel)
         assertEquals(ReleaseChannel.Stable, ReleaseChannel.fromFlavor("stable"))
-        assertTrue(compose.activity.appContainer.showDebugTools)
     }
 
     @Test

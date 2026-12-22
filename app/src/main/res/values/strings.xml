@@ -79,39 +79,4 @@
     <string name="menu_dark_page_automatic">Follows Settings</string>
     <string name="menu_dark_page_overridden">Chosen for this site</string>
     <string name="menu_share_none">No app can share this page</string>
-    <string name="menu_debug">Milestone 1 debug</string>
-
-    <!-- The Milestone 1 debug panel (dev and debug builds) -->
-    <string name="debug_title">Milestone 1 debug</string>
-    <string name="debug_close">Close</string>
-    <string name="debug_backend">Render backend</string>
-    <string name="debug_backend_texture">TextureView · live blur</string>
-    <string name="debug_backend_surface">SurfaceView · tint</string>
-    <string name="debug_collapse">Scroll collapse</string>
-    <string name="collapse_center">Center</string>
-    <string name="collapse_side">Side</string>
-    <string name="collapse_hide">Hide</string>
-    <string name="debug_expand">Collapsed bar expands on</string>
-    <string name="expand_on_scroll">Scroll up or tap</string>
-    <string name="expand_on_tap">Tap only</string>
-    <string name="debug_pill_side">URL pill side (Expanded)</string>
-    <string name="side_right">Right</string>
-    <string name="side_left">Left</string>
-    <string name="debug_tier">Tier rule</string>
-    <string name="tier_auto">Auto (ADR 0003)</string>
-    <string name="tier_wide_or_landscape">Wide ≥ 700 dp or landscape</string>
-    <string name="tier_force_compact">Force Compact</string>
-    <string name="tier_force_expanded">Force Expanded</string>
-    <string name="tier_compact">Compact</string>
-    <string name="tier_expanded">Expanded</string>
-    <string name="debug_window">Window %1$s × %2$s dp · aspect %3$s</string>
-    <string name="debug_folds">Fold: %1$s</string>
-    <string name="debug_fold_none">none</string>
-    <string name="fold_vertical">vertical</string>
-    <string name="fold_horizontal">horizontal</string>
-    <string name="fold_flat">flat</string>
-    <string name="fold_half_opened">half-opened</string>
-    <string name="fold_separating">separating</string>
-    <string name="debug_active_tier">Tier: %1$s</string>
-    <string name="debug_glass">Glass: %1$s</string>
 </resources>
