@@ -18,7 +18,9 @@ uBlock Origin ([0004](0004-ublock-origin-amo-licensing.md)) it may ship with Fet
 | An engine of our own | a few KB for a color filter | Full, but a filter also inverts pictures and slows scrolling, and anything better is Dark Reader again |
 
 Measured on an x86_64 emulator with software rendering on a busy machine, so the differences
-matter and the absolute times do not. Medians, off → on:
+matter and the absolute times do not. Times also varied about as much between batches as between
+off and on, so read these as "tens to a few hundred milliseconds", not as exact costs. Medians of 3
+to 7 loads, off → on:
 
 | Page | First contentful paint | Frame while scrolling |
 | --- | --- | --- |

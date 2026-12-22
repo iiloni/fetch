@@ -62,12 +62,16 @@ import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.splash.splashFollowing
 import org.iloni.fetch.ui.splash.splashLanding
+import org.iloni.fetch.ui.tabs.NewTabEntrance
+import org.iloni.fetch.ui.tabs.newTabContent
+import org.iloni.fetch.ui.tabs.newTabSurface
 
 /**
  * What a tab shows before its first page (spec: New tab page): the wordmark with [appIcon] and
@@ -77,7 +81,8 @@ import org.iloni.fetch.ui.splash.splashLanding
  * A private tab shows only what private browsing keeps, on the private surface: shortcuts are
  * regular browsing's, so they are neither shown nor editable there, and the page never reads
  * them. [onBackgroundTap] reports a tap outside any control, which ends address editing. The
- * icon of a cold start's [splash] flies to the wordmark's.
+ * icon of a cold start's [splash] flies to the wordmark's, and a tab just opened brings the page
+ * in by its [entrance].
  */
 @Composable
 fun NewTabPage(
@@ -89,6 +94,7 @@ fun NewTabPage(
     isPrivate: Boolean = false,
     onBackgroundTap: () -> Unit = {},
     splash: SplashHandoff? = null,
+    entrance: NewTabEntrance? = null,
 ) {
     val source: Flow<List<PinnedShortcut>> =
         remember(shortcuts, isPrivate) { if (isPrivate) flowOf(emptyList()) else shortcuts.shortcuts() }
@@ -114,6 +120,7 @@ fun NewTabPage(
         onBackgroundTap = onBackgroundTap,
         modifier = modifier,
         splash = splash,
+        entrance = entrance,
     )
 }
 
@@ -130,6 +137,7 @@ internal fun NewTabPageContent(
     onBackgroundTap: () -> Unit,
     modifier: Modifier = Modifier,
     splash: SplashHandoff? = null,
+    entrance: NewTabEntrance? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -140,8 +148,12 @@ internal fun NewTabPageContent(
     BoxWithConstraints(
         modifier =
             modifier
+                // On its way in the page takes only its own shape; the rest takes no taps meanwhile.
+                .then(if (entrance?.isRunning == true) Modifier.consumeTaps() else Modifier)
+                .newTabSurface(entrance)
                 .background(if (isPrivate) colors.privateSurface else colors.background)
                 .pointerInput(Unit) { detectTapGestures { latestBackgroundTap() } }
+                .newTabContent(entrance)
                 .safeDrawingPadding()
                 // The floating bar sits over the bottom of the page.
                 .padding(bottom = spacing.pillHeight + spacing.pillMargin * 2)

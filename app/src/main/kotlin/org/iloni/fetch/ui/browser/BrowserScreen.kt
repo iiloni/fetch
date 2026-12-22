@@ -93,7 +93,6 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.fetchGlassSource
@@ -103,7 +102,6 @@ import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
-import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.tier.LayoutTier
@@ -137,9 +135,12 @@ import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
+import org.iloni.fetch.ui.tabs.newTabStage
+import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -183,9 +184,9 @@ fun BrowserScreen(
     val session by controller.session.collectAsStateWithLifecycle()
     val debug by controller.debug.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
-    val page by (session?.state ?: NoSession).collectAsStateWithLifecycle()
+    val page by session.collectState()
     val latestPage by rememberUpdatedState(page)
-    val findState by (session?.findState ?: NoFind).collectAsStateWithLifecycle()
+    val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
     val darkSite by controller.darkSite.collectAsStateWithLifecycle()
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
@@ -215,6 +216,7 @@ fun BrowserScreen(
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
+    val newTab = rememberNewTabEntrance()
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
     var finding by remember { mutableStateOf(false) }
@@ -305,10 +307,11 @@ fun BrowserScreen(
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
-    // morph to settle keeps the engine's start off its frames.
+    // morph and a new tab's page to settle keeps the engine's start off their frames.
     LaunchedEffect(editing) {
         if (editing) {
             delay(ENGINE_WARM_UP_DELAY_MS)
+            snapshotFlow { newTab.isRunning }.first { !it }
             controller.openSession()
         }
     }
@@ -339,7 +342,14 @@ fun BrowserScreen(
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
     fun openNewTab(isPrivate: Boolean) {
-        controller.openTab(isPrivate = isPrivate)
+        val opened = controller.openTab(isPrivate = isPrivate)
+        // The switcher brings its own new tabs in; the others grow out of the pill, over the page
+        // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
+        // the very same page: it stays where it is, rather than a copy sliding over it.
+        val samePage = isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false
+        if (!switcherOpen && (newTab.isRunning || !samePage)) {
+            newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
+        }
         startEditing("")
     }
 
@@ -366,6 +376,9 @@ fun BrowserScreen(
         pull.onRefreshFinished()
     }
 
+    // A pull belongs to the page it began on, whose view goes without ending it.
+    LaunchedEffect(tabs.activeTabId) { pull.onPullEnd(released = false) }
+
     ToolbarGeometry(
         session = session,
         mode = mode,
@@ -386,22 +399,43 @@ fun BrowserScreen(
     }
     val openingUrl = onItsWay.takeUnless { openingFailed }
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
-    val pageCover = rememberPageCover(tabs.activeTabId, page, opening = openingUrl != null, pictures)
-    val settled = tabs.isRestored && pageCover.isSettled
-    SideEffect { splash?.screenReady = settled }
+    // Until saved tabs are back, the screen does not know yet whether a page is coming.
+    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
+    RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
+    // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
+    // stacked: the new page then shows at once, under its cover until it has drawn.
+    var switcherWasOpen by remember { mutableStateOf(false) }
+    SideEffect { switcherWasOpen = switcherOpen }
+    val pageStack =
+        rememberPageStack(
+            PageContent(
+                tabId = tabs.activeTabId,
+                session = session,
+                isPrivate = tabs.isPrivate,
+                showsNewTabPage = showNewTabPage,
+                opening = openingUrl != null,
+            ),
+            cut = switcherOpen || switcherWasOpen || pictureInPicture || !debug.renderBackend.supportsBackdropBlur,
+            arriving = newTab.bringsIn(tabs.activeTabId),
+        )
+    // The page the user sees, which the status bar goes with: for a moment, the last tab's.
+    val shown = pageStack.shown?.content
+    val shownSession = shown?.session
+    val shownPage by shownSession.collectState()
+    var pageCovered by remember { mutableStateOf(false) }
     // Fetch's new tab page paints its own background under the status bar.
-    val statusBarEdge = !page.isBlank && !page.isFullScreen && !pictureInPicture
+    val statusBarEdge = !shownPage.isBlank && !shownPage.isFullScreen && !pictureInPicture
     val pageEdge = rememberFetchPageEdge()
     val pageColors =
         rememberPageColors(
-            session,
-            tab = tabs.activeTabId,
-            url = page.url,
+            shownSession,
+            tab = shown?.tabId,
+            url = shownPage.url,
             sampling =
-                statusBarEdge && !pageCover.visible,
+                statusBarEdge && !pageCovered,
             isDarkened = darkSite.isDarkened,
         )
-    val statusBarCovered = rememberStatusBarCovered(session)
+    val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
     val pageBehindBars = statusBarEdge && !covered && !switcherOpen
@@ -461,8 +495,6 @@ fun BrowserScreen(
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
         )
-    // Until saved tabs are back, the screen does not know yet whether a page is coming.
-    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
     val stripTabs =
         tabs.tabs.map { tab ->
             TabStripItem(
@@ -490,6 +522,7 @@ fun BrowserScreen(
                 modifier
                     .fillMaxSize()
                     .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .newTabStage(newTab)
                     .then(
                         if (covered) {
                             Modifier
@@ -502,42 +535,39 @@ fun BrowserScreen(
                     ),
         ) {
             Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
-                session?.let { current ->
-                    // The page stays clear of the status bar, which shows the page's top edge
-                    // blurred under glass, until the page goes fullscreen.
-                    FetchTopSafeArea(
-                        enabled = !page.isFullScreen && !pictureInPicture,
-                        modifier = Modifier.fillMaxSize(),
-                        edge = pageEdge,
-                    ) {
-                        EngineSurface(
-                            session = current,
+                PageStage(
+                    stack = pageStack,
+                    pictures = pictures,
+                    backend = debug.renderBackend,
+                    edge = pageEdge,
+                    pictureInPicture = pictureInPicture,
+                    // Fetch's own new tab page sits over a blank page: nothing to refresh.
+                    onPull = { distance ->
+                        if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
+                    },
+                    onPullEnd = { released ->
+                        if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
+                    },
+                    onCover = { cover ->
+                        pageCovered = cover.visible
+                        splash?.screenReady = tabs.isRestored && cover.isSettled
+                    },
+                    newTabPage = { content, isActive ->
+                        NewTabPage(
+                            appIcon = appIcon,
+                            shortcuts = shortcuts,
+                            searchTemplate = searchTemplate,
+                            onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
                             modifier = Modifier.fillMaxSize(),
-                            backend = debug.renderBackend,
-                            // Fetch's own new tab page sits over a blank page: nothing to refresh.
-                            onPull = { distance ->
-                                if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
-                            },
-                            onPullEnd = { released ->
-                                if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
-                            },
+                            isPrivate = content.isPrivate,
+                            // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                            onBackgroundTap = { if (editing) stopEditing() },
+                            splash = splash.takeIf { isActive },
+                            entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
                         )
-                        PageCover(pageCover, isPrivate = tabs.isPrivate, modifier = Modifier.fillMaxSize())
-                    }
-                }
-                if (showNewTabPage) {
-                    NewTabPage(
-                        appIcon = appIcon,
-                        shortcuts = shortcuts,
-                        searchTemplate = searchTemplate,
-                        onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
-                        modifier = Modifier.fillMaxSize(),
-                        isPrivate = tabs.isPrivate,
-                        // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
-                        onBackgroundTap = { if (editing) stopEditing() },
-                        splash = splash,
-                    )
-                }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             FetchStatusBarEdge(
                 visible = statusBarEdge,
@@ -551,7 +581,7 @@ fun BrowserScreen(
                 visible =
                     barEdgeVisible(
                         mode,
-                        hasPage = session != null && !page.isBlank,
+                        hasPage = shownSession != null && !shownPage.isBlank,
                         // The menu and sheets leave it be: the bar stays where it is under them.
                         pageInView = !barHidden && !imeVisible && !switcherOpen && !covered,
                     ),
@@ -682,6 +712,7 @@ fun BrowserScreen(
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
                 bar = barAnchor,
+                newTab = newTab,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
@@ -1188,7 +1219,6 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
     keyboard?.hide()
 }
 
-private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
 

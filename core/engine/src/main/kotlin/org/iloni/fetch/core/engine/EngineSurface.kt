@@ -66,6 +66,7 @@ private fun GeckoEngineSurface(
                     useBackend(backend)
                     pullListener = listener
                     onUserInput = session::onUserInput
+                    onFrame = session::onSurfaceFrame
                     session.attach(this)
                 }
             },
@@ -73,9 +74,10 @@ private fun GeckoEngineSurface(
             onRelease = { view ->
                 view.pullListener = null
                 view.onUserInput = null
+                view.onFrame = null
                 session.detach(view)
             },
-            update = { view -> view.useBackend(backend) },
+            update = { view -> if (view.useBackend(backend)) session.onSurfaceReplaced() },
         )
     }
 }

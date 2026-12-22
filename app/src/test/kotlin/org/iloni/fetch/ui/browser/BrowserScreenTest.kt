@@ -350,8 +350,10 @@ class BrowserScreenTest {
             session.update { it.copy(url = "", isLoading = false) }
         }
         compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
         compose.onNodeWithText("example.com").assertIsDisplayed()
+        // The last tab's page stays up a moment for one that paints quickly.
+        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS + 100)
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
 
         compose.onNodeWithTag(ADDRESS_TAG).performClick()
         compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://example.com/")
