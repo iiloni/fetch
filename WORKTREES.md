@@ -17,6 +17,13 @@ are admitted in the kernel's lock order, which is usually, but not strictly, fir
 first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
 Without `flock`, these commands run immediately.
 
+At most two Fetch runs hold a slot at once, as one can take 10 GB of memory with its Gradle
+and Kotlin daemons. A third waits for one of them before it joins the shared queue, in a
+queue of Fetch's own (`fetch-queue.lock` and `fetch-slot-<n>.lock` in the same directory),
+so the companion repos can still take the other slots. It says that it is waiting for a Fetch
+build slot and lists the runs that hold them, which may themselves still be waiting for a
+host slot.
+
 `android` takes a slot (and this checkout's lock) only for each Gradle build and releases it
 before installing on the device, so neither a slow install nor an `android --watch` session
 left open keeps other runs waiting.
@@ -24,8 +31,10 @@ left open keeps other runs waiting.
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer
 to change the limit for every repo, or `FETCH_TEST_SLOTS` for Fetch's runs alone;
-`FETCH_TEST_SLOTS` wins over `DEV_TEST_SLOTS`, which wins over detection. Each run counts the
-slots it may use, so keep the value the same in every shell that shares the queue.
+`FETCH_TEST_SLOTS` wins over `DEV_TEST_SLOTS`, which wins over detection. Either one also
+replaces Fetch's limit of two. Each run counts the slots it may use from the first up, so keep
+the value the same in every shell that shares the queue: a run with a lower one than the
+others can wait at the head of the queue, holding them up, while later slots are free.
 
 Running `./gradlew` directly bypasses the queue. Gradle's own daemon and caches are shared
 between worktrees, which is safe; its per-project locks keep one build per checkout.

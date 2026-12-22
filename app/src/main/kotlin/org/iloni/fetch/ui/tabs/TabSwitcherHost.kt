@@ -348,6 +348,7 @@ fun TabSwitcherHost(
                 TabGroupDialog(
                     group = null,
                     color = nextGroupColor(listed.groupsOf(showingPrivate)),
+                    isPrivate = showingPrivate,
                     onSave = { name, color -> settle { callbacks.onGroup(asked.tabIds.stillOpen(), name, color) } },
                     onDismiss = { dialog = null },
                 )

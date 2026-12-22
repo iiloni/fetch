@@ -51,6 +51,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.prompts.ActionEmphasis
 import org.iloni.fetch.ui.prompts.PromptAction
@@ -65,12 +66,13 @@ internal fun nextGroupColor(groups: List<TabGroup>): TabGroupColor {
 
 /**
  * A group's name and color: [group]'s to change, with a way to ungroup its tabs, or with none, a new
- * one's, starting out [color]. A group may go without a name.
+ * one's, starting out [color]. A group may go without a name. [isPrivate] is whether its tabs are private.
  */
 @Composable
 internal fun TabGroupDialog(
     group: TabGroup?,
     color: TabGroupColor,
+    isPrivate: Boolean,
     onSave: (name: String, color: TabGroupColor) -> Unit,
     onDismiss: () -> Unit,
     onUngroup: () -> Unit = {},
@@ -103,18 +105,20 @@ internal fun TabGroupDialog(
         },
     ) {
         Spacer(Modifier.height(FetchTheme.spacing.md))
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it.take(MAX_NAME_LENGTH) },
-            label = { Text(stringResource(R.string.tab_group_name)) },
-            singleLine = true,
-            keyboardOptions =
-                KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { save() }),
-            colors = promptFieldColors(),
-            shape = FetchTheme.shapes.control,
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(TAB_GROUP_NAME_TAG),
-        )
+        KeyboardPrivacy(isPrivate) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(MAX_NAME_LENGTH) },
+                label = { Text(stringResource(R.string.tab_group_name)) },
+                singleLine = true,
+                keyboardOptions =
+                    KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                colors = promptFieldColors(),
+                shape = FetchTheme.shapes.control,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(TAB_GROUP_NAME_TAG),
+            )
+        }
         Spacer(Modifier.height(FetchTheme.spacing.md))
         FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
             TabGroupColor.entries.forEach { choice ->

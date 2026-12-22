@@ -154,6 +154,11 @@ peek, new tab, split view in Expanded, copy and share, with only the last two fo
 page) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
 button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
 split pane, by handing over its session, so nothing reloads).
+Text fields that can show in private
+browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
+`IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
+bar's pill, the library sheets, a tab group's name (by the group's mode) and the page prompts (by the
+asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
@@ -430,7 +435,8 @@ Update this section as features land, rather than describing what is planned.
 
 Always build through `./scripts/dev.sh` from the checkout you are working in. It sets
 `ANDROID_HOME` (default `~/Android/Sdk`), checks for JDK 21 and queues heavy runs in a
-host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
+host-wide slot pool shared with the companion repos, at most two Fetch runs at once (see
+`WORKTREES.md`).
 
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
@@ -451,6 +457,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
   `adb devices` first and keep at most one worker emulator running at a time. Always name an
   emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
+- Keep large files (AVDs, unpacked APKs and AARs, recordings) out of `/tmp`, which some hosts
+  hold in RAM: use a directory under `~/.cache` and delete them when finished.
 - `./scripts/dev.sh format`: apply ktlint formatting.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 

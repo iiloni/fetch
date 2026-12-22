@@ -120,6 +120,7 @@ import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 
@@ -494,30 +495,32 @@ fun BrowserBar(
                 contentAlignment = Alignment.Center,
                 label = "pill",
             ) { target ->
-                when (target) {
-                    PillContent.Full -> {
-                        BrowsingPill(
-                            page,
-                            addresses,
-                            tabCount.takeUnless { expanded },
-                            isPrivate,
-                            actions,
-                            tabActions,
-                            Modifier.width(browsingWidth),
-                        )
-                    }
+                KeyboardPrivacy(isPrivate) {
+                    when (target) {
+                        PillContent.Full -> {
+                            BrowsingPill(
+                                page,
+                                addresses,
+                                tabCount.takeUnless { expanded },
+                                isPrivate,
+                                actions,
+                                tabActions,
+                                Modifier.width(browsingWidth),
+                            )
+                        }
 
-                    PillContent.Mini -> {
-                        MiniPill(page, addresses)
-                    }
+                        PillContent.Mini -> {
+                            MiniPill(page, addresses)
+                        }
 
-                    // Keyed to the tier: after a fold the field takes the keyboard back.
-                    PillContent.Editing -> {
-                        EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
-                    }
+                        // Keyed to the tier: after a fold the field takes the keyboard back.
+                        PillContent.Editing -> {
+                            EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
 
-                    PillContent.Find -> {
-                        FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        PillContent.Find -> {
+                            FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
                     }
                 }
             }
