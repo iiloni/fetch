@@ -87,11 +87,12 @@ site's icon, or the new tab page itself. Opening its own surface during the drag
 attached when the finger lets go, and the face fades once the page is in place and drawn. Until
 then the status bar's fill slides with its own page, the face carries its page's color or its
 picture's, and from halfway the system bars' icons and the bottom edge's color go over to the
-page coming in. The alternative, a blur and fade that progress with the drag, was not built. It
-would blur two page-sized layers again on every frame, since its radius follows the finger, where
-the slide only moves layers that are already drawn; it would need another look with live blur off
-and over a `SurfaceView`; and it shows less of where the swipe is going. One motion also needs no
-setting. Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
+page coming in. The alternative, a blur and fade that progress with the drag, was tried in a
+throwaway build and dropped. Its radius follows the finger, so it blurs two page-sized layers again
+on every frame, where the slide only moves layers that are already drawn: over the same swipes on a
+software-rendered emulator it drew under half as many frames. It would also need another look
+with live blur off, and it shows less of where the swipe is going. One motion needs no setting.
+Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
 the page as any other switch does.
 
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
