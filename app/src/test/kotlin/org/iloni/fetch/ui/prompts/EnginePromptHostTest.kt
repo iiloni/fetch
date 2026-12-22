@@ -24,6 +24,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.PromptChoice
 import org.iloni.fetch.core.engine.SitePermissionKind
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.testing.keyboardMayLearn
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -98,6 +99,53 @@ class EnginePromptHostTest {
 
         assertEquals(listOf("FALL25"), answers)
     }
+
+    /** By the page that asks, whichever tab is active: a preview's or the other pane's. */
+    private fun keyboardFollowsThePage(
+        prompt: () -> EnginePromptRequest,
+        vararg fields: String,
+    ) {
+        val pages =
+            listOf(FakeEngineSession(isPrivate = true), FakeEngineSession(), FakeEngineSession(isPrivate = true))
+        showHost(pages.first())
+        for (page in pages) {
+            compose.runOnIdle {
+                session = page
+                page.showPrompt(prompt())
+            }
+            for (field in fields) {
+                compose.onNodeWithTag(field).performClick()
+                assertEquals(field, !page.isPrivate, compose.keyboardMayLearn())
+            }
+        }
+    }
+
+    @Test
+    fun theKeyboardLearnsFromTextPromptsOnlyOnRegularPages() =
+        keyboardFollowsThePage(
+            { EnginePromptRequest.TextPrompt("", "Name?", "", onSubmit = {}, onDismiss = {}) },
+            PROMPT_TEXT_FIELD_TAG,
+        )
+
+    @Test
+    fun theKeyboardLearnsFromSignInOnlyOnRegularPages() =
+        keyboardFollowsThePage(
+            {
+                EnginePromptRequest.HttpAuth(
+                    title = "",
+                    message = "",
+                    host = "intranet.example",
+                    username = "",
+                    passwordOnly = false,
+                    previousFailed = false,
+                    isProxy = false,
+                    onSubmit = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+            PROMPT_USERNAME_TAG,
+            PROMPT_PASSWORD_TAG,
+        )
 
     @Test
     fun httpAuthSubmitsUserNameAndPassword() {
