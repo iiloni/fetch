@@ -21,7 +21,7 @@ import java.security.MessageDigest
 /**
  * Sites' icons, one per origin, for the tab strip, the tab switcher, Bookmarks and History.
  * Regular browsing's are files in [directory] (the app's cache, which Android may clear), at
- * most [maxFiles] of them, the least recently used going first, with the ones in use decoded in
+ * most [maxFiles] of them, those visited or read longest ago going first, with the ones in use decoded in
  * memory.
  *
  * Private browsing's are apart: only in memory, never written, gone with the last private tab
@@ -87,6 +87,9 @@ class FaviconStore(
             if (known == null || !known.sameAs(icon)) {
                 changed()
                 write(origin, icon)
+            } else if (!touch(origin)) {
+                // Android cleared the cache under us.
+                write(origin, icon)
             }
         }
     }
@@ -126,6 +129,10 @@ class FaviconStore(
                 file.setLastModified(clock())
             }
         }
+
+    /** Marks [origin]'s file as just used: its site was visited. False when it is gone. */
+    private suspend fun touch(origin: String): Boolean =
+        withContext(io) { File(directory, fileName(origin)).setLastModified(clock()) }
 
     private suspend fun write(
         origin: String,

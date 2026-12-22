@@ -86,6 +86,26 @@ internal class PageIconLoader(
 }
 
 /**
+ * What looking up [choices] gave at [at]: an icon a site's pages share, or null for none, which
+ * is worth asking again after a while, since the network may have been what failed.
+ */
+internal class IconLookup(
+    private val choices: List<String>,
+    val icon: Bitmap?,
+    private val at: Long,
+) {
+    /** Whether this still answers for [choices] at [now], without another request. */
+    fun answers(
+        choices: List<String>,
+        now: Long,
+    ): Boolean = choices == this.choices && (icon != null || now - at < RETRY_AFTER_MS)
+
+    private companion object {
+        const val RETRY_AFTER_MS = 60_000L
+    }
+}
+
+/**
  * [IconFetcher] on Gecko's own network stack, so an icon goes out as the page's requests do
  * (same proxy, DNS and TLS), without cookies either way. A private tab's goes through the
  * private browsing context, whose cache is in memory and ends with it.
@@ -102,8 +122,9 @@ internal class GeckoIconFetcher(
     ): IconResponse? =
         try {
             val request = WebRequest.Builder(url).header("Accept", "image/*").build()
-            val response = executor.fetch(request, iconFetchFlags(isPrivate)).await()
-            // The body has to be closed whatever the answer, or its connection stays open.
+            // The body has to be closed whatever the answer, or its connection stays open: also
+            // when it comes after the page has moved on and nobody waits for it.
+            val response = executor.fetch(request, iconFetchFlags(isPrivate)).await { it.body?.close() }
             response?.body.use { body ->
                 val location =
                     response

@@ -120,7 +120,7 @@ internal class GeckoEngineSession(
     private var iconJob: Job? = null
 
     /** The last choices looked up and the icon they gave, if any: a site's pages share theirs. */
-    private var iconLookup: Pair<List<String>, Bitmap?>? = null
+    private var iconLookup: IconLookup? = null
 
     /** Counts the engine's updates to [savedState], a private session's too. */
     private val stateUpdates = MutableStateFlow(0L)
@@ -413,15 +413,15 @@ internal class GeckoEngineSession(
         if (closed) return
         val choices = iconChoices(pageUrl, icons)
         iconJob?.cancel()
-        val known = iconLookup?.takeIf { it.first == choices }
+        val known = iconLookup?.takeIf { it.answers(choices, SystemClock.elapsedRealtime()) }
         if (known != null) {
-            known.second?.let { mutableFavicon.value = EngineFavicon(pageUrl, it) }
+            known.icon?.let { mutableFavicon.value = EngineFavicon(pageUrl, it) }
             return
         }
         iconJob =
             scope.launch {
                 val icon = iconLoader.load(pageUrl, choices, isPrivate)
-                iconLookup = choices to icon
+                iconLookup = IconLookup(choices, icon, SystemClock.elapsedRealtime())
                 if (icon != null) mutableFavicon.value = EngineFavicon(pageUrl, icon)
             }
     }

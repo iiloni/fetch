@@ -125,6 +125,29 @@ class FaviconStoreTest {
         }
 
     @Test
+    fun aSiteVisitedAgainKeepsItsFileThoughItsIconWasInMemory() =
+        runTest {
+            val store = store(maxFiles = 2)
+            for (site in listOf("one", "two", "one", "three")) {
+                store.save("https://$site.example/", isPrivate = false, solidIcon(Color.RED))
+                now += 60_000
+            }
+            val next = store()
+            assertNotNull(next.load("https://one.example/", isPrivate = false))
+            assertNull(next.load("https://two.example/", isPrivate = false))
+        }
+
+    @Test
+    fun anIconComesBackAfterAndroidClearsTheCache() =
+        runTest {
+            val store = store()
+            store.save(PAGE, isPrivate = false, solidIcon(Color.RED))
+            files().forEach { it.delete() }
+            store.save(PAGE, isPrivate = false, solidIcon(Color.RED))
+            assertEquals(1, files().size)
+        }
+
+    @Test
     fun clearingKeepsOnlyTheOpenTabsSites() =
         runTest {
             val store = store()

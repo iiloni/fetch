@@ -122,10 +122,10 @@ internal fun allowsExtensionPrompt(
  * Waits for a [GeckoResult] on its own looper thread. GeckoView may complete it with null.
  * A failure arrives as an [Exception] ([geckoFailure]), so callers' `catch (Exception)` holds.
  */
-internal suspend fun <T> GeckoResult<T>.await(): T? =
+internal suspend fun <T> GeckoResult<T>.await(onUnclaimed: (T) -> Unit = {}): T? =
     suspendCancellableCoroutine { continuation ->
         accept(
-            { value -> continuation.resume(value) },
+            { value -> continuation.resume(value) { _, unclaimed, _ -> unclaimed?.let(onUnclaimed) } },
             { error -> continuation.resumeWithException(geckoFailure(error)) },
         )
     }

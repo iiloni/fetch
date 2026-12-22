@@ -657,7 +657,7 @@ class BrowserController(
             when {
                 tab == null -> null
                 live[tab.id] != null -> live.getValue(tab.id).session
-                !tab.isBlank || tab.id in pendingStates -> openSessionFor(tab)
+                !tab.isBlank || tab.id in pendingStates || tab.id in privateSnapshots -> openSessionFor(tab)
                 else -> null
             }
     }

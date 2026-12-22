@@ -2,18 +2,26 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.EngineFavicon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoWebExecutor
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 
@@ -87,7 +95,15 @@ class PageIconLoaderTest {
     @Test
     fun aRedirectIsHeldToTheSameRules() =
         runTest {
-            for (target in listOf("http://example.com/a.png", "https://192.168.1.1/a.png", "file:///etc/hosts")) {
+            for (target in listOf(
+                "http://example.com/a.png",
+                "https://192.168.1.1/a.png",
+                "https://0300.0250.1.1/a.png",
+                "https://%31%32%37.0.0.1/a.png",
+                "https://\u2460\u2461\u2466.0.0.1/a.png",
+                "https://router.lan/a.png",
+                "file:///etc/hosts",
+            )) {
                 requests.clear()
                 answers["https://example.com/a.png"] = IconResponse(redirect = target)
                 answers[target] = IconResponse(body = png())
@@ -129,6 +145,38 @@ class PageIconLoaderTest {
         assertNull(decodeIcon("not an image".toByteArray()))
         assertNull(decodeIcon(ByteArray(0)))
     }
+
+    @Test
+    fun aSitesIconIsAskedForOnceButAFailureIsTriedAgain() {
+        val choices = listOf("https://example.com/a.png")
+        val found = IconLookup(choices, decodeIcon(png()), at = 1_000)
+        assertTrue(found.answers(choices, now = 10_000_000))
+        assertFalse(found.answers(listOf("https://example.com/b.png"), now = 1_000))
+        val failed = IconLookup(choices, icon = null, at = 1_000)
+        assertTrue("not for every page while a site has none", failed.answers(choices, now = 30_000))
+        assertFalse(failed.answers(choices, now = 62_000))
+    }
+
+    @Test
+    fun anAnswerNobodyWaitsForAnyMoreIsStillClosed() =
+        runTest {
+            val closed = mutableListOf<String>()
+            val abandoned = GeckoResult<String>()
+            val waiting = launch(UnconfinedTestDispatcher(testScheduler)) { abandoned.await { closed += it } }
+            waiting.cancelAndJoin()
+            abandoned.complete("late")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf("late"), closed)
+
+            val claimed = GeckoResult<String>()
+            var answer: String? = null
+            val reading = launch(UnconfinedTestDispatcher(testScheduler)) { answer = claimed.await { closed += it } }
+            claimed.complete("in time")
+            shadowOf(Looper.getMainLooper()).idle()
+            reading.join()
+            assertEquals("in time", answer)
+            assertEquals("the one waiting closes it", listOf("late"), closed)
+        }
 
     @Test
     fun aBodyPastTheLimitIsRefused() {

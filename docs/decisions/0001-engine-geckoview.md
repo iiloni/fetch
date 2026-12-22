@@ -77,7 +77,8 @@ Android Components do, Fetch ships a small read-only extension of its own in the
 content script reports the icons a page declares over native messaging; it asks for no host or
 data permissions. `:core:engine` picks one and fetches it with `GeckoWebExecutor`, without
 cookies, in the private context for private tabs, following redirects by hand so that a
-public page cannot name a local-network host (a public name that resolves to one is not caught).
+public page cannot name a local-network address, or a name under a suffix kept for private
+networks (`.lan`, `.internal`); any other name that resolves to one is not caught.
 SVG icons are skipped, since Android cannot decode them. These requests do not pass through
 uBlock Origin or Tracking Protection.
 

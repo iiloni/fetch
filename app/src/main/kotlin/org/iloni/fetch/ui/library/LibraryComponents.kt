@@ -51,6 +51,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.FaviconPlate
+import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.rememberFavicon
 
 /**
@@ -183,7 +184,7 @@ internal fun LibrarySearchField(
 }
 
 /**
- * A page in a library list: its site's icon (or a monogram), its title and a muted second line.
+ * A page in a library list: its site's icon (or its host's monogram), its title and a muted second line.
  * The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
  */
 @Composable
@@ -215,7 +216,7 @@ internal fun LibraryRow(
                 ring = FetchTheme.colors.border,
             )
         } else {
-            Monogram(title)
+            Monogram(webHost(url)?.removePrefix("www.") ?: title)
         }
         Spacer(Modifier.width(FetchTheme.spacing.md))
         Column(
@@ -243,7 +244,7 @@ internal fun LibraryRow(
 
 @Composable
 private fun Monogram(
-    title: String,
+    name: String,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -255,7 +256,7 @@ private fun Monogram(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "",
+            text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "",
             style = FetchTheme.typography.label,
             color = FetchTheme.colors.accent,
         )

@@ -134,6 +134,15 @@ class PageIconMessagesTest {
             "2130706433",
             "0x7f.0.0.1",
             "127.1",
+            "0177.0.0.1",
+            "0300.0250.1.1",
+            "012.0.0.1",
+            "\u2460\u2461\u2466.0.0.1",
+            "127\u30020\u30020\u30021",
+            "router.lan",
+            "nas.home.arpa",
+            "host.internal",
+            "wiki.corp",
             "[::1]",
             "[::ffff:192.168.1.1]",
             "[fd00::1]",
@@ -142,7 +151,14 @@ class PageIconMessagesTest {
             assertFalse(host, isLoadableIcon("https://$host/a.png", PAGE))
             assertTrue("$host for its own page", isLoadableIcon("https://$host/a.png", "https://$host/"))
         }
-        for (host in listOf("1password.com", "8.8.8.8", "172.32.0.1", "[2606:4700::1111]", "fd.example")) {
+        for (host in listOf(
+            "1password.com",
+            "8.8.8.8",
+            "172.32.0.1",
+            "0.pool.example",
+            "[2606:4700::1111]",
+            "fd.example",
+        )) {
             assertTrue(host, isLoadableIcon("https://$host/a.png", PAGE))
         }
     }

@@ -162,6 +162,22 @@ class TabSuspensionTest {
             assertTrue(faviconDirectory.listFiles().orEmpty().isEmpty())
         }
 
+    @Test
+    fun aSuspendedPrivateTabOnABlankPageKeepsItsHistory() =
+        runTest {
+            start()
+            val (one, session) = open("secret-one", isPrivate = true)
+            session.loadUrl("about:blank")
+            session.finishLoading()
+            open("secret-two", isPrivate = true)
+            trim()
+            assertTrue(session.isClosed)
+
+            controller.selectTab(one)
+            assertSame(engine.session, controller.session.value)
+            assertTrue(engine.session.state.value.canGoBack)
+        }
+
     // How much is asked for
 
     @Test

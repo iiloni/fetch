@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
@@ -208,7 +209,7 @@ class FaviconsTest {
         save(PLAIN, isPrivate = true)
         show {
             HistorySheetContent(
-                entries = listOf(HistoryEntry(1, SITE + "a", "Site", 0, 1), HistoryEntry(2, PLAIN, "Plain", 0, 1)),
+                entries = listOf(HistoryEntry(1, SITE + "a", "Site", 0, 1), HistoryEntry(2, PLAIN, "Welcome", 0, 1)),
                 query = "",
                 onQueryChange = {},
                 onOpen = {},
@@ -218,5 +219,6 @@ class FaviconsTest {
             )
         }
         assertShown(icons = 1, monograms = 1, LIBRARY_MONOGRAM_TAG)
+        compose.onNodeWithText("P", useUnmergedTree = true).assertExists("the host's initial, not the title's")
     }
 }
