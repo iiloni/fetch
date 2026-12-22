@@ -32,7 +32,12 @@ class PageStackSplitTest {
 
     private fun show() {
         compose.mainClock.autoAdvance = false
-        compose.setContent { FetchTheme { stack = rememberPageStack(content, cut = false, beside = beside, still = still) } }
+        compose.setContent {
+            FetchTheme {
+                stack =
+                    rememberPageStack(content, cut = false, beside = beside, still = still)
+            }
+        }
         frames(2)
     }
 
