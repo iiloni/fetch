@@ -65,9 +65,11 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -98,6 +100,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -110,6 +114,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchRadii
@@ -120,6 +126,8 @@ import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.actions.BrowserAction
+import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 
@@ -216,6 +224,10 @@ class BarAnchor {
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
 
+    /** The buttons the bar has room for now: they have left the menu and the Back / Forward pill. */
+    var buttons: BarButtons by mutableStateOf(BarButtons())
+        internal set
+
     /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
     var stripFace: GraphicsLayer? = null
         internal set
@@ -257,6 +269,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
  * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
  * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
+ * [pinned] are the buttons the user put on this form of the bar, on either side of the address,
+ * each of them one of [pageActions]. The last ones go where the bar is too narrow for all of them
+ * ([BarAnchor.buttons] has those shown), and [tooltips] names one that is held.
  * The pill stays put under a sideways swipe: [swipeFollower] moves with it, and the [addresses]
  * slide through the pill.
  */
@@ -279,6 +294,9 @@ fun BrowserBar(
     hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
+    pinned: BarButtons = BarButtons(),
+    pageActions: Map<BarAction, BrowserAction> = emptyMap(),
+    tooltips: HoldTooltipState? = null,
     swipeFollower: PillSwipeFollower? = null,
     addresses: AddressSlide = AddressSlide.Still,
     lift: TabLift? = null,
@@ -301,12 +319,18 @@ fun BrowserBar(
             .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin),
     ) {
         val expanded = tier == LayoutTier.Expanded
+        val form = barForm(tier)
+        // An action this browser has no use for (Downloads, on a screen without them) takes no place.
+        val offered = pinned.filter(pageActions::containsKey)
         val urlPillWidth =
             expandedUrlPillWidth(
                 maxWidth,
                 reserved = spacing.md + tabStripMinWidth(spacing.pillInset, spacing.touchTarget),
+                buttons = spacing.touchTarget * offered.size.coerceAtMost(form.capacity),
             )
         val compactWidth = minOf(maxWidth, COMPACT_PILL_MAX)
+        val shownButtons = offered.take(form.buttonsThatFit(if (expanded) urlPillWidth else compactWidth))
+        if (anchor != null) SideEffect { anchor.buttons = shownButtons }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
         val browsingWidth = morphAcrossTiers(if (expanded) urlPillWidth else compactWidth, tier, motion.bar())
@@ -428,8 +452,8 @@ fun BrowserBar(
             NavigationPill(
                 visible = navigation.shown && mode == BarMode.Browsing && !offScreen,
                 towardLeft = navOnLeft,
-                canGoBack = navigation.canGoBack,
-                canGoForward = navigation.canGoForward,
+                canGoBack = navigation.canGoBack.takeUnless { BarAction.Back in shownButtons },
+                canGoForward = navigation.canGoForward.takeUnless { BarAction.Forward in shownButtons },
                 onBack = actions.onBack,
                 onForward = actions.onForward,
                 modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
@@ -504,6 +528,11 @@ fun BrowserBar(
                             actions,
                             tabActions,
                             Modifier.width(browsingWidth),
+                            before = shownButtons.before.mapNotNull(pageActions::get),
+                            after = shownButtons.after.mapNotNull(pageActions::get),
+                            tooltips = tooltips,
+                            // Not again on its way out: a new tab's bar already has the address field.
+                            enabled = transition.targetState == EnterExitState.Visible,
                         )
                     }
 
@@ -535,15 +564,19 @@ private class StripPlacement {
 /**
  * The Expanded tier's URL pill: a modest share of the row, within bounds that still show the
  * lock, a host and the menu button, leaving at least [reserved] of the row to the strip beside
- * it. The strip, which holds every tab, gets the rest.
+ * it. The strip, which holds every tab, gets the rest. The user's own [buttons] widen the pill by
+ * as much as they take, up to half the row.
  */
 internal fun expandedUrlPillWidth(
     rowWidth: Dp,
     reserved: Dp = 0.dp,
-): Dp =
-    (rowWidth * URL_PILL_FRACTION)
-        .coerceIn(URL_PILL_MIN, URL_PILL_MAX)
+    buttons: Dp = 0.dp,
+): Dp {
+    val plain = (rowWidth * URL_PILL_FRACTION).coerceIn(URL_PILL_MIN, URL_PILL_MAX)
+    return (plain + buttons)
+        .coerceAtMost(maxOf(plain, rowWidth / 2))
         .coerceAtMost((rowWidth - reserved).coerceAtLeast(0.dp))
+}
 
 /**
  * [target], morphed on [spec] when [tier] changes and followed as it is otherwise: a fold
@@ -644,6 +677,10 @@ private fun BrowsingPill(
     actions: BarActions,
     tabActions: List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
+    before: List<BrowserAction> = emptyList(),
+    after: List<BrowserAction> = emptyList(),
+    tooltips: HoldTooltipState? = null,
+    enabled: Boolean = true,
 ) {
     val spacing = FetchTheme.spacing
     Box(modifier.height(spacing.pillHeight)) {
@@ -651,6 +688,7 @@ private fun BrowsingPill(
             modifier = Modifier.fillMaxSize().padding(spacing.pillInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            before.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
             AddressButton(
                 page,
                 addresses,
@@ -660,6 +698,7 @@ private fun BrowsingPill(
                     .fillMaxHeight()
                     .semantics { customActions = tabActions },
             )
+            after.forEach { action -> PinnedButton(action, isPrivate, tooltips, enabled) }
             if (tabCount != null) TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
             PillIconButton(
                 icon = FetchIcons.More,
@@ -670,6 +709,44 @@ private fun BrowsingPill(
         }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
+}
+
+/** One of the user's own buttons on the bar: an icon that says its name while it is held. */
+@Composable
+private fun PinnedButton(
+    action: BrowserAction,
+    isPrivate: Boolean,
+    tooltips: HoldTooltipState?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val accent = if (isPrivate) colors.privateAccent else colors.accent
+    val checked = action.checked
+    PillIconButton(
+        icon = action.icon,
+        label = action.label,
+        onClick = { if (enabled) action.onClick() },
+        enabled = action.enabled,
+        mirrored = action.id.isDirectional && LocalLayoutDirection.current == LayoutDirection.Rtl,
+        tint = if (action.active) accent else colors.content,
+        tooltips = tooltips,
+        modifier =
+            modifier
+                .testTag(barButtonTag(action.id))
+                .then(
+                    if (checked != null) {
+                        Modifier.semantics { toggleableState = ToggleableState(checked) }
+                    } else {
+                        Modifier
+                    },
+                ).drawBehind {
+                    // A switch that is on is marked by more than its color.
+                    if (checked == true) {
+                        drawCircle(accent, CHECKED_DOT.toPx() / 2, Offset(center.x, size.height - CHECKED_DOT.toPx()))
+                    }
+                },
+    )
 }
 
 @Composable
@@ -1148,6 +1225,9 @@ private fun LoadProgress(
 internal val TAB_BADGE_SIZE = 24.dp
 private val TAB_BADGE_BORDER = 1.75.dp
 
+/** Under the icon of a switch that is on. */
+private val CHECKED_DOT = 4.dp
+
 private const val MIN_VISIBLE_PROGRESS = 5
 private const val DISABLED_ALPHA = 0.45f
 private val PROGRESS_HEIGHT: Dp = 2.dp
@@ -1237,6 +1317,9 @@ const val ADDRESS_FIELD_TAG = "address_field"
 const val GO_BUTTON_TAG = "address_go"
 const val TAB_COUNT_TAG = "bar_tabs"
 const val MENU_BUTTON_TAG = "bar_menu"
+
+internal fun barButtonTag(action: BarAction) = "bar_button_${action.id}"
+
 const val PROGRESS_TAG = "bar_progress"
 const val PRIVATE_INDICATOR_TAG = "private_indicator"
 const val TAB_BADGE_TAG = "bar_tabs_badge"

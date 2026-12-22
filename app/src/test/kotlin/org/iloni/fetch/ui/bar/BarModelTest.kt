@@ -1,5 +1,7 @@
 package org.iloni.fetch.ui.bar
 
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.tier.LayoutTier
@@ -241,5 +243,26 @@ class BarModelTest {
             assertFalse(barEdgeVisible(mode, hasPage = false, pageInView = true))
             assertFalse(barEdgeVisible(mode, hasPage = true, pageInView = false))
         }
+    }
+
+    @Test
+    fun buttonsLeaveTheAddressRoomToBeRead() {
+        // A phone's pill, at the usual widths less the gutters.
+        assertEquals(2, BarForm.Pill.buttonsThatFit(328.dp))
+        assertEquals(3, BarForm.Pill.buttonsThatFit(379.dp))
+        assertEquals(BarForm.Pill.capacity, BarForm.Pill.buttonsThatFit(560.dp))
+        assertEquals(0, BarForm.Pill.buttonsThatFit(120.dp))
+        // As before anything was put on it, the URL pill has room for one at its narrowest.
+        assertEquals(1, BarForm.OneRow.buttonsThatFit(240.dp))
+        assertEquals(9, BarForm.TwoRows.buttonsThatFit(720.dp))
+    }
+
+    @Test
+    fun theUrlPillWidensForItsButtonsUpToHalfTheRow() {
+        assertEquals(240.dp, expandedUrlPillWidth(720.dp))
+        assertEquals(288.dp, expandedUrlPillWidth(720.dp, buttons = 48.dp))
+        assertEquals(360.dp, expandedUrlPillWidth(720.dp, buttons = 240.dp))
+        // Never narrower than without them, in a row where half is less.
+        assertEquals(240.dp, expandedUrlPillWidth(460.dp, buttons = 96.dp))
     }
 }

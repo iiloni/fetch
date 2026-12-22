@@ -37,6 +37,55 @@ class DataStoreSettingsRepositoryTest {
             assertFalse(settings.darkPages)
             assertFalse(settings.pureBlack)
             assertFalse(settings.siteTint)
+            // The bar as it was before it could be changed.
+            assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
+            assertEquals(BarButtons(), settings.barButtons(BarForm.Pill))
+            assertEquals(BarButtons(), settings.barButtons(BarForm.OneRow))
+        }
+
+    @Test
+    fun eachBarKeepsButtonsOfItsOwn() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+            val pill = BarButtons(before = listOf(BarAction.Share), after = listOf(BarAction.Reload))
+
+            repository.setExpandedBarStyle(ExpandedBarStyle.TwoRows)
+            repository.setBarButtons(BarForm.Pill, pill)
+            // An empty bar is a choice too, where the default has buttons.
+            repository.setBarButtons(BarForm.TwoRows, BarButtons())
+
+            val settings = repository.settings.first()
+            assertEquals(ExpandedBarStyle.TwoRows, settings.expandedBarStyle)
+            assertEquals(pill, settings.barButtons(BarForm.Pill))
+            assertEquals(BarButtons(), settings.barButtons(BarForm.OneRow))
+            assertEquals(BarButtons(), settings.barButtons(BarForm.TwoRows))
+
+            repository.setBarButtons(BarForm.TwoRows, BarForm.TwoRows.defaultButtons)
+            repository.setBarButtons(BarForm.Pill, BarForm.Pill.defaultButtons)
+            assertEquals(emptyMap<BarForm, BarButtons>(), repository.settings.first().customBarButtons)
+        }
+
+    @Test
+    fun actionsThisVersionDoesNotKnowAreLeftOut() =
+        runTest {
+            val store = store()
+            store.edit {
+                it[stringPreferencesKey("bar_buttons_pill")] = "teleport,back,address,share,,back,hologram"
+                it[stringPreferencesKey("bar_buttons_one_row")] = "reload,share"
+                it[stringPreferencesKey("expanded_bar_style")] = "ThreeRows"
+            }
+
+            val settings = DataStoreSettingsRepository(store).settings.first()
+
+            assertEquals(
+                BarButtons(before = listOf(BarAction.Back), after = listOf(BarAction.Share)),
+                settings.barButtons(BarForm.Pill),
+            )
+            assertEquals(
+                BarButtons(after = listOf(BarAction.Reload, BarAction.Share)),
+                settings.barButtons(BarForm.OneRow),
+            )
+            assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
         }
 
     @Test

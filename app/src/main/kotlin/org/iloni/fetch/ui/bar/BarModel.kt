@@ -1,5 +1,8 @@
 package org.iloni.fetch.ui.bar
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.tier.LayoutTier
@@ -225,6 +228,27 @@ private fun searchQuery(
         null
     }
 }
+
+/** The form the full bar has in [tier]. */
+fun barForm(tier: LayoutTier): BarForm = if (tier == LayoutTier.Expanded) BarForm.OneRow else BarForm.Pill
+
+/**
+ * How many buttons fit on a bar of this form [width] wide beside its own controls, leaving the address
+ * enough room to be read: at most its [BarForm.capacity].
+ */
+internal fun BarForm.buttonsThatFit(width: Dp): Int {
+    val room = width - PILL_INSETS - BUTTON * controls - addressMin
+    return (room / BUTTON).toInt().coerceIn(0, capacity)
+}
+
+/** What always stands at the bar's end: the menu, and on a phone's pill the tab count. */
+private val BarForm.controls: Int get() = if (this == BarForm.Pill) 2 else 1
+
+/** The lock and about ten characters of host, or more where there is plenty of room. */
+private val BarForm.addressMin: Dp get() = if (this == BarForm.TwoRows) 200.dp else 112.dp
+
+private val PILL_INSETS = 8.dp
+private val BUTTON = 48.dp
 
 /** Where the pill sits and whether it is on screen, for each tier, state and setting. */
 data class PillPlacement(
