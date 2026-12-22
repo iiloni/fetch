@@ -7,7 +7,6 @@
     <string name="site_secure">Secure connection</string>
     <string name="site_not_secure">Not secure</string>
     <string name="site_private">Changes here last until you close your private tabs.</string>
-    <string name="site_permissions_footer">Other permissions, such as location, appear once the site asks for them. A page keeps what it is already using until it reloads.</string>
 
     <string name="site_automatic">Automatic</string>
     <string name="site_layout">Page layout</string>
@@ -17,6 +16,7 @@
     <string name="site_dark_off">Off</string>
     <string name="site_dark_on">On</string>
 
+    <string name="site_permissions">Permissions</string>
     <string name="site_ask">Ask</string>
     <string name="site_allow">Allow</string>
     <string name="site_block">Block</string>
@@ -35,8 +35,6 @@
     <string name="site_local_device">Apps and services on this device</string>
 
     <string name="site_reset">Reset this site</string>
-    <string name="site_reset_detail">Removes its permissions and goes back to the usual page layout and dark pages.</string>
-    <string name="site_reset_private_detail">Removes what was chosen in private tabs.</string>
 
     <!-- Settings' Sites page. A site's summary lists its choices, such as "Desktop pages, Camera blocked". -->
     <string name="sites_empty">Sites you change in Site settings, or allow to use something such as your location, are listed here.</string>

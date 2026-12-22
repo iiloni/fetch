@@ -86,7 +86,7 @@ follows the screen or the site, Dark page with whether it follows Settings or th
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`) and, in the same host, the
-open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`), the ad blocker banner above the pill while the chrome is at rest,
+open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a

@@ -1,14 +1,23 @@
 package org.iloni.fetch.ui.sites
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SiteInfo
 import org.iloni.fetch.core.design.FetchTheme
@@ -16,8 +25,7 @@ import org.iloni.fetch.core.engine.SitePermission
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.SitePermissionKind
 import org.iloni.fetch.ui.bar.webHost
-import org.iloni.fetch.ui.settings.SettingsActionRow
-import org.iloni.fetch.ui.settings.SettingsDivider
+import org.iloni.fetch.ui.settings.SettingsDropdownRow
 import org.iloni.fetch.ui.settings.SettingsSegmentedRow
 
 /** What the controls of one site change. */
@@ -58,7 +66,6 @@ internal fun SiteControls(
             onSelect = { actions.onDesktop(site, it) },
             optionTag = ::siteLayoutTag,
         )
-        SettingsDivider()
         SettingsSegmentedRow(
             title = stringResource(R.string.site_dark),
             options = OVERRIDES,
@@ -75,48 +82,86 @@ internal fun SiteControls(
             onSelect = { actions.onDark(site, it) },
             optionTag = ::siteDarkTag,
         )
-        site.permissions.forEach { permission ->
-            SettingsDivider()
-            SettingsSegmentedRow(
-                title = permission.title,
-                options = SitePermissionChoice.entries,
-                selected = permission.choice,
-                label = { choice ->
-                    stringResource(
-                        when (choice) {
-                            SitePermissionChoice.Ask -> R.string.site_ask
-                            SitePermissionChoice.Allow -> R.string.site_allow
-                            SitePermissionChoice.Block -> R.string.site_block
-                        },
-                    )
-                },
-                onSelect = { actions.onPermission(site, permission, it) },
-                optionTag = { choice -> sitePermissionTag(permission.kind, choice) },
-            )
-        }
-        Text(
-            text = stringResource(R.string.site_permissions_footer),
-            style = FetchTheme.typography.bodySmall,
-            color = FetchTheme.colors.contentMuted,
-            modifier =
-                Modifier.padding(
-                    start = FetchTheme.spacing.lg,
-                    end = FetchTheme.spacing.lg,
-                    bottom = FetchTheme.spacing.md,
-                ),
-        )
-        SettingsDivider()
-        SettingsActionRow(
-            title = stringResource(R.string.site_reset),
-            detail =
-                stringResource(
-                    if (site.isPrivate) R.string.site_reset_private_detail else R.string.site_reset_detail,
-                ),
+        SitePermissionsSection(site, actions)
+        ResetButton(
             onClick = { actions.onReset(site) },
             enabled = site.hasChoices,
-            destructive = true,
-            modifier = Modifier.testTag(SITE_RESET_TAG),
+            modifier = Modifier.padding(horizontal = FetchTheme.spacing.lg, vertical = FetchTheme.spacing.md),
         )
+    }
+}
+
+/** Everything the site can be allowed or refused, on one card. */
+@Composable
+private fun SitePermissionsSection(
+    site: SiteInfo,
+    actions: SiteActions,
+) {
+    val spacing = FetchTheme.spacing
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.lg, vertical = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        Text(
+            text = stringResource(R.string.site_permissions),
+            style = FetchTheme.typography.body,
+            color = FetchTheme.colors.content,
+            modifier = Modifier.semantics { heading() },
+        )
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    // As the tracks of the controls above it.
+                    .clip(FetchTheme.shapes.pill)
+                    .background(FetchTheme.colors.secondary),
+        ) {
+            site.permissions.forEach { permission ->
+                key(permission.kind, permission.thirdPartyUrl) {
+                    SettingsDropdownRow(
+                        title = permission.title,
+                        options = SitePermissionChoice.entries,
+                        selected = permission.choice,
+                        label = { choice ->
+                            stringResource(
+                                when (choice) {
+                                    SitePermissionChoice.Ask -> R.string.site_ask
+                                    SitePermissionChoice.Allow -> R.string.site_allow
+                                    SitePermissionChoice.Block -> R.string.site_block
+                                },
+                            )
+                        },
+                        onSelect = { actions.onPermission(site, permission, it) },
+                        optionTag = { choice -> sitePermissionTag(permission.kind, choice) },
+                        modifier = Modifier.testTag(sitePermissionRowTag(permission.kind)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResetButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = FetchTheme.shapes.pill,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colors.secondary,
+                contentColor = colors.destructive,
+                disabledContainerColor = colors.secondary,
+                disabledContentColor = colors.contentMuted,
+            ),
+        modifier = modifier.fillMaxWidth().heightIn(min = FetchTheme.spacing.pillHeight).testTag(SITE_RESET_TAG),
+    ) {
+        Text(text = stringResource(R.string.site_reset), style = FetchTheme.typography.label)
     }
 }
 
@@ -152,6 +197,8 @@ internal const val SITE_RESET_TAG = "site_reset"
 internal fun siteLayoutTag(desktop: Boolean?): String = "site_layout_$desktop"
 
 internal fun siteDarkTag(dark: Boolean?): String = "site_dark_$dark"
+
+internal fun sitePermissionRowTag(kind: SitePermissionKind): String = "site_$kind"
 
 internal fun sitePermissionTag(
     kind: SitePermissionKind,

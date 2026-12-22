@@ -8,7 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,6 +107,23 @@ class SiteSettingsScreenTest {
 
     private fun tap(tag: String) = compose.onNodeWithTag(tag).performScrollTo().performClick()
 
+    /** Picks [choice] from the permission's dropdown. */
+    private fun choose(
+        kind: SitePermissionKind,
+        choice: SitePermissionChoice,
+    ) {
+        tap(sitePermissionRowTag(kind))
+        compose.onNodeWithTag(sitePermissionTag(kind, choice)).performClick()
+        compose.onNodeWithTag(sitePermissionTag(kind, choice)).assertDoesNotExist()
+    }
+
+    private fun assertChoice(
+        kind: SitePermissionKind,
+        label: String,
+    ) {
+        compose.onNodeWithTag(sitePermissionRowTag(kind)).performScrollTo().assertTextContains(label)
+    }
+
     private fun location(choice: SitePermissionChoice) = SitePermission(MAPS, SitePermissionKind.Location, choice)
 
     @Test
@@ -113,15 +132,12 @@ class SiteSettingsScreenTest {
         val session = checkNotNull(showBrowser("$SITE/page"))
         openSheet()
         compose.onNodeWithTag(siteLayoutTag(null)).assertIsSelected()
-        compose
-            .onNodeWithTag(sitePermissionTag(SitePermissionKind.Location, SitePermissionChoice.Allow))
-            .performScrollTo()
-            .assertIsSelected()
+        assertChoice(SitePermissionKind.Location, "Allow")
 
         tap(siteLayoutTag(true))
         tap(siteDarkTag(true))
-        tap(sitePermissionTag(SitePermissionKind.Camera, SitePermissionChoice.Block))
-        tap(sitePermissionTag(SitePermissionKind.Location, SitePermissionChoice.Ask))
+        choose(SitePermissionKind.Camera, SitePermissionChoice.Block)
+        choose(SitePermissionKind.Location, SitePermissionChoice.Ask)
         compose.runOnIdle {
             assertEquals("the layout reloads the page behind the sheet", 1, session.desktopReloads)
             assertEquals(mapOf(SITE to true), engine.darkPageSites)
@@ -137,9 +153,7 @@ class SiteSettingsScreenTest {
                     .choice,
             )
         }
-        compose
-            .onNodeWithTag(sitePermissionTag(SitePermissionKind.Camera, SitePermissionChoice.Block))
-            .assertIsSelected()
+        assertChoice(SitePermissionKind.Camera, "Block")
 
         tap(SITE_RESET_TAG)
         compose.runOnIdle { assertTrue(repository.state.value.isEmpty()) }
@@ -148,16 +162,31 @@ class SiteSettingsScreenTest {
     }
 
     @Test
+    fun aPermissionsDropdownMarksItsChoiceAndPickingItAgainChangesNothing() {
+        showBrowser("$SITE/page")
+        openSheet()
+        tap(sitePermissionRowTag(SitePermissionKind.Camera))
+        val asks = sitePermissionTag(SitePermissionKind.Camera, SitePermissionChoice.Ask)
+        compose.onNodeWithTag(asks).assertIsSelected()
+        compose
+            .onNodeWithTag(sitePermissionTag(SitePermissionKind.Camera, SitePermissionChoice.Block))
+            .assertIsNotSelected()
+
+        compose.onNodeWithTag(asks).performClick()
+        compose.onNodeWithTag(asks).assertDoesNotExist()
+        compose.onNodeWithTag(SITE_SHEET_TAG).assertIsDisplayed()
+        assertChoice(SitePermissionKind.Camera, "Ask")
+        compose.runOnIdle { assertTrue(repository.captureWrites.isEmpty()) }
+    }
+
+    @Test
     fun aPrivateTabsSheetSaysSoAndWritesNothing() {
         repository.state.value = listOf(SiteOverride(SITE, null, 0, camera = true))
         showBrowser("$SITE/page", isPrivate = true)
         openSheet()
         compose.onNodeWithTag(SITE_PRIVATE_TAG).assertIsDisplayed()
-        compose
-            .onNodeWithTag(sitePermissionTag(SitePermissionKind.Camera, SitePermissionChoice.Ask))
-            .performScrollTo()
-            .assertIsSelected()
-        tap(sitePermissionTag(SitePermissionKind.Microphone, SitePermissionChoice.Allow))
+        assertChoice(SitePermissionKind.Camera, "Ask")
+        choose(SitePermissionKind.Microphone, SitePermissionChoice.Allow)
         tap(siteLayoutTag(true))
         compose.onNodeWithTag(SITE_RESET_TAG).performScrollTo().assertIsEnabled()
         compose.runOnIdle {
@@ -198,7 +227,7 @@ class SiteSettingsScreenTest {
         compose.onNodeWithText("Location allowed").assertIsDisplayed()
 
         tap(siteRowTag(MAPS))
-        tap(sitePermissionTag(SitePermissionKind.Location, SitePermissionChoice.Ask))
+        choose(SitePermissionKind.Location, SitePermissionChoice.Ask)
         // Its last choice is gone, but it stays under the finger until it is closed.
         compose.onNodeWithTag(siteRowTag(MAPS)).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf(location(SitePermissionChoice.Ask)), engine.sitePermissions.stored) }
