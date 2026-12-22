@@ -163,8 +163,9 @@ sheets, menus, quick state changes and critically damped panes.
 Components take them from `FetchTheme.motion`, never their own `tween`s, so interruptions
 retarget smoothly and the app moves as one system. The eased curves are for transitions no
 gesture drives and a spring must not overshoot: `emphasized`, and `zoom` for the tab switcher's
-zoom out of a tab and back, which must keep moving to its last frame rather than crawl through
-a spring's tail. Menus and popovers share one motion (`rememberFetchPopover`, `fetchPopover`):
+zoom out of a tab and back and for a new tab's page growing out of the pill or the switcher's New
+tab button, which must keep moving to their last frame rather than crawl through
+a spring's tail. With reduced motion a new tab's page only fades in. Menus and popovers share one motion (`rememberFetchPopover`, `fetchPopover`):
 they grow from nine tenths of their size out of the control that opened them, rising 8 dp into
 place as they fade in, on the `menu` spring, whose one light bounce is over in about a third of
 a second, and leave faster, without a bounce, on `quick`. They fade in a layer larger than the

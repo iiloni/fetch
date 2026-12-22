@@ -48,6 +48,9 @@ internal class PageLayer(
     /** Whether showing the page now shows it, or the picture of one still to load, not an empty surface. */
     var isReady by mutableStateOf(false)
 
+    /** True while an animation of the page's own brings it in: until it ends, it covers nothing. */
+    var isArriving by mutableStateOf(false)
+
     val alpha = Animatable(1f)
 }
 
@@ -61,6 +64,9 @@ internal class PageLayer(
  * Every page keeps its own fade, so tabs picked in quick succession never wait for one another: a
  * fade under way goes on while the next page gets ready, a page that never got to show is
  * dropped, and going back to a page still on screen only takes away what came over it.
+ *
+ * A page that brings itself in, as a new tab's does, comes in on top at once, without the fade,
+ * and the page before it stays up until it has arrived.
  */
 @Stable
 internal class PageStack(
@@ -83,14 +89,30 @@ internal class PageStack(
     /**
      * Makes [content] the active tab's page, on the way into composition, so the page before it
      * never leaves the screen in between. A [cut] shows it at once: something else covers the
-     * change, or the page before it cannot be kept.
+     * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
      */
     fun show(
         content: PageContent,
         cut: Boolean,
+        arriving: Boolean = false,
+    ) {
+        place(content, cut, arriving)
+        current?.isArriving = arriving
+    }
+
+    private fun place(
+        content: PageContent,
+        cut: Boolean,
+        arriving: Boolean,
     ) {
         val before = current
         if (before != null && before.content.tabId == content.tabId) {
+            before.content = content
+            return
+        }
+        if (before != null && !cut && before.content.isSameNewTabPageAs(content)) {
+            // The very same page: it goes on as it is, on its way in too, now as the next tab's.
+            layers = layers.filter { it === before || it.content.tabId != content.tabId }
             before.content = content
             return
         }
@@ -106,6 +128,12 @@ internal class PageStack(
                 known.content = content
                 layers = layers.filter { it.isRevealed }
                 current = known
+            }
+
+            arriving -> {
+                val layer = layer(content, isRevealed = true)
+                layers = layers.filter { it.isRevealed }.atMost(MAX_REVEALED) + layer
+                current = layer
             }
 
             else -> {
@@ -143,7 +171,7 @@ internal class PageStack(
 
     /** Lets go of the pages that are out of sight: faded out, or under one that covers them. */
     private fun prune() {
-        val covering = layers.indexOfLast { it.isRevealed && it.restsAt(1f) }
+        val covering = layers.indexOfLast { it.isRevealed && !it.isArriving && it.restsAt(1f) }
         layers =
             layers.filterIndexed { index, layer ->
                 layer === current || (index >= covering && !layer.restsAt(0f))
@@ -155,7 +183,8 @@ internal class PageStack(
     private fun layer(
         content: PageContent,
         isRevealed: Boolean,
-    ) = PageLayer(content, isRevealed, order = created++)
+        order: Int = created++,
+    ) = PageLayer(content, isRevealed, order)
 
     /**
      * At most [count] of these. Pages already on their way out go first; then the lowest, and the
@@ -166,7 +195,8 @@ internal class PageStack(
         val staying = Snapshot.withoutReadObservation { filter { it.alpha.targetValue > 0f } }
         if (staying.size <= count) return staying
         val kept = staying.takeLast(count)
-        return listOf(layer(kept.first().content, isRevealed = true)) + kept.drop(1)
+        val lowest = with(kept.first()) { layer(content, isRevealed = true, order) }
+        return listOf(lowest) + kept.drop(1)
     }
 
     companion object {
@@ -180,21 +210,26 @@ internal class PageStack(
 
 /**
  * Whether this page may stay on screen under [next]. Never a private page once the regular ones
- * show, or the other way around, and one new tab page is as good as another.
+ * show, or the other way around.
  */
 private fun PageContent.mayStayUnder(next: PageContent): Boolean =
-    tabId != null && next.tabId != null && isPrivate == next.isPrivate && !(showsNewTabPage && next.showsNewTabPage)
+    tabId != null && next.tabId != null && isPrivate == next.isPrivate
 
-/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for [cut]. */
+/** One new tab page is as good as another of its mode. */
+private fun PageContent.isSameNewTabPageAs(next: PageContent): Boolean =
+    mayStayUnder(next) && showsNewTabPage && next.showsNewTabPage
+
+/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for [cut] and [arriving]. */
 @Composable
 internal fun rememberPageStack(
     content: PageContent,
     cut: Boolean,
+    arriving: Boolean = false,
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut)
+    stack.show(content, cut, arriving)
     val motion = FetchTheme.motion
-    LaunchedEffect(stack, stack.current) { stack.settle(motion) }
+    LaunchedEffect(stack, stack.current, arriving) { stack.settle(motion) }
     return stack
 }

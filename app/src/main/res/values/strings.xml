@@ -29,6 +29,13 @@
     <string name="bar_back">Back</string>
     <string name="bar_forward">Forward</string>
 
+    <!-- Suggestions while editing the address -->
+    <string name="suggestions_title">Suggestions</string>
+    <string name="suggestion_open">Open</string>
+    <string name="suggestion_shortcut">Pinned shortcut</string>
+    <string name="suggestion_bookmark">Bookmark</string>
+    <string name="suggestion_history">History</string>
+
     <!-- Find in page -->
     <string name="find_field">Find in page</string>
     <string name="find_placeholder">Find in page</string>
