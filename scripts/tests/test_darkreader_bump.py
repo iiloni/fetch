@@ -3,6 +3,7 @@ its workflow that commits the result. No network."""
 
 import base64
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -56,6 +57,10 @@ def integrity(data):
     return "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
 
 
+def git_blob(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 class Upstream:
     """npm and GitHub, as the helper asks them."""
 
@@ -65,6 +70,7 @@ class Upstream:
         self.integrity = integrity(self.tarball)
         self.files = {path: f"{name} {lists}\n".encode() for name, path in bump.LIST_FILES.items()}
         self.files["LICENSE"] = license_text or (ROOT / bump.LICENSE_COPY).read_bytes()
+        self.blobs = {path: git_blob(data) for path, data in self.files.items()}
         self.comparison = {"status": "ahead", "files": [{"filename": "package.json", "status": "modified"}]}
         self.asked = []
 
@@ -82,6 +88,9 @@ class Upstream:
             return json.dumps({"tag_name": self.tag}).encode()
         if url == f"{bump.API}/commits/tags/{self.tag}":
             return json.dumps({"sha": COMMIT}).encode()
+        if url == f"{bump.API}/git/trees/{COMMIT}?recursive=1":
+            blobs = [{"path": path, "type": "blob", "sha": sha} for path, sha in self.blobs.items()]
+            return json.dumps({"tree": [{"path": "src", "type": "tree", "sha": COMMIT}, *blobs]}).encode()
         if url.startswith(f"{bump.API}/compare/"):
             if isinstance(self.comparison, Exception):
                 raise self.comparison
@@ -233,8 +242,8 @@ class BumpTest(CheckoutTest):
 
     def test_a_failure_halfway_changes_nothing(self):
         upstream = Upstream("4.9.138", "4.9.138")
-        upstream.files["src/config/dynamic-theme-fixes.config"] = b""
-        with self.assertRaisesRegex(bump.BumpError, "dynamic-theme-fixes.config is empty"):
+        upstream.files["src/config/dynamic-theme-fixes.config"] = b"4.9"
+        with self.assertRaisesRegex(bump.BumpError, "dynamic-theme-fixes.config does not match"):
             self.run_bump(upstream)
         self.assertEqual(self.changes(), set())
 
@@ -292,6 +301,13 @@ class PortsTest(CheckoutTest):
         self.assertEqual(status, "changed")
         self.assertIn("from 4.9.137 to 4.9.139", body)
 
+    def test_an_unreviewed_change_comes_up_with_a_new_engine_too(self):
+        self.ports(Upstream(lists="4.9.138").changed(DETECTOR))
+        status, body = self.ports(Upstream("4.9.140", "4.9.138").changed(DETECTOR))
+        self.assertEqual(status, "changed")
+        self.assertIn(f"- [ ] `{DETECTOR}` changed", body)
+        self.assertIn("from 4.9.137 to 4.9.138", body)
+
     def test_moved_and_removed_originals_are_flagged(self):
         upstream = Upstream(lists="4.9.138").changed(URL_TS, status="removed")
         upstream.changed("src/detector/index.ts", status="renamed", previous_filename=DETECTOR)
@@ -304,6 +320,7 @@ class PortsTest(CheckoutTest):
         many = [{"filename": f"{i}.ts", "status": "modified"} for i in range(bump.MAX_COMPARED_FILES)]
         for comparison, reason in (
             (OSError("reset"), "could not be read"),
+            (bump.BumpError("cut short"), "could not be read"),
             ({"message": "no files"}, "could not be read"),
             ({"status": "ahead", "files": many}, "too long to be complete"),
             ({"status": "diverged", "files": []}, "does not descend from"),
@@ -393,6 +410,26 @@ class SourcesTest(unittest.TestCase):
         for url in (f"{bump.NPM}/latest", f"{bump.RAW}/{COMMIT}/LICENSE"):
             self.assertIsNone(bump.request(url, "t").get_header("Authorization"))
 
+    def test_a_file_must_be_the_one_in_the_repository(self):
+        upstream = Upstream()
+        self.assertEqual(set(bump.fetch_lists(upstream, COMMIT)), set(bump.LIST_FILES))
+        del upstream.blobs["LICENSE"]
+        with self.assertRaisesRegex(bump.BumpError, "LICENSE does not match"):
+            bump.fetch_lists(upstream, COMMIT)
+        upstream = Upstream()
+        upstream.files["LICENSE"] = b""
+        upstream.blobs["LICENSE"] = git_blob(b"")
+        with self.assertRaisesRegex(bump.BumpError, "LICENSE is empty"):
+            bump.fetch_lists(upstream, COMMIT)
+
+    def test_an_interrupted_answer_is_a_bump_error(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"{")
+        with mock.patch.object(bump.urllib.request, "build_opener") as opener:
+            opener.return_value.open.return_value = response
+            with self.assertRaisesRegex(bump.BumpError, "did not answer in full"):
+                bump.fetch(f"{bump.NPM}/latest")
+
     def test_follows_no_redirects(self):
         handler = bump.NoRedirects()
         request = bump.request(f"{bump.API}/releases/latest", "t")
@@ -411,8 +448,17 @@ class CommitStepTest(CheckoutTest):
         self.runner = self.root / "runner"
         (self.runner / "bump").mkdir(parents=True)
         self.patch = self.runner / "bump/bump.patch"
+        # Stands in for `gh api`: the bump branch's PRs, as the step's --jq prints them.
+        self.pulls = self.root / "pulls"
+        self.pulls.write_text("")
+        (self.root / "bin").mkdir()
+        gh = self.root / "bin/gh"
+        gh.write_text(f'#!/bin/sh\n[ "$1" = api ] && cat "{self.pulls}"\n')
+        gh.chmod(0o755)
         self.environment = {
-            "PATH": os.environ["PATH"],
+            "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "someone/fetch",
+            "GITHUB_REPOSITORY_OWNER": "someone",
             "HOME": str(self.root),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GITHUB_OUTPUT": str(self.output),
@@ -497,15 +543,42 @@ class CommitStepTest(CheckoutTest):
         self.push(outputs)
         self.assertEqual(self.git("rev-list", "--count", "main..HEAD"), "1")
 
-    def test_never_overwrites_someone_elses_commits(self):
-        self.git("switch", "--quiet", "-c", self.branch)
-        self.git("commit", "--quiet", "--allow-empty", "-m", "by hand")
-        self.git("push", "--quiet", "origin", self.branch)
-        self.plan(Upstream(lists="4.9.138"))
+    def by_hand(self, *args):
+        """Someone's commit on the bump branch, pushed; returns it."""
+        self.git("switch", "--quiet", "-C", self.branch)
+        self.git("-c", "user.name=someone", "-c", "user.email=someone@example.com", "commit", "--quiet", *args)
+        self.git("push", "--quiet", "--force", "origin", self.branch)
+        return self.git("rev-parse", "HEAD")
+
+    def assert_refuses_to_overwrite(self):
+        self.plan(Upstream(lists="4.9.139"))
         result, outputs = self.commit()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("commits from someone other than this workflow", result.stdout)
+        self.assertIn("commits from someone other than this workflow", result.stdout, result.stderr)
         self.assertEqual(outputs, {})
+
+    def test_never_overwrites_someone_elses_commits(self):
+        tip = self.by_hand("--allow-empty", "-m", "by hand")
+        for pulls in ("", f"open {tip}\n", f"open {tip}\nclosed {tip}\n", f"closed {COMMIT}\n"):
+            with self.subTest(pulls=pulls):
+                self.pulls.write_text(pulls)
+                self.assert_refuses_to_overwrite()
+
+    def test_never_overwrites_the_bots_commit_once_someone_amended_it(self):
+        self.plan(Upstream(lists="4.9.138"))
+        _, outputs = self.commit()
+        self.push(outputs)
+        self.by_hand("--amend", "-m", "with the ports")
+        self.assertIn("github-actions[bot]", self.git("log", "-1", "--format=%ae"))
+        self.assert_refuses_to_overwrite()
+
+    def test_replaces_a_branch_left_over_from_a_closed_pr(self):
+        tip = self.by_hand("--allow-empty", "-m", "by hand")
+        self.pulls.write_text(f"closed {tip}\n")
+        self.plan(Upstream(lists="4.9.138"))
+        result, outputs = self.commit()
+        self.assertEqual((result.returncode, outputs), (0, {"push": "true", "lease": tip}), result.stderr)
+        self.push(outputs)
 
     def test_refuses_a_patch_that_changes_anything_else(self):
         self.plan(Upstream(lists="4.9.138"))

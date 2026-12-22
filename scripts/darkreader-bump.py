@@ -24,6 +24,7 @@ import argparse
 import base64
 import binascii
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -114,8 +115,11 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 
 def fetch(url: str) -> bytes:
     opener = urllib.request.build_opener(NoRedirects)
-    with opener.open(request(url, os.environ.get("GH_TOKEN")), timeout=60) as response:
-        data = response.read(MAX_BYTES + 1)
+    try:
+        with opener.open(request(url, os.environ.get("GH_TOKEN")), timeout=60) as response:
+            data = response.read(MAX_BYTES + 1)
+    except http.client.HTTPException as error:
+        raise BumpError(f"{url} did not answer in full: {error!r}") from error
     if len(data) > MAX_BYTES:
         raise BumpError(f"{url} is larger than {MAX_BYTES} bytes.")
     return data
@@ -216,6 +220,20 @@ def tag_commit(get: Fetch, version: str) -> str:
     return sha
 
 
+def fetch_lists(get: Fetch, commit: str) -> dict[str, bytes]:
+    """The site lists and the license, each checked against the blob git has for it: a download
+    that is cut short raises nothing by itself, and would then be pinned as if published."""
+    tree = fetch_json(get, f"{API}/git/trees/{commit}?recursive=1").get("tree") or []
+    blobs = {entry.get("path"): entry.get("sha") for entry in tree if entry.get("type") == "blob"}
+    files = {}
+    for name, path in LIST_FILES.items():
+        data = get(f"{RAW}/{commit}/{path}")
+        if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() != blobs.get(path):
+            raise BumpError(f"{path} does not match Dark Reader's repository at {commit}.")
+        files[name] = checked_text(data, name)
+    return files
+
+
 @dataclass
 class PortReview:
     """What happened upstream to the files Fetch ported, since the version the ports follow."""
@@ -235,8 +253,6 @@ class PortReview:
 
 def review_ports(get: Fetch, base: str, version: str, commit: str) -> PortReview:
     review = PortReview(base)
-    if base == version:
-        return review
     try:
         comparison = fetch_json(get, f"{API}/compare/v{base}...{commit}")
         files = comparison["files"]
@@ -356,19 +372,20 @@ def prepare(tree: Tree, get: Fetch) -> Bump | None:
         tarball = get(f"{NPM}/-/darkreader-{engine}.tgz")
         replace_bundled(tree, ENGINE_FILE, package_engine(tarball, package))
         set_version(tree, ENGINE_VERSIONS, engine)
-    ports = PortReview(ports_follow)
     if has_lists:
         lists = release
         commit = tag_commit(get, lists)
-        for name, path in LIST_FILES.items():
-            replace_bundled(tree, name, checked_text(get(f"{RAW}/{commit}/{path}"), name))
+        for name, data in fetch_lists(get, commit).items():
+            replace_bundled(tree, name, data)
         text = tree.read(f"{EXTENSION}/darkreader/LICENSE")
         license_changed = text != tree.read(LICENSE_COPY)
         tree.put(LICENSE_COPY, text)
         set_version(tree, LIST_VERSIONS, lists)
-        # From the version the ports follow, which stays behind the lists until someone has
-        # reviewed them, so a change that was merged without a review comes up again.
-        ports = review_ports(get, ports_follow, lists, commit)
+    # From the version the ports follow, which stays behind the lists until someone has reviewed
+    # them, so a change that was merged without a review comes up again, with a new engine too.
+    ports = PortReview(ports_follow)
+    if ports_follow != lists:
+        ports = review_ports(get, ports_follow, lists, tag_commit(get, lists))
         if ports.status == "unchanged":
             set_version(tree, PORT_VERSIONS, lists)
     return Bump(old_engine, engine, old_lists, lists, raise_extension_version(tree), license_changed, ports)
@@ -377,8 +394,8 @@ def prepare(tree: Tree, get: Fetch) -> Bump | None:
 def render_ports(bump: Bump) -> list[str]:
     ports = bump.ports
     originals = ", ".join(f"`{path}`" for path in PORTED)
-    if bump.lists == bump.old_lists:
-        return [f"The site lists stay at {bump.lists}, so the originals were not compared again."]
+    if ports.base == bump.lists:
+        return [f"`detector.js` and `sites.js` already follow {bump.lists}, the version of the site lists."]
     if ports.status == "unchanged":
         return [f"None of {originals} changed since {ports.base}, so `detector.js` and `sites.js` still follow them."]
     compare = f"{WEB}/compare/v{ports.base}...v{bump.lists}"

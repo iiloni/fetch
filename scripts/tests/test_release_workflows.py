@@ -326,9 +326,14 @@ class DarkReaderBumpWorkflowTest(unittest.TestCase):
         self.assertIn("--force-with-lease", steps_["Push the branch"]["run"])
         self.assertNotRegex(steps_["Push the branch"]["run"], r"--force(?!-with-lease)")
         plan = {step.get("id"): step for step in self.jobs["plan"]["steps"]}
-        self.assertIn("--state closed", plan["declined"]["run"])
+        self.assertIn("-f state=closed", plan["declined"]["run"])
         for job in ("check", "pr"):
             self.assertIn("needs.plan.outputs.declined == 'false'", self.jobs[job]["if"])
+        # Anyone can open a PR from a fork's branch of the same name; gh pr list would match it.
+        for _, step in steps(self.workflow):
+            run = step.get("run", "")
+            self.assertNotIn("gh pr list", run)
+            self.assertEqual(run.count("/pulls\""), run.count('-f head="$GITHUB_REPOSITORY_OWNER:$BRANCH"'))
         self.assertNotRegex(self.jobs["pr"]["steps"][-1]["run"], r"--base main\b")
 
     def test_opens_a_maintenance_pr_without_issue_keys(self):
