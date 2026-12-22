@@ -189,8 +189,7 @@ class TabSwitchScreenTest {
 
     @Test
     fun aSurfaceViewCannotBeHeldSoTheNewPageIsCoveredInstead() {
-        show()
-        compose.runOnIdle { controller.setRenderBackend(RenderBackend.SurfaceView) }
+        show(renderBackend = RenderBackend.SurfaceView)
         val one = open("One")
         open("Two")
         compose.waitForIdle()
@@ -203,13 +202,14 @@ class TabSwitchScreenTest {
         compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
     }
 
-    private fun show() {
+    private fun show(renderBackend: RenderBackend = RenderBackend.Default) {
         compose.setContent {
             FetchTheme(reducedMotion = false) {
                 BrowserScreen(
                     controller = controller,
                     settings = FakeSettingsRepository(),
                     window = WindowGeometry(widthDp = 1280f, heightDp = 800f),
+                    renderBackend = renderBackend,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
                 )

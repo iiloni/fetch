@@ -24,7 +24,6 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
@@ -35,7 +34,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
@@ -59,14 +57,12 @@ import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchHaptics
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
-import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
-import org.iloni.fetch.tier.TierOverride
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
@@ -83,8 +79,6 @@ import org.iloni.fetch.ui.bar.TAB_BADGE_SIZE
 import org.iloni.fetch.ui.bar.TAB_BADGE_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
-import org.iloni.fetch.ui.debug.DEBUG_METRICS_TAG
-import org.iloni.fetch.ui.debug.DEBUG_PANEL_TAG
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -121,7 +115,6 @@ class BrowserScreenTest {
     private fun show(
         window: WindowGeometry = PHONE,
         browserSettings: BrowserSettings = BrowserSettings(),
-        showDebugTools: Boolean = true,
     ) {
         settings.current.value = browserSettings
         compose.setContent {
@@ -131,7 +124,6 @@ class BrowserScreenTest {
                         controller = controller,
                         settings = settings,
                         window = window,
-                        showDebugTools = showDebugTools,
                         shortcuts = FakeShortcutRepository(),
                         library = fakeLibrary(),
                         pictureInPicture = pictureInPicture,
@@ -788,7 +780,7 @@ class BrowserScreenTest {
         compose.onNodeWithTag(STATUS_BAR_EDGE_TAG).assertExists()
     }
 
-    // Menu and debug panel
+    // Menu
 
     @Test
     fun theMenuNavigatesAndSwitchesToTheDesktopSite() {
@@ -804,66 +796,6 @@ class BrowserScreenTest {
         compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()
         assertTrue(session.state.value.desktopMode)
         assertEquals(1, session.desktopReloads)
-    }
-
-    @Test
-    fun theDebugPanelChangesRenderingAndLayoutLive() {
-        show()
-        load()
-        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_DEBUG_TAG).performClick()
-        compose.onNodeWithTag(DEBUG_PANEL_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(DEBUG_METRICS_TAG).assertIsDisplayed()
-        compose.onNodeWithText("Window 411 × 914 dp · aspect 2.22").assertExists()
-        compose.onNodeWithText("Tier: Compact").assertExists()
-        compose.onNodeWithText("Glass: Blur").assertExists()
-
-        compose.onNodeWithText("SurfaceView · tint").performScrollTo().performClick()
-        assertEquals(RenderBackend.SurfaceView, controller.debug.value.renderBackend)
-        compose.onNodeWithText("Glass: Tint").assertExists()
-
-        compose
-            .onNodeWithText("Hide")
-            .performScrollTo()
-            .performClick()
-            .assertIsSelected()
-        assertEquals(CollapseStrategy.Hide, settings.current.value.collapseStrategy)
-
-        compose
-            .onNodeWithText("Tap only")
-            .performScrollTo()
-            .performClick()
-            .assertIsSelected()
-        assertTrue(settings.current.value.expandOnlyOnTap)
-
-        compose.onNodeWithText("Left").performScrollTo().performClick()
-        assertEquals(UrlPillSide.Left, settings.current.value.urlPillSide)
-
-        compose.onNodeWithText("Force Expanded").performScrollTo().performClick()
-        assertEquals(TierOverride.ForceExpanded, controller.debug.value.tierOverride)
-        compose.onNodeWithText("Tier: Expanded").assertExists()
-
-        compose.onNodeWithContentDescription("Close").performClick()
-        compose.onNodeWithTag(DEBUG_PANEL_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(TAB_STRIP_TAG).assertExists()
-    }
-
-    @Test
-    fun turningLiveBlurOffKeepsTheGlassATint() {
-        show(browserSettings = BrowserSettings(preferLiveBlur = false))
-        load()
-        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_DEBUG_TAG).performClick()
-        compose.onNodeWithText("Glass: Tint").assertExists()
-    }
-
-    @Test
-    fun releaseBuildsHaveNoDebugPanel() {
-        show(showDebugTools = false)
-        load()
-        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(MENU_DEBUG_TAG).assertDoesNotExist()
     }
 
     /**
