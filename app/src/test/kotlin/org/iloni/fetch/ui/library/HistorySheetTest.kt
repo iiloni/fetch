@@ -232,11 +232,13 @@ class HistorySheetTest {
             }
         val downloads = FakeDownloadRepository()
         var engineCleared = false
-        val cleaner = BrowsingDataCleaner(history, sites, downloads) { engineCleared = true }
+        var told = 0
+        val cleaner = BrowsingDataCleaner(history, sites, downloads, onCleared = { told++ }) { engineCleared = true }
 
         val error = runCatching { runBlocking { cleaner.clear(ClearBrowsingDataScope.Everything) } }.exceptionOrNull()
 
         assertTrue(error is IllegalStateException)
+        assertEquals("lists of what is stored look again all the same", 1, told)
         assertTrue(history.state.value.isEmpty())
         assertEquals(listOf("b"), downloads.state.value.map { it.fileName })
         assertTrue(engineCleared)

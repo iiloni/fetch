@@ -65,7 +65,7 @@
     <string name="site_data_private">What sites store in private tabs is deleted when you close all of them.</string>
     <string name="site_data_clear">Clear cookies and site data</string>
     <string name="site_data_clear_title">Clear data of %1$s?</string>
-    <string name="site_data_clear_body">Covers %1$s and its subdomains in regular tabs. Site settings and history are kept.</string>
+    <string name="site_data_clear_body">Covers %1$s and its subdomains. Site settings, history and cookies in private tabs are kept.</string>
     <string name="site_data_clear_all">Cookies and site data</string>
     <string name="site_data_clear_all_detail">Signs you out of %1$s</string>
     <string name="site_data_clear_storage">Site data only</string>

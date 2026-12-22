@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.engine.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.core.engine.SiteData
 import org.iloni.fetch.core.engine.SiteDataScope
 import org.iloni.fetch.core.engine.SiteDataStore
@@ -15,6 +16,9 @@ class FakeSiteDataStore : SiteDataStore {
     /** Thrown by every read, like a helper that does not answer. */
     var readFailure: Exception? = null
 
+    /** Holds every [of] until it completes, like a helper still starting. */
+    var reading: CompletableDeferred<Unit>? = null
+
     /** Thrown by every clear. */
     var clearFailure: Exception? = null
 
@@ -24,6 +28,7 @@ class FakeSiteDataStore : SiteDataStore {
     }
 
     override suspend fun of(host: String): SiteData {
+        reading?.await()
         readFailure?.let { throw it }
         return siteOf(host).let { SiteData(it, cookies[it] ?: 0) }
     }

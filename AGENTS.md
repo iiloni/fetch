@@ -112,7 +112,7 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
 the end it pulls against, and leaving the way it was swiped in place of the host's exit) and, in the same host, the
-open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
+open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s, then `SiteDataSection`: the site's cookie count and, except in private tabs, clearing its cookies and site data after `ClearSiteDataDialog`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
@@ -171,7 +171,9 @@ under a glass Back pill (`SettingsPageList`, whose selection slides). The pages 
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
-(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`), the Sites page, a `sitesContent` slot filled
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
+`SiteDataListHost` (`ui/sites`: the sites with cookies, then those only known to Fetch, searched and each
+cleared behind the same dialog), the Sites page, a `sitesContent` slot filled
 with `SitesPageHost` (`ui/sites`: every site with choices, its controls opening in place, reset one
 or all), the Updates page, an `updatesContent` slot
 `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
@@ -261,7 +263,9 @@ kept but not applied (`BrowserEngine.setDarkPagesPaused`); the engine applies ea
 edge colors are read again. Each kind of per-site choice is a `SiteChoices` (regular ones in Room,
 private ones in memory), and `BrowserController.siteSettings` (`SiteSettings`) joins them with the
 engine's `SitePermissions` for the site sheet and Settings, and answers the engine's `CapturePolicy`
-(camera and microphone, which GeckoView never stores). Nothing of a private tab is written to disk. Site icons
+(camera and microphone, which GeckoView never stores). `BrowserController.siteData` (`SiteDataManager`)
+lists and clears what sites keep, joining the engine's `SiteDataStore` with the hosts in history and site
+settings, and reloads the page a clear was asked from. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
@@ -358,6 +362,10 @@ cookies, site data, caches and site permissions for History's "Clear browsing da
 `BrowserEngine.sitePermissions` (`GeckoSitePermissions`, over GeckoView's `StorageController`) lists
 and changes the site permissions Gecko stores; `GeckoPermissionDelegate` looks a stored answer up
 before asking, as Gecko asks about location whatever it has stored.
+`BrowserEngine.siteData` (`GeckoSiteDataStore`) counts each site's regular cookies through a third built-in
+extension (`assets/extensions/sitedata`, installed by `SiteDataHelper` when first asked, which passes on
+only sites and counts; raise its manifest version with any change too) and clears a whole site with
+`clearDataFromBaseDomain`, never by host or with `SITE_DATA` or `AUTH_SESSIONS` (ADR 0001).
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection and Dark web pages settings into the engine.
@@ -368,7 +376,7 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`), `FakeSiteDataStore` and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings

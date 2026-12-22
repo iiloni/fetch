@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SiteDataManager
 import org.iloni.fetch.browser.SiteInfo
@@ -67,7 +68,7 @@ internal fun SiteSheet(
         }
     // Never asked for in a private tab, whose cookies are not the ones that would be counted.
     val data by remember(site.data, site.origin, site.isPrivate) {
-        if (site.isPrivate) flowOf(null) else site.data.site(site.origin)
+        if (site.isPrivate) flowOf(null) else site.data.site(site.origin).map { site.origin to it }
     }.collectAsStateWithLifecycle(initialValue = null)
     val clear = rememberSiteDataClearer(site.data, reloadOrigin = site.origin)
     SiteSheetContent(
@@ -77,7 +78,8 @@ internal fun SiteSheet(
         isSecure = site.isSecure,
         isDarkPaused = site.isDarkPaused,
         actions = actions,
-        data = data,
+        // Nor with another site's, which the button would clear.
+        data = data?.takeIf { !site.isPrivate && it.first == site.origin }?.second,
         onClearData = clear,
         modifier = modifier,
     )

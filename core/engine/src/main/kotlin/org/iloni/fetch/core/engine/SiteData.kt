@@ -40,6 +40,8 @@ interface SiteDataStore {
     /**
      * Clears [site], as [all] or [of] named it, with every subdomain and what sites embedded in its
      * pages kept there. Its permissions stay. Open pages stay as they are until they load again.
+     * Private tabs keep their cookies of it, but lose its other storage: the engine cannot tell the
+     * two kinds of browsing apart there.
      */
     suspend fun clear(
         site: String,

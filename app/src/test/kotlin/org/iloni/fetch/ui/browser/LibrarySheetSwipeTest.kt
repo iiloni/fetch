@@ -89,7 +89,14 @@ class LibrarySheetSwipeTest {
             }
         val library = fakeLibrary(bookmarks, history)
         val shortcuts = FakeShortcutRepository()
-        val site = ActiveSite(controller.siteSettings, controller.siteData, "https://example.com", isPrivate = false, isSecure = true)
+        val site =
+            ActiveSite(
+                controller.siteSettings,
+                controller.siteData,
+                "https://example.com",
+                isPrivate = false,
+                isSecure = true,
+            )
         compose.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
                 FetchTheme(reducedMotion = reducedMotion) {

@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -167,15 +168,16 @@ internal fun rememberSiteDataClearer(
 ): (site: String, SiteDataScope) -> Unit {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = FetchTheme.haptics
-    return remember(data, reloadOrigin, scope, context, haptics) {
+    return remember(data, reloadOrigin, scope, context, resources, haptics) {
         { site, what ->
             haptics.confirm()
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 withContext(NonCancellable) {
                     val cleared = data.clear(site, what, reloadOrigin)
                     val message = if (cleared) R.string.site_data_cleared else R.string.site_data_clear_failed
-                    Toast.makeText(context, context.getString(message, site), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(message, site), Toast.LENGTH_SHORT).show()
                 }
             }
         }
