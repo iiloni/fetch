@@ -32,7 +32,7 @@ import java.io.File
  * [BrowserEngine] backed by GeckoView. A process may hold only one [GeckoRuntime], so the
  * app keeps a single instance of this class (`AppContainer`) and the runtime starts on the
  * first session rather than at launch. Starting it also starts uBlock Origin's check and
- * install ([extensions]).
+ * install ([extensions]) and the built-in favicon helper ([PageIconHelper]).
  */
 class GeckoBrowserEngine(
     context: Context,
@@ -59,9 +59,15 @@ class GeckoBrowserEngine(
                 GeckoContentBlocking.of(changed).applyTo(runtime.settings.contentBlocking)
             }
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
+            iconHelper = PageIconHelper(runtime.webExtensionController)
+            iconLoader = PageIconLoader(GeckoIconFetcher(runtime))
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
+
+    // Set as the runtime starts, which every session waits for.
+    private lateinit var iconHelper: PageIconHelper
+    private lateinit var iconLoader: PageIconLoader
 
     private val activities = ActivityForwarder()
 
@@ -78,7 +84,20 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = GeckoEngineSession(appContext, runtime, isPrivate, desktopMode, externalApps, appPermissions)
+    ): EngineSession {
+        // Read first: starting the runtime sets the icon helper and loader.
+        val runtime = runtime
+        return GeckoEngineSession(
+            appContext,
+            runtime,
+            isPrivate,
+            desktopMode,
+            externalApps,
+            appPermissions,
+            iconHelper,
+            iconLoader,
+        )
+    }
 
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)

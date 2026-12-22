@@ -78,6 +78,8 @@ class BrowsingDataCleaner(
     private val history: HistoryRepository,
     private val siteOverrides: SiteOverrideRepository,
     private val downloads: DownloadRepository,
+    /** Removes the sites' icons, which tell where the user has been as history does. */
+    private val clearFavicons: suspend () -> Unit = {},
     private val clearEngineData: suspend () -> Unit,
 ) {
     /**
@@ -87,9 +89,15 @@ class BrowsingDataCleaner(
     suspend fun clear(scope: ClearBrowsingDataScope) {
         val steps: List<suspend () -> Unit> =
             if (scope == ClearBrowsingDataScope.Everything) {
-                listOf(history::clearAll, siteOverrides::clearAll, downloads::clearFinished, clearEngineData)
+                listOf(
+                    history::clearAll,
+                    clearFavicons,
+                    siteOverrides::clearAll,
+                    downloads::clearFinished,
+                    clearEngineData,
+                )
             } else {
-                listOf(history::clearAll)
+                listOf(history::clearAll, clearFavicons)
             }
         var failure: Exception? = null
         for (step in steps) {
@@ -325,6 +333,7 @@ private fun HistoryRow(
         LibraryRow(
             title = title,
             subtitle = stringResource(R.string.history_entry_subtitle, displayUrl(entry.url), time),
+            url = entry.url,
             onClick = { onOpen(entry.url) },
             modifier = if (swiping) Modifier.background(colors.surfaceElevated) else Modifier,
         ) {

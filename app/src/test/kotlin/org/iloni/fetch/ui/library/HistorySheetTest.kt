@@ -174,7 +174,12 @@ class HistorySheetTest {
         val sites = FakeSiteOverrideRepository()
         val downloads = FakeDownloadRepository()
         var engineCleared = false
-        showSheet(history, BrowsingDataCleaner(history, sites, downloads) { engineCleared = true })
+        var iconsCleared = false
+        val cleaner =
+            BrowsingDataCleaner(history, sites, downloads, clearFavicons = { iconsCleared = true }) {
+                engineCleared = true
+            }
+        showSheet(history, cleaner)
 
         compose.onNodeWithContentDescription("Clear browsing data").performClick()
         compose.onNodeWithText("Cancel").performClick()
@@ -189,6 +194,7 @@ class HistorySheetTest {
         assertEquals(1, sites.state.value.size)
         assertEquals(2, downloads.state.value.size)
         assertFalse(engineCleared)
+        assertTrue("icons tell where the user has been, as history does", iconsCleared)
         compose.onNodeWithText("No history yet").assertIsDisplayed()
     }
 
@@ -198,7 +204,12 @@ class HistorySheetTest {
         val sites = FakeSiteOverrideRepository()
         val downloads = FakeDownloadRepository()
         var engineCleared = false
-        showSheet(history, BrowsingDataCleaner(history, sites, downloads) { engineCleared = true })
+        var iconsCleared = false
+        val cleaner =
+            BrowsingDataCleaner(history, sites, downloads, clearFavicons = { iconsCleared = true }) {
+                engineCleared = true
+            }
+        showSheet(history, cleaner)
 
         compose.onNodeWithContentDescription("Clear browsing data").performClick()
         compose.onNodeWithText("All browsing data").performClick()
@@ -209,6 +220,7 @@ class HistorySheetTest {
         assertTrue(sites.state.value.isEmpty())
         assertEquals(listOf("b"), downloads.state.value.map { it.fileName })
         assertTrue(engineCleared)
+        assertTrue(iconsCleared)
     }
 
     @Test

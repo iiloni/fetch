@@ -84,7 +84,9 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
+import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.rememberFavicon
 import kotlin.math.abs
 
 /** A tab as the Expanded tier's strip shows it. */
@@ -96,6 +98,8 @@ data class TabStripItem(
     val isActive: Boolean,
     /** The page's host, for the chip's monogram; empty when the page has none. */
     val host: String = "",
+    /** The page's address, for its site's icon. */
+    val url: String = "",
     /** False for the stand-in the bar shows before the tabs are back, which has nothing to close. */
     val closable: Boolean = true,
 )
@@ -170,8 +174,8 @@ internal data class TabStripActions(
  * the open tabs of the set showing and the new tab control. Regular and private tabs switch
  * in the tab switcher; the private set shows here in the private accent.
  * Chips share the strip's width until they reach their minimum, then the strip scrolls; it
- * keeps the active tab in view as tabs switch, open and close. Each chip carries its host's
- * monogram, raised in the accent for the active tab. Chips have a close control while they
+ * keeps the active tab in view as tabs switch, open and close. Each chip carries its site's
+ * icon, or its host's monogram without one, raised in the accent for the active tab. Chips have a close control while they
  * are wide enough, and the active one always does; assistive technology can close any of them.
  * The new tab control is a bare plus over the strip's end, and chips scrolling toward it
  * slip under it through a feathered blur rather than being cut off at a hard edge.
@@ -663,7 +667,7 @@ private fun TabChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            TabMonogram(tab, isPrivate)
+            TabIcon(tab, isPrivate)
             Text(
                 text = title,
                 style = FetchTheme.typography.tabTitle,
@@ -717,6 +721,31 @@ private fun ChipCloseButton(
             )
         }
     }
+}
+
+/** The site's own icon, ringed in the accent for the active tab, or the tab's monogram. */
+@Composable
+private fun TabIcon(
+    tab: TabStripItem,
+    isPrivate: Boolean,
+) {
+    val icon = rememberFavicon(tab.url, isPrivate)
+    if (icon == null) {
+        TabMonogram(tab, isPrivate)
+        return
+    }
+    val colors = FetchTheme.colors
+    FaviconPlate(
+        icon = icon,
+        size = MONOGRAM_SIZE,
+        ring =
+            when {
+                !tab.isActive -> colors.glassBorder
+                isPrivate -> colors.privateAccent
+                else -> colors.accent
+            },
+        ringWidth = if (tab.isActive) ACTIVE_RING else 1.dp,
+    )
 }
 
 /**
@@ -798,6 +827,7 @@ private val NEW_TAB_BLUR = 12.dp
 private const val FEATHER_STOPS = 8
 private val CHIP_START_PADDING = 10.dp
 private val MONOGRAM_SIZE = 24.dp
+private val ACTIVE_RING = 2.dp
 private val CLOSE_CIRCLE_SIZE = 28.dp
 private val CLOSE_ICON_SIZE = 16.dp
 

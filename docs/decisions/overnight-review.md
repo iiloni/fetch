@@ -1014,3 +1014,11 @@ This updates FET-11's *Hero motion* and dock bullets.
   runs under full CPU load passed. The timeout stays at 5 seconds, and no product code
   changed. A longer timeout would only have hidden the problem, and making the restore
   synchronous for tests would have changed launch behavior.
+
+## FET-37: Site icons and background tab suspension
+
+- **Two earlier entries no longer hold.** Tabs now show site icons, with the monogram as the
+  fallback, and background sessions close on `onTrimMemory`. ADR 0001 records how and why.
+- **Icons are per origin, not per page.** One file serves a site's tabs, bookmarks and history.
+  Deleting a single history entry leaves its site's icon until the cache is cleared or trims it.
+- **Paused media keeps a tab open**, not only playing media: reopening would lose the position.

@@ -1,6 +1,7 @@
 package org.iloni.fetch.core.engine.testing
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EnginePermissionRequest
@@ -20,6 +22,7 @@ import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
@@ -83,7 +86,9 @@ class FakeBrowserEngine(
  * progress until [finishLoading]; navigation updates `canGoBack` and `canGoForward` as the
  * engine would, and a regular session reports each web page it commits as a visit and a
  * change to its saved state. [saveState] serializes the history, so a restored fake session
- * comes back with it, and a private one, like the engine's, returns nothing.
+ * comes back with it, and a private one, like the engine's, returns nothing. [snapshot] holds
+ * the same for either kind, and waits for [snapshotGate] when a test sets one. [showFavicon]
+ * plays the page's icon arriving.
  *
  * Find in page searches [pageText], case-insensitively, and answers at once.
  *
@@ -117,6 +122,9 @@ class FakeEngineSession(
 
     private val permissions = EngineRequestQueue<EnginePermissionRequest>()
     override val permissionRequest: StateFlow<EnginePermissionRequest?> = permissions.current
+
+    private val mutableFavicon = MutableStateFlow<EngineFavicon?>(null)
+    override val favicon: StateFlow<EngineFavicon?> = mutableFavicon.asStateFlow()
 
     /** Prompts and permission requests still waiting for an answer. */
     val pendingRequests: Int get() = prompts.size + permissions.size
@@ -260,11 +268,43 @@ class FakeEngineSession(
             return false
         }
         restoredStates += serialized
+        show(restoredHistory, restoredIndex)
+        return true
+    }
+
+    private class Snapshot(
+        val history: List<String>,
+        val index: Int,
+    ) : EngineSessionSnapshot
+
+    /** When set, [snapshot] answers only once this completes, for a test to act meanwhile. */
+    var snapshotGate: CompletableDeferred<Unit>? = null
+
+    /** How many times [restore] brought a snapshot back. */
+    var snapshotRestores = 0
+        private set
+
+    override suspend fun snapshot(): EngineSessionSnapshot? {
+        stateFlushes++
+        snapshotGate?.await()
+        return if (history.isEmpty()) null else Snapshot(history.toList(), index)
+    }
+
+    override fun restore(snapshot: EngineSessionSnapshot): Boolean {
+        if (snapshot !is Snapshot) return false
+        snapshotRestores++
+        show(snapshot.history, snapshot.index)
+        return true
+    }
+
+    private fun show(
+        restoredHistory: List<String>,
+        restoredIndex: Int,
+    ) {
         history.clear()
         history += restoredHistory
         index = restoredIndex
         navigate(record = false)
-        return true
     }
 
     override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
@@ -340,7 +380,7 @@ class FakeEngineSession(
         isClosed = true
         prompts.close()
         permissions.close()
-        mutableState.update { it.copy(media = it.media.deactivated()) }
+        mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
     }
 
     /** The page opens [request] (an alert, a `<select>`, a file input), behind any already open. */
@@ -356,6 +396,14 @@ class FakeEngineSession(
 
     /** The page leads to a response the engine would not display. */
     fun requestDownload(request: DownloadRequest) = emit(EngineEvent.DownloadRequested(request))
+
+    /** The icon of the page at [pageUrl] (the one showing by default) arrives. */
+    fun showFavicon(
+        icon: Bitmap,
+        pageUrl: String = state.value.url,
+    ) {
+        mutableFavicon.value = EngineFavicon(pageUrl, icon)
+    }
 
     /** The page's media session changes: activated, playing, paused, fullscreen. */
     fun updateMedia(transform: (MediaPlaybackState) -> MediaPlaybackState) {

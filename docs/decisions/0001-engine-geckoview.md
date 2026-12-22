@@ -72,6 +72,22 @@ that recomposes the screen (only whether the bar collapses is), bitmaps are read
 page settles at its top or a tab is left, and springs end within a pixel rather than jumping
 the last of their travel (ADR 0002).
 
+**Site icons come from a built-in extension.** GeckoView has no favicon API. As Mozilla's
+Android Components do, Fetch ships a small read-only extension of its own in the APK, whose
+content script reports the icons a page declares over native messaging; it asks for no host or
+data permissions. `:core:engine` picks one and fetches it with `GeckoWebExecutor`, without
+cookies, in the private context for private tabs, following redirects by hand so that a
+public page cannot name a local-network host (a public name that resolves to one is not caught).
+SVG icons are skipped, since Android cannot decode them. These requests do not pass through
+uBlock Origin or Tracking Protection.
+
+**Background sessions close under memory pressure.** Android 14 and later send only
+`TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
+hidden, the three background tabs shown last stay open; in the background (or on the low-memory
+levels older versions send), none do. A suspended tab keeps its engine state and picture and
+reopens when shown. One private session always stays open while private tabs remain, because
+Gecko discards the private context, and its sign-ins, with the last one.
+
 ## Consequences
 
 - A GeckoView update is a one-line change, but must be checked against Kotlin, compileSdk

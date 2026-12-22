@@ -50,6 +50,8 @@ import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.ui.FaviconPlate
+import org.iloni.fetch.ui.rememberFavicon
 
 /**
  * The body of a library sheet: thick glass, since lists of titles sit over a busy page
@@ -180,11 +182,15 @@ internal fun LibrarySearchField(
     )
 }
 
-/** A page in a library list: a monogram, its title and a muted second line. */
+/**
+ * A page in a library list: its site's icon (or a monogram), its title and a muted second line.
+ * The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
+ */
 @Composable
 internal fun LibraryRow(
     title: String,
     subtitle: String,
+    url: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
@@ -200,7 +206,17 @@ internal fun LibraryRow(
                 .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Monogram(title)
+        val icon = rememberFavicon(url, isPrivate = false)
+        if (icon != null) {
+            FaviconPlate(
+                icon = icon,
+                size = MONOGRAM_SIZE,
+                shape = FetchTheme.shapes.control,
+                ring = FetchTheme.colors.border,
+            )
+        } else {
+            Monogram(title)
+        }
         Spacer(Modifier.width(FetchTheme.spacing.md))
         Column(
             modifier = Modifier.weight(1f).padding(vertical = FetchTheme.spacing.sm),
@@ -234,7 +250,8 @@ private fun Monogram(
         modifier =
             modifier
                 .size(MONOGRAM_SIZE)
-                .background(FetchTheme.colors.accentSubtle, FetchTheme.shapes.control),
+                .background(FetchTheme.colors.accentSubtle, FetchTheme.shapes.control)
+                .testTag(LIBRARY_MONOGRAM_TAG),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -314,6 +331,7 @@ internal fun displayUrl(url: String): String =
         .removeSuffix("/")
 
 internal const val LIBRARY_SEARCH_TAG = "library_search"
+internal const val LIBRARY_MONOGRAM_TAG = "library_monogram"
 private const val LOG_TAG = "FetchLibrary"
 
 private val ICON_SIZE = 22.dp

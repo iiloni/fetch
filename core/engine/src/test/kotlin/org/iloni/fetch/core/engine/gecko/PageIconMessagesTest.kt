@@ -1,0 +1,149 @@
+package org.iloni.fetch.core.engine.gecko
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val PAGE = "https://example.com/article?id=1"
+private const val FALLBACK = "https://example.com/favicon.ico"
+
+@RunWith(AndroidJUnit4::class)
+class PageIconMessagesTest {
+    private fun choices(vararg icons: DeclaredIcon) = iconChoices(PAGE, icons.toList())
+
+    @Test
+    fun readsTheIconsAPageDeclares() {
+        val message =
+            JSONObject(
+                """{"icons":[{"href":"https://example.com/a.png","rel":"icon","sizes":"32x32","type":"image/png"},
+                    "junk",{"rel":"icon"},{"href":"https://example.com/b.png"}]}""",
+            )
+        assertEquals(
+            listOf(
+                DeclaredIcon("https://example.com/a.png", "icon", "32x32", "image/png"),
+                DeclaredIcon("https://example.com/b.png", "", "", ""),
+            ),
+            declaredIcons(message),
+        )
+    }
+
+    @Test
+    fun aMessageThatIsNotAboutIconsIsNothing() {
+        assertNull(declaredIcons(null))
+        assertNull(declaredIcons("icons"))
+        assertNull(declaredIcons(JSONObject("""{"icons":"https://example.com/a.png"}""")))
+        assertEquals(emptyList<DeclaredIcon>(), declaredIcons(JSONObject("""{"icons":[]}""")))
+    }
+
+    @Test
+    fun aPageCannotFloodTheAppWithIconsOrEndlessAddresses() {
+        val many = (0 until 500).joinToString(",") { """{"href":"https://example.com/$it.png"}""" }
+        assertEquals(32, declaredIcons(JSONObject("""{"icons":[$many]}"""))?.size)
+        val long = "https://example.com/" + "a".repeat(5_000)
+        assertEquals(emptyList<DeclaredIcon>(), declaredIcons(JSONObject("""{"icons":[{"href":"$long"}]}""")))
+    }
+
+    @Test
+    fun aPageWithoutIconsGetsItsSitesFavicon() {
+        assertEquals(listOf(FALLBACK), choices())
+        assertEquals(
+            listOf("http://example.com:8080/favicon.ico"),
+            iconChoices("http://user:secret@example.com:8080/x", emptyList()),
+        )
+    }
+
+    @Test
+    fun onlyWebPagesHaveIcons() {
+        for (page in listOf("", "about:blank", "file:///sdcard/a.html", "resource://android/x", "data:text/html,x")) {
+            assertEquals(
+                page,
+                emptyList<String>(),
+                iconChoices(page, listOf(DeclaredIcon("https://example.com/a.png"))),
+            )
+        }
+    }
+
+    @Test
+    fun theIconNearestTheSizeShownIsTriedFirst() {
+        val small = DeclaredIcon("https://example.com/16.png", sizes = "16x16")
+        val right = DeclaredIcon("https://example.com/96.png", sizes = "96x96")
+        val huge = DeclaredIcon("https://example.com/512.png", sizes = "512x512")
+        val touch = DeclaredIcon("https://example.com/touch.png", rel = "apple-touch-icon")
+        assertEquals(listOf(right.url, huge.url, FALLBACK), choices(small, huge, touch, right))
+        assertEquals("a small icon is blurry; the home screen's is not", touch.url, choices(small, touch).first())
+        assertEquals(
+            "the best of several sizes counts",
+            "https://example.com/multi.ico",
+            choices(huge, DeclaredIcon("https://example.com/multi.ico", sizes = "16x16 48x48 96x96")).first(),
+        )
+    }
+
+    @Test
+    fun svgIconsAreLeftOutBecauseAndroidCannotDecodeThem() {
+        assertEquals(
+            listOf(FALLBACK),
+            choices(
+                DeclaredIcon("https://example.com/icon.svg?v=2"),
+                DeclaredIcon("https://example.com/icon", type = "image/svg+xml"),
+                DeclaredIcon("data:image/svg+xml;base64,AAAA"),
+            ),
+        )
+    }
+
+    @Test
+    fun onlyWebAddressesAndInlineImagesAreLoaded() {
+        assertTrue(isLoadableIcon("https://cdn.example.net/a.png", PAGE))
+        assertTrue(isLoadableIcon("data:image/png;base64,AAAA", PAGE))
+        for (icon in listOf(
+            "data:text/html,x",
+            "file:///data/data/org.iloni.fetch/databases/fetch.db",
+            "resource://android/assets/a.png",
+            "content://media/1",
+            "javascript:alert(1)",
+            "/relative.png",
+        )) {
+            assertFalse(icon, isLoadableIcon(icon, PAGE))
+        }
+    }
+
+    @Test
+    fun anEncryptedPagesIconIsNeverFetchedInTheClear() {
+        assertFalse(isLoadableIcon("http://example.com/a.png", PAGE))
+        assertTrue(isLoadableIcon("http://example.com/a.png", "http://example.com/"))
+    }
+
+    @Test
+    fun aPageCannotReachTheLocalNetworkThroughItsIcon() {
+        for (host in listOf(
+            "localhost",
+            "router",
+            "printer.local",
+            "app.localhost",
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.4.4",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.100.1.1",
+            "0.0.0.0",
+            "2130706433",
+            "0x7f.0.0.1",
+            "127.1",
+            "[::1]",
+            "[::ffff:192.168.1.1]",
+            "[fd00::1]",
+            "[fe80::1]",
+        )) {
+            assertFalse(host, isLoadableIcon("https://$host/a.png", PAGE))
+            assertTrue("$host for its own page", isLoadableIcon("https://$host/a.png", "https://$host/"))
+        }
+        for (host in listOf("1password.com", "8.8.8.8", "172.32.0.1", "[2606:4700::1111]", "fd.example")) {
+            assertTrue(host, isLoadableIcon("https://$host/a.png", PAGE))
+        }
+    }
+}

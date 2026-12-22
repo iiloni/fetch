@@ -101,7 +101,9 @@ Two sheets opened from the menu, on thick glass:
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
   Earlier, with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
-  and finished downloads). Open tabs and pinned shortcuts are never cleared **(default)**.
+  and finished downloads). Either clears cached site icons, but for open tabs' sites. Open
+  tabs and pinned shortcuts are never cleared **(default)**.
+- Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers
 
@@ -117,7 +119,8 @@ from Jetpack WindowManager's `FoldingFeature`
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
   tab as a segmented control's does, lifting behind the tabs with a soft shadow while it
-  moves (tabs show no press tint of their own), each with its host's initial and title, and ends
+  moves (tabs show no press tint of their own), each with its site's icon (its host's initial
+  when it has none) and title, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in
@@ -149,7 +152,11 @@ from Jetpack WindowManager's `FoldingFeature`
   repository or bundled in an APK, which keeps both MIT-clean
   ([ADR 0004](decisions/0004-ublock-origin-amo-licensing.md)).
 - **Private tabs** are isolated: their cookies, storage, cache and history are kept apart
-  from regular tabs and discarded when the last private tab closes.
+  from regular tabs and discarded when the last private tab closes. Their site icons are
+  fetched in the private context and kept in memory only.
+- **Background tabs** are suspended when Android asks for memory back or Fetch leaves the
+  screen, and reopen where they were when next shown. The active tab and tabs with media never
+  are **(default)**.
 - **Passwords and passkeys** go through Android Autofill and Credential Manager, so the
   user's own manager (Bitwarden, Google Password Manager) fills logins and passkeys. Fetch
   keeps no password store of its own. A manager that only trusts known browsers with

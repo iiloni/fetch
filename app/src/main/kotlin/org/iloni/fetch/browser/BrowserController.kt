@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -36,6 +38,7 @@ import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.RenderBackend
@@ -70,11 +73,14 @@ data class DesktopSiteState(
  *
  * Sessions open lazily: a tab gets one when it first loads or, for a restored tab, when it is
  * first shown, so restoring a long strip starts no engine work for tabs in the background. A
- * new tab's session (and with it the engine) opens on the address bar's first use.
+ * new tab's session (and with it the engine) opens on the address bar's first use. When Android
+ * wants memory back ([onTrimMemory]), tabs in the background close theirs and keep its state, to
+ * open again the same way.
  *
  * Regular tabs are saved to [savedTabs] as they change (order, the active tab, each one's
  * engine state) and restored at launch; their visits go to [history]. Private tabs touch
- * neither, and their pictures stay in memory: nothing of a private tab reaches the disk.
+ * neither, and their pictures, their sites' [favicons] and the state of a suspended one stay in
+ * memory: nothing of a private tab reaches the disk.
  *
  * Each tab requests desktop pages in the Expanded tier and mobile ones in Compact, unless its
  * site has an override from the menu: regular tabs keep theirs in [siteOverrides], private
@@ -88,6 +94,8 @@ class BrowserController(
     private val history: HistoryRepository,
     private val siteOverrides: SiteOverrideRepository,
     private val thumbnails: TabThumbnailStore,
+    /** Sites' icons, kept as pages report them. */
+    val favicons: FaviconStore,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newTabId: () -> String = { UUID.randomUUID().toString() },
@@ -120,8 +128,14 @@ class BrowserController(
     /** Open sessions by tab id, each with the job that follows it. */
     private val live = mutableMapOf<String, LiveTab>()
 
-    /** Saved engine state of restored tabs whose session has not opened yet. */
+    /** Saved engine state of regular tabs, restored or suspended, whose session is not open. */
     private val pendingStates = mutableMapOf<String, String>()
+
+    /** The same for suspended private tabs, in the engine's own form, which has no way to disk. */
+    private val privateSnapshots = mutableMapOf<String, EngineSessionSnapshot>()
+
+    /** Tabs in the order they were last shown, the latest at the end. */
+    private val shownOrder = LinkedHashSet<String>()
 
     // Desktop or mobile pages: the tier's choice, and the sites that override it. Stored
     // overrides are read once into memory and followed, so a navigation never waits on Room;
@@ -268,17 +282,18 @@ class BrowserController(
      * Closes a tab and its session. If it was showing, [selectInstead] or its neighbor takes
      * its place, or a new tab page if it was the last regular tab. Closing the last private
      * tab ends private browsing: Gecko discards the private context with its last session,
-     * and the private pictures go with it.
+     * and the private pictures and icons go with it.
      */
     fun closeTab(
         id: String,
         selectInstead: String? = null,
     ) {
         val tab = mutableTabs.value.find(id) ?: return
-        release(tab)
         mutableTabs.update { it.without(tab, selectInstead) }
+        if (tab.isPrivate) holdPrivateContext()
+        release(tab)
         keepATab()
-        if (mutableTabs.value.privateTabs.isEmpty()) privateOverrides.value = emptyMap()
+        if (mutableTabs.value.privateTabs.isEmpty()) endPrivateBrowsing()
         syncActiveSession()
         if (!tab.isPrivate) stripChanged()
     }
@@ -289,7 +304,7 @@ class BrowserController(
         if (privateTabs.isEmpty()) return
         privateTabs.forEach(::release)
         thumbnails.clearPrivate(privateTabs.map { it.id })
-        privateOverrides.value = emptyMap()
+        endPrivateBrowsing()
         mutableTabs.update { it.copy(privateTabs = emptyList(), activePrivateTabId = null, mode = BrowsingMode.Normal) }
         keepATab()
         syncActiveSession()
@@ -449,6 +464,18 @@ class BrowserController(
         }
     }
 
+    /**
+     * Android wants memory back, [level] being `onTrimMemory`'s: background tabs close their
+     * pages, which is where a browser's memory is, but for as many of the last shown as
+     * [MemoryPressure] keeps. Each keeps its history, scroll position, form contents and
+     * picture, and opens again from them when it is next shown.
+     */
+    fun onTrimMemory(level: Int) {
+        val pressure = MemoryPressure.of(level) ?: return
+        favicons.trimMemory()
+        scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }
+    }
+
     fun setRenderBackend(backend: RenderBackend) {
         mutableDebug.update { it.copy(renderBackend = backend) }
     }
@@ -494,8 +521,10 @@ class BrowserController(
                 follow(tab.id, tab.isPrivate || session.isPrivate, session)
             }
         live[tab.id] = LiveTab(session, job)
+        val snapshot = privateSnapshots.remove(tab.id)
         val saved = pendingStates.remove(tab.id)
-        val restored = saved != null && session.restoreState(saved)
+        val restored =
+            (snapshot != null && session.restore(snapshot)) || (saved != null && session.restoreState(saved))
         if (!restored && !tab.isBlank) session.loadUrl(tab.url)
         return session
     }
@@ -517,6 +546,9 @@ class BrowserController(
             launch(start = CoroutineStart.UNDISPATCHED) {
                 session.savedStateVersion.drop(1).collect { tabChanged(tabId) }
             }
+        }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            session.favicon.filterNotNull().collect { favicons.save(it.pageUrl, isPrivate, it.icon) }
         }
         // A picture of each page once it has loaded and painted, while it is on screen.
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -617,6 +649,10 @@ class BrowserController(
     /** Publishes the active tab's session, opening it if the tab has a page to show. */
     private fun syncActiveSession() {
         val tab = mutableTabs.value.activeTab
+        if (tab != null) {
+            shownOrder -= tab.id
+            shownOrder += tab.id
+        }
         mutableSession.value =
             when {
                 tab == null -> null
@@ -633,6 +669,8 @@ class BrowserController(
             it.session.close()
         }
         pendingStates.remove(tab.id)
+        privateSnapshots.remove(tab.id)
+        shownOrder.remove(tab.id)
         visits.remove(tab.id)
         changedTabs.remove(tab.id)
         mutablePendingAppLink.update { pending -> pending?.takeUnless { it.tabId == tab.id } }
@@ -641,6 +679,99 @@ class BrowserController(
         } else {
             scope.launch { thumbnails.remove(tab.id) }
         }
+    }
+
+    /** The last private tab closed: what private browsing kept in memory goes. */
+    private fun endPrivateBrowsing() {
+        privateOverrides.value = emptyMap()
+        favicons.clearPrivate()
+    }
+
+    // Suspending background tabs
+
+    /** Suspends every tab that may be, but for the [kept] shown last. */
+    private suspend fun suspendBackgroundTabs(kept: Int) {
+        val recent =
+            shownOrder
+                .toList()
+                .asReversed()
+                .filter { it in live && it != mutableTabs.value.activeTabId }
+                .take(kept)
+        val candidates = live.filterKeys { it !in recent && maySuspend(it) }
+        if (candidates.isEmpty()) return
+        // Side by side: each waits a moment for its page's latest state, and Android may freeze
+        // or end the process soon.
+        coroutineScope { candidates.forEach { (id, liveTab) -> launch { suspendTab(id, liveTab) } } }
+        persist()
+    }
+
+    /**
+     * Closes [liveTab]'s session, keeping its state for [openSessionFor]. While the engine
+     * gathers that state the tab may be shown, close, or start something that must not be cut
+     * short, so everything is checked again once it is in; from there on nothing can come between.
+     */
+    private suspend fun suspendTab(
+        id: String,
+        liveTab: LiveTab,
+    ) {
+        val session = liveTab.session
+        val snapshot = session.snapshot()
+        if (live[id] !== liveTab || !maySuspend(id)) return
+        val tab = mutableTabs.value.find(id) ?: return
+        if (tab.isPrivate) {
+            // Without a state there is only the address to go back to: better left open.
+            if (snapshot == null && !tab.isBlank) return
+            if (snapshot != null) privateSnapshots[id] = snapshot
+        } else {
+            val saved = session.saveState()
+            if (saved == null && !tab.isBlank) return
+            if (saved != null) pendingStates[id] = saved
+            changedTabs += id
+        }
+        live.remove(id)
+        liveTab.job.cancel()
+        session.close()
+    }
+
+    /**
+     * Whether [id]'s session can close without the user losing anything: never the tab on
+     * screen, one with media the system's controls hold or a call, one still loading (a form
+     * may be on its way), one waiting for an answer, or the one that [keepsPrivateContext].
+     */
+    private fun maySuspend(id: String): Boolean {
+        val session = live[id]?.session ?: return false
+        val page = session.state.value
+        return id != mutableTabs.value.activeTabId &&
+            !page.isLoading &&
+            !page.media.isActive &&
+            !page.isCapturing &&
+            session.prompt.value == null &&
+            session.permissionRequest.value == null &&
+            mutablePendingAppLink.value?.tabId != id &&
+            id != keepsPrivateContext()
+    }
+
+    /**
+     * The private tab whose session stays open for the rest: Gecko forgets private browsing's
+     * cookies and sign-ins with its last session, which would sign the user out of every
+     * private tab. The active private tab, or the one shown last.
+     */
+    private fun keepsPrivateContext(): String? {
+        val state = mutableTabs.value
+        val open = state.privateTabs.map { it.id }.filter { it in live }
+        return open.firstOrNull { it == state.activePrivateTabId } ?: open.maxByOrNull { shownOrder.indexOf(it) }
+    }
+
+    /**
+     * Before a closing private tab's session goes: if it was the last one open and suspended
+     * tabs remain, one of them opens first, so their private context never ends in between.
+     */
+    private fun holdPrivateContext() {
+        val state = mutableTabs.value
+        if (state.privateTabs.any { it.id in live }) return
+        val suspended = state.privateTabs.filter { it.id in privateSnapshots }
+        val next = suspended.firstOrNull { it.id == state.activePrivateTabId } ?: suspended.lastOrNull() ?: return
+        openSessionFor(next)
     }
 
     /** After saved tabs are back, the set on screen always has a tab: a new tab page if empty. */

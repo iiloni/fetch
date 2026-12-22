@@ -6,6 +6,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
@@ -17,15 +18,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineScroll
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
@@ -66,6 +72,8 @@ import kotlin.math.roundToInt
  * A response Gecko will not display becomes [EngineEvent.DownloadRequested]; Gecko's own copy
  * of the body is closed at once, since Android's `DownloadManager` fetches the file again.
  * The page's media session ([MediaSession]) maps onto [EngineSessionState.media].
+ *
+ * The icons a page declares come from [iconHelper], and [iconLoader] fetches the best of them.
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -75,6 +83,8 @@ internal class GeckoEngineSession(
     private val externalApps: ExternalApps,
     /** Android permission requests every session shares (see [GeckoPermissionDelegate]). */
     appPermissions: EngineRequestQueue<EnginePermissionRequest>,
+    private val iconHelper: PageIconHelper,
+    private val iconLoader: PageIconLoader,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
 
@@ -96,13 +106,24 @@ internal class GeckoEngineSession(
 
     private val permissions = EngineRequestQueue<EnginePermissionRequest>()
 
-    /** Lives until [close]; only derives [permissionRequest]. */
+    /** Lives until [close]: derives [permissionRequest] and loads [favicon]. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // The app's Android permission requests come first: a site of this tab may be waiting on one.
     override val permissionRequest: StateFlow<EnginePermissionRequest?> =
         combine(appPermissions.current, permissions.current) { app, site -> app ?: site }
             .stateIn(scope, SharingStarted.Eagerly, appPermissions.current.value ?: permissions.current.value)
+
+    private val mutableFavicon = MutableStateFlow<EngineFavicon?>(null)
+    override val favicon: StateFlow<EngineFavicon?> = mutableFavicon.asStateFlow()
+
+    private var iconJob: Job? = null
+
+    /** The last choices looked up and the icon they gave, if any: a site's pages share theirs. */
+    private var iconLookup: Pair<List<String>, Bitmap?>? = null
+
+    /** Counts the engine's updates to [savedState], a private session's too. */
+    private val stateUpdates = MutableStateFlow(0L)
 
     private var view: GeckoView? = null
     private var toolbarMaxHeight = 0
@@ -152,6 +173,7 @@ internal class GeckoEngineSession(
         session.contentDelegate = Content()
         session.scrollDelegate = Scroll()
         session.mediaSessionDelegate = Media()
+        session.mediaDelegate = Recording()
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
         session.promptDelegate = GeckoPromptDelegate(context.applicationContext, prompts)
@@ -162,6 +184,7 @@ internal class GeckoEngineSession(
                 permissions,
                 appPermissions,
             ) { state.value.url }
+        iconHelper.attach(session, ::onPageIcons)
         session.open(runtime)
     }
 
@@ -195,6 +218,8 @@ internal class GeckoEngineSession(
     }
 
     override fun reload(bypassCache: Boolean) {
+        // The user's way to ask again for an icon that failed or changed.
+        iconLookup = null
         val recover = pendingRecovery
         if (recover != null) {
             pendingRecovery = null
@@ -270,7 +295,23 @@ internal class GeckoEngineSession(
 
     override fun restoreState(serialized: String): Boolean {
         if (closed) return false
-        val restored = GeckoSession.SessionState.fromString(serialized) ?: return false
+        return restore(GeckoSession.SessionState.fromString(serialized) ?: return false)
+    }
+
+    override suspend fun snapshot(): EngineSessionSnapshot? {
+        if (!closed && session.isOpen) {
+            val before = stateUpdates.value
+            session.flushSessionState()
+            // Gecko answers with an update; without one, the last it sent is moments old at most.
+            withTimeoutOrNull(FLUSH_TIMEOUT_MS) { stateUpdates.first { it != before } }
+        }
+        return savedState?.let(::GeckoSnapshot)
+    }
+
+    override fun restore(snapshot: EngineSessionSnapshot): Boolean =
+        !closed && snapshot is GeckoSnapshot && restore(snapshot.state)
+
+    private fun restore(restored: GeckoSession.SessionState): Boolean {
         savedState = restored
         pendingRecovery = null
         val page = restored.currentPage()
@@ -327,9 +368,10 @@ internal class GeckoEngineSession(
         prompts.close()
         permissions.close()
         scope.cancel()
+        iconHelper.detach(session)
         // Whatever followed this tab's media (the system controls) lets it go.
         mediaSession = null
-        mutableState.update { it.copy(media = it.media.deactivated()) }
+        mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
         view?.let(::detach)
         if (session.isOpen) session.close()
     }
@@ -361,6 +403,27 @@ internal class GeckoEngineSession(
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
+    }
+
+    /** The page at [pageUrl] declared [icons]: loads the best one, unless the last lookup was the same. */
+    private fun onPageIcons(
+        pageUrl: String,
+        icons: List<DeclaredIcon>,
+    ) {
+        if (closed) return
+        val choices = iconChoices(pageUrl, icons)
+        iconJob?.cancel()
+        val known = iconLookup?.takeIf { it.first == choices }
+        if (known != null) {
+            known.second?.let { mutableFavicon.value = EngineFavicon(pageUrl, it) }
+            return
+        }
+        iconJob =
+            scope.launch {
+                val icon = iconLoader.load(pageUrl, choices, isPrivate)
+                iconLookup = choices to icon
+                if (icon != null) mutableFavicon.value = EngineFavicon(pageUrl, icon)
+            }
     }
 
     private fun dismissRequests() {
@@ -481,6 +544,7 @@ internal class GeckoEngineSession(
             sessionState: GeckoSession.SessionState,
         ) {
             savedState = sessionState
+            stateUpdates.update { it + 1 }
             if (!isPrivate) mutableSavedStateVersion.update { it + 1 }
         }
     }
@@ -629,6 +693,16 @@ internal class GeckoEngineSession(
         }
     }
 
+    private inner class Recording : GeckoSession.MediaDelegate {
+        override fun onRecordingStatusChanged(
+            session: GeckoSession,
+            devices: Array<GeckoSession.MediaDelegate.RecordingDevice>,
+        ) {
+            val capturing = devices.any { it.status == GeckoSession.MediaDelegate.RecordingDevice.Status.RECORDING }
+            if (!closed) mutableState.update { it.copy(isCapturing = capturing) }
+        }
+    }
+
     private inline fun updateMedia(transform: (MediaPlaybackState) -> MediaPlaybackState) {
         if (closed) return
         mutableState.update { it.copy(media = transform(it.media)) }
@@ -673,6 +747,9 @@ internal class GeckoEngineSession(
         /** How long after a page loads its position may still be Gecko's doing. */
         const val PLACEMENT_GRACE_MS = 1_000L
 
+        /** How long [snapshot] waits for the engine's latest state. */
+        const val FLUSH_TIMEOUT_MS = 1_000L
+
         fun sessionSettings(
             isPrivate: Boolean,
             desktopMode: Boolean,
@@ -694,6 +771,11 @@ internal class GeckoEngineSession(
             if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
     }
 }
+
+/** A session's state as Gecko gave it. Not a data class: nothing of it belongs in a log. */
+private class GeckoSnapshot(
+    val state: GeckoSession.SessionState,
+) : EngineSessionSnapshot
 
 /**
  * The controls a page's media session supports, from GeckoView's [MediaSession.Feature] bits.
@@ -882,6 +964,7 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         isSecure = false,
         isFullScreen = false,
         media = MediaPlaybackState(),
+        isCapturing = false,
         hasPainted = false,
     )
 

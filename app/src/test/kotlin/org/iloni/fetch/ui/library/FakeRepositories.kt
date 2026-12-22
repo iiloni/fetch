@@ -230,5 +230,11 @@ internal fun fakeLibrary(
     LibraryRepositories(
         bookmarks = bookmarks,
         history = history,
-        cleaner = BrowsingDataCleaner(history, FakeSiteOverrideRepository(), FakeDownloadRepository(), clearEngineData),
+        cleaner =
+            BrowsingDataCleaner(
+                history,
+                FakeSiteOverrideRepository(),
+                FakeDownloadRepository(),
+                clearEngineData = clearEngineData,
+            ),
     )

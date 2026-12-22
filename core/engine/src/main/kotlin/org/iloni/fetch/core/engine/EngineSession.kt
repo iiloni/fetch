@@ -50,6 +50,13 @@ interface EngineSession : AutoCloseable {
      */
     val permissionRequest: StateFlow<EnginePermissionRequest?>
 
+    /**
+     * The icon of the last page that had one, loaded a moment after the page. It says which
+     * page that was ([EngineFavicon.pageUrl]), which may no longer be the one showing. A private
+     * session's is requested inside private browsing, and neither kind sends cookies.
+     */
+    val favicon: StateFlow<EngineFavicon?>
+
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
 
@@ -120,6 +127,17 @@ interface EngineSession : AutoCloseable {
     fun restoreState(serialized: String): Boolean
 
     /**
+     * Everything needed to reopen this session in this process once it has closed, brought up
+     * to date first: how a background tab gives its memory back. Unlike [saveState] it also
+     * works for a private session, because the result cannot leave memory. Null before the
+     * first page.
+     */
+    suspend fun snapshot(): EngineSessionSnapshot?
+
+    /** Rebuilds the session from [snapshot], as [restoreState] does from a saved state. */
+    fun restore(snapshot: EngineSessionSnapshot): Boolean
+
+    /**
      * A picture of the page as it is shown, scaled to at most [maxWidthPx] wide, for the tab
      * switcher. Null when the session is not on screen or shows nothing yet.
      */
@@ -164,6 +182,12 @@ interface EngineSession : AutoCloseable {
     }
 }
 
+/**
+ * A closed session's history, scroll positions and form contents, held in memory only. It is
+ * opaque and has no serialized form on purpose, so a private tab's can never be written down.
+ */
+interface EngineSessionSnapshot
+
 /** A session's page and navigation state. */
 data class EngineSessionState(
     /** The page's URL; empty before the first navigation. */
@@ -183,6 +207,8 @@ data class EngineSessionState(
     val isFullScreen: Boolean = false,
     /** The page's controllable media, for the system's media controls and picture-in-picture. */
     val media: MediaPlaybackState = MediaPlaybackState(),
+    /** The page is using the camera or the microphone (a call), which closing it would end. */
+    val isCapturing: Boolean = false,
     /**
      * Whether the session has drawn a page since it opened (or since its content process was
      * replaced). Until then its surface shows only the engine's blank color, so the app covers
