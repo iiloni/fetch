@@ -114,6 +114,20 @@ class PageSwipesTest {
     }
 
     @Test
+    fun oneNewTabPageSlidesInBesideAnother() {
+        blank = setOf("b", "c")
+        show()
+        val before = stack.current
+        drag(-300f)
+        swipeOn(PillSwipe.NextTab, to = "c")
+        assertEquals("both are there, not one page renamed", listOf("b", "c"), onScreen())
+        assertTrue(stack.current !== before)
+        ready("c")
+        settle()
+        assertAtRest("c")
+    }
+
+    @Test
     fun atTheEndsThePageOnlyStretches() {
         active = "e"
         show()

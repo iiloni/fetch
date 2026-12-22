@@ -56,6 +56,9 @@ internal class PageLayer(
     /** Whether showing the page now shows it, or the picture of one still to load, not an empty surface. */
     var isReady by mutableStateOf(false)
 
+    /** True while an animation of the page's own brings it in: until it ends, it covers nothing. */
+    var isArriving by mutableStateOf(false)
+
     val alpha = Animatable(1f)
 }
 
@@ -74,6 +77,9 @@ internal class PageLayer(
  * in slots and [slide] under the finger, the tab coming in behind its [PageFace]. The tab it lands
  * on becomes the active one in the slot it came in from, so nothing jumps, and its face goes once
  * the page is in place and ready. Pages in other slots leave when out of view.
+ *
+ * A page that brings itself in, as a new tab's does, comes in on top at once, without the fade,
+ * and the page before it stays up until it has arrived.
  */
 @Stable
 internal class PageStack(
@@ -93,7 +99,7 @@ internal class PageStack(
         private set
 
     /** The tab a swipe let go toward, until it is the active one. */
-    private var arriving: Arrival? = null
+    private var landing: Landing? = null
 
     private var created = 0
 
@@ -127,11 +133,21 @@ internal class PageStack(
     /**
      * Makes [content] the active tab's page, on the way into composition, so the page before it
      * never leaves the screen in between. A [cut] shows it at once: something else covers the
-     * change, or the page before it cannot be kept.
+     * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
      */
     fun show(
         content: PageContent,
         cut: Boolean,
+        arriving: Boolean = false,
+    ) {
+        place(content, cut, arriving)
+        current?.isArriving = arriving
+    }
+
+    private fun place(
+        content: PageContent,
+        cut: Boolean,
+        arriving: Boolean,
     ) {
         val before = current
         if (before != null && before.content.tabId == content.tabId) {
@@ -140,12 +156,18 @@ internal class PageStack(
             if (cut && slide.position != before.slot.toFloat()) slide.snapTo(before.slot)
             return
         }
-        val arrival = arriving?.takeIf { it.tabId == content.tabId }
-        arriving = null
+        val swiped = landing?.takeIf { it.tabId == content.tabId }
+        landing = null
+        if (before != null && !cut && swiped == null && before.content.isSameNewTabPageAs(content)) {
+            // The very same page: it goes on as it is, on its way in too, now as the next tab's.
+            layers = layers.filter { it === before || it.content.tabId != content.tabId }
+            before.content = content
+            return
+        }
         val slot = before?.slot ?: 0
         val known = layers.firstOrNull { it.content.tabId == content.tabId }
         when {
-            before == null || cut || !before.content.mayStay(content, beside = arrival != null) -> {
+            before == null || cut || !before.content.mayStayUnder(content) -> {
                 val layer = layer(content, isRevealed = true, slot)
                 layers = listOf(layer)
                 faces = emptyList()
@@ -153,10 +175,10 @@ internal class PageStack(
                 slide.snapTo(slot)
             }
 
-            arrival != null -> {
-                val layer = known ?: layer(content, isRevealed = true, arrival.slot)
+            swiped != null -> {
+                val layer = known ?: layer(content, isRevealed = true, swiped.slot)
                 layer.content = content
-                layer.slot = arrival.slot
+                layer.slot = swiped.slot
                 layer.isRevealed = true
                 // A page still behind its face was never seen: the face alone goes on past.
                 val leaving = layers.filter { it !== layer && it.isRevealed && !isFaced(it) }
@@ -168,6 +190,12 @@ internal class PageStack(
                 known.content = content
                 layers = layers.filter { it.isRevealed }
                 current = known
+            }
+
+            arriving -> {
+                val layer = layer(content, isRevealed = true, slot)
+                layers = layers.filter { it.isRevealed }.atMost(MAX_REVEALED) + layer
+                current = layer
             }
 
             else -> {
@@ -223,14 +251,14 @@ internal class PageStack(
             slide.moveTo(slot, motion, velocity)
             return
         }
-        val arrival = Arrival(to.tabId, slot + side)
-        arriving = arrival
-        val move = slide.moveTo(arrival.slot, motion, velocity)
+        val next = Landing(to.tabId, slot + side)
+        landing = next
+        val move = slide.moveTo(next.slot, motion, velocity)
         scope.launch {
             move?.join()
             // The tab never came: it closed as the finger lifted.
-            if (arriving === arrival) {
-                arriving = null
+            if (landing === next) {
+                landing = null
                 current?.let { slide.moveTo(it.slot, motion) }
             }
         }
@@ -285,7 +313,10 @@ internal class PageStack(
     private fun prune() {
         layers =
             layers.filterIndexed { index, layer ->
-                val covering = layers.indexOfLast { it.slot == layer.slot && it.isRevealed && it.restsAt(1f) }
+                val covering =
+                    layers.indexOfLast {
+                        it.slot == layer.slot && it.isRevealed && !it.isArriving && it.restsAt(1f)
+                    }
                 layer === current || (index >= covering && !layer.restsAt(0f))
             }
     }
@@ -296,7 +327,8 @@ internal class PageStack(
         content: PageContent,
         isRevealed: Boolean,
         slot: Int,
-    ) = PageLayer(content, isRevealed, order = created++, slot)
+        order: Int = created++,
+    ) = PageLayer(content, isRevealed, order, slot)
 
     /**
      * At most [count] of these. Pages already on their way out go first; then the lowest, and the
@@ -307,10 +339,11 @@ internal class PageStack(
         val staying = Snapshot.withoutReadObservation { filter { it.alpha.targetValue > 0f } }
         if (staying.size <= count) return staying
         val kept = staying.takeLast(count)
-        return listOf(layer(kept.first().content, isRevealed = true, kept.first().slot)) + kept.drop(1)
+        val lowest = with(kept.first()) { layer(content, isRevealed = true, slot, order) }
+        return listOf(lowest) + kept.drop(1)
     }
 
-    private class Arrival(
+    private class Landing(
         val tabId: String,
         val slot: Int,
     )
@@ -325,28 +358,28 @@ internal class PageStack(
 }
 
 /**
- * Whether this page may stay on screen under [next], or [beside] it as both slide. Never a private
- * page once the regular ones show, or the other way around; and under it, one new tab page is as
- * good as another.
+ * Whether this page may stay on screen under [next]. Never a private page once the regular ones
+ * show, or the other way around.
  */
-private fun PageContent.mayStay(
-    next: PageContent,
-    beside: Boolean,
-): Boolean =
-    tabId != null && next.tabId != null && isPrivate == next.isPrivate &&
-        (beside || !(showsNewTabPage && next.showsNewTabPage))
+private fun PageContent.mayStayUnder(next: PageContent): Boolean =
+    tabId != null && next.tabId != null && isPrivate == next.isPrivate
 
-/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for [cut]. */
+/** One new tab page is as good as another of its mode. */
+private fun PageContent.isSameNewTabPageAs(next: PageContent): Boolean =
+    mayStayUnder(next) && showsNewTabPage && next.showsNewTabPage
+
+/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for [cut] and [arriving]. */
 @Composable
 internal fun rememberPageStack(
     content: PageContent,
     cut: Boolean,
+    arriving: Boolean = false,
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut)
+    stack.show(content, cut, arriving)
     val motion = FetchTheme.motion
-    LaunchedEffect(stack, stack.current) { stack.settle(motion) }
+    LaunchedEffect(stack, stack.current, arriving) { stack.settle(motion) }
     LaunchedEffect(stack, motion) { stack.followSlide(motion) }
     return stack
 }

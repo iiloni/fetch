@@ -36,7 +36,7 @@ within thumb reach. It has four states, morphing between them on the shared moti
 | --- | --- |
 | **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
-| **Editing / Search** | The address field with the keyboard, suggestions above the pill (shortcuts, history, search). Back or a tap outside returns to Browsing. |
+| **Editing / Search** | The address field with the keyboard, suggestions above the pill (see *Suggestions*). Back, a tap outside or another tab showing returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
 
 The bar is glass: the page shows blurred through it where the engine's surface allows,
@@ -50,6 +50,25 @@ the system bars' icons suit them. While the bar is in its full Browsing form
 over a page, in either tier, the page is blurred the same way in the space below the bar,
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
+
+### Suggestions
+
+While an address or a search is typed, up to five matching pages float on thick glass above the
+editing pill, as wide as it is:
+
+- **Only what is on the device**: pinned shortcuts, bookmarks and history. Nothing typed is sent
+  anywhere until it is submitted, so there are no search suggestions **(default)**.
+- **Nothing until typing starts**: a field just opened, cleared or still holding the page's own
+  address shows no panel **(default)**.
+- **Best match nearest the pill**, under the thumb. A whole address or title comes first, then
+  the start of one, then the start of a word, then a match anywhere. Among equals, pinned and
+  bookmarked pages start ahead of history, and frequent and recent visits count for more. A page
+  shows once, and a site takes two places at most while others match **(default)**.
+- Each row has the site's icon (or its host's initial), the title, the address and a mark for its
+  source. A tap opens it. Above the keyboard in a short window, the best matches stay in view and
+  the rest scroll.
+- **A private tab** is offered shortcuts and bookmarks, never history, and shows no icon kept by
+  regular browsing **(default)**.
 
 ### Gestures
 

@@ -27,6 +27,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,9 +49,12 @@ class TabSwitcherHostTest {
     private val closed = mutableListOf<String>()
     private var bar: BarAnchor? = null
 
-    private fun show() {
+    private val newTab = NewTabEntrance()
+
+    private fun show(reducedMotion: Boolean = false) {
+        newTab.fades = reducedMotion
         compose.setContent {
-            FetchTheme {
+            FetchTheme(reducedMotion = reducedMotion) {
                 Box(Modifier.fillMaxSize()) {
                     TabSwitcherHost(
                         open = open,
@@ -78,6 +82,7 @@ class TabSwitcherHostTest {
                         title = { it.title },
                         host = { it.url.removePrefix("https://").removeSuffix("/") },
                         bar = bar,
+                        newTab = newTab,
                     )
                 }
             }
@@ -494,19 +499,72 @@ class TabSwitcherHostTest {
     }
 
     @Test
-    fun aNewTabClosesThroughThePill() {
+    fun aNewTabsPageGrowsOutOfTheButtonOverTheGridAsItWas() {
         show()
         open = true
         compose.waitForIdle()
+        val button = bounds(TAB_NEW_TAG)
+        val stage = bounds(TAB_SWITCHER_TAG)
 
         // Its card is not there to grow from; the tab that was on screen must not stand in for it.
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("New tab").performClick()
+        assertSame(button, newTab.bounds()!!, tolerance = 1f)
+        var last = newTab.bounds()!!
         repeat(HALFWAY_MS.toInt() / FRAME_MS.toInt()) {
             advance(FRAME_MS)
             compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertDoesNotExist()
+            assertEquals("the new tab's card stays out of the grid", NORMAL.size, cardCount())
+            val now = newTab.bounds()!!
+            assertTrue("the page only grows, from $last to $now", now.width >= last.width && now.height >= last.height)
+            last = now
         }
+        assertTrue("on its way ($last)", last.width > button.width + 1f && last.width < stage.width - 1f)
         compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertFalse("nothing is left of the entrance", newTab.isRunning)
+
+        // The new tab has its card the next time.
+        open = true
+        compose.waitForIdle()
+        assertEquals(NORMAL.size + 1, cardCount())
+    }
+
+    @Test
+    fun aNewTabWithReducedMotionFadesInPlace() {
+        show(reducedMotion = true)
+        open = true
+        compose.waitForIdle()
+
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("New tab").performClick()
+        advance(HALFWAY_MS)
+        assertTrue(newTab.isRunning)
+        assertNull("the page does not grow", newTab.bounds())
+        assertTrue("it fades in: ${newTab.surfaceAlpha}", newTab.surfaceAlpha in 0.05f..0.95f)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertFalse(newTab.isRunning)
+    }
+
+    @Test
+    fun reopeningWhileANewTabGrowsLeavesTheSwitcherWhole() {
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("New tab").performClick()
+        advance(HALFWAY_MS)
+        open = true
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse("the page lets go of the switcher", newTab.isRunning)
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+
+        open = false
+        compose.waitForIdle()
         compose.waitForIdle()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
     }
@@ -650,6 +708,9 @@ class TabSwitcherHostTest {
     }
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun cardCount(): Int =
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG), useUnmergedTree = true).fetchSemanticsNodes().size
 
     private fun cardOf(title: String): Rect =
         compose

@@ -102,7 +102,7 @@ internal fun PageFaceContent(
 ) {
     val tab = face.tab
     if (tab.showsNewTabPage) {
-        Box(modifier.leaving(true)) {
+        Box(modifier.leaving(true, tag = PAGE_FACE_TAG)) {
             newTabPage(
                 PageContent(tab.tabId, session = null, tab.isPrivate, showsNewTabPage = true, opening = false),
                 false,

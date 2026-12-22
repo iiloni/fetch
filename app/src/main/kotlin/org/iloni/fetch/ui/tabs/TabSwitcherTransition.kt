@@ -124,14 +124,35 @@ class TabSwitcherTransition internal constructor() {
      */
     internal var bar: BarAnchor? = null
 
+    /** A new tab's page growing out of the dock's New tab button as the switcher leaves. */
+    internal var newTab: NewTabEntrance? = null
+
+    /** Where the dock's New tab button rests, in the root's pixels. */
+    internal var newTabButton: Rect? = null
+
+    /**
+     * On its way out for a new tab: the switcher stays where it is, and the new tab's page grows
+     * over it, the cards falling back a little under it.
+     */
+    internal val makesWay: Boolean get() = newTab?.leavesSwitcher == true
+
     /** Where the dock's toggle sits, in the switcher's coordinates. */
     private var toggleBounds by mutableStateOf<Rect?>(null)
 
     /** Read while drawing or laying out: it changes every frame. */
     internal val fraction: Float get() = progress.value
 
-    /** The switcher's chrome (the other cards and the dock) during a hero flight. */
-    internal val chromeAlpha: Float get() = if (flying) ramp(fraction, CHROME_FADE) else 1f
+    /** The switcher's chrome (the other cards and the dock) during a hero flight or for a new tab. */
+    internal val chromeAlpha: Float get() = if (flying || makesWay) ramp(fraction, CHROME_FADE) else 1f
+
+    /** The size of the cards as they fall back under a new tab's page. */
+    internal val fallBackScale: Float
+        get() =
+            if (makesWay && newTab?.fades == false) {
+                FALL_BACK_SCALE + (1f - FALL_BACK_SCALE) * fraction.coerceIn(0f, 1f)
+            } else {
+                1f
+            }
 
     /** The undo bar goes with the switcher as it leaves, holding its place meanwhile. */
     internal val undoAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
@@ -384,14 +405,14 @@ internal fun rememberTabSwitcherTransition(): TabSwitcherTransition = remember {
 
 /**
  * Without a hero, the whole switcher grows out of the pill at the bottom center and settles
- * back into it.
+ * back into it, unless it [makes way][TabSwitcherTransition.makesWay] for a new tab.
  */
 internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Modifier =
     if (transition == null) {
         this
     } else {
         graphicsLayer {
-            if (transition.flying) return@graphicsLayer
+            if (transition.flying || transition.makesWay) return@graphicsLayer
             val fraction = transition.fraction
             alpha = ramp(fraction, CHROME_FADE)
             val scale = PILL_SCALE + (1f - PILL_SCALE) * fraction
@@ -412,9 +433,9 @@ internal fun Modifier.dockWithoutBar(transition: TabSwitcherTransition?): Modifi
         this
     } else {
         switcherTransition(transition).graphicsLayer {
-            if (!transition.flying) return@graphicsLayer
+            if (!transition.flying && !transition.makesWay) return@graphicsLayer
             alpha = transition.chromeAlpha
-            // The dock rises into place as the switcher comes in around the hero.
+            // The dock rises into place as the switcher comes in around the hero, and drops back.
             translationY = (1f - transition.fraction.coerceIn(0f, 1f)) * size.height
         }
     }
@@ -444,10 +465,14 @@ internal fun rememberDockSpot(transition: TabSwitcherTransition?): DockSpot {
     return spot
 }
 
-/** A dock control growing in beside the shell as it narrows into the toggle. */
+/**
+ * A dock control growing in beside the shell as it narrows into the toggle, and shrinking away
+ * again. One that [opens] into a new tab's page fades where it is instead, as the page grows out of it.
+ */
 internal fun Modifier.dockArrival(
     transition: TabSwitcherTransition?,
     spot: DockSpot,
+    opens: Boolean = false,
 ): Modifier =
     if (transition?.bar == null) {
         this
@@ -455,7 +480,8 @@ internal fun Modifier.dockArrival(
         onPlaced { spot.bounds = transition.placedInSwitcher(it) }.graphicsLayer {
             val arrival = spot.arrival.value
             alpha = arrival
-            val scale = ARRIVAL_SCALE + (1f - ARRIVAL_SCALE) * arrival
+            val gone = if (opens && transition.makesWay) 1f else ARRIVAL_SCALE
+            val scale = gone + (1f - gone) * arrival
             scaleX = scale
             scaleY = scale
         }
@@ -530,7 +556,12 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
     } else {
         graphicsLayer {
             alpha = transition.chromeAlpha
-            val zoom = transition.zoom(transition.page(size.width, size.height)) ?: return@graphicsLayer
+            val zoom = transition.zoom(transition.page(size.width, size.height))
+            if (zoom == null) {
+                scaleX = transition.fallBackScale
+                scaleY = transition.fallBackScale
+                return@graphicsLayer
+            }
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = zoom.scale
             scaleY = zoom.scale
@@ -726,6 +757,9 @@ private const val ARRIVAL_FROM = 0.3f
 /** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
 private const val CLEAR_STEPS = 48
 private const val ARRIVAL_SCALE = 0.5f
+
+/** How far the cards fall back as a new tab's page grows over them. */
+private const val FALL_BACK_SCALE = 0.92f
 
 /** How long a dock control takes to grow in, and to go. */
 private const val ARRIVAL_IN_MILLIS = 350

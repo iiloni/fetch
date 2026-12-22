@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
@@ -61,8 +62,9 @@ internal fun PageStage(
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
     Box(modifier.onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
         for (layer in layers.sortedBy { it.order }) {
-            // By tab, so its view stays as the page goes from active to leaving, or back.
-            key(layer.content.tabId) {
+            // Its view stays as the page goes from active to leaving, or back, and a new tab page
+            // stays as it is from one new tab to the next.
+            key(layer.order) {
                 val isActive = layer === stack.current
                 val content = layer.content
                 val session = content.session
@@ -142,7 +144,10 @@ private class KeptCover(
 
 /** For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. */
 @Composable
-internal fun Modifier.leaving(isLeaving: Boolean): Modifier {
+internal fun Modifier.leaving(
+    isLeaving: Boolean,
+    tag: String = LEAVING_PAGE_TAG,
+): Modifier {
     val focus = LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
     // Keys must not reach the last tab's page. Focus that has moved on, to the bar, stays there.
@@ -150,7 +155,7 @@ internal fun Modifier.leaving(isLeaving: Boolean): Modifier {
     val followed = onFocusChanged { hasFocus = it.hasFocus }
     if (!isLeaving) return followed
     return followed
-        .clearAndSetSemantics {}
+        .clearAndSetSemantics { testTag = tag }
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
@@ -170,3 +175,6 @@ private fun EngineSession?.collectSurfacePainted() =
 
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
 private val NoSurface: StateFlow<Boolean> = MutableStateFlow(false)
+
+/** A page that is still on screen, though its tab is no longer the active one. */
+const val LEAVING_PAGE_TAG = "leaving_page"

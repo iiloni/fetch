@@ -111,6 +111,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
+import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarCollapse
@@ -136,10 +137,13 @@ import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
+import org.iloni.fetch.ui.tabs.newTabStage
+import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 
 /**
  * The browser: the page edge to edge, the bar floating over it in the window's tier, and the
@@ -207,6 +211,9 @@ fun BrowserScreen(
     )
     var editing by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    // The tab the address is edited in and the text that editing began with, which is not typing yet.
+    var editedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var editedFrom by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
@@ -214,6 +221,7 @@ fun BrowserScreen(
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
+    val newTab = rememberNewTabEntrance()
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
     var finding by remember { mutableStateOf(false) }
@@ -304,10 +312,11 @@ fun BrowserScreen(
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
-    // morph to settle keeps the engine's start off its frames.
+    // morph and a new tab's page to settle keeps the engine's start off their frames.
     LaunchedEffect(editing) {
         if (editing) {
             delay(ENGINE_WARM_UP_DELAY_MS)
+            snapshotFlow { newTab.isRunning }.first { !it }
             controller.openSession()
         }
     }
@@ -321,11 +330,26 @@ fun BrowserScreen(
     fun startEditing(text: String) {
         finding = false
         editor = TextFieldValue(text, TextRange(0, text.length))
+        editedFrom = text
+        editedTab = controller.tabs.value.activeTabId
         editing = true
         imeFromBar = true
         menuOpen = false
         switcherOpen = false
         librarySheet = null
+    }
+
+    // An address belongs to the tab it was typed in: another one showing (a link from another
+    // app) ends editing. Before the first tab opens there is none yet, and it takes the first.
+    LaunchedEffect(editing, tabs.activeTabId) {
+        // Read afresh: [tabs] can be a frame behind a tab that opened with the field ready.
+        val active = controller.tabs.value.activeTabId
+        if (!editing || active == null) return@LaunchedEffect
+        if (editedTab == null) {
+            editedTab = active
+        } else if (editedTab != active) {
+            stopEditing()
+        }
     }
 
     fun openSwitcher() {
@@ -338,7 +362,14 @@ fun BrowserScreen(
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
     fun openNewTab(isPrivate: Boolean) {
-        controller.openTab(isPrivate = isPrivate)
+        val opened = controller.openTab(isPrivate = isPrivate)
+        // The switcher brings its own new tabs in; the others grow out of the pill, over the page
+        // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
+        // the very same page: it stays where it is, rather than a copy sliding over it.
+        val samePage = isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false
+        if (!switcherOpen && (newTab.isRunning || !samePage)) {
+            newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
+        }
         startEditing("")
     }
 
@@ -390,6 +421,7 @@ fun BrowserScreen(
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     // Until saved tabs are back, the screen does not know yet whether a page is coming.
     val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
+    RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
     // stacked: the new page then shows at once, under its cover until it has drawn.
     var switcherWasOpen by remember { mutableStateOf(false) }
@@ -406,6 +438,7 @@ fun BrowserScreen(
                 opening = openingUrl != null,
             ),
             cut = cutsPages,
+            arriving = newTab.bringsIn(tabs.activeTabId),
         )
     // The page the user sees, which the status bar goes with: for a moment, the last tab's.
     val shown = pageStack.shown?.content
@@ -542,6 +575,7 @@ fun BrowserScreen(
                 modifier
                     .fillMaxSize()
                     .background(if (tabs.isPrivate) colors.privateSurface else colors.background)
+                    .newTabStage(newTab)
                     .then(
                         if (covered) {
                             Modifier
@@ -582,6 +616,7 @@ fun BrowserScreen(
                             // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
                             onBackgroundTap = { if (editing) stopEditing() },
                             splash = splash.takeIf { isActive },
+                            entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -623,6 +658,20 @@ fun BrowserScreen(
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+            // Under the bar, so its shadow never falls on the pill it grows out of.
+            AddressSuggestions(
+                // Nothing until something is typed: a page's own address is not a search for it.
+                query =
+                    editor.text.takeIf {
+                        mode == BarMode.Editing && !barHidden && !covered && it.isNotBlank() && it != editedFrom
+                    },
+                isPrivate = tabs.isPrivate,
+                shortcuts = shortcuts,
+                bookmarks = library.bookmarks,
+                history = library.history,
+                anchor = barAnchor,
+                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+            )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
             // chrome's other layers.
             val chromeAtRest =
@@ -742,6 +791,7 @@ fun BrowserScreen(
                 pictures = pictures,
                 liveBlur = browserSettings.preferLiveBlur,
                 bar = barAnchor,
+                newTab = newTab,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
