@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,6 +41,9 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -85,7 +88,8 @@ internal interface TabDragTarget {
  * view). Held, its chip rises into a glass card that follows the finger. Nearing a side, the page
  * on screen makes room there ([SplitView.lean]); far enough in, letting go would open the split
  * ([armed]): the page takes its half and the free one shows where the tab will land. Let go there,
- * the card grows into the new pane; anywhere else it goes back to its chip, and the page to its place.
+ * the card grows into the new pane, under the bar, whose chip is back at once; anywhere else it goes
+ * back to its chip, and the page to its place.
  */
 @Stable
 internal class TabDrag(
@@ -127,11 +131,22 @@ internal class TabDrag(
     val landed = Animatable(0f)
     val opacity = Animatable(1f)
 
+    /** The chip of a tab that was let go over a side, coming back into the strip. */
+    private val chipBack = Animatable(0f)
+
     /** Where the page area is in the root. */
     var origin = Offset.Zero
     private var running: Job? = null
 
-    override val liftedId: String? get() = tab?.id
+    override fun chipAlpha(tabId: String): Float =
+        when {
+            tab?.id != tabId -> 1f
+
+            // The card has left the strip for good: the chip does not wait for it to land.
+            phase == Phase.Landing -> chipBack.value
+
+            else -> 0f
+        }
 
     override val offersSides: Boolean get() = isEnabled
 
@@ -142,6 +157,7 @@ internal class TabDrag(
     ): Boolean {
         // One that is still landing or going back is let go of at once.
         if (!isEnabled) return false
+        running?.cancel()
         clear()
         this.tab = tab
         this.chip = chip.translate(-origin)
@@ -153,6 +169,7 @@ internal class TabDrag(
                 risen.snapTo(0f)
                 landed.snapTo(0f)
                 opacity.snapTo(1f)
+                chipBack.snapTo(0f)
                 move(risen, 1f)
             }
         return true
@@ -188,12 +205,16 @@ internal class TabDrag(
         running?.cancel()
         running =
             scope.launch {
+                launch { fade(chipBack, 1f) }
+                val page = launch { withTimeoutOrNull(PAGE_WAIT_MS) { target.awaitPage(tab.id) } }
                 if (!motion.reducedMotion) {
                     launch { risen.animateTo(1f, motion.quick()) }
-                    landed.animateTo(1f, motion.pane(FetchMotion.FRACTION_THRESHOLD))
+                    launch { landed.animateTo(1f, motion.pane(FetchMotion.FRACTION_THRESHOLD)) }
+                    // The spring's last few pixels go by under the fade.
+                    snapshotFlow { landed.value }.first { it >= NEARLY_LANDED }
                 }
-                withTimeoutOrNull(PAGE_WAIT_MS) { target.awaitPage(tab.id) }
-                move(opacity, 0f)
+                page.join()
+                fade(opacity, 0f)
                 clear()
             }
         // Until the panes are composed, the page stays as it leans; then its pane is its place.
@@ -237,6 +258,13 @@ internal class TabDrag(
         if (motion.reducedMotion) what.snapTo(to) else what.animateTo(to, motion.bar(FetchMotion.FRACTION_THRESHOLD))
     }
 
+    private suspend fun fade(
+        what: Animatable<Float, *>,
+        to: Float,
+    ) {
+        if (motion.reducedMotion) what.snapTo(to) else what.animateTo(to, motion.quick())
+    }
+
     private fun clear() {
         tab = null
         armed = null
@@ -263,6 +291,9 @@ internal class TabDrag(
         /** How much of its way the page goes while the tab only nears a side. */
         const val UNARMED_LEAN = 0.3f
         const val ARMED_AMOUNT = 0.6f
+        const val NEARLY_LANDED = 0.92f
+
+        /** From when the tab is let go. */
         const val PAGE_WAIT_MS = 600L
         const val LEAN_HOLD_MS = 150L
     }
@@ -302,7 +333,10 @@ internal fun SplitDropZone(
     Box(modifier.fillMaxSize()) { if (drag.tab != null) DropZone(drag, view, isPrivate) }
 }
 
-/** The card under the finger, over everything. A picture for the eye alone. */
+/**
+ * The card under the finger, over everything; once let go over a side it is on its way to being a page,
+ * and passes under whatever comes after this in its parent, as pages do. A picture for the eye alone.
+ */
 @Composable
 internal fun TabDragLayer(
     drag: TabDrag,
@@ -311,7 +345,7 @@ internal fun TabDragLayer(
     pictures: TabPictures,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().zIndex(if (drag.isLanding) 0f else 1f)) {
         val tab = drag.tab ?: return@Box
         var picture by remember(tab.id) { mutableStateOf<ImageBitmap?>(null) }
         LaunchedEffect(tab.id) { picture = pictures.load(tab.id) }
@@ -399,17 +433,33 @@ private fun LiftedCard(
     val spacing = FetchTheme.spacing
     val colors = FetchTheme.colors
     val icon = rememberFavicon(tab.url, isPrivate)
+    val radii = FetchTheme.shapes.radii
+
+    // Landing, all but the picture folds away, so the picture is where the page is as it gives way to it.
+    fun frame() = 1f - drag.landed.value.coerceIn(0f, 1f)
     Column(
         Modifier
             .placedAt { cardBounds(drag, view, Size(CARD_WIDTH.toPx(), CARD_HEIGHT.toPx()), CARD_ABOVE.toPx()) }
             .graphicsLayer { alpha = drag.opacity.value.coerceIn(0f, 1f) }
             .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.card)
             .clearAndSetSemantics { testTag = LIFTED_TAB_TAG }
-            .padding(spacing.pillInset),
+            .layout { measurable, constraints ->
+                val inset = (spacing.pillInset.toPx() * frame()).roundToInt()
+                val placeable = measurable.measure(constraints.offset(-inset * 2, -inset * 2))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(inset, inset) }
+            },
     ) {
         Row(
-            // The chip's own height, so the card is the chip as it leaves the strip.
-            Modifier.fillMaxWidth().requiredHeight(CARD_HEADER).padding(horizontal = spacing.sm),
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = (frame() * 2f - 1f).coerceIn(0f, 1f) }
+                .layout { measurable, constraints ->
+                    // The chip's own height, so the card is the chip as it leaves the strip.
+                    val full = CARD_HEADER.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(minHeight = full, maxHeight = full))
+                    val height = (full * frame()).roundToInt()
+                    layout(placeable.width, height) { placeable.place(0, height - full) }
+                }.padding(horizontal = spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
@@ -426,7 +476,11 @@ private fun LiftedCard(
             card = TabCard(tab.id, tab.title, tab.host, isActive = tab.isActive, url = tab.url),
             isPrivate = isPrivate,
             picture = picture,
-            modifier = Modifier.weight(1f).fillMaxWidth().clip(FetchTheme.shapes.control),
+            modifier =
+                Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                    shape = RoundedCornerShape(lerp(radii.card, radii.control, frame()))
+                    clip = true
+                },
         )
     }
 }

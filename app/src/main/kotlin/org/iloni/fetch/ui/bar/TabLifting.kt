@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.LayoutDirection
 
 /** Takes a tab held in the strip out of it, and carries it with the finger. Positions are the root's. */
 interface TabLift {
-    /** The tab that is out of the strip. */
-    val liftedId: String?
+    /** How much of [tabId]'s chip shows, from 0 while the tab is out of the strip to 1. Read while drawing. */
+    fun chipAlpha(tabId: String): Float
 
     /** Whether [tab] can go to a side of the screen by the chip's own actions, for assistive technology. */
     val offersSides: Boolean

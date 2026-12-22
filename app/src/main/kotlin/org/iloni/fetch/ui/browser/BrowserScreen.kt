@@ -728,6 +728,8 @@ fun BrowserScreen(
                     )
                 }
             }
+            // Held, over everything; landing, under the bar and the page's blurred end, as its page will be.
+            TabDragLayer(tabDrag, splitView, tabs.isPrivate, pictures)
             BarEdge(
                 visible =
                     barEdgeVisible(
@@ -873,7 +875,6 @@ fun BrowserScreen(
                     lift = tabDrag,
                 )
             }
-            TabDragLayer(tabDrag, splitView, tabs.isPrivate, pictures)
             // Above Back / Forward while they show, so the two never overlap.
             val bannerLift by animateDpAsState(
                 if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,

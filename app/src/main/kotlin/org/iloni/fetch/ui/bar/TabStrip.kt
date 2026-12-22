@@ -192,7 +192,7 @@ internal data class TabStripActions(
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
  * Press and hold lifts a tab out of the strip, to be dragged to a side of the screen ([lift]); its chip
- * leaves an empty place until it is back or has landed.
+ * leaves an empty place until it is let go over a side, or is back.
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
  * and across tier changes. [face], when given, records what is on the strip's glass, for the
@@ -259,7 +259,7 @@ internal fun TabStrip(
                         modifier =
                             Modifier
                                 .width(chipWidth)
-                                .graphicsLayer { alpha = if (lift?.liftedId == tab.id) 0f else 1f }
+                                .graphicsLayer { alpha = lift?.chipAlpha(tab.id) ?: 1f }
                                 .animateItem(
                                     fadeInSpec = motion.quick(),
                                     placementSpec = motion.bar(),

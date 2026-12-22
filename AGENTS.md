@@ -47,7 +47,8 @@ a tooltip while held, and which, pushed
 well past `MIN_PANE`, leaves the split with the other pane's tab still open; a tier change to Compact ends the split in one frame), opened by holding a
 chip and dragging it out of the strip (`TabDrag`, over `Modifier.tabLifting` in `ui/bar`: the chip
 rises into a card (`TabDragLayer`), the page leans away from the side it nears (`SplitLean`), and
-`SplitDropZone` shows where it lands), the
+`SplitDropZone` shows where it lands; let go there, the chip is back at once and the card, under the bar
+from then on, folds down to its picture and fades over the drawn page), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
