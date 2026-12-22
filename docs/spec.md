@@ -209,18 +209,19 @@ from Jetpack WindowManager's `FoldingFeature`
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
   tab as a segmented control's does, lifting behind the tabs with a soft shadow while it
   moves (tabs show no press tint of their own), each with its site's icon (its host's initial
-  when it has none) and title, and ends
+  when it has none) and title, which fades out where its room ends, and ends
   with New tab, a plus over the strip's end that tabs slip under through a feathered blur.
   Regular and private tabs switch in the tab switcher. Tabs share
   the strip's width down to a minimum, then it scrolls, always keeping the active tab in
-  view. Each tab is one surface that selects it, with a circular close control over its end
+  view. As tabs open, close and fold away, the others take or give up the room in one movement, and a tab's
+  close control stays at its end throughout. Each tab is one surface that selects it, with a circular close control over its end
   while it is wide enough; the active one always has it **(default)**. A swipe up anywhere on
   the strip opens the tab switcher; a sideways drag scrolls it. While editing, finding in the
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
 - **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
-  of it. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
+  of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
 - **Split view** puts two tabs side by side (below).
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief

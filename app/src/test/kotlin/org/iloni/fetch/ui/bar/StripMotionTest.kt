@@ -1,0 +1,104 @@
+package org.iloni.fetch.ui.bar
+
+import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.core.data.tabs.TabGroupColor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** How the strip's entries go from one arrangement to the next: in step, and never by a jump. */
+class StripMotionTest {
+    private val group = TabStripGroup("g", "Work", TabGroupColor.Teal, isCollapsed = false, count = 3)
+
+    private fun chip(
+        id: String,
+        extent: Int,
+        group: TabStripGroup? = null,
+        title: String = id,
+    ) = SizedEntry(StripEntry.Chip(TabStripItem(id, title, isActive = false, group = group)), extent)
+
+    private fun label(extent: Int) = SizedEntry(StripEntry.Label(group), extent)
+
+    private fun StripMove.to(fraction: Float) = apply { runBlocking { progress.snapTo(fraction) } }
+
+    private val StripMove.keys get() = slots.map { it.key }
+
+    @Test
+    fun entriesThatGoCloseUpWhereTheyStoodWhileTheOthersTakeTheirRoom() {
+        val open = StripMove.at(listOf(label(60), chip("a", 110), chip("b", 110), chip("c", 110)), gapPx = 10)
+        val move = open.toward(listOf(label(60), chip("b", 210)))
+
+        // Nothing has moved yet.
+        assertEquals(listOf("group:g", "a", "b", "c"), move.keys)
+        assertEquals(open.layout, move.layout)
+        move.to(0.5f)
+        assertEquals(listOf(60, 55, 160, 55), move.layout.extents)
+        assertEquals(0.5f, move.alpha(1), 0.001f)
+        assertEquals(1f, move.alpha(2), 0.001f)
+        move.to(1f)
+        assertEquals(listOf(60, 0, 210, 0), move.layout.extents)
+        // Those that left are gone for good, and it makes no difference to the rest.
+        assertEquals(listOf("group:g", "b"), move.landed.keys)
+        assertEquals(move.layout.start(2), move.landed.layout.start(1))
+        assertSame(move.landed.landed, move.landed)
+    }
+
+    @Test
+    fun entriesThatComeGrowOutOfTheirPlace() {
+        val move = StripMove.at(listOf(chip("a", 210)), gapPx = 10).toward(listOf(chip("a", 110), chip("b", 110)))
+        assertEquals(listOf(210, 0), move.layout.extents)
+        assertEquals(0f, move.alpha(1), 0.001f)
+        move.to(0.5f)
+        assertEquals(listOf(160, 55), move.layout.extents)
+        // Down to less than the gap there is nothing of the entry itself.
+        assertEquals(0, move.to(0.05f).layout.width(1))
+    }
+
+    @Test
+    fun aMoveTurnedBackMidwayGoesOnFromWhereItIs() {
+        val places = listOf(label(60), chip("a", 110), chip("b", 110))
+        val folding = StripMove.at(places, gapPx = 10).toward(listOf(label(60), chip("a", 210))).to(0.4f)
+        val unfolding = folding.toward(places)
+        assertEquals(folding.layout, unfolding.layout)
+        assertFalse(unfolding.slots.any { it.isLeaving })
+        assertEquals(listOf(60, 110, 110), unfolding.to(1f).layout.extents)
+    }
+
+    @Test
+    fun aNewTitleOrAStripBeingResizedStartsNoMove() {
+        val still = StripMove.at(listOf(chip("a", 110)), gapPx = 10)
+        val resized = still.toward(listOf(chip("a", 90, title = "New")))
+        assertTrue(resized.hasLanded)
+        assertEquals(listOf(90), resized.layout.extents)
+        assertEquals("New", (resized.slots.single().entry as StripEntry.Chip).tab.title)
+
+        // Midway through one, it carries on to the new sizes, and what is leaving still leaves.
+        val move = StripMove.at(listOf(chip("a", 110), chip("b", 110)), gapPx = 10).toward(listOf(chip("a", 210)))
+        val on = move.to(0.5f).toward(listOf(chip("a", 190)))
+        assertSame(move.progress, on.progress)
+        assertEquals(listOf(150, 55), on.layout.extents)
+        assertEquals(listOf(190, 0), on.settled.extents)
+    }
+
+    @Test
+    fun aStripOfOtherTabsIsSimplyThere() {
+        val move = StripMove.at(listOf(chip("a", 110)), gapPx = 10).toward(listOf(chip("p", 210)))
+        assertTrue(move.hasLanded)
+        assertEquals(listOf("p"), move.keys)
+    }
+
+    @Test
+    fun aGroupsTintSpansItsLabelAndChipsThoseLeavingToo() {
+        val open =
+            StripMove.at(
+                listOf(chip("x", 110), label(60), chip("a", 110, group), chip("b", 110, group), chip("y", 110)),
+                gapPx = 10,
+            )
+        assertEquals(listOf(1 to 3), groupSpans(open.slots).map { it.first to it.last })
+        val folding = open.toward(listOf(chip("x", 160), label(60), chip("y", 160)))
+        assertEquals(listOf(1 to 3), groupSpans(folding.slots).map { it.first to it.last })
+        assertEquals(listOf(1 to 1), groupSpans(folding.landed.slots).map { it.first to it.last })
+    }
+}

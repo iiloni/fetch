@@ -63,14 +63,15 @@ class TabStripModelTest {
 
     @Test
     fun entriesOfDifferentWidthsKeepTheirPlaces() {
-        val layout = StripLayout(widths = listOf(100, 50, 100), gapPx = 10)
+        val layout = StripLayout(extents = listOf(110, 60, 110), gapPx = 10)
         assertEquals(listOf(0, 110, 170), List(3, layout::start))
         assertEquals(115, layout.scrolled(index = 1, offset = 5))
         assertEquals(1 to 5, layout.entryAt(115))
         assertEquals(0 to 105, layout.entryAt(105))
         assertEquals(2 to 0, layout.entryAt(170))
         // The list can name an entry that has just gone.
-        assertEquals(290, layout.start(4))
+        assertEquals(280, layout.start(4))
+        assertEquals(listOf(100, 50, 100), List(3, layout::width))
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.iloni.fetch.ui.bar
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
@@ -33,11 +34,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -57,9 +62,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,6 +76,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,10 +88,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.offset
+import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchGlassMode
@@ -162,27 +175,6 @@ internal fun stripEntries(tabs: List<TabStripItem>): List<StripEntry> =
             if (group?.isCollapsed != true || tab.isActive || tab.inSplit) add(StripEntry.Chip(tab))
         }
     }
-
-/** Where each of the strip's entries stands, in pixels from the start of its content. */
-@Immutable
-internal data class StripLayout(
-    val widths: List<Int>,
-    val gapPx: Int,
-) {
-    fun start(index: Int): Int = widths.take(index).sum() + gapPx * index
-
-    /** How far a list that starts [offset] pixels into its entry [index] is scrolled. */
-    fun scrolled(
-        index: Int,
-        offset: Int,
-    ): Int = start(index) + offset
-
-    /** The entry at [position], and how far into it that is. */
-    fun entryAt(position: Int): Pair<Int, Int> {
-        val index = widths.indices.lastOrNull { start(it) <= position } ?: 0
-        return index to position - start(index)
-    }
-}
 
 /**
  * How wide each chip in the strip is: the strip's [viewport] shared out between [count]
@@ -302,7 +294,7 @@ internal fun TabStrip(
         modifier =
             modifier
                 // First of all: once a tab is lifted, nothing else in the strip follows the finger.
-                .tabLifting(lift, list, tabs, spacing.pillInset, endZone, enabled = swipeable)
+                .tabLifting(lift, list, tabs, spacing.pillInset, endZone, spacing.xs, enabled = swipeable)
                 // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
                 .pillSwipes(swipes, enabled = swipeable, pass = PointerEventPass.Initial)
                 .graphicsLayer { translationY = swipes.offsetY }
@@ -312,6 +304,8 @@ internal fun TabStrip(
                 .testTag(TAB_STRIP_TAG),
     ) {
         val chips = rememberGraphicsLayer()
+        val tints = rememberGraphicsLayer()
+        val hasGroups = tabs.any { it.group != null }
         BoxWithConstraints(Modifier.fillMaxSize().padding(spacing.pillInset)) {
             val gap = spacing.xs
             // The list runs under the new tab button to the strip's end; chips are sized for,
@@ -328,52 +322,56 @@ internal fun TabStrip(
                 )
             val closeOnEveryChip = chipWidth >= CLOSE_ON_EVERY_CHIP_FROM
             val density = LocalDensity.current
-            val layout =
-                remember(entries, labels, chipWidth, gap, density) {
+            val gapPx = with(density) { gap.roundToPx() }
+            val places =
+                remember(entries, labels, chipWidth, gapPx, density) {
                     with(density) {
-                        StripLayout(entries.map { (labels[it.key] ?: chipWidth).roundToPx() }, gap.roundToPx())
+                        entries.map { SizedEntry(it, (labels[it.key] ?: chipWidth).roundToPx() + gapPx) }
                     }
                 }
-            val active = entries.indexOfFirst { it is StripEntry.Chip && it.tab.isActive }
-            RevealActiveTab(tabs, active, list, layout, viewport)
-            val motion = FetchTheme.motion
-            val indicator = rememberActiveIndicator(active, isPrivate, chipWidth, layout)
+            val strip = rememberStripMove(places, gapPx)
+            val active =
+                strip.slots.indexOfFirst {
+                    !it.isLeaving && it.entry is StripEntry.Chip &&
+                        it.entry.tab.isActive
+                }
+            RevealActiveTab(tabs, active, list, strip, viewport)
+            val indicator = rememberActiveIndicator(active, isPrivate, strip)
+            val corners = FetchTheme.shapes.pillInner
+            // Behind everything, the active tab's backing too.
+            if (hasGroups) {
+                GroupTints(
+                    list = list,
+                    strip = strip,
+                    modifier = Modifier.matchParentSize().fadeUnder(tints, endZone, corners),
+                )
+            }
             // Behind the chips, so their titles stay sharp over it as it passes.
             ActiveLens(list = list, indicator = indicator, modifier = Modifier.matchParentSize())
+            val chipFloor = min(TAB_CHIP_MIN, chipWidth)
             LazyRow(
                 state = list,
-                modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone).activeIndicator(list, indicator),
-                contentPadding = PaddingValues(end = endZone),
-                horizontalArrangement = Arrangement.spacedBy(gap),
+                modifier = Modifier.fillMaxSize().fadeUnder(chips, endZone, corners).activeIndicator(list, indicator),
+                // Every entry brings the gap after it.
+                contentPadding = PaddingValues(end = endZone - gap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                itemsIndexed(entries, key = { _, it -> it.key }, contentType = { _, it -> it::class }) { index, entry ->
-                    val moves =
-                        Modifier.animateItem(
-                            fadeInSpec = motion.quick(),
-                            placementSpec = motion.bar(),
-                            fadeOutSpec = motion.quick(),
-                        )
-                    val group = entry.group
-                    val tint =
-                        if (group == null) {
-                            Modifier
-                        } else {
-                            Modifier.groupTint(
-                                color = FetchTheme.colors.groups.tint(group.color.fill),
-                                gap = gap,
-                                radius = FetchTheme.shapes.radii.pillInner,
-                                starts = entry is StripEntry.Label,
-                                ends = entries.getOrNull(index + 1)?.group?.id != group.id,
-                            )
-                        }
-                    when (entry) {
+                itemsIndexed(
+                    strip.slots,
+                    key = { _, it -> it.key },
+                    contentType = { _, it -> it.entry::class },
+                ) { index, slot ->
+                    when (val entry = slot.entry) {
                         is StripEntry.Label -> {
                             GroupLabel(
                                 group = entry.group,
                                 onToggle = { actions.onToggleGroup(entry.group.id) },
                                 onEdit = { actions.onEditGroup(entry.group.id) },
-                                modifier = Modifier.width(labels.getValue(entry.key)).then(moves).then(tint),
+                                enabled = !slot.isLeaving,
+                                modifier =
+                                    Modifier.stripSlot(strip, index, floor = labels[entry.key] ?: TAB_CHIP_MIN) {
+                                        strip.alpha(index)
+                                    },
                             )
                         }
 
@@ -385,12 +383,11 @@ internal fun TabStrip(
                                 showEnd = tab.closable && (tab.isActive || tab.inSplit || closeOnEveryChip),
                                 actions = actions,
                                 lift = lift,
+                                enabled = !slot.isLeaving,
                                 modifier =
-                                    Modifier
-                                        .width(chipWidth)
-                                        .graphicsLayer { alpha = lift?.chipAlpha(tab.id) ?: 1f }
-                                        .then(moves)
-                                        .then(tint),
+                                    Modifier.stripSlot(strip, index, floor = chipFloor) {
+                                        strip.alpha(index) * (lift?.chipAlpha(tab.id) ?: 1f)
+                                    },
                             )
                         }
                     }
@@ -401,7 +398,7 @@ internal fun TabStrip(
             // Out to the strip's own edges and corners, not the inset the chips sit in, so the
             // blur fills the strip's end rather than floating in a box inside it.
             BlurredEnd(
-                chips = chips,
+                layers = if (hasGroups) listOf(tints, chips) else listOf(chips),
                 list = list,
                 inset = spacing.pillInset,
                 modifier = Modifier.align(Alignment.CenterEnd).width(endZone + spacing.pillInset).fillMaxHeight(),
@@ -412,19 +409,86 @@ internal fun TabStrip(
 }
 
 /**
- * The active tab's backing, in pixels from the start of the list's content (so scrolling never
- * moves it), and how wide a chip is. A switch slides it from the old tab to the new one on the
- * bar spring, as a segmented control's thumb moves, and the chips' own placement shares that
- * spring as tabs open and close around it. While it slides it lifts ([lift] toward 1),
- * swollen and shadowed behind the chips, and settles back into the quieter backing once it
- * stops.
+ * An entry's room in the strip: as wide as [strip] has it now, with the gap after it. Its content is
+ * never laid out narrower than [floor]; it is cut to what room there is instead, so a tab that comes or
+ * goes is uncovered or covered whole rather than squeezed.
+ */
+private fun Modifier.stripSlot(
+    strip: StripMove,
+    index: Int,
+    floor: Dp,
+    alpha: () -> Float,
+): Modifier =
+    layout { measurable, constraints ->
+        val width = strip.layout.width(index)
+        val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(strip.layout.extents[index], placeable.height) { placeable.placeRelative(0, 0) }
+    }.graphicsLayer {
+        this.alpha = alpha()
+        clip = true
+    }.layout { measurable, constraints ->
+        val content = maxOf(constraints.maxWidth, floor.roundToPx())
+        val placeable = measurable.measure(constraints.copy(minWidth = content, maxWidth = content))
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/**
+ * The tints behind the strip's tab groups: one shape for each, from its label to the end of its last
+ * chip, which grows and shrinks with them as [strip] moves.
+ */
+@Composable
+private fun GroupTints(
+    list: LazyListState,
+    strip: StripMove,
+    modifier: Modifier = Modifier,
+) {
+    val spans = remember(strip) { groupSpans(strip.slots) }
+    val colors = FetchTheme.colors.groups
+    val fills = spans.map { colors.tint(it.group.color.fill) }
+    val corner = FetchTheme.shapes.radii.pillInner
+    Box(
+        modifier.drawBehind {
+            val layout = strip.layout
+            val scrolled = layout.scrolled(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+            spans.forEachIndexed { index, span ->
+                val start = layout.start(span.first) - scrolled
+                val width = (layout.start(span.last + 1) - layout.gapPx - layout.start(span.first)).toFloat()
+                if (width <= 0f) return@forEachIndexed
+                drawRoundRect(
+                    color = fills[index],
+                    topLeft =
+                        Offset(
+                            if (layoutDirection ==
+                                LayoutDirection.Ltr
+                            ) {
+                                start.toFloat()
+                            } else {
+                                size.width - start - width
+                            },
+                            0f,
+                        ),
+                    size = Size(width, size.height),
+                    cornerRadius = CornerRadius(corner.toPx()),
+                    // It comes and goes with its label.
+                    alpha = strip.alpha(span.first),
+                )
+            }
+        },
+    )
+}
+
+/**
+ * The active tab's backing: over its chip's room in [strip], whatever that is at the moment, and
+ * [slide] away from it after a switch, which takes it from the old tab to the new one on the bar spring,
+ * as a segmented control's thumb moves. While it slides it lifts ([lift] toward 1), swollen and
+ * shadowed behind the chips, and settles back into the quieter backing once it stops.
  */
 private class ActiveIndicator(
-    val position: State<Float>,
+    val strip: StripMove,
+    /** The active tab's place among the strip's slots, or -1. */
+    val index: Int,
+    val slide: ActiveSlide,
     val lift: State<Float>,
-    val chipPx: Int,
-    val layout: StripLayout,
-    val active: Boolean,
     val fill: Color,
     val wash: Color,
     val border: Color,
@@ -433,51 +497,88 @@ private class ActiveIndicator(
     val radius: Dp,
     val reach: Dp,
 ) {
-    /** Where the backing's start edge stands in a list [width] wide, scrolled as [list] is. */
+    val active: Boolean get() = index >= 0
+
+    /** Its start edge, from the start of the list's content, so scrolling never moves it. */
+    val position: Float get() = strip.layout.start(index) + slide.offset.value
+
+    val width: Float get() = (strip.layout.width(index) + slide.stretch.value).coerceAtLeast(0f)
+
+    /** Where the backing's left edge stands in a list [room] wide, scrolled as [list] is. */
     fun left(
         list: LazyListState,
-        width: Float,
+        room: Float,
         direction: LayoutDirection,
     ): Float {
-        val scrolled = layout.scrolled(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
-        val fromStart = position.value - scrolled
-        return if (direction == LayoutDirection.Ltr) fromStart else width - fromStart - chipPx
+        val fromStart = position - strip.layout.scrolled(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        return if (direction == LayoutDirection.Ltr) fromStart else room - fromStart - width
     }
+}
+
+/** How far the backing still is from the active tab's chip, and how much wider than it, both on their way to 0. */
+private class ActiveSlide(
+    offset: Float = 0f,
+    stretch: Float = 0f,
+    val velocity: Float = 0f,
+) {
+    val offset = Animatable(offset)
+    val stretch = Animatable(stretch)
+}
+
+/** The backing last shown. Not state: only the next slide asks. */
+private class LastIndicator {
+    var indicator: ActiveIndicator? = null
 }
 
 @Composable
 private fun rememberActiveIndicator(
-    /** The active tab's place among the strip's entries, or -1. */
     index: Int,
     isPrivate: Boolean,
-    chipWidth: Dp,
-    layout: StripLayout,
+    strip: StripMove,
 ): ActiveIndicator {
-    val density = LocalDensity.current
     val motion = FetchTheme.motion
     val colors = FetchTheme.colors
-    val chipPx = with(density) { chipWidth.roundToPx() }
-    val target = layout.start(index.coerceAtLeast(0)).toFloat()
-    val position = animateFloatAsState(target, motion.bar(), label = "activeTab")
-    val latestTarget by rememberUpdatedState(target)
-    val latestChip by rememberUpdatedState(chipPx)
+    val last = remember { LastIndicator() }
+    val slide =
+        remember(strip.slots.getOrNull(index)?.key) {
+            Snapshot.withoutReadObservation {
+                val from = last.indicator?.takeIf { it.active }
+                // From a tab that is no longer in the strip in any way, it is simply there.
+                if (from == null || index < 0 || strip.slots.none { it.key == from.strip.slots[from.index].key }) {
+                    ActiveSlide()
+                } else {
+                    ActiveSlide(
+                        offset = from.position - strip.layout.start(index),
+                        stretch = from.width - strip.layout.width(index),
+                        velocity = from.slide.offset.velocity,
+                    )
+                }
+            }
+        }
+    LaunchedEffect(slide) {
+        launch { slide.offset.animateTo(0f, motion.bar(), slide.velocity) }
+        launch { slide.stretch.animateTo(0f, motion.bar()) }
+    }
+    val chipPx = strip.settled.extents.getOrElse(index) { 0 }
     // Settling as soon as it is nearly there, rather than through the spring's last few pixels.
-    val moving by remember { derivedStateOf { abs(position.value - latestTarget) > latestChip * SETTLE_FRACTION } }
+    val moving by remember(slide, chipPx) { derivedStateOf { abs(slide.offset.value) > chipPx * SETTLE_FRACTION } }
     val lift = animateFloatAsState(if (moving) 1f else 0f, motion.quick(), label = "activeLens")
-    return ActiveIndicator(
-        position = position,
-        lift = lift,
-        chipPx = chipPx,
-        layout = layout,
-        active = index >= 0,
-        fill = colors.glassFallbackTint,
-        wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle,
-        border = colors.glassBorder,
-        lensHighlight = colors.glassHighlight,
-        lensShadow = colors.glassShadow,
-        radius = FetchTheme.shapes.radii.pillInner,
-        reach = FetchTheme.spacing.pillInset,
-    )
+    val indicator =
+        ActiveIndicator(
+            strip = strip,
+            index = index,
+            slide = slide,
+            lift = lift,
+            fill = colors.glassFallbackTint,
+            wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle,
+            border = colors.glassBorder,
+            lensHighlight = colors.glassHighlight,
+            lensShadow = colors.glassShadow,
+            radius = FetchTheme.shapes.radii.pillInner,
+            reach = FetchTheme.spacing.pillInset,
+        )
+    SideEffect { last.indicator = indicator }
+    return indicator
 }
 
 /**
@@ -492,9 +593,10 @@ private fun Modifier.activeIndicator(
     drawWithCache {
         val radius = CornerRadius(indicator.radius.toPx())
         val stroke = Stroke(1.dp.toPx())
-        val chip = Size(indicator.chipPx.toFloat(), size.height)
         onDrawBehind {
             if (!indicator.active) return@onDrawBehind
+            val chip = Size(indicator.width, size.height)
+            if (chip.width <= stroke.width) return@onDrawBehind
             translate(left = indicator.left(list, size.width, layoutDirection)) {
                 drawRoundRect(indicator.fill, size = chip, cornerRadius = radius)
                 drawRoundRect(indicator.wash, size = chip, cornerRadius = radius)
@@ -541,7 +643,7 @@ private fun ActiveLens(
                 RoundRect(
                     left = left - swell,
                     top = -swell,
-                    right = left + indicator.chipPx + swell,
+                    right = left + indicator.width + swell,
                     bottom = size.height + swell,
                     cornerRadius = CornerRadius(indicator.radius.toPx() + swell),
                 )
@@ -583,32 +685,37 @@ private fun ActiveLens(
 }
 
 /**
- * Draws the chips as usual, recording them into [chips] for [BlurredEnd], and fades them out
- * across the feather before the strip's last [endZone], so none is cut off at a hard edge.
+ * Draws the chips, or what is behind them, as usual, recording them into [layer] for [BlurredEnd], and
+ * fades them out across the feather before the strip's last [endZone], so none is cut off at a hard edge. Scrolled
+ * past the strip's start, they follow its [corners] rather than ending in square ones.
  */
 private fun Modifier.fadeUnder(
-    chips: GraphicsLayer,
+    layer: GraphicsLayer,
     endZone: Dp,
+    corners: Shape,
 ): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithCache {
-            val mask = endFeather(size.width, layoutDirection, endZone.toPx(), NEW_TAB_FEATHER.toPx(), fadeIn = false)
-            onDrawWithContent {
-                chips.record { this@onDrawWithContent.drawContent() }
-                drawLayer(chips)
-                drawRect(mask, blendMode = BlendMode.DstIn)
-            }
+    graphicsLayer {
+        compositingStrategy = CompositingStrategy.Offscreen
+        shape = corners
+        clip = true
+    }.drawWithCache {
+        val mask = endFeather(size.width, layoutDirection, endZone.toPx(), NEW_TAB_FEATHER.toPx(), fadeIn = false)
+        onDrawWithContent {
+            layer.record { this@onDrawWithContent.drawContent() }
+            drawLayer(layer)
+            drawRect(mask, blendMode = BlendMode.DstIn)
         }
+    }
 
 /**
  * The chips under the strip's end, blurred and feathering in where [fadeUnder] fades them out:
  * a chip scrolling toward the new tab button softens into the glass and passes under it. It
- * spans the strip's end to its outer edges, clipped to the strip's end corners, and [chips]
- * (recorded [inset] inside the strip) is drawn where the chips really are.
+ * spans the strip's end to its outer edges, clipped to the strip's end corners, and its [layers]
+ * (recorded [inset] inside the strip) are drawn where the chips really are.
  */
 @Composable
 private fun BlurredEnd(
-    chips: GraphicsLayer,
+    layers: List<GraphicsLayer>,
     list: LazyListState,
     inset: Dp,
     modifier: Modifier = Modifier,
@@ -641,8 +748,11 @@ private fun BlurredEnd(
                     list.firstVisibleItemScrollOffset
                     // The recording spans the whole list, which ends [inset] before this box does.
                     val pad = inset.toPx()
-                    val shift = if (layoutDirection == LayoutDirection.Ltr) size.width - pad - chips.size.width else pad
-                    translate(left = shift, top = pad) { drawLayer(chips) }
+                    for (layer in layers) {
+                        val ltr = layoutDirection == LayoutDirection.Ltr
+                        val shift = if (ltr) size.width - pad - layer.size.width else pad
+                        translate(left = shift, top = pad) { drawLayer(layer) }
+                    }
                 },
         )
     }
@@ -709,16 +819,16 @@ private fun NewTabButton(
 
 /**
  * Scrolls the strip to keep the active chip in view. When the strip first appears it jumps
- * there; afterwards it moves on the pane spring, so a switch reads as a slide. Folding a group is no
- * reason to: it would carry off the label just tapped.
+ * there; afterwards it moves on the pane spring, as the strip's own entries do, so a switch reads as a
+ * slide. Folding a group is no reason to: it would carry off the label just tapped.
  */
 @Composable
 private fun RevealActiveTab(
     tabs: List<TabStripItem>,
-    /** The active tab's place among the strip's entries, or -1. */
+    /** The active tab's place among the strip's slots, or -1. */
     active: Int,
     list: LazyListState,
-    layout: StripLayout,
+    strip: StripMove,
     viewport: Dp,
 ) {
     val density = LocalDensity.current
@@ -726,11 +836,15 @@ private fun RevealActiveTab(
     val shown = remember { RevealState() }
     LaunchedEffect(tabs.indexOfFirst { it.isActive }, tabs.size, viewport) {
         if (active < 0) return@LaunchedEffect
-        val current = layout.scrolled(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        // Where everything will stand once those leaving are gone, which is what stays in view.
+        val layout = strip.settled
+        val first = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset.coerceAtMost(layout.extents.getOrElse(first) { 0 })
+        val current = layout.scrolled(first, offset)
         val target =
             stripScrollTarget(
                 startPx = layout.start(active),
-                chipPx = layout.widths[active],
+                chipPx = layout.width(active),
                 viewportPx = with(density) { viewport.roundToPx() },
                 currentPx = current,
                 peekPx = with(density) { REVEAL_PEEK.roundToPx() },
@@ -740,7 +854,7 @@ private fun RevealActiveTab(
         when {
             target == current -> Unit
             animate -> list.animateScrollBy((target - current).toFloat(), motion.pane())
-            else -> layout.entryAt(target).let { (entry, offset) -> list.scrollToItem(entry, offset) }
+            else -> layout.entryAt(target).let { (entry, into) -> list.scrollToItem(entry, into) }
         }
     }
 }
@@ -788,6 +902,7 @@ private fun GroupLabel(
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val haptics = FetchTheme.haptics
     val description = stringResource(R.string.tab_group_label, groupTitle(group.name, group.count))
@@ -798,6 +913,7 @@ private fun GroupLabel(
                 .fillMaxHeight()
                 .clip(FetchTheme.shapes.pillInner)
                 .combinedClickable(
+                    enabled = enabled,
                     role = Role.Button,
                     onClickLabel =
                         stringResource(
@@ -822,8 +938,9 @@ private fun GroupLabel(
 
 /**
  * One tab: a single surface that selects it, so its press and hover cover the whole chip, with
- * the close control (or out of split view, in one) as a circular button laid over its trailing end. The title stops short of
- * that button, and its touch target is the full height of the chip.
+ * the close control (or out of split view, in one) as a circular button laid over its trailing end. The title fades out short of
+ * that button, giving way as it comes and taking the room back as it goes, and the button's touch target is the full height
+ * of the chip. A chip on its way out of the strip is not [enabled].
  */
 @Composable
 private fun TabChip(
@@ -833,6 +950,7 @@ private fun TabChip(
     actions: TabStripActions,
     modifier: Modifier = Modifier,
     lift: TabLift? = null,
+    enabled: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -846,6 +964,12 @@ private fun TabChip(
     val offersSides = tab.closable && lift?.offersSides == true
     val exitLabel = stringResource(R.string.split_exit)
     val groupLabel = tab.group?.let { stringResource(R.string.tab_group_in, groupTitle(it.name, it.count)) }
+    // One on its way out stays as it was: the room it leaves is no reason for it to gain a button.
+    val lastEnd = remember { LastEnd(showEnd) }
+    val hasEnd = if (enabled) showEnd else lastEnd.shows
+    SideEffect { lastEnd.shows = hasEnd }
+    val endShare = animateFloatAsState(if (hasEnd) 1f else 0f, FetchTheme.motion.quick(), label = "chipEnd")
+    val endShows by remember { derivedStateOf { endShare.value > 0f } }
     Box(
         modifier =
             modifier
@@ -862,6 +986,7 @@ private fun TabChip(
                     .clickable(
                         interactionSource = null,
                         indication = null,
+                        enabled = enabled,
                         role = Role.Tab,
                     ) { actions.onSelect(tab.id) }
                     .semantics {
@@ -899,66 +1024,84 @@ private fun TabChip(
                                     }
                                 }
                         }
-                    }.padding(start = CHIP_START_PADDING, end = if (showEnd) spacing.touchTarget else spacing.md)
-                    .testTag(TAB_CHIP_TAG),
+                    }.layout { measurable, constraints ->
+                        // Padding that follows the button in and out without composing the chip each frame.
+                        val start = CHIP_START_PADDING.roundToPx()
+                        val end = lerp(spacing.md, spacing.touchTarget, endShare.value).roundToPx()
+                        val placeable = measurable.measure(constraints.offset(horizontal = -start - end))
+                        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(start, 0) }
+                    }.testTag(TAB_CHIP_TAG),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
             TabIcon(tab, isPrivate)
-            Text(
-                text = title,
-                style = FetchTheme.typography.tabTitle,
-                color = colors.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ChipTitle(title)
         }
-        if (showEnd) {
+        if (hasEnd || endShows) {
             ChipEndButton(
                 exitsSplit = tab.inSplit,
                 label = if (tab.inSplit) exitLabel else closeLabel,
                 onClick = { if (tab.inSplit) actions.onExitSplit() else actions.onClose(tab.id) },
-                modifier = Modifier.align(Alignment.CenterEnd),
+                enabled = enabled && showEnd,
+                modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = endShare.value },
             )
         }
     }
 }
 
 /**
- * This entry's share of the tint behind its group, from the group's label to its last chip: over the
- * [gap] to the next entry, and rounded where the group [starts] and [ends]. Each entry draws its own, so
- * the tint stays with them as they move.
+ * A tab's title on one line, fading out where its room ends rather than ending in dots, which would jump
+ * from letter to letter as the chip is resized.
  */
-private fun Modifier.groupTint(
-    color: Color,
-    gap: Dp,
-    radius: Dp,
-    starts: Boolean,
-    ends: Boolean,
-): Modifier =
-    drawWithCache {
-        val reach = size.width + if (ends) 0f else gap.toPx()
-        val round = CornerRadius(radius.toPx())
-        val ltr = layoutDirection == LayoutDirection.Ltr
-        val left = if (if (ltr) starts else ends) round else CornerRadius.Zero
-        val right = if (if (ltr) ends else starts) round else CornerRadius.Zero
-        val shape =
-            Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        left = if (ltr) 0f else size.width - reach,
-                        top = 0f,
-                        right = if (ltr) reach else size.width,
-                        bottom = size.height,
-                        topLeftCornerRadius = left,
-                        topRightCornerRadius = right,
-                        bottomRightCornerRadius = right,
-                        bottomLeftCornerRadius = left,
-                    ),
-                )
-            }
-        onDrawBehind { drawPath(shape, color) }
-    }
+@Composable
+private fun ChipTitle(title: String) {
+    val cut = remember { TitleCut() }
+    Text(
+        text = title,
+        style = FetchTheme.typography.tabTitle,
+        color = FetchTheme.colors.content,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { cut.readsLeft = it.getParagraphDirection(0) == ResolvedTextDirection.Rtl },
+        modifier =
+            Modifier
+                .drawWithContent {
+                    if (!cut.isCut || size.width <= 0f) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    val feather = TITLE_FEATHER.toPx().coerceAtMost(size.width)
+                    val clear = if (cut.readsLeft) 0f else size.width
+                    val solid = if (cut.readsLeft) feather else size.width - feather
+                    drawIntoCanvas { it.saveLayer(size.toRect(), Paint()) }
+                    clipRect { this@drawWithContent.drawContent() }
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = solid, endX = clear),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    drawIntoCanvas { it.restore() }
+                }.layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                    val width = placeable.width.coerceAtMost(constraints.maxWidth)
+                    cut.isCut = placeable.width > width
+                    // From where the title starts, which is its right when it is read to the left.
+                    layout(width, placeable.height) {
+                        placeable.place(if (cut.readsLeft) width - placeable.width else 0, 0)
+                    }
+                },
+    )
+}
+
+/** Whether a chip had its end button when last shown. Not state: only the chip's way out asks. */
+private class LastEnd(
+    var shows: Boolean,
+)
+
+/** Whether a title is longer than its room, and which way it is read. Set as it is laid out, for drawing. */
+private class TitleCut {
+    var isCut by mutableStateOf(false)
+    var readsLeft by mutableStateOf(false)
+}
 
 /**
  * A chip's close control, or in split view the way out of it: a touch target the chip's height, whose
@@ -970,14 +1113,20 @@ private fun ChipEndButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val interactions = remember { MutableInteractionSource() }
     Box(
         modifier =
             modifier
                 .size(FetchTheme.spacing.touchTarget)
-                .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label }
+                .clickable(
+                    interactionSource = interactions,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                ).semantics { contentDescription = label }
                 .testTag(if (exitsSplit) TAB_CHIP_EXIT_SPLIT_TAG else TAB_CHIP_CLOSE_TAG),
         contentAlignment = Alignment.Center,
     ) {
@@ -1092,6 +1241,9 @@ internal val TAB_CHIP_MAX = 240.dp
 internal val CLOSE_ON_EVERY_CHIP_FROM = 168.dp
 private val REVEAL_PEEK = 32.dp
 private val GROUP_LABEL_MAX = 150.dp
+
+/** How long a title takes to fade out where its room ends. */
+private val TITLE_FEATHER = 16.dp
 
 /** Between a group's tag and the edge of the tint it lies on. */
 private val GROUP_LABEL_INSET = 6.dp

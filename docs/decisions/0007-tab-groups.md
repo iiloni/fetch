@@ -62,5 +62,9 @@ A name is optional, as a color alone can be enough; assistive technology then re
 ## Consequences
 
 - Chips in the strip no longer all have the same step between them: `StripLayout` holds where each entry stands.
+- The strip animates its entries' widths itself (`StripMove`) rather than through the list's item animations. Those move an
+  entry but resize it at once and fade those that leave on top of the rest, so folding a group flashed the active tab's title
+  and close control. One progress now places the chips, the active backing and each group's tint, which is why
+  the tint can be one shape: drawn piece by piece with the entries, it showed a seam between them.
 - Reordering tabs, when it comes, must go through the same transitions to keep groups whole.
 - Groups are not workspaces: they do not hide other tabs, and closing a group's tabs forgets it.

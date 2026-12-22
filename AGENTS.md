@@ -56,11 +56,13 @@ with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with th
 icon or, without one, its host's monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
 no press tint on the chips, that share the strip down to a
-minimum width and then scroll (`StripLayout`, as group labels are of their own width), keeping the active tab in view, each one surface with a
+minimum width and then scroll (`StripLayout`, as group labels are of their own width), keeping the active tab in view, their titles
+fading out where their room ends, and that make room for one another on one spring as tabs come and go (`StripMove` in `StripMotion.kt`, which
+the active backing and the groups' tints follow too), each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
 active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
 strip's end that chips slip under through a feathered blur; a tab group's label stands before
-its chips, on one tint of its color (`stripEntries`, `groupTint`), folding them with a tap and opening its name and color when held; a swipe up anywhere
+its chips, on one tint of its color drawn as one shape under the active backing (`stripEntries`, `GroupTints`), folding them with a tap and opening its name and color when held; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), suggestions while typing (`AddressSuggestions`: a thick-glass
