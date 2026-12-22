@@ -43,10 +43,13 @@ The bar is glass: the page shows blurred through it where the engine's surface a
 and a translucent tint otherwise ([ADR 0002](decisions/0002-design-system-and-glass.md)).
 A page starts below the status bar, so its top is always in view. At the very top of the page
 the status bar takes the page's own background color, with its icons light or dark to suit it.
-Once the page's content scrolls under it, the status bar fades to the page's top edge blurred
-under the same glass, following the page as it scrolls and feathering out over the top of the
-page (flat glass where the page cannot be blurred). In fullscreen and picture-in-picture the page
-takes the whole screen.
+Once the page's content scrolls under it, the status bar fades to the page's background there, with
+a hint of the page's top edge blurred through it, following the page as it scrolls and feathering
+out over the top of the page (the background alone where the page cannot be blurred). It is always in the page's colors, never the theme's, and
+the system bars' icons suit them. While the bar is in its full Browsing form
+over a page, in either tier, the page is blurred the same way in the space below the bar,
+feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
+page. In fullscreen and picture-in-picture the page takes the whole screen.
 
 ### Gestures
 

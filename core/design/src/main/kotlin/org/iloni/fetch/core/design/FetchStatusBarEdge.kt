@@ -6,7 +6,6 @@ import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -117,14 +117,17 @@ private val NoPadding = PaddingValues()
  * [pageColor], the page's own background along its top, flat. As the page's content scrolls up
  * under the status bar, [covered] going from 0 to 1, glass fades in over it: the top of [page]
  * mirrored up from the page's top edge, so whatever color is there continues without a seam, then
- * blurred far enough that its text and pictures become color alone, under thin glass's tint so the
- * system's icons stay legible. The glass follows the page frame by frame and feathers out over the
+ * blurred far enough that its text and pictures become color alone, under a veil of
+ * [backgroundColor], the page's background now at its top. Without the veil a button nearing the
+ * top poured its color into the status bar. The theme has no part in it: its tint would lay a dark
+ * band over a light page. The glass follows the page frame by frame, the veil fades between
+ * backgrounds, and both feather out over the
  * first [FetchStatusBarEdgeDefaults.Feather] of the page, so it has no hard edge. Until the page's
  * color is known the glass stays, and a color that becomes known fades in.
  *
- * Without a live blur, or without a [page], the glass is flat [FetchColors.glassFallbackTint],
- * feathered alike; with reduced transparency it is flat [FetchColors.surfaceElevated], with a
- * crisp edge and nothing over the page. It takes no touches and says nothing to accessibility
+ * Without a live blur, or without a [page], the glass is flat [backgroundColor], feathered alike; with reduced transparency it is opaque, with
+ * a crisp edge and nothing over the page. Until that is known they are the theme's
+ * [FetchColors.glassFallbackTint] and [FetchColors.surfaceElevated]. It takes no touches and says nothing to accessibility
  * services. It draws nothing while [insets] have no top.
  *
  * [covered] is read only while drawing, so following a scroll redraws the edge alone. Place it
@@ -136,6 +139,7 @@ fun FetchStatusBarEdge(
     modifier: Modifier = Modifier,
     page: FetchPageEdge? = null,
     pageColor: Color? = null,
+    backgroundColor: Color? = null,
     covered: () -> Float = { 1f },
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
 ) {
@@ -164,6 +168,7 @@ fun FetchStatusBarEdge(
                 glass = glass,
                 top = top,
                 page = page,
+                backgroundColor = backgroundColor,
                 modifier =
                     Modifier.graphicsLayer {
                         alpha = 1f - known.value * (1f - covered().coerceIn(0f, 1f))
@@ -180,6 +185,9 @@ object FetchStatusBarEdgeDefaults {
 
     /** The blur over the page's top edge: enough that text and pictures become color alone. */
     val Blur: Dp = 32.dp
+
+    /** How much of the page's background covers that blur: what moves under it stays a hint. */
+    const val VEIL = 0.8f
 }
 
 /** The glass over the status bar: the page's top edge blurred, or flat without a live blur. */
@@ -188,6 +196,7 @@ private fun StatusBarFill(
     glass: FetchGlass,
     top: Dp,
     page: FetchPageEdge?,
+    backgroundColor: Color?,
     modifier: Modifier = Modifier,
 ) {
     val colors = glass.colors
@@ -195,17 +204,21 @@ private fun StatusBarFill(
     // Nothing to feather without a status bar, or with a solid one.
     val feather =
         if (top == 0.dp || glass.mode == FetchGlassMode.Solid) 0.dp else FetchStatusBarEdgeDefaults.Feather
-    val tint =
-        when {
-            glass.mode == FetchGlassMode.Solid -> colors.surfaceElevated
-            live != null -> colors.glassTint
-            else -> colors.glassFallbackTint
-        }
+    val flat =
+        animateColorAsState(
+            if (glass.mode == FetchGlassMode.Solid) {
+                backgroundColor ?: colors.surfaceElevated
+            } else {
+                backgroundColor?.let(glass::flat) ?: colors.glassFallbackTint
+            },
+            FetchTheme.motion.quick(),
+            label = "statusBarFlat",
+        )
     Box(
         modifier
             .fillMaxWidth()
             .height(top + feather)
-            // Drawn apart, so the feather fades the blur and its tint together.
+            // Drawn apart, so the feather fades only this, not the page under it.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
                 val mask = featherMask(seam = top.toPx(), height = size.height)
@@ -225,9 +238,33 @@ private fun StatusBarFill(
                         clip = true
                     }.drawBehind { drawMirrored(live.layer, seam = top.toPx()) },
             )
+            val veil = rememberVeil(backgroundColor)
+            Box(Modifier.matchParentSize().drawBehind { drawRect(veil()) })
+        } else {
+            Box(Modifier.matchParentSize().drawBehind { drawRect(flat.value) })
         }
-        Box(Modifier.matchParentSize().background(tint))
     }
+}
+
+/**
+ * [color] at [FetchStatusBarEdgeDefaults.VEIL], read while drawing: it fades from one color to the
+ * next, in from nothing as the first becomes known, and out while none is.
+ */
+@Composable
+private fun rememberVeil(color: Color?): () -> Color {
+    val motion = FetchTheme.motion
+    var last by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(color) { color?.let { last = it } }
+    val target = color ?: last
+    // The first color is there from the start of its fade, rather than arriving through black.
+    val shown = key(target != null) { animateColorAsState(target ?: Color.Transparent, motion.quick(), label = "veil") }
+    val alpha =
+        animateFloatAsState(
+            if (color != null) FetchStatusBarEdgeDefaults.VEIL else 0f,
+            motion.quick(),
+            label = "veilAlpha",
+        )
+    return { shown.value.copy(alpha = alpha.value) }
 }
 
 /** Draws the content as usual and keeps a recording of it in [layer], to draw again elsewhere. */

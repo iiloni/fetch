@@ -215,4 +215,13 @@ class BarModelTest {
         assertEquals("[::1]", siteOf("[::1]"))
         assertEquals("example.com.", siteOf("www2.example.com."))
     }
+
+    @Test
+    fun theEdgeShowsOnlyBehindTheFullBarOverAPageInView() {
+        for (mode in BarMode.entries) {
+            assertEquals(mode == BarMode.Browsing, barEdgeVisible(mode, hasPage = true, pageInView = true))
+            assertFalse(barEdgeVisible(mode, hasPage = false, pageInView = true))
+            assertFalse(barEdgeVisible(mode, hasPage = true, pageInView = false))
+        }
+    }
 }
