@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -80,6 +82,8 @@ class FetchGlass internal constructor(
     internal val state: HazeState?,
     internal val colors: FetchColors,
     internal val styles: FetchGlassStyles,
+    /** The open site's color over the fill ([LocalFetchGlassWash]), read only while drawing. */
+    internal val wash: State<Color>? = null,
 ) {
     // Equal by value, so composables taking a FetchGlass can skip when nothing changed.
     override fun equals(other: Any?): Boolean =
@@ -87,13 +91,15 @@ class FetchGlass internal constructor(
             mode == other.mode &&
             state === other.state &&
             colors == other.colors &&
-            styles === other.styles
+            styles === other.styles &&
+            wash === other.wash
 
     override fun hashCode(): Int {
         var result = mode.hashCode()
         result = 31 * result + System.identityHashCode(state)
         result = 31 * result + colors.hashCode()
-        return 31 * result + System.identityHashCode(styles)
+        result = 31 * result + System.identityHashCode(styles)
+        return 31 * result + System.identityHashCode(wash)
     }
 }
 
@@ -178,7 +184,8 @@ fun Modifier.fetchGlassThick(
 /**
  * Glass in every mode shares the same craft, after Catch's glass: a soft drop shadow, a
  * hairline border and a 1 dp specular highlight along the top inside edge. Only the fill
- * changes, so losing the blur changes the material, not the shape or the lighting.
+ * changes, so losing the blur changes the material, not the shape or the lighting. The open
+ * site's wash ([LocalFetchGlassWash]), if any, lies over the fill in every mode.
  */
 private fun Modifier.glassSurface(
     glass: FetchGlass,
@@ -211,10 +218,12 @@ private fun Modifier.glassSurface(
                 Modifier.background(colors.surfaceElevated)
             }
         }
+    val wash = glass.wash
     return this
         .softShadow(shape, shadow)
         .clip(shape)
         .then(fill)
+        .then(if (wash != null) Modifier.drawBehind { drawRect(wash.value) } else Modifier)
         // The highlight band is the hairline plus 1 dp, so it shows just inside the border, as
         // CSS draws an inset shadow inside the border box.
         .innerShadow(

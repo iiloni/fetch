@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.design.BlackFetchColors
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.LightFetchColors
 import org.iloni.fetch.testing.TestFetchApplication
@@ -30,6 +31,7 @@ class SplashThemeTest {
 
     private val light = LightFetchColors.background.toArgb()
     private val dark = DarkFetchColors.background.toArgb()
+    private val black = BlackFetchColors.background.toArgb()
 
     private class Window(
         val background: Int,
@@ -70,6 +72,9 @@ class SplashThemeTest {
         assertEquals(dark, context.getColor(R.color.fetch_paper_dark))
         assertEquals(light, windowBackground(dark = false).toArgb())
         assertEquals(dark, windowBackground(dark = true).toArgb())
+        assertEquals(black, context.getColor(R.color.fetch_paper_black))
+        assertEquals(black, windowBackground(dark = true, pureBlack = true).toArgb())
+        assertEquals(light, windowBackground(dark = false, pureBlack = true).toArgb())
     }
 
     @Test
@@ -139,6 +144,44 @@ class SplashThemeTest {
             val window = window(splashThemeFor(ThemeMode.System, icon))
             assertEquals(dark, window.splashBackground)
             assertFalse(window.lightStatusBar)
+        }
+    }
+
+    @Test
+    fun pureBlackBlackensTheDarkSplashAndLeavesTheLightOnes() {
+        for (icon in listOf(null, AppIcon.Stable, AppIcon.Preview, AppIcon.Dev)) {
+            val window = window(splashThemeFor(ThemeMode.Dark, icon, pureBlack = true))
+            assertEquals("$icon", black, window.background)
+            assertEquals("$icon", black, window.splashBackground)
+            assertFalse(window.lightStatusBar)
+            assertFalse(window.lightNavigationBar)
+            assertEquals(
+                splashThemeFor(ThemeMode.Light, icon),
+                splashThemeFor(ThemeMode.Light, icon, pureBlack = true),
+            )
+            // System on a device in light mode.
+            val system = window(splashThemeFor(ThemeMode.System, icon, pureBlack = true))
+            assertEquals("$icon", light, system.splashBackground)
+            assertTrue(system.lightStatusBar)
+        }
+        for (mode in listOf(ThemeMode.System, ThemeMode.Dark)) {
+            assertEquals(R.mipmap.ic_launcher, splashIcon(splashThemeFor(mode, AppIcon.Stable, pureBlack = true)))
+            assertEquals(
+                R.mipmap.ic_launcher_preview,
+                splashIcon(splashThemeFor(mode, AppIcon.Preview, pureBlack = true)),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "night")
+    fun pureBlackFollowsTheDevicesDarkModeUnderSystem() {
+        for (icon in listOf(null, AppIcon.Stable, AppIcon.Preview)) {
+            val window = window(splashThemeFor(ThemeMode.System, icon, pureBlack = true))
+            assertEquals(black, window.background)
+            assertEquals(black, window.splashBackground)
+            assertFalse(window.lightStatusBar)
+            assertFalse(window.lightNavigationBar)
         }
     }
 

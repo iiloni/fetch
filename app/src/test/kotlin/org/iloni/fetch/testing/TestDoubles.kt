@@ -85,6 +85,14 @@ class FakeSettingsRepository(
     override suspend fun setDarkPages(enabled: Boolean) {
         current.update { it.copy(darkPages = enabled) }
     }
+
+    override suspend fun setPureBlack(enabled: Boolean) {
+        current.update { it.copy(pureBlack = enabled) }
+    }
+
+    override suspend fun setSiteTint(enabled: Boolean) {
+        current.update { it.copy(siteTint = enabled) }
+    }
 }
 
 /** The app on [FakeBrowserEngine], for tests that launch `MainActivity`. */
