@@ -305,7 +305,9 @@ app for a non-web scheme, with intents that never reach a browser). Sessions sav
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:
-`SurfacePaintGate`, by the `TextureView`'s frames, passing over the engine's flat blank ones), tell a page put at a position from one scrolled there
+`SurfacePaintGate`, by the `TextureView`'s frames, passing over the engine's flat blank ones; `TextureSurface`
+takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s, and
+keeps GeckoView from taking it up again on every frame, which left pages black after coming back), tell a page put at a position from one scrolled there
 (`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the colors behind the top and bottom of the page
 (`samplePageEdgeColors`: strips read back from the render view, `pageBackgroundColor` taking each
 one's most common shade, and `pageSideColor` the page's background from its sides, which buttons
