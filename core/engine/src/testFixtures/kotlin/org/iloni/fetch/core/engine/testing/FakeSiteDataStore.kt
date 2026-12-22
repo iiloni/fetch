@@ -16,13 +16,14 @@ class FakeSiteDataStore : SiteDataStore {
     /** Thrown by every read, like a helper that does not answer. */
     var readFailure: Exception? = null
 
-    /** Holds every [of] until it completes, like a helper still starting. */
+    /** Holds every read until it completes, like a helper still starting. */
     var reading: CompletableDeferred<Unit>? = null
 
     /** Thrown by every clear. */
     var clearFailure: Exception? = null
 
     override suspend fun all(hosts: Collection<String>): List<SiteData> {
+        reading?.await()
         readFailure?.let { throw it }
         return (cookies.keys + hosts.map(::siteOf)).map { SiteData(it, cookies[it] ?: 0) }
     }

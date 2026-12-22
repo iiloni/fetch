@@ -74,6 +74,17 @@ class SiteDataManagerTest {
             val list = data.sites().first() as SiteDataList.Sites
             assertEquals(listOf(SiteData("ads.example", 1), SiteData("shop.example", 2)), list.withCookies)
             assertEquals(listOf("chosen.example", "maps.example", "read.example"), list.others.map { it.site })
+            assertEquals("https://www.shop.example", list.origins["shop.example"])
+            assertEquals("http://read.example:8080", list.origins["read.example"])
+            assertNull(list.origins["ads.example"])
+        }
+
+    @Test
+    fun anExtensionsPageIsNoSite() =
+        runTest {
+            start()
+            assertNull(data.site("moz-extension://0f63faf6").first())
+            assertTrue(errors.isEmpty())
         }
 
     @Test

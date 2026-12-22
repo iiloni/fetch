@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,6 +49,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
+import org.iloni.fetch.browser.SiteDataList
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -59,11 +61,13 @@ import org.iloni.fetch.core.design.BlackFetchColors
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineInfo
+import org.iloni.fetch.core.engine.SiteData
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeExtensionManager
 import org.iloni.fetch.testing.FakeLauncherEntries
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.keyboardMayLearn
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_STATUS_CARD_TAG
@@ -72,6 +76,7 @@ import org.iloni.fetch.ui.library.FakeDownloadRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
 import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
+import org.iloni.fetch.ui.sites.SiteDataListState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,10 +115,11 @@ class SettingsScreenTest {
     private var openPage by mutableStateOf(SettingsPage.First)
     private var tier by mutableStateOf(LayoutTier.Compact)
     private var closes = 0
+    private var isPrivate = false
     private val openedLinks = mutableListOf<String>()
 
     private fun show(
-        siteDataContent: (@androidx.compose.runtime.Composable (SettingsSearch) -> Unit)? = null,
+        siteDataContent: (@androidx.compose.runtime.Composable (SiteDataListState) -> Unit)? = null,
         updatesContent: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     ) {
         compose.setContent {
@@ -145,6 +151,7 @@ class SettingsScreenTest {
                         updatesContent = updatesContent,
                         siteDataContent = siteDataContent,
                         openPage = openPage,
+                        isPrivate = isPrivate,
                     )
                 }
             }
@@ -452,11 +459,11 @@ class SettingsScreenTest {
     private fun showSearchable(offered: () -> Boolean = { true }) {
         openPage = SettingsPage.BrowsingData
         show(
-            siteDataContent = { search ->
-                val isOffered = offered()
-                SideEffect { search.isOffered = isOffered }
+            siteDataContent = { state ->
+                val listed = if (offered()) SITES.map { SiteData(it, 1) } else emptyList()
+                SideEffect { state.list = SiteDataList.Sites(listed, emptyList()) }
                 Column {
-                    SITES.filter { search.query in it }.forEach { Text(it, Modifier.height(48.dp)) }
+                    SITES.filter { state.query in it }.forEach { Text(it, Modifier.height(48.dp)) }
                 }
             },
         )
@@ -500,6 +507,24 @@ class SettingsScreenTest {
         page(SettingsPage.BrowsingData)
         searchField.assertIsDisplayed()
         compose.onNodeWithText("site2.example").assertExists()
+    }
+
+    @Test
+    fun theKeyboardLearnsNoSearchOverPrivateTabs() {
+        isPrivate = true
+        showSearchable()
+        searchField.performClick()
+        assertFalse(compose.keyboardMayLearn())
+    }
+
+    @Test
+    fun holdingThePickerOpenPutsTheKeyboardAway() {
+        showSearchable()
+        searchField.performTextInput("site1")
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performTouchInput { longClick() }
+        compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertExists()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
+        searchField.assertIsNotFocused()
     }
 
     @Test

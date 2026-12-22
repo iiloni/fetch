@@ -46,7 +46,6 @@ import org.iloni.fetch.ui.browser.MENU_SITE_TAG
 import org.iloni.fetch.ui.browser.SITE_SHEET_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
-import org.iloni.fetch.ui.settings.SettingsSearch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -425,13 +424,14 @@ class SiteSettingsScreenTest {
         compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("5 cookies")
     }
 
-    private val search = SettingsSearch()
+    private var listShown by mutableStateOf(true)
+    private val listState = SiteDataListState()
 
     private fun showSiteData(controller: BrowserController = this.controller) {
         compose.setContent {
             FetchTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    SiteDataListHost(controller.siteData, search)
+                    if (listShown) SiteDataListHost(controller.siteData, listState)
                 }
             }
         }
@@ -461,37 +461,101 @@ class SiteSettingsScreenTest {
         showSiteData()
         compose.onNodeWithTag(last).assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(search.isOffered)
-            search.query = "site${100 + ROWS}"
+            assertTrue(listState.isSearchable)
+            listState.query = "site${100 + ROWS}"
         }
         compose.onNodeWithTag(last).assertExists()
-        compose.runOnIdle { search.query = "nothing" }
+        compose.runOnIdle { listState.query = "nothing" }
         compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("No sites match")
-        compose.runOnIdle { search.query = "" }
+        compose.runOnIdle { listState.query = "" }
         tap(SITE_DATA_MORE_TAG)
         compose.onNodeWithTag(last).assertExists()
         compose.onNodeWithTag(SITE_DATA_MORE_TAG).assertDoesNotExist()
     }
 
     @Test
+    fun theListAndItsDialogAreKeptWhileThePageIsLaidOutAnew() {
+        repeat(ROWS + 1) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
+        showSiteData()
+        tap(SITE_DATA_MORE_TAG)
+        tap(siteDataRowTag("site100.example"))
+        compose.runOnIdle { listShown = false }
+        compose.onNodeWithTag(SITE_DATA_DIALOG_TAG).assertDoesNotExist()
+        // Not read again yet.
+        compose.runOnIdle {
+            engine.siteData.reading = CompletableDeferred()
+            listShown = true
+        }
+        compose.onNodeWithTag(SITE_DATA_DIALOG_TAG).assertExists()
+        compose.onNodeWithTag(siteDataRowTag("site${100 + ROWS}.example")).assertExists()
+    }
+
+    @Test
+    fun theCountIsReadAgainOnceThePageHasLoaded() {
+        var loading by mutableStateOf(true)
+        compose.setContent {
+            FetchTheme {
+                SiteSheet(
+                    ActiveSite(
+                        controller.siteSettings,
+                        controller.siteData,
+                        SITE,
+                        isPrivate = false,
+                        isSecure = true,
+                        isLoading = loading,
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).performScrollTo().assertTextEquals("No cookies")
+        compose.runOnIdle {
+            engine.siteData.cookies["example.com"] = 5
+            loading = false
+        }
+        compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("5 cookies")
+    }
+
+    @Test
+    fun aPageThatIsNoWebsiteHasNoDataToClear() {
+        compose.setContent {
+            FetchTheme {
+                SiteSheet(
+                    ActiveSite(
+                        controller.siteSettings,
+                        controller.siteData,
+                        "moz-extension://0f63faf6",
+                        isPrivate = false,
+                        isSecure = null,
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithTag(SITE_DATA_CLEAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun aSearchLeftFromALongerListHidesNothing() {
         repeat(SEARCHABLE) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
-        search.query = "nothing"
+        listState.query = "nothing"
         showSiteData()
         compose.onNodeWithTag(siteDataRowTag("site100.example")).assertExists()
-        compose.runOnIdle { assertFalse(search.isOffered) }
+        compose.runOnIdle { assertFalse(listState.isSearchable) }
     }
 
     @Test
     fun aListThatCannotBeReadIsTriedAgain() {
+        val reading = CompletableDeferred<Unit>()
         engine.siteData.readFailure = IOException()
         showSiteData(testBrowserController(engine, scope, onError = { _, _ -> }))
         compose.onNodeWithText("Could not list sites").assertIsDisplayed()
         compose.runOnIdle {
             engine.siteData.readFailure = null
             engine.siteData.cookies["one.example"] = 1
+            engine.siteData.reading = reading
         }
         tap(SITE_DATA_RETRY_TAG)
+        compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("Looking for sites with cookies…")
+        compose.runOnIdle { reading.complete(Unit) }
         compose.onNodeWithTag(siteDataRowTag("one.example")).assertExists()
     }
 }

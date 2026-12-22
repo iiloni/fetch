@@ -100,6 +100,7 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.sites.SiteDataListState
 
 /** How the ad blocker's update check that Settings can start is going. */
 enum class AdBlockerCheck {
@@ -178,16 +179,17 @@ fun SettingsScreen(
     adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
-    siteDataContent: (@Composable (SettingsSearch) -> Unit)? = null,
+    siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
 ) {
     val title = stringResource(R.string.settings_title)
     val haptics = FetchTheme.haptics
     // Each page keeps its place while another is shown, and across a fold.
     val scrolls = remember { SettingsPage.entries.associateWith { ScrollState(0) } }
-    val search = rememberSaveable(saver = SettingsSearch.Saver) { SettingsSearch() }
+    // Here rather than on the page, which starts anew in the other tier.
+    val siteData = rememberSaveable(saver = SiteDataListState.Saver) { SiteDataListState() }
     // What a changed search finds starts at the top.
-    LaunchedEffect(search, scrolls) {
-        snapshotFlow { search.query }.drop(1).collect { scrolls.getValue(SettingsPage.BrowsingData).scrollTo(0) }
+    LaunchedEffect(siteData, scrolls) {
+        snapshotFlow { siteData.query }.drop(1).collect { scrolls.getValue(SettingsPage.BrowsingData).scrollTo(0) }
     }
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
     val state = SettingsPageState(settings, adBlocker, about, appIcon, appIconChoices, clearing, adBlockerCheck)
@@ -200,14 +202,14 @@ fun SettingsScreen(
             updatesContent = updatesContent,
             sitesContent = sitesContent,
             siteDataContent = siteDataContent,
-            search = search,
+            siteData = siteData,
         )
     }
     val select: (SettingsPage) -> Unit = { next ->
         if (next != page) {
             haptics.tabSwitch()
             // On the way in rather than out, where the whole list would show again as it fades.
-            if (next == SettingsPage.BrowsingData) search.query = ""
+            if (next == SettingsPage.BrowsingData) siteData.query = ""
             onPageChange(next)
         }
     }
@@ -251,7 +253,7 @@ fun SettingsScreen(
                         scrolls = scrolls,
                         sides = WindowInsetsSides.End,
                         bottomReserve = 0.dp,
-                        search = search,
+                        siteData = siteData,
                         searchBottom = FetchTheme.spacing.pillMargin,
                         body = body,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -261,7 +263,7 @@ fun SettingsScreen(
                 CompactSettings(
                     page = page,
                     scrolls = scrolls,
-                    search = search,
+                    siteData = siteData,
                     onSelect = select,
                     onBack = onBack,
                     body = body,
@@ -287,7 +289,7 @@ fun SettingsScreen(
 private fun CompactSettings(
     page: SettingsPage,
     scrolls: Map<SettingsPage, ScrollState>,
-    search: SettingsSearch,
+    siteData: SiteDataListState,
     onSelect: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     body: @Composable (SettingsPage) -> Unit,
@@ -318,7 +320,7 @@ private fun CompactSettings(
             scrolls = scrolls,
             sides = WindowInsetsSides.Horizontal,
             bottomReserve = spacing.pillHeight + spacing.pillMargin * 2,
-            search = search,
+            siteData = siteData,
             searchBottom = spacing.pillMargin + spacing.pillHeight + spacing.sm,
             searchCovered = pickerOpen,
             body = body,
@@ -375,7 +377,8 @@ private fun CompactSettings(
                     // Letting go off the list leaves the picker open to tap.
                     val over = window?.let { rows.pageAt(it, slop) } ?: hovered
                     hovered = null
-                    if (over != null) pick(over)
+                    // Off the list, the picker stays open, and the keyboard makes room for it.
+                    if (over != null) pick(over) else focusManager.clearFocus()
                 },
             )
         }
@@ -387,7 +390,7 @@ private fun CompactSettings(
  * settles into a glass pill in the top corner as the page scrolls, then its settings at a reading
  * width. [sides] are the horizontal window insets it keeps clear of, and [bottomReserve] what
  * floats over its bottom (the dock), which the last setting scrolls clear of. On the Browsing data
- * page, [search] floats [searchBottom] above the bottom, or above the keyboard, while the page offers
+ * page, [siteData]'s search floats [searchBottom] above the bottom, or above the keyboard, while the page offers
  * it; [searchCovered] is whether the picker is open over it.
  */
 @Composable
@@ -396,7 +399,7 @@ private fun SettingsPages(
     scrolls: Map<SettingsPage, ScrollState>,
     sides: WindowInsetsSides,
     bottomReserve: Dp,
-    search: SettingsSearch,
+    siteData: SiteDataListState,
     searchBottom: Dp,
     body: @Composable (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
@@ -417,7 +420,7 @@ private fun SettingsPages(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.union(WindowInsets.ime)
     val reserveOn: (SettingsPage) -> Dp = { on ->
-        if (on == SettingsPage.BrowsingData && search.isOffered) {
+        if (on == SettingsPage.BrowsingData && siteData.isSearchable) {
             searchBottom + spacing.touchTarget + spacing.pillMargin
         } else {
             bottomReserve
@@ -485,8 +488,8 @@ private fun SettingsPages(
                 .fetchGlassEdge(glass, FetchGlassEdge.Bottom),
         )
         SettingsSearchPill(
-            search = search,
-            visible = page == SettingsPage.BrowsingData && search.isOffered,
+            sites = siteData,
+            visible = page == SettingsPage.BrowsingData && siteData.isSearchable,
             covered = searchCovered,
             modifier =
                 Modifier

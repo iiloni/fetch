@@ -161,7 +161,7 @@ split pane, by handing over its session, so nothing reloads).
 Text fields that can show in private
 browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 `IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
-bar's pill, the library sheets, a tab group's name (by the group's mode) and the page prompts (by the
+bar's pill, the library sheets, Settings, a tab group's name (by the group's mode) and the page prompts (by the
 asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
@@ -182,8 +182,8 @@ glass follows) and Site tint, the app icon (`AppIconPicker`, only where the chan
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
 `SiteDataListHost` (`ui/sites`: the sites with cookies, then those only known to Fetch, each
-cleared behind the same dialog, and filtered by `SettingsSearch`, whose `SettingsSearchPill` floats on glass above the dock, or at the
-Expanded page's bottom, while the list offers it), the Sites page, a `sitesContent` slot filled
+cleared behind the same dialog, and searched in `SettingsSearchPill`, which floats on glass above the dock, or at the
+Expanded page's bottom, while the list is long; `SiteDataListState`, held by `SettingsScreen`, keeps list, search and dialog across a fold), the Sites page, a `sitesContent` slot filled
 with `SitesPageHost` (`ui/sites`: every site with choices, its controls opening in place, reset one
 or all), the Updates page, an `updatesContent` slot
 `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless

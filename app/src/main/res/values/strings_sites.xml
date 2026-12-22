@@ -65,7 +65,7 @@
     <string name="site_data_private">What sites store in private tabs is deleted when you close all of them.</string>
     <string name="site_data_clear">Clear cookies and site data</string>
     <string name="site_data_clear_title">Clear data of %1$s?</string>
-    <string name="site_data_clear_body">Covers %1$s and its subdomains. Site settings, history and cookies in private tabs are kept.</string>
+    <string name="site_data_clear_body">Covers %1$s and its subdomains. Site settings, history and private tabs’ cookies are kept, but other data the site stored in private tabs is cleared too.</string>
     <string name="site_data_clear_all">Cookies and site data</string>
     <string name="site_data_clear_all_detail">Signs you out of %1$s</string>
     <string name="site_data_clear_storage">Site data only</string>
@@ -76,7 +76,7 @@
     <string name="site_data_with_cookies">Sites with cookies</string>
     <string name="site_data_with_cookies_footer">Private tabs’ cookies are not listed. They are deleted when you close all private tabs.</string>
     <string name="site_data_others">Other sites you visited or changed</string>
-    <string name="site_data_others_footer">These sites have no cookies. Fetch cannot tell whether they stored anything else, or how much.</string>
+    <string name="site_data_others_footer">These sites have no cookies of their own. Fetch cannot tell whether they stored anything else, or how much.</string>
     <string name="site_data_empty">No site has cookies.</string>
     <string name="site_data_search_hint">Search sites</string>
     <string name="site_data_no_matches">No sites match</string>

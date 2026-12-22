@@ -6,11 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -19,30 +15,15 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.library.SearchField
+import org.iloni.fetch.ui.sites.SiteDataListState
 
 /**
- * The search that floats over Settings' Browsing data page, apart from the list it filters. The list
- * says through [isOffered] whether it is long enough to search.
- */
-@Stable
-class SettingsSearch(
-    query: String = "",
-) {
-    var query by mutableStateOf(query)
-    var isOffered by mutableStateOf(false)
-
-    internal companion object {
-        val Saver = Saver<SettingsSearch, String>(save = { it.query }, restore = { SettingsSearch(it) })
-    }
-}
-
-/**
- * [search]'s field on glass, while [visible]. Under the picker ([covered]) it fades out but keeps its
+ * The search of [sites]' list, on glass, while [visible]. Under the picker ([covered]) it fades out but keeps its
  * focus: the keyboard leaving would move the picker under the finger that holds it open.
  */
 @Composable
 internal fun SettingsSearchPill(
-    search: SettingsSearch,
+    sites: SiteDataListState,
     visible: Boolean,
     covered: Boolean,
     modifier: Modifier = Modifier,
@@ -56,8 +37,8 @@ internal fun SettingsSearchPill(
         exit = fadeOut(motion.quick()),
     ) {
         SearchField(
-            query = search.query,
-            onQueryChange = { search.query = it },
+            query = sites.query,
+            onQueryChange = { sites.query = it },
             hint = stringResource(R.string.site_data_search_hint),
             modifier =
                 Modifier

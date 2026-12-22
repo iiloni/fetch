@@ -1067,6 +1067,7 @@ fun BrowserScreen(
                             // Reset as a page starts loading, before the new one's is known.
                             isSecure = page.isSecure.takeIf { it || !page.isLoading },
                             isDarkPaused = darkSite.isPaused,
+                            isLoading = page.isLoading,
                         )
                     },
                 isPrivate = tabs.isPrivate,

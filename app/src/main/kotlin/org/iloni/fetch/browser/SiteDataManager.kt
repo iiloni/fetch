@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.core.data.history.HistoryRepository
@@ -25,6 +26,8 @@ sealed interface SiteDataList {
         val withCookies: List<SiteData>,
         /** Known from history or site settings alone: whether they keep anything cannot be told. */
         val others: List<SiteData>,
+        /** The page origin last visited of each site, where known, which its icon is kept under. */
+        val origins: Map<String, String> = emptyMap(),
     ) : SiteDataList
 }
 
@@ -51,14 +54,18 @@ class SiteDataManager internal constructor(
     /** Every site with cookies, then those the user visited or has settings for. */
     fun sites(): Flow<SiteDataList> =
         changes.mapLatest {
-            read { store.all(knownHosts()) }?.let { sites ->
+            read {
+                val origins = knownOrigins()
+                store.all(origins.mapTo(LinkedHashSet(), ::hostOf)) to origins
+            }?.let { (sites, origins) ->
                 val (withCookies, others) = sites.sortedBy { it.site }.partition { it.cookies > 0 }
-                SiteDataList.Sites(withCookies, others)
+                SiteDataList.Sites(withCookies, others, origins.bySite(sites.mapTo(HashSet()) { it.site }))
             } ?: SiteDataList.Unavailable
         }
 
-    /** What is known of the site [origin] is of; null when the engine cannot say. */
-    fun site(origin: String): Flow<SiteData?> = changes.mapLatest { read { store.of(hostOf(origin)) } }
+    /** What is known of the site [origin] is of; null when the engine cannot say or it is no [isWebOrigin]. */
+    fun site(origin: String): Flow<SiteData?> =
+        if (isWebOrigin(origin)) changes.mapLatest { read { store.of(hostOf(origin)) } } else flowOf(null)
 
     /** Reads again. */
     fun refresh() = changes.update { it + 1 }
@@ -88,11 +95,10 @@ class SiteDataManager internal constructor(
                 }
             }.await()
 
-    private suspend fun knownHosts(): Set<String> {
+    /** The last visited first. */
+    private suspend fun knownOrigins(): Set<String> {
         val visited = history.entries(limit = HISTORY_LIMIT).first().map { it.url }
-        return (visited + sitesWithChoices()).mapNotNullTo(LinkedHashSet()) { url ->
-            siteOrigin(url)?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let(::hostOf)
-        }
+        return (visited + sitesWithChoices()).mapNotNullTo(LinkedHashSet()) { siteOrigin(it)?.takeIf(::isWebOrigin) }
     }
 
     private suspend fun <T> read(block: suspend () -> T): T? =
@@ -110,6 +116,19 @@ class SiteDataManager internal constructor(
         const val HISTORY_LIMIT = 5_000
     }
 }
+
+/** Whether [origin], a [siteOrigin], is a website's: an extension's own pages have one too. */
+internal fun isWebOrigin(origin: String): Boolean = origin.startsWith("http://") || origin.startsWith("https://")
+
+/** The first of these origins that is of each of [sites], by the longest name that matches. */
+private fun Set<String>.bySite(sites: Set<String>): Map<String, String> =
+    buildMap {
+        for (origin in this@bySite) {
+            generateSequence(hostOf(origin)) { it.substringAfter('.', "").ifEmpty { null } }
+                .firstOrNull { it in sites }
+                ?.let { putIfAbsent(it, origin) }
+        }
+    }
 
 /** The host of a [siteOrigin], without its scheme and port. */
 private fun hostOf(origin: String): String {

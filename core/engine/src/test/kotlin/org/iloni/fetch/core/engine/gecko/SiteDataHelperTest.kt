@@ -25,10 +25,12 @@ import java.io.IOException
 class SiteDataHelperTest {
     private val sent = mutableListOf<JSONObject>()
     private var installs = 0
+    private var installFailure: Exception? = null
     private lateinit var connection: SiteDataHelper.Connection
     private val helper =
         SiteDataHelper(install = {
             installs++
+            installFailure?.let { failure -> throw failure }
             connection = it
         })
     private val cleared = mutableListOf<Pair<String, Long>>()
@@ -90,6 +92,22 @@ class SiteDataHelperTest {
             runCurrent()
             connection.onFailure(IllegalStateException())
             assertTrue(failed.await() is IOException)
+
+            val retried = async { store.of("one.example") }
+            runCurrent()
+            assertEquals(2, installs)
+            connection.onConnect(sent::add)
+            runCurrent()
+            answer(sent.single(), "one.example" to 0)
+            assertEquals(SiteData("one.example", 0), retried.await())
+        }
+
+    @Test
+    fun anInstallThatCannotStartIsTriedAgainToo() =
+        runTest {
+            installFailure = IllegalStateException()
+            assertTrue(failing { store.of("one.example") }.await() is IllegalStateException)
+            installFailure = null
 
             val retried = async { store.of("one.example") }
             runCurrent()

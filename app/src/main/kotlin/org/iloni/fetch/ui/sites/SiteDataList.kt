@@ -8,13 +8,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,7 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.flowWithLifecycle
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SiteDataList
 import org.iloni.fetch.browser.SiteDataManager
@@ -34,40 +36,75 @@ import org.iloni.fetch.ui.library.LibraryRow
 import org.iloni.fetch.ui.settings.SettingsActionRow
 import org.iloni.fetch.ui.settings.SettingsDivider
 import org.iloni.fetch.ui.settings.SettingsGroup
-import org.iloni.fetch.ui.settings.SettingsSearch
 
 /**
- * What each site stored, over [data], on Settings' Browsing data page, filtered by the [search] that
- * floats over it: tapping one asks what to clear. Nothing behind Settings reloads.
+ * Settings' list of what sites stored, as [SiteDataListHost] last read it, and what the user is doing
+ * with it. Settings holds it, apart from the page, so a fold or a look at another page loses nothing,
+ * and floats its search.
+ */
+@Stable
+class SiteDataListState(
+    query: String = "",
+    asking: String? = null,
+) {
+    /** Null until it is read. */
+    var list by mutableStateOf<SiteDataList?>(null)
+    var query by mutableStateOf(query)
+
+    /** The site whose clearing is being confirmed. */
+    internal var asking by mutableStateOf(asking)
+
+    /** How many rows show of each group in each search, where Show more was tapped. */
+    internal val shown = mutableStateMapOf<String, Int>()
+
+    /** Whether the list is long enough to search. */
+    val isSearchable: Boolean
+        get() = (list as? SiteDataList.Sites)?.let { it.withCookies.size + it.others.size > SEARCHABLE } == true
+
+    internal companion object {
+        val Saver =
+            listSaver<SiteDataListState, String?>(
+                save = { listOf(it.query, it.asking) },
+                restore = { (query, asking) -> SiteDataListState(query.orEmpty(), asking) },
+            )
+    }
+}
+
+/**
+ * What each site stored, over [data], on Settings' Browsing data page, read into [state] while it is
+ * shown: tapping one asks what to clear. Nothing behind Settings reloads.
  */
 @Composable
 fun SiteDataListHost(
     data: SiteDataManager,
-    search: SettingsSearch,
+    state: SiteDataListState,
     modifier: Modifier = Modifier,
 ) {
-    val list by remember(data) { data.sites() }.collectAsStateWithLifecycle(initialValue = null)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(data, state, lifecycle) {
+        data.sites().flowWithLifecycle(lifecycle).collect { state.list = it }
+    }
     SiteDataListContent(
-        list = list,
-        search = search,
+        state = state,
         onClear = rememberSiteDataClearer(data),
-        onRetry = data::refresh,
+        onRetry = {
+            // Says that it is looking again, which can take a while.
+            state.list = null
+            data.refresh()
+        },
         modifier = modifier,
     )
 }
 
-/** [list] is null until it is read. */
 @Composable
 internal fun SiteDataListContent(
-    list: SiteDataList?,
-    search: SettingsSearch,
+    state: SiteDataListState,
     onClear: (site: String, SiteDataScope) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var asking by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xl)) {
-        when (list) {
+        when (val list = state.list) {
             null -> {
                 SettingsGroup { Note(stringResource(R.string.site_data_reading)) }
             }
@@ -84,16 +121,16 @@ internal fun SiteDataListContent(
             }
 
             is SiteDataList.Sites -> {
-                Sites(list, search, onOpen = { asking = it })
+                Sites(list, state)
             }
         }
     }
-    asking?.let { site ->
+    state.asking?.let { site ->
         ClearSiteDataDialog(
             site = site,
-            onDismiss = { asking = null },
+            onDismiss = { state.asking = null },
             onConfirm = { what ->
-                asking = null
+                state.asking = null
                 onClear(site, what)
             },
         )
@@ -103,18 +140,12 @@ internal fun SiteDataListContent(
 @Composable
 private fun Sites(
     list: SiteDataList.Sites,
-    search: SettingsSearch,
-    onOpen: (site: String) -> Unit,
+    state: SiteDataListState,
 ) {
-    val searchable = list.withCookies.size + list.others.size > SEARCHABLE
     // A search left over from a longer list must not hide what is left of it.
-    val wanted = if (searchable) search.query.trim() else ""
+    val wanted = if (state.isSearchable) state.query.trim() else ""
     val withCookies = remember(list, wanted) { list.withCookies.matching(wanted) }
     val others = remember(list, wanted) { list.others.matching(wanted) }
-    DisposableEffect(search, searchable) {
-        search.isOffered = searchable
-        onDispose { search.isOffered = false }
-    }
     if (wanted.isNotEmpty() && withCookies.isEmpty() && others.isEmpty()) {
         SettingsGroup { Note(stringResource(R.string.site_data_no_matches)) }
         return
@@ -125,7 +156,7 @@ private fun Sites(
             footer = stringResource(R.string.site_data_with_cookies_footer),
         ) {
             if (withCookies.isEmpty()) Note(stringResource(R.string.site_data_empty))
-            SiteRows(withCookies, resetKey = wanted, onOpen)
+            SiteRows(withCookies, list.origins, state, key = "cookies $wanted")
         }
     }
     if (others.isNotEmpty()) {
@@ -133,7 +164,7 @@ private fun Sites(
             title = stringResource(R.string.site_data_others),
             footer = stringResource(R.string.site_data_others_footer),
         ) {
-            SiteRows(others, resetKey = wanted, onOpen)
+            SiteRows(others, list.origins, state, key = "others $wanted")
         }
     }
 }
@@ -142,10 +173,11 @@ private fun Sites(
 @Composable
 private fun SiteRows(
     sites: List<SiteData>,
-    resetKey: String,
-    onOpen: (site: String) -> Unit,
+    origins: Map<String, String>,
+    state: SiteDataListState,
+    key: String,
 ) {
-    var shown by rememberSaveable(resetKey) { mutableIntStateOf(ROWS) }
+    val shown = state.shown[key] ?: ROWS
     val clearLabel = stringResource(R.string.site_data_clear)
     sites.take(shown).forEachIndexed { index, data ->
         key(data.site) {
@@ -154,7 +186,8 @@ private fun SiteRows(
                 title = data.site,
                 subtitle = data.cookiesLabel(),
                 url = "https://${data.site}",
-                onClick = { onOpen(data.site) },
+                iconUrl = origins[data.site] ?: "https://${data.site}",
+                onClick = { state.asking = data.site },
                 modifier =
                     Modifier
                         .semantics { onClick(label = clearLabel, action = null) }
@@ -174,7 +207,7 @@ private fun SiteRows(
         SettingsDivider()
         SettingsActionRow(
             title = stringResource(R.string.site_data_show_more),
-            onClick = { shown += ROWS },
+            onClick = { state.shown[key] = shown + ROWS },
             modifier = Modifier.testTag(SITE_DATA_MORE_TAG),
         )
     }

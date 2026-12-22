@@ -209,7 +209,7 @@ internal fun SearchField(
 
 /**
  * A page in a library list: its site's icon (or its host's monogram), its title and a muted second line.
- * The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
+ * The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
  */
 @Composable
 internal fun LibraryRow(
@@ -218,6 +218,7 @@ internal fun LibraryRow(
     url: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconUrl: String = url,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = FetchTheme.colors
@@ -231,7 +232,7 @@ internal fun LibraryRow(
                 .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = rememberFavicon(url, isPrivate = false)
+        val icon = rememberFavicon(iconUrl, isPrivate = false)
         if (icon != null) {
             FaviconPlate(
                 icon = icon,

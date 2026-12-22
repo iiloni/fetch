@@ -20,6 +20,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.browser.SiteDataManager
 import org.iloni.fetch.browser.SiteInfo
 import org.iloni.fetch.browser.SiteSettings
+import org.iloni.fetch.browser.isWebOrigin
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.SiteData
 import org.iloni.fetch.core.engine.SiteDataScope
@@ -37,6 +38,8 @@ class ActiveSite(
     val isSecure: Boolean?,
     /** Whether the app is light, where no page is darkened whatever is chosen. */
     val isDarkPaused: Boolean = false,
+    /** Whether its page is loading, and may be storing things. */
+    val isLoading: Boolean = false,
 )
 
 /**
@@ -67,7 +70,8 @@ internal fun SiteSheet(
             )
         }
     // Never asked for in a private tab, whose cookies are not the ones that would be counted.
-    val data by remember(site.data, site.origin, site.isPrivate) {
+    // Read again once the page has loaded, as after a clear, which reloads it.
+    val data by remember(site.data, site.origin, site.isPrivate, site.isLoading) {
         if (site.isPrivate) flowOf(null) else site.data.site(site.origin).map { site.origin to it }
     }.collectAsStateWithLifecycle(initialValue = null)
     val clear = rememberSiteDataClearer(site.data, reloadOrigin = site.origin)
@@ -131,7 +135,7 @@ internal fun SiteSheetContent(
                 // The page is in sight and would not change.
                 isDarkEnabled = !isDarkPaused,
             )
-            SiteDataSection(site, data, onClearData)
+            if (isWebOrigin(site.origin)) SiteDataSection(site, data, onClearData)
         }
     }
 }

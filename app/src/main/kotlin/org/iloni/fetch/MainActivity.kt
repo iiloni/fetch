@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         covered = settingsOpen && !inPictureInPicture,
                         splash = splash,
                     )
+                    val tabs by container.browser.tabs.collectAsStateWithLifecycle()
                     SettingsHost(
                         // Only the page shows in picture-in-picture; Settings is still open after.
                         open = settingsOpen && !inPictureInPicture,
@@ -160,8 +161,9 @@ class MainActivity : ComponentActivity() {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
-                        siteDataContent = { search -> SiteDataListHost(container.browser.siteData, search) },
+                        siteDataContent = { state -> SiteDataListHost(container.browser.siteData, state) },
                         openPage = settingsOpenPage,
+                        isPrivate = tabs.isPrivate,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
                     val paired by container.browser.pairedSession.collectAsStateWithLifecycle()

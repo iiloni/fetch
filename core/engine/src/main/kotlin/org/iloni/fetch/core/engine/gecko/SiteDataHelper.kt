@@ -95,7 +95,13 @@ internal class SiteDataHelper(
         val opening = port
         if (!isInstalled) {
             isInstalled = true
-            install(connection)
+            try {
+                install(connection)
+            } catch (e: Exception) {
+                // Such as an engine that did not start: the next question tries again.
+                isInstalled = false
+                throw e
+            }
         }
         return opening.await()
     }
