@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -244,37 +244,39 @@ fun SettingsScreen(
                     .testTag(SETTINGS_TAG),
         ) {
             if (tier == LayoutTier.Expanded) {
-                Row(Modifier.fillMaxSize()) {
-                    SettingsNavColumn(
-                        current = page.parent ?: page,
-                        onSelect = select,
-                        onBack = onBack,
-                        modifier =
-                            Modifier
-                                .width(NAV_COLUMN_WIDTH)
-                                .fillMaxHeight()
-                                .windowInsetsPadding(
-                                    WindowInsets.safeDrawing.only(
-                                        WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                SettingsPages(
+                    page = page,
+                    scrolls = scrolls,
+                    sides = WindowInsetsSides.End,
+                    bottomReserve = 0.dp,
+                    siteData = siteData,
+                    searchBottom = FetchTheme.spacing.pillMargin,
+                    body = body,
+                    back = pageBack,
+                    modifier = Modifier.fillMaxSize(),
+                    columnWidth = NAV_COLUMN_WIDTH,
+                    column = { reserve ->
+                        SettingsNavColumn(
+                            current = page.parent ?: page,
+                            onSelect = select,
+                            onBack = onBack,
+                            bottomReserve = reserve,
+                            modifier =
+                                Modifier
+                                    .width(NAV_COLUMN_WIDTH)
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(
+                                        WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Start + WindowInsetsSides.Vertical,
+                                        ),
+                                    ).padding(
+                                        start = FetchTheme.spacing.gutter,
+                                        top = FetchTheme.spacing.pillMargin,
+                                        bottom = FetchTheme.spacing.pillMargin,
                                     ),
-                                ).padding(
-                                    start = FetchTheme.spacing.gutter,
-                                    top = FetchTheme.spacing.pillMargin,
-                                    bottom = FetchTheme.spacing.pillMargin,
-                                ),
-                    )
-                    SettingsPages(
-                        page = page,
-                        scrolls = scrolls,
-                        sides = WindowInsetsSides.End,
-                        bottomReserve = 0.dp,
-                        siteData = siteData,
-                        searchBottom = FetchTheme.spacing.pillMargin,
-                        body = body,
-                        back = pageBack,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
+                        )
+                    },
+                )
             } else {
                 CompactSettings(
                     page = page,
@@ -410,7 +412,9 @@ private fun CompactSettings(
  * width. [sides] are the horizontal window insets it keeps clear of, and [bottomReserve] what
  * floats over its bottom (the dock), which the last setting scrolls clear of. On the Browsing data
  * page, [siteData]'s search floats [searchBottom] above the bottom, or above the keyboard, while the page offers
- * it; [searchCovered] is whether the picker is open over it.
+ * it; [searchCovered] is whether the picker is open over it. A wide screen's [column] of pages stands
+ * in the first [columnWidth], with the glass running across it too: over the top edge, so its Back
+ * pill stays crisp, and under the bottom one, which its list scrolls clear of by the reserve it is given.
  */
 @Composable
 private fun SettingsPages(
@@ -424,6 +428,8 @@ private fun SettingsPages(
     modifier: Modifier = Modifier,
     back: () -> Float = { 0f },
     searchCovered: Boolean = false,
+    columnWidth: Dp = 0.dp,
+    column: @Composable (bottomReserve: Dp) -> Unit = {},
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -448,6 +454,8 @@ private fun SettingsPages(
     }
 
     Box(modifier) {
+        // First, so the keyboard's focus reaches it before the page; what it stands over goes below it.
+        column(reserveOn(page))
         AnimatedContent(
             targetState = page,
             transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
@@ -455,8 +463,10 @@ private fun SettingsPages(
             label = "settingsPage",
             modifier =
                 Modifier
+                    .zIndex(UNDER_COLUMN)
                     .fillMaxSize()
                     .fetchGlassSource(glass)
+                    .padding(start = columnWidth)
                     .graphicsLayer {
                         // Only the page gives way: the dock and the column stay for the one it goes back to.
                         val progress = if (motion.reducedMotion) 0f else back()
@@ -503,6 +513,7 @@ private fun SettingsPages(
         }
         Box(
             Modifier
+                .zIndex(UNDER_COLUMN)
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(statusBar + spacing.pillMargin + spacing.touchTarget + EDGE_FEATHER)
@@ -524,6 +535,7 @@ private fun SettingsPages(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .padding(start = columnWidth)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Bottom))
                     .padding(start = spacing.gutter, end = spacing.gutter, bottom = searchBottom)
                     .widthIn(max = DOCK_MAX_WIDTH),
@@ -533,7 +545,7 @@ private fun SettingsPages(
             visible = collapsed,
             scroll = scroll,
             sides = sides,
-            modifier = Modifier.align(Alignment.TopStart),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = columnWidth),
         )
     }
 }
@@ -649,6 +661,8 @@ private val EDGE_FEATHER = 32.dp
 
 /** How far around the picker a held finger still picks its nearest page. */
 private val PICKER_SLOP = 24.dp
+
+private const val UNDER_COLUMN = -1f
 
 /** How far a page opened from another draws back, and fades, at the end of a Back gesture. */
 private const val PAGE_BACK_SCALE = 0.06f
