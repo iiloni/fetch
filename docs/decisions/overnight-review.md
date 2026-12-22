@@ -1092,3 +1092,19 @@ This updates FET-11's *Hero motion* and dock bullets.
   not be read back.
 - **The user confirms the name, so the name wins over the type**: `MediaStore` is told the type of the
   name's extension, or it would add a second one when the site's type disagrees.
+
+## FET-44: Nested bookmark folders, import and export
+
+- **Folders are a table of their own** (`bookmark_folders`, version 6), each with its parent, and a bookmark
+  has its folder's id. The FET-14 entry's folder names are gone. The migration makes a top-level folder
+  of every distinct name exactly as stored, so "Work", "work" and "Work " stay apart, as they were before.
+  A blank name, which no version of Fetch could save, would survive as "Unnamed folder".
+- **Deleting a folder deletes its contents**, as desktop browsers do, after saying how much that is. The
+  other way, moving the contents up, would scatter an imported tree over the folder around it, and emptying a
+  folder one bookmark at a time is worse than moving out the few to keep.
+- **The database refuses to delete a folder that still holds something**, rather than cascading: only the one
+  operation that says so deletes contents.
+- **Folders beside each other may share a name.** Refusing it would get in the way of moves and imports,
+  and no other browser does.
+- **There is no manual order.** Folders come first, then bookmarks, both by name, as the sheet sorted
+  them before. An imported file's own order is therefore not kept.

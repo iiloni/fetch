@@ -133,6 +133,130 @@ class FetchMigrationsTest {
     }
 
     @Test
+    fun version5To6KeepsEveryBookmarkInItsFolder() {
+        // Names no two of which may be taken for each other, nor lost: `''` and `'   '` are not null.
+        val names =
+            listOf(
+                null,
+                "Work",
+                "work",
+                "WORK",
+                "Work ",
+                " Work",
+                "",
+                "   ",
+                "A  B",
+                "A B",
+                "\u00a0",
+                "It's %_\\",
+                "日本語",
+            )
+        helper.createDatabase(DB_NAME, 5).use { db ->
+            // Two in each folder, and ids with gaps, as after deletions.
+            (names + names).forEachIndexed { index, name ->
+                db.execSQL(
+                    "INSERT INTO bookmarks (id, title, url, folder_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(
+                        10L + index * 3,
+                        "Page $index",
+                        "https://$index.example/",
+                        name,
+                        1000L + index,
+                        2000L + index,
+                    ),
+                )
+            }
+        }
+
+        // Validates every table, column, index and foreign key against 6.json.
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, FetchMigrations.MIGRATION_5_6).use { db ->
+            db
+                .query(
+                    "SELECT b.id, b.title, b.url, f.name, b.created_at, b.updated_at, b.folder_id IS NULL " +
+                        "FROM bookmarks b LEFT JOIN bookmark_folders f ON f.id = b.folder_id ORDER BY b.id",
+                ).use { cursor ->
+                    assertEquals(names.size * 2, cursor.count)
+                    (names + names).forEachIndexed { index, name ->
+                        cursor.moveToNext()
+                        assertEquals(10L + index * 3, cursor.getLong(0))
+                        assertEquals("Page $index", cursor.getString(1))
+                        assertEquals("https://$index.example/", cursor.getString(2))
+                        assertEquals(name, cursor.getString(3))
+                        assertEquals(1000L + index, cursor.getLong(4))
+                        assertEquals(2000L + index, cursor.getLong(5))
+                        assertEquals(name == null, cursor.getInt(6) == 1)
+                    }
+                }
+            db.query("SELECT name, parent_id, created_at, updated_at FROM bookmark_folders").use { cursor ->
+                val folders = mutableListOf<String>()
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(0)
+                    folders += name
+                    assertTrue(cursor.isNull(1))
+                    // As old as its first bookmark, and changed with its last.
+                    assertEquals(1000L + names.indexOf(name), cursor.getLong(2))
+                    assertEquals(2000L + names.size + names.indexOf(name), cursor.getLong(3))
+                }
+                assertEquals(names.filterNotNull().sorted(), folders.sorted())
+            }
+            db.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+        }
+    }
+
+    @Test
+    fun bookmarksFromVersion2SurviveEveryLaterMigration() =
+        runTest {
+            helper.createDatabase(DB_NAME, 1).use { db ->
+                db.execSQL(
+                    "INSERT INTO pinned_shortcuts (title, url, position, created_at) " +
+                        "VALUES ('Example', 'https://example.com/', 0, 1000)",
+                )
+            }
+            helper.runMigrationsAndValidate(DB_NAME, 2, true, FetchMigrations.MIGRATION_1_2).use { db ->
+                db.execSQL(
+                    "INSERT INTO bookmarks (title, url, folder_name, created_at, updated_at) VALUES " +
+                        "('Loose', 'https://loose.example/', NULL, 1, 1), " +
+                        "('Filed', 'https://filed.example/', 'Work', 2, 2), " +
+                        "('Also filed', 'https://also.example/', 'work', 3, 3)",
+                )
+            }
+
+            val database = openWithEveryMigration()
+            try {
+                val bookmarks = RoomBookmarkRepository(database.bookmarks())
+                val tree = bookmarks.tree().first()
+                assertEquals(
+                    mapOf("Loose" to null, "Filed" to "Work", "Also filed" to "work"),
+                    tree.bookmarks.associate { it.title to tree.folder(it.folderId)?.name },
+                )
+                // Ids go on from the ones already there, and folders work as new ones do.
+                val work = tree.folders.single { it.name == "Work" }.id
+                val lower = tree.folders.single { it.name == "work" }.id
+                assertTrue(bookmarks.add("New", "https://new.example/", work) > tree.bookmarks.maxOf { it.id })
+                assertTrue(bookmarks.updateFolder(lower, "work", work))
+                bookmarks.deleteFolder(work)
+                assertEquals(
+                    listOf("Loose"),
+                    bookmarks
+                        .tree()
+                        .first()
+                        .bookmarks
+                        .map { it.title },
+                )
+                val shortcuts = RoomShortcutRepository(database.pinnedShortcuts()).shortcuts().first()
+                assertEquals(listOf("https://example.com/"), shortcuts.map { it.url })
+            } finally {
+                database.close()
+            }
+        }
+
+    private fun openWithEveryMigration(): FetchDatabase =
+        Room
+            .databaseBuilder(ApplicationProvider.getApplicationContext(), FetchDatabase::class.java, DB_NAME)
+            .addMigrations(*FetchMigrations.ALL)
+            .build()
+
+    @Test
     fun roomOpensAMigratedDatabase() =
         runTest {
             helper.createDatabase(DB_NAME, 1).use { db ->
@@ -142,11 +266,7 @@ class FetchMigrationsTest {
                 )
             }
 
-            val database =
-                Room
-                    .databaseBuilder(ApplicationProvider.getApplicationContext(), FetchDatabase::class.java, DB_NAME)
-                    .addMigrations(*FetchMigrations.ALL)
-                    .build()
+            val database = openWithEveryMigration()
             try {
                 val shortcuts = RoomShortcutRepository(database.pinnedShortcuts()).shortcuts().first()
                 assertEquals(listOf("https://example.com/"), shortcuts.map { it.url })

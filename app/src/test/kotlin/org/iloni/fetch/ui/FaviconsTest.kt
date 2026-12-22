@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkTree
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.testing.solidIcon
@@ -33,6 +34,7 @@ import org.iloni.fetch.ui.bar.TAB_MONOGRAM_TAG
 import org.iloni.fetch.ui.bar.TabStrip
 import org.iloni.fetch.ui.bar.TabStripActions
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.library.BookmarkActions
 import org.iloni.fetch.ui.library.BookmarksSheetContent
 import org.iloni.fetch.ui.library.HistorySheetContent
 import org.iloni.fetch.ui.library.LIBRARY_MONOGRAM_TAG
@@ -188,16 +190,17 @@ class FaviconsTest {
         save(PLAIN, isPrivate = true)
         show {
             BookmarksSheetContent(
-                bookmarks =
-                    listOf(
-                        Bookmark(1, "Site", SITE + "a", null, 0, 0),
-                        Bookmark(2, "Plain", PLAIN, null, 0, 0),
+                tree =
+                    BookmarkTree(
+                        folders = emptyList(),
+                        bookmarks =
+                            listOf(
+                                Bookmark(1, "Site", SITE + "a", null, 0, 0),
+                                Bookmark(2, "Plain", PLAIN, null, 0, 0),
+                            ),
                     ),
                 pinnedUrls = emptySet(),
-                onOpen = {},
-                onSave = { _, _ -> },
-                onDelete = {},
-                onPinChange = { _, _ -> },
+                actions = BookmarkActions(),
             )
         }
         assertShown(icons = 1, monograms = 1, LIBRARY_MONOGRAM_TAG)

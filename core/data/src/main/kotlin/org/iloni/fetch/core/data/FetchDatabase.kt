@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import org.iloni.fetch.core.data.bookmarks.BookmarkDao
 import org.iloni.fetch.core.data.bookmarks.BookmarkEntity
+import org.iloni.fetch.core.data.bookmarks.BookmarkFolderEntity
 import org.iloni.fetch.core.data.downloads.DownloadRecordDao
 import org.iloni.fetch.core.data.downloads.DownloadRecordEntity
 import org.iloni.fetch.core.data.history.HistoryDao
@@ -23,11 +24,13 @@ import org.iloni.fetch.core.data.tabs.TabGroupEntity
  * version bump needs a migration in [FetchMigrations] and a test against the exported schema.
  *
  * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data). Version 3
- * adds a site's dark pages choice to its overrides, version 4 its camera and microphone ones, and version 5 tab groups.
+ * adds a site's dark pages choice to its overrides, version 4 its camera and microphone ones, version 5 tab groups,
+ * and version 6 nested bookmark folders.
  */
 @Database(
     entities = [
         PinnedShortcutEntity::class,
+        BookmarkFolderEntity::class,
         BookmarkEntity::class,
         HistoryEntryEntity::class,
         SiteOverrideEntity::class,
@@ -35,7 +38,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupEntity
         SavedTabEntity::class,
         TabGroupEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 internal abstract class FetchDatabase : RoomDatabase() {

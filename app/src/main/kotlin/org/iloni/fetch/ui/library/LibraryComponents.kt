@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -53,6 +56,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.bar.webHost
+import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
 
 /**
@@ -82,10 +86,12 @@ internal fun LibrarySheetSurface(
     }
 }
 
+/** A sheet's title and actions. With [onBack], a level below the sheet's first, it leads back up. */
 @Composable
 internal fun LibraryHeader(
     title: String,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     action: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -93,13 +99,25 @@ internal fun LibraryHeader(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = FetchTheme.spacing.touchTarget)
-                .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
+                .padding(
+                    start = if (onBack == null) FetchTheme.spacing.gutter else FetchTheme.spacing.xs,
+                    end = FetchTheme.spacing.xs,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onBack != null) {
+            LibraryIconButton(
+                icon = FetchIcons.ArrowBack,
+                contentDescription = stringResource(R.string.library_back),
+                onClick = onBack,
+            )
+        }
         Text(
             text = title,
             style = FetchTheme.typography.title,
             color = FetchTheme.colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         action()
@@ -114,11 +132,29 @@ internal fun LibraryIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = FetchTheme.colors.content,
+) = LibraryIconButton(painterResource(icon), contentDescription, onClick, tint, modifier)
+
+@Composable
+internal fun LibraryIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = FetchTheme.colors.content,
+) = LibraryIconButton(rememberVectorPainter(icon), contentDescription, onClick, tint, modifier)
+
+@Composable
+private fun LibraryIconButton(
+    icon: Painter,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color,
+    modifier: Modifier = Modifier,
 ) {
     // Material's IconButton draws 40 dp; the library's controls are full 48 dp targets.
     IconButton(onClick = onClick, modifier = modifier.size(FetchTheme.spacing.touchTarget)) {
         Icon(
-            painter = painterResource(icon),
+            painter = icon,
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier.size(ICON_SIZE),
@@ -204,6 +240,51 @@ internal fun LibraryRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
+) = LibraryRowFrame(title, subtitle, onClick, trailing, modifier) {
+    val icon = rememberFavicon(url, isPrivate = false)
+    if (icon != null) {
+        FaviconPlate(
+            icon = icon,
+            size = MONOGRAM_SIZE,
+            shape = FetchTheme.shapes.control,
+            ring = FetchTheme.colors.border,
+        )
+    } else {
+        Monogram(webHost(url)?.removePrefix("www.") ?: title)
+    }
+}
+
+/** A row like [LibraryRow] for something that is not a page, such as a folder, with an [icon] of Fetch's own. */
+@Composable
+internal fun LibraryIconRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable RowScope.() -> Unit = {},
+) = LibraryRowFrame(title, subtitle, onClick, trailing, modifier) {
+    Box(
+        modifier = Modifier.size(MONOGRAM_SIZE).background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = FetchTheme.colors.content,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+    }
+}
+
+@Composable
+private fun LibraryRowFrame(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    leading: @Composable () -> Unit,
 ) {
     val colors = FetchTheme.colors
     val type = FetchTheme.typography
@@ -216,17 +297,7 @@ internal fun LibraryRow(
                 .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = rememberFavicon(url, isPrivate = false)
-        if (icon != null) {
-            FaviconPlate(
-                icon = icon,
-                size = MONOGRAM_SIZE,
-                shape = FetchTheme.shapes.control,
-                ring = FetchTheme.colors.border,
-            )
-        } else {
-            Monogram(webHost(url)?.removePrefix("www.") ?: title)
-        }
+        leading()
         Spacer(Modifier.width(FetchTheme.spacing.md))
         Column(
             modifier = Modifier.weight(1f).padding(vertical = FetchTheme.spacing.sm),

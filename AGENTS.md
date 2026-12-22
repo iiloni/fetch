@@ -111,7 +111,9 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
-the end it pulls against, and leaving the way it was swiped in place of the host's exit) and, in the same host, the
+the end it pulls against, and leaving the way it was swiped in place of the host's exit; Bookmarks shows one folder at a
+time under its path (`FolderPathRow`), with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
+name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along) and, in the same host, the
 open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`, its permissions one card of `SettingsDropdownRow`s), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
@@ -286,13 +288,13 @@ Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, re
 short windows Compact and tablet-sized windows Expanded however elongated.
 System Back is one `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` that picks the top
 layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, editing, find, fullscreen, then the tab's own Back),
-with handlers of their own above it for split view's handle, the link menu and the peek; none of them
+with handlers of their own above it for split view's handle, an open bookmark folder, the link menu and the peek; none of them
 takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
 `BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
 library sheets and the peek, `DockMorph` for the switcher's selection bar, `rememberFetchPopover`'s `back` for the overflow and link menus, split
 view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
 the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
-draws its own. Editing, find and fullscreen have no preview to draw. A gesture called off springs
+draws its own. Editing, find, fullscreen and going up a bookmark folder have no preview to draw. A gesture called off springs
 back, and one that goes through hands over to the surface's exit where it is.
 `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles and the tab groups' colors, in light, dark and
@@ -373,8 +375,9 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
-holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v6,
+holding every v1 table: pinned shortcuts, bookmarks and their nested folders (read together as a `BookmarkTree`, whose
+walks never recurse; a folder is moved and deleted with its contents in one transaction, never into itself), history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the

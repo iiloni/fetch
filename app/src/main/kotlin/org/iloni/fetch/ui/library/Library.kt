@@ -27,7 +27,7 @@ internal suspend fun BookmarkRepository.toggle(
     if (bookmarked) {
         bookmarks(url).first().filter { it.url == url }.forEach { delete(it.id) }
     } else {
-        add(title.ifBlank { displayUrl(url) }, url, folderName = null)
+        add(title.ifBlank { displayUrl(url) }, url)
     }
 }
 
@@ -40,6 +40,6 @@ internal suspend fun BookmarkRepository.addMissing(pages: List<Pair<String, Stri
         pages
             .distinctBy { (url, _) -> url }
             .filter { (url, _) -> LinkKind.of(url) == LinkKind.Web && !isBookmarked(url).first() }
-    missing.forEach { (url, title) -> add(title.ifBlank { displayUrl(url) }, url, folderName = null) }
+    missing.forEach { (url, title) -> add(title.ifBlank { displayUrl(url) }, url) }
     return missing.size
 }

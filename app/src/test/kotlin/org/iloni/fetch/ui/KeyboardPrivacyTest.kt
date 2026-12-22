@@ -26,13 +26,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.data.bookmarks.BookmarkTree
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.testing.editorInfo
 import org.iloni.fetch.testing.keyboardMayLearn
+import org.iloni.fetch.ui.library.BOOKMARKS_NEW_FOLDER_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_FOLDER_FIELD_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_TITLE_FIELD_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_URL_FIELD_TAG
+import org.iloni.fetch.ui.library.BookmarkActions
 import org.iloni.fetch.ui.library.BookmarksSheetContent
+import org.iloni.fetch.ui.library.FOLDER_NAME_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,20 +136,31 @@ class KeyboardPrivacyTest {
     fun itReachesTheBookmarkEditor() {
         isPrivate = true
         show {
-            BookmarksSheetContent(
-                bookmarks = emptyList(),
-                pinnedUrls = emptySet(),
-                onOpen = {},
-                onSave = { _, _ -> },
-                onDelete = {},
-                onPinChange = { _, _ -> },
-            )
+            BookmarksSheetContent(tree = BookmarkTree.Empty, pinnedUrls = emptySet(), actions = BookmarkActions())
         }
         compose.onNodeWithContentDescription("Add bookmark").performClick()
-        for (tag in listOf(BOOKMARK_TITLE_FIELD_TAG, BOOKMARK_URL_FIELD_TAG, BOOKMARK_FOLDER_FIELD_TAG)) {
+        for (tag in listOf(BOOKMARK_TITLE_FIELD_TAG, BOOKMARK_URL_FIELD_TAG)) {
             focus(tag)
             assertFalse(tag, compose.keyboardMayLearn())
         }
+
+        // A folder made on the way: a dialog over a dialog over the bookmark's.
+        focus(BOOKMARK_FOLDER_FIELD_TAG)
+        compose.onNodeWithText("New folder").performClick()
+        focus(FOLDER_NAME_TAG)
+        assertFalse(compose.keyboardMayLearn())
+    }
+
+    @Test
+    fun itReachesABookmarkFoldersName() {
+        isPrivate = true
+        show {
+            BookmarksSheetContent(tree = BookmarkTree.Empty, pinnedUrls = emptySet(), actions = BookmarkActions())
+        }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithTag(BOOKMARKS_NEW_FOLDER_TAG).performClick()
+        focus(FOLDER_NAME_TAG)
+        assertFalse(compose.keyboardMayLearn())
     }
 
     private companion object {

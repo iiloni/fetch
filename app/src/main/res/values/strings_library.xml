@@ -5,6 +5,7 @@
     <string name="library_search_hint">Search</string>
     <string name="library_search_clear">Clear search</string>
     <string name="library_cancel">Cancel</string>
+    <string name="library_back">Back</string>
 
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_add">Add bookmark</string>
@@ -13,13 +14,38 @@
     <string name="bookmarks_save">Save</string>
     <string name="bookmarks_field_title">Name</string>
     <string name="bookmarks_field_url">Address</string>
-    <string name="bookmarks_field_folder">Folder (optional)</string>
+    <string name="bookmarks_field_folder">Folder</string>
     <string name="bookmarks_pin_to_new_tab">Pin to New Tab Page</string>
     <string name="bookmarks_pin">Pin %1$s to New Tab Page</string>
     <string name="bookmarks_unpin">Unpin %1$s from New Tab Page</string>
     <string name="bookmarks_edit_one">Edit %1$s</string>
-    <string name="bookmarks_folder_all">All</string>
-    <string name="bookmarks_unfiled">Unfiled</string>
+    <string name="bookmarks_more">More options</string>
+    <!-- A bookmark or folder found by a search: the folder it is in, then its address or what it holds. -->
+    <string name="bookmarks_found_in">%1$s · %2$s</string>
+    <string name="bookmarks_folder_new">New folder</string>
+    <!-- %1$s is a folder's path, such as Work › Projects. -->
+    <string name="bookmarks_folder_new_in">New folder in %1$s</string>
+    <string name="bookmarks_folder_create">Create</string>
+    <string name="bookmarks_folder_edit">Edit folder</string>
+    <string name="bookmarks_folder_edit_one">Edit folder %1$s</string>
+    <string name="bookmarks_folder_pick">Choose a folder</string>
+    <string name="bookmarks_folder_unnamed">Unnamed folder</string>
+    <string name="bookmarks_folder_empty">This folder is empty</string>
+    <!-- Under a folder's name in the list. -->
+    <string name="bookmarks_folder_empty_short">Empty</string>
+    <string name="bookmarks_folder_delete_title">Delete %1$s?</string>
+    <!-- %1$s is bookmarks_count, bookmarks_count_folders or bookmarks_count_both. -->
+    <string name="bookmarks_folder_delete_body">This also deletes the %1$s inside it. Shortcuts pinned to the New Tab Page stay.</string>
+    <plurals name="bookmarks_count">
+        <item quantity="one">%1$d bookmark</item>
+        <item quantity="other">%1$d bookmarks</item>
+    </plurals>
+    <plurals name="bookmarks_count_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <!-- bookmarks_count_folders, then bookmarks_count. -->
+    <string name="bookmarks_count_both">%1$s and %2$s</string>
     <string name="bookmarks_empty">No bookmarks yet</string>
     <string name="bookmarks_no_matches">No bookmarks match</string>
 
