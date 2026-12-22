@@ -112,6 +112,7 @@ import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarCollapse
+import org.iloni.fetch.ui.bar.BarEdge
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
@@ -121,6 +122,7 @@ import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
+import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.debug.DebugPanel
@@ -532,6 +534,17 @@ fun BrowserScreen(
                 page = pageEdge,
                 pageColor = pageTopColor,
                 covered = { statusBarCovered.floatValue },
+            )
+            BarEdge(
+                visible =
+                    barEdgeVisible(
+                        mode,
+                        hasPage = session != null && !page.isBlank,
+                        // The menu and sheets leave it be: the bar stays where it is under them.
+                        pageInView = !barHidden && !imeVisible && !switcherOpen && !covered,
+                    ),
+                anchor = barAnchor,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
             PullRefreshIndicator(pull, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {

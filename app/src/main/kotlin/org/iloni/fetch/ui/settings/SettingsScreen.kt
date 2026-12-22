@@ -75,6 +75,7 @@ import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchGlassEdge
+import org.iloni.fetch.core.design.FetchGlassEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
@@ -420,7 +421,7 @@ private fun SettingsPages(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(statusBar + spacing.pillMargin + spacing.touchTarget + EDGE_FEATHER)
+                .height(statusBar + spacing.pillMargin + spacing.touchTarget + FetchGlassEdgeDefaults.Feather)
                 .graphicsLayer { alpha = topEdge }
                 .fetchGlassEdge(glass, FetchGlassEdge.Top),
         )
@@ -428,7 +429,7 @@ private fun SettingsPages(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(navigationBar + bottomReserve + EDGE_FEATHER)
+                .height(navigationBar + bottomReserve + FetchGlassEdgeDefaults.Feather)
                 .graphicsLayer { alpha = bottomEdge }
                 .fetchGlassEdge(glass, FetchGlassEdge.Bottom),
         )
@@ -532,9 +533,6 @@ private val TITLE_TOP = 24.dp
 
 /** About the large title's height: past it, the title has gone under the glass, and its pill shows. */
 private val TITLE_COLLAPSE = 44.dp
-
-/** How far the edge glass reaches past what floats in it before it has faded out. */
-private val EDGE_FEATHER = 32.dp
 
 /** How far around the picker a held finger still picks its nearest page. */
 private val PICKER_SLOP = 24.dp

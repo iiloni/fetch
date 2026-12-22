@@ -59,7 +59,11 @@ bar expands without a haptic), pull-to-refresh, the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read while the page sits there, kept per
 tab, with icons to suit it) and its top edge live, blurred under glass and feathered into the
-page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the thick-glass
+page, once content scrolls under it (`FetchStatusBarEdge`, not over the new tab page), the bottom of
+the page under feathered glass behind the full bar in either tier (`BarEdge`, over
+`fetchGlassEdge`, between the page and the bar; `barEdgeVisible`: only while the bar is browsing
+a loaded page, fading out as it collapses, hides, edits or finds, for the page's keyboard,
+fullscreen and picture-in-picture, and under the tab switcher and Settings), the thick-glass
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
@@ -180,7 +184,7 @@ panel's tier override wins over it. `:core:design` has the design system: color 
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, and `fetchGlassEdge`, the
 glass casting `softShadow`, blurred onto the canvas so it fades out rather than stopping in a line; the
-feathered glass Fetch's own screens scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
+feathered glass that Settings and the bottom of the page scroll under, with tint and solid fallbacks, each ending in a layout step of its own so a container's changing layers
 never strand its drawing), the top safe area (`FetchTopSafeArea`: the page below the status bar and clear of side bars and cutouts,
 recorded into a `FetchPageEdge`) and the status bar's fill (`FetchStatusBarEdge`: the page's color,
 with glass fading in as the page's content covers it: that recording mirrored up from the page's
