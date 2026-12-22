@@ -235,9 +235,6 @@ class AppContainer(
             scope = appScope,
         )
     }
-
-    /** Milestone tooling (the debug panel) shows in dev and debug builds only. */
-    val showDebugTools: Boolean = BuildConfig.DEBUG || channel == ReleaseChannel.Dev
 }
 
 private val Configuration.isNight: Boolean

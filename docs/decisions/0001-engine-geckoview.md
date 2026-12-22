@@ -62,7 +62,7 @@ each frame and the page's frames riding the app's render thread. Measured on the
 7's cover screen (release build, scrolling a long article in quick flings, December 2026), the
 display stayed at 120 Hz throughout, with 1,030 frames at a median of 5 ms, 90% under 8 ms and
 1.6% janky, so v1 keeps `TextureView` and its live blur. `RenderBackend.SurfaceView` stays a
-working fallback, chosen in the debug panel, with glass falling back to its tint.
+working fallback, chosen by `BrowserScreen`'s `renderBackend`, with glass falling back to its tint.
 
 **120 Hz is the system's to give.** Fetch requests no refresh rate or display mode: Android
 raises the rate while the user touches or anything animates and lowers it when the page is
