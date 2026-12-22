@@ -68,6 +68,32 @@ class FetchMigrationsTest {
     }
 
     @Test
+    fun version3To4KeepsSiteOverridesAndAsksForCameraAndMicrophone() {
+        helper.createDatabase(DB_NAME, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO site_overrides (origin, desktop_mode, updated_at, dark_pages) " +
+                    "VALUES ('https://example.com', NULL, 1000, 0)",
+            )
+        }
+
+        // Validates every table, column and index against 4.json.
+        helper.runMigrationsAndValidate(DB_NAME, 4, true, FetchMigrations.MIGRATION_3_4).use { db ->
+            db
+                .query("SELECT origin, desktop_mode, updated_at, dark_pages, camera, microphone FROM site_overrides")
+                .use { cursor ->
+                    assertEquals(1, cursor.count)
+                    cursor.moveToFirst()
+                    assertEquals("https://example.com", cursor.getString(0))
+                    assertTrue(cursor.isNull(1))
+                    assertEquals(1000L, cursor.getLong(2))
+                    assertEquals(0, cursor.getInt(3))
+                    assertTrue(cursor.isNull(4))
+                    assertTrue(cursor.isNull(5))
+                }
+        }
+    }
+
+    @Test
     fun roomOpensAMigratedDatabase() =
         runTest {
             helper.createDatabase(DB_NAME, 1).use { db ->

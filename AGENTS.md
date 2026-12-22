@@ -82,10 +82,11 @@ button, which `BarAnchor` follows in either tier and on either side; it grows ou
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
 new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, close tab, close private tabs and the debug entry; the
+follows the screen or the site, Dark page with whether it follows Settings or the site, Site settings, close tab, close private tabs and the debug entry; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
-(`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`), the ad blocker banner above the pill while the chrome is at rest,
+(`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`) and, in the same host, the
+open site's settings (`ui/sites`: `SiteSheet` over `SiteControls`), the ad blocker banner above the pill while the chrome is at rest,
 the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
@@ -122,7 +123,7 @@ app sends; it fades in, closes by its Back button or a predictive Back that the 
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
 `SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
-Appearance, Tracking, Ad blocker, Browsing data, Updates, About, under `SettingsSection` headings), with
+Appearance, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
@@ -132,7 +133,9 @@ under a glass Back pill (`SettingsPageList`, whose selection slides). The pages 
 engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, dark web pages and live blur (which Settings' own
 glass follows), the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data with History's dialog
-(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) the Updates page, an `updatesContent` slot
+(`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`), the Sites page, a `sitesContent` slot filled
+with `SitesPageHost` (`ui/sites`: every site with choices, its controls opening in place, reset one
+or all), the Updates page, an `updatesContent` slot
 `MainActivity` fills with the self-updater (`ui/updates`: `UpdatesHost` over the stateless
 `UpdatesPage`: a status card with the next step as a full-width `UpdateButton`, the release's
 `ReleaseNotes` and the installed version), and About (`AboutInfo`: version, channel, engine,
@@ -196,11 +199,15 @@ submits typed input through `AddressResolver` with the search engine setting, an
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
 keep theirs in memory), choosing the tier's own mode removes it, a fold changes only each
-tab's next navigation, and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
+tab's next navigation, each session's `DesktopModePolicy` picks the destination's mode before its
+request is sent (`SiteModeNavigation` keeps a site's `m.` and `www.` hosts from looping), and `desktopSite` (`DesktopSiteState`) tells the menu or Settings
 whether the active site follows the tier. `DarkSites` does the same for darkened pages:
 `toggleDarkPage` stores a site's choice where it differs from the Dark web pages setting, and
 `darkSite` (`DarkSiteState`) tells the menu; the engine applies each change live, and the page's
-edge colors are read again. Nothing of a private tab is written to disk. Site icons
+edge colors are read again. Each kind of per-site choice is a `SiteChoices` (regular ones in Room,
+private ones in memory), and `BrowserController.siteSettings` (`SiteSettings`) joins them with the
+engine's `SitePermissions` for the site sheet and Settings, and answers the engine's `CapturePolicy`
+(camera and microphone, which GeckoView never stores). Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
@@ -280,6 +287,9 @@ delegate, installed by the view (`FetchGeckoView` marks itself important for aut
 `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's
 `ActivityDelegate` (`ActivityForwarder`), which fails at once without one. `BrowserEngine.clearBrowsingData` clears the engine's
 cookies, site data, caches and site permissions for History's "Clear browsing data".
+`BrowserEngine.sitePermissions` (`GeckoSitePermissions`, over GeckoView's `StorageController`) lists
+and changes the site permissions Gecko stores; `GeckoPermissionDelegate` looks a stored answer up
+before asking, as Gecko asks about location whatever it has stored.
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection and Dark web pages settings into the engine.
@@ -290,8 +300,9 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v3,
-holding every v1 table: pinned shortcuts, bookmarks, history, site overrides, downloads and
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v4,
+holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
+camera and microphone), downloads and
 saved tabs, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, dark web pages and live blur), built by

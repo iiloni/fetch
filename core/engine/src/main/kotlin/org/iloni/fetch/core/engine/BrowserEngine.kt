@@ -49,6 +49,12 @@ interface BrowserEngine {
         privateSites: Map<String, Boolean>,
     )
 
+    /** What sites may do, as the engine remembers it, for Fetch's site settings. */
+    val sitePermissions: SitePermissions
+
+    /** Who answers for each site's camera and microphone; without one, the user is always asked. */
+    fun setCapturePolicy(policy: CapturePolicy?)
+
     /**
      * Where the engine starts system screens it needs an answer from, such as Google Play
      * services' passkey and security key sheets for WebAuthn. The visible activity sets

@@ -251,31 +251,97 @@ class SiteDesktopModeTest {
         }
 
     @Test
-    fun aLinkToAnotherSiteNeverReloadsAndItsModeAppliesFromTheNextNavigation() =
+    fun aLinkToAnotherSiteIsRequestedInThatSitesModeAndNeverReloads() =
         runTest {
             start(LayoutTier.Compact)
             val session = open("https://plain.example/")
 
-            // A link the page follows: the engine loads it before the app sees its address,
-            // and it may be a form or a one-time address, so it is never loaded twice.
-            session.loadUrl("$DESKTOP_SITE/article")
+            session.followLink("$DESKTOP_SITE/article")
             session.finishLoading()
-            assertFalse("the page keeps the layout it loaded in", session.state.value.desktopMode)
-            assertTrue(session.requestedDesktopMode)
+            assertTrue("the first request already asks for the desktop page", session.state.value.desktopMode)
+            assertEquals(DesktopSiteState(DESKTOP_SITE, effectiveDesktopMode = true, isOverridden = true), site)
 
-            session.loadUrl("$DESKTOP_SITE/next")
+            session.followLink("https://plain.example/back")
             session.finishLoading()
-            assertTrue("the site's next page is a desktop one", session.state.value.desktopMode)
+            assertFalse("a site without a choice gets the tier's page", session.state.value.desktopMode)
 
-            session.loadUrl("https://plain.example/back")
+            controller.onTierChanged(LayoutTier.Expanded)
+            session.followLink("$MOBILE_SITE/")
+            session.finishLoading()
+            assertFalse(session.state.value.desktopMode)
+            session.followLink("https://plain.example/wide")
             session.finishLoading()
             assertTrue(session.state.value.desktopMode)
-            assertFalse(session.requestedDesktopMode)
-            session.loadUrl("https://plain.example/more")
-            assertFalse(session.state.value.desktopMode)
 
             assertEquals(0, session.reloads + session.desktopReloads)
             assertTrue(sites.writes.isEmpty())
+        }
+
+    @Test
+    fun aServersRedirectToAnotherSiteIsRequestedInThatSitesMode() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            session.followLink("https://short.example/abc")
+            session.sendTo("$DESKTOP_SITE/article", isRedirect = true)
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+            assertEquals(0, session.reloads + session.desktopReloads)
+        }
+
+    @Test
+    fun backAndForwardRequestEachPageInItsSitesMode() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            session.followLink("$DESKTOP_SITE/")
+            session.finishLoading()
+
+            controller.goBack()
+            session.finishLoading()
+            assertFalse(session.state.value.desktopMode)
+            controller.goForward()
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+        }
+
+    @Test
+    fun privateLinksFollowPrivateChoicesAndRegularOnesNeverDo() =
+        runTest {
+            start(LayoutTier.Compact)
+            val private = open("https://secret.example/", isPrivate = true)
+            controller.toggleDesktopMode()
+            private.finishLoading()
+            private.followLink("https://plain.example/")
+            private.finishLoading()
+            assertFalse(private.state.value.desktopMode)
+            private.followLink("https://secret.example/again")
+            private.finishLoading()
+            assertTrue(private.state.value.desktopMode)
+
+            val regular = open("https://plain.example/")
+            regular.followLink("https://secret.example/")
+            regular.finishLoading()
+            assertFalse(regular.state.value.desktopMode)
+            assertTrue(sites.writes.isEmpty())
+        }
+
+    @Test
+    fun aLinkThatTurnsOutToBeADownloadLeavesThePagesModeForReloadAndBack() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            session.followLink("https://plain.example/2")
+            session.finishLoading()
+
+            session.followLinkToDownload("$DESKTOP_SITE/file.zip")
+            controller.reload()
+            session.finishLoading()
+            assertFalse(session.state.value.desktopMode)
+
+            session.followLinkToDownload("$DESKTOP_SITE/file.zip")
+            controller.goBack()
+            assertFalse(session.requestedDesktopMode)
         }
 
     @Test
@@ -285,7 +351,7 @@ class SiteDesktopModeTest {
             val session = open("https://m.shop.example/")
             controller.toggleDesktopMode()
             // The desktop reload is redirected to the desktop host.
-            session.loadUrl("https://www.shop.example/")
+            session.sendTo("https://www.shop.example/", isRedirect = true)
             session.finishLoading()
             assertTrue(session.state.value.desktopMode)
             assertEquals(
@@ -299,11 +365,76 @@ class SiteDesktopModeTest {
             )
 
             // Later redirects back are ordinary navigations: they are not remembered or reloaded.
-            session.loadUrl("https://m.shop.example/cart")
-            session.loadUrl("https://plain.example/")
+            session.sendTo("https://m.shop.example/cart")
+            session.followLink("https://plain.example/")
             session.finishLoading()
+            assertFalse(session.state.value.desktopMode)
             assertEquals(1, session.desktopReloads)
             assertEquals(2, sites.writes.size)
+        }
+
+    @Test
+    fun aHostWithAChoiceSendingTheTabToOneWithoutSettlesOnOneLayout() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            // Only the mobile host has a choice: desktop pages, which it sends to its other host,
+            // which would send mobile visitors straight back.
+            session.followLink("https://m.desk.example/")
+            sites.setDesktopMode("https://m.desk.example", true)
+            runCurrent()
+            session.followLink("https://m.desk.example/")
+            assertTrue(session.requestedDesktopMode)
+            session.sendTo("https://www.desk.example/", isRedirect = true)
+            assertTrue("the layout holds across the site's hosts", session.requestedDesktopMode)
+            session.finishLoading()
+            assertTrue(session.state.value.desktopMode)
+        }
+
+    @Test
+    fun choosingALayoutInTheSiteSheetReloadsOnlyThatSitesPageOnScreen() =
+        runTest {
+            start(LayoutTier.Compact)
+            val other = open("https://plain.example/1")
+            val session = open("https://plain.example/2")
+            val info = SiteInfo("https://plain.example")
+
+            controller.siteSettings.setDesktop(info, true, reloadPage = true)
+            assertEquals(1, session.desktopReloads)
+            assertTrue(session.state.value.desktopMode)
+            assertEquals("another tab takes it from its next page", 0, other.desktopReloads)
+            assertTrue(other.requestedDesktopMode)
+            session.finishLoading()
+
+            controller.siteSettings.setDesktop(info, true, reloadPage = true)
+            assertEquals("nothing to change", 1, session.desktopReloads)
+
+            controller.siteSettings.reset(info, reloadPage = true)
+            assertEquals(2, session.desktopReloads)
+            assertFalse(session.state.value.desktopMode)
+            assertTrue(sites.desktopModes.keys.none { "plain" in it })
+        }
+
+    @Test
+    fun aLayoutChosenInSettingsWaitsForTheNextPage() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            controller.siteSettings.setDesktop(SiteInfo("https://plain.example"), true)
+            assertEquals(0, session.desktopReloads)
+            assertFalse(session.state.value.desktopMode)
+            assertTrue(session.requestedDesktopMode)
+        }
+
+    @Test
+    fun aChoiceThatMatchesTheTierIsKeptWhenMadeInSiteSettings() =
+        runTest {
+            start(LayoutTier.Compact)
+            val session = open("https://plain.example/")
+            controller.siteSettings.setDesktop(SiteInfo("https://plain.example"), false, reloadPage = true)
+            assertEquals(0, session.desktopReloads)
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertFalse("the site stays mobile on a wide screen", session.requestedDesktopMode)
         }
 
     @Test
@@ -328,10 +459,11 @@ class SiteDesktopModeTest {
         runTest {
             start(LayoutTier.Compact)
             val session = open("$DESKTOP_SITE/")
-            session.loadUrl("https://plain.example/")
+            session.followLink("https://plain.example/")
             controller.onTierChanged(LayoutTier.Expanded)
             session.finishLoading()
-            assertTrue("the desktop page is now the tier's", session.state.value.desktopMode)
+            assertFalse("the page keeps the layout it was requested in", session.state.value.desktopMode)
+            assertTrue("the next one is a desktop page", session.requestedDesktopMode)
             assertEquals(0, session.desktopReloads)
         }
 

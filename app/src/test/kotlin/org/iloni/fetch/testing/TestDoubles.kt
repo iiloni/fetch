@@ -216,13 +216,34 @@ class MemorySiteOverrideRepository(
         change(origin) { it.copy(darkPages = darkPages) }
     }
 
+    /** Every [setCamera] and [setMicrophone] call, as [writes] has the desktop ones. */
+    val captureWrites = mutableListOf<Pair<String, Boolean?>>()
+
+    override suspend fun setCamera(
+        origin: String,
+        allowed: Boolean?,
+    ) {
+        captureWrites += origin to allowed
+        failWrites?.let { throw it }
+        change(origin) { it.copy(camera = allowed) }
+    }
+
+    override suspend fun setMicrophone(
+        origin: String,
+        allowed: Boolean?,
+    ) {
+        captureWrites += origin to allowed
+        failWrites?.let { throw it }
+        change(origin) { it.copy(microphone = allowed) }
+    }
+
     private fun change(
         origin: String,
         change: (SiteOverride) -> SiteOverride,
     ) {
         val (before, others) = state.value.partition { it.origin == origin }
         val after = change(before.firstOrNull() ?: SiteOverride(origin, desktopMode = null, updatedAtEpochMs = 0))
-        val isEmpty = after.desktopMode == null && after.darkPages == null
+        val isEmpty = listOf(after.desktopMode, after.darkPages, after.camera, after.microphone).all { it == null }
         state.value = if (isEmpty) others else listOf(after) + others
     }
 

@@ -181,6 +181,16 @@ internal class FakeSiteOverrideRepository : SiteOverrideRepository {
         darkPages: Boolean?,
     ) = Unit
 
+    override suspend fun setCamera(
+        origin: String,
+        allowed: Boolean?,
+    ) = Unit
+
+    override suspend fun setMicrophone(
+        origin: String,
+        allowed: Boolean?,
+    ) = Unit
+
     override suspend fun clear(origin: String) = Unit
 
     override suspend fun clearAll() {

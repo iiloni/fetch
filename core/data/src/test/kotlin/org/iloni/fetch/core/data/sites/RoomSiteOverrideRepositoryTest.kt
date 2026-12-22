@@ -96,6 +96,23 @@ class RoomSiteOverrideRepositoryTest {
             assertTrue(repository.overrides().first().isEmpty())
         }
 
+    @Test
+    fun cameraAndMicrophoneAreKeptApartAndLeaveNoRowBehind() =
+        runTest {
+            repository.setCamera(ORIGIN, true)
+            repository.setMicrophone(ORIGIN, false)
+            assertEquals(
+                SiteOverride(ORIGIN, desktopMode = null, updatedAtEpochMs = 1_000L, camera = true, microphone = false),
+                repository.override(ORIGIN).first(),
+            )
+
+            repository.setCamera(ORIGIN, null)
+            assertEquals(false, repository.override(ORIGIN).first()?.microphone)
+
+            repository.setMicrophone(ORIGIN, null)
+            assertTrue(repository.overrides().first().isEmpty())
+        }
+
     private companion object {
         const val ORIGIN = "https://example.com"
     }

@@ -53,7 +53,7 @@ import org.iloni.fetch.ui.library.ClearBrowsingDataScope
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
  * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
- * [updatesContent] goes to [SettingsScreen].
+ * [updatesContent] and [sitesContent] go to [SettingsScreen].
  */
 @Composable
 fun SettingsHost(
@@ -68,6 +68,7 @@ fun SettingsHost(
     modifier: Modifier = Modifier,
     tier: LayoutTier = LayoutTier.Compact,
     updatesContent: (@Composable () -> Unit)? = null,
+    sitesContent: (@Composable () -> Unit)? = null,
     openPage: SettingsPage = SettingsPage.First,
 ) {
     var page by rememberSaveable { mutableStateOf(openPage) }
@@ -214,6 +215,7 @@ fun SettingsHost(
                         else -> AdBlockerCheck.None
                     },
                 updatesContent = updatesContent,
+                sitesContent = sitesContent,
                 modifier = screen,
             )
         }

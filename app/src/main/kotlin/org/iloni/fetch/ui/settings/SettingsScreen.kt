@@ -144,7 +144,7 @@ class SettingsActions(
  * Appearance offers the [appIconChoices], [appIcon] being the one in use, when there is a choice.
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
  * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
- * page.
+ * page, and [sitesContent] every site's settings, shown as the Sites page.
  */
 @Composable
 fun SettingsScreen(
@@ -162,6 +162,7 @@ fun SettingsScreen(
     clearing: Boolean = false,
     adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
+    sitesContent: (@Composable () -> Unit)? = null,
 ) {
     val title = stringResource(R.string.settings_title)
     val haptics = FetchTheme.haptics
@@ -176,6 +177,7 @@ fun SettingsScreen(
             actions = actions,
             onClearRequest = { clearDialogOpen = true },
             updatesContent = updatesContent,
+            sitesContent = sitesContent,
         )
     }
     val select: (SettingsPage) -> Unit = { next ->

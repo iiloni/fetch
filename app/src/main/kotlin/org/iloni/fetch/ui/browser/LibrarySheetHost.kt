@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,15 +35,18 @@ import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.sites.ActiveSite
+import org.iloni.fetch.ui.sites.SiteSheet
 
-/** The library sheets the menu opens (spec: Bookmarks and History, Downloads). */
-enum class LibrarySheet { Bookmarks, History, Downloads }
+/** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings). */
+enum class LibrarySheet { Bookmarks, History, Downloads, Site }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
  * the sheet spring, a tap outside dismissing it. Opening a bookmark or history entry hands its
  * address to [onOpen]. The Downloads sheet lists [downloads], and keeps it in step with the
- * system while it is open; without them it is never shown.
+ * system while it is open; without them it is never shown. The Site sheet is for the active tab's
+ * [site], and closes when that tab no longer shows one.
  */
 @Composable
 fun LibrarySheetHost(
@@ -51,6 +57,7 @@ fun LibrarySheetHost(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     downloads: FetchDownloadManager? = null,
+    site: ActiveSite? = null,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -58,6 +65,10 @@ fun LibrarySheetHost(
     // The sheet that was open, so it keeps its content while it slides away.
     val shown = remember { LastSheet() }
     if (sheet != null) shown.sheet = sheet
+    if (site != null) shown.site = site
+    val dismiss by rememberUpdatedState(onDismiss)
+    val siteGone = sheet == LibrarySheet.Site && site == null
+    LaunchedEffect(siteGone) { if (siteGone) dismiss() }
     LaunchedEffect(sheet) { if (sheet != null) haptics.sheetOpen() }
 
     Box(modifier.fillMaxSize()) {
@@ -110,6 +121,23 @@ fun LibrarySheetHost(
                         }
                     }
 
+                    LibrarySheet.Site -> {
+                        shown.site?.let {
+                            SiteSheet(
+                                site = it,
+                                // As tall as its controls, unlike the lists: the page stays in sight.
+                                modifier =
+                                    Modifier
+                                        .widthIn(max = SHEET_MAX_WIDTH)
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                                        .wrapContentHeight(Alignment.Bottom)
+                                        .consumeTaps()
+                                        .testTag(SITE_SHEET_TAG),
+                            )
+                        }
+                    }
+
                     null -> {
                         Unit
                     }
@@ -122,6 +150,7 @@ fun LibrarySheetHost(
 /** A plain holder, not state: it only follows the sheet passed in. */
 private class LastSheet {
     var sheet: LibrarySheet? = null
+    var site: ActiveSite? = null
 }
 
 private val SHEET_MAX_WIDTH = 640.dp
@@ -130,4 +159,5 @@ private const val SHEET_HEIGHT_FRACTION = 0.85f
 const val BOOKMARKS_SHEET_TAG = "bookmarks_sheet"
 const val HISTORY_SHEET_TAG = "history_sheet"
 const val DOWNLOADS_SHEET_TAG = "downloads_sheet"
+const val SITE_SHEET_TAG = "site_sheet"
 const val LIBRARY_SCRIM_TAG = "library_scrim"

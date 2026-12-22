@@ -3,9 +3,12 @@ package org.iloni.fetch.core.engine.gecko
 import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,5 +112,35 @@ class LoadDecisionTest {
             assertEquals(uri, LoadDecision.Allow, decide(uri))
         }
         assertTrue(apps.asked.isEmpty())
+    }
+
+    @Test
+    fun onlyWebPagesHaveALayoutToChoose() {
+        for (uri in listOf("about:blank", "javascript:void(0)", "data:text/html,x", "mailto:a@example.com")) {
+            assertNull(uri, LinkRequest(uri, isDirectNavigation = true).toNavigation())
+        }
+        assertEquals(
+            EngineNavigation("https://video.example/", isRedirect = true, hasUserGesture = true),
+            LinkRequest("https://video.example/", hasUserGesture = true, isRedirect = true).toNavigation(),
+        )
+    }
+
+    @Test
+    fun beingSentOnIsNotTheUsersOwnNavigation() {
+        val url = "https://video.example/"
+        assertTrue(EngineNavigation(url, isDirect = true).isUserStarted)
+        assertTrue(EngineNavigation(url, hasUserGesture = true).isUserStarted)
+        assertFalse(EngineNavigation(url, hasUserGesture = true, isRedirect = true).isUserStarted)
+        assertFalse(EngineNavigation(url).isUserStarted)
+    }
+
+    @Test
+    fun aRedirectFromDesktopToMobileNamesTheMobileUserAgentUntilTheNextNavigation() {
+        val redirect = EngineNavigation("https://video.example/", isRedirect = true)
+        val link = EngineNavigation("https://video.example/", hasUserGesture = true)
+        assertEquals(UserAgentOverride.Mobile, userAgentOverride(redirect, desktop = false, wasDesktop = true))
+        assertEquals(UserAgentOverride.Keep, userAgentOverride(redirect, desktop = false, wasDesktop = false))
+        assertEquals(UserAgentOverride.None, userAgentOverride(redirect, desktop = true, wasDesktop = false))
+        assertEquals(UserAgentOverride.None, userAgentOverride(link, desktop = false, wasDesktop = true))
     }
 }

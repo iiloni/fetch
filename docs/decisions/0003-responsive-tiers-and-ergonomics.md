@@ -76,6 +76,19 @@ mobile ones, unless a per-site override (stored in Room) says otherwise. A tier 
 applies to each tab's next navigation rather than reloading it, so a fold never costs the
 user their page **(default)**.
 
+**The layout is chosen before a page is requested.** GeckoView asks about each navigation and
+redirect (`onLoadRequest`) and holds the request until it is answered, so `BrowserController`
+picks the destination's layout there and nothing loads twice. It does not ask about its history, so
+Back and Forward look up the page they lead to first. Two details:
+
+- Sites that send mobile and desktop visitors to different hosts (`m.` and `www.`) could bounce a
+  tab for ever when only one has an override. Being sent on keeps the layout on another host of the
+  same site, unless that host has its own choice, and changes it at most once; a link the user
+  follows starts over (`SiteModeNavigation`).
+- GeckoView's mobile mode is the absence of a user agent, and Gecko copies the last request's onto a
+  redirected one. A redirect from a desktop site to a mobile one therefore names the mobile user
+  agent outright, until the next navigation.
+
 ## Consequences
 
 - A new screen is designed once per tier, never per size class.
