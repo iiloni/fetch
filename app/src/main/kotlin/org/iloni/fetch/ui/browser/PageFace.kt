@@ -71,6 +71,9 @@ internal class PageFace(
 
     val alpha = Animatable(1f)
 
+    /** It is fading out over its page, which from then on stands for the tab: there is no way back. */
+    var isLeaving by mutableStateOf(false)
+
     suspend fun load(pictures: TabPictures) {
         if (!tab.showsNewTabPage) {
             val loaded = pictures.load(tab.tabId)

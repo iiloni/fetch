@@ -128,7 +128,8 @@ internal class PageStack(
 
     fun isFaced(layer: PageLayer): Boolean = faceIn(layer.slot) != null
 
-    private fun faceIn(slot: Int) = faces.firstOrNull { it.slot == slot }
+    /** The face that stands for the tab in [slot], if its page does not yet. */
+    private fun faceIn(slot: Int) = faces.firstOrNull { it.slot == slot && !it.isLeaving }
 
     /**
      * Makes [content] the active tab's page, on the way into composition, so the page before it
@@ -183,6 +184,8 @@ internal class PageStack(
                 // A page still behind its face was never seen: the face alone goes on past.
                 val leaving = layers.filter { it !== layer && it.isRevealed && !isFaced(it) }
                 layers = leaving.atMost(MAX_REVEALED) + layer
+                // What is left of a fading face is nothing without its page.
+                faces = faces.filter { face -> !face.isLeaving || layers.any { it.slot == face.slot } }
                 current = layer
             }
 
@@ -275,11 +278,19 @@ internal class PageStack(
     ) {
         layers = layers.filter { it.slot == layer.slot }
         faces = faces.filter { it.slot == layer.slot }
-        val face = faces.firstOrNull() ?: return
+        val face = faceIn(layer.slot) ?: return
         withTimeoutOrNull(HOLD_MS) { snapshotFlow { layer.isReady }.first { it } }
         // One new tab page looks like the next: nothing to fade.
-        if (!motion.reducedMotion && !face.tab.showsNewTabPage) face.alpha.animateTo(0f, motion.quick())
-        faces = faces - face
+        if (motion.reducedMotion || face.tab.showsNewTabPage) {
+            faces = faces - face
+            return
+        }
+        face.isLeaving = true
+        // In the stack's scope: the next swipe may come before it has faded, and must not stop it halfway.
+        scope.launch {
+            face.alpha.animateTo(0f, motion.quick())
+            faces = faces - face
+        }
     }
 
     /** Has [tab] show in [slot], by its face unless its page is there. */

@@ -277,6 +277,40 @@ class PageSwipesTest {
     }
 
     @Test
+    fun aSwipeThatComesAsTheFaceFadesLeavesNoPageHalfFaded() {
+        show()
+        drag(-300f)
+        swipeOn(PillSwipe.NextTab, to = "c")
+        ready("c")
+        val page = stack.current
+        var waited = 0
+        while (stack.faces
+                .firstOrNull()
+                ?.alpha
+                ?.value == 1f && waited++ < MANY
+        ) {
+            frames(1)
+        }
+        frames(2)
+        assertTrue("its face is fading: ${face("c").alpha.value}", face("c").alpha.value in 0.01f..0.99f)
+
+        // Straight back, before the face has gone.
+        drag(100f)
+        swipeOn(PillSwipe.PreviousTab, to = "b")
+        assertTrue("c leaves live, not as what is left of its face", page in stack.layers)
+        assertEquals(1f, page!!.alpha.value)
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue("and the face is gone", "c" !in faces())
+
+        // And on to c again: whatever stands for it is solid.
+        ready("b")
+        settle()
+        assertAtRest("b")
+        drag(-300f)
+        assertEquals(1f, face("c").alpha.value)
+    }
+
+    @Test
     fun turningBackOnTheWayBringsTheSameLivePageBack() {
         show()
         val before = stack.current
