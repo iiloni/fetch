@@ -97,8 +97,8 @@ class BrowserController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newTabId: () -> String = { UUID.randomUUID().toString() },
     private val onError: (String, Throwable) -> Unit = ::logBrowserError,
-    /** A tab's page asked to download a file; private tabs' requests say so. */
-    private val onDownload: (DownloadRequest) -> Unit = {},
+    /** A tab's page asked to download a file, now the callee's to close; private tabs' requests say so. */
+    private val onDownload: (DownloadRequest) -> Unit = DownloadRequest::close,
     /** The Dark web pages setting; the engine is given it elsewhere (`bindDarkPages`). */
     darkPages: Flow<Boolean> = flowOf(false),
     /** Whether Fetch draws dark; while it does not, darkened pages are paused, there as here. */
@@ -817,7 +817,7 @@ class BrowserController(
 
             // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
-                if (onScreen) requestDownload(event.request, isPrivate)
+                if (onScreen) requestDownload(event.request, isPrivate) else event.request.close()
             }
 
             is EngineEvent.LinkLongPressed -> {
@@ -834,14 +834,7 @@ class BrowserController(
         request: DownloadRequest,
         isPrivate: Boolean,
     ) {
-        // A private tab's download carries nothing the system would keep about the page.
-        onDownload(
-            if (isPrivate && !request.isPrivate) {
-                request.copy(isPrivate = true, requestHeaders = request.requestHeaders - "Referer")
-            } else {
-                request
-            },
-        )
+        onDownload(if (isPrivate) request.copy(isPrivate = true) else request)
     }
 
     private fun recordVisit(

@@ -1,11 +1,15 @@
 package org.iloni.fetch.core.engine
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+import java.io.IOException
 
+@RunWith(AndroidJUnit4::class)
 class EngineDownloadsTest {
     @Test
     fun aQuotedFilenameIsTaken() {
@@ -98,7 +102,6 @@ class EngineDownloadsTest {
                         "CONTENT-DISPOSITION" to "attachment; filename=\"Q4.pdf\"",
                     ),
                 pageUrl = "https://www.example.com/reports/q4?x=1",
-                userAgent = "Mozilla/5.0 Fetch",
                 isPrivate = false,
             )
 
@@ -106,51 +109,70 @@ class EngineDownloadsTest {
         assertEquals("Q4.pdf", request.fileName)
         assertEquals("application/pdf", request.mimeType)
         assertEquals(2048L, request.contentLength)
-        assertEquals(
-            mapOf("User-Agent" to "Mozilla/5.0 Fetch", "Referer" to "https://www.example.com/"),
-            request.requestHeaders,
-        )
+        assertEquals("https://www.example.com/reports/q4?x=1", request.pageUrl)
         assertFalse(request.isPrivate)
-        assertTrue(request.isFetchable)
-    }
-
-    @Test
-    fun aPrivateTabSendsNoReferer() {
-        val request =
-            downloadRequestOf(
-                url = "https://example.com/a.bin",
-                responseHeaders = emptyMap(),
-                pageUrl = "https://example.com/page",
-                userAgent = "UA",
-                isPrivate = true,
-            )
-
-        assertEquals(mapOf("User-Agent" to "UA"), request.requestHeaders)
-        assertTrue(request.isPrivate)
     }
 
     @Test
     fun anUnknownOrBadLengthIsUnknown() {
-        val bad = downloadRequestOf("https://e.com/a", mapOf("Content-Length" to "-5"), null, null, false)
-        val missing = downloadRequestOf("https://e.com/a", emptyMap(), null, null, false)
+        val bad = downloadRequestOf("https://e.com/a", mapOf("Content-Length" to "-5"), null, false)
+        val missing = downloadRequestOf("https://e.com/a", emptyMap(), null, false)
 
         assertEquals(DownloadRequest.UNKNOWN_LENGTH, bad.contentLength)
         assertEquals(DownloadRequest.UNKNOWN_LENGTH, missing.contentLength)
-        assertTrue(missing.requestHeaders.isEmpty())
     }
 
     @Test
-    fun theRefererNeverLeaksASecurePageToAnInsecureFetch() {
-        assertNull(refererFor("https://bank.example/account", "http://cdn.example/a"))
-        assertEquals("http://e.com:8080/", refererFor("http://e.com:8080/a/b", "https://cdn.example/a"))
-        assertNull(refererFor("about:blank", "https://e.com/a"))
-        assertNull(refererFor(null, "https://e.com/a"))
+    fun aCompressedResponsesLengthIsNotTheFiles() {
+        fun lengthWith(encoding: String) =
+            downloadRequestOf(
+                "https://e.com/a",
+                mapOf("Content-Length" to "10", "Content-Encoding" to encoding),
+                null,
+                false,
+            ).contentLength
+
+        assertEquals(DownloadRequest.UNKNOWN_LENGTH, lengthWith("gzip"))
+        assertEquals(10L, lengthWith("identity"))
     }
 
     @Test
-    fun onlyWebAddressesAreFetchable() {
-        assertFalse(DownloadRequest("blob:https://e.com/1", "a", "text/plain").isFetchable)
-        assertFalse(DownloadRequest("data:text/plain,hi", "a", "text/plain").isFetchable)
-        assertTrue(DownloadRequest("http://e.com/a", "a", "text/plain").isFetchable)
+    fun aDataAddressKnowsItsTypeWithoutHeaders() {
+        fun typeOf(url: String) = downloadRequestOf(url, emptyMap(), null, false).mimeType
+
+        assertEquals("text/csv", typeOf("data:text/csv;charset=utf-8,a%2Cb"))
+        assertEquals(DownloadRequest.DEFAULT_MIME_TYPE, typeOf("data:,hi"))
+    }
+
+    @Test
+    fun aDownloadIsFromItsOwnHostOrElseThePages() {
+        fun hostOf(
+            url: String,
+            pageUrl: String? = "https://www.page.example/a",
+        ) = DownloadRequest(url, "a", "text/plain", pageUrl = pageUrl).sourceHost
+
+        assertEquals("cdn.example", hostOf("https://www.cdn.example/a"))
+        assertEquals("maker.example", hostOf("blob:https://maker.example/1-2"))
+        assertEquals("a sandboxed page's", "page.example", hostOf("blob:null/1-2"))
+        assertEquals("page.example", hostOf("data:text/plain,https://fake.example/"))
+        assertNull(hostOf("data:text/plain,hi", pageUrl = "about:blank"))
+        assertNull(hostOf("data:text/plain,hi", pageUrl = null))
+    }
+
+    @Test
+    fun closingARequestClosesItsBodyWhateverHappens() {
+        var closes = 0
+        val body =
+            object : ByteArrayInputStream(ByteArray(0)) {
+                override fun close() {
+                    closes++
+                    throw IOException("already gone")
+                }
+            }
+
+        DownloadRequest("https://e.com/a", "a", "text/plain", body = body).close()
+        DownloadRequest("https://e.com/a", "a", "text/plain").close()
+
+        assertEquals(1, closes)
     }
 }

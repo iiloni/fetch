@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 
@@ -70,19 +69,36 @@ class SnapshotTest(unittest.TestCase):
         lines = queue.Queue()
         threading.Thread(target=lambda: [lines.put(line) for line in process.stdout], daemon=True).start()
 
-        # The poller's first snapshot may land after an edit, so keep editing until it reports
-        # one, and fail after a deadline rather than wait forever.
-        deadline = time.monotonic() + 10
-        edit = 0
-        while time.monotonic() < deadline:
-            edit += 1
-            source.write_text("changed" * edit)
-            try:
-                self.assertEqual(lines.get(timeout=0.3).strip(), str(source))
-                return
-            except queue.Empty:
-                continue
-        self.fail("The watcher reported no change within 10 seconds")
+        # The empty line promises that edits from here on are seen.
+        self.assertEqual(lines.get(timeout=10), "\n")
+        source.write_text("changed")
+        self.assertEqual(lines.get(timeout=10), f"{source}\n")
+
+
+class BurstsTest(unittest.TestCase):
+    """Snapshots are given as {path: version}; only their differences matter."""
+
+    def bursts(self, *snapshots):
+        return list(watch_sources.bursts({}, snapshots))
+
+    def test_changes_in_neighbouring_scans_are_one_burst(self):
+        a, ab = {"A": 1}, {"A": 1, "B": 1}
+        self.assertEqual(self.bursts(a, ab, ab, ab), [["A", "B"]])
+
+    def test_a_quiet_scan_within_a_burst_does_not_split_it(self):
+        a, ab = {"A": 1}, {"A": 1, "B": 1}
+        self.assertEqual(self.bursts(a, a, ab, ab, ab), [["A", "B"]])
+
+    def test_a_file_caught_half_written_is_reported_once(self):
+        truncated, written = {"A": 0}, {"A": 1}
+        self.assertEqual(self.bursts(truncated, written, written, written), [["A"]])
+
+    def test_changes_after_the_files_settled_are_a_new_burst(self):
+        a, ab = {"A": 1}, {"A": 1, "B": 1}
+        self.assertEqual(self.bursts(a, a, a, ab, ab, ab, ab, ab), [["A"], ["B"]])
+
+    def test_nothing_is_reported_before_the_files_settle(self):
+        self.assertEqual(self.bursts({}, {}, {}, {"A": 1}, {"A": 1}), [])
 
 
 if __name__ == "__main__":

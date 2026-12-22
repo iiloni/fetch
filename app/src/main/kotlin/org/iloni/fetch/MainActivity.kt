@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.media.applyPictureInPicture
 import org.iloni.fetch.media.pictureInPictureSpec
 import org.iloni.fetch.tier.LayoutTierPolicy
@@ -108,8 +109,12 @@ class MainActivity : ComponentActivity() {
         followSettingsInSplash()
         container.engine.setActivityLauncher(engineActivities)
         // A recreated activity is handed the intent that first started it; its link is a tab already.
-        if (savedInstanceState == null) openLink(intent)
+        if (savedInstanceState == null) {
+            openLink(intent)
+            openDownloads(intent)
+        }
         container.media.start()
+        container.downloadNotifications.start()
         followPictureInPicture()
         // At most daily, on stable and preview only; what it finds is offered by the prompt below.
         container.updater.checkOnLaunch()
@@ -190,6 +195,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openLink(intent)
+        openDownloads(intent)
     }
 
     override fun onPause() {
@@ -281,6 +287,15 @@ class MainActivity : ComponentActivity() {
     private fun openFromSettings(url: String) {
         settingsOpen = false
         appContainer.browser.openTab(url, isPrivate = false)
+    }
+
+    /** A download's notification was tapped. */
+    private fun openDownloads(intent: Intent?) {
+        if (intent?.action != DownloadNotifications.ACTION_SHOW_DOWNLOADS) return
+        // As with links, a launch from recents replays the old intent.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        settingsOpen = false
+        appContainer.downloadManager.requestList()
     }
 
     private fun openLink(intent: Intent?) {
