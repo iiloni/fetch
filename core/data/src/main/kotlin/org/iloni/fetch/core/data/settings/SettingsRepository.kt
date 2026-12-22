@@ -37,7 +37,7 @@ enum class TabSwipeStyle {
     /** The pages move side by side with the finger. */
     Slide,
 
-    /** The page blurs sideways into the next one as the finger moves. */
+    /** The pages stay put, and a wave of blur turns one into the next as it crosses with the finger. */
     Blur,
 }
 

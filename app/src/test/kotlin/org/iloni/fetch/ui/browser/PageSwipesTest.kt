@@ -383,16 +383,14 @@ class PageSwipesTest {
         assertEquals("the status bar still slides with b", "b", shown())
     }
 
-    // Blurring into one another
+    // Under a wave of blur
 
     @Test
-    fun thePageLeavingFadesOverTheOneComingIn() {
+    fun thePageLeavingLiesOverTheOneComingInUntilTheWaveHasPassed() {
         show()
         assertNull("one page, whole", stack.over)
         drag(-250f)
         assertEquals("b", tabIn(stack.over))
-        assertEquals(0.75f, stack.presenceOf(layer("b").slot), 0.001f)
-        assertEquals(0.25f, stack.presenceOf(face("c").slot), 0.001f)
 
         swipeOn(PillSwipe.NextTab, to = "c")
         frames(3)
@@ -401,20 +399,18 @@ class PageSwipesTest {
         settle()
         assertAtRest("c")
         assertNull(stack.over)
-        assertEquals(1f, stack.presenceOf(layer("c").slot))
     }
 
     @Test
-    fun pastTheLastTabThePageHasNothingToFadeInto() {
+    fun pastTheLastTabThereIsNoPageToTurnInto() {
         active = "e"
         show()
         drag(-90f)
         assertNull(stack.over)
-        assertEquals(1f, stack.presenceOf(layer("e").slot))
     }
 
     @Test
-    fun betweenTwoFacesOneStillFadesOverTheOther() {
+    fun betweenTwoFacesOneStillLiesOverTheOther() {
         show()
         drag(-900f)
         swipeOn(PillSwipe.NextTab, to = "c")
@@ -423,14 +419,21 @@ class PageSwipesTest {
         assertEquals(listOf("c", "d"), faces().takeLast(2))
         assertEquals(
             "c",
-            stack.over?.let { slot ->
-                stack.faces
-                    .single { it.slot == slot }
-                    .tab.tabId
-            },
+            stack.over
+                ?.let { slot -> stack.faces.single { it.slot == slot } }
+                ?.tab
+                ?.tabId,
         )
-        val shares = stack.faces.takeLast(2).map { stack.presenceOf(it.slot) }
-        assertEquals("together they make one page", 1f, shares.sum(), 0.001f)
+    }
+
+    @Test
+    fun theWaveCrossesWithTheFingerAndIsGoneWithAPageInPlace() {
+        assertNull(waveCrest(position = 3f, width = 1_000f, reach = 300f))
+        val crests = listOf(0.01f, 0.25f, 0.5f, 0.75f, 0.99f).map { waveCrest(3f + it, 1_000f, 300f)!! }
+        assertEquals("from right to left", crests.sortedDescending(), crests)
+        assertEquals("halfway in the middle", 500f, crests[2], SUBPIXEL)
+        assertTrue("it comes from past the right edge: ${crests.first()}", crests.first() > 1_250f)
+        assertTrue("and goes past the left one: ${crests.last()}", crests.last() < -250f)
     }
 
     private fun tabIn(slot: Int?) =

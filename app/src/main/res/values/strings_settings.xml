@@ -34,7 +34,7 @@
     <string name="settings_tab_swipe">Style</string>
     <string name="settings_tab_swipe_slide">Slide</string>
     <string name="settings_tab_swipe_blur">Blur</string>
-    <string name="settings_tab_swipe_footer">When you swipe the address bar sideways, pages slide past side by side or blur into one another.</string>
+    <string name="settings_tab_swipe_footer">When you swipe the address bar sideways, pages slide past side by side, or a wave of blur sweeps from one to the next.</string>
 
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>

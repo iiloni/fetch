@@ -87,13 +87,15 @@ site's icon, or the new tab page itself. Opening its own surface during the drag
 attached when the finger lets go, and the face fades once the page is in place and drawn. Until
 then the status bar's fill slides with its own page, the face carries its page's color or its
 picture's, and from halfway the system bars' icons and the bottom edge's color go over to the
-page coming in. The alternative, blurring one page into the next as the finger moves, is
-offered as a setting (`TabSwipeStyle.Blur`) and is not the default. It runs on the same strip, which
-then only says how far the swipe is: the pages stay in place, smeared sideways, and the one leaving
-fades over the one coming in, which stays solid so the background never shows through. Its radius
-follows the finger, so it blurs two page-sized layers again on every frame, where the slide only
-moves layers that are already drawn: over the same swipes on a software-rendered emulator, a
-prototype drew under half as many frames. It also shows less of where the swipe is going.
+page coming in. The alternative is
+a setting (`TabSwipeStyle.Blur`, `PageWave`) and not the default. The pages stay in place and a band
+of blur crosses them with the finger, turning one into the other along its crest: everything it has
+not reached, or has passed, stays sharp and still. The same strip says how far it has come. One
+shader blurs the pages together, in two passes and over the band alone, with a radius that thins out
+to both sides; before Android 13, which has no such shaders, the pages only melt along the line.
+Blurring and fading both pages as a whole was built first and dropped: the whole screen went out of
+focus on every swipe, which was hard to look at, and on a software-rendered emulator it drew under
+half as many frames as the slide.
 Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
 the page as any other switch does.
 

@@ -35,8 +35,8 @@ instead, under the cover, while a new tab's page brings itself in over the last 
 goes with the page in sight; a sideways swipe on the pill
 slides the pages with the finger instead (`PageSwipes` over `PageSlide`: each page in a slot of one
 strip, the page leaving live and the one coming in behind its `PageFace`, the tab's picture, a
-stand-in or the new tab page, until it is in place and drawn; or, with `TabSwipeStyle.Blur`, blurs
-them sideways into one another in place), except with reduced motion or a
+stand-in or the new tab page, until it is in place and drawn; or, with `TabSwipeStyle.Blur`, keeps
+them in place while a wave of blur crosses with the finger and turns one into the other, `PageWave`), except with reduced motion or a
 `SurfaceView`), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in

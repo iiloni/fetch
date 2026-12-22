@@ -588,64 +588,76 @@ fun BrowserScreen(
                         },
                     ),
         ) {
-            Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
-                PageStage(
-                    stack = pageStack,
-                    pictures = pictures,
-                    backend = debug.renderBackend,
-                    edge = pageEdge,
-                    pictureInPicture = pictureInPicture,
-                    swipeStyle = browserSettings.tabSwipeStyle,
-                    // Fetch's own new tab page sits over a blank page: nothing to refresh.
-                    onPull = { distance ->
-                        if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
-                    },
-                    onPullEnd = { released ->
-                        if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
-                    },
-                    onCover = { cover ->
-                        pageCovered = cover.visible
-                        splash?.screenReady = tabs.isRestored && cover.isSettled
-                    },
-                    newTabPage = { content, isActive ->
-                        NewTabPage(
-                            appIcon = appIcon,
-                            shortcuts = shortcuts,
-                            searchTemplate = searchTemplate,
-                            onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
-                            modifier = Modifier.fillMaxSize(),
-                            isPrivate = content.isPrivate,
-                            // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
-                            onBackgroundTap = { if (editing) stopEditing() },
-                            splash = splash.takeIf { isActive },
-                            entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
-                        )
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            // It slides, or fades, with its page. The page a swipe brings in has its own, which fades in over
-            // its face's rather than from the color of the page before it.
-            val shownSlot = pageStack.shown?.slot ?: 0
-            key(shownSlot) {
-                var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
-                LaunchedEffect(Unit) { entered = true }
-                FetchStatusBarEdge(
-                    visible = statusBarEdge && entered,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer {
-                                when (browserSettings.tabSwipeStyle) {
-                                    TabSwipeStyle.Slide -> translationX = pageStack.slide.offsetOf(shownSlot)
-                                    TabSwipeStyle.Blur -> alpha = pageStack.presenceOf(shownSlot)
-                                }
-                            }.testTag(STATUS_BAR_EDGE_TAG),
-                    page = pageEdge,
-                    pageColor = pageColors?.veryTop,
-                    backgroundColor = pageColors?.background,
-                    covered = { statusBarCovered.floatValue },
-                )
+            // The status bar goes under the wave with the pages, or its edge would show as a line.
+            val waves = browserSettings.tabSwipeStyle == TabSwipeStyle.Blur
+            Box(Modifier.fillMaxSize().pageWave(pageStack, enabled = waves)) {
+                Box(Modifier.fillMaxSize().fetchGlassSource(glass)) {
+                    PageStage(
+                        stack = pageStack,
+                        pictures = pictures,
+                        backend = debug.renderBackend,
+                        edge = pageEdge,
+                        pictureInPicture = pictureInPicture,
+                        swipeStyle = browserSettings.tabSwipeStyle,
+                        // Fetch's own new tab page sits over a blank page: nothing to refresh.
+                        onPull = { distance ->
+                            if (!editing && !page.isBlank && pull.onPull(distance)) haptics.pillSnap()
+                        },
+                        onPullEnd = { released ->
+                            if (pull.onPullEnd(released && !page.isBlank)) controller.reload()
+                        },
+                        onCover = { cover ->
+                            pageCovered = cover.visible
+                            splash?.screenReady = tabs.isRestored && cover.isSettled
+                        },
+                        newTabPage = { content, isActive ->
+                            NewTabPage(
+                                appIcon = appIcon,
+                                shortcuts = shortcuts,
+                                searchTemplate = searchTemplate,
+                                onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
+                                modifier = Modifier.fillMaxSize(),
+                                isPrivate = content.isPrivate,
+                                // The page's own taps end editing, so its shortcuts stay tappable meanwhile.
+                                onBackgroundTap = { if (editing) stopEditing() },
+                                splash = splash.takeIf { isActive },
+                                entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                // It slides, or ends at the wave, with its page. The page a swipe brings in has its own, which fades in over
+                // its face's rather than from the color of the page before it.
+                val shownSlot = pageStack.shown?.slot ?: 0
+                key(shownSlot) {
+                    var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
+                    LaunchedEffect(Unit) { entered = true }
+                    FetchStatusBarEdge(
+                        visible = statusBarEdge && entered,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .then(
+                                    when (browserSettings.tabSwipeStyle) {
+                                        TabSwipeStyle.Slide -> {
+                                            Modifier.graphicsLayer {
+                                                translationX = pageStack.slide.offsetOf(shownSlot)
+                                            }
+                                        }
+
+                                        // Always on top, so it ends there whichever page is under the other.
+                                        TabSwipeStyle.Blur -> {
+                                            Modifier.wavedPage(pageStack, shownSlot, isOver = { true })
+                                        }
+                                    },
+                                ).testTag(STATUS_BAR_EDGE_TAG),
+                        page = pageEdge,
+                        pageColor = pageColors?.veryTop,
+                        backgroundColor = pageColors?.background,
+                        covered = { statusBarCovered.floatValue },
+                    )
+                }
             }
             BarEdge(
                 visible =

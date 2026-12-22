@@ -77,7 +77,8 @@ editing pill, as wide as it is:
   as in a phone's app switcher: the open one live, the next one as its last picture until it has
   drawn. A drag that stops short springs back, and past the last tab the page only stretches.
   With reduced motion the pages stay put and the new one replaces the old **(default)**. The
-  **Swipe between tabs** setting can have them blur into one another in place instead.
+  **Swipe between tabs** setting can instead keep them in place and
+  sweep a wave of blur across with the finger, which turns one page into the next.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
 - **Pull down at the top of a page** refreshes it.
