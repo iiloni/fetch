@@ -68,6 +68,10 @@ interface EngineSession : AutoCloseable {
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
 
+    /**
+     * Loads the page again. With [bypassCache] (a hard refresh) everything on it comes from the
+     * network, past the engine's caches and any proxy's.
+     */
     fun reload(bypassCache: Boolean = false)
 
     fun stop()

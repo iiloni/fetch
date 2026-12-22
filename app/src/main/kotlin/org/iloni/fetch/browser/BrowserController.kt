@@ -351,8 +351,9 @@ class BrowserController(
         return true
     }
 
-    fun reload() {
-        mutableSession.value?.reload()
+    /** Reloads the active tab's page; with [bypassCache], a hard refresh. */
+    fun reload(bypassCache: Boolean = false) {
+        mutableSession.value?.reload(bypassCache)
     }
 
     fun stop() {

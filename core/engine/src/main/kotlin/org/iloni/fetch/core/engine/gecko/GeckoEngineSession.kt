@@ -243,7 +243,7 @@ internal class GeckoEngineSession(
             recover()
             return
         }
-        session.reload(if (bypassCache) GeckoSession.LOAD_FLAGS_BYPASS_CACHE else GeckoSession.LOAD_FLAGS_NONE)
+        session.reload(reloadFlags(bypassCache))
     }
 
     override fun stop() {
@@ -995,6 +995,17 @@ internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
         isCapturing = false,
         hasPainted = false,
     )
+
+/**
+ * How the engine is asked to reload. A hard refresh sets both flags, as desktop Firefox does, so
+ * a proxy's cache on the way does not answer for the site either.
+ */
+internal fun reloadFlags(bypassCache: Boolean): Int =
+    if (bypassCache) {
+        GeckoSession.LOAD_FLAGS_BYPASS_CACHE or GeckoSession.LOAD_FLAGS_BYPASS_PROXY
+    } else {
+        GeckoSession.LOAD_FLAGS_NONE
+    }
 
 /**
  * A saved session was restored: until its page reports itself, the state shows the address

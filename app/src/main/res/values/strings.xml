@@ -22,6 +22,7 @@
     <string name="tab_new">New tab</string>
     <string name="tab_untitled">New tab</string>
     <string name="pull_refresh">Refresh</string>
+    <string name="pull_hard_refresh">Hard refresh</string>
     <string name="bar_next_tab">Next tab</string>
     <string name="bar_previous_tab">Previous tab</string>
     <string name="bar_show_tabs">Show all tabs</string>
