@@ -32,6 +32,11 @@ their icons only; the interface accent is the same on every channel. The v1 audi
 found every pair clear with margin, so no shade moved: the dark scheme stays warm graphite
 rather than black by default, which keeps glass and shadows readable and avoids OLED smear.
 
+**Tab groups have six colors of their own** (`FetchColors.groups`: blue, teal, green, amber, rose and slate),
+apart from the accents, which keep meaning "active" and "private". Each is a fill with one lettering color,
+`onGroup`, at 4.5:1 or more, and stands out 3:1 from surfaces and from glass over any page, as it also marks
+a group without text; `FetchColorsTest` checks both in every scheme.
+
 **Pure black is an option of the dark theme, not a third theme.** With it on, `fetchColors` picks
 `BlackFetchColors` wherever Fetch is dark: a `#000000` background, with surfaces, borders and
 private mode's background one step darker than the graphite's and as warm (or as iris). Text and

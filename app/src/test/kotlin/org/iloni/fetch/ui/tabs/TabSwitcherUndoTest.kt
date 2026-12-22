@@ -54,12 +54,11 @@ class TabSwitcherUndoTest {
                         callbacks =
                             TabSwitcherCallbacks(
                                 onSelect = { tabs = tabs.copy(activeNormalTabId = it) },
-                                onClose = { id ->
-                                    closed += id
-                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id != id })
+                                onClose = { ids ->
+                                    closed += ids
+                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
                                 },
                                 onNewTab = {},
-                                onCloseAllPrivate = {},
                                 onShowPrivate = {},
                                 onDismiss = { open = false },
                             ),

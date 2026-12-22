@@ -142,6 +142,38 @@ class FetchColorsTest {
         LightFetchColors.assertPair(3f, LightFetchColors.accent, LightFetchColors.iconPlate, "accent ring on plate")
     }
 
+    /** A group's label is lettering on its color; its lines and dots stand on glass, the active backing and surfaces. */
+    @Test
+    fun tabGroupColorsKeepTheirLabelsLegibleAndStandOutWhereverTheyAreDrawn() {
+        for (colors in schemes) {
+            val glass =
+                (worstCasePages + colors.background).flatMap { page ->
+                    val backing = colors.glassFallbackTint.compositeOver(page)
+                    listOf(
+                        colors.glassTint.compositeOver(page),
+                        colors.glassThickTint.compositeOver(page),
+                        backing,
+                        colors.accentSubtle.compositeOver(backing),
+                        colors.privateAccentSubtle.compositeOver(backing),
+                    )
+                }
+            for (fill in colors.groups.fills) {
+                colors.assertPair(4.5f, colors.groups.onGroup, fill, "lettering on a group's color")
+                for (ground in glass + colors.surfaces().values + colors.privateSurface) {
+                    colors.assertPair(3f, fill, ground, "a group's color")
+                }
+            }
+            assertEquals(
+                "every group color is its own",
+                6,
+                colors.groups.fills
+                    .distinct()
+                    .size,
+            )
+            assertTrue("none passes for the active tab", colors.accent !in colors.groups.fills)
+        }
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

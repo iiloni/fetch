@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.library
 import kotlinx.coroutines.flow.first
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.history.HistoryRepository
+import org.iloni.fetch.core.engine.LinkKind
 
 /**
  * What the browser's Bookmarks and History sheets, and the menu's bookmark star, read and
@@ -28,4 +29,17 @@ internal suspend fun BookmarkRepository.toggle(
     } else {
         add(title.ifBlank { displayUrl(url) }, url, folderName = null)
     }
+}
+
+/**
+ * Bookmarks the web pages among [pages] (each an address and its title) that are not bookmarked yet, each
+ * once. Returns how many it added.
+ */
+internal suspend fun BookmarkRepository.addMissing(pages: List<Pair<String, String>>): Int {
+    val missing =
+        pages
+            .distinctBy { (url, _) -> url }
+            .filter { (url, _) -> LinkKind.of(url) == LinkKind.Web && !isBookmarked(url).first() }
+    missing.forEach { (url, title) -> add(title.ifBlank { displayUrl(url) }, url, folderName = null) }
+    return missing.size
 }

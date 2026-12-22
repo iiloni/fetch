@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +28,49 @@ class TabStripModelTest {
         // Narrower than the minimum, so the active chip's close control stays in view.
         assertEquals(80.dp, tabChipWidth(viewport = 80.dp, count = 1, gap = 4.dp))
         assertEquals(80.dp, tabChipWidth(viewport = 80.dp, count = 5, gap = 4.dp))
+    }
+
+    @Test
+    fun theLabelsOfGroupsTakeTheirRoomFromTheChips() {
+        assertEquals(198.dp, tabChipWidth(viewport = 500.dp, count = 2, gap = 4.dp, taken = 100.dp))
+        assertEquals(TAB_CHIP_MIN, tabChipWidth(viewport = 500.dp, count = 4, gap = 4.dp, taken = 100.dp))
+    }
+
+    @Test
+    fun aGroupsTabsStandAfterItsLabelAndACollapsedOneKeepsOnlyThoseOnScreen() {
+        fun keys(
+            collapsed: Boolean,
+            active: String,
+            split: String? = null,
+        ): List<String> {
+            val group = TabStripGroup("g", "Work", TabGroupColor.Teal, collapsed, count = 3)
+            val other = TabStripGroup("h", "", TabGroupColor.Rose, isCollapsed = false, count = 1)
+            val groups = mapOf("b" to group, "c" to group, "d" to group, "e" to other)
+            return stripEntries(
+                listOf("a", "b", "c", "d", "e", "f").map {
+                    TabStripItem(it, it, isActive = it == active, inSplit = it == split, group = groups[it])
+                },
+            ).map { it.key }
+        }
+        assertEquals(listOf("a", "group:g", "b", "c", "d", "group:h", "e", "f"), keys(collapsed = false, active = "a"))
+        assertEquals(listOf("a", "group:g", "group:h", "e", "f"), keys(collapsed = true, active = "a"))
+        assertEquals(listOf("a", "group:g", "c", "group:h", "e", "f"), keys(collapsed = true, active = "c"))
+        assertEquals(
+            listOf("a", "group:g", "c", "d", "group:h", "e", "f"),
+            keys(collapsed = true, active = "c", split = "d"),
+        )
+    }
+
+    @Test
+    fun entriesOfDifferentWidthsKeepTheirPlaces() {
+        val layout = StripLayout(widths = listOf(100, 50, 100), gapPx = 10)
+        assertEquals(listOf(0, 110, 170), List(3, layout::start))
+        assertEquals(115, layout.scrolled(index = 1, offset = 5))
+        assertEquals(1 to 5, layout.entryAt(115))
+        assertEquals(0 to 105, layout.entryAt(105))
+        assertEquals(2 to 0, layout.entryAt(170))
+        // The list can name an entry that has just gone.
+        assertEquals(290, layout.start(4))
     }
 
     @Test
@@ -122,9 +166,8 @@ class TabStripModelTest {
         current: Int,
         viewport: Int = 500,
     ) = stripScrollTarget(
-        index = index,
+        startPx = index * 110,
         chipPx = 100,
-        gapPx = 10,
         viewportPx = viewport,
         currentPx = current,
         peekPx = 32,

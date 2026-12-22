@@ -1,10 +1,12 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -12,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,6 +44,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -78,6 +83,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -89,6 +95,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -99,6 +107,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -106,6 +115,7 @@ import org.iloni.fetch.core.design.LocalFetchGlassState
 import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
+import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
@@ -126,6 +136,8 @@ data class TabCard(
     val isActive: Boolean,
     /** The page's address, for its site's icon. */
     val url: String = "",
+    /** The group it is in, if any. */
+    val groupId: String? = null,
 )
 
 /** Pictures of tabs, read as the switcher shows them. */
@@ -144,17 +156,29 @@ data class TabSwitcherActions(
     val onNewTab: () -> Unit,
     /** Shows the private set (true) or the regular one, without leaving the switcher. */
     val onShowPrivate: (Boolean) -> Unit,
-    val onCloseAllPrivate: () -> Unit,
+    /** Closes every tab of the set showing. */
+    val onCloseAll: () -> Unit,
     val onUndo: () -> Unit,
     val onDismiss: () -> Unit,
+    val onCloseSelected: (List<String>) -> Unit = {},
+    val onGroupSelected: (List<String>) -> Unit = {},
+    val onBookmarkSelected: (List<String>) -> Unit = {},
+    /** Folds a group away, or unfolds it. */
+    val onToggleGroup: (groupId: String) -> Unit = {},
+    val onEditGroup: (groupId: String) -> Unit = {},
 )
 
 /**
  * The tab switcher (spec: Tab switcher): a grid of tab cards, two to four columns, anchored to
  * the bottom, so the newest tabs sit under the thumb, above a dock of detached controls: the
  * Tabs / Private toggle and Done on thick glass, with New tab as an action button between
- * them. Cards close with their close button or by swiping sideways. Stateless: the set
- * showing, the tabs and a closed tab that can still come back ([undoTitle]) are the caller's.
+ * them. Cards close with their close button or by swiping sideways, and all of them with the icon at
+ * the top right. Stateless: the set showing, the tabs and the closed ones that can still come back
+ * ([undoCount]) are the caller's.
+ *
+ * Grouped tabs stand under their group's header, which folds them away (ADR 0007). Holding a card or a
+ * header, or the button at the top left, starts a [selection]: taps then choose tabs, and what can be
+ * done with them takes the dock's place.
  *
  * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
  * brings the switcher in and out (see [TabSwitcherTransition]); without one it is simply there.
@@ -167,12 +191,20 @@ fun TabSwitcher(
     actions: TabSwitcherActions,
     modifier: Modifier = Modifier,
     pictures: TabPictures? = null,
-    /** The title of the regular tab just closed, while it can still be brought back. */
-    undoTitle: String? = null,
+    /** How many regular tabs just closed can still be brought back; the title of the one, when it is one. */
+    undoCount: Int = 0,
+    undoTitle: String = "",
     liveBlur: Boolean = true,
     transition: TabSwitcherTransition? = null,
     /** On its way out: the undo bar and the cards then hold their places as it goes. */
     leaving: Boolean = false,
+    normalGroups: List<TabGroup> = emptyList(),
+    privateGroups: List<TabGroup> = emptyList(),
+    /** The tabs a collapsed group keeps in sight besides its set's active one. */
+    shownTabs: Set<String> = emptySet(),
+    selection: TabSelection = rememberTabSelection(),
+    /** The Back gesture that ends the selection. */
+    selectionBack: BackPreview? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -190,11 +222,10 @@ fun TabSwitcher(
     val dockHeight =
         measuredDockHeight
             ?: (
-                with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() } + spacing.pillMargin + controlHeight +
-                    if (showingPrivate && privateTabs.isNotEmpty()) controlHeight + spacing.sm else 0.dp
+                with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() } + spacing.pillMargin + controlHeight
             )
     val motion = FetchTheme.motion
-    val undo = rememberUndoRoom(shown = undoTitle != null, leaving = leaving, barHeight = controlHeight)
+    val undo = rememberUndoRoom(shown = undoCount > 0, leaving = leaving, barHeight = controlHeight)
     if (transition != null) {
         // As FetchTopSafeArea keeps the page: below the status bar and clear of what is beside it.
         val sides = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
@@ -254,13 +285,16 @@ fun TabSwitcher(
                 ) { private ->
                     TabGrid(
                         tabs = if (private) privateTabs else normalTabs,
+                        groups = if (private) privateGroups else normalGroups,
+                        shownTabs = shownTabs,
                         isPrivate = private,
                         pictures = pictures,
-                        onSelect = actions.onSelect,
-                        onClose = actions.onClose,
+                        actions = actions,
+                        selection = selection,
                         bottomPadding = dockHeight + spacing.lg,
                         undo = undo,
                         transition = transition,
+                        leaving = leaving,
                     )
                 }
                 if (transition != null && transition.flying) {
@@ -272,11 +306,20 @@ fun TabSwitcher(
             }
             // Before the dock, so the bar slides out from behind it and back.
             if (undo.isPresent) {
-                // Keeps the last title on the bar while it leaves.
-                val last = remember { arrayOf("") }
-                undoTitle?.let { last[0] = it }
+                // Keeps what it said on the bar while it leaves.
+                val last = remember { arrayOf(undoCount to undoTitle) }
+                if (undoCount > 0) last[0] = undoCount to undoTitle
+                val (count, closed) = last[0]
                 UndoBar(
-                    title = undoTitle ?: last[0],
+                    text =
+                        if (count == 1) {
+                            stringResource(
+                                R.string.tabs_closed,
+                                closed.ifEmpty { stringResource(R.string.tab_untitled) },
+                            )
+                        } else {
+                            pluralStringResource(R.plurals.tabs_closed_count, count, count)
+                        },
                     onUndo = actions.onUndo,
                     modifier =
                         Modifier
@@ -286,12 +329,35 @@ fun TabSwitcher(
                             .offset { IntOffset(0, undo.barOffsetPx() - dockHeight.roundToPx()) }
                             .widthIn(max = DOCK_MAX_WIDTH)
                             .onSizeChanged { undo.barHeightPx = it.height }
-                            .graphicsLayer { alpha = undo.barAlpha() * (transition?.undoAlpha ?: 1f) },
+                            .graphicsLayer { alpha = undo.barAlpha() * (transition?.overlayAlpha ?: 1f) },
                 )
             }
+            val shown = if (showingPrivate) privateTabs else normalTabs
+            SwitcherTopBar(
+                selecting = selection.isActive,
+                selectedCount = shown.count { it.id in selection },
+                hasTabs = shown.isNotEmpty(),
+                isPrivate = showingPrivate,
+                onSelect = { if (!leaving) selection.start() },
+                onEndSelection = selection::end,
+                onCloseAll = actions.onCloseAll,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                        ).padding(horizontal = spacing.gutter, vertical = spacing.sm)
+                        .graphicsLayer { alpha = transition?.overlayAlpha ?: 1f },
+            )
             if (transition?.bar != null) {
                 StripStandIn(transition)
-                DockShell(transition)
+                // The toggle's glass goes with the toggle while the bulk actions stand in for the dock.
+                val shell by animateFloatAsState(
+                    if (selection.isActive) 0f else 1f,
+                    motion.quick(),
+                    label = "dock shell",
+                )
+                DockShell(transition, Modifier.graphicsLayer { alpha = shell })
             }
             Box(
                 modifier =
@@ -309,13 +375,33 @@ fun TabSwitcher(
                         .widthIn(max = DOCK_MAX_WIDTH)
                         .fillMaxWidth(),
             ) {
-                Dock(
-                    normalCount = normalTabs.size,
-                    privateCount = privateTabs.size,
-                    showingPrivate = showingPrivate,
-                    actions = actions,
-                    transition = transition,
-                )
+                AnimatedContent(
+                    targetState = selection.isActive,
+                    transitionSpec = {
+                        // Unclipped: glass casts its shadow past its bounds.
+                        fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using SizeTransform(clip = false)
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    label = "switcher dock",
+                ) { selecting ->
+                    if (selecting) {
+                        BulkBar(
+                            tabs = shown,
+                            selection = selection,
+                            actions = actions,
+                            height = controlHeight,
+                            back = selectionBack,
+                        )
+                    } else {
+                        Dock(
+                            normalCount = normalTabs.size,
+                            privateCount = privateTabs.size,
+                            showingPrivate = showingPrivate,
+                            actions = actions,
+                            transition = transition,
+                        )
+                    }
+                }
             }
         }
     }
@@ -384,13 +470,16 @@ private fun rememberUndoRoom(
 @Composable
 private fun TabGrid(
     tabs: List<TabCard>,
+    groups: List<TabGroup>,
+    shownTabs: Set<String>,
     isPrivate: Boolean,
     pictures: TabPictures?,
-    onSelect: (String) -> Unit,
-    onClose: (String) -> Unit,
+    actions: TabSwitcherActions,
+    selection: TabSelection,
     bottomPadding: Dp,
     undo: UndoRoom,
     transition: TabSwitcherTransition?,
+    leaving: Boolean,
 ) {
     val spacing = FetchTheme.spacing
     if (tabs.isEmpty()) {
@@ -403,11 +492,29 @@ private fun TabGrid(
     }
     // Opens on the active tab: the grid lies against the bottom, so a short set sits right above
     // the dock and a long one starts scrolled to where the user was.
-    val state =
-        rememberLazyGridState(
-            initialFirstVisibleItemIndex = tabs.indexOfFirst { it.isActive }.coerceAtLeast(0),
-        )
+    val entries = remember(tabs, groups, shownTabs) { switcherEntries(tabs, groups, shownTabs) }
+    val width =
+        with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width
+                .toDp()
+        }
+    val columns = switcherColumns(width.coerceAtMost(GRID_MAX_WIDTH) - spacing.gutter * 2, spacing.md)
+    val state = rememberLazyGridState(initialFirstVisibleItemIndex = entries.openingIndex(columns))
     val motion = FetchTheme.motion
+    val haptics = FetchTheme.haptics
+
+    fun hold(tabIds: List<String>) {
+        if (leaving) return
+        haptics.holdArm()
+        selection.start(tabIds)
+    }
+
+    fun choose(tabIds: List<String>) {
+        haptics.tabSwitch()
+        selection.toggle(tabIds)
+    }
+    // Clear of the controls in the top corners.
+    val topInset = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
     if (transition != null) {
         DisposableEffect(transition, state) {
             transition.gridShown(state)
@@ -438,41 +545,77 @@ private fun TabGrid(
             PaddingValues(
                 start = spacing.gutter,
                 end = spacing.gutter,
-                top = spacing.xl + spacing.xxl,
+                top = topInset + spacing.touchTarget + spacing.sm * 2,
                 bottom = bottomPadding,
             ),
         verticalArrangement = Arrangement.spacedBy(spacing.md, Alignment.Bottom),
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        items(tabs, key = { it.id }) { card ->
-            TabCardView(
-                card = card,
-                isPrivate = isPrivate,
-                pictures = pictures,
-                onSelect = onSelect,
-                onClose = onClose,
-                transition = transition,
-                modifier =
-                    Modifier
-                        .animateItem(
-                            fadeInSpec = motion.quick(),
-                            // The spring the undo bar moves on, as a close moves both.
-                            placementSpec = motion.bar(IntOffset.VisibilityThreshold),
-                            fadeOutSpec = motion.quick(),
-                        )
-                        // Inside animateItem, which would trail a layout that moves every frame.
-                        .offset { IntOffset(0, -(undo.roomPx() * share).roundToInt()) },
-            )
+        items(
+            entries,
+            key = { it.key },
+            span = { GridItemSpan(if (it is SwitcherEntry.Card) 1 else maxLineSpan) },
+            contentType = { it::class },
+        ) { entry ->
+            val place =
+                Modifier
+                    .animateItem(
+                        fadeInSpec = motion.quick(),
+                        // The spring the undo bar moves on, as a close moves both.
+                        placementSpec = motion.bar(IntOffset.VisibilityThreshold),
+                        fadeOutSpec = motion.quick(),
+                    )
+                    // Inside animateItem, which would trail a layout that moves every frame.
+                    .offset { IntOffset(0, -(undo.roomPx() * share).roundToInt()) }
+            when (entry) {
+                is SwitcherEntry.Header -> {
+                    TabGroupHeader(
+                        group = entry.group,
+                        count = entry.tabIds.size,
+                        isPrivate = isPrivate,
+                        selecting = selection.isActive,
+                        selected = entry.tabIds.count { it in selection },
+                        onToggle = { actions.onToggleGroup(entry.group.id) },
+                        onEdit = { actions.onEditGroup(entry.group.id) },
+                        onSelect = { if (selection.isActive) choose(entry.tabIds) else hold(entry.tabIds) },
+                        modifier = place,
+                    )
+                }
+
+                is SwitcherEntry.Card -> {
+                    val id = entry.card.id
+                    TabCardView(
+                        card = entry.card,
+                        group = entry.group,
+                        isPrivate = isPrivate,
+                        pictures = pictures,
+                        selected = if (selection.isActive) id in selection else null,
+                        onClick = { if (selection.isActive) choose(listOf(id)) else actions.onSelect(id) },
+                        onHold = { hold(listOf(id)) },
+                        onClose = actions.onClose,
+                        transition = transition,
+                        modifier = place,
+                    )
+                }
+
+                is SwitcherEntry.End -> {
+                    Spacer(place.fillMaxWidth())
+                }
+            }
         }
     }
 }
 
+/** A tab's card. [selected] says whether it is chosen while selecting, and is null otherwise. */
 @Composable
 private fun TabCardView(
     card: TabCard,
+    group: TabGroup?,
     isPrivate: Boolean,
     pictures: TabPictures?,
-    onSelect: (String) -> Unit,
+    selected: Boolean?,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
     onClose: (String) -> Unit,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
@@ -483,7 +626,19 @@ private fun TabCardView(
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
     val title = card.title.ifEmpty { stringResource(R.string.tab_untitled) }
-    val ring = if (isPrivate) colors.privateAccent else colors.accent
+    val ringed = selected ?: card.isActive
+    val ring =
+        when {
+            ringed -> if (isPrivate) colors.privateAccent else colors.accent
+            group != null -> group.color.fill
+            else -> colors.border
+        }
+    val ringWidth =
+        when {
+            ringed -> ACTIVE_RING
+            group != null -> GROUP_BORDER
+            else -> 1.dp
+        }
 
     var width by remember { mutableIntStateOf(0) }
     var offset by remember { mutableFloatStateOf(0f) }
@@ -502,6 +657,7 @@ private fun TabCardView(
                     alpha = swiped * (transition?.cardAlpha(card.id) ?: 1f)
                 }.draggable(
                     orientation = Orientation.Horizontal,
+                    enabled = selected == null,
                     state =
                         rememberDraggableState { delta ->
                             offset += delta
@@ -524,10 +680,21 @@ private fun TabCardView(
                     },
                 ).clip(shape)
                 .background(colors.surface)
-                .border(if (card.isActive) ACTIVE_RING else 1.dp, if (card.isActive) ring else colors.border, shape)
-                .clickable(role = Role.Tab) { onSelect(card.id) }
-                .semantics { selected = card.isActive }
-                .testTag(TAB_CARD_TAG),
+                .border(ringWidth, ring, shape)
+                .combinedClickable(
+                    role = if (selected == null) Role.Tab else Role.Checkbox,
+                    onLongClickLabel = stringResource(R.string.tab_select).takeIf { selected == null },
+                    onLongClick = onHold.takeIf { selected == null },
+                    // The switcher's own haptic marks the hold.
+                    hapticFeedbackEnabled = false,
+                    onClick = onClick,
+                ).semantics {
+                    if (selected == null) {
+                        this.selected = card.isActive
+                    } else {
+                        toggleableState = ToggleableState(selected)
+                    }
+                }.testTag(TAB_CARD_TAG),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
@@ -542,11 +709,17 @@ private fun TabCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = spacing.sm),
             )
-            PillIconButton(
-                icon = FetchIcons.Close,
-                label = stringResource(R.string.tab_close, title),
-                onClick = { onClose(card.id) },
-            )
+            if (selected == null) {
+                PillIconButton(
+                    icon = FetchIcons.Close,
+                    label = stringResource(R.string.tab_close, title),
+                    onClick = { onClose(card.id) },
+                )
+            } else {
+                Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
+                    SelectionMark(selected = selected, isPrivate = isPrivate)
+                }
+            }
         }
         val picture by rememberTabPicture(card.id, pictures)
         if (transition != null) {
@@ -707,7 +880,7 @@ private fun EmptyState(
 
 @Composable
 private fun UndoBar(
-    title: String,
+    text: String,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -725,7 +898,7 @@ private fun UndoBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.tabs_closed, title.ifEmpty { stringResource(R.string.tab_untitled) }),
+            text = text,
             style = FetchTheme.typography.label,
             color = colors.content,
             maxLines = 1,
@@ -749,8 +922,7 @@ private fun UndoBar(
 /**
  * The Tabs / Private toggle on thick glass, then New tab as a floating action button in the
  * set's accent, then Done (a caret down, back to the page) on its own glass, the two buttons at
- * the toggle's height with corners concentric to it. "Close all private tabs" sits above them
- * while the private set has tabs.
+ * the toggle's height with corners concentric to it.
  */
 @Composable
 private fun Dock(
@@ -767,108 +939,81 @@ private fun Dock(
     // Over a bar, the toggle's glass is the shell that grows out of the bar's pill.
     val shell = transition?.bar != null
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
-    val closeAllSpot = rememberDockSpot(transition)
     val newTabSpot = rememberDockSpot(transition)
     val doneSpot = rememberDockSpot(transition)
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-        if (showingPrivate && privateCount > 0) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .dockArrival(transition, closeAllSpot)
-                        .fetchGlassThick(glass, shapes.pill)
-                        .clip(shapes.pill)
-                        .clickable(role = Role.Button, onClick = actions.onCloseAllPrivate)
-                        .testTag(TAB_CLOSE_ALL_PRIVATE_TAG)
-                        .padding(spacing.pillInset)
-                        .heightIn(min = spacing.touchTarget),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.tabs_close_all_private),
-                    style = FetchTheme.typography.label,
-                    color = colors.destructive,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = spacing.lg),
-                )
-            }
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag(TAB_DOCK_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().testTag(TAB_DOCK_TAG),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .testTag(TAB_SEGMENTS_TAG)
+                    .then(
+                        if (shell) {
+                            Modifier.onGloballyPositioned { transition.togglePlaced(it) }
+                        } else {
+                            Modifier.fetchGlassThick(glass, shapes.pill)
+                        },
+                    ).dockSegments(transition, shapes.radii.pill)
+                    .padding(spacing.pillInset)
+                    .selectableGroup(),
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .testTag(TAB_SEGMENTS_TAG)
-                        .then(
-                            if (shell) {
-                                Modifier.onGloballyPositioned { transition.togglePlaced(it) }
-                            } else {
-                                Modifier.fetchGlassThick(glass, shapes.pill)
-                            },
-                        ).dockSegments(transition, shapes.radii.pill)
-                        .padding(spacing.pillInset)
-                        .selectableGroup(),
-            ) {
-                Segment(
-                    label = stringResource(R.string.tabs_segment_regular),
-                    count = normalCount,
-                    description =
-                        pluralStringResource(
-                            R.plurals.tabs_segment_regular_description,
-                            normalCount,
-                            normalCount,
-                        ),
-                    selected = !showingPrivate,
-                    isPrivate = false,
-                    onClick = { actions.onShowPrivate(false) },
-                    modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
-                )
-                Segment(
-                    label = stringResource(R.string.tabs_segment_private),
-                    count = privateCount,
-                    description =
-                        pluralStringResource(
-                            R.plurals.tabs_segment_private_description,
-                            privateCount,
-                            privateCount,
-                        ),
-                    selected = showingPrivate,
-                    isPrivate = true,
-                    onClick = { actions.onShowPrivate(true) },
-                    modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
-                )
-            }
-            DockButton(
-                label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
-                onClick = actions.onNewTab,
-                size = controlHeight,
-                fill = if (showingPrivate) colors.privateAccent else colors.accent,
-                modifier =
-                    Modifier
-                        .onGloballyPositioned { transition?.newTabButton = it.boundsInRoot() }
-                        .dockArrival(transition, newTabSpot, opens = true)
-                        .testTag(TAB_NEW_TAG),
-            ) {
-                Icon(
-                    imageVector = FetchIcons.Plus,
-                    contentDescription = null,
-                    tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
-                )
-            }
-            DockButton(
-                label = stringResource(R.string.tabs_done),
-                onClick = actions.onDismiss,
-                size = controlHeight,
-                modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
-            ) {
-                Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
-            }
+            Segment(
+                label = stringResource(R.string.tabs_segment_regular),
+                count = normalCount,
+                description =
+                    pluralStringResource(
+                        R.plurals.tabs_segment_regular_description,
+                        normalCount,
+                        normalCount,
+                    ),
+                selected = !showingPrivate,
+                isPrivate = false,
+                onClick = { actions.onShowPrivate(false) },
+                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
+            )
+            Segment(
+                label = stringResource(R.string.tabs_segment_private),
+                count = privateCount,
+                description =
+                    pluralStringResource(
+                        R.plurals.tabs_segment_private_description,
+                        privateCount,
+                        privateCount,
+                    ),
+                selected = showingPrivate,
+                isPrivate = true,
+                onClick = { actions.onShowPrivate(true) },
+                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
+            )
+        }
+        DockButton(
+            label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
+            onClick = actions.onNewTab,
+            size = controlHeight,
+            fill = if (showingPrivate) colors.privateAccent else colors.accent,
+            modifier =
+                Modifier
+                    .onGloballyPositioned { transition?.newTabButton = it.boundsInRoot() }
+                    .dockArrival(transition, newTabSpot, opens = true)
+                    .testTag(TAB_NEW_TAG),
+        ) {
+            Icon(
+                imageVector = FetchIcons.Plus,
+                contentDescription = null,
+                tint = if (showingPrivate) colors.onPrivateAccent else colors.onAccent,
+            )
+        }
+        DockButton(
+            label = stringResource(R.string.tabs_done),
+            onClick = actions.onDismiss,
+            size = controlHeight,
+            modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
+        ) {
+            Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
         }
     }
 }
@@ -1030,7 +1175,6 @@ const val TAB_SEGMENT_REGULAR_TAG = "tab_segment_regular"
 const val TAB_SEGMENT_PRIVATE_TAG = "tab_segment_private"
 const val TAB_NEW_TAG = "tab_new"
 const val TAB_DONE_TAG = "tab_done"
-const val TAB_CLOSE_ALL_PRIVATE_TAG = "tab_close_all_private"
 const val TAB_UNDO_TAG = "tab_undo"
 const val TABS_EMPTY_TAG = "tabs_empty"
 const val PRIVATE_TABS_EMPTY_TAG = "tabs_empty_private"

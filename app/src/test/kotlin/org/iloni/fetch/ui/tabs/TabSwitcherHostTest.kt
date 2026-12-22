@@ -66,16 +66,15 @@ class TabSwitcherHostTest {
                                     selected += id
                                     tabs = tabs.copy(activeNormalTabId = id)
                                 },
-                                onClose = { id ->
-                                    closed += id
-                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id != id })
+                                onClose = { ids ->
+                                    closed += ids
+                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
                                 },
                                 onNewTab = { isPrivate ->
                                     val new = tab("new", "", isPrivate)
                                     tabs = tabs.copy(normalTabs = tabs.normalTabs + new, activeNormalTabId = new.id)
                                     open = false
                                 },
-                                onCloseAllPrivate = {},
                                 onShowPrivate = { showingPrivate = it },
                                 onDismiss = { open = false },
                             ),

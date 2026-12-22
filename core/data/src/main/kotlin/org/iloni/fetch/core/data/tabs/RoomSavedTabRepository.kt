@@ -22,6 +22,16 @@ internal data class SavedTabEntity(
     @ColumnInfo(name = "session_state_json") val sessionStateJson: String?,
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String?,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
+    @ColumnInfo(name = "group_id") val groupId: String?,
+)
+
+@Entity(tableName = "tab_groups")
+internal data class TabGroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val color: String,
+    @ColumnInfo(name = "is_collapsed") val isCollapsed: Boolean,
+    @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
 )
 
 @Dao
@@ -32,11 +42,23 @@ internal abstract class SavedTabDao {
     @Query("SELECT * FROM saved_tabs ORDER BY position, id")
     abstract suspend fun getAll(): List<SavedTabEntity>
 
+    @Query("SELECT * FROM tab_groups ORDER BY id")
+    abstract fun observeGroups(): Flow<List<TabGroupEntity>>
+
+    @Query("SELECT * FROM tab_groups ORDER BY id")
+    abstract suspend fun getGroups(): List<TabGroupEntity>
+
     @Upsert
     abstract suspend fun upsert(entity: SavedTabEntity)
 
+    @Upsert
+    abstract suspend fun upsertGroup(entity: TabGroupEntity)
+
     @Insert
     protected abstract suspend fun insertAll(entities: List<SavedTabEntity>)
+
+    @Insert
+    protected abstract suspend fun insertGroups(entities: List<TabGroupEntity>)
 
     @Query("UPDATE saved_tabs SET is_active = 0 WHERE id != :id")
     protected abstract suspend fun deactivateAllBut(id: String)
@@ -45,11 +67,24 @@ internal abstract class SavedTabDao {
     abstract suspend fun delete(id: String)
 
     @Query("DELETE FROM saved_tabs")
-    abstract suspend fun deleteAll()
+    protected abstract suspend fun deleteTabs()
+
+    @Query("DELETE FROM tab_groups")
+    protected abstract suspend fun deleteGroups()
 
     @Transaction
-    open suspend fun replaceAll(entities: List<SavedTabEntity>) {
+    open suspend fun deleteAll() {
+        deleteTabs()
+        deleteGroups()
+    }
+
+    @Transaction
+    open suspend fun replaceAll(
+        entities: List<SavedTabEntity>,
+        groups: List<TabGroupEntity>,
+    ) {
         deleteAll()
+        insertGroups(groups)
         insertAll(entities)
     }
 
@@ -67,20 +102,39 @@ internal class RoomSavedTabRepository(
 
     override suspend fun restore(): List<SavedTab> = dao.getAll().map { it.toTab() }
 
-    override suspend fun replaceAll(tabs: List<SavedTab>) {
+    override fun groups(): Flow<List<SavedTabGroup>> = dao.observeGroups().map { rows -> rows.map { it.toGroup() } }
+
+    override suspend fun restoreGroups(): List<SavedTabGroup> = dao.getGroups().map { it.toGroup() }
+
+    override suspend fun replaceAll(
+        tabs: List<SavedTab>,
+        groups: List<SavedTabGroup>,
+    ) {
         require(tabs.count { it.isActive } <= 1) { "At most one saved tab may be active" }
-        dao.replaceAll(tabs.mapIndexed { index, tab -> tab.copy(position = index).toEntity() })
+        val known = groups.map { it.id }.toSet()
+        require(tabs.all { it.groupId == null || it.groupId in known }) { "A saved tab's group must be saved with it" }
+        dao.replaceAll(
+            tabs.mapIndexed { index, tab -> tab.copy(position = index).toEntity() },
+            groups.map { it.toEntity() },
+        )
     }
 
     override suspend fun save(tab: SavedTab) = dao.save(tab.toEntity())
+
+    override suspend fun saveGroup(group: SavedTabGroup) = dao.upsertGroup(group.toEntity())
 
     override suspend fun remove(id: String) = dao.delete(id)
 
     override suspend fun clear() = dao.deleteAll()
 
     private fun SavedTabEntity.toTab() =
-        SavedTab(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs)
+        SavedTab(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs, groupId)
 
     private fun SavedTab.toEntity() =
-        SavedTabEntity(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs)
+        SavedTabEntity(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs, groupId)
+
+    private fun TabGroupEntity.toGroup() =
+        SavedTabGroup(id, name, TabGroupColor.of(color), isCollapsed, updatedAtEpochMs)
+
+    private fun SavedTabGroup.toEntity() = TabGroupEntity(id, name, color.name, isCollapsed, updatedAtEpochMs)
 }

@@ -56,10 +56,11 @@ with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with th
 icon or, without one, its host's monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
 no press tint on the chips, that share the strip down to a
-minimum width and then scroll, keeping the active tab in view, each one surface with a
+minimum width and then scroll (`StripLayout`, as group labels are of their own width), keeping the active tab in view, each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
 active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
-strip's end that chips slip under through a feathered blur; a swipe up anywhere
+strip's end that chips slip under through a feathered blur; a tab group's label stands before
+its chips, underlined in its color (`stripEntries`), folding them with a tap and opening its name and color when held; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state), suggestions while typing (`AddressSuggestions`: a thick-glass
@@ -114,7 +115,11 @@ the tab switcher from the tab count
 (`ui/tabs`: `TabSwitcher`, a bottom-anchored grid of tab cards in two to four columns by width (`switcherColumns`) with pictures
 from `TabThumbnailStore` or a stand-in, the site's icon in their header, close by button or sideways swipe, over a
 dock of detached controls: the Tabs / Private toggle and a caret-down Done on thick glass with
-a New tab action button between them, and "Close all private tabs" above them; `TabSwitcherHost` adds the hero transition
+a New tab action button between them; `SwitcherTopBar` has Select at the top left and Close all, an icon alone, at the
+top right; grouped tabs stand under their `TabGroupHeader` (`switcherEntries`: a collapsed group keeps its tabs on
+screen); holding a card or header, or Select, starts a `TabSelection`, hoisted in `BrowserScreen`, whose `BulkBar`
+(Select all, Group, Bookmark, Close) takes the dock's place and which Back ends first; `TabGroupDialogs.kt` has the
+group's name and color, the group picker and the confirmation before several private tabs close; `TabSwitcherHost` adds the hero transition
 (`TabSwitcherTransition`: the tab's picture carried with its card between the page and the
 grid on opening, Done, Back or picking a tab while the grid zooms out of or back into it, on
 `FetchMotion.zoom`'s eased curve, which never overshoots and keeps moving to its last frame, and
@@ -125,7 +130,7 @@ off back), and the
 Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view; a new tab's page grows out of the dock's New
 tab button, over the grid as it was left, whose cards fall back and fade) and a few seconds' undo
-for a closed regular tab: its card goes as the button is tapped or the swipe let go, and the undo
+for closed regular tabs, one or many at once (they stay open, hidden, until it is over): a card goes as the button is tapped or the swipe let go, and the undo
 bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
@@ -224,7 +229,8 @@ splash and Settings. `MainActivity` itself is never disabled, so links, the brow
 launcher, is Stable's on stable and preview and Dev's on dev (`src/dev/AndroidManifest.xml`).
 `BrowserController` (held by
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
-with its active tab and at most one `SplitPair`, never saved, and the mode showing): it opens, selects (including the adjacent
+with its active tab, its `TabGroup`s (ADR 0007: `TabModel.groupId`, a group's tabs always side by side and none
+empty, kept so by the pure transitions in `TabGroups.kt`; regular ones saved with the tabs, private ones in memory only) and at most one `SplitPair`, never saved, and the mode showing): it opens, selects (including the adjacent
 tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
@@ -268,17 +274,17 @@ Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, re
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
 short windows Compact and tablet-sized windows Expanded however elongated.
 System Back is one `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` that picks the top
-layer's `BackStep` (menu, library sheet, switcher, editing, find, fullscreen, then the tab's own Back),
+layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, editing, find, fullscreen, then the tab's own Back),
 with handlers of their own above it for split view's handle, the link menu and the peek; none of them
 takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
 `BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
-library sheets and the peek, `rememberFetchPopover`'s `back` for the overflow and link menus, split
+library sheets, the switcher's bulk bar and the peek, `rememberFetchPopover`'s `back` for the overflow and link menus, split
 view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
 the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
 draws its own. Editing, find and fullscreen have no preview to draw. A gesture called off springs
 back, and one that goes through hands over to the surface's exit where it is.
 `:core:design` has the design system: color tokens
-(`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles, in light, dark and
+(`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles and the tab groups' colors, in light, dark and
 pure black schemes picked by `fetchColors`) with `contrastRatio`, the bundled Figtree and Bricolage Grotesque (`FetchFonts`,
 `FetchTypography`), concentric shapes and spacing (`FetchRadii`, `FetchShapes`,
 `FetchSpacing`), Haze glass (`fetchGlass`, `fetchGlassThick`, `fetchGlassSource`, the open site's wash over it
@@ -354,10 +360,10 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v4,
+`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`) and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v5,
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
-camera and microphone), downloads and
-saved tabs, each behind a repository interface) and DataStore settings
+camera and microphone), downloads,
+saved tabs and their groups, each behind a repository interface) and DataStore settings
 (`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and

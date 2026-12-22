@@ -171,6 +171,9 @@ data class BarActions(
     val onCloseTab: (String) -> Unit = {},
     /** The strip's control on either tab of a split view: both stay open, each on its own again. */
     val onExitSplit: () -> Unit = {},
+    /** A tap on a tab group's label in the strip, and holding it. */
+    val onToggleGroup: (groupId: String) -> Unit = {},
+    val onEditGroup: (groupId: String) -> Unit = {},
     val onMenu: () -> Unit = {},
     /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
     val onSwipeToTab: (delta: Int) -> Unit = {},
@@ -332,6 +335,8 @@ fun BrowserBar(
                         onSelect = actions.onSelectTab,
                         onClose = actions.onCloseTab,
                         onExitSplit = actions.onExitSplit,
+                        onToggleGroup = actions.onToggleGroup,
+                        onEditGroup = actions.onEditGroup,
                         onNewTab = actions.onNewTab,
                         onSwipeUp = actions.onSwipeUp,
                     ),

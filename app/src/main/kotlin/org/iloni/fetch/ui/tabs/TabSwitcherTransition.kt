@@ -154,8 +154,8 @@ class TabSwitcherTransition internal constructor() {
                 1f
             }
 
-    /** The undo bar goes with the switcher as it leaves, holding its place meanwhile. */
-    internal val undoAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
+    /** The undo bar and the controls in the top corners come and go with the switcher, holding their places. */
+    internal val overlayAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
 
     /**
      * The switcher's background during a hero flight, behind the hero, which is always whole.
@@ -341,7 +341,7 @@ class TabSwitcherTransition internal constructor() {
     internal val toggle: Rect? get() = toggleBounds
 
     /**
-     * Whether New tab, Done or "Close all private tabs" should be in: on the way in, once the
+     * Whether New tab or Done should be in: on the way in, once the
      * shell has passed where it sits ([control], or the usual timing before it is placed), and
      * never on the way out, so each goes as the shell sets off rather than under it. They then
      * grow in and out at their own pace ([rememberDockSpot]), not squeezed into what is left
@@ -729,7 +729,7 @@ private fun ramp(
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
 
-/** The undo bar has gone by here on the way out. */
+/** The undo bar and the top controls have gone by here on the way out. */
 private const val UNDO_FROM = 0.5f
 
 /** The background goes over this last stretch of the way out ([backdropAlpha]). */
@@ -755,7 +755,7 @@ private const val MIN_BLUR_PX = 0.5f
 /** The toggle's segments start to come in here. */
 private const val SEGMENTS_FROM = 0.25f
 
-/** New tab, Done and "Close all private tabs" start to grow in here, from this scale. */
+/** New tab and Done start to grow in here, from this scale. */
 private const val ARRIVAL_FROM = 0.3f
 
 /** How finely [TabSwitcherTransition.arrival] follows the shell's path past a control. */
