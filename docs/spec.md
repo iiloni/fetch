@@ -53,8 +53,11 @@ page. In fullscreen and picture-in-picture the page takes the whole screen.
 
 ### Gestures
 
-- **Swipe left or right on the pill** moves to the adjacent tab, following the finger, in
-  the Compact tier (the Expanded tier has its tab strip) **(default)**.
+- **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier (the
+  Expanded tier has its tab strip) **(default)**. The pages slide side by side under the finger,
+  as in a phone's app switcher: the open one live, the next one as its last picture until it has
+  drawn. A drag that stops short springs back, and past the last tab the page only stretches.
+  With reduced motion the pages stay put and the new one replaces the old **(default)**.
 - **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
   Expanded tier's tab strip.
 - **Pull down at the top of a page** refreshes it.

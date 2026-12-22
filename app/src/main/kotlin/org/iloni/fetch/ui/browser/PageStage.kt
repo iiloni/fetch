@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +38,7 @@ import org.iloni.fetch.ui.tabs.TabPictures
  * The page area: the active tab's page and, for a moment after a switch, the one before it
  * ([PageStack]). Only the active tab's page takes touches, keeps focus and speaks to
  * accessibility services. The page the user sees is recorded into [edge] for the status bar.
+ * While a swipe slides between tabs ([PageSlide]), the pages move side by side.
  *
  * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
@@ -54,7 +57,9 @@ internal fun PageStage(
     modifier: Modifier = Modifier,
 ) {
     val layers = stack.layers
-    Box(modifier) {
+    val slide = stack.slide
+    val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
+    Box(modifier.onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
         for (layer in layers.sortedBy { it.order }) {
             // By tab, so its view stays as the page goes from active to leaving, or back.
             key(layer.content.tabId) {
@@ -81,8 +86,10 @@ internal fun PageStage(
                     Modifier
                         .fillMaxSize()
                         .zIndex(layers.indexOf(layer).toFloat())
-                        .graphicsLayer { alpha = layer.alpha.value }
-                        .leaving(!isActive),
+                        .graphicsLayer {
+                            alpha = layer.alpha.value
+                            translationX = slide.offsetOf(layer.slot)
+                        }.leaving(!isActive),
                 ) {
                     if (session != null) {
                         // The page stays clear of the status bar, which shows the page's top edge
@@ -109,8 +116,24 @@ internal fun PageStage(
                 }
             }
         }
+        for (face in stack.faces) {
+            key(face) {
+                PageFaceContent(
+                    face = face,
+                    newTabPage = newTabPage,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(layers.size.toFloat())
+                            .graphicsLayer { translationX = slide.offsetOf(face.slot) },
+                )
+            }
+        }
     }
 }
+
+/** What shows between two pages as they slide, of Fetch's own background. */
+private val SLIDE_GAP = 16.dp
 
 /** The cover a page had while its tab was active. Not state: it changes as its page composes. */
 private class KeptCover(
@@ -119,7 +142,7 @@ private class KeptCover(
 
 /** For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. */
 @Composable
-private fun Modifier.leaving(isLeaving: Boolean): Modifier {
+internal fun Modifier.leaving(isLeaving: Boolean): Modifier {
     val focus = LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
     // Keys must not reach the last tab's page. Focus that has moved on, to the bar, stays there.

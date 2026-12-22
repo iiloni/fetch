@@ -76,6 +76,24 @@ holding the old page any longer. The fade has no slide: page-sized text moving u
 shimmers, and direction is left to gestures. With reduced motion the page is replaced at once,
 still only when the new one is there.
 
+**A swipe between tabs slides the pages; it does not blur them.** Swiping the pill sideways moves
+the open page and its neighbor with the finger, 16 dp apart (`PageSlide`). Every page has a slot
+on one strip and only the strip's position moves, so letting go, springing back and catching the
+strip again on its way change where it is heading and never make it jump. It lands on `pane`,
+started at the finger's speed but never fast enough to swing past the page. The page leaving is
+live. The one coming in wears a face (`PageFace`): the tab's last picture, a stand-in with its
+site's icon, or the new tab page itself. Opening its own surface during the drag would build a
+`GeckoView` on the drag's first frames and wake a tab the user may not go to, so the page is
+attached when the finger lets go, and the face fades once the page is in place and drawn. Until
+then the status bar's fill slides with its own page, the face carries its page's color or its
+picture's, and from halfway the system bars' icons and the bottom edge's color go over to the
+page coming in. The alternative, a blur and fade that progress with the drag, was not built. It
+would blur two page-sized layers again on every frame, since its radius follows the finger, where
+the slide only moves layers that are already drawn; it would need another look with live blur off
+and over a `SurfaceView`; and it shows less of where the swipe is going. One motion also needs no
+setting. Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
+the page as any other switch does.
+
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView
 renders through `BACKEND_TEXTURE_VIEW`, whose frames are part of the view hierarchy. With

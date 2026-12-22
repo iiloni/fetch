@@ -250,6 +250,7 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
  * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
  * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
+ * [swipeFollower] moves with the pill's sideways swipes.
  */
 @Composable
 fun BrowserBar(
@@ -270,6 +271,7 @@ fun BrowserBar(
     hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
+    swipeFollower: PillSwipeFollower? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -374,7 +376,7 @@ fun BrowserBar(
         val expandLabel = stringResource(R.string.bar_expand)
         // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
         val swipes =
-            rememberPillSwipeState(hasPreviousTab, hasNextTab, sideways = !expanded) { swipe ->
+            rememberPillSwipeState(hasPreviousTab, hasNextTab, sideways = !expanded, swipeFollower) { swipe ->
                 when (swipe) {
                     PillSwipe.NextTab -> actions.onSwipeToTab(1)
                     PillSwipe.PreviousTab -> actions.onSwipeToTab(-1)

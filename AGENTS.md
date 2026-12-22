@@ -31,7 +31,11 @@ show), and on a tab switch in either tier under the last tab's live page until t
 `PageStack`: at most 300 ms, then the new page fades in over it on the quick spring, or replaces it
 at once with reduced motion; tabs picked in quick succession never wait for each other's fades, and
 the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView` cut
-instead, under the cover; the status bar goes with the page in sight), the
+instead, under the cover; the status bar goes with the page in sight; a sideways swipe on the pill
+slides the pages with the finger instead (`PageSwipes` over `PageSlide`: each page in a slot of one
+strip, the page leaving live and the one coming in behind its `PageFace`, the tab's picture, a
+stand-in or the new tab page, until it is in place and drawn), except with reduced motion or a
+`SurfaceView`), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -52,7 +56,8 @@ URL pill, flying in from and out past that side, Back taking system Back's steps
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
 and switcher), pill gestures (`PillGestures`: in
-Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
+Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends (a
+`PillSwipeFollower` moves the pages with it), with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
