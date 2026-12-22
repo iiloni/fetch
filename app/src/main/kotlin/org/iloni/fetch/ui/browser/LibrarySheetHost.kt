@@ -35,6 +35,7 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
@@ -54,7 +55,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site }
  * by a Back gesture ([back]), which its owner handles. Opening a
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
- * sheet is for the active tab's [site], and closes when that tab no longer shows one.
+ * sheet is for the active tab's [site], and closes when that tab no longer shows one. [isPrivate] is
+ * whether they are opened from private browsing, whose typing the keyboard is asked not to learn from.
  */
 @Composable
 fun LibrarySheetHost(
@@ -66,6 +68,7 @@ fun LibrarySheetHost(
     modifier: Modifier = Modifier,
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
+    isPrivate: Boolean = false,
     back: BackPreview = rememberBackPreview(),
 ) {
     val motion = FetchTheme.motion
@@ -118,54 +121,56 @@ fun LibrarySheetHost(
                         .fillMaxHeight(SHEET_HEIGHT_FRACTION)
                         .swipeToDismiss(swipe)
                         .consumeTaps()
-                when (shown.sheet) {
-                    LibrarySheet.Bookmarks -> {
-                        BookmarksSheet(
-                            bookmarks = library.bookmarks,
-                            shortcuts = shortcuts,
-                            onOpen = onOpen,
-                            modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
-                        )
-                    }
-
-                    LibrarySheet.History -> {
-                        HistorySheet(
-                            history = library.history,
-                            cleaner = library.cleaner,
-                            onOpen = onOpen,
-                            modifier = sheetModifier.testTag(HISTORY_SHEET_TAG),
-                        )
-                    }
-
-                    LibrarySheet.Downloads -> {
-                        if (downloads != null) {
-                            DownloadsSheet(
-                                downloads = downloads,
-                                modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
+                KeyboardPrivacy(isPrivate) {
+                    when (shown.sheet) {
+                        LibrarySheet.Bookmarks -> {
+                            BookmarksSheet(
+                                bookmarks = library.bookmarks,
+                                shortcuts = shortcuts,
+                                onOpen = onOpen,
+                                modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
                             )
                         }
-                    }
 
-                    LibrarySheet.Site -> {
-                        shown.site?.let {
-                            SiteSheet(
-                                site = it,
-                                // As tall as its controls, unlike the lists: the page stays in sight.
-                                modifier =
-                                    Modifier
-                                        .widthIn(max = SHEET_MAX_WIDTH)
-                                        .fillMaxWidth()
-                                        .fillMaxHeight(SHEET_HEIGHT_FRACTION)
-                                        .wrapContentHeight(Alignment.Bottom)
-                                        .swipeToDismiss(swipe)
-                                        .consumeTaps()
-                                        .testTag(SITE_SHEET_TAG),
+                        LibrarySheet.History -> {
+                            HistorySheet(
+                                history = library.history,
+                                cleaner = library.cleaner,
+                                onOpen = onOpen,
+                                modifier = sheetModifier.testTag(HISTORY_SHEET_TAG),
                             )
                         }
-                    }
 
-                    null -> {
-                        Unit
+                        LibrarySheet.Downloads -> {
+                            if (downloads != null) {
+                                DownloadsSheet(
+                                    downloads = downloads,
+                                    modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
+                                )
+                            }
+                        }
+
+                        LibrarySheet.Site -> {
+                            shown.site?.let {
+                                SiteSheet(
+                                    site = it,
+                                    // As tall as its controls, unlike the lists: the page stays in sight.
+                                    modifier =
+                                        Modifier
+                                            .widthIn(max = SHEET_MAX_WIDTH)
+                                            .fillMaxWidth()
+                                            .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                                            .wrapContentHeight(Alignment.Bottom)
+                                            .swipeToDismiss(swipe)
+                                            .consumeTaps()
+                                            .testTag(SITE_SHEET_TAG),
+                                )
+                            }
+                        }
+
+                        null -> {
+                            Unit
+                        }
                     }
                 }
             }

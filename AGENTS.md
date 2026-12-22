@@ -154,6 +154,11 @@ peek, new tab, split view in Expanded, copy and share, with only the last two fo
 page) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
 button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
 split pane, by handing over its session, so nothing reloads).
+Text fields that can show in private
+browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
+`IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
+bar's pill, the library sheets, a tab group's name (by the group's mode) and the page prompts (by the
+asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another

@@ -34,6 +34,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.keyboardMayLearn
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
@@ -55,6 +56,7 @@ import org.iloni.fetch.ui.tabs.TAB_GRID_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -201,6 +203,20 @@ class TwoRowBarScreenTest {
         compose.onNodeWithTag(MENU_FIND_TAG).performClick()
         compose.onNodeWithTag(FIND_FIELD_TAG).assertIsFocused()
         assertEquals(root.center.x, bounds(BAR_TAG).center.x, 1f)
+    }
+
+    @Test
+    fun whatIsTypedFromAPrivateTabsCardIsNotLearnedFrom() {
+        show()
+        openTabs("One")
+        compose.runOnIdle { controller.openTab("https://secret.example/", isPrivate = true) }
+        compose.runOnIdle { engine.session.finishLoading(title = "Secret") }
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        assertFalse(compose.keyboardMayLearn())
+        back()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_FIND_TAG).performClick()
+        assertFalse(compose.keyboardMayLearn())
     }
 
     @Test

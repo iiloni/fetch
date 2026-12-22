@@ -130,6 +130,7 @@ import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.holdToName
@@ -540,67 +541,69 @@ fun BrowserBar(
                 label = "pill",
             ) { target ->
                 val resting = transition.targetState == EnterExitState.Visible
-                when (target) {
-                    PillContent.Card -> {
-                        BrowsingCard(
-                            page = page,
-                            strip = {
-                                TabStrip(
-                                    tabs = stripTabs,
-                                    isPrivate = isPrivate,
-                                    actions = stripActions,
-                                    list = cardList,
-                                    swipeable = resting,
-                                    lift = lift,
-                                    onCard = true,
+                KeyboardPrivacy(isPrivate) {
+                    when (target) {
+                        PillContent.Card -> {
+                            BrowsingCard(
+                                page = page,
+                                strip = {
+                                    TabStrip(
+                                        tabs = stripTabs,
+                                        isPrivate = isPrivate,
+                                        actions = stripActions,
+                                        list = cardList,
+                                        swipeable = resting,
+                                        lift = lift,
+                                        onCard = true,
+                                    )
+                                },
+                                modifier = Modifier.width(browsingWidth),
+                            ) {
+                                BrowsingRow(
+                                    page,
+                                    addresses,
+                                    tabCount = null,
+                                    isPrivate,
+                                    actions,
+                                    tabActions,
+                                    before = shownButtons.before.mapNotNull(pageActions::get),
+                                    after = shownButtons.after.mapNotNull(pageActions::get),
+                                    tooltips = tooltips,
+                                    enabled = resting,
+                                    outlined = true,
                                 )
-                            },
-                            modifier = Modifier.width(browsingWidth),
-                        ) {
-                            BrowsingRow(
+                            }
+                        }
+
+                        PillContent.Full -> {
+                            BrowsingPill(
                                 page,
                                 addresses,
-                                tabCount = null,
+                                tabCount.takeUnless { expanded },
                                 isPrivate,
                                 actions,
                                 tabActions,
+                                Modifier.width(browsingWidth),
                                 before = shownButtons.before.mapNotNull(pageActions::get),
                                 after = shownButtons.after.mapNotNull(pageActions::get),
                                 tooltips = tooltips,
+                                // Not again on its way out: a new tab's bar already has the address field.
                                 enabled = resting,
-                                outlined = true,
                             )
                         }
-                    }
 
-                    PillContent.Full -> {
-                        BrowsingPill(
-                            page,
-                            addresses,
-                            tabCount.takeUnless { expanded },
-                            isPrivate,
-                            actions,
-                            tabActions,
-                            Modifier.width(browsingWidth),
-                            before = shownButtons.before.mapNotNull(pageActions::get),
-                            after = shownButtons.after.mapNotNull(pageActions::get),
-                            tooltips = tooltips,
-                            // Not again on its way out: a new tab's bar already has the address field.
-                            enabled = resting,
-                        )
-                    }
+                        PillContent.Mini -> {
+                            MiniPill(page, addresses)
+                        }
 
-                    PillContent.Mini -> {
-                        MiniPill(page, addresses)
-                    }
+                        // Keyed to the tier: after a fold the field takes the keyboard back.
+                        PillContent.Editing -> {
+                            EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
 
-                    // Keyed to the tier: after a fold the field takes the keyboard back.
-                    PillContent.Editing -> {
-                        EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
-                    }
-
-                    PillContent.Find -> {
-                        FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        PillContent.Find -> {
+                            FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                        }
                     }
                 }
             }
