@@ -31,7 +31,13 @@ show), and on a tab switch in either tier under the last tab's live page until t
 `PageStack`: at most 300 ms, then the new page fades in over it on the quick spring, or replaces it
 at once with reduced motion; tabs picked in quick succession never wait for each other's fades, and
 the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView` cut
-instead, under the cover, while a new tab's page brings itself in over the last one; the status bar goes with the page in sight), the
+instead, under the cover, while a new tab's page brings itself in over the last one; the status bar
+goes with the page in sight; a sideways swipe on the pill
+slides the pages with the finger instead (`PageSwipes` over `PageSlide`: each page in a slot of one
+strip, the page leaving live and the one coming in behind its `PageFace`, the tab's picture, a
+stand-in or the new tab page, until it is in place and drawn, both drawn back a little into
+round-cornered cards on the way, `Modifier.slidingPage`), except with reduced motion or a
+`SurfaceView`), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -56,7 +62,9 @@ URL pill, flying in from and out past that side, Back taking system Back's steps
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
 and switcher), pill gestures (`PillGestures`: in
-Compact, swipe sideways to the adjacent tab, following the finger with rubber-band ends, with
+Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
+`PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
+(`AddressSlide`, off the pages' own strip), with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
@@ -321,7 +329,9 @@ self-updater reads. `app/build.gradle.kts` signs preview and stable release buil
 `ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
 `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
-any Kotlin or compileSdk raise it needs.
+any Kotlin or compileSdk raise it needs. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
+the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version, and flags
+upstream changes to the files `detector.js` and `sites.js` are ported from.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout
@@ -333,7 +343,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView bump helper, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
@@ -480,8 +490,8 @@ host-wide slot pool shared with the companion repos (see `WORKTREES.md`).
 - `devRelease` is signed with the debug key for `dev.sh android --static`; `previewRelease`
   and `stableRelease` stay unsigned outside the release workflow (ADR 0005). Never put a
   signing config on the release build type: it would override the flavors'.
-- The Android SDK packages are installed in `ci.yml`, `release.yml` and `geckoview-bump.yml`;
-  move all three with `compileSdk` or the build tools.
+- The Android SDK packages are installed in `ci.yml`, `release.yml`, `geckoview-bump.yml` and
+  `darkreader-bump.yml`; move all four with `compileSdk` or the build tools.
 - Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a
   channel's source set, which would override them. Change `branding/` (the owner's package) and
   run `./scripts/dev.sh icons`.

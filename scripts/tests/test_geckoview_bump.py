@@ -1,9 +1,12 @@
-"""Tests for scripts/geckoview-bump.py, the weekly GeckoView bump's helper. No network."""
+"""Tests for scripts/geckoview-bump.py, the weekly GeckoView bump's helper, and for the steps of
+its workflow that look up its PRs and commit the result. No network."""
 
 import importlib.util
 import io
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +21,13 @@ bump = importlib.util.module_from_spec(spec)
 # Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
 sys.modules[spec.name] = bump
 spec.loader.exec_module(bump)
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover - depends on the host
+    yaml = None
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        raise
 
 CATALOG = (ROOT / "gradle" / "libs.versions.toml").read_text(encoding="utf-8")
 
@@ -120,6 +130,8 @@ class RequirementsTest(unittest.TestCase):
         self.assertIn("Raise `kotlin`", actions[0])
         self.assertIn("2.5.0", actions[0])
         self.assertIn("`platforms;android-37.3`", actions[1])
+        for workflow in ("ci.yml", "release.yml", "geckoview-bump.yml", "darkreader-bump.yml"):
+            self.assertIn(f"`{workflow}`", actions[1])
         actions, _ = bump.compatibility(self.catalog, bump.Requirements("2.4.21", (38, 0), []))
         self.assertIn("minCompileSdk` 38.0", actions[0])
 
@@ -270,6 +282,231 @@ class MainTest(unittest.TestCase):
         self.assertIn("### Compatibility", text)
         self.assertNotIn("## Validation", text)
         self.assertNotIn("## Review notes", text)
+
+
+# Stands in for `gh`: answers `gh api .../pulls` from a JSON file the way GitHub filters it, a page
+# per PR with --paginate, and records any other command.
+GH = """\
+import json, subprocess, sys
+from pathlib import Path
+
+root, args = Path(sys.argv[1]), sys.argv[2:]
+if args[0] != "api":
+    with (root / "gh.log").open("a") as log:
+        log.write(json.dumps(args) + "\\n")
+    sys.exit()
+assert args[args.index("--method") + 1] == "GET" and "repos/someone/fetch/pulls" in args, args
+fields = dict(args[at + 1].split("=", 1) for at, arg in enumerate(args) if arg == "-f")
+wanted = fields.get("state", "open")
+pulls = [
+    pull
+    for pull in json.loads((root / "pulls.json").read_text())
+    if wanted in ("all", pull["state"])
+    and fields.get("head", pull["head"]["label"]) == pull["head"]["label"]
+    and fields.get("base", pull["base"]["ref"]) == pull["base"]["ref"]
+]
+for page in ([[pull] for pull in pulls] or [[]]) if "--paginate" in args else [pulls]:
+    text = json.dumps(page)
+    if "--jq" in args:
+        jq = ["jq", "--raw-output", args[args.index("--jq") + 1]]
+        text = subprocess.run(jq, input=text, capture_output=True, text=True, check=True).stdout
+    sys.stdout.write(text)
+"""
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+@unittest.skipIf(shutil.which("jq") is None and os.environ.get("GITHUB_ACTIONS") != "true", "jq is not installed.")
+class WorkflowStepsTest(unittest.TestCase):
+    """Runs the workflow's own steps against a local origin and a stand-in for GitHub's PRs."""
+
+    FIRST, SECOND = "998.0.20270112000000", "999.0.20270209000000"
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        workflow = yaml.safe_load((ROOT / ".github/workflows/geckoview-bump.yml").read_text())
+        self.branch = workflow["env"]["BRANCH"]
+        self.steps = {step.get("name"): step.get("run") for job in ("plan", "pr") for step in workflow["jobs"][job]["steps"]}
+        self.checkout = self.root / "checkout"
+        self.toml = self.checkout / "gradle/libs.versions.toml"
+        self.toml.parent.mkdir(parents=True)
+        self.toml.write_text(CATALOG)
+        self.output = self.root / "output"
+        (self.root / "bin").mkdir()
+        (self.root / "gh.py").write_text(GH)
+        gh = self.root / "bin/gh"
+        gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I "{self.root}/gh.py" "{self.root}" "$@"\n')
+        gh.chmod(0o755)
+        self.pulls()
+        self.environment = {
+            "PATH": f"{gh.parent}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "someone/fetch",
+            "GITHUB_REPOSITORY_OWNER": "someone",
+            "HOME": str(self.root),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GITHUB_OUTPUT": str(self.output),
+            "GITHUB_STEP_SUMMARY": str(self.root / "summary"),
+            "RUNNER_TEMP": str(self.root),
+            "BRANCH": self.branch,
+            "BASE": "main",
+            "VERSION": self.FIRST,
+            "CHECK": "success",
+            "CHECK_URL": "https://example.com/run",
+        }
+        self.git("init", "--quiet", "--initial-branch=main")
+        self.git("config", "user.name", "someone")
+        self.git("config", "user.email", "someone@example.com")
+        self.git("add", ".")
+        self.git("commit", "--quiet", "-m", "start")
+        self.git("init", "--quiet", "--bare", str(self.root / "origin.git"))
+        self.git("remote", "add", "origin", str(self.root / "origin.git"))
+        self.git("push", "--quiet", "origin", "main")
+        self.environment["SHA"] = self.git("rev-parse", "HEAD")
+
+    def git(self, *args):
+        result = subprocess.run(
+            ["git", *args], cwd=self.checkout, env=self.environment, capture_output=True, text=True, check=True
+        )
+        return result.stdout.strip()
+
+    def pull(self, state, sha="", owner="someone", number=1, merged_at=None, version=None):
+        return {
+            "number": number,
+            "state": state,
+            "title": f"chore(engine): bump GeckoView to {version or self.FIRST}",
+            "merged_at": merged_at,
+            "head": {"label": f"{owner}:{self.branch}", "sha": sha},
+            "base": {"ref": "main"},
+        }
+
+    def pulls(self, *pulls):
+        (self.root / "pulls.json").write_text(json.dumps(pulls))
+
+    def step(self, name, **environment):
+        # As GitHub runs `shell: bash`.
+        self.output.write_text("")
+        result = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", self.steps[name]],
+            cwd=self.checkout,
+            env={**self.environment, **environment},
+            capture_output=True,
+            text=True,
+        )
+        return result, dict(line.split("=", 1) for line in self.output.read_text().splitlines())
+
+    def commit(self, version):
+        """The commit step in a clean checkout of the planned commit, as the job starts with."""
+        self.git("switch", "--quiet", "--force", "--detach", self.environment["SHA"])
+        return self.step("Commit the bump", VERSION=version)
+
+    def push(self, outputs):
+        result, _ = self.step("Push the branch", LEASE=outputs["lease"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def by_hand(self, *args):
+        """Someone's commit on the bump branch, pushed; returns it."""
+        self.git("switch", "--quiet", "-C", self.branch)
+        self.git("commit", "--quiet", *args)
+        self.git("push", "--quiet", "--force", "origin", self.branch)
+        return self.git("rev-parse", "HEAD")
+
+    def as_someone(self):
+        # The commit step configured the bot's name for the checkout.
+        self.git("config", "user.name", "someone")
+        self.git("config", "user.email", "someone@example.com")
+
+    def assert_refuses_to_overwrite(self):
+        result, outputs = self.commit(self.SECOND)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("commits from someone other than this workflow", result.stdout, result.stderr)
+        self.assertEqual(outputs, {})
+
+    def test_commits_and_pushes_only_the_version_line(self):
+        result, outputs = self.commit(self.FIRST)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(outputs, {"push": "true", "lease": ""})
+        self.assertEqual(self.git("diff", "--numstat", "HEAD~1").split(), ["1", "1", "gradle/libs.versions.toml"])
+        self.assertEqual(bump.catalog_versions(self.toml.read_text())["geckoview"], self.FIRST)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), f"chore(engine): bump GeckoView to {self.FIRST}")
+        self.push(outputs)
+        self.assertEqual(self.git("ls-remote", "origin", self.branch).split()[0], self.git("rev-parse", "HEAD"))
+
+    def test_the_same_bump_is_not_pushed_twice_and_a_newer_one_replaces_it(self):
+        _, outputs = self.commit(self.FIRST)
+        self.push(outputs)
+        first = self.git("rev-parse", "HEAD")
+        self.pulls(self.pull("open", first))
+        result, outputs = self.commit(self.FIRST)
+        self.assertEqual((result.returncode, outputs), (0, {"push": "false"}), result.stderr)
+        _, outputs = self.commit(self.SECOND)
+        self.assertEqual(outputs, {"push": "true", "lease": first})
+        self.push(outputs)
+        self.assertEqual(self.git("rev-list", "--count", "main..HEAD"), "1")
+
+    def test_never_overwrites_someone_elses_commits(self):
+        tip = self.by_hand("--allow-empty", "-m", "by hand")
+        for name, pulls in {
+            "no PR": [],
+            "an open PR": [self.pull("open", tip)],
+            "reopened as another PR": [self.pull("open", tip), self.pull("closed", tip)],
+            "a PR closed at an earlier commit": [self.pull("closed", "c" * 40)],
+            "a fork's closed PR": [self.pull("closed", tip, owner="fork")],
+        }.items():
+            with self.subTest(name):
+                self.pulls(*pulls)
+                self.as_someone()
+                self.assert_refuses_to_overwrite()
+
+    def test_never_overwrites_the_bots_commit_once_someone_amended_it(self):
+        _, outputs = self.commit(self.FIRST)
+        self.push(outputs)
+        self.as_someone()
+        self.by_hand("--amend", "-m", "with the Kotlin raise")
+        self.assertIn("github-actions[bot]", self.git("log", "-1", "--format=%ae"))
+        self.assert_refuses_to_overwrite()
+
+    def test_replaces_a_branch_left_over_from_a_closed_pr(self):
+        # Even one that holds the version already: the commits beside it were not tested.
+        (self.checkout / "more").write_text("by hand\n")
+        self.toml.write_text(bump.set_catalog_version(CATALOG, "geckoview", self.FIRST))
+        self.git("add", ".")
+        tip = self.by_hand("-m", "by hand")
+        # A fork's open PR from a branch of the same name does not hold it back.
+        self.pulls(self.pull("open", tip, owner="fork"), self.pull("closed", tip))
+        for version in (self.SECOND, self.FIRST):
+            with self.subTest(version):
+                result, outputs = self.commit(version)
+                self.assertEqual((result.returncode, outputs), (0, {"push": "true", "lease": tip}), result.stderr)
+        self.push(outputs)
+        self.assertEqual(self.git("diff", "--name-only", "main..HEAD"), "gradle/libs.versions.toml")
+
+    def test_only_its_own_unmerged_pr_declines_a_version(self):
+        closed = self.pull("closed")
+        for name, pulls, declined in (
+            ("none", [], "false"),
+            ("closed unmerged", [self.pull("closed", version=self.SECOND), closed], "true"),
+            ("merged", [self.pull("closed", merged_at="2027-01-13T00:00:00Z")], "false"),
+            ("another version", [self.pull("closed", version=self.SECOND)], "false"),
+            ("still open", [self.pull("open")], "false"),
+            ("a fork's", [self.pull("closed", owner="fork")], "false"),
+        ):
+            with self.subTest(name):
+                self.pulls(*pulls)
+                result, outputs = self.step("Skip a declined version")
+                self.assertEqual((result.returncode, outputs), (0, {"declined": declined}), result.stderr)
+
+    def test_updates_its_own_open_pr_and_never_a_forks(self):
+        fork, own = self.pull("open", owner="fork", number=7), self.pull("open", number=8)
+        (self.root / "body").mkdir()
+        for pulls, command in (([fork], ["pr", "create"]), ([fork, own], ["pr", "edit", "8"])):
+            with self.subTest(command):
+                self.pulls(*pulls)
+                (self.root / "body/pr-body.md").write_text("## Change\n")
+                (self.root / "gh.log").unlink(missing_ok=True)
+                result, _ = self.step("Open or update the pull request")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                (ran,) = [json.loads(line) for line in (self.root / "gh.log").read_text().splitlines()]
+                self.assertEqual(ran[: len(command)], command)
 
 
 if __name__ == "__main__":

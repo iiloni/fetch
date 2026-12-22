@@ -137,9 +137,9 @@ fun resolvePillSwipe(
     }
 
 /**
- * Where the pill is drawn while dragged [drag] pixels on [axis]. Sideways toward a tab it
- * follows the finger; toward the end of the tabs, and upward, it stretches with resistance
- * and never further than [PillSwipePolicy.stretch], so it feels held rather than stuck.
+ * How far a drag of [drag] pixels on [axis] pulls: the pill upward, the pages and addresses
+ * sideways. Toward a tab they follow the finger; toward the end of the tabs, and upward, they stretch with resistance
+ * and never further than [PillSwipePolicy.stretch], so they feel held rather than stuck.
  */
 fun pillDragOffset(
     axis: PillDragAxis,
@@ -165,6 +165,24 @@ fun pillDragOffset(
         }
     }
 
+/** Moves with the sideways swipes on the pill as they happen: the pages, and the addresses with them. */
+interface PillSwipeFollower {
+    /**
+     * The finger has pulled [offsetX] pixels to the side: all the way it went toward a tab,
+     * resisting toward the end of the tabs ([pillDragOffset]).
+     */
+    fun onDrag(offsetX: Float)
+
+    /**
+     * The drag that [onDrag] followed is over, the finger moving at [velocityX] pixels per second:
+     * [swipe] says which tab it goes to, before that tab is selected, or [PillSwipe.None].
+     */
+    fun onRelease(
+        swipe: PillSwipe,
+        velocityX: Float,
+    )
+}
+
 /** Resistance that grows with distance and approaches [limit]. */
 internal fun rubberBand(
     distance: Float,
@@ -179,9 +197,9 @@ private const val RUBBER_BAND = 0.55f
 
 /**
  * Swipes on the pill: sideways to the adjacent tab, up to the tab switcher; the Expanded
- * tier's tab strip takes the same swipe up. The pill follows the finger ([offsetX],
- * [offsetY]), ticks once as the swipe passes the point where releasing
- * commits, and settles on the bar spring. Only a drag past the touch slop is taken, and it then
+ * tier's tab strip takes the same swipe up. Swiped up, it follows the finger
+ * ([offsetY]) and settles on the bar spring; swiped sideways, it stays put and has its [follower]
+ * move. It ticks once as the swipe passes the point where releasing commits. Only a drag past the touch slop is taken, and it then
  * consumes its moves, so the address, the tab count and the menu still get their taps, and a
  * swipe that starts on one of them cancels its tap instead of firing it.
  */
@@ -197,16 +215,15 @@ internal class PillSwipeState(
     /** Whether sideways swipes are taken; when not, sideways drags are left alone. */
     private val sideways: State<Boolean>,
     private val onSwipe: State<(PillSwipe) -> Unit>,
+    private val follower: State<PillSwipeFollower?>,
 ) {
-    var offsetX by mutableFloatStateOf(0f)
-        private set
     var offsetY by mutableFloatStateOf(0f)
         private set
 
     private var settling: Job? = null
 
     /**
-     * Must run on an element the drag does not move (before the [offsetX] translation in the
+     * Must run on an element the drag does not move (before the [offsetY] translation in the
      * modifier chain), or the finger's positions would shrink as the pill follows them.
      *
      * On [PointerEventPass.Main] the element's children see each move first, which suits the
@@ -222,6 +239,7 @@ internal class PillSwipeState(
             settling?.cancel()
             var total = travelled
             var result = PillSwipe.None
+            var followed = follower.value.takeIf { axis == PillDragAxis.Horizontal }
             try {
                 val velocity = VelocityTracker()
                 velocity.addPosition(down.uptimeMillis, down.position)
@@ -240,8 +258,8 @@ internal class PillSwipeState(
 
                 fun follow() {
                     val offset = pillDragOffset(axis, total, policy, hasPrevious.value, hasNext.value, layoutDirection)
-                    offsetX = offset.x
                     offsetY = offset.y
+                    followed?.onDrag(offset.x)
                 }
 
                 var armed = outcome() != PillSwipe.None
@@ -261,13 +279,14 @@ internal class PillSwipeState(
                 result = if (released) outcome(fling) else PillSwipe.None
                 // A flick that never reached the distance still gets its tick.
                 if (result != PillSwipe.None && !armed) tick(axis)
+                followed?.onRelease(result, fling.x)
+                followed = null
                 if (result != PillSwipe.None) onSwipe.value(result)
             } finally {
+                followed?.onRelease(PillSwipe.None, velocityX = 0f)
                 // Also when the gesture is cut short (the bar hides mid-drag), so the pill never
-                // stays where the finger left it. A new tab's pill comes in from the side the
-                // swipe came from.
-                val switchedTab = result == PillSwipe.NextTab || result == PillSwipe.PreviousTab
-                settle(fromX = if (switchedTab) -sign(total.x) * policy.tabDistance * ENTRY_FRACTION else offsetX)
+                // stays where the finger left it.
+                settle()
             }
         }
     }
@@ -323,8 +342,8 @@ internal class PillSwipeState(
 
     /**
      * Calls [onDrag] for each move of the drag led by [pointer] on [pass], passing the lead to
-     * another finger when it lifts, until the last finger lifts (true) or another handler takes
-     * the drag first (false).
+     * another finger when it lifts, until the last finger lifts (true) or another handler or the
+     * system (its back gesture) takes the drag first (false).
      */
     private suspend fun AwaitPointerEventScope.followDrag(
         pointer: PointerId,
@@ -336,6 +355,8 @@ internal class PillSwipeState(
             val event = awaitPointerEvent(pass)
             val change = event.changes.firstOrNull { it.id == lead } ?: return false
             if (change.changedToUpIgnoreConsumed()) {
+                // A cancelled gesture arrives as fingers lifting, already consumed.
+                if (change.isConsumed) return false
                 lead = event.changes.firstOrNull { it.pressed }?.id ?: return true
                 continue
             }
@@ -344,15 +365,11 @@ internal class PillSwipeState(
         }
     }
 
-    private fun settle(fromX: Float) {
+    private fun settle() {
         settling?.cancel()
-        offsetX = fromX
         val fromY = offsetY
         settling =
-            scope.launch {
-                launch { animate(fromY, 0f, animationSpec = motion.bar()) { value, _ -> offsetY = value } }
-                animate(fromX, 0f, animationSpec = motion.bar()) { value, _ -> offsetX = value }
-            }
+            scope.launch { animate(fromY, 0f, animationSpec = motion.bar()) { value, _ -> offsetY = value } }
     }
 
     private fun tick(axis: PillDragAxis) {
@@ -366,13 +383,14 @@ internal class PillSwipeState(
 
 /**
  * [PillSwipeState] for the pill, reading the latest tab neighbors, whether [sideways] swipes
- * are on, and the callback at each swipe.
+ * are on, the callback at each swipe, and the [follower] that moves with sideways ones.
  */
 @Composable
 internal fun rememberPillSwipeState(
     hasPrevious: Boolean,
     hasNext: Boolean,
     sideways: Boolean,
+    follower: PillSwipeFollower? = null,
     onSwipe: (PillSwipe) -> Unit,
 ): PillSwipeState {
     val scope = rememberCoroutineScope()
@@ -384,6 +402,7 @@ internal fun rememberPillSwipeState(
     val next = rememberUpdatedState(hasNext)
     val horizontal = rememberUpdatedState(sideways)
     val swipe = rememberUpdatedState(onSwipe)
+    val following = rememberUpdatedState(follower)
     return remember(scope, density, layoutDirection, haptics, motion) {
         PillSwipeState(
             scope,
@@ -395,6 +414,7 @@ internal fun rememberPillSwipeState(
             next,
             horizontal,
             swipe,
+            following,
         )
     }
 }
@@ -412,6 +432,3 @@ private data class SwipeStart(
     val axis: PillDragAxis,
     val travelled: Offset,
 )
-
-/** How far to the side the new tab's pill starts, as a share of the switch distance. */
-private const val ENTRY_FRACTION = 0.6f

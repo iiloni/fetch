@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -57,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -109,6 +112,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
+import org.iloni.fetch.ui.bar.AddressSlide
 import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
 import org.iloni.fetch.ui.bar.BarAnchor
@@ -137,6 +141,7 @@ import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
+import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
@@ -421,6 +426,8 @@ fun BrowserScreen(
     // stacked: the new page then shows at once, under its cover until it has drawn.
     var switcherWasOpen by remember { mutableStateOf(false) }
     SideEffect { switcherWasOpen = switcherOpen }
+    val cutsPages =
+        switcherOpen || switcherWasOpen || pictureInPicture || !debug.renderBackend.supportsBackdropBlur
     val pageStack =
         rememberPageStack(
             PageContent(
@@ -430,7 +437,7 @@ fun BrowserScreen(
                 showsNewTabPage = showNewTabPage,
                 opening = openingUrl != null,
             ),
-            cut = switcherOpen || switcherWasOpen || pictureInPicture || !debug.renderBackend.supportsBackdropBlur,
+            cut = cutsPages,
             arriving = newTab.bringsIn(tabs.activeTabId),
         )
     // The page the user sees, which the status bar goes with: for a moment, the last tab's.
@@ -441,6 +448,7 @@ fun BrowserScreen(
     // Fetch's new tab page paints its own background under the status bar.
     val statusBarEdge = !shownPage.isBlank && !shownPage.isFullScreen && !pictureInPicture
     val pageEdge = rememberFetchPageEdge()
+    val knownColors = remember { KnownPageColors() }
     val pageColors =
         rememberPageColors(
             shownSession,
@@ -448,15 +456,25 @@ fun BrowserScreen(
             url = shownPage.url,
             sampling =
                 statusBarEdge && !pageCovered,
+            known = knownColors,
             isDarkened = darkSite.isDarkened,
         )
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
-    val pageBehindBars = statusBarEdge && !covered && !switcherOpen
+    // Halfway through a swipe to another tab, the bars go over to its page.
+    val leaning = pageStack.leaning
+    val pageBehindBars = (leaning != null || statusBarEdge) && !covered && !switcherOpen
+    val bottomColor = if (leaning != null) knownColors[leaning.tab.tabId]?.bottom else pageColors?.bottom
+    val topColor =
+        when {
+            leaning != null -> leaning.topColor
+            atPageTop -> pageColors?.veryTop
+            else -> pageColors?.background
+        }
     SystemBarIcons(
-        overStatusBar = (if (atPageTop) pageColors?.veryTop else pageColors?.background).takeIf { pageBehindBars },
-        overNavigationBar = pageColors?.bottom.takeIf { pageBehindBars && librarySheet == null },
+        overStatusBar = topColor.takeIf { pageBehindBars },
+        overNavigationBar = bottomColor.takeIf { pageBehindBars && librarySheet == null },
     )
 
     // Back in the tab: the page's history, then the tab that opened this one or the app that
@@ -499,13 +517,7 @@ fun BrowserScreen(
     val chrome =
         PageChrome(
             label = label,
-            security =
-                when {
-                    page.isBlank -> PageSecurity.None
-                    page.isSecure -> PageSecurity.Secure
-                    page.url.startsWith("http:", ignoreCase = true) -> PageSecurity.NotSecure
-                    else -> PageSecurity.None
-                },
+            security = page.security,
             isLoading = page.isLoading,
             progress = page.progress,
             tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
@@ -521,6 +533,46 @@ fun BrowserScreen(
             )
         }
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
+
+    fun neighbor(delta: Int): PageNeighbor? {
+        if (activeIndex < 0) return null
+        val tab = tabs.tabs.getOrNull(activeIndex + delta) ?: return null
+        val item = stripTabs[activeIndex + delta]
+        return PageNeighbor(
+            tabId = tab.id,
+            isPrivate = tab.isPrivate,
+            showsNewTabPage = tab.isBlank,
+            card = TabCard(tab.id, item.title, item.host, isActive = false, url = tab.url),
+            topColor = knownColors[tab.id]?.takeIf { it.url == tab.url }?.background,
+        )
+    }
+    val pageSwipes =
+        rememberPageSwipes(
+            stack = pageStack,
+            pictures = pictures,
+            previous = neighbor(-1),
+            next = neighbor(1),
+            enabled = !cutsPages,
+        )
+
+    fun neighborChrome(delta: Int): PageChrome? {
+        if (activeIndex < 0) return null
+        val tab = tabs.tabs.getOrNull(activeIndex + delta) ?: return null
+        return PageChrome(
+            label = addressLabel(tab.url, searchTemplate),
+            // Only what the engine says of a page it has open: an address alone proves nothing.
+            security = controller.pageOf(tab.id)?.security ?: PageSecurity.None,
+        )
+    }
+    val nextIsRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val addressOffset =
+        remember(pageStack) { { pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f } }
+    val addresses =
+        AddressSlide(
+            left = neighborChrome(if (nextIsRight) -1 else 1),
+            right = neighborChrome(if (nextIsRight) 1 else -1),
+            offset = addressOffset,
+        )
 
     CompositionLocalProvider(
         LocalFavicons provides controller.favicons,
@@ -579,14 +631,23 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            FetchStatusBarEdge(
-                visible = statusBarEdge,
-                modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
-                page = pageEdge,
-                pageColor = pageColors?.veryTop,
-                backgroundColor = pageColors?.background,
-                covered = { statusBarCovered.floatValue },
-            )
+            // It slides with its page. The page a swipe brings in has its own, which fades in over
+            // its face's rather than from the color of the page before it.
+            val shownSlot = pageStack.shown?.slot ?: 0
+            key(shownSlot) {
+                var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
+                LaunchedEffect(Unit) { entered = true }
+                Box(Modifier.fillMaxSize().slidingPage(pageStack.slide, shownSlot)) {
+                    FetchStatusBarEdge(
+                        visible = statusBarEdge && entered,
+                        modifier = Modifier.align(Alignment.TopCenter).testTag(STATUS_BAR_EDGE_TAG),
+                        page = pageEdge,
+                        pageColor = pageColors?.veryTop,
+                        backgroundColor = pageColors?.background,
+                        covered = { statusBarCovered.floatValue },
+                    )
+                }
+            }
             BarEdge(
                 visible =
                     barEdgeVisible(
@@ -597,7 +658,7 @@ fun BrowserScreen(
                     ),
                 anchor = barAnchor,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                pageColor = pageColors?.bottom,
+                pageColor = bottomColor,
             )
             PullRefreshIndicator(pull.state, Modifier.align(Alignment.TopCenter))
             if (editing && !showNewTabPage) {
@@ -695,6 +756,8 @@ fun BrowserScreen(
                             canGoBack = tabBack != null,
                             canGoForward = page.canGoForward,
                         ),
+                    swipeFollower = pageSwipes,
+                    addresses = addresses,
                 )
             }
             // Above Back / Forward while they show, so the two never overlap.
@@ -1139,12 +1202,21 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
     }
 }
 
+private val EngineSessionState.security: PageSecurity
+    get() =
+        when {
+            isBlank -> PageSecurity.None
+            isSecure -> PageSecurity.Secure
+            url.startsWith("http:", ignoreCase = true) -> PageSecurity.NotSecure
+            else -> PageSecurity.None
+        }
+
 /**
  * The colors along the edges of [session]'s page at [url], in [tab], while [sampling], or null
  * until they are known. They are read back once the page settles (it loads, changes title, stops
  * scrolling or is darkened, [isDarkened]), and again a moment later, for what a page paints after that. While it scrolls they are
  * read every [PAGE_SCROLL_SAMPLE_MS], often enough to keep up with its background without making
- * every frame wait for a readback. Each tab keeps its page's colors, so coming back to the tab, or to the very
+ * every frame wait for a readback. Each tab keeps its page's colors ([known]), so coming back to the tab, or to the very
  * top, shows them at once.
  */
 @Composable
@@ -1153,10 +1225,9 @@ private fun rememberPageColors(
     tab: String?,
     url: String,
     sampling: Boolean,
+    known: KnownPageColors,
     isDarkened: Boolean,
 ): PageColors? {
-    // By tab, not session, so a closed tab's session is not kept.
-    val known = remember { mutableStateMapOf<String, PageColors>() }
     LaunchedEffect(session, tab, sampling, isDarkened) {
         if (session == null || tab == null || !sampling) return@LaunchedEffect
 
@@ -1165,7 +1236,6 @@ private fun rememberPageColors(
             atTop: Boolean,
         ) {
             val colors = session.samplePageEdgeColors() ?: return
-            if (known.size >= REMEMBERED_PAGE_COLORS && tab !in known) known.clear()
             val veryTop = if (atTop) Color(colors.top) else known[tab]?.takeIf { it.url == url }?.veryTop
             known[tab] = PageColors(url, veryTop, Color(colors.background), Color(colors.bottom))
         }
@@ -1187,6 +1257,22 @@ private fun rememberPageColors(
         }
     }
     return tab?.let { known[it] }?.takeIf { it.url == url }
+}
+
+/** The colors of each tab's page. By tab, not session, so a closed tab's session is not kept. */
+@Stable
+private class KnownPageColors {
+    private val colors = mutableStateMapOf<String, PageColors>()
+
+    operator fun get(tab: String): PageColors? = colors[tab]
+
+    operator fun set(
+        tab: String,
+        page: PageColors,
+    ) {
+        if (colors.size >= REMEMBERED_PAGE_COLORS && tab !in colors) colors.clear()
+        colors[tab] = page
+    }
 }
 
 private data class PageColors(
