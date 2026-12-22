@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
@@ -124,6 +127,11 @@ private fun <T> DropdownOptions(
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val density = LocalDensity.current
+    val windowHeight =
+        with(density) {
+            LocalWindowInfo.current.containerSize.height
+                .toDp()
+        }
     val position =
         remember(density) {
             with(density) { DropdownPosition(margin = SHADOW_MARGIN.roundToPx(), gap = OPTIONS_GAP.roundToPx()) }
@@ -138,8 +146,10 @@ private fun <T> DropdownOptions(
             modifier =
                 Modifier
                     .padding(SHADOW_MARGIN)
+                    .heightIn(max = windowHeight)
                     .fetchPopover(popover) { TransformOrigin(position.originX, if (position.above) 1f else 0f) }
                     .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.card)
+                    .verticalScroll(rememberScrollState())
                     .padding(spacing.pillInset)
                     .width(IntrinsicSize.Max)
                     .selectableGroup(),
@@ -181,10 +191,10 @@ private fun <T> DropdownOptions(
 }
 
 /**
- * Below the chosen option with their ends in line, or above it where the window ends first. The
- * options have [margin] around them for their shadow, which takes no part in placing them.
+ * Below the chosen option with their ends in line, or above it where only that has the room; in a
+ * window too short for either, over the row on the roomier side, but never outside the window. The options have [margin] around them for their shadow, which takes no part in placing them.
  */
-private class DropdownPosition(
+internal class DropdownPosition(
     private val margin: Int,
     private val gap: Int,
 ) : PopupPositionProvider {
@@ -203,8 +213,10 @@ private class DropdownPosition(
         originX = if (ltr) 1f else 0f
         val x = if (ltr) anchorBounds.right - popupContentSize.width + margin else anchorBounds.left - margin
         val height = popupContentSize.height - margin * 2
-        above = anchorBounds.bottom + gap + height > windowSize.height
-        val top = if (above) anchorBounds.top - gap - height else anchorBounds.bottom + gap
+        val fitsBelow = anchorBounds.bottom + gap + height <= windowSize.height
+        above = !fitsBelow && anchorBounds.top > windowSize.height - anchorBounds.bottom
+        val preferred = if (above) anchorBounds.top - gap - height else anchorBounds.bottom + gap
+        val top = preferred.coerceIn(0, (windowSize.height - height).coerceAtLeast(0))
         return IntOffset(x, top - margin)
     }
 }

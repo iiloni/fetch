@@ -58,6 +58,23 @@ class SiteModeNavigationTest {
     }
 
     @Test
+    fun aSiteLeftForAnotherAndReturnedToByScriptGetsItsOwnLayoutBack() {
+        assertTrue(follow("https://shop.example/", choice = true))
+        assertFalse(redirect("https://pay.test/"))
+        assertTrue(redirect("https://shop.example/done", choice = true))
+    }
+
+    @Test
+    fun twoSitesSendingTheTabBackAndForthSettleOnOneLayout() {
+        follow("https://shop.example/", choice = true)
+        val layouts =
+            (1..10).flatMap {
+                listOf(redirect("https://pay.test/"), redirect("https://shop.example/", choice = true))
+            }
+        assertEquals(4, (listOf(true) + layouts).zipWithNext().count { (a, b) -> a != b })
+    }
+
+    @Test
     fun aHeldChoiceSurvivesRedirectsUntilTheUserMovesOn() {
         assertTrue(navigation.hold("https://m.shop.example/", desktop = true))
         assertTrue(redirect("https://www.shop.example/"))

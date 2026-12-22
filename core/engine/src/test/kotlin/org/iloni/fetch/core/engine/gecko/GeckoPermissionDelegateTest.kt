@@ -107,6 +107,18 @@ class GeckoPermissionDelegateTest {
     }
 
     @Test
+    fun aBlockedSiteNeverBringsUpAndroidsDialog() {
+        captures[pageUrl to false] = CapturePermissions(camera = SitePermissionChoice.Block)
+        val camera = RecordingCallback()
+        delegate().requestAppPermissions(listOf(Manifest.permission.CAMERA), camera::answer)
+        assertEquals(listOf(false), camera.answers)
+        assertNull(appQueue.current.value)
+
+        delegate().requestAppPermissions(listOf(Manifest.permission.RECORD_AUDIO), RecordingCallback()::answer)
+        assertTrue("only what is blocked", appQueue.current.value is EnginePermissionRequest.AndroidPermissions)
+    }
+
+    @Test
     fun approximateLocationStandsInForPrecise() {
         val chosen = RecordingCallback()
         delegate().requestAndroidPermissions(listOf(Manifest.permission.ACCESS_FINE_LOCATION), chosen::answer)

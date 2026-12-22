@@ -127,6 +127,51 @@ class GeckoSitePermissionsTest {
         }
 
     @Test
+    fun revokingOneEmbeddedSiteKeepsTheOthersBlocked() =
+        runTest {
+            fun cookies(
+                site: String,
+                value: Int,
+                isPrivate: Boolean = false,
+            ) = StoredPermission(NEWS, PermissionDelegate.PERMISSION_STORAGE_ACCESS, value, isPrivate, site)
+            val blocked = cookies("https://tracker.example", ContentPermission.VALUE_DENY)
+            val privatelyBlocked = cookies(LOGIN, ContentPermission.VALUE_DENY, isPrivate = true)
+            store.rows += listOf(blocked, privatelyBlocked)
+            store.gecko += cookies(LOGIN, ContentPermission.VALUE_ALLOW)
+            store.gecko += cookies("https://video.example", ContentPermission.VALUE_ALLOW)
+
+            val login = permissions.of(NEWS, isPrivate = false).first { it.thirdPartyUrl == LOGIN }
+            permissions.set(login, SitePermissionChoice.Block)
+
+            assertEquals(
+                "what Gecko allowed by itself is not made lasting",
+                setOf(blocked, privatelyBlocked, cookies(LOGIN, ContentPermission.VALUE_DENY)),
+                store.all().toSet(),
+            )
+        }
+
+    @Test
+    fun theAnswerClosestToTheEmbeddedSiteWins() =
+        runTest {
+            fun answer(
+                site: String,
+                value: Int,
+            ) {
+                store.rows +=
+                    StoredPermission(NEWS, PermissionDelegate.PERMISSION_STORAGE_ACCESS, value, thirdPartyOrigin = site)
+            }
+
+            suspend fun ask(site: String) =
+                permissions.choiceFor(PermissionQuestion(NEWS, SitePermissionKind.StorageAccess, false, site))
+            answer("https://foo.example", ContentPermission.VALUE_ALLOW)
+            answer("https://ads.foo.example", ContentPermission.VALUE_DENY)
+            assertEquals(SitePermissionChoice.Block, ask("https://ads.foo.example"))
+            assertEquals(SitePermissionChoice.Block, ask("https://eu.ads.foo.example"))
+            assertEquals(SitePermissionChoice.Allow, ask("https://foo.example"))
+            assertEquals(SitePermissionChoice.Allow, ask("https://cdn.foo.example"))
+        }
+
+    @Test
     fun theStoredAnswerIsFoundForTheSiteTheBrowsingAndTheEmbeddedSiteThatAsks() =
         runTest {
             store.rows += location(MAPS, ContentPermission.VALUE_DENY)

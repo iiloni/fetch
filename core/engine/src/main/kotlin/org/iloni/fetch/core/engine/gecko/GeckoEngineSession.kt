@@ -46,6 +46,8 @@ import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
+import org.json.JSONException
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -276,13 +278,16 @@ internal class GeckoEngineSession(
     /**
      * Gecko does not ask about pages from its history, so their layout is chosen here. What it last
      * told of its history is only trusted once that has caught up with the page showing.
+     * [offset] is 1 or -1.
      */
     private fun chooseHistoryMode(offset: Int) {
         val policy = desktopModePolicy ?: return
         val history = savedState ?: return
         val current = history.currentIndex
         if (history.getOrNull(current)?.uri != state.value.url) return
-        val destination = history.getOrNull(current + offset)?.uri ?: return
+        val used = history.usedEntries()
+        val index = historyDestination(current, offset, history.size) { used.getOrElse(it) { true } }
+        val destination = history.getOrNull(index)?.uri ?: return
         val navigation = LinkRequest(destination, isDirectNavigation = true).toNavigation() ?: return
         setDesktopMode(policy.wantsDesktop(navigation))
     }
@@ -1024,6 +1029,35 @@ private fun GeckoSession.SessionState.currentPage(): SavedPage? =
         // History this engine cannot read (from an older version): the session still restores.
         null
     }
+
+/** Whether the user did anything on each page of the history, which GeckoView only gives out serialized. */
+private fun GeckoSession.SessionState.usedEntries(): List<Boolean> =
+    try {
+        historyUse(toString())
+    } catch (_: JSONException) {
+        emptyList()
+    }
+
+internal fun historyUse(sessionState: String): List<Boolean> {
+    val entries = JSONObject(sessionState).optJSONObject("history")?.optJSONArray("entries") ?: return emptyList()
+    // Gecko takes an entry that does not say for one that was used.
+    return (0 until entries.length()).map { entries.optJSONObject(it)?.optBoolean("hasUserInteraction", true) ?: true }
+}
+
+/**
+ * Where Back ([offset] -1) or Forward (1) leads from the entry [current] of [count]. Gecko passes over
+ * pages the user never touched, so they cannot trap Back, but never over the first or last entry.
+ */
+internal fun historyDestination(
+    current: Int,
+    offset: Int,
+    count: Int,
+    wasUsed: (Int) -> Boolean,
+): Int {
+    var index = current + offset
+    while (index in 1 until count - 1 && !wasUsed(index)) index += offset
+    return index
+}
 
 private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {
     if (width <= maxWidthPx || maxWidthPx <= 0) return this

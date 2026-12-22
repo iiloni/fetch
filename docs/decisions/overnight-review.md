@@ -1059,3 +1059,8 @@ This updates FET-11's *Hero motion* and dock bullets.
   own do not. The layout and dark page choices still start private tabs off.
 - **The FET-13 rule that a link to another site keeps the wrong layout for one page no longer holds**
   (ADR 0003).
+- **Back and Forward pass over pages the user never touched, as Gecko decides**, so the layout is chosen
+  for the page that leaves Fetch on, read from the serialized history.
+- **Revoking cookies Gecko allowed by itself clears the host's permissions.** Blocks and everything
+  else come back, but other embedded sites that were allowed are asked about again: Gecko's passing
+  grants cannot be told from the user's.

@@ -73,7 +73,7 @@ internal class GeckoPermissionDelegate(
         session: GeckoSession,
         permissions: Array<out String>?,
         callback: PermissionDelegate.Callback,
-    ) = requestAndroidPermissions(permissions.orEmpty().toList()) { granted ->
+    ) = requestAppPermissions(permissions.orEmpty().toList()) { granted ->
         if (granted) callback.grant() else callback.reject()
     }
 
@@ -143,6 +143,26 @@ internal class GeckoPermissionDelegate(
                 )
             }
         }
+    }
+
+    /**
+     * Gecko wants [permissions] for a page. It asks for the camera and microphone before it asks
+     * about the site, so a site blocked from them is refused here, or Android's dialog would show.
+     */
+    internal fun requestAppPermissions(
+        permissions: List<String>,
+        answer: (granted: Boolean) -> Unit,
+    ) {
+        val site = capturePolicy.permissionsFor(pageUrl(), isPrivate)
+        val isBlocked =
+            permissions.filterNot(hasAndroidPermission).any {
+                when (it) {
+                    Manifest.permission.CAMERA -> site.camera == SitePermissionChoice.Block
+                    Manifest.permission.RECORD_AUDIO -> site.microphone == SitePermissionChoice.Block
+                    else -> false
+                }
+            }
+        if (isBlocked) answer(false) else requestAndroidPermissions(permissions, answer)
     }
 
     /** Grants at once what Fetch already holds; asks the user (through the app) for the rest. */

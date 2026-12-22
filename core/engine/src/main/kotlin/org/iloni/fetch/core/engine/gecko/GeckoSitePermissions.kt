@@ -111,10 +111,11 @@ internal class GeckoSitePermissions(
         val before = store.all()
         store.clearHost(webSiteOf(row.uri) ?: return)
         val kept = store.all().map { it.key }.toSet()
-        // Other permissions the host lost come back; other cookie permissions are asked for again.
+        // What else the host lost comes back, in both kinds of browsing. Allowed cookies are asked for
+        // again: Gecko's own passing grants look the same, and would come back for good.
         before
             .filter { it.key !in kept && it.kind != null }
-            .filter { it.kind != SitePermissionKind.StorageAccess }
+            .filter { it.kind != SitePermissionKind.StorageAccess || it.value == ContentPermission.VALUE_DENY }
             .forEach { store.set(it, it.value) }
         store.set(row, value)
     }
@@ -123,11 +124,18 @@ internal class GeckoSitePermissions(
     suspend fun choiceFor(question: PermissionQuestion): SitePermissionChoice =
         try {
             of(question.url, question.isPrivate)
-                .firstOrNull {
-                    it.kind == question.kind &&
+                .filter {
+                    it.kind == question.kind && it.choice != SitePermissionChoice.Ask &&
                         // Gecko writes the embedded site with or without its subdomain and private mark.
                         (question.thirdPartyUrl == null || sameHost(it.thirdPartyUrl, question.thirdPartyUrl))
-                }?.choice ?: SitePermissionChoice.Ask
+                }
+                // The answer closest to the embedded site is the one meant for it.
+                .minWithOrNull(
+                    compareBy(
+                        { -(it.thirdPartyUrl?.let(::permissionHost)?.length ?: 0) },
+                        { it.choice != SitePermissionChoice.Block },
+                    ),
+                )?.choice ?: SitePermissionChoice.Ask
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

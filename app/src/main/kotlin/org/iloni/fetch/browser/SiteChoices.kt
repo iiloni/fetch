@@ -51,7 +51,7 @@ internal class SiteChoices(
         choice: Boolean?,
     ) {
         if (isPrivate) {
-            if (choice == inherited(origin)) privateOwn -= origin else privateOwn[origin] = choice
+            if (choice == inherited(origin, isPrivate = true)) privateOwn -= origin else privateOwn[origin] = choice
             publish()
             return
         }
@@ -81,7 +81,7 @@ internal class SiteChoices(
         wanted: Boolean,
         otherwise: Boolean,
     ) {
-        val departsFromRegular = isPrivate && inherited(origin) != null
+        val departsFromRegular = inherited(origin, isPrivate) != null
         set(origin, isPrivate, wanted.takeIf { departsFromRegular || it != otherwise })
     }
 
@@ -89,7 +89,7 @@ internal class SiteChoices(
     fun reset(
         origin: String,
         isPrivate: Boolean,
-    ) = set(origin, isPrivate, if (isPrivate) inherited(origin) else null)
+    ) = set(origin, isPrivate, inherited(origin, isPrivate))
 
     /** Room reported the stored choices: they replace the copy here, but for changes still being written. */
     fun onStored(choices: Map<String, Boolean>) {
@@ -104,8 +104,11 @@ internal class SiteChoices(
         publish()
     }
 
-    /** What a private tab gets for the site when nothing was chosen in private browsing. */
-    private fun inherited(origin: String): Boolean? = if (privateFollowsRegular) sites.value.regular[origin] else null
+    /** The choice the site starts from, before any of its own: the regular one, in private browsing. */
+    fun inherited(
+        origin: String,
+        isPrivate: Boolean,
+    ): Boolean? = if (isPrivate && privateFollowsRegular) sites.value.regular[origin] else null
 
     private fun publish() {
         val regular = stored.with(unsaved)

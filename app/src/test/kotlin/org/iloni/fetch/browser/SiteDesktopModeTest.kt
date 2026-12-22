@@ -416,6 +416,40 @@ class SiteDesktopModeTest {
         }
 
     @Test
+    fun aLayoutPinnedInTheSiteSheetIsPinnedOnTheHostItsReloadLeadsTo() =
+        runTest {
+            start(LayoutTier.Compact)
+            sites.setDesktopMode("https://www.shop.example", true)
+            runCurrent()
+            val session = open("https://www.shop.example/")
+            controller.siteSettings.setDesktop(SiteInfo("https://www.shop.example"), false, reloadPage = true)
+            session.sendTo("https://m.shop.example/", isRedirect = true)
+            session.finishLoading()
+            assertEquals(
+                mapOf("https://www.shop.example" to false, "https://m.shop.example" to false),
+                sites.desktopModes.filterKeys { "shop" in it },
+            )
+            controller.onTierChanged(LayoutTier.Expanded)
+            assertFalse("it stays mobile on a wide screen", session.requestedDesktopMode)
+        }
+
+    @Test
+    fun resettingASiteLeavesTheChoiceOfTheHostItsReloadLeadsTo() =
+        runTest {
+            start(LayoutTier.Compact)
+            sites.setDesktopMode("https://www.shop.example", true)
+            sites.setDesktopMode("https://m.shop.example", true)
+            runCurrent()
+            val session = open("https://www.shop.example/")
+            controller.siteSettings.reset(SiteInfo("https://www.shop.example"), reloadPage = true)
+            assertFalse(session.requestedDesktopMode)
+            session.sendTo("https://m.shop.example/", isRedirect = true)
+            assertTrue("which that host then gets", session.requestedDesktopMode)
+            session.finishLoading()
+            assertEquals(mapOf("https://m.shop.example" to true), sites.desktopModes.filterKeys { "shop" in it })
+        }
+
+    @Test
     fun aLayoutChosenInSettingsWaitsForTheNextPage() =
         runTest {
             start(LayoutTier.Compact)

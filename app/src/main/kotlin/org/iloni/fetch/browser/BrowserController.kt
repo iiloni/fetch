@@ -461,7 +461,7 @@ class BrowserController(
         val desktop = !page.desktopMode
         val origin = siteOrigin(page.url)
         liveTab.origin = origin
-        liveTab.choice = MenuChoice(desktop)
+        liveTab.choice = LayoutChoice(desktop)
         // Reload first: a failed write points the tab back at the tier, for its next page.
         liveTab.session.setDesktopMode(desktop, reload = true)
         if (origin != null) rememberSiteMode(tab.isPrivate || liveTab.session.isPrivate, origin, desktop)
@@ -538,15 +538,17 @@ class BrowserController(
         /** The site of the last page whose mode was settled. */
         var origin: String? = null
 
-        /** The menu's choice, while the reload it started may still redirect to another site. */
-        var choice: MenuChoice? = null
+        /** The user's choice, while the reload it started may still redirect to another site. */
+        var choice: LayoutChoice? = null
 
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
     }
 
-    private class MenuChoice(
+    private class LayoutChoice(
         val desktop: Boolean,
+        /** Made in the site's settings, so kept even where the tier would choose the same. */
+        val isPinned: Boolean = false,
     ) {
         var sawLoading = false
     }
@@ -907,8 +909,12 @@ class BrowserController(
     /**
      * A site's choice changed in its settings. Every tab takes it from its next navigation, but
      * for the page on screen if it is of the site [reload] names, which reloads if its layout differs.
+     * If that leads to another host, a [choice] goes with it; without one, that host's own holds.
      */
-    private fun onDesktopChoiceChanged(reload: SiteInfo?) {
+    private fun onDesktopChoiceChanged(
+        reload: SiteInfo?,
+        choice: Boolean?,
+    ) {
         val tab = mutableTabs.value.activeTab
         val liveTab = tab?.let { live[it.id] }
         val page = liveTab?.session?.state?.value
@@ -918,7 +924,8 @@ class BrowserController(
                 siteOrigin(page.url) == reload.origin && page.desktopMode != wanted
         if (reloads) {
             liveTab.origin = reload.origin
-            liveTab.choice = MenuChoice(wanted)
+            liveTab.choice = choice?.let { LayoutChoice(it, isPinned = true) }
+            liveTab.navigation.hold(page.url, wanted)
             liveTab.session.setDesktopMode(wanted, reload = true)
         }
         applySiteModes(except = tab?.id.takeIf { reloads })
@@ -931,8 +938,8 @@ class BrowserController(
      * reloading could repeat a form or a one-time address, or loop between a site's mobile and
      * desktop hosts.
      *
-     * When the reload the menu started lands on another site (`m.` redirecting to `www.`),
-     * the menu's choice is remembered for that site too, as the user asked for it there.
+     * When the reload a choice started lands on another site (`m.` redirecting to `www.`),
+     * the choice is remembered for that site too, as the user asked for it there.
      */
     private fun followSiteMode(
         tabId: String,
@@ -947,7 +954,11 @@ class BrowserController(
             liveTab.origin = origin
             liveTab.choice = null
             if (choice != null && origin != null) {
-                rememberSiteMode(isPrivate, origin, choice.desktop)
+                if (choice.isPinned) {
+                    desktopChoices.set(origin, isPrivate, choice.desktop)
+                } else {
+                    rememberSiteMode(isPrivate, origin, choice.desktop)
+                }
                 applySiteModes(except = tabId)
             } else {
                 liveTab.session.setDesktopMode(liveTab.navigation.modeFor(origin) ?: desktopModeFor(isPrivate, origin))

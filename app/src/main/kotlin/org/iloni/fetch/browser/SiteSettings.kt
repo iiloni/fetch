@@ -30,12 +30,17 @@ data class SiteInfo(
     val dark: Boolean? = null,
     /** The camera, the microphone, then whatever else the site has asked for. */
     val permissions: List<SitePermission> = emptyList(),
+    /** What a reset leaves [desktop] at: in private browsing, the regular choice. */
+    val inheritedDesktop: Boolean? = null,
+    /** What a reset leaves [dark] at. */
+    val inheritedDark: Boolean? = null,
 ) {
     /** The permissions the site need not ask for, or may not have. */
     val answeredPermissions: List<SitePermission> get() = permissions.filter { it.choice != SitePermissionChoice.Ask }
 
     /** Whether there is anything to reset. */
-    val hasChoices: Boolean get() = desktop != null || dark != null || answeredPermissions.isNotEmpty()
+    val hasChoices: Boolean
+        get() = desktop != inheritedDesktop || dark != inheritedDark || answeredPermissions.isNotEmpty()
 
     companion object {
         /** By host, whatever its scheme or `www.`. */
@@ -62,8 +67,11 @@ class SiteSettings internal constructor(
     private val camera: SiteChoices,
     private val microphone: SiteChoices,
     private val scope: CoroutineScope,
-    /** Applies a changed layout choice; the page on screen reloads in it if it is of the site given. */
-    private val onDesktopChanged: (reload: SiteInfo?) -> Unit,
+    /**
+     * Applies a changed layout choice, null for none; the page on screen reloads in it if it
+     * is of the site given.
+     */
+    private val onDesktopChanged: (reload: SiteInfo?, choice: Boolean?) -> Unit,
     private val onError: (String, Throwable) -> Unit,
 ) {
     private val choices = listOf(desktop, dark, camera, microphone)
@@ -118,7 +126,7 @@ class SiteSettings internal constructor(
         reloadPage: Boolean = false,
     ) {
         desktop.set(site.origin, site.isPrivate, choice)
-        onDesktopChanged(site.takeIf { reloadPage })
+        onDesktopChanged(site.takeIf { reloadPage }, choice)
     }
 
     /** Darkens the site's pages or never does, at once; null follows the setting. */
@@ -145,7 +153,7 @@ class SiteSettings internal constructor(
         reloadPage: Boolean = false,
     ) {
         choices.forEach { it.reset(site.origin, site.isPrivate) }
-        onDesktopChanged(site.takeIf { reloadPage })
+        onDesktopChanged(site.takeIf { reloadPage }, null)
         changePermissions {
             // Read again: the sheet may have shown them a while ago.
             ask(engine.sitePermissions.of(site.origin, site.isPrivate))
@@ -158,7 +166,7 @@ class SiteSettings internal constructor(
             kind.sites.value.regular.keys
                 .forEach { kind.reset(it, isPrivate = false) }
         }
-        onDesktopChanged(null)
+        onDesktopChanged(null, null)
         changePermissions { ask(engine.sitePermissions.all().filterNot { it.isPrivate }) }
     }
 
@@ -210,6 +218,8 @@ class SiteSettings internal constructor(
             permissions =
                 listOf(capture(SitePermissionKind.Camera, camera), capture(SitePermissionKind.Microphone, microphone)) +
                     permissions.sortedWith(compareBy({ it.kind }, { it.thirdPartyUrl })),
+            inheritedDesktop = desktop.inherited(origin, isPrivate),
+            inheritedDark = dark.inherited(origin, isPrivate),
         )
     }
 }

@@ -183,6 +183,21 @@ class SiteSettingsTest {
         }
 
     @Test
+    fun aPrivateTabHasNothingToResetUntilItDepartsFromTheRegularChoices() =
+        runTest {
+            repository.state.value = listOf(SiteOverride(CALLS, true, 0, darkPages = true))
+            start()
+            assertTrue(site(CALLS).hasChoices)
+            assertFalse(site(CALLS, isPrivate = true).hasChoices)
+
+            settings.setDesktop(site(CALLS, isPrivate = true), null)
+            assertTrue(site(CALLS, isPrivate = true).hasChoices)
+            settings.reset(site(CALLS, isPrivate = true))
+            assertFalse(site(CALLS, isPrivate = true).hasChoices)
+            assertEquals(true, site(CALLS, isPrivate = true).desktop)
+        }
+
+    @Test
     fun regularPermissionsNeverReachPrivateTabsButLayoutAndDarkPagesDo() =
         runTest {
             repository.state.value = listOf(SiteOverride(CALLS, true, 0, darkPages = true, camera = true))

@@ -12,12 +12,16 @@ import org.iloni.fetch.core.engine.EngineNavigation
  * without end. So once the user has set off for an address, being sent on from it, by the server
  * or the page:
  * - keeps the layout on another host of the same site, unless that host has a choice of its own;
- * - changes the layout at most once.
+ * - changes the layout within a site at most once.
+ *
+ * Being sent to another site and back, as a checkout does, gives each its own layout, but only so
+ * many times: two sites could bounce a tab just as well.
  */
 internal class SiteModeNavigation {
     private var last: String? = null
     private var desktop = false
-    private var changed = false
+    private var changedWithinSite = false
+    private var changesBetweenSites = 0
 
     /** [choice] is the site's own, and [tier] what one without a choice gets. */
     fun decide(
@@ -28,15 +32,21 @@ internal class SiteModeNavigation {
         val from = last
         last = navigation.url
         if (from == null || navigation.isUserStarted) {
-            changed = false
+            startOver()
             desktop = choice ?: tier
             return desktop
         }
-        val wanted = choice ?: if (sameSite(from, navigation.url)) desktop else tier
-        if (wanted != desktop && !changed) {
-            changed = true
-            desktop = wanted
+        val staysOnSite = sameSite(from, navigation.url)
+        val wanted = choice ?: if (staysOnSite) desktop else tier
+        if (wanted == desktop) return desktop
+        if (staysOnSite) {
+            if (changedWithinSite) return desktop
+            changedWithinSite = true
+        } else {
+            if (changesBetweenSites == MAX_CHANGES_BETWEEN_SITES) return desktop
+            changesBetweenSites++
         }
+        desktop = wanted
         return desktop
     }
 
@@ -46,6 +56,7 @@ internal class SiteModeNavigation {
         desktop: Boolean,
     ): Boolean {
         last = url
+        startOver()
         this.desktop = desktop
         return desktop
     }
@@ -60,7 +71,15 @@ internal class SiteModeNavigation {
     fun reset() {
         last = null
     }
+
+    private fun startOver() {
+        changedWithinSite = false
+        changesBetweenSites = 0
+    }
 }
+
+/** Enough for a checkout and its bank, there and back. */
+private const val MAX_CHANGES_BETWEEN_SITES = 4
 
 /**
  * Whether two addresses share their last two labels (`en.m.example.org` and `example.org`). Without
