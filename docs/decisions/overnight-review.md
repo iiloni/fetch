@@ -1105,3 +1105,5 @@ This updates FET-11's *Hero motion* and dock bullets.
   data again until it is loaded anew.
 - **HTTP sign-ins of a cleared site stay until Fetch's process ends**, as Gecko can only end all of them.
 - **"Reset this site" is now "Reset this site's settings"**, to tell it from clearing data.
+- **The list's search floats at the bottom of the screen**, above the dock in Compact, and starts empty
+  each time the page is opened. A changed search scrolls the page to its top, where its results start.

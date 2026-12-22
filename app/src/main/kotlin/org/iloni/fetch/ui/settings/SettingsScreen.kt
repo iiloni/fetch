@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +47,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,8 +67,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.ReleaseChannel
@@ -150,7 +158,8 @@ class SettingsActions(
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
  * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
  * page, [sitesContent] every site's settings, shown as the Sites page, and [siteDataContent] what each
- * site stored, shown on the Browsing data page.
+ * site stored, shown on the Browsing data page and filtered by the search that floats at the bottom of
+ * the screen there, above the dock if there is one.
  */
 @Composable
 fun SettingsScreen(
@@ -169,12 +178,17 @@ fun SettingsScreen(
     adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
-    siteDataContent: (@Composable () -> Unit)? = null,
+    siteDataContent: (@Composable (SettingsSearch) -> Unit)? = null,
 ) {
     val title = stringResource(R.string.settings_title)
     val haptics = FetchTheme.haptics
     // Each page keeps its place while another is shown, and across a fold.
     val scrolls = remember { SettingsPage.entries.associateWith { ScrollState(0) } }
+    val search = rememberSaveable(saver = SettingsSearch.Saver) { SettingsSearch() }
+    // What a changed search finds starts at the top.
+    LaunchedEffect(search, scrolls) {
+        snapshotFlow { search.query }.drop(1).collect { scrolls.getValue(SettingsPage.BrowsingData).scrollTo(0) }
+    }
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
     val state = SettingsPageState(settings, adBlocker, about, appIcon, appIconChoices, clearing, adBlockerCheck)
     val body: @Composable (SettingsPage) -> Unit = { shown ->
@@ -186,11 +200,14 @@ fun SettingsScreen(
             updatesContent = updatesContent,
             sitesContent = sitesContent,
             siteDataContent = siteDataContent,
+            search = search,
         )
     }
     val select: (SettingsPage) -> Unit = { next ->
         if (next != page) {
             haptics.tabSwitch()
+            // On the way in rather than out, where the whole list would show again as it fades.
+            if (next == SettingsPage.BrowsingData) search.query = ""
             onPageChange(next)
         }
     }
@@ -234,6 +251,8 @@ fun SettingsScreen(
                         scrolls = scrolls,
                         sides = WindowInsetsSides.End,
                         bottomReserve = 0.dp,
+                        search = search,
+                        searchBottom = FetchTheme.spacing.pillMargin,
                         body = body,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
@@ -242,6 +261,7 @@ fun SettingsScreen(
                 CompactSettings(
                     page = page,
                     scrolls = scrolls,
+                    search = search,
                     onSelect = select,
                     onBack = onBack,
                     body = body,
@@ -267,12 +287,14 @@ fun SettingsScreen(
 private fun CompactSettings(
     page: SettingsPage,
     scrolls: Map<SettingsPage, ScrollState>,
+    search: SettingsSearch,
     onSelect: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     body: @Composable (SettingsPage) -> Unit,
 ) {
     val spacing = FetchTheme.spacing
     val haptics = FetchTheme.haptics
+    val focusManager = LocalFocusManager.current
     val slop = with(LocalDensity.current) { PICKER_SLOP.toPx() }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var hovered by remember { mutableStateOf<SettingsPage?>(null) }
@@ -296,6 +318,9 @@ private fun CompactSettings(
             scrolls = scrolls,
             sides = WindowInsetsSides.Horizontal,
             bottomReserve = spacing.pillHeight + spacing.pillMargin * 2,
+            search = search,
+            searchBottom = spacing.pillMargin + spacing.pillHeight + spacing.sm,
+            searchCovered = pickerOpen,
             body = body,
             modifier = Modifier.fillMaxSize(),
         )
@@ -332,6 +357,8 @@ private fun CompactSettings(
                 onTogglePicker = {
                     hovered = null
                     pickerOpen = !pickerOpen
+                    // The keyboard makes room for the pages.
+                    if (pickerOpen) focusManager.clearFocus()
                 },
                 onHold = {
                     if (!pickerOpen) haptics.sheetOpen()
@@ -359,7 +386,9 @@ private fun CompactSettings(
  * The open page, scrolled under feathered glass at the top and bottom: its large title, which
  * settles into a glass pill in the top corner as the page scrolls, then its settings at a reading
  * width. [sides] are the horizontal window insets it keeps clear of, and [bottomReserve] what
- * floats over its bottom (the dock), which the last setting scrolls clear of.
+ * floats over its bottom (the dock), which the last setting scrolls clear of. On the Browsing data
+ * page, [search] floats [searchBottom] above the bottom, or above the keyboard, while the page offers
+ * it; [searchCovered] is whether the picker is open over it.
  */
 @Composable
 private fun SettingsPages(
@@ -367,8 +396,11 @@ private fun SettingsPages(
     scrolls: Map<SettingsPage, ScrollState>,
     sides: WindowInsetsSides,
     bottomReserve: Dp,
+    search: SettingsSearch,
+    searchBottom: Dp,
     body: @Composable (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
+    searchCovered: Boolean = false,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -383,7 +415,14 @@ private fun SettingsPages(
     val topEdge by animateFloatAsState(if (underTop) 1f else 0f, motion.quick(), label = "topEdge")
     val bottomEdge by animateFloatAsState(if (moreBelow) 1f else 0f, motion.quick(), label = "bottomEdge")
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = WindowInsets.navigationBars.union(WindowInsets.ime)
+    val reserveOn: (SettingsPage) -> Dp = { on ->
+        if (on == SettingsPage.BrowsingData && search.isOffered) {
+            searchBottom + spacing.touchTarget + spacing.pillMargin
+        } else {
+            bottomReserve
+        }
+    }
 
     Box(modifier) {
         AnimatedContent(
@@ -404,7 +443,7 @@ private fun SettingsPages(
                             start = spacing.gutter,
                             end = spacing.gutter,
                             top = TITLE_TOP,
-                            bottom = bottomReserve + spacing.xxl,
+                            bottom = reserveOn(shown) + spacing.xxl,
                         ).testTag(SETTINGS_LIST_TAG),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -441,9 +480,20 @@ private fun SettingsPages(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(navigationBar + bottomReserve + EDGE_FEATHER)
+                .heightAbove(bottomInset, reserveOn(page) + EDGE_FEATHER)
                 .graphicsLayer { alpha = bottomEdge }
                 .fetchGlassEdge(glass, FetchGlassEdge.Bottom),
+        )
+        SettingsSearchPill(
+            search = search,
+            visible = page == SettingsPage.BrowsingData && search.isOffered,
+            covered = searchCovered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Bottom))
+                    .padding(start = spacing.gutter, end = spacing.gutter, bottom = searchBottom)
+                    .widthIn(max = DOCK_MAX_WIDTH),
         )
         TitlePill(
             title = stringResource(page.label),
@@ -454,6 +504,17 @@ private fun SettingsPages(
         )
     }
 }
+
+/** [height] on top of [insets]' bottom, read while measuring, so the keyboard's animation recomposes nothing. */
+private fun Modifier.heightAbove(
+    insets: WindowInsets,
+    height: Dp,
+): Modifier =
+    layout { measurable, constraints ->
+        val total = constraints.constrainHeight(insets.getBottom(this) + height.roundToPx())
+        val placeable = measurable.measure(constraints.copy(minHeight = total, maxHeight = total))
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 
 /** The open page's name in a glass pill in the top corner; a tap scrolls the page back up. */
 @Composable
@@ -538,7 +599,7 @@ internal fun trackingTag(level: TrackingProtectionLevel) = "settings_tracking_${
 
 private val CONTENT_MAX_WIDTH = 640.dp
 
-/** The browser's Compact pill is no wider; the dock takes its place. */
+/** The browser's Compact pill is no wider; the dock takes its place, and the search is as wide. */
 private val DOCK_MAX_WIDTH = 560.dp
 
 private val NAV_COLUMN_WIDTH = 280.dp

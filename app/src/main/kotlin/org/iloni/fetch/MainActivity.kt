@@ -160,7 +160,7 @@ class MainActivity : ComponentActivity() {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
-                        siteDataContent = { SiteDataListHost(container.browser.siteData) },
+                        siteDataContent = { search -> SiteDataListHost(container.browser.siteData, search) },
                         openPage = settingsOpenPage,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()

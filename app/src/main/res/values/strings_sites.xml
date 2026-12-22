@@ -78,6 +78,7 @@
     <string name="site_data_others">Other sites you visited or changed</string>
     <string name="site_data_others_footer">These sites have no cookies. Fetch cannot tell whether they stored anything else, or how much.</string>
     <string name="site_data_empty">No site has cookies.</string>
+    <string name="site_data_search_hint">Search sites</string>
     <string name="site_data_no_matches">No sites match</string>
     <string name="site_data_reading">Looking for sites with cookies…</string>
     <string name="site_data_read_failed">Could not list sites</string>

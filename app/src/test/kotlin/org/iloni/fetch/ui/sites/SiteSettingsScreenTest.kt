@@ -20,8 +20,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -47,10 +45,11 @@ import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.MENU_SITE_TAG
 import org.iloni.fetch.ui.browser.SITE_SHEET_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
-import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.settings.SettingsSearch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -426,10 +425,14 @@ class SiteSettingsScreenTest {
         compose.onNodeWithTag(SITE_DATA_DETAIL_TAG).assertTextEquals("5 cookies")
     }
 
+    private val search = SettingsSearch()
+
     private fun showSiteData(controller: BrowserController = this.controller) {
         compose.setContent {
             FetchTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) { SiteDataListHost(controller.siteData) }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SiteDataListHost(controller.siteData, search)
+                }
             }
         }
     }
@@ -457,14 +460,26 @@ class SiteSettingsScreenTest {
         val last = siteDataRowTag("site${100 + ROWS}.example")
         showSiteData()
         compose.onNodeWithTag(last).assertDoesNotExist()
-        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("site${100 + ROWS}")
+        compose.runOnIdle {
+            assertTrue(search.isOffered)
+            search.query = "site${100 + ROWS}"
+        }
         compose.onNodeWithTag(last).assertExists()
-        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextReplacement("nothing")
+        compose.runOnIdle { search.query = "nothing" }
         compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("No sites match")
-        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextReplacement("")
+        compose.runOnIdle { search.query = "" }
         tap(SITE_DATA_MORE_TAG)
         compose.onNodeWithTag(last).assertExists()
         compose.onNodeWithTag(SITE_DATA_MORE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSearchLeftFromALongerListHidesNothing() {
+        repeat(SEARCHABLE) { engine.siteData.cookies["site${100 + it}.example"] = 1 }
+        search.query = "nothing"
+        showSiteData()
+        compose.onNodeWithTag(siteDataRowTag("site100.example")).assertExists()
+        compose.runOnIdle { assertFalse(search.isOffered) }
     }
 
     @Test

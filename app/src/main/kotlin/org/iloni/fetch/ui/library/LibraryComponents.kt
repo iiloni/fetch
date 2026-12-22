@@ -132,6 +132,26 @@ internal fun LibrarySearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    SearchField(
+        query = query,
+        onQueryChange = onQueryChange,
+        hint = stringResource(R.string.library_search_hint),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = FetchTheme.spacing.gutter)
+                .background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
+    )
+}
+
+/** A search field without a surface of its own: [modifier] gives it one. */
+@Composable
+internal fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+) {
     val colors = FetchTheme.colors
     val type = FetchTheme.typography
     val focusManager = LocalFocusManager.current
@@ -143,17 +163,12 @@ internal fun LibrarySearchField(
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = FetchTheme.spacing.gutter)
-                .testTag(LIBRARY_SEARCH_TAG),
+        modifier = modifier.testTag(LIBRARY_SEARCH_TAG),
         decorationBox = { field ->
             Row(
                 modifier =
                     Modifier
                         .heightIn(min = FetchTheme.spacing.touchTarget)
-                        .background(colors.secondary, FetchTheme.shapes.control)
                         .padding(start = FetchTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -167,7 +182,7 @@ internal fun LibrarySearchField(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.library_search_hint),
+                            text = hint,
                             style = type.body,
                             color = colors.contentMuted,
                         )

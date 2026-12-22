@@ -69,7 +69,7 @@ fun SettingsHost(
     tier: LayoutTier = LayoutTier.Compact,
     updatesContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
-    siteDataContent: (@Composable () -> Unit)? = null,
+    siteDataContent: (@Composable (SettingsSearch) -> Unit)? = null,
     openPage: SettingsPage = SettingsPage.First,
 ) {
     var page by rememberSaveable { mutableStateOf(openPage) }

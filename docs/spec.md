@@ -398,7 +398,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
-for updates), every site's settings (**Sites**), **Clear browsing data** as in History with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
+for updates), every site's settings (**Sites**), **Clear all browsing data**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
@@ -410,6 +410,8 @@ About. It has no top bar: each page's large title settles into a small glass pil
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
 in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
+The Browsing data page's site search floats on glass at the bottom of the screen, above the dock in
+Compact, once there are more than ten sites **(default)**.
 Settings opens on its first page **(default)**, or on Updates from the update prompt.
 
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the

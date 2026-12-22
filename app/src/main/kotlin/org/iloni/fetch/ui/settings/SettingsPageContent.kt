@@ -48,7 +48,8 @@ internal fun SettingsPageBody(
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
-    siteDataContent: (@Composable () -> Unit)?,
+    siteDataContent: (@Composable (SettingsSearch) -> Unit)?,
+    search: SettingsSearch,
 ) {
     when (page) {
         SettingsPage.Search -> {
@@ -77,7 +78,7 @@ internal fun SettingsPageBody(
 
         SettingsPage.BrowsingData -> {
             BrowsingDataPage(state.clearing, onClearRequest)
-            siteDataContent?.invoke()
+            siteDataContent?.invoke(search)
         }
 
         SettingsPage.Updates -> {
@@ -332,7 +333,7 @@ private fun BrowsingDataPage(
 ) {
     SettingsGroup {
         SettingsActionRow(
-            title = stringResource(if (clearing) R.string.settings_clearing else R.string.history_clear),
+            title = stringResource(if (clearing) R.string.settings_clearing else R.string.settings_clear_all),
             detail = stringResource(R.string.settings_clear_detail),
             onClick = onClearRequest,
             enabled = !clearing,

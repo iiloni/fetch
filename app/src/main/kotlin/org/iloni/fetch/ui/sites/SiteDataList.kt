@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,23 +31,25 @@ import org.iloni.fetch.core.engine.SiteData
 import org.iloni.fetch.core.engine.SiteDataScope
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRow
-import org.iloni.fetch.ui.library.LibrarySearchField
 import org.iloni.fetch.ui.settings.SettingsActionRow
 import org.iloni.fetch.ui.settings.SettingsDivider
 import org.iloni.fetch.ui.settings.SettingsGroup
+import org.iloni.fetch.ui.settings.SettingsSearch
 
 /**
- * What each site stored, over [data], on Settings' Browsing data page: tapping one asks what to clear.
- * Nothing behind Settings reloads.
+ * What each site stored, over [data], on Settings' Browsing data page, filtered by the [search] that
+ * floats over it: tapping one asks what to clear. Nothing behind Settings reloads.
  */
 @Composable
 fun SiteDataListHost(
     data: SiteDataManager,
+    search: SettingsSearch,
     modifier: Modifier = Modifier,
 ) {
     val list by remember(data) { data.sites() }.collectAsStateWithLifecycle(initialValue = null)
     SiteDataListContent(
         list = list,
+        search = search,
         onClear = rememberSiteDataClearer(data),
         onRetry = data::refresh,
         modifier = modifier,
@@ -57,11 +60,11 @@ fun SiteDataListHost(
 @Composable
 internal fun SiteDataListContent(
     list: SiteDataList?,
+    search: SettingsSearch,
     onClear: (site: String, SiteDataScope) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xl)) {
         when (list) {
@@ -81,7 +84,7 @@ internal fun SiteDataListContent(
             }
 
             is SiteDataList.Sites -> {
-                Sites(list, query, onQueryChange = { query = it }, onOpen = { asking = it })
+                Sites(list, search, onOpen = { asking = it })
             }
         }
     }
@@ -100,16 +103,18 @@ internal fun SiteDataListContent(
 @Composable
 private fun Sites(
     list: SiteDataList.Sites,
-    query: String,
-    onQueryChange: (String) -> Unit,
+    search: SettingsSearch,
     onOpen: (site: String) -> Unit,
 ) {
     val searchable = list.withCookies.size + list.others.size > SEARCHABLE
     // A search left over from a longer list must not hide what is left of it.
-    val wanted = if (searchable) query.trim() else ""
+    val wanted = if (searchable) search.query.trim() else ""
     val withCookies = remember(list, wanted) { list.withCookies.matching(wanted) }
     val others = remember(list, wanted) { list.others.matching(wanted) }
-    if (searchable) LibrarySearchField(query, onQueryChange)
+    DisposableEffect(search, searchable) {
+        search.isOffered = searchable
+        onDispose { search.isOffered = false }
+    }
     if (wanted.isNotEmpty() && withCookies.isEmpty() && others.isEmpty()) {
         SettingsGroup { Note(stringResource(R.string.site_data_no_matches)) }
         return
@@ -191,8 +196,8 @@ private fun List<SiteData>.matching(query: String): List<SiteData> =
 /** How many sites show at first, and with each Show more. */
 internal const val ROWS = 50
 
-/** More sites than this get a search field. */
-private const val SEARCHABLE = 10
+/** More sites than this can be searched. */
+internal const val SEARCHABLE = 10
 private val ICON_SIZE = 20.dp
 
 internal const val SITE_DATA_NOTE_TAG = "site_data_note"
