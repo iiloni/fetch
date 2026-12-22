@@ -1,13 +1,12 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -52,9 +52,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,14 +92,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.LocalFetchGlassState
+import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.FaviconPlate
@@ -105,6 +111,7 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** One tab as the switcher shows it. */
@@ -163,6 +170,8 @@ fun TabSwitcher(
     undoTitle: String? = null,
     liveBlur: Boolean = true,
     transition: TabSwitcherTransition? = null,
+    /** On its way out: the undo bar and the cards then hold their places as it goes. */
+    leaving: Boolean = false,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -184,6 +193,7 @@ fun TabSwitcher(
                     if (showingPrivate && privateTabs.isNotEmpty()) controlHeight + spacing.sm else 0.dp
             )
     val motion = FetchTheme.motion
+    val undo = rememberUndoRoom(shown = undoTitle != null, leaving = leaving, barHeight = controlHeight)
     if (transition != null) {
         // As FetchTopSafeArea keeps the page: below the status bar and clear of what is beside it.
         val sides = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
@@ -194,7 +204,11 @@ fun TabSwitcher(
                 top = WindowInsets.systemBarsIgnoringVisibility.getTop(density),
                 right = sides.getRight(density, direction),
             )
-        SideEffect { transition.pageInsetsPx = pageInsets }
+        val covered = with(density) { dockHeight.roundToPx() } + if (undo.isPresent) undo.fullPx else 0
+        SideEffect {
+            transition.pageInsetsPx = pageInsets
+            transition.dockHeightPx = covered
+        }
     }
 
     CompositionLocalProvider(
@@ -240,6 +254,7 @@ fun TabSwitcher(
                         onSelect = actions.onSelect,
                         onClose = actions.onClose,
                         bottomPadding = dockHeight + spacing.lg,
+                        undo = undo,
                         transition = transition,
                     )
                 }
@@ -250,38 +265,44 @@ fun TabSwitcher(
                     if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
                 }
             }
+            // Before the dock, so the bar slides out from behind it and back.
+            if (undo.isPresent) {
+                // Keeps the last title on the bar while it leaves.
+                val last = remember { arrayOf("") }
+                undoTitle?.let { last[0] = it }
+                UndoBar(
+                    title = undoTitle ?: last[0],
+                    onUndo = actions.onUndo,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = spacing.gutter)
+                            .offset { IntOffset(0, undo.barOffsetPx() - dockHeight.roundToPx()) }
+                            .widthIn(max = DOCK_MAX_WIDTH)
+                            .onSizeChanged { undo.barHeightPx = it.height }
+                            .graphicsLayer { alpha = undo.barAlpha() * (transition?.undoAlpha ?: 1f) },
+                )
+            }
             if (transition?.bar != null) {
                 StripStandIn(transition)
                 DockShell(transition)
             }
-            Column(
+            Box(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
                         // Measured with the system bar and margin below it, all of which the
                         // cards must scroll clear of.
-                        .onSizeChanged {
-                            measuredDockHeight = with(density) { it.height.toDp() }
-                            transition?.dockHeightPx = it.height
-                        }.dockWithoutBar(transition)
+                        .onSizeChanged { measuredDockHeight = with(density) { it.height.toDp() } }
+                        .dockWithoutBar(transition)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                         ).padding(horizontal = spacing.gutter)
                         .padding(bottom = spacing.pillMargin)
                         .widthIn(max = DOCK_MAX_WIDTH)
                         .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
-                AnimatedVisibility(
-                    visible = undoTitle != null,
-                    enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
-                    exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
-                ) {
-                    // Keeps the last title on the bar while it leaves.
-                    val last = remember { arrayOf("") }
-                    undoTitle?.let { last[0] = it }
-                    UndoBar(title = undoTitle ?: last[0], onUndo = actions.onUndo)
-                }
                 Dock(
                     normalCount = normalTabs.size,
                     privateCount = privateTabs.size,
@@ -294,6 +315,66 @@ fun TabSwitcher(
     }
 }
 
+/**
+ * The undo bar above the dock and the room the cards make for it, both on one [progress]: the
+ * cards rise as the bar comes in and follow it down as it goes, whether its time is up or the
+ * tab came back. [progress] is read while placing and drawing, never while composing.
+ */
+@Stable
+private class UndoRoom(
+    shown: Boolean,
+    barHeightPx: Int,
+    private val gapPx: Int,
+) {
+    /** 0 without the bar, 1 with it at rest; the bar's bounce may pass 1, but never 0. */
+    val progress =
+        Animatable(if (shown) 1f else 0f, FetchMotion.FRACTION_THRESHOLD).apply { updateBounds(lowerBound = 0f) }
+
+    /** The bar's height: what it is laid out at least, until it is measured. */
+    var barHeightPx by mutableIntStateOf(barHeightPx)
+
+    /** The tab closed last can still come back. */
+    var shown by mutableStateOf(shown)
+
+    /** With reduced motion the bar fades where it stands, and only the cards move. */
+    var slides by mutableStateOf(true)
+
+    val isPresent by derivedStateOf { this.shown || progress.value > 0f }
+
+    /** The bar and its gap to the dock. */
+    val fullPx: Int get() = barHeightPx + gapPx
+
+    fun roomPx(): Float = fullPx * progress.value
+
+    /** Where the bar's bottom is, from the dock's top. */
+    fun barOffsetPx(): Int = -gapPx + if (slides) (fullPx - roomPx()).roundToInt() else 0
+
+    fun barAlpha(): Float = ((progress.value - UNDO_FADE_FROM) / UNDO_FADE_OVER).coerceIn(0f, 1f)
+}
+
+/**
+ * The [UndoRoom] of a bar that is [shown], moving on the bar spring. While the switcher is
+ * [leaving] it stops where it is: the hero is already flying from where a card rests.
+ */
+@Composable
+private fun rememberUndoRoom(
+    shown: Boolean,
+    leaving: Boolean,
+    barHeight: Dp,
+): UndoRoom {
+    val motion = FetchTheme.motion
+    val density = LocalDensity.current
+    val gap = FetchTheme.spacing.sm
+    val room =
+        remember(density, gap) { with(density) { UndoRoom(shown, barHeight.roundToPx(), gap.roundToPx()) } }
+    room.shown = shown
+    room.slides = !motion.reducedMotion
+    LaunchedEffect(room, shown, leaving) {
+        if (!leaving) room.progress.animateTo(if (shown) 1f else 0f, motion.bar(FetchMotion.FRACTION_THRESHOLD))
+    }
+    return room
+}
+
 @Composable
 private fun TabGrid(
     tabs: List<TabCard>,
@@ -302,11 +383,16 @@ private fun TabGrid(
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
     bottomPadding: Dp,
+    undo: UndoRoom,
     transition: TabSwitcherTransition?,
 ) {
     val spacing = FetchTheme.spacing
     if (tabs.isEmpty()) {
-        EmptyState(isPrivate = isPrivate, bottomPadding = bottomPadding)
+        EmptyState(
+            isPrivate = isPrivate,
+            bottomPadding = bottomPadding,
+            modifier = Modifier.offset { IntOffset(0, -undo.roomPx().roundToInt()) },
+        )
         return
     }
     // Opens on the active tab: the grid lies against the bottom, so a short set sits right above
@@ -322,6 +408,13 @@ private fun TabGrid(
             onDispose { transition.gridGone(state) }
         }
     }
+    // Only cards resting on the dock make room for the undo bar. A longer list scrolled away from
+    // its end keeps its place under the finger, and rises once scrolled there. As the bar leaves,
+    // the cards follow it down whatever else changed (a tab brought back may reach below the dock).
+    val rests by remember(state) { derivedStateOf { !state.canScrollForward } }
+    val makesRoom = remember(state) { booleanArrayOf(true) }
+    if (undo.shown || !undo.isPresent) makesRoom[0] = rests
+    val share by animateFractionAsState(if (makesRoom[0]) 1f else 0f, motion.bar, label = "undo room")
     LazyVerticalGrid(
         columns = SwitcherColumns,
         state = state,
@@ -354,11 +447,15 @@ private fun TabGrid(
                 onClose = onClose,
                 transition = transition,
                 modifier =
-                    Modifier.animateItem(
-                        fadeInSpec = motion.quick(),
-                        placementSpec = motion.sheet(),
-                        fadeOutSpec = motion.quick(),
-                    ),
+                    Modifier
+                        .animateItem(
+                            fadeInSpec = motion.quick(),
+                            // The spring the undo bar moves on, as a close moves both.
+                            placementSpec = motion.bar(IntOffset.VisibilityThreshold),
+                            fadeOutSpec = motion.quick(),
+                        )
+                        // Inside animateItem, which would trail a layout that moves every frame.
+                        .offset { IntOffset(0, -(undo.roomPx() * share).roundToInt()) },
             )
         }
     }
@@ -413,9 +510,7 @@ private fun TabCardView(
                         val dismiss = width > 0 && (abs(offset) > threshold || flung)
                         pastThreshold = false
                         if (dismiss) {
-                            animate(offset, sign(offset) * width * 1.1f, animationSpec = motion.pane()) { value, _ ->
-                                offset = value
-                            }
+                            // At once: the grid fades the card out from where it was let go.
                             onClose(card.id)
                         } else {
                             animate(offset, 0f, animationSpec = motion.bar()) { value, _ -> offset = value }
@@ -571,10 +666,11 @@ internal fun TabPictureContent(
 private fun EmptyState(
     isPrivate: Boolean,
     bottomPadding: Dp,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    Box(Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.BottomCenter) {
         Column(
             modifier =
                 Modifier
@@ -607,12 +703,13 @@ private fun EmptyState(
 private fun UndoBar(
     title: String,
     onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.pill)
                 .semantics { liveRegion = LiveRegionMode.Polite }
@@ -895,6 +992,10 @@ internal val CARD_MIN_WIDTH = 180.dp
 private const val CARD_ASPECT = 0.74f
 private const val DISMISS_FRACTION = 0.4f
 private const val SWIPE_FADE = 0.7f
+
+/** The undo bar fades over the upper part of its way, so it is gone before it stands behind the dock. */
+private const val UNDO_FADE_FROM = 0.35f
+private const val UNDO_FADE_OVER = 0.55f
 
 /** Pixels per second past which a sideways fling closes a card, whatever its distance. */
 private const val FLING_VELOCITY = 1_800f
