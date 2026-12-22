@@ -228,6 +228,11 @@ internal class GeckoEngineSession(
     /** The session's surface went away, or a new and still empty one took its place. */
     fun onSurfaceReplaced() = surfacePaint.reset()
 
+    /** [from]'s surface lost the page: the session's own, unless another view has taken it since. */
+    fun onSurfaceLost(from: GeckoView) {
+        if (view === from) onSurfaceReplaced()
+    }
+
     /** The surface showing the session has a new frame on screen, or its page has just painted. */
     fun onSurfaceFrame() {
         val shownIn = view as? FetchGeckoView ?: return

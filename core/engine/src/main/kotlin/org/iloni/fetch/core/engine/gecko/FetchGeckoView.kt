@@ -3,7 +3,6 @@ package org.iloni.fetch.core.engine.gecko
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PointF
-import android.graphics.SurfaceTexture
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
@@ -47,6 +46,12 @@ internal class FetchGeckoView(
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
 
+    /**
+     * The surface has lost the page, as the window went out of sight, while the view
+     * [reportsFrames]. [onFrame] tells of the first frame in it once the window is back.
+     */
+    var onSurfaceLost: (() -> Unit)? = null
+
     /** Where the page was last touched or clicked, in the window's pixels. */
     var lastTouch: PointF? = null
         private set
@@ -59,6 +64,7 @@ internal class FetchGeckoView(
 
     /** What GeckoView draws into with the `TextureView` backend. */
     private var texture: TextureView? = null
+    private var textureSurface: TextureSurface? = null
 
     init {
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
@@ -72,7 +78,7 @@ internal class FetchGeckoView(
         this.backend = backend
         setViewBackend(backend.toGecko())
         texture = (0 until childCount).firstNotNullOfOrNull { getChildAt(it) as? TextureView }
-        texture?.let(::followFrames)
+        textureSurface = texture?.let(::followSurface)
         return true
     }
 
@@ -90,16 +96,28 @@ internal class FetchGeckoView(
         return surfaceContentOf(pixels)
     }
 
-    /** Listens in on [texture] ahead of GeckoView, which has no callback for a frame shown. */
-    private fun followFrames(texture: TextureView) {
-        val gecko = texture.surfaceTextureListener ?: return
-        texture.surfaceTextureListener =
-            object : TextureView.SurfaceTextureListener by gecko {
-                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                    gecko.onSurfaceTextureUpdated(surface)
-                    onFrame?.invoke()
-                }
-            }
+    /** Listens in on [texture] ahead of GeckoView (see [TextureSurface]). */
+    private fun followSurface(texture: TextureView): TextureSurface? {
+        val gecko = texture.surfaceTextureListener ?: return null
+        return TextureSurface(
+            gecko,
+            onFrame = { onFrame?.invoke() },
+            onLost = { onSurfaceLost?.invoke() },
+        ).also { texture.surfaceTextureListener = it }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // Null while the constructor of a superclass runs.
+        val surface = textureSurface ?: return
+        if (visibility == VISIBLE) surface.onShown() else surface.onHidden()
+    }
+
+    /** GeckoView's own way, hiding its view for a moment, gets a `TextureView` no new surface. */
+    override fun requestNewSurface() {
+        val surface = textureSurface ?: return super.requestNewSurface()
+        // Later, as GeckoView does: the engine asks in the middle of taking up the last one.
+        post(surface::renew)
     }
 
     @SuppressLint("ClickableViewAccessibility") // GeckoView provides the page's accessibility.
