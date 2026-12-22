@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -77,7 +78,8 @@ enum class PullRelease {
  * Pull-to-refresh as plain state: the engine reports how far the finger pulled the top of
  * the page (only when the page could not scroll up), and this decides what letting go does.
  * Past the threshold that is a refresh, and once held there for [HOLD_MILLIS] a hard refresh.
- * The pull meets more resistance the further it goes, so the indicator lags the finger.
+ * The pull meets more resistance the further it goes, so the indicator lags the finger. A page
+ * still loading from the last refresh can be pulled again: a slow one is the likeliest to be.
  */
 @Stable
 class PullRefreshState(
@@ -103,6 +105,10 @@ class PullRefreshState(
     var isRefreshing by mutableStateOf(false)
         private set
 
+    /** How many refreshes were let go, to tell one from the next while the page still loads. */
+    var refreshes by mutableIntStateOf(0)
+        private set
+
     /** The gesture under way is not a pull any more, or never was one, however far it goes. */
     private var ignoresGesture = false
 
@@ -110,8 +116,6 @@ class PullRefreshState(
 
     /** The finger is [pulledPx] below where the pull started. True when this pull just armed. */
     fun onPull(pulledPx: Float): Boolean {
-        // A drag begun during a refresh must not turn into another as the first one finishes.
-        if (isRefreshing) ignoreGesture()
         if (ignoresGesture) return false
         isPulling = true
         distance = resist(pulledPx)
@@ -138,7 +142,10 @@ class PullRefreshState(
         val result = if (released && isPulling) release else PullRelease.Nothing
         ignoresGesture = false
         letGo()
-        if (result != PullRelease.Nothing) isRefreshing = true
+        if (result != PullRelease.Nothing) {
+            isRefreshing = true
+            refreshes++
+        }
         return result
     }
 
@@ -252,7 +259,7 @@ internal fun rememberPullToRefresh(
             }
         }
     }
-    LaunchedEffect(state, state.isRefreshing) {
+    LaunchedEffect(state, state.isRefreshing, state.refreshes) {
         if (!state.isRefreshing) return@LaunchedEffect
         // A reload that never starts (nothing to reload) must not leave the spinner up.
         withTimeoutOrNull(RELOAD_START_TIMEOUT_MS) { snapshotFlow { currentLoading }.first { it } }
@@ -285,7 +292,7 @@ fun PullRefreshIndicator(
     val restingTravel = state.thresholdPx * REFRESHING_TRAVEL
     val target =
         when {
-            state.isRefreshing -> restingTravel
+            state.isRefreshing -> maxOf(restingTravel, state.distance)
             state.isPulling -> state.distance
             else -> 0f
         }
@@ -334,7 +341,8 @@ fun PullRefreshIndicator(
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            if (state.isRefreshing) {
+            // Pulled again meanwhile, it shows what letting go does once that is something.
+            if (state.isRefreshing && !state.isArmed) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     color = colors.accent,

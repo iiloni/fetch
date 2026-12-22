@@ -37,6 +37,9 @@ internal class FetchGeckoView(
 
     var pullListener: PullListener? = null
 
+    /** Whether the page itself is scrolled to its very top. */
+    var isPageAtTop: () -> Boolean = { false }
+
     /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
     var onUserInput: (() -> Unit)? = null
 
@@ -100,17 +103,19 @@ internal class FetchGeckoView(
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()
                 val gesture = tracker.down(event.x, event.y)
-                // The engine answers asynchronously, usually before the drag passes the slop.
+                val atTop = isPageAtTop()
+                // The engine answers asynchronously, usually before the drag passes the slop. On a
+                // busy page it takes longer, and the finger may be resting by then.
                 onTouchEventForDetailResult(event).accept { detail ->
                     if (detail != null) {
-                        tracker.allow(
-                            gesture,
+                        val allowed =
                             canPullToRefresh(
                                 detail.handledResult(),
                                 detail.scrollableDirections(),
                                 detail.overscrollDirections(),
-                            ),
-                        )
+                                atTop,
+                            )
+                        tracker.allow(gesture, allowed)?.let { pullListener?.onPull(it) }
                     }
                 }
                 return true
@@ -157,16 +162,21 @@ internal fun RenderBackend.toGecko(): Int =
 /**
  * Whether a touch can pull the page down: the browser (not the page's script) handles it,
  * the page cannot scroll further up, and its `overscroll-behavior` allows vertical overscroll.
+ *
+ * With a dynamic toolbar the engine also says a page can scroll up while any of the toolbar is out
+ * of view, as the first drag down would bring it back. Fetch's bar does that by itself, so a page
+ * [atTop] can be pulled whatever the bar shows.
  */
 internal fun canPullToRefresh(
     handledResult: Int,
     scrollableDirections: Int,
     overscrollDirections: Int,
+    atTop: Boolean,
 ): Boolean {
     val handledByBrowser =
         handledResult == PanZoomController.INPUT_RESULT_HANDLED ||
             handledResult == PanZoomController.INPUT_RESULT_UNHANDLED
-    val canScrollUp = scrollableDirections and PanZoomController.SCROLLABLE_FLAG_TOP != 0
+    val canScrollUp = !atTop && scrollableDirections and PanZoomController.SCROLLABLE_FLAG_TOP != 0
     val canOverscrollVertically = overscrollDirections and PanZoomController.OVERSCROLL_FLAG_VERTICAL != 0
     return handledByBrowser && !canScrollUp && canOverscrollVertically
 }
@@ -179,10 +189,13 @@ internal class PullGestureTracker(
     private val touchSlop: Float,
 ) {
     private var gesture = 0
+    private var touching = false
     private var allowed = false
     private var pulling = false
     private var startX = 0f
     private var startY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
 
     /** Starts a gesture; returns its id for [allow]. */
     fun down(
@@ -192,17 +205,25 @@ internal class PullGestureTracker(
         gesture++
         allowed = false
         pulling = false
+        touching = true
         startX = x
         startY = y
+        lastX = x
+        lastY = y
         return gesture
     }
 
-    /** The engine's answer for [gesture]; answers for an earlier gesture are ignored. */
+    /**
+     * The engine's answer for [gesture]; answers for an earlier or finished one are ignored.
+     * Returns the pull distance if the finger is already pulling: at rest it sends no more moves.
+     */
     fun allow(
         gesture: Int,
         allowed: Boolean,
-    ) {
-        if (gesture == this.gesture) this.allowed = allowed
+    ): Float? {
+        if (gesture != this.gesture || !touching) return null
+        this.allowed = allowed
+        return move(lastX, lastY)
     }
 
     /** The pull distance after a move, or null when this gesture is not a pull. */
@@ -210,6 +231,8 @@ internal class PullGestureTracker(
         x: Float,
         y: Float,
     ): Float? {
+        lastX = x
+        lastY = y
         if (!allowed) return null
         val dy = y - startY
         if (!pulling) {
@@ -227,6 +250,7 @@ internal class PullGestureTracker(
 
     private fun end(): Boolean {
         val wasPulling = pulling
+        touching = false
         allowed = false
         pulling = false
         return wasPulling

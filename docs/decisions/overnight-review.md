@@ -233,9 +233,10 @@ entry, they may mark it **Reviewed** or delete it.
   kills the content process cannot loop.
 - **Dynamic toolbar.** The page gets the full pill height (plus the navigation bar) as its
   dynamic toolbar maximum and, as the pill collapses or hides, a smaller bottom clipping,
-  so fixed-position page footers sit above the pill. **Check on a device** that GeckoView's
-  `setVerticalClipping` sign matches; if footers jump the wrong way, negate it in
-  `GeckoEngineSession.setVisibleToolbarHeight`.
+  so fixed-position page footers sit above the pill. **Checked since** (FET-60): GeckoView lays
+  the page out above the whole toolbar and takes the part *out of view* as a negative clipping
+  (`verticalClipping`). The visible height passed before counted the bar twice, putting footers
+  far above it, and made the engine refuse pull-to-refresh on every page.
 - **The keyboard.** GeckoView resizes the page for the keyboard itself, so the engine view
   gets no `imePadding`. The bar rides above its own keyboard while editing, and hides while
   the page's keyboard (a form field) is open and while a page is fullscreen.

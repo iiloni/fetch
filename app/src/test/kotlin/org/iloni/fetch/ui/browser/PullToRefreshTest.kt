@@ -253,6 +253,22 @@ class PullToRefreshTest {
     }
 
     @Test
+    fun aPageStillLoadingCanBeHardRefreshed() {
+        show()
+        pullTo(ARMED)
+        release()
+        hold(SETTLED)
+        assertTrue("still loading", pull.state.isRefreshing)
+
+        pullTo(ARMED)
+        compose.onNodeWithContentDescription("Refresh").assertExists()
+        hold()
+        compose.onNodeWithText(HARD_LABEL).assertIsDisplayed()
+        release()
+        assertReloads(all = 2, hard = 1)
+    }
+
+    @Test
     fun aRefreshStaysWithItsTab() {
         show()
         pullTo(ARMED)

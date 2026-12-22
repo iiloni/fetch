@@ -34,12 +34,9 @@ class PullRefreshStateTest {
         assertTrue(state.isRefreshing)
         assertEquals(0f, state.distance, 0f)
         assertFalse(state.isArmed)
-        assertFalse("no second pull while refreshing", state.onPull(300f))
-        assertEquals(PullRelease.Nothing, state.onPullEnd(released = true))
 
         state.onRefreshFinished()
         assertFalse(state.isRefreshing)
-        assertTrue("the next pull counts again", state.onPull(300f))
     }
 
     @Test
@@ -119,15 +116,22 @@ class PullRefreshStateTest {
     }
 
     @Test
-    fun aDragBegunWhileRefreshingNeverBecomesAPull() {
+    fun aPageStillLoadingCanBePulledAgain() {
         state.onPull(250f)
         state.onPullEnd(released = true)
-        state.onPull(250f)
+
+        state.onPull(100f)
+        assertEquals("too short", PullRelease.Nothing, state.onPullEnd(released = true))
+        assertTrue("the first refresh goes on", state.isRefreshing)
+        assertEquals(1, state.refreshes)
+
+        assertTrue(state.onPull(250f))
         state.onRefreshFinished()
-        assertFalse("the same drag goes on", state.onPull(300f))
-        assertFalse(state.isPulling)
-        assertEquals(PullRelease.Nothing, state.onPullEnd(released = true))
-        assertTrue(state.onPull(300f))
+        assertFalse("arms once, though the refresh ended meanwhile", state.onPull(300f))
+        assertTrue(state.onHeld(HOLD_MILLIS))
+        assertEquals(PullRelease.HardRefresh, state.onPullEnd(released = true))
+        assertTrue(state.isRefreshing)
+        assertEquals(2, state.refreshes)
     }
 
     @Test

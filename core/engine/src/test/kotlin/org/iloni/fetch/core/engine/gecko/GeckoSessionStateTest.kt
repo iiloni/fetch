@@ -187,6 +187,13 @@ class GeckoSessionStateTest {
     }
 
     @Test
+    fun clippingIsWhatTheBarDoesNotShowOfItself() {
+        assertEquals("the whole bar", 0, verticalClipping(visible = 431, max = 431))
+        assertEquals("collapsed", -179, verticalClipping(visible = 252, max = 431))
+        assertEquals("gone", -431, verticalClipping(visible = 0, max = 431))
+    }
+
+    @Test
     fun onlyAHardRefreshGoesPastEveryCache() {
         assertEquals(GeckoSession.LOAD_FLAGS_NONE, reloadFlags(bypassCache = false))
         assertEquals(
