@@ -233,6 +233,15 @@ a small set of intents (`pillSnap`, `holdArm`, `tabSwitch`, `sheetOpen`, `confir
 They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a
 scroll or a tap, is silent.
 
+**A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
+out as down (`SheetSwipe`). A sheet follows the finger one to one, fading with the distance, and is
+dismissed past a quarter of its height, at most 140 dp, or by a flick; `pillSnap` marks the point. A
+gesture that has scrolled a list never goes on to move the sheet, so reaching the end of a list does
+not close it, and only pulling again from there does. Letting go tells the host at once, which frees
+the page, while the sheet finishes its way out on `sheet` from the finger's speed. The host's own
+exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
+springs back on the same spring.
+
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp
 button 6 dp, a rounded square rather than a circle; sheets and cards are 16 dp, controls 12 dp,
