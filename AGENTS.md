@@ -124,8 +124,13 @@ Downloads row appears once `BrowserScreen` is given `downloads`, and Settings on
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
-the end it pulls against, and leaving the way it was swiped in place of the host's exit; Bookmarks shows one folder at a
-time under its path (`FolderPathRow`), with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
+the end it pulls against, and leaving the way it was swiped in place of the host's exit; the three lists share `LibraryListSheet`
+(`LibraryTiles.kt`: a header, rows on `libraryTile`s that round off at their group's ends (`TileCorners`), and at the foot a `LibraryDock`
+with search, Back and Add, behind which the list dissolves (`dissolvingEdges`)) and the motion in `LibraryMotion.kt` (`LibraryPlaces`, which slides
+between a folder and the one around it and fades between a list, results and `LibraryEmptyState`, what leaves being out of reach at once;
+`rowMotion`; `StartsAtTop` for a new search; `RowFocus`, which hands keyboard and TalkBack focus on from a deleted row), all of it fading only with
+reduced motion; Bookmarks shows one folder at a
+time over its path (`FolderPathRow`), its folders two abreast on a wide sheet, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
 name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along; the menu also imports and exports
 them through Android's document picker (`BookmarkTransfer`: off the main thread, with a dialog from its progress to
 its result)) and, in the same host, the
@@ -246,7 +251,8 @@ every request it is given, saved or not, pushes progress into its `items`, keeps
 arriving), settles on launch what the last run left unfinished, and still follows the downloads
 earlier versions handed to Android's `DownloadManager` (`SystemDownloadManager`, on launch and while
 `DownloadsSheet` is shown and one is unfinished)
-(`DownloadsSheet`, opened from the menu, lists downloads with size, status and progress,
+(`DownloadsSheet`, opened from the menu, lists downloads with size, status and progress, read by the row they are for so that the
+list is not composed again as bytes arrive, checks off one that finishes in sight,
 opens finished files and cancels or removes entries), `DownloadNotifications` (one notification with
 the progress of all downloads being saved and a Cancel, one for each that finished, opening its
 file, or failed; a tap on the others opens the Downloads sheet through `requestList`, and private

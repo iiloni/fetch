@@ -264,6 +264,21 @@ the page, while the sheet finishes its way out on `sheet` from the finger's spee
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
 springs back on the same spring.
 
+**A list on a sheet stands on tiles, over a dock.** Loose on the sheet's glass, rows took on whatever color
+the page had behind them, and nothing held a group together. So each row of Bookmarks, History and Downloads is a
+tile (`libraryTile`) of the app's `background`, 2 dp from the next, round (16 dp) at its group's own corners and nearly
+square between tiles. It is opaque: text is held to its contrast on `background`, and the page's colors stay in the glass
+around the list. A tile per row, rather than one card behind them, leaves an honest gap as a row goes,
+and lets a swiped one pull away from the red tile that follows it.
+Search, Back and Add stand in a dock at the foot (`LibraryDock`), as in the tab switcher and Settings, under the thumb and
+just over the keyboard; seldom-used actions stay at the top, out of the way. The dock is glass without a live blur, which would
+show the page through the sheet instead of the rows under it, and the rows are gone just inside its top (`dissolvingEdges`,
+a mask, as a feather of tint would double the glass's own). The sheet's corners are 30 dp, concentric with the 22 dp pill
+inset 8 dp.
+Going into a folder slides 56 dp and fades (`LibraryPlaces`), on `pane` and `quick`: enough to tell in from out without a
+screenful of text crossing another. What leaves takes no more taps and is gone for TalkBack at once. Tiles make room on `pane`,
+since tiles that overshot would run into each other.
+
 **Back is previewed by the surface it is for.** Every step of Back goes through one handler per
 layer (`BackStepHandler`, over `PredictiveBackHandler`), whose `BackPreview` is how far the gesture
 has got, on Material's decelerating curve: surfaces answer the first move and then hold back. A
@@ -280,7 +295,7 @@ Android 13 to 15, where it is not the default for apps.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp
-button 6 dp, a rounded square rather than a circle; sheets and cards are 16 dp, controls 12 dp,
+button 6 dp, a rounded square rather than a circle; menus, cards and the link preview are 16 dp, the menu's sheets 30 dp, controls 12 dp,
 dialogs 24 dp, and nothing tappable is under 48 dp.
 
 ## Consequences

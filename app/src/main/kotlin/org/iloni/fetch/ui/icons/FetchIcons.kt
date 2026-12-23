@@ -487,6 +487,39 @@ object FetchIcons {
         }
     }
 
+    /** A pencil on its way down to the line it writes on. */
+    val Edit: ImageVector by lazy {
+        icon("Edit") {
+            moveTo(4.5f, 19.5f)
+            lineTo(5.5f, 15f)
+            lineTo(15.5f, 5f)
+            arcTo(2.1f, 2.1f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 19f, y1 = 8.5f)
+            lineTo(9f, 18.5f)
+            close()
+            moveTo(13.25f, 7.25f)
+            lineTo(16.75f, 10.75f)
+        }
+    }
+
+    /** A pushpin, upright. */
+    val Pin: ImageVector by lazy { icon("Pin") { pin() } }
+
+    /** The same pin, filled: pinned. */
+    val PinFilled: ImageVector by lazy { icon("PinFilled", filled = true, stroked = true) { pin() } }
+
+    private fun PathBuilder.pin() {
+        moveTo(8f, 4f)
+        lineTo(16f, 4f)
+        moveTo(9.5f, 4f)
+        lineTo(9.5f, 10f)
+        lineTo(6.5f, 14.5f)
+        lineTo(17.5f, 14.5f)
+        lineTo(14.5f, 10f)
+        lineTo(14.5f, 4f)
+        moveTo(12f, 14.5f)
+        lineTo(12f, 20f)
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,

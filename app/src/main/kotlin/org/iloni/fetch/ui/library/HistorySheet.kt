@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.library
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,53 +13,64 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.icons.FetchIcons
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 import java.util.TimeZone
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What "Clear browsing data" removes. */
 enum class ClearBrowsingDataScope {
@@ -128,9 +140,10 @@ fun HistorySheet(
     val query = rememberSaveable { mutableStateOf("") }
     // One flow for the sheet's life, so a new query keeps showing the last results until
     // its own arrive instead of flashing the empty state.
-    val entries by remember(history) {
-        snapshotFlow { query.value }.flatMapLatest { history.entries(it) }
+    val results by remember(history) {
+        snapshotFlow { query.value }.flatMapLatest { asked -> history.entries(asked).map { asked to it } }
     }.collectAsStateWithLifecycle(initialValue = null)
+    val entries = results?.second
     val write = rememberLibraryWriter()
     // "Today" is worked out again whenever the entries change or the app comes back, so a
     // sheet left open overnight regroups on return.
@@ -143,6 +156,7 @@ fun HistorySheet(
     HistorySheetContent(
         entries = entries,
         query = query.value,
+        answeredQuery = results?.first ?: query.value,
         onQueryChange = { query.value = it },
         onOpen = onOpen,
         onDelete = { entry -> write { history.delete(entry.id) } },
@@ -155,7 +169,7 @@ fun HistorySheet(
 /**
  * The History sheet's content: search, entries grouped into Today, Yesterday and Earlier,
  * per-entry delete (a button, or a swipe towards the start), and "Clear browsing data".
- * [entries] is null while the first results load.
+ * [entries] is null while the first results load; they answer [answeredQuery], which may be a letter behind.
  */
 @Composable
 fun HistorySheetContent(
@@ -168,32 +182,65 @@ fun HistorySheetContent(
     nowEpochMs: Long,
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
+    answeredQuery: String = query,
 ) {
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
     val haptics = FetchTheme.haptics
 
-    LibrarySheetSurface(modifier = modifier) {
-        LibraryHeader(title = stringResource(R.string.history_title)) {
-            LibraryIconButton(
-                icon = R.drawable.ic_library_delete,
-                contentDescription = stringResource(R.string.history_clear),
-                onClick = { clearDialogOpen = true },
-            )
-        }
-        LibrarySearchField(query = query, onQueryChange = onQueryChange)
-        if (entries != null && entries.isEmpty()) {
-            val empty = if (query.isBlank()) R.string.history_empty else R.string.history_no_matches
-            LibraryEmptyState(text = stringResource(empty))
-        } else if (entries != null) {
-            HistoryList(
-                groups = remember(entries, nowEpochMs, zone) { groupHistory(entries, nowEpochMs, zone) },
-                zone = zone,
-                onOpen = onOpen,
-                onDelete = { entry ->
-                    haptics.reject()
-                    onDelete(entry)
-                },
-            )
+    LibraryListSheet(
+        modifier = modifier,
+        header = {
+            LibraryHeader(title = stringResource(R.string.history_title), start = SHEET_TEXT_INSET) {
+                LibraryIconButton(
+                    icon = FetchIcons.Delete,
+                    contentDescription = stringResource(R.string.history_clear),
+                    onClick = { clearDialogOpen = true },
+                )
+            }
+        },
+        dock = { LibraryDock(query = query, onQueryChange = onQueryChange) },
+    ) { padding ->
+        if (entries != null) {
+            val state = rememberLazyListState()
+            StartsAtTop(answeredQuery) { state.requestScrollToItem(0) }
+            LibraryPlaces(
+                key = entries.isEmpty(),
+                value =
+                    remember(
+                        entries,
+                        nowEpochMs,
+                        zone,
+                    ) { groupHistory(entries, nowEpochMs, zone) } to answeredQuery,
+                modifier = Modifier.fillMaxSize(),
+            ) { isEmpty, (groups, asked) ->
+                if (!isEmpty) {
+                    HistoryList(
+                        groups = groups,
+                        zone = zone,
+                        state = state,
+                        contentPadding = padding,
+                        onOpen = onOpen,
+                        onDelete = { entry ->
+                            haptics.reject()
+                            onDelete(entry)
+                        },
+                    )
+                } else if (asked.isBlank()) {
+                    LibraryEmptyState(
+                        icon = FetchIcons.History,
+                        title = stringResource(R.string.history_empty),
+                        detail = stringResource(R.string.history_empty_detail),
+                        contentPadding = padding,
+                    )
+                } else {
+                    LibraryEmptyState(
+                        icon = FetchIcons.Search,
+                        title = stringResource(R.string.history_no_matches),
+                        detail = stringResource(R.string.history_no_matches_detail),
+                        contentPadding = padding,
+                    )
+                }
+            }
         }
     }
 
@@ -222,14 +269,20 @@ internal fun groupHistory(
     zone: ZoneId,
 ): List<Pair<HistoryDay, List<HistoryEntry>>> {
     val today = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
-    val yesterday = today.minusDays(1)
+    // Where the days begin, worked out once rather than a date for each of thousands of entries.
+    val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+    val yesterdayStart =
+        today
+            .minusDays(1)
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
     return entries
         .sortedWith(compareByDescending<HistoryEntry> { it.visitedAtEpochMs }.thenByDescending { it.id })
         .groupBy { entry ->
-            val day: LocalDate = Instant.ofEpochMilli(entry.visitedAtEpochMs).atZone(zone).toLocalDate()
             when {
-                !day.isBefore(today) -> HistoryDay.Today
-                day == yesterday -> HistoryDay.Yesterday
+                entry.visitedAtEpochMs >= todayStart -> HistoryDay.Today
+                entry.visitedAtEpochMs >= yesterdayStart -> HistoryDay.Yesterday
                 else -> HistoryDay.Earlier
             }
         }.toList()
@@ -239,6 +292,8 @@ internal fun groupHistory(
 private fun HistoryList(
     groups: List<Pair<HistoryDay, List<HistoryEntry>>>,
     zone: ZoneId,
+    state: LazyListState,
+    contentPadding: PaddingValues,
     onOpen: (String) -> Unit,
     onDelete: (HistoryEntry) -> Unit,
     modifier: Modifier = Modifier,
@@ -256,52 +311,70 @@ private fun HistoryList(
             context,
             zone,
         ) { DateFormat.getMediumDateFormat(context).apply { timeZone = TimeZone.getTimeZone(zone) } }
-    val motion = FetchTheme.motion
+    val rowFocus = rememberRowFocus()
+    val latestGroups by rememberUpdatedState(groups)
+    val latestOnDelete by rememberUpdatedState(onDelete)
+    val delete =
+        remember(rowFocus) {
+            { entry: HistoryEntry ->
+                rowFocus.leaves(entry.id, latestGroups.flatMap { (_, entries) -> entries }.map { it.id })
+                latestOnDelete(entry)
+            }
+        }
     LazyColumn(
-        modifier = modifier.fillMaxWidth().testTag(HISTORY_LIST_TAG),
-        contentPadding = PaddingValues(bottom = FetchTheme.spacing.sm),
+        modifier = modifier.fillMaxSize().dissolvingEdges(state, hasDock = true).testTag(HISTORY_LIST_TAG),
+        state = state,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(TILE_GAP),
     ) {
-        groups.forEach { (day, entries) ->
+        groups.forEachIndexed { group, (day, entries) ->
             item(key = "day:$day", contentType = "header") {
                 LibrarySectionHeader(
                     text = stringResource(day.label),
-                    modifier =
-                        Modifier.animateItem(
-                            fadeInSpec = motion.quick(),
-                            placementSpec = motion.sheet(),
-                            fadeOutSpec = motion.quick(),
-                        ),
+                    // The first is close enough to the sheet's title.
+                    top = if (group == 0) FetchTheme.spacing.xs else FetchTheme.spacing.lg,
+                    modifier = rowMotion(),
                 )
             }
-            items(entries, key = { "entry:${it.id}" }, contentType = { "entry" }) { entry ->
-                val visited = Date(entry.visitedAtEpochMs)
-                val time = if (day == HistoryDay.Earlier) dateFormat.format(visited) else timeFormat.format(visited)
+            itemsIndexed(entries, key = {
+                _,
+                entry,
+                ->
+                "entry:${entry.id}"
+            }, contentType = { _, _ -> "entry" }) { index, entry ->
+                val time =
+                    remember(entry.visitedAtEpochMs, day, dateFormat, timeFormat) {
+                        val visited = Date(entry.visitedAtEpochMs)
+                        if (day == HistoryDay.Earlier) dateFormat.format(visited) else timeFormat.format(visited)
+                    }
                 HistoryRow(
                     entry = entry,
                     time = time,
+                    corners = TileCorners.of(index, entries.size),
+                    rowFocus = rowFocus,
                     onOpen = onOpen,
-                    onDelete = onDelete,
-                    modifier =
-                        Modifier.animateItem(
-                            fadeInSpec = motion.quick(),
-                            placementSpec = motion.sheet(),
-                            fadeOutSpec = motion.quick(),
-                        ),
+                    onDelete = delete,
+                    modifier = rowMotion(),
                 )
             }
         }
     }
 }
 
+/**
+ * An entry on its tile. Pulled towards the start, the tile makes way for a red one that grows after it,
+ * whose bin comes up to size at the point where letting go deletes the entry.
+ */
 @Composable
 private fun HistoryRow(
     entry: HistoryEntry,
     time: String,
+    corners: TileCorners,
+    rowFocus: RowFocus,
     onOpen: (String) -> Unit,
     onDelete: (HistoryEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
     val state = rememberSwipeToDismissBoxState()
     val title = entry.title.ifBlank { displayUrl(entry.url) }
     SwipeToDismissBox(
@@ -310,41 +383,64 @@ private fun HistoryRow(
         onDismiss = { onDelete(entry) },
         modifier = modifier,
         backgroundContent = {
-            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                colors.destructive,
-                            ).padding(end = FetchTheme.spacing.xl),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_library_delete),
-                        contentDescription = null,
-                        tint = colors.onDestructive,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) DeleteReveal(state)
         },
     ) {
-        // The row is see-through glass at rest; while it slides it needs a body to cover
-        // the red behind it.
-        val swiping = state.dismissDirection != SwipeToDismissBoxValue.Settled
         LibraryRow(
             title = title,
-            subtitle = stringResource(R.string.history_entry_subtitle, displayUrl(entry.url), time),
+            subtitle = stringResource(R.string.history_entry_subtitle, time, displayUrl(entry.url)),
             url = entry.url,
             onClick = { onOpen(entry.url) },
-            modifier = if (swiping) Modifier.background(colors.surfaceElevated) else Modifier,
+            inTile = true,
+            modifier = Modifier.libraryTile(corners).inheritsFocus(rowFocus, entry.id),
         ) {
             LibraryIconButton(
-                icon = R.drawable.ic_library_close,
+                icon = FetchIcons.Close,
                 contentDescription = stringResource(R.string.history_delete_one, title),
                 onClick = { onDelete(entry) },
-                tint = colors.contentMuted,
+                tint = FetchTheme.colors.contentMuted,
+            )
+        }
+    }
+}
+
+/** The red tile in the room a swiped row leaves, as wide as that room. */
+@Composable
+private fun DeleteReveal(state: SwipeToDismissBoxState) {
+    val colors = FetchTheme.colors
+    val motion = FetchTheme.motion
+    val haptics = FetchTheme.haptics
+    val armed = state.targetValue == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(armed) { if (armed) haptics.pillSnap() }
+    val size by animateFloatAsState(
+        targetValue = if (armed || motion.reducedMotion) 1f else UNARMED_SCALE,
+        animationSpec = motion.menu(),
+        label = "deleteIcon",
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+        Box(
+            modifier =
+                Modifier
+                    .layout { measurable, constraints ->
+                        val room = (abs(state.requireOffset()) - TILE_GAP.toPx()).roundToInt()
+                        val width = room.coerceIn(0, constraints.maxWidth)
+                        val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+                        layout(width, constraints.maxHeight) { placeable.place(0, 0) }
+                    }.clip(FetchTheme.shapes.card)
+                    .background(colors.destructive),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = FetchIcons.Delete,
+                contentDescription = null,
+                tint = colors.onDestructive,
+                modifier =
+                    Modifier
+                        .requiredSize(DELETE_ICON_SIZE)
+                        .graphicsLayer {
+                            scaleX = size
+                            scaleY = size
+                        },
             )
         }
     }
@@ -426,6 +522,9 @@ private val HistoryDay.label: Int
             HistoryDay.Yesterday -> R.string.history_yesterday
             HistoryDay.Earlier -> R.string.history_earlier
         }
+
+private const val UNARMED_SCALE = 0.7f
+private val DELETE_ICON_SIZE = 22.dp
 
 internal const val HISTORY_LIST_TAG = "history_list"
 

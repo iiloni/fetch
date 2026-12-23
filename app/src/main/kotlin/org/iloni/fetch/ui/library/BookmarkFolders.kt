@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -13,14 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -87,58 +88,62 @@ internal fun countsText(counts: BookmarkCounts): String {
     }
 }
 
-/** The way to the open folder ([path]), from the top level: a tap goes back to any folder on it. */
+/** The way to the open folder, from the top level through those [around] it: a tap goes back to any of them. */
 @Composable
 internal fun FolderPathRow(
-    path: List<BookmarkFolder>,
+    around: List<BookmarkFolder>,
     onSelect: (folderId: Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
-    val chipColors =
-        FilterChipDefaults.filterChipColors(
-            labelColor = colors.contentMuted,
-            selectedContainerColor = colors.accentSubtle,
-            selectedLabelColor = colors.accent,
-        )
-    val scroll = rememberScrollState()
-    // The open folder is at the end of its path.
-    LaunchedEffect(path.lastOrNull()?.id, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    val spacing = FetchTheme.spacing
+    // The nearest folder is at the end of the path, and in sight from the first frame.
+    val scroll = rememberScrollState(Int.MAX_VALUE)
     Row(
         modifier =
             modifier
+                .tuckedUnderTitle()
                 .fillMaxWidth()
                 .testTag(BOOKMARK_PATH_TAG)
                 .horizontalScroll(scroll)
-                .padding(horizontal = FetchTheme.spacing.gutter),
+                .padding(start = SHEET_TEXT_INSET - spacing.sm, end = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
     ) {
-        (listOf(null) + path).forEachIndexed { index, folder ->
-            if (index > 0) {
+        (listOf(null) + around).forEach { folder ->
+            Box(
+                modifier =
+                    Modifier
+                        .heightIn(min = spacing.touchTarget)
+                        .widthIn(min = spacing.touchTarget)
+                        .clip(FetchTheme.shapes.control)
+                        .clickable(role = Role.Button) { onSelect(folder?.id) }
+                        .padding(horizontal = spacing.sm),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 Text(
-                    text = PATH_SEPARATOR.trim(),
+                    text = folder?.let { folderTitle(it) } ?: stringResource(R.string.bookmarks_title),
                     style = FetchTheme.typography.label,
-                    color = colors.contentMuted,
-                    modifier = Modifier.clearAndSetSemantics {},
+                    color = colors.accent,
+                    maxLines = 1,
                 )
             }
-            FilterChip(
-                selected = index == path.size,
-                onClick = { onSelect(folder?.id) },
-                label = {
-                    Text(
-                        text = folder?.let { folderTitle(it) } ?: stringResource(R.string.bookmarks_title),
-                        style = FetchTheme.typography.label,
-                        maxLines = 1,
-                    )
-                },
-                shape = FetchTheme.shapes.control,
-                colors = chipColors,
+            Text(
+                text = PATH_SEPARATOR.trim(),
+                style = FetchTheme.typography.label,
+                color = colors.contentMuted,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
     }
 }
+
+/** Closer to the title than two full touch targets on top of each other come; the title takes no touches. */
+private fun Modifier.tuckedUnderTitle(): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val overlap = PATH_OVERLAP.roundToPx()
+        layout(placeable.width, placeable.height - overlap) { placeable.place(0, -overlap) }
+    }
 
 /** A dialog's folder choice: where [folderId] is, opening the picker. */
 @Composable
@@ -451,6 +456,7 @@ internal fun FolderRow(
         title = folderTitle(folder),
         subtitle = subtitle,
         onClick = onClick,
+        inTile = true,
         modifier = modifier.testTag(BOOKMARK_FOLDER_ROW_TAG),
         trailing = trailing,
     )
@@ -467,6 +473,7 @@ private const val MAX_TITLE_LINES = 3
 /** Deeper folders line up with these: their names need the room more. */
 private const val MAX_INDENTS = 6
 private val INDENT = 16.dp
+private val PATH_OVERLAP = 10.dp
 private val PICKER_MAX_HEIGHT = 360.dp
 
 internal const val BOOKMARK_PATH_TAG = "bookmark_path"
