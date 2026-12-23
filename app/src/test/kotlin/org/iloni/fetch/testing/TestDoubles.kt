@@ -24,6 +24,7 @@ import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -116,6 +117,10 @@ class FakeSettingsRepository(
             val custom = it.customBarButtons - form
             it.copy(customBarButtons = if (buttons == form.defaultButtons) custom else custom + (form to buttons))
         }
+    }
+
+    override suspend fun changeGestures(change: (BarGestures) -> BarGestures) {
+        current.update { it.copy(gestures = change(it.gestures)) }
     }
 }
 

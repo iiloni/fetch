@@ -15,11 +15,12 @@ import kotlin.math.abs
 class PillGesturesTest {
     private val policy =
         PillSwipePolicy(
-            tabDistance = 100f,
-            switcherDistance = 60f,
+            sideDistance = 100f,
+            upDistance = 60f,
             flingVelocity = 1000f,
             flingMinDistance = 20f,
             stretch = 30f,
+            restSlack = 24f,
         )
 
     private fun swipe(
@@ -48,14 +49,65 @@ class PillGesturesTest {
 
     @Test
     fun draggingTowardTheStartBringsTheNextTab() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = -120f))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = 120f))
+        assertEquals(PillSwipe.Next, swipe(dx = -120f))
+        assertEquals(PillSwipe.Previous, swipe(dx = 120f))
     }
 
     @Test
     fun rightToLeftLayoutsMirrorTheDirection() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = 120f, layoutDirection = LayoutDirection.Rtl))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = -120f, layoutDirection = LayoutDirection.Rtl))
+        assertEquals(PillSwipe.Next, swipe(dx = 120f, layoutDirection = LayoutDirection.Rtl))
+        assertEquals(PillSwipe.Previous, swipe(dx = -120f, layoutDirection = LayoutDirection.Rtl))
+    }
+
+    // Holding
+
+    @Test
+    fun aDragRestsOnceItStaysNearOneSpotForLongEnough() {
+        val rest = DragRest(slack = 10f, restMillis = 400)
+        assertEquals("nowhere to rest yet", null, rest.left(0))
+        rest.moved(Offset(0f, -50f), time = 100, counts = false)
+        assertEquals(null, rest.left(100))
+        rest.moved(Offset(0f, -60f), time = 200, counts = true)
+        assertEquals(400L, rest.left(200))
+        // A finger never keeps quite still.
+        rest.moved(Offset(4f, -66f), time = 500, counts = true)
+        assertEquals(100L, rest.left(500))
+        assertTrue(rest.left(650)!! < 0)
+    }
+
+    @Test
+    fun movingOnOrBackStartsTheRestAfresh() {
+        val rest = DragRest(slack = 10f, restMillis = 400)
+        rest.moved(Offset(0f, -60f), time = 0, counts = true)
+        rest.moved(Offset(0f, -90f), time = 300, counts = true)
+        assertEquals(400L, rest.left(300))
+        rest.moved(Offset(0f, -30f), time = 500, counts = false)
+        assertEquals(null, rest.left(900))
+        rest.moved(Offset(0f, -61f), time = 900, counts = true)
+        assertEquals(400L, rest.left(900))
+    }
+
+    @Test
+    fun aCreepingFingerNeverStartsTheWaitOver() {
+        val rest = DragRest(slack = 10f, restMillis = 400)
+        // 2 px every 100 ms: 8 px in the time of a hold, though 12 px from where it began.
+        repeat(7) { rest.moved(Offset(0f, -60f - 2f * it), time = 100L * it, counts = true) }
+        assertEquals(-100L, rest.left(600))
+        // Twice as fast it is out of reach of where it was, but only of that.
+        val faster = DragRest(slack = 10f, restMillis = 400)
+        repeat(7) { faster.moved(Offset(0f, -60f - 4f * it), time = 100L * it, counts = true) }
+        assertEquals(200L, faster.left(600))
+    }
+
+    @Test
+    fun theSwipeCountsTowardTheHoldButTheFingerMustStillRest() {
+        // Touched at 0: a quick swipe leaves the rest of the 400 ms, a slow one a rest of its own.
+        val quick = DragRest(slack = 10f, restMillis = 200, notBefore = 400)
+        quick.moved(Offset(0f, -60f), time = 120, counts = true)
+        assertEquals(280L, quick.left(120))
+        val slow = DragRest(slack = 10f, restMillis = 200, notBefore = 400)
+        slow.moved(Offset(0f, -60f), time = 350, counts = true)
+        assertEquals(200L, slow.left(350))
     }
 
     // Thresholds
@@ -68,8 +120,8 @@ class PillGesturesTest {
 
     @Test
     fun aFlickCommitsAShorterSwipe() {
-        assertEquals(PillSwipe.NextTab, swipe(dx = -30f, velocity = Offset(-1500f, 0f)))
-        assertEquals(PillSwipe.TabSwitcher, swipe(dy = -25f, velocity = Offset(0f, -1200f)))
+        assertEquals(PillSwipe.Next, swipe(dx = -30f, velocity = Offset(-1500f, 0f)))
+        assertEquals(PillSwipe.Up, swipe(dy = -25f, velocity = Offset(0f, -1200f)))
     }
 
     @Test
@@ -85,12 +137,12 @@ class PillGesturesTest {
     fun theEndsOfTheTabsGoNowhere() {
         assertEquals(PillSwipe.None, swipe(dx = -150f, hasNext = false))
         assertEquals(PillSwipe.None, swipe(dx = 150f, hasPrevious = false))
-        assertEquals(PillSwipe.PreviousTab, swipe(dx = 150f, hasNext = false))
+        assertEquals(PillSwipe.Previous, swipe(dx = 150f, hasNext = false))
     }
 
     @Test
-    fun swipingUpFarEnoughOpensTheSwitcher() {
-        assertEquals(PillSwipe.TabSwitcher, swipe(dy = -60f, hasPrevious = false, hasNext = false))
+    fun swipingUpFarEnoughCommits() {
+        assertEquals(PillSwipe.Up, swipe(dy = -60f, hasPrevious = false, hasNext = false))
     }
 
     @Test

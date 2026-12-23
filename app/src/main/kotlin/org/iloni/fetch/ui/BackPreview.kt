@@ -69,6 +69,19 @@ class BackPreview internal constructor(
         held = BackEasing.transform(event.progress.coerceIn(0f, 1f))
     }
 
+    /**
+     * Another drag that goes back or forward has it, such as a swipe on the bar's pill, [progress] of
+     * the way toward [direction]. Its owner has it [settle] once it is over.
+     */
+    internal fun follow(
+        progress: Float,
+        direction: Float,
+    ) {
+        phase = Phase.Following
+        this.direction = direction
+        held = progress.coerceIn(0f, 1f)
+    }
+
     /** The gesture went through. Back without a gesture (a button) has nothing to hold on to. */
     internal fun commit() {
         if (phase != Phase.Following) return

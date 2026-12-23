@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -37,8 +36,25 @@ import org.iloni.fetch.core.design.FetchTheme
 import kotlin.math.abs
 import kotlin.math.sign
 
-/** What a swipe on the pill asks for (spec: The bar, Gestures). */
-enum class PillSwipe { None, PreviousTab, NextTab, TabSwitcher }
+/**
+ * Which way a swipe on the pill went, once it is let go far enough (spec: The bar, Gestures). What
+ * that does is the user's choice ([BarGestureActions]): [Previous] and [Next] are the tabs on either side,
+ * or Back and Forward. [UpHold] is a swipe up that rests where letting go would commit; it counts while the
+ * finger is still down.
+ */
+enum class PillSwipe { None, Previous, Next, Up, UpHold }
+
+/** What becomes of a drag that goes one way or the other. */
+internal enum class PillDragUse {
+    /** It is a swipe, which the pill or its follower goes along with. */
+    Swipes,
+
+    /** The gesture is off. Nothing comes of it, but it is no tap on what is under the finger either. */
+    Ignored,
+
+    /** Left to whatever is under the finger. */
+    Left,
+}
 
 /** The way a drag on the pill went once it passed the touch slop; it keeps that way until released. */
 enum class PillDragAxis {
@@ -62,34 +78,40 @@ enum class PillDragAxis {
 
 /** How far and how fast a swipe on the pill must go, in pixels and pixels per second. */
 data class PillSwipePolicy(
-    /** Sideways distance that switches tabs on release. */
-    val tabDistance: Float,
-    /** Upward distance that opens the tab switcher on release. */
-    val switcherDistance: Float,
+    /** Sideways distance that commits on release. */
+    val sideDistance: Float,
+    /** Upward distance that commits on release. */
+    val upDistance: Float,
     /** A flick this fast commits a shorter swipe... */
     val flingVelocity: Float,
     /** ...as long as it travelled at least this far, so a jittery tap is never a swipe. */
     val flingMinDistance: Float,
-    /** How far the pill may follow a drag that leads nowhere (the end of the tabs, or up). */
+    /** How far the pill may follow a drag that leads nowhere (the end of the tabs or the history, or up). */
     val stretch: Float,
+    /**
+     * How far a finger holding a swipe up may stray while it rests. More than the touch slop: a thumb
+     * goes on creeping after a swipe, and would otherwise start the wait over until it is let go.
+     */
+    val restSlack: Float,
 ) {
     companion object {
         fun of(density: Density): PillSwipePolicy =
             with(density) {
                 PillSwipePolicy(
-                    tabDistance = 72.dp.toPx(),
-                    switcherDistance = 48.dp.toPx(),
+                    sideDistance = 72.dp.toPx(),
+                    upDistance = 48.dp.toPx(),
                     flingVelocity = 900.dp.toPx(),
                     flingMinDistance = 16.dp.toPx(),
                     stretch = 28.dp.toPx(),
+                    restSlack = 24.dp.toPx(),
                 )
             }
     }
 }
 
 /**
- * Which tab a sideways [drag] moves to: dragging the pill toward the start (left in a
- * left-to-right layout) brings in the next tab, as turning a page does.
+ * Which way a sideways [drag] goes: dragging the pill toward the start (left in a left-to-right
+ * layout) brings in the next tab, or goes forward, as turning a page does.
  */
 private fun towardNext(
     dragX: Float,
@@ -99,7 +121,7 @@ private fun towardNext(
 /**
  * What releasing a drag of [drag] pixels on [axis], moving at [velocity] pixels per second,
  * asks for. With zero velocity it says whether the drag has gone far enough to commit, which
- * is when the pill gives its haptic tick. A swipe toward a tab that does not exist does nothing.
+ * is when the pill gives its haptic tick. A swipe toward where there is nothing does nothing.
  */
 fun resolvePillSwipe(
     axis: PillDragAxis,
@@ -118,9 +140,9 @@ fun resolvePillSwipe(
                     sign(velocity.x) == sign(drag.x)
             val next = towardNext(drag.x, layoutDirection)
             when {
-                abs(drag.x) < policy.tabDistance && !flung -> PillSwipe.None
-                next && hasNext -> PillSwipe.NextTab
-                !next && hasPrevious -> PillSwipe.PreviousTab
+                abs(drag.x) < policy.sideDistance && !flung -> PillSwipe.None
+                next && hasNext -> PillSwipe.Next
+                !next && hasPrevious -> PillSwipe.Previous
                 else -> PillSwipe.None
             }
         }
@@ -128,7 +150,7 @@ fun resolvePillSwipe(
         PillDragAxis.Up -> {
             val lift = -drag.y
             val flung = lift >= policy.flingMinDistance && -velocity.y >= policy.flingVelocity
-            if (lift >= policy.switcherDistance || flung) PillSwipe.TabSwitcher else PillSwipe.None
+            if (lift >= policy.upDistance || flung) PillSwipe.Up else PillSwipe.None
         }
 
         PillDragAxis.None -> {
@@ -138,8 +160,8 @@ fun resolvePillSwipe(
 
 /**
  * How far a drag of [drag] pixels on [axis] pulls: the pill upward, the pages and addresses
- * sideways. Toward a tab they follow the finger; toward the end of the tabs, and upward, they stretch with resistance
- * and never further than [PillSwipePolicy.stretch], so they feel held rather than stuck.
+ * sideways. Toward a tab (or a page of the history) they follow the finger; where there is none, and upward, they
+ * stretch with resistance and never further than [PillSwipePolicy.stretch], so they feel held rather than stuck.
  */
 fun pillDragOffset(
     axis: PillDragAxis,
@@ -168,14 +190,14 @@ fun pillDragOffset(
 /** Moves with the sideways swipes on the pill as they happen: the pages, and the addresses with them. */
 interface PillSwipeFollower {
     /**
-     * The finger has pulled [offsetX] pixels to the side: all the way it went toward a tab,
-     * resisting toward the end of the tabs ([pillDragOffset]).
+     * The finger has pulled [offsetX] pixels to the side: all the way it went where there is
+     * somewhere to go, resisting where there is not ([pillDragOffset]).
      */
     fun onDrag(offsetX: Float)
 
     /**
      * The drag that [onDrag] followed is over, the finger moving at [velocityX] pixels per second:
-     * [swipe] says which tab it goes to, before that tab is selected, or [PillSwipe.None].
+     * [swipe] says which way it goes, before it does, or [PillSwipe.None].
      */
     fun onRelease(
         swipe: PillSwipe,
@@ -196,8 +218,7 @@ internal fun rubberBand(
 private const val RUBBER_BAND = 0.55f
 
 /**
- * Swipes on the pill: sideways to the adjacent tab, up to the tab switcher; the Expanded
- * tier's tab strip takes the same swipe up. Swiped up, it follows the finger
+ * Swipes on the pill, sideways and up; the Expanded tier's tab strip takes the same swipe up. Swiped up, it follows the finger
  * ([offsetY]) and settles on the bar spring; swiped sideways, it stays put and has its [follower]
  * move. It ticks once as the swipe passes the point where releasing commits. Only a drag past the touch slop is taken, and it then
  * consumes its moves, so the address, the tab count and the menu still get their taps, and a
@@ -212,8 +233,11 @@ internal class PillSwipeState(
     private val motion: FetchMotion,
     private val hasPrevious: State<Boolean>,
     private val hasNext: State<Boolean>,
-    /** Whether sideways swipes are taken; when not, sideways drags are left alone. */
-    private val sideways: State<Boolean>,
+    private val sideways: State<PillDragUse>,
+    private val upward: State<PillDragUse>,
+    /** Whether letting go of a swipe up does anything, and whether holding it does. */
+    private val hasUp: State<Boolean>,
+    private val hasUpHold: State<Boolean>,
     private val onSwipe: State<(PillSwipe) -> Unit>,
     private val follower: State<PillSwipeFollower?>,
     /** Whether something on the element has the touch for itself, such as a tab lifted out of the strip. */
@@ -240,7 +264,7 @@ internal class PillSwipeState(
             val (dragStart, axis, travelled) = awaitSwipeSlop(down, pass) ?: return@awaitEachGesture
             settling?.cancel()
             var total = travelled
-            var result = PillSwipe.None
+            var end = DragEnd.Cancelled
             var followed = follower.value.takeIf { axis == PillDragAxis.Horizontal }
             try {
                 val velocity = VelocityTracker()
@@ -256,6 +280,17 @@ internal class PillSwipeState(
                         hasNext.value,
                         layoutDirection,
                         withVelocity,
+                    ).takeUnless { it == PillSwipe.Up && !hasUp.value } ?: PillSwipe.None
+
+                // Counted from the touch, as holding a button is, so the swipe adds nothing to the wait.
+                val hold = viewConfiguration.longPressTimeoutMillis
+                val rest = DragRest(policy.restSlack, restMillis = hold / 2, notBefore = down.uptimeMillis + hold)
+
+                fun restAt(time: Long) =
+                    rest.moved(
+                        total,
+                        time,
+                        counts = axis == PillDragAxis.Up && hasUpHold.value && -total.y >= policy.upDistance,
                     )
 
                 fun follow() {
@@ -267,8 +302,9 @@ internal class PillSwipeState(
                 var armed = outcome() != PillSwipe.None
                 if (armed) tick(axis)
                 follow()
-                val released =
-                    followDrag(dragStart.id, pass) { change ->
+                restAt(dragStart.uptimeMillis)
+                end =
+                    followDrag(dragStart, pass, rest) { change ->
                         total += change.positionChange()
                         change.consume()
                         velocity.addPosition(change.uptimeMillis, down.position + total)
@@ -276,11 +312,21 @@ internal class PillSwipeState(
                         if (nowArmed && !armed) tick(axis)
                         armed = nowArmed
                         follow()
+                        restAt(change.uptimeMillis)
                     }
                 val fling = velocity.calculateVelocity().let { Offset(it.x, it.y) }
-                result = if (released) outcome(fling) else PillSwipe.None
-                // A flick that never reached the distance still gets its tick.
-                if (result != PillSwipe.None && !armed) tick(axis)
+                val result =
+                    when (end) {
+                        DragEnd.Released -> outcome(fling)
+                        DragEnd.Held -> PillSwipe.UpHold
+                        DragEnd.Cancelled -> PillSwipe.None
+                    }
+                if (end == DragEnd.Held) {
+                    haptics.holdArm()
+                } else if (result != PillSwipe.None && !armed) {
+                    // A flick that never reached the distance still gets its tick.
+                    tick(axis)
+                }
                 followed?.onRelease(result, fling.x)
                 followed = null
                 if (result != PillSwipe.None) onSwipe.value(result)
@@ -290,7 +336,16 @@ internal class PillSwipeState(
                 // stays where the finger left it.
                 settle()
             }
+            // It has done its work: the rest of the touch is nobody else's.
+            if (end == DragEnd.Held) consumeUntilUp(pass)
         }
+    }
+
+    private suspend fun AwaitPointerEventScope.consumeUntilUp(pass: PointerEventPass) {
+        do {
+            val event = awaitPointerEvent(pass)
+            event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
     }
 
     /**
@@ -299,8 +354,8 @@ internal class PillSwipeState(
      * come; null when the fingers lift first or another handler takes the drag.
      *
      * On [PointerEventPass.Main] a drag that passes the slop a way the element does not take
-     * is measured afresh from there, so one that wanders before going up still opens the
-     * switcher. On [PointerEventPass.Initial] the element shares the drag with a scrolling
+     * is measured afresh from there, so one that wanders before going up is still a
+     * swipe up. On [PointerEventPass.Initial] the element shares the drag with a scrolling
      * child, so a drag that first goes another way is the child's for the whole gesture.
      */
     private suspend fun AwaitPointerEventScope.awaitSwipeSlop(
@@ -326,13 +381,23 @@ internal class PillSwipeState(
             sinceReset += delta
             if (sinceReset.getDistance() >= slop) {
                 val way = PillDragAxis.of(total)
-                val taken = way == PillDragAxis.Up || (way == PillDragAxis.Horizontal && sideways.value)
-                if (taken) {
+                val use =
+                    when (way) {
+                        PillDragAxis.Horizontal -> sideways.value
+                        PillDragAxis.Up -> upward.value
+                        PillDragAxis.None -> PillDragUse.Left
+                    }
+                if (use == PillDragUse.Swipes) {
                     change.consume()
                     return SwipeStart(change, way, total)
                 }
                 if (firstWayOnly) return null
                 sinceReset = Offset.Zero
+                if (use == PillDragUse.Ignored) {
+                    // Ours by now, so there is no one else's claim on it to wait for.
+                    change.consume()
+                    continue
+                }
             }
             // A move an ancestor takes after the children have seen it cancels the swipe too.
             if (pass == PointerEventPass.Main) {
@@ -343,26 +408,35 @@ internal class PillSwipeState(
     }
 
     /**
-     * Calls [onDrag] for each move of the drag led by [pointer] on [pass], passing the lead to
-     * another finger when it lifts, until the last finger lifts (true) or another handler or the
-     * system (its back gesture) takes the drag first (false).
+     * Calls [onDrag] for each move of the drag that [start] began on [pass], passing the lead to
+     * another finger when it lifts, until the last finger lifts, the drag has come to [rest] for long
+     * enough, or another handler or the system (its back gesture) takes it first.
      */
     private suspend fun AwaitPointerEventScope.followDrag(
-        pointer: PointerId,
+        start: PointerInputChange,
         pass: PointerEventPass,
+        rest: DragRest,
         onDrag: (PointerInputChange) -> Unit,
-    ): Boolean {
-        var lead = pointer
+    ): DragEnd {
+        var lead = start.id
+        var now = start.uptimeMillis
         while (true) {
-            val event = awaitPointerEvent(pass)
-            val change = event.changes.firstOrNull { it.id == lead } ?: return false
+            val left = rest.left(now)
+            val event =
+                when {
+                    left == null -> awaitPointerEvent(pass)
+                    left <= 0 -> return DragEnd.Held
+                    else -> withTimeoutOrNull(left) { awaitPointerEvent(pass) } ?: return DragEnd.Held
+                }
+            val change = event.changes.firstOrNull { it.id == lead } ?: return DragEnd.Cancelled
+            now = change.uptimeMillis
             if (change.changedToUpIgnoreConsumed()) {
                 // A cancelled gesture arrives as fingers lifting, already consumed.
-                if (change.isConsumed) return false
-                lead = event.changes.firstOrNull { it.pressed }?.id ?: return true
+                if (change.isConsumed) return DragEnd.Cancelled
+                lead = event.changes.firstOrNull { it.pressed }?.id ?: return DragEnd.Released
                 continue
             }
-            if (change.isConsumed) return false
+            if (change.isConsumed) return DragEnd.Cancelled
             if (change.positionChange() != Offset.Zero) onDrag(change)
         }
     }
@@ -383,16 +457,59 @@ internal class PillSwipeState(
     }
 }
 
+/** How a drag on the pill ended. */
+private enum class DragEnd { Released, Held, Cancelled }
+
 /**
- * [PillSwipeState] for the pill, reading the latest tab neighbors, whether [sideways] swipes
- * are on, the callback at each swipe, and the [follower] that moves with sideways ones. A touch that
+ * Tells when a drag has come to rest: no further than [slack] from where it is now for the last [restMillis], and
+ * never [notBefore] a time of its own. Looking back from the finger, rather than from where it first stopped, a
+ * creep never starts the wait over.
+ */
+internal class DragRest(
+    private val slack: Float,
+    private val restMillis: Long,
+    private val notBefore: Long = 0,
+) {
+    private class Spot(
+        val at: Offset,
+        val time: Long,
+    )
+
+    /** Where the drag has been since it was last out of [slack]'s reach, oldest first. */
+    private val spots = ArrayDeque<Spot>()
+
+    /** The drag is at [total] by [time]. Only where it [counts] can it rest. */
+    fun moved(
+        total: Offset,
+        time: Long,
+        counts: Boolean,
+    ) {
+        if (!counts) {
+            spots.clear()
+            return
+        }
+        val away = spots.indexOfLast { (total - it.at).getDistance() > slack }
+        repeat(away + 1) { spots.removeFirst() }
+        spots.addLast(Spot(total, time))
+    }
+
+    /** How long the finger has yet to stay, as of [time]; null while it is nowhere to rest. */
+    fun left(time: Long): Long? = spots.firstOrNull()?.let { maxOf(it.time + restMillis, notBefore) - time }
+}
+
+/**
+ * [PillSwipeState] for the pill, reading the latest neighbors, what becomes of [sideways] and [upward]
+ * drags (and whether one upward does something let go, [hasUp], or held, [hasUpHold]), the callback at each swipe, and the [follower] that moves with sideways ones. A touch that
  * something else on the element took meanwhile ([yields]) is never a swipe.
  */
 @Composable
 internal fun rememberPillSwipeState(
-    hasPrevious: Boolean,
-    hasNext: Boolean,
-    sideways: Boolean,
+    sideways: PillDragUse,
+    upward: PillDragUse,
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    hasUp: Boolean = true,
+    hasUpHold: Boolean = false,
     follower: PillSwipeFollower? = null,
     yields: () -> Boolean = { false },
     onSwipe: (PillSwipe) -> Unit,
@@ -405,6 +522,9 @@ internal fun rememberPillSwipeState(
     val previous = rememberUpdatedState(hasPrevious)
     val next = rememberUpdatedState(hasNext)
     val horizontal = rememberUpdatedState(sideways)
+    val vertical = rememberUpdatedState(upward)
+    val up = rememberUpdatedState(hasUp)
+    val upHold = rememberUpdatedState(hasUpHold)
     val swipe = rememberUpdatedState(onSwipe)
     val following = rememberUpdatedState(follower)
     val yielding = rememberUpdatedState(yields)
@@ -418,6 +538,9 @@ internal fun rememberPillSwipeState(
             previous,
             next,
             horizontal,
+            vertical,
+            up,
+            upHold,
             swipe,
             following,
             yielding,

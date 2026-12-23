@@ -1,6 +1,7 @@
 package org.iloni.fetch.core.data.settings
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -65,6 +66,7 @@ data class BrowserSettings(
     val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
     val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
+    val gestures: BarGestures = BarGestures(),
 ) {
     fun barButtons(form: BarForm): BarButtons = customBarButtons[form] ?: form.defaultButtons
 
@@ -104,6 +106,9 @@ interface SettingsRepository {
         form: BarForm,
         buttons: BarButtons,
     )
+
+    /** Stores what [change] makes of the gestures as they are by then, so quick changes never undo each other. */
+    suspend fun changeGestures(change: (BarGestures) -> BarGestures)
 }
 
 /**
@@ -134,6 +139,7 @@ internal class DataStoreSettingsRepository(
                         BarForm.entries
                             .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it, form) } }
                             .toMap(),
+                    gestures = prefs.gestures(),
                 )
             }
 
@@ -191,6 +197,35 @@ internal class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun changeGestures(change: (BarGestures) -> BarGestures) {
+        store.edit { prefs ->
+            val before = prefs.gestures()
+            val after = change(before)
+
+            // Only what changed: a choice another version stored stays until the user makes another.
+            fun MutablePreferences.store(
+                key: Preferences.Key<String>,
+                choice: (BarGestures) -> GestureChoice?,
+            ) {
+                val chosen = choice(after)
+                when {
+                    chosen == choice(before) -> Unit
+                    chosen == null -> remove(key)
+                    else -> this[key] = chosen.id
+                }
+            }
+            prefs.store(SIDE_SWIPE) { it.sideSwipe }
+            prefs.store(SWIPE_UP) { it.swipeUp }
+            prefs.store(SWIPE_UP_HOLD) { it.swipeUpHold }
+            prefs.store(UNFOLDED_SWIPE_UP) { it.unfoldedSwipeUp }
+            prefs.store(UNFOLDED_SWIPE_UP_HOLD) { it.unfoldedSwipeUpHold }
+            prefs.store(HOLD_TAB_COUNT) { it.holdTabCount }
+            prefs.store(HOLD_ADDRESS) { it.holdAddress }
+            prefs.store(DOUBLE_TAP_ADDRESS) { it.doubleTapAddress }
+            if (after.pullToRefresh != before.pullToRefresh) prefs[PULL_TO_REFRESH] = after.pullToRefresh
+        }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -203,6 +238,15 @@ internal class DataStoreSettingsRepository(
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
+        val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")
+        val SWIPE_UP = stringPreferencesKey("gesture_swipe_up")
+        val SWIPE_UP_HOLD = stringPreferencesKey("gesture_swipe_up_hold")
+        val UNFOLDED_SWIPE_UP = stringPreferencesKey("gesture_unfolded_swipe_up")
+        val UNFOLDED_SWIPE_UP_HOLD = stringPreferencesKey("gesture_unfolded_swipe_up_hold")
+        val HOLD_TAB_COUNT = stringPreferencesKey("gesture_hold_tab_count")
+        val HOLD_ADDRESS = stringPreferencesKey("gesture_hold_address")
+        val DOUBLE_TAP_ADDRESS = stringPreferencesKey("gesture_double_tap_address")
+        val PULL_TO_REFRESH = booleanPreferencesKey("pull_to_refresh")
 
         /** Where a bar's buttons are stored: only once the user has changed them. */
         val BarForm.key: Preferences.Key<String>
@@ -215,5 +259,26 @@ internal class DataStoreSettingsRepository(
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default
+
+        inline fun <reified T> String?.toChoice(): T? where T : Enum<T>, T : GestureChoice =
+            enumValues<T>().firstOrNull { it.id == this }
+
+        inline fun <reified T> String?.toChoice(default: T): T where T : Enum<T>, T : GestureChoice =
+            toChoice<T>() ?: default
+
+        fun Preferences.gestures(): BarGestures {
+            val defaults = BarGestures()
+            return BarGestures(
+                sideSwipe = this[SIDE_SWIPE].toChoice(defaults.sideSwipe),
+                swipeUp = this[SWIPE_UP].toChoice(defaults.swipeUp),
+                swipeUpHold = this[SWIPE_UP_HOLD].toChoice(defaults.swipeUpHold),
+                unfoldedSwipeUp = this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>(),
+                unfoldedSwipeUpHold = this[UNFOLDED_SWIPE_UP_HOLD].toChoice<SwipeUp>(),
+                holdTabCount = this[HOLD_TAB_COUNT].toChoice(defaults.holdTabCount),
+                holdAddress = this[HOLD_ADDRESS].toChoice(defaults.holdAddress),
+                doubleTapAddress = this[DOUBLE_TAP_ADDRESS].toChoice(defaults.doubleTapAddress),
+                pullToRefresh = this[PULL_TO_REFRESH] ?: defaults.pullToRefresh,
+            )
+        }
     }
 }

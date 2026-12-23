@@ -193,10 +193,6 @@ data class BarActions(
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
     val onMenu: () -> Unit = {},
-    /** A swipe on the pill moved [delta] tabs: 1 for the next, -1 for the previous. */
-    val onSwipeToTab: (delta: Int) -> Unit = {},
-    /** A swipe up on the pill, or on the Expanded tier's tab strip: the tab switcher. */
-    val onSwipeUp: () -> Unit = {},
     val onFindQueryChange: (TextFieldValue) -> Unit = {},
     val onFindNext: () -> Unit = {},
     val onFindPrevious: () -> Unit = {},
@@ -283,10 +279,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * and keeps whatever it shows, an address being typed or a search in the page included.
  *
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
- * count and the strip. [tabs] fill the Expanded tier's strip. In the Compact tier the browsing
- * and collapsed pill take swipes: sideways to the tab before or after the active one, where
- * [hasPreviousTab] and [hasNextTab] say there is one, and up to the tab switcher, which the
- * Expanded tier's pill and tab strip also open on a swipe up. [find] is what the Find in page pill shows.
+ * count and the strip. [tabs] fill the Expanded tier's strip. The browsing and collapsed pill take
+ * [gestures]: swipes sideways in the Compact tier, and up, let go or held, in either, where the Expanded tier's tab
+ * strip takes them too; the full bar's tab count can be held, and its address held or tapped twice. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
@@ -298,8 +293,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * [pinned] are the buttons the user put on this form of the bar, on either side of the address,
  * each of them one of [pageActions]. The last ones go where the bar is too narrow for all of them
  * ([BarAnchor.buttons] has those shown), and [tooltips] names one that is held.
- * The pill stays put under a sideways swipe: [swipeFollower] moves with it, and the [addresses]
- * slide through the pill.
+ * The pill stays put under a sideways swipe: its follower moves with it, and between tabs the
+ * [addresses] slide through the pill.
  */
 @Composable
 fun BrowserBar(
@@ -316,15 +311,13 @@ fun BrowserBar(
     tabs: List<TabStripItem> = emptyList(),
     hidden: Boolean = false,
     find: FindChrome = FindChrome(),
-    hasPreviousTab: Boolean = false,
-    hasNextTab: Boolean = false,
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
     style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     pinned: BarButtons = barForm(tier, style).defaultButtons,
     pageActions: Map<BarAction, BrowserAction> = emptyMap(),
     tooltips: HoldTooltipState? = null,
-    swipeFollower: PillSwipeFollower? = null,
+    gestures: BarGestureActions = BarGestureActions(),
     addresses: AddressSlide = AddressSlide.Still,
     lift: TabLift? = null,
 ) {
@@ -378,7 +371,8 @@ fun BrowserBar(
                 onToggleGroup = actions.onToggleGroup,
                 onEditGroup = actions.onEditGroup,
                 onNewTab = actions.onNewTab,
-                onSwipeUp = actions.onSwipeUp,
+                onSwipeUp = gestures.up?.onPerform,
+                onSwipeUpHold = gestures.upHold?.onPerform,
             )
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
         val stripFace = rememberGraphicsLayer()
@@ -440,19 +434,31 @@ fun BrowserBar(
                 }
             } ?: Modifier
         val expandLabel = stringResource(R.string.bar_expand)
+        // The card shares its drags with the tab strip on it; on the pill, one that does nothing is still no tap.
+        val whenOff = if (content == PillContent.Card) PillDragUse.Left else PillDragUse.Ignored
         // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
+        val sideSwipes = gestures.side.takeUnless { expanded }
         val swipes =
             rememberPillSwipeState(
-                hasPreviousTab,
-                hasNextTab,
-                sideways = !expanded,
-                follower = swipeFollower,
+                sideways =
+                    when {
+                        sideSwipes != null -> PillDragUse.Swipes
+                        expanded -> PillDragUse.Left
+                        else -> whenOff
+                    },
+                upward = if (gestures.up != null || gestures.upHold != null) PillDragUse.Swipes else whenOff,
+                hasUp = gestures.up != null,
+                hasUpHold = gestures.upHold != null,
+                hasPrevious = sideSwipes?.previous != null,
+                hasNext = sideSwipes?.next != null,
+                follower = sideSwipes?.follower,
                 yields = { lift?.isHolding == true },
             ) { swipe ->
                 when (swipe) {
-                    PillSwipe.NextTab -> actions.onSwipeToTab(1)
-                    PillSwipe.PreviousTab -> actions.onSwipeToTab(-1)
-                    PillSwipe.TabSwitcher -> actions.onSwipeUp()
+                    PillSwipe.Next -> sideSwipes?.next?.onPerform?.invoke()
+                    PillSwipe.Previous -> sideSwipes?.previous?.onPerform?.invoke()
+                    PillSwipe.Up -> gestures.up?.onPerform?.invoke()
+                    PillSwipe.UpHold -> gestures.upHold?.onPerform?.invoke()
                     PillSwipe.None -> Unit
                 }
             }
@@ -461,14 +467,21 @@ fun BrowserBar(
         // the pill alone.
         val miniPress = remember { MutableInteractionSource() }
         val pressIndication = LocalIndication.current
-        // The swipes reached without the gesture, on the element TalkBack focuses.
+        // The swipes reached without the gesture, on the element TalkBack focuses, and the tab switcher
+        // where there is no tab count to open it: beside the strip, or on a pill the user took it off.
+        val showTabs = GestureAction(stringResource(R.string.bar_show_tabs), actions.onTabs)
         val tabActions =
-            if (expanded) {
-                switcherAction(enabled = swipeable, actions)
-            } else {
-                tabSwipeActions(enabled = swipeable, hasPreviousTab, hasNextTab, actions) +
-                    switcherAction(enabled = swipeable && BarAction.Tabs !in shownButtons, actions)
-            }
+            listOfNotNull(
+                sideSwipes?.next,
+                sideSwipes?.previous,
+                gestures.up,
+                gestures.upHold,
+                showTabs.takeIf { expanded || BarAction.Tabs !in shownButtons },
+            ).takeIf { swipeable }
+                .orEmpty()
+                // A swipe up may do the same held.
+                .distinctBy { it.label }
+                .mapNotNull { it.accessibilityAction() }
         // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
@@ -590,6 +603,7 @@ fun BrowserBar(
                                     tabCount,
                                     isPrivate,
                                     actions,
+                                    gestures,
                                     tabActions,
                                     buttons = shownButtons,
                                     pageActions = pageActions,
@@ -608,6 +622,7 @@ fun BrowserBar(
                                 tabCount,
                                 isPrivate,
                                 actions,
+                                gestures,
                                 tabActions,
                                 buttons = shownButtons,
                                 pageActions = pageActions,
@@ -724,55 +739,14 @@ private fun <T> morphAcrossTiers(
     return if (following) target else morph.value
 }
 
-/**
- * The tab switcher opens with a swipe up where there is no tab count (the Expanded tier, or a pill the
- * user took it off), so assistive technology reaches it through an action on the pill instead.
- */
-@Composable
-private fun switcherAction(
-    enabled: Boolean,
-    actions: BarActions,
-): List<CustomAccessibilityAction> {
-    if (!enabled) return emptyList()
-    val label = stringResource(R.string.bar_show_tabs)
-    return listOf(
-        CustomAccessibilityAction(label) {
-            actions.onSwipeUp()
+/** The gesture for assistive technology, unless that has it already. */
+private fun GestureAction.accessibilityAction(): CustomAccessibilityAction? =
+    label?.let {
+        CustomAccessibilityAction(it) {
+            onPerform()
             true
-        },
-    )
-}
-
-/** "Next tab" and "Previous tab" for assistive technology, where there is such a tab. */
-@Composable
-private fun tabSwipeActions(
-    enabled: Boolean,
-    hasPrevious: Boolean,
-    hasNext: Boolean,
-    actions: BarActions,
-): List<CustomAccessibilityAction> {
-    if (!enabled) return emptyList()
-    val next = stringResource(R.string.bar_next_tab)
-    val previous = stringResource(R.string.bar_previous_tab)
-    return buildList {
-        if (hasNext) {
-            add(
-                CustomAccessibilityAction(next) {
-                    actions.onSwipeToTab(1)
-                    true
-                },
-            )
-        }
-        if (hasPrevious) {
-            add(
-                CustomAccessibilityAction(previous) {
-                    actions.onSwipeToTab(-1)
-                    true
-                },
-            )
         }
     }
-}
 
 private const val URL_PILL_FRACTION = 0.25f
 
@@ -794,6 +768,7 @@ private fun BrowsingPill(
     tabCount: Int,
     isPrivate: Boolean,
     actions: BarActions,
+    gestures: BarGestureActions,
     tabActions: List<CustomAccessibilityAction>,
     buttons: BarButtons,
     pageActions: Map<BarAction, BrowserAction>,
@@ -809,6 +784,7 @@ private fun BrowsingPill(
             tabCount,
             isPrivate,
             actions,
+            gestures,
             tabActions,
             buttons,
             pageActions,
@@ -850,11 +826,12 @@ private fun BrowsingRow(
     tabCount: Int,
     isPrivate: Boolean,
     actions: BarActions,
+    gestures: BarGestureActions,
     tabActions: List<CustomAccessibilityAction>,
     buttons: BarButtons,
     pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
-    /** False on its way out, when the user's buttons take no more taps. */
+    /** False on its way out, when the user's buttons and shortcuts take no more taps. */
     enabled: Boolean,
     /** Follows the menu button, for the menu to open from. */
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
@@ -865,7 +842,7 @@ private fun BrowsingRow(
     val button: @Composable (BarAction) -> Unit = { id ->
         when (id) {
             BarAction.Tabs -> {
-                TabCountButton(tabCount, isPrivate, actions.onTabs, actions.onNewTab)
+                TabCountButton(tabCount, isPrivate, actions.onTabs, gestures.holdTabCount)
             }
 
             BarAction.Menu -> {
@@ -891,18 +868,22 @@ private fun BrowsingRow(
             page,
             addresses,
             actions.onStartEditing,
-            Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .then(
-                    if (outlined) {
-                        Modifier
-                            .padding(start = if (buttons.before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
-                            .border(1.dp, FetchTheme.colors.glassBorder, FetchTheme.shapes.pillInner)
-                    } else {
-                        Modifier
-                    },
-                ).semantics { customActions = tabActions },
+            hold = gestures.holdAddress.takeIf { enabled },
+            doubleTap = gestures.doubleTapAddress.takeIf { enabled },
+            tabActions = tabActions,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(
+                        if (outlined) {
+                            Modifier
+                                .padding(start = if (buttons.before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
+                                .border(1.dp, FetchTheme.colors.glassBorder, FetchTheme.shapes.pillInner)
+                        } else {
+                            Modifier
+                        },
+                    ),
         )
         buttons.after.forEach { button(it) }
     }
@@ -946,24 +927,41 @@ private fun PinnedButton(
     )
 }
 
+/** The address, which a tap edits. [hold] and [doubleTap] are the user's shortcuts on it, if any. */
 @Composable
 private fun AddressButton(
     page: PageChrome,
     addresses: AddressSlide,
     onClick: () -> Unit,
+    hold: GestureAction?,
+    doubleTap: GestureAction?,
+    tabActions: List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
     val inset = FetchTheme.spacing.md
+    val haptics = FetchTheme.haptics
     SlidingAddress(
         page,
         addresses,
         feather = inset,
         modifier =
             modifier
+                // Nothing says a double tap is there but this; holding is announced by itself.
+                .semantics { customActions = tabActions + listOfNotNull(doubleTap?.accessibilityAction()) }
                 .clip(FetchTheme.shapes.pillInner)
-                .clickable(
+                .combinedClickable(
                     onClickLabel = stringResource(R.string.bar_edit_address),
                     role = Role.Button,
+                    onLongClickLabel = hold?.label,
+                    onLongClick = hold?.onPerform,
+                    // Null while off, or every tap would wait for a second one.
+                    onDoubleClick =
+                        doubleTap?.let {
+                            {
+                                haptics.confirm()
+                                it.onPerform()
+                            }
+                        },
                     onClick = onClick,
                 ).testTag(ADDRESS_TAG),
     ) { Address(it, Modifier.padding(horizontal = inset)) }
@@ -1269,14 +1267,14 @@ private fun GoButton(
 /**
  * The open tabs, counted on a rounded square concentric with the button around it
  * ([FetchShapes.pillBadge]); in private mode a filled iris badge, so the mode is never missed.
- * A tap opens the switcher; holding it opens a new tab in the mode showing.
+ * A tap opens the switcher; [hold] is what holding it does.
  */
 @Composable
 private fun TabCountButton(
     count: Int,
     isPrivate: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    hold: GestureAction?,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -1286,7 +1284,6 @@ private fun TabCountButton(
         } else {
             pluralStringResource(R.plurals.bar_tab_count, count, count)
         }
-    val newTabLabel = stringResource(if (isPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab)
     val badge = FetchTheme.shapes.pillBadge
     Box(
         modifier =
@@ -1296,8 +1293,8 @@ private fun TabCountButton(
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
-                    onLongClick = onLongClick,
-                    onLongClickLabel = newTabLabel,
+                    onLongClick = hold?.onPerform,
+                    onLongClickLabel = hold?.label,
                 ).semantics { contentDescription = label }
                 .testTag(TAB_COUNT_TAG),
         contentAlignment = Alignment.Center,

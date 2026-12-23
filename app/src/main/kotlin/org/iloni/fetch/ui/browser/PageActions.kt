@@ -210,13 +210,14 @@ internal fun menuActions(
 
 /**
  * The menu's rows, without what has its button [onBar]: every other action, then closing the tab,
- * which the bar does not offer. A tab strip ([hasStrip]) shows the tabs already.
+ * which the bar does not offer. The tab switcher is among them where it [listsTabs]: a visible way there,
+ * should the bar have no tab count.
  */
 @Composable
 internal fun menuItems(
     actions: Map<BarAction, BrowserAction>,
     onBar: BarButtons,
-    hasStrip: Boolean,
+    listsTabs: Boolean,
     tabs: BrowserTabsState,
     controller: BrowserController,
     menu: MenuClosing,
@@ -225,7 +226,7 @@ internal fun menuItems(
         val lone = listOfNotNull(menuIcons(actions, onBar).singleOrNull())
         val rows = MENU_ROWS.mapNotNull { actions[it] }.filter { it.id !in onBar }
         for (action in lone + rows) {
-            if (hasStrip && action.id == BarAction.Tabs) continue
+            if (!listsTabs && action.id == BarAction.Tabs) continue
             add(
                 MenuItem(
                     label = action.label,
