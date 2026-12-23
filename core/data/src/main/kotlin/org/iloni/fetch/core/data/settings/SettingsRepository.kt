@@ -62,7 +62,12 @@ data class BrowserSettings(
     val pureBlack: Boolean = false,
     /** Whether glass over a page takes a hint of the site's color; never in private tabs. */
     val siteTint: Boolean = false,
+    val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
+    /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
+    val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
 ) {
+    fun barButtons(form: BarForm): BarButtons = customBarButtons[form] ?: form.defaultButtons
+
     val barPosition: BarPosition get() = BarPosition.Bottom
 
     val searchEngine: SearchEngine get() = SearchEngines.byId(searchEngineId)
@@ -91,6 +96,14 @@ interface SettingsRepository {
     suspend fun setPureBlack(enabled: Boolean)
 
     suspend fun setSiteTint(enabled: Boolean)
+
+    suspend fun setExpandedBarStyle(style: ExpandedBarStyle)
+
+    /** Puts [buttons] on the bar's [form]. Its default ones make it follow the defaults again. */
+    suspend fun setBarButtons(
+        form: BarForm,
+        buttons: BarButtons,
+    )
 }
 
 /**
@@ -116,6 +129,11 @@ internal class DataStoreSettingsRepository(
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                     pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
+                    expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
+                    customBarButtons =
+                        BarForm.entries
+                            .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it, form) } }
+                            .toMap(),
                 )
             }
 
@@ -160,6 +178,19 @@ internal class DataStoreSettingsRepository(
         store.edit { it[SITE_TINT] = enabled }
     }
 
+    override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
+        store.edit { it[EXPANDED_BAR_STYLE] = style.name }
+    }
+
+    override suspend fun setBarButtons(
+        form: BarForm,
+        buttons: BarButtons,
+    ) {
+        store.edit { prefs ->
+            if (buttons == form.defaultButtons) prefs.remove(form.key) else prefs[form.key] = buttons.encode()
+        }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -171,6 +202,16 @@ internal class DataStoreSettingsRepository(
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")
+        val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
+
+        /** Where a bar's buttons are stored: only once the user has changed them. */
+        val BarForm.key: Preferences.Key<String>
+            get() =
+                when (this) {
+                    BarForm.Pill -> stringPreferencesKey("bar_buttons_pill")
+                    BarForm.OneRow -> stringPreferencesKey("bar_buttons_one_row")
+                    BarForm.TwoRows -> stringPreferencesKey("bar_buttons_two_rows")
+                }
 
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default

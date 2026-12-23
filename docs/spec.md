@@ -63,6 +63,40 @@ What is submitted loads if it is an address and is searched for otherwise:
   other path does not (`build.box42/jobs`) **(default)**.
 - A file extension that is also a top-level domain (`README.md`, `main.py`) loads as an address.
 
+### Buttons on the bar
+
+Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
+Share, Bookmark, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
+site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+these, to be put anywhere on it.
+
+- **Each form of the bar has its own buttons**: the phone's pill, the unfolded row and the two-row card
+  (see *Responsive tiers*). The first two start with only their own controls (the tab count and the menu on the pill, the menu on
+  the row), so the bar is as it always was until it is changed, and the card with Back, Forward and Reload before
+  the address and Bookmark and the menu after it **(default)**.
+- **The address stays readable.** Beside the tab count and the menu, a phone's pill takes up to three, and beside
+  the menu the unfolded row takes five, for which its URL pill grows up to half the row, and the card ten; a
+  narrow window shows fewer, leaving out the last ones but never those two **(default)**.
+- **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
+  stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
+  address, and a swipe up on the pill opens the switcher as ever. Unfolded, where the tab strip shows
+  the tabs, the count can be added **(default)**.
+- **A button on the bar leaves the menu**, and one there is no room for stays in it, so every action is always in
+  one place or the other. Back and Forward leave their floating pill the same way, which goes once both
+  have. A single icon left at the top of the menu becomes a row **(default)**.
+- A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
+  in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one shows its name.
+- **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
+  a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
+  the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
+  kept as the button is let go; Back, a second finger or a fold calls the drag off. Without dragging, a tap
+  on a button in the tray adds it, and a tap on one on the bar offers Move earlier, Move later and
+  Take off the bar, which assistive technology also has as actions. **Reset to default** is for the
+  layout showing **(default)**.
+- **It shows the bar the device has**: the pill on a phone, the unfolded bar on a tablet. Only a foldable that opens
+  into the unfolded bar has a Phone / Unfolded switch, starting with the one in use. A flip phone, which opens
+  into a phone, has none.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
@@ -219,7 +253,7 @@ from Jetpack WindowManager's `FoldingFeature`
 | Tier | Where | Layout |
 | --- | --- | --- |
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
-| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
@@ -236,6 +270,11 @@ from Jetpack WindowManager's `FoldingFeature`
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
+- **Two rows** (*Layout* in Settings › Toolbar › Customize toolbar) puts the tab strip and a full-width address
+  row on one card of glass, with room for more buttons beside the address. While editing, finding or
+  collapsed it is the same pill as otherwise, in the middle of the row, and it morphs into the tab
+  switcher's dock as a whole. A swipe up anywhere on the card opens the switcher, and a tab held and
+  dragged out of it opens in split view. The page is told of all of its height.
 - **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
   of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
@@ -397,6 +436,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
+- **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`
+  **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Theme**: `System` **(default)**, `Light` or `Dark`.

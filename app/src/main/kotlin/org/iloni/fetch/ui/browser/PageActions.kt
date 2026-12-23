@@ -1,0 +1,302 @@
+package org.iloni.fetch.ui.browser
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import org.iloni.fetch.R
+import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.DarkSiteState
+import org.iloni.fetch.browser.DesktopSiteState
+import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.ui.actions.BrowserAction
+import org.iloni.fetch.ui.actions.icon
+import org.iloni.fetch.ui.actions.title
+import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.rememberLibraryWriter
+import org.iloni.fetch.ui.library.toggle
+
+/** What the browser's actions do beyond the controller's own calls. A null hook leaves its action out. */
+internal class ActionHooks(
+    /** Back in the tab, while there is anywhere to go. */
+    val onBack: (() -> Unit)?,
+    val onTabs: () -> Unit,
+    val onNewTab: (isPrivate: Boolean) -> Unit,
+    val onShare: () -> Unit,
+    val onToggleBookmark: () -> Unit,
+    val onOpenSheet: (LibrarySheet) -> Unit,
+    val onFind: () -> Unit,
+    val onOpenDownloads: (() -> Unit)?,
+    val onOpenSettings: (() -> Unit)?,
+)
+
+/** Whether the open page is bookmarked, and changing that. */
+@Stable
+internal class BookmarkToggle(
+    val isBookmarked: Boolean,
+    val toggle: () -> Unit,
+)
+
+/**
+ * The bookmark of the page at [url], followed while [watched]. The star shows what a tap asked for at
+ * once, until the repository has it; another tap meanwhile is ignored rather than writing twice.
+ */
+@Composable
+internal fun rememberBookmarkToggle(
+    bookmarks: BookmarkRepository,
+    url: String,
+    title: String,
+    watched: Boolean,
+): BookmarkToggle {
+    val haptics = FetchTheme.haptics
+    // With its address, as the last page's answer is still here when the page changes.
+    val answer by remember(bookmarks, url, watched) {
+        if (watched) bookmarks.isBookmarked(url).map { url to it } else flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    // Null until the repository answers, so the star never acts on a guess.
+    val stored = answer?.takeIf { it.first == url }?.second
+    var requested by remember(url) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(stored) { if (requested == stored) requested = null }
+    val write = rememberLibraryWriter()
+    return BookmarkToggle(isBookmarked = requested ?: stored ?: false) toggle@{
+        val current = stored ?: return@toggle
+        if (requested != null) return@toggle
+        requested = !current
+        haptics.confirm()
+        write {
+            try {
+                bookmarks.toggle(url, title, current)
+            } catch (error: Exception) {
+                // The star goes back to what is stored; the writer logs the failure.
+                requested = null
+                throw error
+            }
+        }
+    }
+}
+
+/** Every action there is for the tab on screen, whose page is [page] (spec: The bar, Buttons on the bar). */
+@Composable
+internal fun pageActions(
+    page: EngineSessionState,
+    hasSession: Boolean,
+    bookmarked: Boolean,
+    desktopSite: DesktopSiteState,
+    darkSite: DarkSiteState,
+    controller: BrowserController,
+    hooks: ActionHooks,
+): Map<BarAction, BrowserAction> {
+    val hasPage = hasSession && !page.isBlank
+    val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
+
+    @Composable
+    fun action(
+        id: BarAction,
+        onClick: () -> Unit,
+        enabled: Boolean = true,
+        checked: Boolean? = null,
+        detail: String? = null,
+    ) = BrowserAction(id, stringResource(id.title), id.icon, onClick, enabled, checked, detail = detail)
+
+    return listOfNotNull(
+        // On the bar it is the count, and says so there.
+        action(BarAction.Tabs, onClick = hooks.onTabs).copy(label = stringResource(R.string.bar_show_tabs)),
+        action(BarAction.Back, onClick = { hooks.onBack?.invoke() }, enabled = hooks.onBack != null),
+        action(BarAction.Forward, onClick = controller::goForward, enabled = page.canGoForward),
+        if (page.isLoading) {
+            action(BarAction.Reload, onClick = controller::stop)
+                .copy(label = stringResource(R.string.menu_stop), icon = FetchIcons.Close)
+        } else {
+            action(BarAction.Reload, onClick = { controller.reload() }, enabled = !page.isBlank)
+        },
+        action(BarAction.Share, onClick = hooks.onShare, enabled = onWeb),
+        action(BarAction.Bookmark, onClick = hooks.onToggleBookmark, enabled = onWeb).copy(
+            label = stringResource(if (bookmarked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add),
+            icon = if (bookmarked) FetchIcons.StarFilled else FetchIcons.Star,
+            active = bookmarked,
+        ),
+        action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
+        action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
+        action(BarAction.Bookmarks, onClick = { hooks.onOpenSheet(LibrarySheet.Bookmarks) }),
+        action(BarAction.History, onClick = { hooks.onOpenSheet(LibrarySheet.History) }),
+        hooks.onOpenDownloads?.let { action(BarAction.Downloads, onClick = it) },
+        action(BarAction.FindInPage, onClick = hooks.onFind, enabled = hasPage),
+        action(
+            BarAction.DesktopSite,
+            onClick = controller::toggleDesktopMode,
+            enabled = hasPage,
+            checked = page.desktopMode,
+            detail =
+                when {
+                    !hasPage || desktopSite.origin == null -> null
+                    desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
+                    else -> stringResource(R.string.menu_desktop_automatic)
+                },
+        ),
+        action(
+            BarAction.DarkPage,
+            onClick = controller::toggleDarkPage,
+            enabled = hasPage && darkSite.origin != null && !darkSite.isPaused,
+            checked = darkSite.isDarkened,
+            detail =
+                when {
+                    !hasPage || darkSite.origin == null -> null
+                    darkSite.isPaused -> stringResource(R.string.menu_dark_page_paused)
+                    darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
+                    else -> stringResource(R.string.menu_dark_page_automatic)
+                },
+        ),
+        action(
+            BarAction.SiteSettings,
+            onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
+            enabled = hasPage && desktopSite.origin != null,
+        ),
+        hooks.onOpenSettings?.let { action(BarAction.Settings, onClick = it) },
+    ).associateBy { it.id }
+}
+
+/**
+ * The menu being open, for its rows: each closes it first, and acts only once, since a second tap can
+ * arrive before the menu has drawn itself closed.
+ */
+internal class MenuClosing(
+    private val isOpen: () -> Boolean,
+    private val onClose: () -> Unit,
+) {
+    fun closing(run: () -> Unit): () -> Unit =
+        whileOpen {
+            onClose()
+            run()
+        }
+
+    fun whileOpen(run: () -> Unit): () -> Unit = { if (isOpen()) run() }
+}
+
+/**
+ * The icon row along the top of the menu, without what has its button [onBar]: forward, reload or
+ * stop, share and the bookmark star. One left alone is a row of the menu instead ([menuItems]).
+ */
+internal fun menuActions(
+    actions: Map<BarAction, BrowserAction>,
+    onBar: BarButtons,
+    menu: MenuClosing,
+): List<MenuAction> =
+    menuIcons(actions, onBar).takeIf { it.size > 1 }.orEmpty().map { action ->
+        val id = action.id
+        MenuAction(
+            label = action.label,
+            icon = action.icon,
+            // The star stays open, so the change shows on it.
+            onClick =
+                if (id == BarAction.Bookmark) menu.whileOpen(action.onClick) else menu.closing(action.onClick),
+            enabled = action.enabled,
+            active = action.active,
+            tag = MENU_TAGS[id],
+        )
+    }
+
+/**
+ * The menu's rows, without what has its button [onBar]: every other action, then closing the tab,
+ * which the bar does not offer. A tab strip ([hasStrip]) shows the tabs already.
+ */
+@Composable
+internal fun menuItems(
+    actions: Map<BarAction, BrowserAction>,
+    onBar: BarButtons,
+    hasStrip: Boolean,
+    tabs: BrowserTabsState,
+    controller: BrowserController,
+    menu: MenuClosing,
+): List<MenuItem> =
+    buildList {
+        val lone = listOfNotNull(menuIcons(actions, onBar).singleOrNull())
+        val rows = MENU_ROWS.mapNotNull { actions[it] }.filter { it.id !in onBar }
+        for (action in lone + rows) {
+            if (hasStrip && action.id == BarAction.Tabs) continue
+            add(
+                MenuItem(
+                    label = action.label,
+                    icon = action.icon,
+                    onClick = menu.closing(action.onClick),
+                    enabled = action.enabled,
+                    checked = action.checked,
+                    tag = MENU_TAGS[action.id],
+                    detail = action.detail,
+                ),
+            )
+        }
+        add(
+            MenuItem(
+                label = stringResource(R.string.menu_close_tab),
+                icon = FetchIcons.Close,
+                onClick = menu.closing { tabs.activeTabId?.let { controller.closeTab(it) } },
+                enabled = tabs.activeTab != null,
+                tag = MENU_CLOSE_TAB_TAG,
+            ),
+        )
+        if (tabs.isPrivate) {
+            add(
+                MenuItem(
+                    stringResource(R.string.menu_close_private_tabs),
+                    null,
+                    menu.closing(controller::closeAllPrivateTabs),
+                    tag = MENU_CLOSE_PRIVATE_TABS_TAG,
+                ),
+            )
+        }
+    }
+
+private fun menuIcons(
+    actions: Map<BarAction, BrowserAction>,
+    onBar: BarButtons,
+): List<BrowserAction> = MENU_ICONS.mapNotNull { actions[it] }.filter { it.id !in onBar }
+
+private val MENU_ICONS = listOf(BarAction.Forward, BarAction.Reload, BarAction.Share, BarAction.Bookmark)
+
+/** Back is not among them: off the bar, it floats above it with Forward. */
+private val MENU_ROWS =
+    listOf(
+        BarAction.Tabs,
+        BarAction.NewTab,
+        BarAction.NewPrivateTab,
+        BarAction.Bookmarks,
+        BarAction.History,
+        BarAction.Downloads,
+        BarAction.FindInPage,
+        BarAction.DesktopSite,
+        BarAction.DarkPage,
+        BarAction.SiteSettings,
+        BarAction.Settings,
+    )
+
+private val MENU_TAGS =
+    mapOf(
+        BarAction.Forward to MENU_FORWARD_TAG,
+        BarAction.Reload to MENU_RELOAD_TAG,
+        BarAction.Share to MENU_SHARE_TAG,
+        BarAction.Bookmark to MENU_BOOKMARK_TAG,
+        BarAction.Tabs to MENU_TABS_TAG,
+        BarAction.NewTab to MENU_NEW_TAB_TAG,
+        BarAction.NewPrivateTab to MENU_NEW_PRIVATE_TAB_TAG,
+        BarAction.Bookmarks to MENU_BOOKMARKS_TAG,
+        BarAction.History to MENU_HISTORY_TAG,
+        BarAction.Downloads to MENU_DOWNLOADS_TAG,
+        BarAction.FindInPage to MENU_FIND_TAG,
+        BarAction.DesktopSite to MENU_DESKTOP_TAG,
+        BarAction.DarkPage to MENU_DARK_PAGE_TAG,
+        BarAction.SiteSettings to MENU_SITE_TAG,
+        BarAction.Settings to MENU_SETTINGS_TAG,
+    )

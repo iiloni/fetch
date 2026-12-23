@@ -65,7 +65,12 @@ strip's end that chips slip under through a feathered blur; a tab group's label 
 its chips, on one tint of its color drawn as one shape under the active backing (`stripEntries`, `GroupTints`), folding them with a tap and opening its name and color when held; a swipe up anywhere
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
-the bar spring; `barMode` picks the state), suggestions while typing (`AddressSuggestions`: a thick-glass
+the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the Expanded bar is one card,
+`PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, which is that pill again to edit, find and
+collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
+(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
+`NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
+(`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), suggestions while typing (`AddressSuggestions`: a thick-glass
 `FetchPopover` over the editing pill, placed by `BarAnchor` and drawn under the bar, best match
 at the bottom; `localSuggestions` looks in shortcuts, bookmarks and, except in private tabs,
 history, and `rankSuggestions` (`SuggestionRanking`) ranks and deduplicates; nothing shows until
@@ -194,7 +199,10 @@ or all), the Updates page, an `updatesContent` slot
 `UpdatesPage`: a status card with the next step as a full-width `UpdateButton`, the release's
 `ReleaseNotes` and the installed version), and About (`AboutInfo`: version, channel, engine,
 license and the source link, which opens in a tab); `SettingsHost`'s `openPage` opens it on a page
-other than the first; `BarPosition` is not offered. Every change goes to `SettingsRepository` at
+other than the first; `BarPosition` is not offered. The Toolbar page opens `SettingsPage.ToolbarEditor`, a page with a `parent`, which Back goes to
+and the lists of pages leave out (`BarEditorPage`: `BarPreview`, the real `BrowserBar` over a sketch of a page at the
+tier's width, scaled by its density; `BarBoard`, the bar's buttons over a tray, laid out by the pure `barEditorPlan` and
+dragged by `BarEditorState`, which `dropAt` tells where a held button lands; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the session that asks, the preview's first, then the active
 tab's, then the other pane's (`rememberAskingSession`): glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
@@ -397,7 +405,7 @@ versioned JSON, treating a file as untrusted: bounded in size, count and depth, 
 and `import` merges it in one transaction, `docs/bookmark-files.md`), history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, the fixed `BarPosition`, the
+(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and

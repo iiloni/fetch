@@ -61,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
@@ -86,13 +86,11 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.BrowserTabsState
-import org.iloni.fetch.browser.DarkSiteState
-import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SettingsRepository
@@ -111,7 +109,6 @@ import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
-import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.tier.LayoutTier
@@ -121,6 +118,8 @@ import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
+import org.iloni.fetch.ui.HoldTooltip
+import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.AddressSlide
@@ -140,14 +139,14 @@ import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.barEdgeVisible
+import org.iloni.fetch.ui.bar.barForm
+import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
-import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
 import org.iloni.fetch.ui.library.rememberLibraryWriter
-import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
@@ -256,6 +255,7 @@ fun BrowserScreen(
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
+    val tooltips = remember { HoldTooltipState() }
     val newTab = rememberNewTabEntrance()
     // Find in page lives with the session's highlights, which do not outlive this screen, so
     // it is not saved: leaving the screen clears the search (below).
@@ -442,16 +442,26 @@ fun BrowserScreen(
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
 
+    val barForm = barForm(tier, browserSettings.expandedBarStyle)
+    val barHeight = FetchTheme.spacing.barHeight(barForm)
+    // Back and Forward leave their own pill for the bar.
+    // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
+    val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
+    val navigationFloats = NAVIGATION.any { it !in buttonsOnBar }
     for (visible in listOfNotNull(session, pairedSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
             ToolbarGeometry(
                 session = visible,
+                barHeight = barHeight,
+                navigationFloats = navigationFloats,
                 mode = mode,
                 strategy = browserSettings.collapseStrategy,
                 hidden = barHidden,
                 // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
-                navigation = navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+                navigation =
+                    navigationFloats &&
+                        navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
             )
         }
     }
@@ -789,6 +799,7 @@ fun BrowserScreen(
                             onBackgroundTap = { if (editing) stopEditing() },
                             splash = splash.takeIf { isActive },
                             entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
+                            barHeight = barHeight,
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -877,13 +888,46 @@ fun BrowserScreen(
                 anchor = barAnchor,
                 onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
             )
+            // Composed until it has gone back into its button, a moment after it closes.
+            val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
+            val pinned = browserSettings.barButtons(barForm)
+            val bookmark =
+                rememberBookmarkToggle(
+                    library.bookmarks,
+                    url = page.url,
+                    title = page.title.ifBlank { chrome.tabTitle },
+                    watched = !page.isBlank && (menu.isPresent || BarAction.Bookmark in pinned),
+                )
+            val pageActions =
+                pageActions(
+                    page = page,
+                    hasSession = session != null,
+                    bookmarked = bookmark.isBookmarked,
+                    desktopSite = desktopSite,
+                    darkSite = darkSite,
+                    controller = controller,
+                    hooks =
+                        ActionHooks(
+                            onBack = tabBack,
+                            onTabs = ::openSwitcher,
+                            onNewTab = ::openNewTab,
+                            onShare = { shareLink(context, page.title, page.url) },
+                            onToggleBookmark = bookmark.toggle,
+                            onOpenSheet = { librarySheet = it },
+                            onFind = ::startFinding,
+                            onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
+                            onOpenSettings = onOpenSettings,
+                        ),
+                )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
             // chrome's other layers.
             val chromeAtRest =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
                     !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered &&
                     linkMenu == null && peek == null
-            val navigationShown = navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
+            val navigationShown =
+                navigationFloats &&
+                    navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -961,6 +1005,10 @@ fun BrowserScreen(
                             canGoBack = tabBack != null,
                             canGoForward = page.canGoForward,
                         ),
+                    style = browserSettings.expandedBarStyle,
+                    pinned = pinned,
+                    pageActions = pageActions,
+                    tooltips = tooltips,
                     swipeFollower = pageSwipes,
                     addresses = addresses,
                     lift = tabDrag,
@@ -984,7 +1032,7 @@ fun BrowserScreen(
                         ).padding(
                             start = FetchTheme.spacing.gutter,
                             end = FetchTheme.spacing.gutter,
-                            bottom = FetchTheme.spacing.pillHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
+                            bottom = barHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
             )
             val write = rememberLibraryWriter()
@@ -1122,58 +1170,27 @@ fun BrowserScreen(
                 backend = renderBackend,
                 takesBack = !covered,
             )
-            // Composed until it has gone back into its button, a moment after it closes.
-            val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
             if (menu.isPresent) {
                 BackPreviewSurface(menuBack, menuOpen)
-                // Null until the repository answers, so the star never acts on a guess.
-                val stored by remember(library, page.url) {
-                    if (page.isBlank) flowOf(false) else library.bookmarks.isBookmarked(page.url)
-                }.collectAsStateWithLifecycle(initialValue = null)
-                // What the last tap asked for, until the repository shows it: the star shows it
-                // at once, and a second tap meanwhile is ignored rather than writing twice.
-                var requested by remember(page.url) { mutableStateOf<Boolean?>(null) }
-                LaunchedEffect(stored) { if (requested == stored) requested = null }
-                val bookmarked = requested ?: stored ?: false
-                val writeBookmark = rememberLibraryWriter()
-                val hooks =
-                    MenuHooks(
-                        isOpen = { menuOpen },
-                        onClose = { menuOpen = false },
-                        onNewTab = ::openNewTab,
-                        onShare = { shareLink(context, page.title, page.url) },
-                        onToggleBookmark = toggle@{
-                            if (!menuOpen) return@toggle
-                            val current = stored ?: return@toggle
-                            if (requested != null) return@toggle
-                            val url = page.url
-                            val title = page.title.ifBlank { chrome.tabTitle }
-                            requested = !current
-                            haptics.confirm()
-                            writeBookmark {
-                                try {
-                                    library.bookmarks.toggle(url, title, current)
-                                } catch (error: Exception) {
-                                    // The star goes back to what is stored; the writer logs the failure.
-                                    requested = null
-                                    throw error
-                                }
-                            }
-                        },
-                        onOpenSheet = { librarySheet = it },
-                        onFind = ::startFinding,
-                        onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
-                        onOpenSettings = onOpenSettings,
-                    )
+                val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(page, bookmarked, controller, hooks),
-                    items = menuItems(page, tabs, session != null, desktopSite, darkSite, controller, hooks),
+                    actions = menuActions(pageActions, onBar = buttonsOnBar, closing),
+                    items =
+                        menuItems(
+                            pageActions,
+                            onBar = buttonsOnBar,
+                            hasStrip = tier == LayoutTier.Expanded,
+                            tabs,
+                            controller,
+                            closing,
+                        ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
                 )
             }
+            HoldTooltip(tooltips)
             pendingAppLink?.takeIf { it.isPrivate }?.let { request ->
                 AppLinkDialog(
                     onOpen = { openApp(request) },
@@ -1219,220 +1236,6 @@ private fun TabModel.displayTitle(searchTemplate: String): String =
         }
     }
 
-/** What the menu's rows do beyond the controller's own calls. A null hook leaves its row out. */
-private class MenuHooks(
-    val isOpen: () -> Boolean,
-    val onClose: () -> Unit,
-    val onNewTab: (isPrivate: Boolean) -> Unit,
-    val onShare: () -> Unit,
-    val onToggleBookmark: () -> Unit,
-    val onOpenSheet: (LibrarySheet) -> Unit,
-    val onFind: () -> Unit,
-    val onOpenDownloads: (() -> Unit)?,
-    val onOpenSettings: (() -> Unit)?,
-) {
-    /**
-     * Runs [run] after closing the menu. Only once: a second tap can arrive before the menu has
-     * drawn itself closed, and does nothing.
-     */
-    fun closing(run: () -> Unit): () -> Unit =
-        {
-            if (isOpen()) {
-                onClose()
-                run()
-            }
-        }
-}
-
-/** The icon row along the top of the menu: forward, reload or stop, share and the bookmark star. */
-@Composable
-private fun menuActions(
-    page: EngineSessionState,
-    bookmarked: Boolean,
-    controller: BrowserController,
-    hooks: MenuHooks,
-): List<MenuAction> {
-    val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
-    return listOf(
-        MenuAction(
-            label = stringResource(R.string.menu_forward),
-            icon = FetchIcons.ArrowForward,
-            onClick = hooks.closing(controller::goForward),
-            enabled = page.canGoForward,
-            tag = MENU_FORWARD_TAG,
-        ),
-        if (page.isLoading) {
-            MenuAction(
-                label = stringResource(R.string.menu_stop),
-                icon = FetchIcons.Close,
-                onClick = hooks.closing(controller::stop),
-                tag = MENU_RELOAD_TAG,
-            )
-        } else {
-            MenuAction(
-                label = stringResource(R.string.menu_reload),
-                icon = FetchIcons.Refresh,
-                onClick = hooks.closing(controller::reload),
-                enabled = !page.isBlank,
-                tag = MENU_RELOAD_TAG,
-            )
-        },
-        MenuAction(
-            label = stringResource(R.string.menu_share),
-            icon = FetchIcons.Share,
-            onClick = hooks.closing(hooks.onShare),
-            enabled = onWeb,
-            tag = MENU_SHARE_TAG,
-        ),
-        // The star stays open, so the change shows on it.
-        MenuAction(
-            label = stringResource(if (bookmarked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add),
-            icon = if (bookmarked) FetchIcons.StarFilled else FetchIcons.Star,
-            onClick = hooks.onToggleBookmark,
-            enabled = onWeb,
-            active = bookmarked,
-            tag = MENU_BOOKMARK_TAG,
-        ),
-    )
-}
-
-@Composable
-private fun menuItems(
-    page: EngineSessionState,
-    tabs: BrowserTabsState,
-    hasSession: Boolean,
-    desktopSite: DesktopSiteState,
-    darkSite: DarkSiteState,
-    controller: BrowserController,
-    hooks: MenuHooks,
-): List<MenuItem> {
-    val hasPage = hasSession && !page.isBlank
-    return buildList {
-        add(
-            MenuItem(
-                stringResource(R.string.menu_new_tab),
-                FetchIcons.Plus,
-                hooks.closing { hooks.onNewTab(false) },
-                tag = MENU_NEW_TAB_TAG,
-            ),
-        )
-        add(
-            MenuItem(
-                stringResource(R.string.menu_new_private_tab),
-                FetchIcons.Private,
-                hooks.closing { hooks.onNewTab(true) },
-                tag = MENU_NEW_PRIVATE_TAB_TAG,
-            ),
-        )
-        add(
-            MenuItem(
-                stringResource(R.string.menu_bookmarks),
-                FetchIcons.Bookmarks,
-                hooks.closing { hooks.onOpenSheet(LibrarySheet.Bookmarks) },
-                tag = MENU_BOOKMARKS_TAG,
-            ),
-        )
-        add(
-            MenuItem(
-                stringResource(R.string.menu_history),
-                FetchIcons.History,
-                hooks.closing { hooks.onOpenSheet(LibrarySheet.History) },
-                tag = MENU_HISTORY_TAG,
-            ),
-        )
-        hooks.onOpenDownloads?.let { open ->
-            add(
-                MenuItem(
-                    stringResource(R.string.menu_downloads),
-                    FetchIcons.Download,
-                    hooks.closing(open),
-                    tag = MENU_DOWNLOADS_TAG,
-                ),
-            )
-        }
-        add(
-            MenuItem(
-                stringResource(R.string.menu_find),
-                FetchIcons.Search,
-                hooks.closing(hooks.onFind),
-                enabled = hasPage,
-                tag = MENU_FIND_TAG,
-            ),
-        )
-        add(
-            MenuItem(
-                label = stringResource(R.string.menu_desktop),
-                icon = FetchIcons.Desktop,
-                onClick = hooks.closing(controller::toggleDesktopMode),
-                enabled = hasPage,
-                checked = page.desktopMode,
-                tag = MENU_DESKTOP_TAG,
-                detail =
-                    when {
-                        !hasPage || desktopSite.origin == null -> null
-                        desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
-                        else -> stringResource(R.string.menu_desktop_automatic)
-                    },
-            ),
-        )
-        add(
-            MenuItem(
-                label = stringResource(R.string.menu_dark_page),
-                icon = FetchIcons.Moon,
-                onClick = hooks.closing(controller::toggleDarkPage),
-                enabled = hasPage && darkSite.origin != null && !darkSite.isPaused,
-                checked = darkSite.isDarkened,
-                tag = MENU_DARK_PAGE_TAG,
-                detail =
-                    when {
-                        !hasPage || darkSite.origin == null -> null
-                        darkSite.isPaused -> stringResource(R.string.menu_dark_page_paused)
-                        darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
-                        else -> stringResource(R.string.menu_dark_page_automatic)
-                    },
-            ),
-        )
-        add(
-            MenuItem(
-                stringResource(R.string.menu_site_settings),
-                FetchIcons.Site,
-                hooks.closing { hooks.onOpenSheet(LibrarySheet.Site) },
-                enabled = hasPage && desktopSite.origin != null,
-                tag = MENU_SITE_TAG,
-            ),
-        )
-        hooks.onOpenSettings?.let { open ->
-            add(
-                MenuItem(
-                    stringResource(R.string.menu_settings),
-                    FetchIcons.Settings,
-                    hooks.closing(open),
-                    tag = MENU_SETTINGS_TAG,
-                ),
-            )
-        }
-        add(
-            MenuItem(
-                label = stringResource(R.string.menu_close_tab),
-                icon = FetchIcons.Close,
-                onClick = hooks.closing { tabs.activeTabId?.let { controller.closeTab(it) } },
-                enabled = tabs.activeTab != null,
-                tag = MENU_CLOSE_TAB_TAG,
-            ),
-        )
-        if (tabs.isPrivate) {
-            add(
-                MenuItem(
-                    stringResource(R.string.menu_close_private_tabs),
-                    null,
-                    hooks.closing(controller::closeAllPrivateTabs),
-                    tag = MENU_CLOSE_PRIVATE_TABS_TAG,
-                ),
-            )
-        }
-    }
-}
-
 /** Offers the page to other apps through Android's share sheet. */
 private fun shareLink(
     context: Context,
@@ -1455,11 +1258,14 @@ private fun shareLink(
 /**
  * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
  * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
- * above it while that shows ([navigation]), less while collapsed.
+ * above it while that shows ([navigation]), less while collapsed. With both on the bar there is no
+ * such pill ([navigationFloats]), and the page need never leave room for it.
  */
 @Composable
 private fun ToolbarGeometry(
     session: EngineSession?,
+    barHeight: Dp,
+    navigationFloats: Boolean,
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
@@ -1469,9 +1275,9 @@ private fun ToolbarGeometry(
     val density = LocalDensity.current
     val spacing = FetchTheme.spacing
     val navigationBar = WindowInsets.navigationBars.getBottom(density)
-    val bar = navigationBar + with(density) { (spacing.pillHeight + spacing.pillMargin * 2).roundToPx() }
+    val bar = navigationBar + with(density) { (barHeight + spacing.pillMargin * 2).roundToPx() }
     val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
-    val full = bar + navigationPill
+    val full = bar + if (navigationFloats) navigationPill else 0
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
     val visible =
         when {
@@ -1647,6 +1453,7 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
 
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
+private val NAVIGATION = listOf(BarAction.Back, BarAction.Forward)
 
 /** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L

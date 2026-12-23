@@ -11,6 +11,7 @@
     <string name="settings_section_app">Fetch</string>
     <string name="settings_page_search">Search</string>
     <string name="settings_page_toolbar">Toolbar</string>
+    <string name="settings_page_toolbar_editor">Customize toolbar</string>
     <string name="settings_page_appearance">Appearance</string>
     <string name="settings_page_tracking">Tracking</string>
     <string name="settings_page_adblock">Ad blocker</string>
@@ -29,6 +30,34 @@
     <string name="settings_expand_on_tap">Expand only on tap</string>
     <string name="settings_expand_on_tap_detail">Scrolling back up leaves the bar small until you tap it.</string>
     <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
+
+    <string name="settings_toolbar_editor_detail">Choose its buttons and layout</string>
+    <string name="settings_toolbar_editor_detail_phone">Choose and arrange its buttons</string>
+    <string name="bar_editor_phone">Phone</string>
+    <string name="bar_editor_unfolded">Unfolded</string>
+    <string name="bar_editor_layout">Layout</string>
+    <string name="bar_editor_layout_one">One row</string>
+    <string name="bar_editor_layout_two">Two rows</string>
+    <string name="bar_editor_layout_one_detail">The address beside the tabs</string>
+    <string name="bar_editor_layout_two_detail">The tabs above a wide address bar</string>
+    <string name="bar_editor_preview">Preview of the toolbar</string>
+    <string name="bar_editor_on_bar">On the bar</string>
+    <string name="bar_editor_count">%1$d of %2$d</string>
+    <string name="bar_editor_tray">More buttons</string>
+    <string name="bar_editor_hint">Hold and drag to arrange, or tap a button.</string>
+    <string name="bar_editor_full">The bar is full. Take a button off first.</string>
+    <string name="bar_editor_menu_stays">The menu always stays on the bar.</string>
+    <string name="bar_editor_address">Address</string>
+    <string name="bar_editor_add">Add to the bar</string>
+    <string name="bar_editor_remove">Take off the bar</string>
+    <string name="bar_editor_earlier">Move earlier</string>
+    <string name="bar_editor_later">Move later</string>
+    <string name="bar_editor_more">Show what it can do</string>
+    <string name="bar_editor_place">On the bar, %1$d of %2$d</string>
+    <string name="bar_editor_reset">Reset to default</string>
+    <string name="bar_editor_sample_one">Recipes</string>
+    <string name="bar_editor_sample_two">Example</string>
+    <string name="bar_editor_sample_three">Trains</string>
 
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>

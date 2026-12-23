@@ -41,6 +41,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -553,6 +554,20 @@ class SettingsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w900dp-h480dp")
+    fun inAShortWideWindowTheLastPageScrollsClearOfTheGlassBehindTheSearch() {
+        tier = LayoutTier.Expanded
+        showSearchable()
+        val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).performScrollTo()
+        compose.onNodeWithTag(SETTINGS_TAG).performTouchInput {
+            swipe(Offset(100.dp.toPx(), 400.dp.toPx()), Offset(100.dp.toPx(), 100.dp.toPx()))
+        }
+        val last = compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).getUnclippedBoundsInRoot()
+        assertTrue("$last is under the glass behind $field", last.bottom <= field.top)
+    }
+
+    @Test
     fun clearingEverythingAlsoClearsSiteDataAndFinishedDownloads() {
         show()
         page(SettingsPage.BrowsingData)
@@ -603,7 +618,26 @@ class SettingsScreenTest {
                         settings = BrowserSettings(),
                         adBlocker = AdBlockerStatus.NotInstalled,
                         about = ABOUT,
-                        actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        actions =
+                            SettingsActions(
+                                {},
+                                {},
+                                {},
+                                {},
+                                { _, _ -> },
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                                {},
+                            ),
                         onBack = {},
                     )
                 }
@@ -707,7 +741,26 @@ class SettingsScreenTest {
                     settings = BrowserSettings(),
                     adBlocker = AdBlockerStatus.NotInstalled,
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
-                    actions = SettingsActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                    actions =
+                        SettingsActions(
+                            {},
+                            {},
+                            {},
+                            {},
+                            { _, _ -> },
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                            {},
+                        ),
                     onBack = {},
                 )
             }
@@ -803,7 +856,11 @@ class SettingsScreenTest {
 
         compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Search").performClick()
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
-        for (each in SettingsPage.entries) compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        for (each in SettingsPage.entries.filter {
+            it.parent == null
+        }) {
+            compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        }
         compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
         // The picker sits above the dock, not over it.
         val picker = compose.onNodeWithTag(SETTINGS_PICKER_TAG).fetchSemanticsNode().boundsInRoot
@@ -892,7 +949,11 @@ class SettingsScreenTest {
         tier = LayoutTier.Expanded
         show()
         compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertDoesNotExist()
-        for (each in SettingsPage.entries) compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        for (each in SettingsPage.entries.filter {
+            it.parent == null
+        }) {
+            compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
+        }
         compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
         val column = compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).fetchSemanticsNode().boundsInRoot
         val title = compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).fetchSemanticsNode().boundsInRoot

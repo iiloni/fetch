@@ -148,6 +148,8 @@ internal class TabDrag(
             else -> 0f
         }
 
+    override val isHolding: Boolean get() = tab != null && phase == Phase.Held
+
     override val offersSides: Boolean get() = isEnabled
 
     override fun onLift(
