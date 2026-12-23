@@ -70,7 +70,13 @@ the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the E
 collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
 (`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
 `NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
-(`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), suggestions while typing (`AddressSuggestions`: a thick-glass
+(`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
+(spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
+drawn by `StandIns.kt` in the address's place, while `BarActivities` are the small media and download buttons before the address; `BarForm.roomFor` says which of the
+user's own buttons step aside, `BarAnchor.yielding`, which the menu then has; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
+`ui/browser` feeds them: `MediaControls` from the media the notification has, `DownloadControls.kt`, whose `DownloadProgress` is read only while drawing the ring, and
+`TextSelection.kt`, with other apps' `ACTION_PROCESS_TEXT` in an `OverflowMenu` over `BarAnchor.moreButton`; `showsPrivate` decides whether a private tab's
+media or file is named), suggestions while typing (`AddressSuggestions`: a thick-glass
 `FetchPopover` over the editing pill, placed by `BarAnchor` and drawn under the bar, best match
 at the bottom; `localSuggestions` looks in shortcuts, bookmarks and, except in private tabs,
 history, and `rankSuggestions` (`SuggestionRanking`) ranks and deduplicates; nothing shows until
@@ -219,7 +225,7 @@ permission dialog for the runtime permissions the engine needs. `MainActivity` i
 engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`), which starts WebAuthn's
 Google Play services sheets and returns their results. `MainActivity` also mounts
 `DownloadPromptHost` (`ui/downloads`: a glass "Download file?" dialog before a page's
-download starts, then toasts as it starts and ends, and the notification permission asked for at the
+download starts, then a notice as it starts and ends, on the bar (`DownloadNotices`, a queue that `BrowserScreen` runs while the bar can show it) or else in a toast, and the notification permission asked for at the
 first one), starts the media bridge and the download notifications, and keeps picture-in-picture
 parameters in step with the active tab (`media/PictureInPicture`: auto-enter during
 fullscreen playback, in the video's aspect ratio clamped to Android's limits; only the page
@@ -252,7 +258,7 @@ the progress of all downloads being saved and a Cancel, one for each that finish
 file, or failed; a tap on the others opens the Downloads sheet through `requestList`, and private
 downloads are never named), whose `DownloadService`, a `dataSync` foreground service, keeps the
 process running and awake while `FetchDownloadManager.isSaving`, and `MediaSessionBridge`, which follows the tab
-`MediaPlaybackTracker` picks into a platform `MediaSession`, a media notification
+`MediaPlaybackTracker` (one in `AppContainer`, shared with the bar's controls) picks into a platform `MediaSession`, a media notification
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
 microphone and location for sites the user allows, picture-in-picture for the
@@ -314,14 +320,14 @@ Compact or Expanded from `WindowGeometry` (window size and `FoldingFeature`s, re
 `rememberWindowGeometry`) by ADR 0003's thresholds, which keep split-screen columns and
 short windows Compact and tablet-sized windows Expanded however elongated.
 System Back is one `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` that picks the top
-layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, editing, find, fullscreen, then the tab's own Back),
+layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, editing, find, the selected text's menu, the selected text, fullscreen, then the tab's own Back),
 with handlers of their own above it for split view's handle, an open bookmark folder, the link menu and the peek; none of them
 takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
 `BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
 library sheets and the peek, `DockMorph` for the switcher's selection bar, `rememberFetchPopover`'s `back` for the overflow and link menus, split
 view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
 the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
-draws its own. Editing, find, fullscreen and going up a bookmark folder have no preview to draw. A gesture called off springs
+draws its own. Editing, find, selected text, fullscreen and going up a bookmark folder have no preview to draw. A gesture called off springs
 back, and one that goes through hands over to the surface's exit where it is.
 `:core:design` has the design system: color tokens
 (`FetchPalette`, `FetchColors`, including glass, destructive and private-mode roles and the tab groups' colors, in light, dark and
@@ -360,7 +366,9 @@ one's most common shade, and `pageSideColor` the page's background from its side
 and pictures keep clear of), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
-requests, report a link the user holds (`EngineEvent.LinkLongPressed` with a `PageLink`) and report
+requests, report a link the user holds (`EngineEvent.LinkLongPressed` with a `PageLink`), hand over the text selected in the page (`selection`, a
+`PageSelection`, while `setOffersSelectionActions`; `GeckoSelectionDelegate` leaves fields, and everything otherwise, to GeckoView's
+own floating toolbar, `FetchGeckoView.selectionToolbar`) and report
 visits (never for private sessions). A response the engine will not
 display becomes `EngineEvent.DownloadRequested` (`DownloadRequest`, built by
 `downloadRequestOf`: file name from `Content-Disposition` or the URL, type, length, the page it came
@@ -406,7 +414,7 @@ than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org
 (which denies every other add-on prompt), allows it in private tabs and reports
 `AdBlockerStatus` (and `isRunning` while a run is under way); once a day it asks AMO's v5 API
 for newer releases without installing them. Its `testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`,
-`requestPermission`, `requestDownload`, `updateMedia` and find in page over `pageText`), `FakeSiteDataStore` and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v6,
+`requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore` and `FakeExtensionManager` for other modules' tests. `:core:data` has Room (`FetchDatabase` v6,
 holding every v1 table: pinned shortcuts, bookmarks and their nested folders (read together as a `BookmarkTree`, whose
 walks never recurse; a folder is moved and deleted with its contents in one transaction, never into itself; `BookmarkFiles` reads and writes them as Netscape HTML or
 versioned JSON, treating a file as untrusted: bounded in size, count and depth, flat rather than recursive, web addresses only,
