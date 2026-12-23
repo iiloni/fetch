@@ -581,6 +581,21 @@ The Browsing data page's site search floats on glass at the bottom of the screen
 Compact, once there are more than ten sites **(default)**.
 Settings opens on its first page **(default)**, or on Updates from the update prompt.
 
+In the Compact tier Settings can also be swiped away, from any of its pages: pull a page **down from its top** or
+**up from its bottom**; one that does not scroll goes either way.
+
+- The page comes off the browser as a rounded card that follows the finger, holding back a little. The dock stays where it
+  is. Letting go past 110 dp, marked by a haptic, or with a flick, closes Settings; short of that the page springs back.
+- Pulled down, the card goes into the dock as the dock turns into the bar, the way a new tab's page grows out of it.
+  Pulled up, it leaves over the top **(default)**.
+- **Customize toolbar** goes back to the Toolbar page instead, as with Back, and only the page moves **(default)**.
+- A gesture that starts anywhere else in a page only scrolls it. So does the last of a few quick swipes to a page's end, unless the
+  finger slows down there; a flick counts once the page has been still for half a second **(default)**.
+- A second finger, opening the picker of pages, or turning back calls it off. A fold, another page or a new window size puts the page back at once.
+- It does not start on the dock, the floating title or the site search, nor with a mouse or while TalkBack explores by touch.
+- With reduced motion nothing follows the finger: the haptic says when letting go closes Settings, which then fades out.
+- The Expanded tier, with its pages in a column, has no swipe.
+
 The bar is always bottom-anchored in v1. The code carries a `BarPosition` value from the
 start so a top-anchored bar can come later without reworking layouts, but Settings does not
 offer it.
