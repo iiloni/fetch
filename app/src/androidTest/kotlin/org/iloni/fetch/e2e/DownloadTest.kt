@@ -31,30 +31,30 @@ class DownloadTest {
 
     private val contents = Random(seed = 22).nextBytes(3_000_000)
 
+    /** Files in Downloads outlive the app's data, so every run has a name of its own. */
+    private val name = "e2e-${System.currentTimeMillis()}.bin"
+
     @Test
     fun aDownloadIsSavedWhole() {
-        val item = download("whole.bin", contents.size)
+        val item = download(announcedLength = contents.size)
 
         assertEquals(DownloadStatus.Completed, item.status)
         val saved = resolver.openInputStream(checkNotNull(item.destinationUri).toUri())?.use { it.readBytes() }
         assertArrayEquals("the file is what the site sent", contents, saved)
-        assertEquals(listOf("whole.bin"), filesNamed("whole"))
-        assertEquals("the site was asked once", 1, site.requestsFor("/whole.bin").size)
+        assertEquals("it is there once, under its own name", listOf(name), savedFiles())
+        assertEquals("the site was asked once", 1, site.requestsFor("/$name").size)
     }
 
     @Test
     fun aDownloadCutOffHalfwayFailsAndLeavesNoFile() {
-        val item = download("cut-off.bin", announcedLength = contents.size * 2)
+        val item = download(announcedLength = contents.size * 2)
 
         assertEquals(DownloadStatus.Failed, item.status)
-        assertEquals("nothing is left of it", emptyList<String>(), filesNamed("cut-off"))
+        assertEquals("nothing is left of it", emptyList<String>(), savedFiles())
     }
 
     /** Follows a link to [name], agrees to download it and waits until that has ended, one way or another. */
-    private fun download(
-        name: String,
-        announcedLength: Int,
-    ): DownloadItem {
+    private fun download(announcedLength: Int): DownloadItem {
         site.serve("/$name") {
             FixtureSite.Response(
                 type = "application/octet-stream",
@@ -77,17 +77,17 @@ class DownloadTest {
         return runBlocking { downloads.items.first() }
     }
 
-    /** The files in Downloads, unfinished ones included, whose names start with [prefix]. */
-    private fun filesNamed(prefix: String): List<String> {
-        val name = MediaStore.Downloads.DISPLAY_NAME
+    /** What Downloads has of [name], unfinished files and numbered copies included. */
+    private fun savedFiles(): List<String> {
+        val column = MediaStore.Downloads.DISPLAY_NAME
         val query =
             Bundle().apply {
                 putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
-                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "$name LIKE ?")
-                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$prefix%"))
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "$column LIKE ?")
+                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%${name.removeSuffix(".bin")}%"))
             }
         return resolver
-            .query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(name), query, null)
+            .query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(column), query, null)
             ?.use { rows -> generateSequence { if (rows.moveToNext()) rows.getString(0) else null }.toList() }
             .orEmpty()
     }

@@ -40,6 +40,9 @@ class FetchDriver : TestWatcher() {
     private val context: Context = instrumentation.targetContext
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
 
+    /** Whether [open] has started Fetch: there is no browser to ask about before. */
+    private var isLaunched = false
+
     val container: AppContainer get() = context.appContainer
     val session: EngineSession? get() = container.browser.session.value
     val page: EngineSessionState get() = session?.state?.value ?: EngineSessionState()
@@ -77,10 +80,21 @@ class FetchDriver : TestWatcher() {
 
     /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn. */
     fun open(url: String) {
+        val before = if (isLaunched) container.browser.tabs.value.activeTabId else null
+        val launch = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         context.startActivity(
             Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+        if (!isLaunched) {
+            // The activity makes the browser, on its thread and with the link in hand. Asking for it
+            // any earlier would make it here, which users never see.
+            checkNotNull(launch.waitForActivityWithTimeout(TIMEOUT_MS)) { "Fetch did not start" }
+            isLaunched = true
+        }
+        instrumentation.removeMonitor(launch)
+        // The tab showing until then may well be at the same address.
+        await("a new tab is showing") { container.browser.tabs.value.activeTabId != before }
         awaitPage(url)
     }
 
