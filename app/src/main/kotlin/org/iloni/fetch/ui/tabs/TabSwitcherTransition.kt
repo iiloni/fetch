@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import org.iloni.fetch.core.design.FetchGlass
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -454,6 +455,16 @@ class TabSwitcherTransition internal constructor() {
     /** With reduced motion the Back / Forward pill fades where it stands. */
     internal var navigationFades by mutableStateOf(false)
 
+    /** As with the pill: never two of them, never none. */
+    internal val navigationAlpha: Float
+        get() {
+            val held = navigationHeld ?: return 0f
+            return if (navigationFades) 1f - held else 1f
+        }
+
+    /** How much of the page the switcher's background hides, short of a hero's last moment ([switcherTransition]). */
+    internal val backgroundAlpha: Float get() = if (flying || makesWay) 1f else ramp(fraction, CHROME_FADE)
+
     /**
      * Where the Back / Forward pill shows now, in the switcher's coordinates, or null without one: at rest
      * at 0, then on its way past the screen edge it always flies to, and back. The bar may be flying it in or
@@ -551,7 +562,7 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
         graphicsLayer {
             if (transition.flying || transition.makesWay) return@graphicsLayer
             val fraction = transition.fraction
-            alpha = ramp(fraction, CHROME_FADE)
+            alpha = transition.backgroundAlpha
             val scale = PILL_SCALE + (1f - PILL_SCALE) * fraction
             scaleX = scale
             scaleY = scale
@@ -885,10 +896,14 @@ internal fun StripStandIn(
  * background is over the real one from the first frame to the last, so it flies out and back here, with the
  * switcher's own progress: under a finger or a Back gesture, and turned back midway. What it shows is what the
  * page on screen has, another tab just picked included, so it lands as the pill that then takes its place.
+ *
+ * Where the switcher fades over the page rather than carrying it, the glass goes over from the switcher's to
+ * [pageGlass], which blurs the page itself as the bar's does: the page would show through sharp otherwise.
  */
 @Composable
 internal fun NavigationStandIn(
     transition: TabSwitcherTransition,
+    pageGlass: FetchGlass,
     modifier: Modifier = Modifier,
 ) {
     val glass = FetchTheme.glass
@@ -896,21 +911,28 @@ internal fun NavigationStandIn(
     Box(
         modifier
             .standsAt { transition.navigationBounds() }
-            // As with the pill: never two of them, never none.
-            .fetchGlassFade {
-                val held = transition.navigationHeld
-                if (held == null) {
-                    0f
-                } else if (transition.navigationFades) {
-                    1f - held
-                } else {
-                    1f
-                }
-            }.fetchGlass(glass, shape)
-            .drawBehind { transition.bar?.navigationFace?.let { face -> drawLayer(face) } }
             // A picture of the pill while it comes and goes; the real one is the bar's.
             .clearAndSetSemantics { testTag = TAB_NAVIGATION_STAND_IN_TAG },
-    )
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .fetchGlassFade { transition.navigationAlpha * (1f - transition.backgroundAlpha) }
+                .fetchGlass(pageGlass, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .fetchGlassFade { transition.navigationAlpha * transition.backgroundAlpha }
+                .fetchGlass(glass, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = transition.navigationAlpha }
+                .drawBehind { transition.bar?.navigationFace?.let { face -> drawLayer(face) } },
+        )
+    }
 }
 
 /** Fills the switcher, with what is inside at [bounds]. */

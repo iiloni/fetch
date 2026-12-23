@@ -77,6 +77,7 @@ internal fun NavigationPill(
     val shadow = with(LocalDensity.current) { SHADOW.toPx() }
     val face = rememberGraphicsLayer()
     val unseen = rememberGraphicsLayer()
+    val lending = anchor?.let { Modifier.lentWhile(unseen) { it.navigationHeld() != null } } ?: Modifier
     AnimatedVisibility(
         visible = shown,
         modifier = modifier,
@@ -114,15 +115,7 @@ internal fun NavigationPill(
                         anchor?.navigationBounds = bounds
                         anchor?.navigationReach = reach
                     }.graphicsLayer { translationX = away.value * reach }
-                    .then(
-                        if (anchor !=
-                            null
-                        ) {
-                            Modifier.lentWhile(unseen) { anchor.navigationHeld() != null }
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .then(lending)
                     // The switcher over it takes the taps; this keeps the keyboard and TalkBack out too.
                     .focusProperties { canFocus = !behindSwitcher }
                     .semantics { if (behindSwitcher) hideFromAccessibility() }
