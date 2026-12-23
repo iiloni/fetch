@@ -465,9 +465,13 @@ class FetchDownloadManager(
         )
 
     /**
-     * Copies the response into [place] and returns its size. The engine's stream can sit in a read
-     * for minutes that neither closing it nor an interrupt ends, so the copy is no child of
-     * this coroutine: cancelled, this returns at once, and the read ends by itself with nowhere to go.
+     * Copies the response into [place] and returns its size. One that ends short of the length it
+     * announced was cut off, and fails: the engine reports that only for some connections, and ends
+     * the rest like a whole file. More bytes than announced are no such sign, so they are kept.
+     *
+     * The engine's stream can sit in a read for minutes that neither closing it nor an interrupt
+     * ends, so the copy is no child of this coroutine: cancelled, this returns at once, and the
+     * read ends by itself with nowhere to go.
      */
     private suspend fun copy(
         request: DownloadRequest,
@@ -487,6 +491,9 @@ class FetchDownloadManager(
                         size += count
                         progress.update { if (place.id in it) it + (place.id to size) else it }
                     }
+                }
+                if (size < request.contentLength) {
+                    throw IOException("The response ended after $size of ${request.contentLength} bytes")
                 }
                 size
             }

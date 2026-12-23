@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.engine.DownloadRequest
+import org.iloni.fetch.core.engine.downloadRequestOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -371,6 +372,84 @@ class FetchDownloadManagerTest {
             assertNull(record.destinationUri)
         }
 
+    @Test
+    fun aResponseThatEndsShortOfItsLengthFailsAndLeavesNothing() {
+        for (isPrivate in listOf(false, true)) {
+            runTest {
+                val manager = manager()
+                notices.clear()
+                errors.clear()
+                val body = TestBody(CONTENT)
+                val announced = CONTENT.length + 1L
+
+                manager.request(
+                    pdf.copy(contentLength = announced, isPrivate = isPrivate, body = body, skipConfirmation = true),
+                )
+                advanceUntilIdle()
+
+                val item = manager.items.first().first { it.isPrivate == isPrivate }
+                assertEquals("private: $isPrivate", DownloadStatus.Failed, item.status)
+                assertEquals("what the site announced, not what came", announced, item.totalBytes)
+                assertNull(item.destinationUri)
+                assertNull(manager.openIntent(item))
+                assertTrue("the piece is deleted", storage.files.isEmpty())
+                assertTrue(notices.last() is DownloadNotice.Failed)
+                assertTrue(notices.none { it is DownloadNotice.Completed })
+                assertTrue(body.isClosed)
+                assertEquals(1, errors.size)
+            }
+        }
+    }
+
+    @Test
+    fun aResponseThatIsNotShortOfItsLengthIsWhole() {
+        val size = CONTENT.length.toLong()
+        for (announced in listOf(size, size - 1, 0L, DownloadRequest.UNKNOWN_LENGTH)) {
+            for (isPrivate in listOf(false, true)) {
+                storage.files.clear()
+                runTest {
+                    val manager = manager()
+                    val body = TestBody(CONTENT)
+
+                    manager.request(
+                        pdf.copy(
+                            contentLength = announced,
+                            isPrivate = isPrivate,
+                            body = body,
+                            skipConfirmation = true,
+                        ),
+                    )
+                    advanceUntilIdle()
+
+                    val item = manager.items.first().first { it.isPrivate == isPrivate }
+                    assertEquals("announced: $announced", DownloadStatus.Completed, item.status)
+                    assertEquals(size, item.totalBytes)
+                    assertEquals(CONTENT, file.bytes.toString())
+                    assertFalse(file.isPending)
+                    assertTrue(errors.isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anEncodedResponseIsWholeThoughItsLengthIsNotTheFiles() =
+        runTest {
+            val manager = manager()
+            val headers =
+                mapOf(
+                    "Content-Encoding" to "gzip",
+                    "Content-Length" to "${CONTENT.length + 20}",
+                    "Content-Type" to "text/csv",
+                )
+
+            manager.request(downloadRequestOf(pdf.url, headers, null, false, skipConfirmation = true, body = body))
+            advanceUntilIdle()
+
+            assertEquals(DownloadStatus.Completed, record.status)
+            assertEquals(CONTENT, file.bytes.toString())
+        }
+
     // Stopping
 
     @Test
@@ -412,7 +491,7 @@ class FetchDownloadManagerTest {
     fun cancellingADownloadThatJustFinishedKeepsItsFile() =
         whileArriving { manager ->
             val body = ArrivingBody()
-            manager.request(pdf.copy(body = body, skipConfirmation = true))
+            manager.request(pdf.copy(contentLength = 3, body = body, skipConfirmation = true))
             body.send("all")
             val shown = manager.await { it.bytesSoFar == 3L }
             body.end()
@@ -467,7 +546,9 @@ class FetchDownloadManagerTest {
         whileArriving { manager ->
             val bodies = List(2) { ArrivingBody() }
             manager.request(pdf.copy(isPrivate = true, body = bodies[0], skipConfirmation = true))
-            manager.request(pdf.copy(url = "https://example.com/b", body = bodies[1], skipConfirmation = true))
+            manager.request(
+                pdf.copy(url = "https://example.com/b", contentLength = 4, body = bodies[1], skipConfirmation = true),
+            )
             bodies.forEach { it.send("half") }
             manager.items.first { list -> list.size == 2 && list.all { it.bytesSoFar == 4L } }
 
