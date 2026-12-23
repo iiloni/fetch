@@ -60,7 +60,10 @@ class TabsTest {
         assertEquals("a private tab has its own", "private=1", cookiesSentTo("/check"))
         assertTrue(fetch.page.isPrivate)
 
+        val visits = site.requestsFor("/check").size
         fetch.open(site.url("/check"))
+        // The last visit is this tab's, not the private one's to the same address.
+        fetch.await("the regular tab asks for the page") { site.requestsFor("/check").size > visits }
         assertEquals("a regular tab has none of a private one's", "regular=1", cookiesSentTo("/check"))
     }
 

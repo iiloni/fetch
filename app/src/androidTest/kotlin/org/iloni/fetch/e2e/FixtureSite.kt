@@ -36,7 +36,11 @@ class FixtureSite : ExternalResource() {
         pages[path] = respond
     }
 
-    /** Serves an HTML page at [path] and returns its address. */
+    /**
+     * Serves an HTML page at [path] and returns its address. It takes its [title] once it has drawn a
+     * few frames, which [FetchDriver.open] waits for: the engine ignores touches on a page that has
+     * only just appeared.
+     */
     fun page(
         path: String,
         title: String,
@@ -45,9 +49,18 @@ class FixtureSite : ExternalResource() {
     ): String {
         val html =
             """
-            <!doctype html><html lang="en"><head><meta charset="utf-8"><title>$title</title>
+            <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>html, body { margin: 0 } $style</style></head><body>$body</body></html>
+            <style>html, body { margin: 0 } $style</style></head><body>$body<script>
+            (() => {
+                const start = performance.now();
+                let frames = 0;
+                const frame = () => {
+                    if (++frames < 10 || performance.now() < start + 300) requestAnimationFrame(frame);
+                    else document.title = "$title";
+                };
+                requestAnimationFrame(frame);
+            })()</script></body></html>
             """.trimIndent()
         serve(path) { Response(body = html.toByteArray()) }
         return url(path)
@@ -99,7 +112,7 @@ class FixtureSite : ExternalResource() {
                 "Cache-Control" to "no-store",
                 "Connection" to "close",
             ) + response.headers
-        write("HTTP/1.1 ${response.status}\r\n".toByteArray())
+        write("${response.protocol} ${response.status}\r\n".toByteArray())
         headers.forEach { (name, value) -> write("$name: $value\r\n".toByteArray()) }
         write("\r\n".toByteArray())
         write(response.body)
@@ -119,6 +132,7 @@ class FixtureSite : ExternalResource() {
         val body: ByteArray = ByteArray(0),
         /** A length other than the body's: the connection closes before it is reached. */
         val announcedLength: Int? = null,
+        val protocol: String = "HTTP/1.1",
     )
 
     private companion object {

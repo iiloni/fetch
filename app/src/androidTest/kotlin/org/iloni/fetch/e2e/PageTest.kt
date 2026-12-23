@@ -62,6 +62,7 @@ class PageTest {
                 style = "body { height: 12000px; background: #1E8C50 }",
             )
         fetch.open(url)
+        fetch.awaitPageShows(GREEN)
         // Something only this copy of the page knows.
         fetch.tapPage(0.5f, 0.35f)
         fetch.await("the page counted a tap") { fetch.page.title == "1" }

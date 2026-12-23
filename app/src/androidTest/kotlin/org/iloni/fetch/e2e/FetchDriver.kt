@@ -80,9 +80,9 @@ class FetchDriver : TestWatcher() {
 
     // Getting around
 
-    /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn. */
+    /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn and named. */
     fun open(url: String) {
-        val before = if (isLaunched) container.browser.tabs.value.activeTabId else null
+        val before = if (isLaunched) session else null
         val launch = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
         context.startActivity(
             Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
@@ -96,14 +96,15 @@ class FetchDriver : TestWatcher() {
         }
         instrumentation.removeMonitor(launch)
         // The tab showing until then may well be at the same address.
-        await("a new tab is showing") { container.browser.tabs.value.activeTabId != before }
+        await("a new tab is showing") { session != null && session !== before }
         awaitPage(url)
     }
 
-    /** Waits until [url] has loaded in the active tab and its surface shows it. */
+    /** Waits until [url] has loaded in the active tab, has its title and its surface shows it. */
     fun awaitPage(url: String) =
         await("$url is loaded and drawn") {
-            page.url == url && !page.isLoading && session?.surfacePainted?.value == true
+            val page = page
+            page.url == url && !page.isLoading && page.title.isNotEmpty() && session?.surfacePainted?.value == true
         }
 
     /** Leaves Fetch for the home screen. */

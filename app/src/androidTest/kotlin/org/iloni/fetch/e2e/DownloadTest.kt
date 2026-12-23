@@ -1,6 +1,7 @@
 package org.iloni.fetch.e2e
 
 import android.content.ContentResolver
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -45,26 +46,38 @@ class DownloadTest {
         assertEquals("the site was asked once", 1, site.requestsFor("/$name").size)
     }
 
+    /** The engine reports this one itself. */
     @Test
-    fun aDownloadCutOffHalfwayFailsAndLeavesNoFile() {
-        val item = download(announcedLength = contents.size * 2)
+    fun aDownloadCutOffHalfwayFailsAndLeavesNoFile() = isCutOff(protocol = "HTTP/1.1")
+
+    /** The engine ends this one like a whole file, so it is for Fetch to notice. */
+    @Test
+    fun aDownloadCutOffWithoutTheEngineNoticingFailsToo() = isCutOff(protocol = "HTTP/1.0")
+
+    private fun isCutOff(protocol: String) {
+        val item = download(announcedLength = contents.size * 2, protocol = protocol)
 
         assertEquals(DownloadStatus.Failed, item.status)
         assertEquals("nothing is left of it", emptyList<String>(), savedFiles())
     }
 
     /** Follows a link to [name], agrees to download it and waits until that has ended, one way or another. */
-    private fun download(announcedLength: Int): DownloadItem {
+    private fun download(
+        announcedLength: Int,
+        protocol: String = "HTTP/1.1",
+    ): DownloadItem {
         site.serve("/$name") {
             FixtureSite.Response(
                 type = "application/octet-stream",
                 headers = mapOf("Content-Disposition" to "attachment; filename=\"$name\""),
                 body = contents,
                 announcedLength = announcedLength,
+                protocol = protocol,
             )
         }
         val link = "<a href='/$name' style='position: fixed; inset: 0'>The file</a>"
-        fetch.open(site.page("/", "Files", link))
+        fetch.open(site.page("/", "Files", link, style = "body { background: #1E8C50 }"))
+        fetch.awaitPageShows(Color.rgb(0x1E, 0x8C, 0x50))
         fetch.tapPage(0.5f, 0.35f)
         fetch.awaitShown(fetch.labelled(R.string.download_confirm_title))
         fetch.tap(fetch.labelled(R.string.download_confirm_download))
