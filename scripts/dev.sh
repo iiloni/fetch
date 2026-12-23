@@ -246,8 +246,8 @@ android_is_e2e() {
 
 # Sets ANDROID_SERIAL to the device --target, else ANDROID_SERIAL, names: an exact serial, else
 # the only serial prefix or model or device name match. With neither set, takes the only
-# physical device, else the only emulator that no end-to-end run has, and asks (on a terminal) or fails when there are
-# several: emulators usually belong to agents, which name theirs.
+# physical device, else the only emulator that no end-to-end run has, and asks (on a terminal)
+# or fails when there are several: emulators usually belong to agents, which name theirs.
 android_select_device() {
     local target=${1:-${ANDROID_SERIAL:-}} serial model name wanted
     local devices=() physical=() emulators=() matches=()
