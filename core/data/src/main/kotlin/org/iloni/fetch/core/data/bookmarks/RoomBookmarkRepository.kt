@@ -175,10 +175,21 @@ internal abstract class BookmarkDao(
         // A file's dates are only kept if they can be true.
         fun date(epochMs: Long?): Long? = epochMs?.takeIf { it in 1..now }
 
-        // By place and name, in the order they were made: of several with one name, each is used once.
-        val known = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
+        // By place and name, in the order they were made: of several with one name, each is used once. An
+        // HTML file does not keep the spaces in a name, so without an exact match they do not count.
+        val byName = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
+        val byText = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
         allFolders().sortedBy { it.id }.forEach { folder ->
-            known.getOrPut(folder.parentId to folder.name) { ArrayDeque() }.add(folder.id)
+            byName.getOrPut(folder.parentId to folder.name) { ArrayDeque() }.add(folder.id)
+            byText.getOrPut(folder.parentId to collapseSpaces(folder.name)) { ArrayDeque() }.add(folder.id)
+        }
+        val joined = HashSet<Long>()
+
+        fun ArrayDeque<Long>?.next(): Long? {
+            while (true) {
+                val id = this?.removeFirstOrNull() ?: return null
+                if (joined.add(id)) return id
+            }
         }
         val folderIds = ArrayList<Long>(imported.folders.size)
         var foldersAdded = 0
@@ -187,7 +198,8 @@ internal abstract class BookmarkDao(
         for (folder in imported.folders) {
             val parentId = idOf(folder.parent)
             folderIds +=
-                known[parentId to folder.name]?.removeFirstOrNull()
+                byName[parentId to folder.name].next()
+                    ?: byText[parentId to collapseSpaces(folder.name)].next()
                     ?: run {
                         foldersAdded++
                         val createdAt = date(folder.createdAtEpochMs) ?: now

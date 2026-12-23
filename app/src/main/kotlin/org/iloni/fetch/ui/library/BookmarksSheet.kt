@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -195,15 +197,22 @@ fun BookmarksSheetContent(
         query = ""
         openFolderId = folderId
     }
+
+    /** Out of the results first, then of the folder. */
+    fun back() {
+        if (searching) query = "" else open(folder?.parentId)
+    }
     val places = rememberSaveableStateHolder()
+    // The next search starts at the top of what it finds.
+    LaunchedEffect(searching) { if (!searching) places.removeState(SEARCH_PLACE) }
     // A gesture has nothing to draw here: the sheet stays where it is.
-    val back = rememberBackPreview()
-    BackStepHandler(BackStep(back) { open(folder?.parentId) }.takeIf { takesBack && folder != null })
+    val preview = rememberBackPreview()
+    BackStepHandler(BackStep(preview) { back() }.takeIf { takesBack && folder != null })
 
     LibrarySheetSurface(modifier = modifier) {
         LibraryHeader(
             title = folder?.let { folderTitle(it) } ?: stringResource(R.string.bookmarks_title),
-            onBack = if (folder != null) ({ open(folder.parentId) }) else null,
+            onBack = if (folder != null) ::back else null,
         ) {
             LibraryIconButton(
                 icon = R.drawable.ic_library_add,
@@ -266,13 +275,19 @@ fun BookmarksSheetContent(
                     if (searching) shown.bookmarks.filter { it.matches(query) } else shown.bookmarksIn(folder?.id)
                 }
             // Each folder keeps its place in the list for the way back.
-            places.SaveableStateProvider(if (searching) "search" else folder?.id ?: "top") {
+            places.SaveableStateProvider(if (searching) SEARCH_PLACE else folder?.id ?: "top") {
                 BookmarkList(
                     tree = shown,
                     folders = folders,
                     bookmarks = bookmarks,
                     showsPaths = searching,
                     pinnedUrls = pinnedUrls.orEmpty(),
+                    listState =
+                        if (searching) {
+                            rememberSaveable(query, saver = LazyListState.Saver) { LazyListState() }
+                        } else {
+                            rememberLazyListState()
+                        },
                     emptyText =
                         stringResource(
                             when {
@@ -426,6 +441,7 @@ private fun BookmarkList(
     bookmarks: List<Bookmark>,
     showsPaths: Boolean,
     pinnedUrls: Set<String>,
+    listState: LazyListState,
     emptyText: String,
     onOpenFolder: (BookmarkFolder) -> Unit,
     onEditFolder: (BookmarkFolder) -> Unit,
@@ -451,6 +467,7 @@ private fun BookmarkList(
     }
     LazyColumn(
         modifier = modifier.fillMaxWidth().testTag(BOOKMARK_LIST_TAG),
+        state = listState,
         contentPadding = PaddingValues(bottom = FetchTheme.spacing.sm),
     ) {
         items(folders, key = { "folder:${it.id}" }, contentType = { "folder" }) { folder ->
@@ -656,6 +673,9 @@ internal fun normalizeUrlInput(input: String): String {
 
 private val SCHEME = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
 private val OPAQUE_SCHEMES = setOf("about", "mailto", "tel", "sms", "data", "view-source")
+
+/** What the search results' place in the list is kept under, beside the folders' ids. */
+private const val SEARCH_PLACE = "search"
 
 internal const val BOOKMARK_LIST_TAG = "bookmark_list"
 internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"

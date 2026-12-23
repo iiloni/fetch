@@ -8,11 +8,14 @@ the file's name or type.
 
 The Netscape bookmark file that Chrome, Firefox, Safari and most other browsers import and export. It
 keeps folders, titles, addresses and dates to the second. Tags, descriptions, separators, icons and
-keywords in other browsers' files are passed over.
+keywords in other browsers' files are passed over. A file is taken for one by its
+`NETSCAPE-Bookmark-file` document type or, without any, by a `<DL>` list that is not in a web page: a saved
+page is refused, whatever lists it has.
 
 ## JSON
 
-Fetch's own format: UTF-8, and lossless for what Fetch stores.
+Fetch's own format: UTF-8, with everything Fetch stores. An import still only takes web addresses from it (see
+below), so a bookmark typed in as `about:` or `mailto:` is in the file but does not come back.
 
 ```json
 {
@@ -55,8 +58,9 @@ version newer than it knows.
 ## What an import does
 
 - It **adds** to the bookmarks there are, from the top level down. A folder in the file is joined with the
-  one of exactly the same name in the same place, if there is one; the second of two that share a name is
-  joined with the second. Nothing is renamed, moved or deleted.
+  one of the same name in the same place, if there is one; the second of two that share a name is
+  joined with the second. An exact match goes first, then one that only differs in its spaces, which HTML does
+  not keep. Nothing is renamed, moved or deleted.
 - A bookmark is **skipped** when its folder already has one with the same address. The same address in
   another folder is kept, as the file has it there on purpose. Importing a file twice therefore adds
   nothing the second time.

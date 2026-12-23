@@ -323,6 +323,32 @@ class RoomBookmarkRepositoryTest {
         }
 
     @Test
+    fun aFolderWithSpacesInItsNameIsJoinedFromAnyExport() =
+        runTest {
+            // The first two only differ in what HTML does not keep.
+            val names = listOf("Work", "Work  ", "My  stuff", "Tab\there")
+            database.openHelper.writableDatabase.run {
+                names.forEachIndexed { index, name ->
+                    execSQL(
+                        "INSERT INTO bookmark_folders (id, name, created_at, updated_at) VALUES (?, ?, 1, 1)",
+                        arrayOf<Any>(index + 1, name),
+                    )
+                }
+            }
+            names.indices.forEach { repository.add("Page", "https://$it.example/", it + 1L) }
+
+            for (format in BookmarkFileFormat.entries) {
+                val file = ByteArrayOutputStream().also { BookmarkFiles.write(tree(), format, it) }.toString()
+                assertEquals(
+                    format.name,
+                    BookmarkImportSummary(0, 0, alreadySaved = names.size, unsupported = 0),
+                    repository.import(imported(file)),
+                )
+            }
+            assertEquals(names.sorted(), tree().folders.map { it.name }.sorted())
+        }
+
+    @Test
     fun anImportThatFailsLeavesNothingBehind() =
         runTest {
             repository.add("Loose", "https://loose.example/")

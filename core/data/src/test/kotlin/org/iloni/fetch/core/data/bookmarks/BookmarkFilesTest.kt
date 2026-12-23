@@ -258,6 +258,10 @@ class BookmarkFilesTest {
                 "{}",
                 """{"guid":"root________","title":"","children":[{"title":"A","uri":"https://a.example/"}]}""",
                 """{"format":"something-else","version":1,"children":[]}""",
+                """{"version":3,"items":[]}""",
+                """{"version":"1.0.0","items":[]}""",
+                """{"version":99,"format":"something-else"}""",
+                """{"children":{"a":1}}""",
                 """{"format":"fetch-bookmarks","children":[]}""",
             )
         unrecognized.forEach { assertEquals(it, BookmarkFileException.Reason.Unrecognized, reasonFor(it)) }
@@ -265,6 +269,23 @@ class BookmarkFilesTest {
             BookmarkFileException.Reason.Unrecognized,
             reasonFor(byteArrayOf(0x50, 0x4B, 3, 4, -1, -2, 0, 0).inputStream()),
         )
+    }
+
+    @Test
+    fun aSavedWebPageIsNotABookmarkFileWhateverListsItHas() {
+        val list =
+            "<a href=\"https://a.example/\">Menu</a>" +
+                "<dl><dt><a href=\"https://b.example/\">Term</a><dd>Meaning</dl>"
+        val pages =
+            listOf(
+                "<!DOCTYPE html><title>Docs</title>$list",
+                "<html><body>$list</body></html>",
+                "<head><title>Docs</title></head>$list",
+            )
+
+        pages.forEach { assertEquals(it, BookmarkFileException.Reason.Unrecognized, reasonFor(it)) }
+        assertEquals(2, read("<!DOCTYPE NETSCAPE-Bookmark-file-1><HTML>$list</HTML>").bookmarks.size)
+        assertEquals(2, read(list).bookmarks.size)
     }
 
     @Test
@@ -290,6 +311,11 @@ class BookmarkFilesTest {
         assertEquals(
             BookmarkFileException.Reason.NewerVersion,
             reasonFor("""{"format":"fetch-bookmarks","version":2,"children":"moved"}"""),
+        )
+        assertEquals(
+            "whichever comes first",
+            BookmarkFileException.Reason.NewerVersion,
+            reasonFor("""{"version":2,"format":"fetch-bookmarks","children":"moved"}"""),
         )
     }
 

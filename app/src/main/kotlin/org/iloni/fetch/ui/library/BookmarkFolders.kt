@@ -346,6 +346,7 @@ internal fun FolderDialog(
     }
     PromptDialog(
         title = title,
+        titleMaxLines = MAX_TITLE_LINES,
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(FOLDER_DIALOG_TAG),
         actions = {
@@ -420,6 +421,7 @@ internal fun DeleteFolderDialog(
 ) {
     PromptDialog(
         title = stringResource(R.string.bookmarks_folder_delete_title, folderTitle(folder)),
+        titleMaxLines = MAX_TITLE_LINES,
         body = stringResource(R.string.bookmarks_folder_delete_body, countsText(counts)),
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(FOLDER_DELETE_DIALOG_TAG),
@@ -458,6 +460,9 @@ internal fun FolderRow(
 internal const val PATH_SEPARATOR = " › "
 
 private const val MAX_NAME_LENGTH = 500
+
+/** A title with a folder's name or path in it, which may be of any length, leaves room for the buttons. */
+private const val MAX_TITLE_LINES = 3
 
 /** Deeper folders line up with these: their names need the room more. */
 private const val MAX_INDENTS = 6

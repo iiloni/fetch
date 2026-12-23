@@ -74,7 +74,8 @@ private fun escapeHtml(text: String): String =
 /**
  * Reads a Netscape bookmark file into [into], as browsers write them: `<DT>` and `<p>` are never closed,
  * lists open and close folders, and everything that is neither a link nor a folder's heading (separators,
- * descriptions, icons, the page's own title) is passed over. Never fails on bad HTML, as no browser does.
+ * descriptions, icons, the page's own title) is passed over. Never fails on bad HTML, as no browser does,
+ * but refuses a web page saved from somewhere, whose links are no one's bookmarks.
  *
  * @throws BookmarkFileException if nothing in it says that it is a bookmark file.
  */
@@ -103,7 +104,11 @@ private class NetscapeReader(
     /** The link or heading being read, whose text goes into [text]. */
     private var entry: Entry? = null
     private val text = StringBuilder()
-    private var isBookmarkFile = false
+
+    /** What tells a bookmark file: its own document type, or else a list outside any web page. */
+    private var hasDoctype = false
+    private var hasList = false
+    private var isWebPage = false
 
     private class Entry(
         val isFolder: Boolean,
@@ -122,7 +127,11 @@ private class NetscapeReader(
             }
         }
         endEntry()
-        if (!isBookmarkFile) throw BookmarkFileException(BookmarkFileException.Reason.Unrecognized)
+        if (!hasDoctype &&
+            (!hasList || isWebPage)
+        ) {
+            throw BookmarkFileException(BookmarkFileException.Reason.Unrecognized)
+        }
     }
 
     private fun peek(): Int {
@@ -177,7 +186,10 @@ private class NetscapeReader(
             if (start.length == 2 && start.startsWith("--")) return skipComment()
             if (next == '>'.code) break
         }
-        if (start.startsWith(DOCTYPE, ignoreCase = true)) isBookmarkFile = true
+        when {
+            start.startsWith(DOCTYPE, ignoreCase = true) -> hasDoctype = true
+            start.startsWith("DOCTYPE", ignoreCase = true) -> isWebPage = true
+        }
     }
 
     private fun skipComment() {
@@ -285,7 +297,7 @@ private class NetscapeReader(
 
             "dl" -> {
                 endEntry()
-                isBookmarkFile = true
+                hasList = true
                 val folder = heading ?: open.last()
                 if (open.size < MAX_LISTS) open += folder else unkept++
                 heading = null
@@ -293,6 +305,11 @@ private class NetscapeReader(
 
             "dt", "dd", "hr" -> {
                 endEntry()
+            }
+
+            // Safari's export has these too, after the document type.
+            "html", "head", "body" -> {
+                isWebPage = true
             }
         }
     }
@@ -316,7 +333,7 @@ private class NetscapeReader(
 
     private fun endEntry() {
         val ended = entry ?: return
-        val title = unescapeHtml(text.toString()).replace(SPACES, " ").trim()
+        val title = collapseSpaces(unescapeHtml(text.toString()))
         entry = null
         text.clear()
         val folder = open.last()
@@ -345,12 +362,16 @@ private class NetscapeReader(
         /** More than the text it stands for once entities are resolved. */
         const val MAX_RAW_TEXT = ImportCollector.MAX_TEXT * 8
         const val MAX_LISTS = 1_000
-        val SPACES = Regex("\\s+")
 
         /** The attributes that count, and how long they may be. */
         val KEPT = mapOf("href" to ImportCollector.MAX_URL * 2, "add_date" to 32, "last_modified" to 32)
     }
 }
+
+/** [text] as HTML shows it, and so as it comes back from an HTML file: runs of spaces are one, and none are around it. */
+internal fun collapseSpaces(text: String): String = text.replace(SPACES, " ").trim()
+
+private val SPACES = Regex("[\\s\\u0000-\\u001F\\u007F-\\u009F]+")
 
 private fun Char.isAsciiLetter() = this in 'a'..'z' || this in 'A'..'Z'
 

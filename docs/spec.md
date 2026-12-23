@@ -231,10 +231,11 @@ Two sheets opened from the menu, on thick glass:
     makes a new one on the way **(default)**.
   - **Deleting a folder deletes what is in it**, once a dialog has said how many folders and bookmarks
     that is; an empty one goes at once. Shortcuts pinned to the new tab page stay **(default)**.
-  - **Search** looks in every folder, folders' names included, and says where each match is.
+  - **Search** looks in every folder, folders' names included, and says where each match is. In a folder,
+    Back leaves the results for that folder first **(default)**.
   - **Import and export** go through Android's document picker, from the sheet's menu: the HTML file other
-    browsers read and write, or Fetch's own JSON, which loses nothing
-    ([bookmark files](bookmark-files.md)). An import adds to what is there, joins folders of the same
+    browsers read and write, or Fetch's own JSON, which has everything
+    Fetch stores ([bookmark files](bookmark-files.md)). An import adds to what is there, joins folders of the same
     name, skips addresses their folder already has and anything that is not a web page, and says how many
     of each. It is all or nothing, and can be cancelled **(default)**.
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and

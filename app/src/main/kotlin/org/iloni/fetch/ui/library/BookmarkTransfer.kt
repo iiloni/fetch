@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,20 +101,23 @@ internal class BookmarkTransfer(
         document: Uri,
         format: BookmarkFileFormat,
     ) = run(TransferState.Exporting, failed = { TransferState.ExportFailed }) {
-        val tree = bookmarks.tree().first()
         var isStarted = false
         try {
+            val tree = bookmarks.tree().first()
             runInterruptible(Dispatchers.IO) {
                 // Truncated: the user may have picked a longer file to write over.
                 val output = resolver.openOutputStream(document, "wt") ?: throw FileNotFoundException()
                 isStarted = true
                 output.use { BookmarkFiles.write(tree, format, it) }
             }
+            TransferState.Exported(tree.bookmarks.size)
         } catch (error: Exception) {
-            if (isStarted) withContext(NonCancellable + Dispatchers.IO) { discard(document) }
+            withContext(NonCancellable + Dispatchers.IO) {
+                // The picker has made a new file already; one with something in it is the user's own.
+                if (isStarted || isEmpty(document)) discard(document)
+            }
             throw error
         }
-        TransferState.Exported(tree.bookmarks.size)
     }
 
     fun failToPick() {
@@ -150,6 +154,16 @@ internal class BookmarkTransfer(
                 state = result
             }
     }
+
+    private fun isEmpty(document: Uri): Boolean =
+        try {
+            resolver.query(document, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L
+            } ?: false
+        } catch (error: Exception) {
+            Log.w(LOG_TAG, "Could not tell whether a file is empty", error)
+            false
+        }
 
     private fun discard(document: Uri) {
         try {

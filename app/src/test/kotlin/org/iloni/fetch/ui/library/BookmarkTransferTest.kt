@@ -2,8 +2,14 @@ package org.iloni.fetch.ui.library
 
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -18,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
+import androidx.core.os.BundleCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
@@ -33,8 +40,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -228,6 +237,77 @@ class BookmarkTransferTest {
         )
         choose(BOOKMARKS_EXPORT_HTML_TAG)
         waitFor("Could not export bookmarks")
+    }
+
+    /** The app the picked document is in, which cannot open it. */
+    class BrokenDocuments : ContentProvider() {
+        var size: Long? = 0
+        val deleted = mutableListOf<Uri?>()
+
+        override fun onCreate() = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<String>?,
+            selection: String?,
+            selectionArgs: Array<String>?,
+            sortOrder: String?,
+        ) = MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf(size)) }
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor = throw FileNotFoundException("Offline")
+
+        override fun call(
+            method: String,
+            arg: String?,
+            extras: Bundle?,
+        ): Bundle {
+            if (method == "android:deleteDocument") {
+                deleted += BundleCompat.getParcelable(extras!!, "uri", Uri::class.java)
+            }
+            return Bundle()
+        }
+
+        override fun getType(uri: Uri) = null
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ) = null
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<String>?,
+        ) = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<String>?,
+        ) = 0
+    }
+
+    @Test
+    fun anExportThatNeverStartsLeavesNoEmptyFileButKeepsAFullOne() {
+        val provider = Robolectric.buildContentProvider(BrokenDocuments::class.java).create("documents").get()
+        show()
+
+        for (size in listOf(120L, null)) {
+            provider.size = size
+            choose(BOOKMARKS_EXPORT_JSON_TAG)
+            waitFor("Could not export bookmarks")
+            compose.onNodeWithText("Done").performClick()
+            assertEquals("a file of $size bytes", emptyList<Uri?>(), provider.deleted)
+        }
+
+        provider.size = 0
+        choose(BOOKMARKS_EXPORT_JSON_TAG)
+        waitFor("Could not export bookmarks")
+        assertEquals(listOf(picked), provider.deleted)
     }
 
     @Test

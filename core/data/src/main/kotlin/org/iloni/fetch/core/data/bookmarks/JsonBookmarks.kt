@@ -62,13 +62,14 @@ internal fun readJsonBookmarks(
     reader: Reader,
     into: ImportCollector,
 ) {
+    val file = JsonBookmarks(JsonReader(JsonGuard(reader)), into)
     try {
-        JsonBookmarks(JsonReader(JsonGuard(reader)), into).read()
+        file.read()
     } catch (error: IllegalStateException) {
         // A value of another kind than its key stands for.
-        throw BookmarkFileException(BookmarkFileException.Reason.Unreadable, error)
+        throw BookmarkFileException(file.reasonForBadValue(), error)
     } catch (error: NumberFormatException) {
-        throw BookmarkFileException(BookmarkFileException.Reason.Unreadable, error)
+        throw BookmarkFileException(file.reasonForBadValue(), error)
     }
 }
 
@@ -90,9 +91,14 @@ private class JsonBookmarks(
         var updatedAt: Long? = null
     }
 
+    private var format: String? = null
+    private var version: Int? = null
+
+    /** Damaged if it is Fetch's; another program's file may well have other values under the same keys. */
+    fun reasonForBadValue() =
+        if (format == FORMAT) BookmarkFileException.Reason.Unreadable else BookmarkFileException.Reason.Unrecognized
+
     fun read() {
-        var format: String? = null
-        var version: Int? = null
         val file = Node(parent = ImportedBookmarks.TOP, folder = ImportedBookmarks.TOP)
         val open = arrayListOf(file)
         json.beginObject()
@@ -122,9 +128,19 @@ private class JsonBookmarks(
                 else -> {
                     val key = json.nextName()
                     when {
-                        node === file && key == "format" -> format = text()
-                        node === file && key == "version" -> version = number()?.toInt()?.also(::checkVersion)
-                        else -> readValue(node, key)
+                        node === file && key == "format" -> {
+                            format = text()
+                            checkVersion()
+                        }
+
+                        node === file && key == "version" -> {
+                            version = number()?.toInt()
+                            checkVersion()
+                        }
+
+                        else -> {
+                            readValue(node, key)
+                        }
                     }
                 }
             }
@@ -136,7 +152,10 @@ private class JsonBookmarks(
         json.peek()
     }
 
-    private fun checkVersion(version: Int) {
+    /** As soon as both are known, before what a newer version may have changed; other programs have versions too. */
+    private fun checkVersion() {
+        val version = version ?: return
+        if (format != FORMAT) return
         if (version > VERSION) throw BookmarkFileException(BookmarkFileException.Reason.NewerVersion)
         if (version < 1) throw BookmarkFileException(BookmarkFileException.Reason.Unrecognized)
     }

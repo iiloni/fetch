@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 class BookmarksSheetTest {
@@ -306,6 +308,58 @@ class BookmarksSheetTest {
         row("Docs").performClick()
         compose.onNodeWithTag(BOOKMARK_PATH_TAG).assertIsDisplayed()
         compose.onNodeWithText("kotlinlang.org/docs").assertIsDisplayed()
+    }
+
+    @Test
+    fun backLeavesTheResultsBeforeTheFolder() {
+        showSheet()
+        row("Work").performClick()
+        row("Docs").performClick()
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("weather")
+        compose.onNodeWithText("Weather").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Weather").assertDoesNotExist()
+        compose.onNodeWithText("kotlinlang.org/docs").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        row("Docs").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSearchStartsAtTheTopOfWhatItFinds() {
+        bookmarks.state.value =
+            (10..99).map { Bookmark(it.toLong(), "Page $it", "https://$it.example/", null, 0, 0) }
+        showSheet()
+        val search = compose.onNodeWithTag(LIBRARY_SEARCH_TAG)
+
+        search.performTextInput("page")
+        compose.onNodeWithTag(BOOKMARK_LIST_TAG).performScrollToIndex(80)
+        compose.onNodeWithText("Page 10").assertDoesNotExist()
+        search.performTextReplacement("example")
+        compose.onNodeWithText("Page 10").assertIsDisplayed()
+
+        compose.onNodeWithTag(BOOKMARK_LIST_TAG).performScrollToIndex(80)
+        compose.onNodeWithContentDescription("Clear search").performClick()
+        search.performTextInput("page")
+        compose.onNodeWithText("Page 10").assertIsDisplayed()
+    }
+
+    // Only native graphics measure text as a device does.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun aFolderWithAnEndlessNameCanStillBeDeleted() {
+        val name = "Endless ".repeat(500).trim()
+        bookmarks.folders.value += BookmarkFolder(900, name, null, 0, 0)
+        bookmarks.folders.value += BookmarkFolder(901, "Inside", 900, 0, 0)
+        showSheet()
+        row(name).performClick()
+
+        menu(BOOKMARKS_EDIT_FOLDER_TAG)
+        compose.onNodeWithTag(FOLDER_DELETE_TAG).performClick()
+        compose.onNodeWithTag(FOLDER_DELETE_CONFIRM_TAG).assertIsDisplayed().performClick()
+
+        assertTrue(bookmarks.folders.value.none { it.id >= 900 })
     }
 
     @Test
