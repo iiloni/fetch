@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRecord
 import org.iloni.fetch.core.data.downloads.DownloadStatus
@@ -217,6 +218,30 @@ class OverflowMenuScreenTest {
         compose.onNode(hasText("Saved page") and hasAnyAncestor(hasTestTag(BOOKMARKS_SHEET_TAG))).performClick()
         compose.onNodeWithTag(BOOKMARKS_SHEET_TAG).assertDoesNotExist()
         compose.runOnIdle { assertEquals("https://saved.example/", session.state.value.url) }
+    }
+
+    @Test
+    fun backGoesUpFromABookmarkFolderBeforeItClosesTheSheet() {
+        bookmarks.folders.value =
+            listOf(BookmarkFolder(1, "Work", null, 0, 0), BookmarkFolder(2, "Projects", 1, 0, 0))
+        show()
+        load("https://one.example/")
+        val session = load("https://two.example/")
+        openMenu()
+        compose.onNodeWithTag(MENU_BOOKMARKS_TAG).performClick()
+        compose.onNodeWithText("Work").performClick()
+        compose.onNodeWithText("Projects").performClick()
+        compose.onNodeWithText("This folder is empty").assertIsDisplayed()
+
+        back()
+        compose.onNodeWithText("Projects").assertIsDisplayed()
+        compose.onNodeWithText("This folder is empty").assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(BOOKMARKS_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithText("Projects").assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(BOOKMARKS_SHEET_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("https://two.example/", session.state.value.url) }
     }
 
     @Test
@@ -416,10 +441,10 @@ class OverflowMenuScreenTest {
         override suspend fun add(
             title: String,
             url: String,
-            folderName: String?,
+            folderId: Long?,
         ): Long {
             gate.await()
-            return delegate.add(title, url, folderName)
+            return delegate.add(title, url, folderId)
         }
 
         override suspend fun delete(id: Long) {

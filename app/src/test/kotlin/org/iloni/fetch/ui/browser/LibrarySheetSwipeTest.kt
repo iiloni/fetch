@@ -12,11 +12,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -27,12 +30,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.ui.library.BOOKMARK_FOLDER_ROW_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_LIST_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_PATH_TAG
 import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -76,10 +82,13 @@ class LibrarySheetSwipeTest {
     ) {
         history.state.value =
             List(entries) { HistoryEntry(it + 1L, "https://site$it.example/", "Entry $it", 1_000_000L - it, 1) }
+        // All in the last of several folders, each in the one before.
+        bookmarks.folders.value =
+            List(FOLDERS) { BookmarkFolder(it + 1L, "A long name $it", it.toLong().takeIf { id -> id > 0 }, 0, 0) }
         bookmarks.state.value =
-            List(
-                entries,
-            ) { Bookmark(it + 1L, "Saved ${it + 10}", "https://site$it.example/", "Folder ${it % 9}", 0, 0) }
+            List(entries) {
+                Bookmark(it + 1L, "Saved ${it + 10}", "https://site$it.example/", FOLDERS.toLong(), 0, 0)
+            }
         sheet = shown
         val feedback =
             object : HapticFeedback {
@@ -415,18 +424,23 @@ class LibrarySheetSwipeTest {
     }
 
     @Test
-    fun theFolderChipsStillScrollAndCarryTheSheet() {
+    fun theFolderPathStillScrollsAndCarriesTheSheet() {
         show(LibrarySheet.Bookmarks, entries = 30)
         val rest = top(LibrarySheet.Bookmarks)
-        val chip = compose.onNodeWithText("All")
-        val before = chip.fetchSemanticsNode().positionInRoot.x
-        chip.performTouchInput {
+        repeat(FOLDERS) {
+            compose.onNode(hasText("A long name $it") and hasTestTag(BOOKMARK_FOLDER_ROW_TAG)).performClick()
+        }
+        // It opens at its end, where the open folder is.
+        val top = compose.onNode(hasText("Bookmarks") and hasAnyAncestor(hasTestTag(BOOKMARK_PATH_TAG)))
+        val before = top.fetchSemanticsNode().positionInRoot.x
+        compose.onNodeWithTag(BOOKMARK_PATH_TAG).performTouchInput {
             down(center)
-            repeat(STEPS) { moveBy(Offset(-10.dp.toPx(), 0f)) }
+            repeat(STEPS) { moveBy(Offset(10.dp.toPx(), 0f)) }
             up()
         }
         assertOpenAt(rest, LibrarySheet.Bookmarks)
-        assertTrue("the chips scrolled", chip.fetchSemanticsNode().positionInRoot.x < before)
+        assertTrue("the path opens at its end, not at $before", before < 0f)
+        assertTrue("the path scrolled", top.fetchSemanticsNode().positionInRoot.x > before)
 
         list(BOOKMARK_LIST_TAG).performTouchInput { dragFrom(center, 220f) }
         assertDismissed(LibrarySheet.Bookmarks)
@@ -434,6 +448,7 @@ class LibrarySheetSwipeTest {
 
     private companion object {
         const val STEPS = 20
+        const val FOLDERS = 12
         const val FLING_STEPS = 5
     }
 }

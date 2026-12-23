@@ -1,0 +1,95 @@
+package org.iloni.fetch.core.data.bookmarks
+
+/** How much a folder holds, at any depth. */
+data class BookmarkCounts(
+    val folders: Int,
+    val bookmarks: Int,
+) {
+    val isEmpty: Boolean get() = folders == 0 && bookmarks == 0
+}
+
+/**
+ * All folders and bookmarks at one moment, and the ways through them. Folders come before bookmarks,
+ * each by name, ignoring case. Nothing here recurses, so no depth can overflow the stack.
+ */
+class BookmarkTree(
+    folders: List<BookmarkFolder>,
+    bookmarks: List<Bookmark>,
+) {
+    val folders: List<BookmarkFolder> =
+        folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, BookmarkFolder::name).thenBy { it.id })
+    val bookmarks: List<Bookmark> =
+        bookmarks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Bookmark::title).thenBy { it.id })
+
+    private val byId = this.folders.associateBy { it.id }
+    private val childFolders = this.folders.groupBy { it.parentId }
+    private val childBookmarks = this.bookmarks.groupBy { it.folderId }
+
+    /** Every folder with how deep it is (0 at the top level), each right before the ones inside it. */
+    val outline: List<Pair<BookmarkFolder, Int>> by lazy {
+        buildList { walk(onFolder = { folder, depth -> add(folder to depth) }) }
+    }
+
+    private val counts: Map<Long, BookmarkCounts> by lazy {
+        val totals = HashMap<Long, BookmarkCounts>()
+        // Backwards, so the folders inside one are counted before it is.
+        for ((folder, _) in outline.asReversed()) {
+            val inside = foldersIn(folder.id).map { totals.getValue(it.id) }
+            totals[folder.id] =
+                BookmarkCounts(
+                    folders = inside.size + inside.sumOf { it.folders },
+                    bookmarks = bookmarksIn(folder.id).size + inside.sumOf { it.bookmarks },
+                )
+        }
+        totals
+    }
+
+    fun folder(id: Long?): BookmarkFolder? = byId[id]
+
+    /** The folders directly in [parentId], or at the top level. */
+    fun foldersIn(parentId: Long?): List<BookmarkFolder> = childFolders[parentId].orEmpty()
+
+    /** The bookmarks directly in [folderId], or outside any folder. */
+    fun bookmarksIn(folderId: Long?): List<Bookmark> = childBookmarks[folderId].orEmpty()
+
+    /** The way to a folder from the top level, ending with the folder itself; empty for the top level. */
+    fun path(folderId: Long?): List<BookmarkFolder> =
+        generateSequence(folder(folderId)) { folder(it.parentId) }.toList().asReversed()
+
+    /** What a folder holds, at any depth. */
+    fun counts(folderId: Long): BookmarkCounts = counts[folderId] ?: BookmarkCounts(0, 0)
+
+    /**
+     * Goes through everything in the order it is shown, but that a folder's own folders come with all
+     * they hold. Depths count from 0 at the top level.
+     */
+    fun walk(
+        onFolder: (folder: BookmarkFolder, depth: Int) -> Unit = { _, _ -> },
+        onBookmark: (bookmark: Bookmark, depth: Int) -> Unit = { _, _ -> },
+        onFolderEnd: (folder: BookmarkFolder, depth: Int) -> Unit = { _, _ -> },
+    ) {
+        class Level(
+            val folder: BookmarkFolder?,
+        ) {
+            val inside = foldersIn(folder?.id).iterator()
+        }
+        val open = ArrayList<Level>().apply { add(Level(null)) }
+        while (open.isNotEmpty()) {
+            val level = open.last()
+            val depth = open.size - 1
+            if (level.inside.hasNext()) {
+                val next = level.inside.next()
+                onFolder(next, depth)
+                open.add(Level(next))
+            } else {
+                bookmarksIn(level.folder?.id).forEach { onBookmark(it, depth) }
+                level.folder?.let { onFolderEnd(it, depth - 1) }
+                open.removeAt(open.lastIndex)
+            }
+        }
+    }
+
+    companion object {
+        val Empty = BookmarkTree(emptyList(), emptyList())
+    }
+}

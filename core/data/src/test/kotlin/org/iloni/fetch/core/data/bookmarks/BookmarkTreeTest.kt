@@ -1,0 +1,120 @@
+package org.iloni.fetch.core.data.bookmarks
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BookmarkTreeTest {
+    private val tree =
+        BookmarkTree(
+            folders =
+                listOf(
+                    folder(1, "work", null),
+                    folder(2, "Home", null),
+                    folder(3, "Projects", 1),
+                    folder(4, "Archive", 1),
+                    folder(5, "Old", 4),
+                ),
+            bookmarks =
+                listOf(
+                    bookmark(1, "Zulu", null),
+                    bookmark(2, "alpha", null),
+                    bookmark(3, "Plan", 3),
+                    bookmark(4, "Notes", 5),
+                    bookmark(5, "Wiki", 1),
+                ),
+        )
+
+    @Test
+    fun eachLevelIsSortedByNameIgnoringCase() {
+        assertEquals(listOf("Home", "work"), tree.foldersIn(null).map { it.name })
+        assertEquals(listOf("Archive", "Projects"), tree.foldersIn(1).map { it.name })
+        assertEquals(listOf("alpha", "Zulu"), tree.bookmarksIn(null).map { it.title })
+        assertTrue(tree.foldersIn(2).isEmpty())
+    }
+
+    @Test
+    fun theOutlineHasEachFolderBeforeWhatIsInIt() {
+        assertEquals(
+            listOf("Home" to 0, "work" to 0, "Archive" to 1, "Old" to 2, "Projects" to 1),
+            tree.outline.map { (folder, depth) -> folder.name to depth },
+        )
+    }
+
+    @Test
+    fun pathsLeadFromTheTopLevel() {
+        assertEquals(listOf("work", "Archive", "Old"), tree.path(5).map { it.name })
+        assertTrue(tree.path(null).isEmpty())
+        assertTrue(tree.path(99).isEmpty())
+    }
+
+    @Test
+    fun countsReachEveryDepth() {
+        assertEquals(BookmarkCounts(folders = 3, bookmarks = 3), tree.counts(1))
+        assertEquals(BookmarkCounts(folders = 1, bookmarks = 1), tree.counts(4))
+        assertTrue(tree.counts(2).isEmpty)
+        assertTrue(tree.counts(99).isEmpty)
+    }
+
+    @Test
+    fun walkingOpensAndClosesFoldersAroundTheirContents() {
+        val steps = mutableListOf<String>()
+        tree.walk(
+            onFolder = { folder, depth -> steps += "$depth+${folder.name}" },
+            onBookmark = { bookmark, depth -> steps += "$depth ${bookmark.title}" },
+            onFolderEnd = { folder, depth -> steps += "$depth-${folder.name}" },
+        )
+        assertEquals(
+            listOf(
+                "0+Home",
+                "0-Home",
+                "0+work",
+                "1+Archive",
+                "2+Old",
+                "3 Notes",
+                "2-Old",
+                "1-Archive",
+                "1+Projects",
+                "2 Plan",
+                "1-Projects",
+                "1 Wiki",
+                "0-work",
+                "0 alpha",
+                "0 Zulu",
+            ),
+            steps,
+        )
+    }
+
+    @Test
+    fun aVeryDeepTreeDoesNotOverflowTheStack() {
+        val depth = 100_000L
+        val deep =
+            BookmarkTree(
+                (1..depth).map {
+                    folder(
+                        it,
+                        "f",
+                        (it - 1).takeIf { parent ->
+                            parent > 0
+                        },
+                    )
+                },
+                emptyList(),
+            )
+        assertEquals(depth.toInt(), deep.path(depth).size)
+        assertEquals(depth.toInt() - 1, deep.counts(1).folders)
+    }
+
+    private fun folder(
+        id: Long,
+        name: String,
+        parentId: Long?,
+    ) = BookmarkFolder(id, name, parentId, 0, 0)
+
+    private fun bookmark(
+        id: Long,
+        title: String,
+        folderId: Long?,
+    ) = Bookmark(id, title, "https://$id.example/", folderId, 0, 0)
+}

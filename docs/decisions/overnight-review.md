@@ -1108,3 +1108,34 @@ This updates FET-11's *Hero motion* and dock bullets.
 - **"Reset this site" is now "Reset this site's settings"**, to tell it from clearing data.
 - **The list's search floats at the bottom of the screen**, above the dock in Compact, and starts empty
   each time the page is opened. A changed search scrolls the page to its top, where its results start.
+
+## FET-44: Nested bookmark folders, import and export
+
+- **Folders are a table of their own** (`bookmark_folders`, version 6), each with its parent, and a bookmark
+  has its folder's id. The FET-14 entry's folder names are gone. The migration makes a top-level folder
+  of every distinct name exactly as stored, so "Work", "work" and "Work " stay apart, as they were before.
+  A blank name, which no version of Fetch could save, would survive as "Unnamed folder".
+- **Deleting a folder deletes its contents**, as desktop browsers do, after saying how much that is. The
+  other way, moving the contents up, would scatter an imported tree over the folder around it, and emptying a
+  folder one bookmark at a time is worse than moving out the few to keep.
+- **The database refuses to delete a folder that still holds something**, rather than cascading: only the one
+  operation that says so deletes contents.
+- **Folders beside each other may share a name.** Refusing it would get in the way of moves and imports,
+  and no other browser does.
+- **There is no manual order.** Folders come first, then bookmarks, both by name, as the sheet sorted
+  them before. An imported file's own order is therefore not kept.
+- **An import merges.** Folders of the same name in the same place are joined (but for spaces, which HTML does not keep), and a bookmark is
+  skipped only when its folder has the address already. Importing the same file twice adds nothing, and an
+  address the file has in two folders stays in both. The alternative, an "Imported" folder each time, is
+  safer to undo but leaves duplicates to clean up by hand.
+- **Other browsers' own folders** (Bookmarks bar, Other bookmarks) come in as ordinary folders under
+  the names the file gives them, rather than being emptied into the top level.
+- **Only web addresses come in**, stricter than the edit dialog's own check, and what is skipped is counted.
+  That holds for Fetch's own JSON too, which may have been edited: an `about:` or `mailto:` bookmark is exported
+  but not restored.
+- **The HTML reader is written by hand.** The format has no grammar to hold on to (`<DT>` and `<p>` never
+  close), Android's `Html` and XML parsers do not fit it, and a reader that knows six tags and never recurses is
+  easier to bound than an HTML library is to add. Its limits, and the JSON format, are in
+  [bookmark files](../bookmark-files.md).
+- **Chrome's and Firefox's JSON are not read**: Firefox's backup and Chrome's profile file are formats of
+  their own, and both browsers export HTML.
