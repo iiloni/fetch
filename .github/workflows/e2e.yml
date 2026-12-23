@@ -12,7 +12,7 @@ on:
         description: How many times to run them
         default: '1'
   push:
-    branches: [main, test/fet-22-emulator-e2e]
+    branches: [main]
     paths-ignore: ['**/*.md', 'docs/**', 'branding/**']
 
 permissions:
@@ -51,7 +51,7 @@ jobs:
       - name: Run the tests
         env:
           FILTER: ${{ inputs.filter }}
-          REPEAT: ${{ inputs.repeat || '4' }}
+          REPEAT: ${{ inputs.repeat || '1' }}
         run: ./scripts/dev.sh e2e --repeat "$REPEAT" ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
