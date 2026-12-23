@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
@@ -141,7 +143,7 @@ class FetchDriver : TestWatcher() {
             if (rests) target = Point(bounds.centerX(), bounds.centerY())
             rests
         }
-        device.click(target.x, target.y)
+        touch(target.x, target.y)
     }
 
     /** Taps the page at a place given as shares of the screen. */
@@ -149,7 +151,25 @@ class FetchDriver : TestWatcher() {
         x: Float,
         y: Float,
     ) {
-        device.click((width * x).toInt(), (height * y).toInt())
+        touch((width * x).toInt(), (height * y).toInt())
+    }
+
+    /**
+     * A finger down and up again at once, both sent before Fetch gets to either. [UiDevice.click]
+     * waits for it in between, which on a slow device makes a tap into holding.
+     */
+    private fun touch(
+        x: Int,
+        y: Int,
+    ) {
+        val up = SystemClock.uptimeMillis()
+        val down = up - TAP_MS
+        for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
+            val event = MotionEvent.obtain(down, time, action, x.toFloat(), y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
+            event.recycle()
+        }
     }
 
     /** Drags a finger down the middle of the page, from and to shares of the screen's height. */
@@ -270,6 +290,7 @@ class FetchDriver : TestWatcher() {
         /** Generous, for a slow CI host: a passing test never waits this long. */
         const val TIMEOUT_MS = 30_000L
         const val POLL_MS = 50L
+        const val TAP_MS = 60L
         const val COLOR_TOLERANCE = 12
 
         /**
