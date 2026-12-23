@@ -245,16 +245,17 @@ internal class SwipeAway(
         moving?.cancel()
         val reach = with(density) { feel.reach.toPx() }
         offset = (offset + delta * feel.follow).coerceIn(-reach, reach)
-        val past = abs(offset) >= dismissDistance() && (pastThreshold || isMeant(speed()))
+        val past = abs(offset) >= dismissDistance() && (pastThreshold || isMeant())
         if (past && !pastThreshold) haptics.pillSnap()
         pastThreshold = past
     }
 
-    /** The finger let go at [velocity] pixels per second, or the system [cancelled] the gesture. */
+    /** The finger let go at [released] pixels per second, or the system [cancelled] the gesture. */
     fun release(
-        velocity: Float,
+        released: Float,
         cancelled: Boolean = false,
     ) {
+        val velocity = if (feel.waitsForRest) speed() else released
         val dragged = isDraggable && offset != 0f
         isHeld = false
         // One tapped on its way back keeps going.
@@ -286,9 +287,9 @@ internal class SwipeAway(
     private fun dismissDistance(): Float =
         with(density) { minOf(height * DISMISS_FRACTION, feel.dismissDistance.toPx()) * feel.follow }
 
-    /** Whether a finger at [velocity] is pulling the surface away, not still scrolling to the content's end. */
-    private fun isMeant(velocity: Float): Boolean =
-        wasResting || velocity * sign(offset) < with(density) { FLING_VELOCITY.toPx() } * SLOWED
+    /** Whether the finger is pulling the surface away, not still scrolling to the content's end. */
+    private fun isMeant(): Boolean =
+        wasResting || speed() * sign(offset) < with(density) { FLING_VELOCITY.toPx() } * SLOWED
 
     private fun dismisses(velocity: Float): Boolean =
         with(density) {
@@ -297,7 +298,7 @@ internal class SwipeAway(
             val fling = FLING_VELOCITY.toPx()
             when {
                 height <= 0f || outward <= -fling -> false
-                distance >= dismissDistance() -> pastThreshold || isMeant(velocity)
+                distance >= dismissDistance() -> pastThreshold || isMeant()
                 else -> wasResting && outward >= fling && distance >= MIN_FLING_DISTANCE.toPx() * feel.follow
             }
         }
@@ -440,7 +441,8 @@ private suspend fun PointerInputScope.followFinger(
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (!input.canStart(down)) return@awaitEachGesture
         val tracker = VelocityTracker()
-        swipe.hold(speed = { tracker.calculateVelocity().y })
+        val speed = FingerSpeed(down.uptimeMillis)
+        swipe.hold(speed::now)
         var finger = down.id
         // Added up from the moves: positions are relative to the sheet, which goes with the finger.
         var travelled = 0f
@@ -450,6 +452,7 @@ private suspend fun PointerInputScope.followFinger(
             // A cancelled gesture arrives as fingers lifting, consumed before anyone has seen it.
             val first = awaitPointerEvent(PointerEventPass.Initial)
             cancelled = first.changes.all { !it.pressed && it.isConsumed }
+            first.changes.firstOrNull { it.id == finger }?.let(speed::onEvent)
             swipe.onFingers(first.changes.count { it.pressed })
             // After the list and the drag have had the event, so the last move counts.
             val event = awaitPointerEvent(PointerEventPass.Final)
@@ -465,5 +468,57 @@ private suspend fun PointerInputScope.followFinger(
             }
         } while (event.changes.any { it.pressed })
         swipe.release(tracker.calculateVelocity().y, cancelled)
+    }
+}
+
+/**
+ * How fast a finger that went down at [downAt] goes, by everything the screen felt of it. There is one move to a
+ * frame, and by those alone a quick swipe on slow frames seems to stand still. A few moves in a row say too little
+ * as well: until there are more, it is how far the finger has come.
+ */
+private class FingerSpeed(
+    private val downAt: Long,
+) {
+    private val tracker = VelocityTracker()
+    private var firstMove = 0L
+    private var lastMove = 0L
+    private var travelled = 0f
+    private var heardAt = downAt
+
+    init {
+        tracker.addPosition(downAt, Offset.Zero)
+    }
+
+    fun onEvent(change: PointerInputChange) {
+        val from = travelled - change.previousPosition.y
+        change.historical.forEach { moveTo(from + it.position.y, it.uptimeMillis) }
+        // One that lifts is said to be where it was, which is no move.
+        moveTo(from + change.position.y, change.uptimeMillis)
+        heardAt = change.uptimeMillis
+    }
+
+    private fun moveTo(
+        to: Float,
+        at: Long,
+    ) {
+        if (to == travelled) return
+        travelled = to
+        if (firstMove == 0L) firstMove = at
+        lastMove = at
+        tracker.addPosition(at, Offset(0f, to))
+    }
+
+    /** In pixels a second, down the screen being positive. */
+    fun now(): Float =
+        when {
+            heardAt - lastMove > RESTED_MILLIS -> 0f
+            lastMove - firstMove >= TRACKED_MILLIS -> tracker.calculateVelocity().y
+            else -> travelled * MILLIS_PER_SECOND / (lastMove - downAt).coerceAtLeast(1L)
+        }
+
+    private companion object {
+        const val RESTED_MILLIS = 50L
+        const val TRACKED_MILLIS = 40L
+        const val MILLIS_PER_SECOND = 1_000f
     }
 }

@@ -302,6 +302,37 @@ class SettingsSwipeTest {
         assertClosed()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aQuickSwipeOnSlowFramesIsStillAQuickOne() {
+        updatesHeight = 1_200.dp
+        show()
+        compose.mainClock.autoAdvance = false
+        repeat(8) {
+            compose.onNodeWithTag(SETTINGS_TAG).performTouchInput {
+                val from = Offset(centerX, 600.dp.toPx())
+                val step = Offset(0f, -15.dp.toPx())
+                down(from)
+                // Three frames of 100 ms, each with what the screen felt in between.
+                repeat(3) { frame ->
+                    val before = from + step * (frame * SAMPLES).toFloat()
+                    updatePointerTo(0, before + step * SAMPLES.toFloat())
+                    moveWithHistory(
+                        relativeHistoricalTimes = List(SAMPLES - 1) { (it + 1 - SAMPLES) * 10L },
+                        historicalCoordinates = List(SAMPLES - 1) { before + step * (it + 1).toFloat() },
+                        delayMillis = SAMPLES * 10L,
+                    )
+                }
+                up()
+            }
+            compose.mainClock.advanceTimeBy(180)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(0, closes)
+        assertTrue(played.isEmpty())
+    }
+
     @Test
     fun aQuickSwipeThatSlowsDownAtTheEndCloses() {
         updatesHeight = 1_200.dp
@@ -514,6 +545,9 @@ class SettingsSwipeTest {
     private companion object {
         const val STEPS = 20
         const val FLING_STEPS = 5
+
+        /** To a slow frame. */
+        const val SAMPLES = 10
 
         /** Longer than a page takes to count as resting. */
         const val REST = 1_000L
