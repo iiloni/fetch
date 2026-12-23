@@ -358,6 +358,8 @@ def built_apk(directory: Path) -> Path:
 def prepare(emulator: Emulator):
     """What a test should not have to deal with, once per boot."""
     for command in (
+        # Another app's crash or slow start is not to cover Fetch.
+        "settings put global hide_error_dialogs 1",
         # Offline for good: a page's own server is on the emulator, and uBlock Origin's install and
         # anything else that would go online fails at once, the same way every time.
         "cmd connectivity airplane-mode enable",
@@ -366,8 +368,6 @@ def prepare(emulator: Emulator):
         # The system's own animations. Fetch's stay on: without them it takes other paths.
         "settings put global window_animation_scale 0",
         "settings put global transition_animation_scale 0",
-        # Another app's crash or slow start is not to cover Fetch.
-        "settings put global hide_error_dialogs 1",
         "settings put secure immersive_mode_confirmations confirmed",
         "wm dismiss-keyguard",
     ):
@@ -377,6 +377,19 @@ def prepare(emulator: Emulator):
         lambda: "Active default network: none" in emulator.shell("dumpsys connectivity"),
         timeout=60,
     )
+
+
+def close_error_dialogs(emulator: Emulator):
+    """Closes what came up before [prepare]: booting beside a build, the launcher may be too slow."""
+
+    def closed() -> bool:
+        windows = emulator.shell("dumpsys window windows")
+        stuck = set(re.findall(r"Application (?:Not Responding|Error): ([\w.]+)", windows))
+        for package in stuck:
+            emulator.shell(f"am force-stop {package}")
+        return not stuck
+
+    await_true("Android's error dialogs do not close.", closed, timeout=60)
 
 
 def await_true(otherwise: str, condition, timeout: float):
@@ -525,13 +538,14 @@ def run(options: argparse.Namespace) -> int:
             if not booted:
                 if booted := emulator.is_booted():
                     say(f"The emulator is up after {time.monotonic() - begun:.0f} s.")
+                    prepare(emulator)
                 elif time.monotonic() > deadline:
                     raise Failure(f"The emulator did not start within {BOOT_TIMEOUT} s.")
             time.sleep(POLL)
         say(f"Built after {time.monotonic() - begun:.0f} s. Installing.")
-        prepare(emulator)
         for directory in APKS:
             emulator.adb("install", "-r", "-t", str(built_apk(directory)), timeout=INSTALL_TIMEOUT)
+        close_error_dialogs(emulator)
         say(f"Installed after {time.monotonic() - begun:.0f} s.")
         passed = run_all(emulator, options.filter, options.repeat)
         finished = True

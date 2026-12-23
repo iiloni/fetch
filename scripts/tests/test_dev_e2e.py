@@ -55,6 +55,9 @@ case "$*" in
         ;;
     "shell getprop sys.boot_completed") echo 1 ;;
     "shell dumpsys connectivity") echo "Active default network: none" ;;
+    # A dialog that is there until its app is stopped.
+    "shell dumpsys window windows") [[ -e $FAKE_LOG/stopped ]] || echo "  Window{1 u0 Application Not Responding: com.example.launcher}" ;;
+    "shell am force-stop com.example.launcher") touch "$FAKE_LOG/stopped" ;;
     *"-e log true"*)
         for test in one two; do
             printf 'INSTRUMENTATION_STATUS: class=org.iloni.fetch.e2e.PageTest\nINSTRUMENTATION_STATUS: test=%s\n' "$test"
