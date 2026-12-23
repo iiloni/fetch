@@ -73,6 +73,10 @@ class GeckoSelectionDelegateTest {
             it.show(field)
             assertNull(it.selection.value)
             assertEquals(field, toolbar.shown)
+
+            it.show(text)
+            assertEquals(page, it.selection.value)
+            assertNull("the field's toolbar goes with it", toolbar.shown)
         }
 
     @Test

@@ -96,6 +96,8 @@ internal class GeckoSelectionDelegate(
         current = session to selection
         isResting = true
         if (isOffered && selection.isForApp()) {
+            // From a field straight to the page's text, Gecko says nothing of the field's having ended.
+            toolbar?.onHideAction(session, SelectionActionDelegate.HIDE_REASON_NO_SELECTION)
             publish(selection)
         } else {
             unpublish()
