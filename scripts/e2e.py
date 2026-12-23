@@ -244,6 +244,7 @@ class Emulator:
         if answer[0] != self.name:
             raise Failure(f"{self.serial} is another emulator ({answer[0]}); not touching it.")
         self.is_verified = True
+        self.started = started_at(self.pid)
         self.note()
         return True
 
