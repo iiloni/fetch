@@ -22,6 +22,14 @@ sealed interface AddressStandIn {
     /** What stands there: another key is another stand-in, which fades in over the last. */
     val key: Any
 
+    /** What can be done with the text selected in the page. */
+    @Immutable
+    data class Selection(
+        val actions: SelectionActions,
+    ) : AddressStandIn {
+        override val key: Any get() = "selection"
+    }
+
     /** The controls of the media playing, opened from its button on the bar. */
     @Immutable
     data class Media(
@@ -65,6 +73,16 @@ data class MediaChrome(
     val canToggle: Boolean = true,
     /** It is the tab on screen that plays. */
     val isActiveTab: Boolean = false,
+)
+
+@Immutable
+data class SelectionActions(
+    val onCopy: () -> Unit = {},
+    /** Looks it up with the user's search engine, in a new tab. */
+    val onSearch: () -> Unit = {},
+    val onShare: () -> Unit = {},
+    /** The rest: selecting everything, and other apps' actions for text. */
+    val onMore: () -> Unit = {},
 )
 
 @Immutable
@@ -114,14 +132,15 @@ data class BarActivities(
 
 /**
  * Which stand-in the bar shows (spec: The bar). Editing the address and finding in the page are the
- * user's own doing and keep the bar. A download's notice is over in a moment, and comes before the
+ * user's own doing and keep the bar. So is selecting text, which comes before the rest. A download's notice is over in a moment, and comes before the
  * controls that stay for longer.
  */
 fun addressStandIn(
     mode: BarMode,
+    selection: AddressStandIn.Selection? = null,
     download: AddressStandIn.Download? = null,
     media: AddressStandIn.Media? = null,
-): AddressStandIn? = if (mode == BarMode.Editing || mode == BarMode.FindInPage) null else download ?: media
+): AddressStandIn? = if (mode == BarMode.Editing || mode == BarMode.FindInPage) null else selection ?: download ?: media
 
 /** How the full bar shares its width while something is going on. */
 internal data class BarRoom(

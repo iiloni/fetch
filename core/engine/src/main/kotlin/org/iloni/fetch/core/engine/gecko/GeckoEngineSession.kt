@@ -41,6 +41,7 @@ import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
+import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageLinkOf
@@ -139,6 +140,9 @@ internal class GeckoEngineSession(
     private val surfacePaint = SurfacePaintGate(scope)
     override val surfacePainted: StateFlow<Boolean> = surfacePaint.painted
 
+    private val selections = GeckoSelectionDelegate(scope)
+    override val selection: StateFlow<PageSelection?> = selections.selection
+
     private var toolbarMaxHeight = 0
     private var visibleToolbarHeight = 0
 
@@ -202,6 +206,7 @@ internal class GeckoEngineSession(
                 scope,
                 storedChoice,
             ) { state.value.url }
+        session.selectionActionDelegate = selections
         iconHelper.attach(session, ::onPageIcons)
         session.open(runtime)
     }
@@ -211,6 +216,7 @@ internal class GeckoEngineSession(
         if (closed || view === target) return
         view?.let(::detach)
         onSurfaceReplaced()
+        selections.toolbar = (target as? FetchGeckoView)?.selectionToolbar
         target.setSession(session)
         view = target
         target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
@@ -220,6 +226,10 @@ internal class GeckoEngineSession(
     /** Releases the session from [target]; a no-op if another view has taken it since. */
     fun detach(target: GeckoView) {
         if (view !== target) return
+        // Seen again, the page has nothing selected: its actions are not coming back by themselves.
+        selections.clear()
+        selections.forget()
+        selections.toolbar = null
         target.releaseSession()
         view = null
         onSurfaceReplaced()
@@ -453,6 +463,7 @@ internal class GeckoEngineSession(
         if (closed) return
         // Whatever the page was asking or playing died with its process.
         dismissRequests()
+        selections.forget()
         mediaSession = null
         if (!session.isOpen) session.open(runtime)
         // Closing it, the session let go of the view's surface, and asks for none as it opens.
@@ -590,6 +601,7 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsStart(url)) return
             mutableState.update { it.pageStarted(url, requestedDesktopMode) }
             titleReported = false
+            selections.forget()
             placing = true
             committing = true
             mutableScroll.update { it.placedAt(0) }
@@ -805,8 +817,17 @@ internal class GeckoEngineSession(
             scrollY: Int,
         ) {
             mutableScroll.update { if (isPlacing) it.placedAt(scrollY) else it.scrolledTo(scrollY) }
+            selections.onScrolled()
         }
     }
+
+    override fun setOffersSelectionActions(offers: Boolean) = selections.setOffered(offers)
+
+    override fun copySelection() = selections.copy()
+
+    override fun selectAll() = selections.selectAll()
+
+    override fun clearSelection() = selections.clear()
 
     // Find in page, through GeckoView's finder. A closed session has no page to search.
 

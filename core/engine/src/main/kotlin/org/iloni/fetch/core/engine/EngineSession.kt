@@ -194,6 +194,28 @@ interface EngineSession : AutoCloseable {
     /** Ends find in page: removes the highlights and resets [findState]. */
     fun clearFind()
 
+    /**
+     * The text selected in the page while the app offers actions for it ([setOffersSelectionActions]), or
+     * null. It stays while the page scrolls under it or its ends are dragged, and is gone once it is out of
+     * view. Text in a field the user can type into is not here: Android's own toolbar has it.
+     */
+    val selection: StateFlow<PageSelection?>
+
+    /**
+     * Whether the app shows what can be done with [selection]; Android's floating toolbar does while it
+     * does not, as at first. It can change while text is selected, which then changes hands.
+     */
+    fun setOffersSelectionActions(offers: Boolean)
+
+    /** Copies [selection] as the page has it, formatting and all; from a private session marked as sensitive. */
+    fun copySelection()
+
+    /** Selects everything in the page. */
+    fun selectAll()
+
+    /** Selects nothing. It leaves alone what Android's toolbar has. */
+    fun clearSelection()
+
     override fun close()
 
     companion object {

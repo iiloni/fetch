@@ -126,4 +126,15 @@ class AddressResolverTest {
         assertEquals("http://127.0.0.1:5173/a.js", resolve("127.0.0.1:5173/a.js"))
         assertEquals("http://localhost/index.html", resolve("localhost/index.html"))
     }
+
+    @Test
+    fun selectedTextIsAlwaysSearched() {
+        val template = "https://search.example/?q=%s"
+
+        assertEquals("https://search.example/?q=example.com", AddressResolver.searchFor(" example.com\n", template))
+        assertEquals("https://search.example/?q=two+lines", AddressResolver.searchFor("two\n\n  lines", template))
+        assertNull(AddressResolver.searchFor(" \n ", template))
+        val long = AddressResolver.searchFor("a".repeat(999) + "\uD83D\uDE00" + "b", template)
+        assertEquals("https://search.example/?q=" + "a".repeat(999), long)
+    }
 }

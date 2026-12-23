@@ -136,4 +136,16 @@ class AddressStandInTest {
 
     private val notice =
         AddressStandIn.Download(1, AddressStandIn.Download.Stage.Started, "a.pdf", "", "", false, {}, {})
+
+    @Test
+    fun selectedTextComesBeforeWhatGoesOnByItself() {
+        val selection = AddressStandIn.Selection(SelectionActions())
+
+        for (mode in listOf(BarMode.Browsing, BarMode.Collapsed)) {
+            assertEquals(selection, addressStandIn(mode, selection, notice, media))
+        }
+        for (mode in listOf(BarMode.Editing, BarMode.FindInPage)) {
+            assertNull(addressStandIn(mode, selection, notice, media))
+        }
+    }
 }

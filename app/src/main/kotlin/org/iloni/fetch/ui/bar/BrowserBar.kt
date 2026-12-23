@@ -257,6 +257,10 @@ class BarAnchor {
     var menuButton: Rect by mutableStateOf(Rect.Zero)
         internal set
 
+    /** Where the button for more of the selected text's actions is, likewise. */
+    var moreButton: Rect by mutableStateOf(Rect.Zero)
+        internal set
+
     /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
     var stripFace: GraphicsLayer? = null
         internal set
@@ -637,6 +641,12 @@ fun BrowserBar(
                     } else {
                         null
                     }
+                val onMorePlace: ((LayoutCoordinates) -> Unit)? =
+                    if (anchor != null && resting) {
+                        { anchor.moreButton = Rect(it.positionInRoot(), it.size.toSize()) }
+                    } else {
+                        null
+                    }
                 KeyboardPrivacy(isPrivate) {
                     when (target) {
                         PillContent.Card -> {
@@ -673,6 +683,7 @@ fun BrowserBar(
                                     tooltips = tooltips,
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
+                                    onMorePlace = onMorePlace,
                                     outlined = true,
                                 )
                             }
@@ -698,6 +709,7 @@ fun BrowserBar(
                                 // Not again on its way out: a new tab's bar already has the address field.
                                 enabled = resting,
                                 onMenuPlace = onMenuPlace,
+                                onMorePlace = onMorePlace,
                                 modifier =
                                     Modifier.width(
                                         if (target ==
@@ -863,6 +875,8 @@ private fun BrowsingPill(
     tooltips: HoldTooltipState?,
     enabled: Boolean,
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
+    /** Likewise the button for more to do with the selected text. */
+    onMorePlace: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(FetchTheme.spacing.pillHeight)) {
@@ -884,6 +898,7 @@ private fun BrowsingPill(
             tooltips,
             enabled,
             onMenuPlace,
+            onMorePlace,
             Modifier.fillMaxSize().padding(FetchTheme.spacing.pillInset),
         )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
@@ -936,6 +951,8 @@ private fun BrowsingRow(
     enabled: Boolean,
     /** Follows the menu button, for the menu to open from. */
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
+    /** Likewise the button for more to do with the selected text. */
+    onMorePlace: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
     /** Draws the address as a field of its own, where the row is too wide for it to read as one. */
     outlined: Boolean = false,
@@ -1023,6 +1040,10 @@ private fun BrowsingRow(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
+                }
+
+                is AddressStandIn.Selection -> {
+                    SelectionStandIn(shown.actions, tooltips, live, onMorePlace.takeIf { live })
                 }
 
                 is AddressStandIn.Download -> {

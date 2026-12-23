@@ -557,6 +557,20 @@ class BrowserController(
         openTab(url, active.isPrivate, parentId = active.id, select = false)
     }
 
+    /**
+     * Searches for [text] from the active tab's page in a new tab after it, in the same browsing mode, and
+     * shows it. False when there was nothing to search for.
+     */
+    fun searchInNewTab(
+        text: String,
+        searchTemplate: String,
+    ): Boolean {
+        val active = mutableTabs.value.activeTab ?: return false
+        val url = AddressResolver.searchFor(text, searchTemplate) ?: return false
+        openTab(url, active.isPrivate, parentId = active.id)
+        return true
+    }
+
     /** Previews [url] over the active tab, in its browsing mode, in a session of its own. */
     fun peekAt(url: String) {
         val active = mutableTabs.value.activeTab ?: return

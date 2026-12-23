@@ -32,6 +32,7 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -455,6 +456,47 @@ class FakeEngineSession(
     override fun clearFind() {
         if (mutableFindState.value.isActive) findClears++
         mutableFindState.value = EngineFindState()
+    }
+
+    private val mutableSelection = MutableStateFlow<PageSelection?>(null)
+    override val selection: StateFlow<PageSelection?> = mutableSelection.asStateFlow()
+
+    /** Whether the app has the actions for selected text, rather than Android's toolbar. */
+    var offersSelectionActions = false
+        private set
+
+    /** What the user has selected, whoever has the actions for it. */
+    var selectedText: String? = null
+        private set
+
+    /** Everything [copySelection] copied, in order. */
+    val copiedSelections = mutableListOf<String>()
+
+    /** The user selects [text] on the page, or taps it away with null. */
+    fun select(text: String?) {
+        selectedText = text
+        publishSelection()
+    }
+
+    private fun publishSelection() {
+        mutableSelection.value = selectedText?.takeIf { offersSelectionActions }?.let(::PageSelection)
+    }
+
+    override fun setOffersSelectionActions(offers: Boolean) {
+        offersSelectionActions = offers
+        publishSelection()
+    }
+
+    override fun copySelection() {
+        mutableSelection.value?.let { copiedSelections += it.text }
+    }
+
+    override fun selectAll() {
+        if (mutableSelection.value != null) select(pageText)
+    }
+
+    override fun clearSelection() {
+        if (mutableSelection.value != null) select(null)
     }
 
     private fun stepFind(by: Int) {

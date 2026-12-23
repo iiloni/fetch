@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What can be done with text selected in a page, on the bar. -->
+    <string name="selection_actions">Selected text</string>
+    <string name="selection_copy">Copy</string>
+    <string name="selection_search">Search</string>
+    <string name="selection_share">Share</string>
+    <string name="selection_more">More for the selected text</string>
+    <string name="selection_select_all">Select all</string>
+    <string name="selection_share_chooser">Share text</string>
+    <string name="selection_copied">Copied</string>
+    <string name="selection_app_failed">Could not open the app</string>
+</resources>

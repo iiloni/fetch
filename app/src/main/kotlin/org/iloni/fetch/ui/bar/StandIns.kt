@@ -10,10 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,8 +48,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
@@ -128,6 +134,100 @@ internal fun MediaStandIn(
         )
     }
 }
+
+/**
+ * Copy, search, share, and more in a menu, for the text selected in the page. They have their names beside
+ * them where all of them fit, and otherwise when held.
+ */
+@Composable
+internal fun SelectionStandIn(
+    actions: SelectionActions,
+    tooltips: HoldTooltipState?,
+    enabled: Boolean,
+    onMorePlace: ((LayoutCoordinates) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val pane = stringResource(R.string.selection_actions)
+    val named =
+        listOf(
+            NamedAction(FetchIcons.Copy, stringResource(R.string.selection_copy), SELECTION_COPY_TAG, actions.onCopy),
+            NamedAction(
+                FetchIcons.Search,
+                stringResource(R.string.selection_search),
+                SELECTION_SEARCH_TAG,
+                actions.onSearch,
+            ),
+            NamedAction(
+                FetchIcons.Share,
+                stringResource(R.string.selection_share),
+                SELECTION_SHARE_TAG,
+                actions.onShare,
+            ),
+        )
+    val style = FetchTheme.typography.label
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val spacing = FetchTheme.spacing
+    val namesWidth =
+        remember(named.map { it.label }, style, density) {
+            with(density) { named.sumOf { measurer.measure(it.label, style, maxLines = 1).size.width }.toDp() }
+        }
+    // Says once that they are there, as the text is selected by touch and out of assistive technology's sight.
+    BoxWithConstraints(modifier.fillMaxSize().semantics { paneTitle = pane }) {
+        val icons = (ACTION_ICON + spacing.sm + spacing.md * 2) * named.size + spacing.touchTarget
+        val showsNames = maxWidth >= namesWidth + icons
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (action in named) {
+                val onClick = { if (enabled) action.onClick() }
+                if (showsNames) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .height(spacing.touchTarget)
+                                .clip(FetchTheme.shapes.pillInner)
+                                .clickable(role = Role.Button, onClick = onClick)
+                                .padding(horizontal = spacing.md)
+                                .testTag(action.tag),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NoticeIcon(action.icon, FetchTheme.colors.content)
+                        Text(action.label, style = style, color = FetchTheme.colors.content, maxLines = 1)
+                    }
+                } else {
+                    PillIconButton(
+                        icon = action.icon,
+                        label = action.label,
+                        onClick = onClick,
+                        tooltips = tooltips,
+                        modifier = Modifier.testTag(action.tag),
+                    )
+                }
+            }
+            PillIconButton(
+                icon = FetchIcons.ChevronUp,
+                label = stringResource(R.string.selection_more),
+                onClick = { if (enabled) actions.onMore() },
+                tooltips = tooltips,
+                modifier =
+                    Modifier
+                        .then(onMorePlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
+                        .testTag(SELECTION_MORE_TAG),
+            )
+        }
+    }
+}
+
+private class NamedAction(
+    val icon: ImageVector,
+    val label: String,
+    val tag: String,
+    val onClick: () -> Unit,
+)
 
 /**
  * The downloads being saved, as an arrow in a ring that fills with them. A tap opens the list. It reads
@@ -275,7 +375,7 @@ internal fun DownloadStandIn(
 private fun NoticeIcon(
     icon: ImageVector,
     tint: Color,
-) = Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+) = Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(ACTION_ICON))
 
 /**
  * A line of text and a smaller one under it, where the text is small enough for two on the bar, and
@@ -323,6 +423,7 @@ internal fun action(
 /** Past this, two lines no longer fit the bar's height. */
 private const val TWO_LINES_FONT_SCALE = 1.3f
 
+private val ACTION_ICON = 22.dp
 private val RING_SIZE = 24.dp
 
 /** The ring's stroke and the arrow in it, as shares of its size. */
@@ -335,6 +436,10 @@ private const val RING_LEAST = 0.03f
 private const val RING_UNKNOWN = 0.25f
 private const val RING_TURN_MS = 1_400
 
+const val SELECTION_COPY_TAG = "bar_selection_copy"
+const val SELECTION_SEARCH_TAG = "bar_selection_search"
+const val SELECTION_SHARE_TAG = "bar_selection_share"
+const val SELECTION_MORE_TAG = "bar_selection_more"
 const val DOWNLOADS_BUTTON_TAG = "bar_downloads"
 const val DOWNLOAD_NOTICE_TAG = "bar_download_notice"
 const val MEDIA_BUTTON_TAG = "bar_media"
