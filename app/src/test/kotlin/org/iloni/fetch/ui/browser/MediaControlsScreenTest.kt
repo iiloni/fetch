@@ -193,15 +193,18 @@ class MediaControlsScreenTest {
     @Test
     fun privateMediaIsNotNamedAmongRegularTabs() {
         show()
-        open("secret.example", isPrivate = true).play()
+        val session = open("secret.example", isPrivate = true)
+        compose.runOnIdle { session.update { it.copy(title = "Radio") } }
+        session.play()
         openControls()
-        node(MEDIA_TITLE_TAG).assertTextContains("Song")
+        // Not by the media's own title, which Gecko keeps to itself in private browsing.
+        node(MEDIA_TITLE_TAG).assertTextContains("Radio")
 
         compose.mainClock.autoAdvance = true
         open("example.com")
         openControls()
         node(MEDIA_TITLE_TAG).assertTextContains("Playing in a private tab")
-        compose.onNodeWithText("Song", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Radio", substring = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("secret.example", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 

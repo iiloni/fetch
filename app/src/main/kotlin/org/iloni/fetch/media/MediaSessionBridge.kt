@@ -277,9 +277,18 @@ internal fun MediaTarget.labels(
     if (!named) return context.getString(R.string.media_private_title) to ""
     val page = session.state.value
     val host = hostOf(page.url)
-    val title = media.title.ifBlank { page.title }.ifBlank { host }
+    // Of private media Gecko itself only says that "Firefox is playing media": the page's title says more.
+    val told = media.takeUnless { session.isPrivate }
+    val title =
+        told
+            ?.title
+            .orEmpty()
+            .ifBlank { page.title }
+            .ifBlank { host }
     return title to
-        media.artist
+        told
+            ?.artist
+            .orEmpty()
             .ifBlank { host }
             .takeUnless { it == title }
             .orEmpty()
