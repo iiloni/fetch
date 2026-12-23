@@ -21,20 +21,34 @@ HAS_JAVA = bool(os.environ.get("JAVA_HOME")) or shutil.which("java") is not None
 PHONE = "100.64.0.7:5555"
 
 # "Boots" at once: it notes its process in the fake /proc, as the kernel would, and runs until killed.
+# Like the real one's network simulator, its helper is in a session of its own, outlives it and
+# writes to the temporary directory as it ends.
 FAKE_EMULATOR = r"""#!/usr/bin/env python3
-import os, signal, sys, time
+import os, shutil, signal, sys, time
 from pathlib import Path
 Path(os.environ["FAKE_LOG"]).joinpath("emulator.log").open("a").write(" ".join(sys.argv[1:]) + "\n")
 if os.environ.get("FAKE_EMULATOR_DIES"):
     sys.exit("PANIC: Broken AVD system path")
-own = Path(os.environ["FETCH_E2E_PROC"]) / str(os.getpid())
-own.mkdir()
-own.joinpath("stat").write_text(f"{os.getpid()} (qemu) S " + " ".join(str(n) for n in range(4, 30)))
-own.joinpath("cmdline").write_text("\0".join(["/sdk/emulator/qemu/qemu-system-x86_64-headless", *sys.argv[1:]]))
+proc = Path(os.environ["FETCH_E2E_PROC"])
+emulator = os.getpid()
 def end(*_):
-    own.joinpath("cmdline").unlink(); own.joinpath("stat").unlink(); own.rmdir()
+    if os.getpid() != emulator:
+        stats = Path(os.environ["TMPDIR"], "netsimd")
+        stats.mkdir(parents=True, exist_ok=True)
+        stats.joinpath("stats.json").touch()
+    shutil.rmtree(proc / str(os.getpid()))
     os._exit(0)
 signal.signal(signal.SIGTERM, end)
+helper = os.fork()
+if helper:
+    (proc / str(helper)).mkdir()
+    (proc / str(helper) / "environ").write_text("HOME=/\0TMPDIR=" + os.environ["TMPDIR"] + "\0")
+    own = proc / str(emulator)
+    own.mkdir()
+    own.joinpath("stat").write_text(f"{emulator} (qemu) S " + " ".join(str(n) for n in range(4, 30)))
+    own.joinpath("cmdline").write_text("\0".join(["/sdk/emulator/qemu/qemu-system-x86_64-headless", *sys.argv[1:]]))
+else:
+    os.setsid()
 while True:
     time.sleep(0.05)
 """
@@ -153,10 +167,11 @@ class EndToEndTest(unittest.TestCase):
         path.chmod(0o755)
 
     def end_emulators(self):
-        for pid in self.emulators():
+        for pid in self.processes():
             os.kill(pid, signal.SIGKILL)
 
-    def emulators(self) -> list[int]:
+    def processes(self) -> list[int]:
+        """The emulators running, and their helpers."""
         return [int(path.name) for path in self.proc.iterdir() if path.name.isdigit()]
 
     def e2e(self, *args: str, **env: str) -> subprocess.CompletedProcess:
@@ -183,7 +198,7 @@ class EndToEndTest(unittest.TestCase):
             (self.tmp / name).unlink(missing_ok=True)
 
     def assert_nothing_is_left(self):
-        self.assertEqual(self.emulators(), [])
+        self.assertEqual(self.processes(), [])
         self.assertFalse((self.cache / "fetch-e2e").exists())
         for lock in [*self.turn.glob("*.lock"), self.repo / ".git/fetch-turn.lock"]:
             self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, f"{lock.name} is held")
@@ -269,12 +284,12 @@ class EndToEndTest(unittest.TestCase):
 
     def test_a_kept_emulator_is_used_again_and_stopped_on_request(self):
         self.assertEqual(self.e2e("--keep").returncode, 0)
-        kept = self.emulators()
-        self.assertEqual(len(kept), 1)
+        kept = sorted(self.processes())
+        self.assertEqual(len(kept), 2)
 
         result = self.e2e("--keep", "one")
         self.assertIn("Using the emulator kept by an earlier run", result.stdout)
-        self.assertEqual(self.emulators(), kept)
+        self.assertEqual(sorted(self.processes()), kept)
         self.assertEqual(len(self.log("emulator.log")), 1)
 
         self.assertIn("Stopped the emulator.", self.e2e("--stop").stdout)

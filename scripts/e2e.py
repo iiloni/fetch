@@ -279,7 +279,32 @@ class Emulator:
         self.is_verified = False
         self.discard()
 
+    def helpers(self) -> list[int]:
+        """The processes this emulator started, by the temporary directory only it was given."""
+        ours = f"TMPDIR={self.home / 'tmp'}".encode()
+        found = []
+        for directory in PROC.iterdir():
+            try:
+                if directory.name.isdigit() and ours in (directory / "environ").read_bytes().split(b"\0"):
+                    found.append(int(directory.name))
+            except OSError:
+                continue  # Another user's, or gone.
+        return found
+
     def discard(self):
+        """Deletes the files of an emulator that has ended, and what it started besides."""
+        # Its network simulator stays for a few seconds, and writes to those files as it ends.
+        for sent, patience in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+            for pid in self.helpers():
+                try:
+                    os.kill(pid, sent)
+                except ProcessLookupError:
+                    pass
+            deadline = time.monotonic() + patience
+            while (left := self.helpers()) and time.monotonic() < deadline:
+                time.sleep(POLL)
+            if not left:
+                break
         shutil.rmtree(self.home, ignore_errors=True)
         try:
             self.home.parent.rmdir()
