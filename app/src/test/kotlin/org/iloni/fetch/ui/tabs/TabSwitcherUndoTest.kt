@@ -57,7 +57,7 @@ class TabSwitcherUndoTest {
                                     closed += ids
                                     tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
                                 },
-                                onNewTab = {},
+                                onNewTab = { _, _ -> },
                                 onShowPrivate = {},
                                 onDismiss = { open = false },
                             ),

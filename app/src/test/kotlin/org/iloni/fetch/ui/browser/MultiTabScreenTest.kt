@@ -169,11 +169,13 @@ class MultiTabScreenTest {
                 .config[SemanticsActions.OnLongClick]
                 .label,
         )
+        // Its own new tab page is open already.
         compose.onNodeWithTag(TAB_COUNT_TAG).performTouchInput { longClick() }
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
         back()
-        compose.onNodeWithContentDescription("2 private tabs").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 private tab").assertIsDisplayed()
         assertEquals(2, tabs.normalTabs.size)
-        assertEquals(2, tabs.privateTabs.size)
+        assertEquals(1, tabs.privateTabs.size)
     }
 
     @Test

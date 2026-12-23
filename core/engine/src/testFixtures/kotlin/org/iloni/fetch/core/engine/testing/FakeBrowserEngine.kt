@@ -248,8 +248,12 @@ class FakeEngineSession(
         desktopModePolicy?.let { setDesktopMode(it.wantsDesktop(navigation), reload = false) }
     }
 
+    /** Whether [loadUrl] reports its page at once. The engine takes a moment, and some addresses never start. */
+    var reportsLoads = true
+
     override fun loadUrl(url: String) {
         loadedUrls += url
+        if (!reportsLoads) return
         open(EngineNavigation(url, isDirect = true))
     }
 

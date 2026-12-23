@@ -84,7 +84,7 @@ class TabSwitcherGroupsTest {
                                         tabs = tabs.withTabs(private, tabs.tabsOf(private).filter { it.id !in ids })
                                     }
                                 },
-                                onNewTab = {},
+                                onNewTab = { _, _ -> },
                                 onShowPrivate = { showingPrivate = it },
                                 onDismiss = { open = false },
                                 onGroup = { ids, name, color ->

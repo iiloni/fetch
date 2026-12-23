@@ -450,14 +450,19 @@ fun BrowserScreen(
     }
 
     // A new tab opens on its new tab page, with the address bar ready (spec: New tab page).
-    fun openNewTab(isPrivate: Boolean) {
-        val opened = controller.openTab(isPrivate = isPrivate)
+    // One that is open already is shown again rather than joined by another.
+    fun openNewTab(
+        isPrivate: Boolean,
+        closing: Set<String> = emptySet(),
+    ) {
+        val before = controller.tabs.value
+        val opened = controller.openNewTabPage(isPrivate, closing)
         // The switcher brings its own new tabs in; the others grow out of the pill, over the page
         // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
         // the very same page: it stays where it is, rather than a copy sliding over it.
         val samePage =
             isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false && tabs.split == null
-        if (!switcherOpen && (newTab.isRunning || !samePage)) {
+        if (!switcherOpen && !before.isOnScreen(opened) && (newTab.isRunning || !samePage)) {
             newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
         }
         startEditing("")
@@ -875,6 +880,7 @@ fun BrowserScreen(
                     },
                     modifier = Modifier.fillMaxSize(),
                     split = splitView,
+                    newTabArriving = newTab.isRunning,
                     onFocusPane = controller::selectTab,
                     back = pageCue,
                 )
@@ -984,7 +990,7 @@ fun BrowserScreen(
                         ActionHooks(
                             onBack = tabBack,
                             onTabs = ::openSwitcher,
-                            onNewTab = ::openNewTab,
+                            onNewTab = { openNewTab(it) },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
                             onOpenSheet = { librarySheet = it },
@@ -1050,7 +1056,7 @@ fun BrowserScreen(
                                 expanding { controller.selectAdjacentTab(1) }
                                     .takeIf { activeIndex in 0 until tabs.tabs.lastIndex },
                             onTabs = ::openSwitcher,
-                            onNewTab = ::openNewTab,
+                            onNewTab = { openNewTab(it) },
                             onEditAddress = editAddress,
                             rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
@@ -1195,7 +1201,7 @@ fun BrowserScreen(
                     TabSwitcherCallbacks(
                         onSelect = controller::selectTab,
                         onClose = controller::closeTabs,
-                        onNewTab = ::openNewTab,
+                        onNewTab = { isPrivate, closing -> openNewTab(isPrivate, closing) },
                         onShowPrivate = { switcherShowsPrivate = it },
                         onDismiss = { switcherOpen = false },
                         onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },

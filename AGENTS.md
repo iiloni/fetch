@@ -57,7 +57,7 @@ icon or, without one, its host's monogram, the active one in the accent or priva
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
 no press tint on the chips, that share the strip down to a
 minimum width and then scroll (`StripLayout`, as group labels are of their own width), keeping the active tab in view, their titles
-fading out where their room ends, and that make room for one another on one spring as tabs come and go (`StripMove` in `StripMotion.kt`, which
+fading out where their room ends, and that make room for one another on one spring as tabs come, go and move to the end (`StripMove` in `StripMotion.kt`, which
 the active backing and the groups' tints follow too), each one surface with a
 circular close control laid over its end while chips are wide enough and always on the
 active one, or in split view an "Exit split view" control in its place on both chips, a "Close" accessibility action on every chip, and New tab, a bare plus over the
@@ -174,7 +174,8 @@ the real page, cut to a rounded surface that grows on `FetchMotion.zoom` out of 
 the held tab count, the strip's New tab or the menu) or the switcher's New tab button to the whole
 screen, with the wordmark and shortcuts riding in it, over the last tab's live page,
 kept until it is covered when both are of the same mode and the page can be blurred (not in a
-`SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), the
+`SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), a tab
+that was open before comes in the same way (without the engine's blank surface, `PageStage`'s `newTabArriving`), the
 engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`), what a held link offers (`ui/peek`: `LinkMenu`, thick glass at the finger:
 peek, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
@@ -275,7 +276,9 @@ launcher, is Stable's on stable and preview and Dev's on dev (`src/dev/AndroidMa
 `AppContainer`) owns the tabs (`BrowserTabsState`: ordered regular and private sets, each
 with its active tab, its `TabGroup`s (ADR 0007: `TabModel.groupId`, a group's tabs always side by side and none
 empty, kept so by the pure transitions in `TabGroups.kt`; regular ones saved with the tabs, private ones in memory only) and at most one `SplitPair`, never saved, and the mode showing): it opens, selects (including the adjacent
-tab), closes and switches between them, opens each tab's `EngineSession` lazily (restored
+tab), closes and switches between them, shows the new tab page that is open already when a new tab is asked for
+(`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`: an unused one, on screen or outside groups and split
+view; `openTab` always adds a tab), opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
