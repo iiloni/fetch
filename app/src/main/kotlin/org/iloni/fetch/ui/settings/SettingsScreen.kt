@@ -100,11 +100,13 @@ import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.BackStepHandler
+import org.iloni.fetch.ui.SwipeFeel
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.sites.SiteDataListState
+import kotlin.math.abs
 
 /** How the ad blocker's update check that Settings can start is going. */
 enum class AdBlockerCheck {
@@ -169,10 +171,10 @@ class SettingsActions(
  * site stored, shown on the Browsing data page and filtered by the search that floats at the bottom of
  * the screen there, above the dock if there is one. A device that [foldsBetweenTiers] has the toolbar of either to
  * customize, any other only its own. [pageBack] is how far a Back gesture has taken a page opened from
- * another one toward that one.
+ * another one toward that one, and [swipe] pulls the pages away, where they can be.
  */
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     page: SettingsPage,
     onPageChange: (SettingsPage) -> Unit,
     settings: BrowserSettings,
@@ -191,6 +193,7 @@ fun SettingsScreen(
     sitesContent: (@Composable () -> Unit)? = null,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
     pageBack: () -> Float = { 0f },
+    swipe: SettingsSwipe? = null,
 ) {
     val title = stringResource(R.string.settings_title)
     val haptics = FetchTheme.haptics
@@ -237,9 +240,8 @@ fun SettingsScreen(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .background(FetchTheme.colors.background)
-                    // Nothing reaches the browser underneath, even between rows.
-                    .consumeTaps()
+                    // Nothing reaches the browser underneath, even between rows, until it is back in use.
+                    .then(if (swipe?.screen?.ownsExit == true) Modifier else Modifier.consumeTaps())
                     .semantics { paneTitle = title }
                     .testTag(SETTINGS_TAG),
         ) {
@@ -253,7 +255,7 @@ fun SettingsScreen(
                     searchBottom = FetchTheme.spacing.pillMargin,
                     body = body,
                     back = pageBack,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().background(FetchTheme.colors.background),
                     columnWidth = NAV_COLUMN_WIDTH,
                     column = { reserve ->
                         SettingsNavColumn(
@@ -285,6 +287,7 @@ fun SettingsScreen(
                     onSelect = select,
                     onBack = onBack,
                     pageBack = pageBack,
+                    swipe = swipe,
                     body = body,
                 )
             }
@@ -312,6 +315,7 @@ private fun CompactSettings(
     onSelect: (SettingsPage) -> Unit,
     onBack: () -> Unit,
     pageBack: () -> Float,
+    swipe: SettingsSwipe?,
     body: @Composable (SettingsPage) -> Unit,
 ) {
     val spacing = FetchTheme.spacing
@@ -325,6 +329,8 @@ private fun CompactSettings(
     val back = rememberBackPreview()
     BackStepHandler(BackStep(back) { pickerOpen = false }.takeIf { pickerOpen })
     val picker = rememberFetchPopover(pickerOpen, back = { back.progress })
+    // Opened by another finger, the picker has the page stay where it is.
+    LaunchedEffect(pickerOpen, swipe) { if (pickerOpen) swipe?.of(page)?.callOff() }
     val pick: (SettingsPage) -> Unit = { next ->
         // Once: on its way out, the picker no longer picks.
         if (pickerOpen) {
@@ -345,7 +351,8 @@ private fun CompactSettings(
             searchCovered = pickerOpen,
             body = body,
             back = pageBack,
-            modifier = Modifier.fillMaxSize(),
+            swipe = swipe,
+            modifier = Modifier.fillMaxSize().settingsCard(swipe),
         )
         if (pickerOpen) {
             // A tap anywhere else puts the picker away without doing anything else.
@@ -401,6 +408,7 @@ private fun CompactSettings(
                     // Off the list, the picker stays open, and the keyboard makes room for it.
                     if (over != null) pick(over) else focusManager.clearFocus()
                 },
+                modifier = Modifier.settingsCardDock(swipe),
             )
         }
     }
@@ -427,6 +435,7 @@ private fun SettingsPages(
     body: @Composable (SettingsPage) -> Unit,
     modifier: Modifier = Modifier,
     back: () -> Float = { 0f },
+    swipe: SettingsSwipe? = null,
     searchCovered: Boolean = false,
     columnWidth: Dp = 0.dp,
     column: @Composable (bottomReserve: Dp) -> Unit = {},
@@ -467,9 +476,17 @@ private fun SettingsPages(
                     .fillMaxSize()
                     .fetchGlassSource(glass)
                     .padding(start = columnWidth)
+                    .then(if (swipe != null) Modifier.pullsSettings(swipe.of(page)) else Modifier)
                     .graphicsLayer {
                         // Only the page gives way: the dock and the column stay for the one it goes back to.
-                        val progress = if (motion.reducedMotion) 0f else back()
+                        val pulled = swipe?.page?.offset ?: 0f
+                        val progress =
+                            if (motion.reducedMotion) {
+                                0f
+                            } else {
+                                maxOf(back(), (abs(pulled) / SwipeFeel.Screen.reach.toPx()).coerceAtMost(1f))
+                            }
+                        translationY = if (motion.reducedMotion) 0f else pulled
                         scaleX = 1f - PAGE_BACK_SCALE * progress
                         scaleY = scaleX
                         alpha = 1f - PAGE_BACK_FADE * progress

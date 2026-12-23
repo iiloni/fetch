@@ -134,7 +134,7 @@ follows the screen or the site, Dark page with whether it follows Settings or th
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
-down (`SheetSwipe`), following the finger from its header, or from its list when the gesture starts at
+down (`SwipeAway`, in `ui/`), following the finger from its header, or from its list when the gesture starts at
 the end it pulls against, and leaving the way it was swiped in place of the host's exit; the three lists share `LibraryListSheet`
 (`LibraryTiles.kt`: a header, rows on `libraryTile`s that round off at their group's ends (`TileCorners`), and at the foot a `LibraryDock`
 with search, Back and Add, behind which the list dissolves (`dissolvingEdges`)) and the motion in `LibraryMotion.kt` (`LibraryPlaces`, which slides
@@ -203,6 +203,9 @@ Over `BrowserScreen`, `MainActivity`
 mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
 app sends; it fades in, closes by its Back button or a predictive Back that the screen follows,
+in Compact a page pulled down from its top or up from its bottom takes it away (`SettingsSwipe`, over the sheets' `SwipeAway` with
+`SwipeFeel.Screen`: `settingsCard` draws the pages as a card that goes into the dock, or over the top, while `settingsCardDock` stays and
+fades over the bar; a page with a `parent` goes back to that one instead),
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
 `SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,

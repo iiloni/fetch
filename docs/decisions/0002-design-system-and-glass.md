@@ -256,13 +256,20 @@ They mark gestures and outcomes, not the chrome rearranging itself: the bar expa
 scroll or a tap, is silent.
 
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
-out as down (`SheetSwipe`). A sheet follows the finger one to one, fading with the distance, and is
+out as down (`SwipeAway`). A sheet follows the finger one to one, fading with the distance, and is
 dismissed past a quarter of its height, at most 140 dp, or by a flick; `pillSnap` marks the point. A
 gesture that has scrolled a list never goes on to move the sheet, so reaching the end of a list does
 not close it, and only pulling again from there does. Letting go tells the host at once, which frees
 the page, while the sheet finishes its way out on `sheet` from the finger's speed. The host's own
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
 springs back on the same spring.
+
+**Settings goes back into the bar.** Its dock stands where the bar does, so a swipe that closes it (`SettingsSwipe`, on the
+sheets' `SwipeAway`) leaves the dock there and takes only the page: off the browser as a rounded card with a new tab page's
+hairline, held back to three quarters of the finger's way and at most 180 dp, as in Catch and Throw. Let go downward, the card
+folds into the dock while the dock fades over the bar, a new tab's page in reverse. Upward it leaves over the top, since a card that
+turned back toward the dock would go against the finger. Past the page's edges the dock has the live browser behind it, which its
+glass does not blur, so it stands on a ground of its own while the card is off.
 
 **A list on a sheet stands on tiles, over a dock.** Loose on the sheet's glass, rows took on whatever color
 the page had behind them, and nothing held a group together. So each row of Bookmarks, History and Downloads is a
