@@ -87,13 +87,27 @@ class NewTabEntranceScreenTest {
 
     private val tabs get() = controller.tabs.value
 
-    /** Holds the tab count just until the new tab opens, so no frame of its way in is missed. */
+    /** Holds the tab count just until the new tab shows, so no frame of its way in is missed. */
     private fun holdTheTabCount() {
-        val before = tabs.tabs.size
+        val before = tabs.activeTabId
+        val done = { tabs.activeTabId != before || present(ADDRESS_FIELD_TAG) }
         compose.onNodeWithTag(TAB_COUNT_TAG).performTouchInput { down(center) }
-        repeat(HOLD_FRAMES) { if (tabs.tabs.size == before) compose.mainClock.advanceTimeByFrame() }
+        repeat(HOLD_FRAMES) { if (!done()) compose.mainClock.advanceTimeByFrame() }
         compose.onRoot().performTouchInput { up() }
-        assertEquals("the hold opened a tab", before + 1, tabs.tabs.size)
+        assertTrue("the hold showed a new tab", done())
+    }
+
+    /** Leaves a new tab page for the page of the tab before it; its session is open if it was used. */
+    private fun leaveANewTabBehind(used: Boolean) {
+        compose.runOnIdle {
+            val page = tabs.activeTabId!!
+            controller.openNewTabPage()
+            if (used) controller.openSession()
+            controller.selectTab(page)
+        }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertFalse(present(LEAVING_PAGE_TAG))
     }
 
     // From the bar
@@ -112,6 +126,34 @@ class NewTabEntranceScreenTest {
         load(isPrivate = true)
         assertGrowsOutOfThePill(PRIVATE_NEW_TAB_TAG)
         assertEquals(2, tabs.privateTabs.size)
+    }
+
+    @Test
+    fun aNewTabThatWasOpenAlreadyGrowsOutOfThePillAsANewOneDoes() {
+        show()
+        load()
+        leaveANewTabBehind(used = false)
+        assertGrowsOutOfThePill(WORDMARK_TAG)
+        assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun theEnginesBlankPageNeverHidesWhatAUsedNewTabGrowsOver() {
+        show()
+        load()
+        leaveANewTabBehind(used = true)
+        compose.mainClock.autoAdvance = false
+        holdTheTabCount()
+        repeat(MIDWAY_FRAMES) {
+            frame()
+            assertTrue("the last page is still there", present(LEAVING_PAGE_TAG))
+            assertEquals("and only its surface is", 1, count(ENGINE_SURFACE_TAG))
+        }
+        settle()
+        assertFalse(present(LEAVING_PAGE_TAG))
+        assertEquals("the new tab has its own once it is in", 1, count(ENGINE_SURFACE_TAG))
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertIsFocused()
+        assertEquals(2, tabs.normalTabs.size)
     }
 
     private fun assertGrowsOutOfThePill(content: String) {
@@ -159,20 +201,20 @@ class NewTabEntranceScreenTest {
     }
 
     @Test
-    fun aNewTabOverAnotherLeavesThePageWhereItIs() {
+    fun askingForANewTabOnOneLeavesThePageWhereItIs() {
         show()
         compose.waitForIdle()
         assertStaysPut(WORDMARK_TAG)
-        assertEquals(2, tabs.normalTabs.size)
+        assertEquals(1, tabs.normalTabs.size)
     }
 
     @Test
-    fun aNewPrivateTabOverAnotherLeavesThePageWhereItIs() {
+    fun askingForAPrivateTabOnOneLeavesThePageWhereItIs() {
         show()
         compose.runOnIdle { controller.openTab(isPrivate = true) }
         compose.waitForIdle()
         assertStaysPut(PRIVATE_NEW_TAB_TAG)
-        assertEquals(2, tabs.privateTabs.size)
+        assertEquals(1, tabs.privateTabs.size)
     }
 
     /** The page showing is the very page the new tab has: one copy of it, which never moves. */
@@ -251,6 +293,23 @@ class NewTabEntranceScreenTest {
         load()
         assertGrowsOutOfTheSwitcher(WORDMARK_TAG)
         assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun theSwitchersNewTabGrowsOutOfItsButtonThoughItWasOpenAlready() {
+        show()
+        load()
+        leaveANewTabBehind(used = true)
+        assertGrowsOutOfTheSwitcher(WORDMARK_TAG)
+        assertEquals(2, tabs.normalTabs.size)
+    }
+
+    @Test
+    fun theSwitchersNewTabGrowsOutOfItsButtonOverTheOneOnScreen() {
+        show()
+        compose.waitForIdle()
+        assertGrowsOutOfTheSwitcher(WORDMARK_TAG)
+        assertEquals(1, tabs.normalTabs.size)
     }
 
     @Test

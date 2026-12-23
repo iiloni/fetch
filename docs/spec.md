@@ -245,6 +245,20 @@ shortcut with "Move earlier" and "Move later" instead. An edited shortcut keeps 
 motion the others change place at once. A private tab shows no shortcuts, only what private browsing keeps
 **(default)**.
 
+**A new tab page that is open is used again.** Asking for a new tab, from the menu, the bar, a gesture, the tab
+strip or the tab switcher, shows the one that is there instead of adding another, with the address ready
+**(default)**:
+
+- Regular and private tabs each have their own.
+- It comes in just as a new one would and moves to the end of the tabs. Already on screen, in either pane of split
+  view, it stays where it is.
+- Only a page nothing was done with counts: not one with an address on its way, or with a page to go back or forward
+  to. A tab whose first page failed keeps that address, so it is not one either.
+- One in a tab group, or in a split view that is out of sight, stays there, and a new tab opens outside. Of several, the
+  last is shown, and none is closed.
+- A tab closed in the switcher that Undo can still bring back is never the one shown.
+- Links, links from other apps and split view open tabs of their own as ever.
+
 ### Bookmarks and History
 
 Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or

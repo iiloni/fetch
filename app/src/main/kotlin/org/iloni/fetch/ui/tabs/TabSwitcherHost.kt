@@ -38,7 +38,8 @@ data class TabSwitcherCallbacks(
     val onSelect: (String) -> Unit,
     /** Closes tabs of one set, together. */
     val onClose: (List<String>) -> Unit,
-    val onNewTab: (isPrivate: Boolean) -> Unit,
+    /** Shows a new tab page, but none of the tabs [closing]: those are hidden, about to close. */
+    val onNewTab: (isPrivate: Boolean, closing: Set<String>) -> Unit,
     val onShowPrivate: (Boolean) -> Unit,
     val onDismiss: () -> Unit,
     /** Gathers tabs of one set into a new group. */
@@ -103,7 +104,7 @@ fun TabSwitcherHost(
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
     // The tabs as a new tab was opened. The switcher leaves showing these: the new tab's page is
-    // already growing over them, so its card has no place among them.
+    // already growing over them, so its card has no place among them, and one open before keeps its own.
     var leftWith by remember { mutableStateOf<BrowserTabsState?>(null) }
 
     fun commitPendingClose() {
@@ -269,7 +270,7 @@ fun TabSwitcherHost(
                             haptics.tabSwitch()
                             leftWith = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in hidden })
                             newTab.beginFromSwitcher(transition.newTabButton)
-                            callbacks.onNewTab(showingPrivate)
+                            callbacks.onNewTab(showingPrivate, hidden)
                             commitPendingClose()
                         }
                     },

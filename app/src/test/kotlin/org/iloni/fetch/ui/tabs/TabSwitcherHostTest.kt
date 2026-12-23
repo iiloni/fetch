@@ -46,6 +46,7 @@ class TabSwitcherHostTest {
     private var tabs by mutableStateOf(state(NORMAL, active = "two"))
     private val selected = mutableListOf<String>()
     private val closed = mutableListOf<String>()
+    private var excluded = emptySet<String>()
     private var bar: BarAnchor? = null
 
     private val newTab = NewTabEntrance()
@@ -69,7 +70,8 @@ class TabSwitcherHostTest {
                                     closed += ids
                                     tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
                                 },
-                                onNewTab = { isPrivate ->
+                                onNewTab = { isPrivate, closing ->
+                                    excluded = closing
                                     val new = tab("new", "", isPrivate)
                                     tabs = tabs.copy(normalTabs = tabs.normalTabs + new, activeNormalTabId = new.id)
                                     open = false
@@ -494,6 +496,18 @@ class TabSwitcherHostTest {
         compose.waitForIdle()
         assertEquals(listOf("one"), closed)
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewTabIsToldOfTheTabsThatCanStillComeBack() {
+        show()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Close One").performClick()
+        compose.onNodeWithContentDescription("New tab").performClick()
+        compose.waitForIdle()
+        assertEquals("it was hidden, not gone", setOf("one"), excluded)
+        assertEquals(listOf("one"), closed)
     }
 
     @Test

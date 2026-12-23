@@ -302,16 +302,17 @@ internal class PageStack(
                 current = layer
             }
 
+            arriving -> {
+                val layer = layer(content, isRevealed = true, slot)
+                // The same tab may still be on its way out, under the page it now comes in over.
+                layers = layers.filter { it.isRevealed && it !== known }.atMost(MAX_REVEALED) + layer
+                current = layer
+            }
+
             known != null -> {
                 known.content = content
                 layers = layers.filter { it.isRevealed }
                 current = known
-            }
-
-            arriving -> {
-                val layer = layer(content, isRevealed = true, slot)
-                layers = layers.filter { it.isRevealed }.atMost(MAX_REVEALED) + layer
-                current = layer
             }
 
             else -> {
