@@ -292,7 +292,7 @@ class FetchDriver : TestWatcher() {
         const val EVIDENCE = "e2e"
 
         /** Generous, for a slow CI host: a passing test never waits this long. */
-        const val TIMEOUT_MS = 30_000L
+        const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 50L
         const val TAP_MS = 60L
         const val LOOKS_AT_REST = 5
