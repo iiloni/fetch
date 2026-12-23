@@ -1,9 +1,7 @@
 package org.iloni.fetch.ui.downloads
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.design.FetchTheme
@@ -59,21 +55,10 @@ fun DownloadsSheet(
     modifier: Modifier = Modifier,
 ) {
     val items by downloads.items.collectAsStateWithLifecycle(initialValue = null)
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     LaunchedEffect(downloads) { downloads.track() }
     DownloadsSheetContent(
         items = items,
-        onOpen = { item ->
-            scope.launch {
-                val intent = downloads.openIntent(item)
-                if (intent == null) {
-                    Toast.makeText(context, R.string.downloads_file_missing, Toast.LENGTH_SHORT).show()
-                } else {
-                    context.startViewer(intent)
-                }
-            }
-        },
+        onOpen = rememberDownloadOpener(downloads),
         onCancel = downloads::cancel,
         onRemove = downloads::remove,
         modifier = modifier,
@@ -306,16 +291,6 @@ private val DownloadStatus.label: Int
             DownloadStatus.Failed -> R.string.downloads_status_failed
             DownloadStatus.Cancelled -> R.string.downloads_status_cancelled
         }
-
-private fun Context.startViewer(intent: android.content.Intent) {
-    try {
-        startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, R.string.downloads_open_failed, Toast.LENGTH_SHORT).show()
-    } catch (_: SecurityException) {
-        Toast.makeText(this, R.string.downloads_open_failed, Toast.LENGTH_SHORT).show()
-    }
-}
 
 const val DOWNLOADS_LIST_TAG = "downloads_list"
 const val DOWNLOAD_ROW_TAG = "download_row"
