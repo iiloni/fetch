@@ -364,16 +364,19 @@ fun BrowserBar(
         val offered = pinned.filter { it.isControl || it in pageActions }
         val offeredCount = offered.size.coerceAtMost(form.capacity)
         val restingUrlPill = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
+        // With the user's own Downloads button on the bar, that is the ring.
+        val ownsDownloads = BarAction.Downloads in offered.fitting(form.capacity)
+        val beside = if (ownsDownloads) activities.copy(downloads = null) else activities
         val urlPillTarget =
             spacing.urlPillWidth(
                 resting = restingUrlPill,
                 rowWidth = maxWidth,
-                activities = activities.count,
+                activities = beside.count,
                 standIn = standIn != null,
                 controls = offered.all.count { it.isControl },
             )
         val urlPillWidth =
-            morphAcrossTiers(urlPillTarget, if (standIn != null) STAND_IN_SHAPE else activities.count, motion.bar())
+            morphAcrossTiers(urlPillTarget, if (standIn != null) STAND_IN_SHAPE else beside.count, motion.bar())
         val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
         val restingWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
         val fullWidth = if (form == BarForm.OneRow) urlPillWidth else restingWidth
@@ -389,11 +392,14 @@ fun BrowserBar(
                         else -> restingWidth
                     },
                 buttons = shownButtons,
-                activities = activities.count,
+                activities = beside.count,
                 standIn = standIn != null,
                 alone = alone,
+                last = BarAction.Downloads.takeIf { activities.downloads != null },
             )
-        val shownActivities = activities.fitting(room.activities)
+        // Where the ring goes: on that button, or beside the media.
+        val shownActivities = beside.fitting(room.activities)
+        val onButton = activities.downloads.takeIf { ownsDownloads }
         if (anchor != null) {
             SideEffect {
                 anchor.onButtons(form, shownButtons)
@@ -660,6 +666,8 @@ fun BrowserBar(
                                     buttons = shownButtons,
                                     yielding = room.yielding,
                                     activities = shownActivities,
+                                    downloadsOnButton = onButton,
+                                    progress = activities.downloads,
                                     standIn = standIn,
                                     pageActions = pageActions,
                                     tooltips = tooltips,
@@ -682,6 +690,8 @@ fun BrowserBar(
                                 buttons = shownButtons,
                                 yielding = room.yielding,
                                 activities = shownActivities,
+                                downloadsOnButton = onButton,
+                                progress = activities.downloads,
                                 standIn = standIn,
                                 pageActions = pageActions,
                                 tooltips = tooltips,
@@ -702,7 +712,7 @@ fun BrowserBar(
                         }
 
                         PillContent.Mini -> {
-                            MiniPill(page, addresses, activities)
+                            MiniPill(page, addresses, activities, isPrivate)
                         }
 
                         // Keyed to the tier: after a fold the field takes the keyboard back.
@@ -846,6 +856,8 @@ private fun BrowsingPill(
     buttons: BarButtons,
     yielding: Set<BarAction>,
     activities: BarActivities,
+    downloadsOnButton: DownloadProgress?,
+    progress: DownloadProgress?,
     standIn: AddressStandIn?,
     pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
@@ -865,6 +877,8 @@ private fun BrowsingPill(
             buttons,
             yielding,
             activities,
+            downloadsOnButton,
+            progress,
             standIn,
             pageActions,
             tooltips,
@@ -913,6 +927,8 @@ private fun BrowsingRow(
     buttons: BarButtons,
     yielding: Set<BarAction>,
     activities: BarActivities,
+    downloadsOnButton: DownloadProgress?,
+    progress: DownloadProgress?,
     standIn: AddressStandIn?,
     pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
@@ -940,6 +956,19 @@ private fun BrowsingRow(
                             .then(onMenuPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
                             .testTag(MENU_BUTTON_TAG),
                 )
+            }
+
+            BarAction.Downloads if downloadsOnButton != null -> {
+                pageActions[id]?.let {
+                    DownloadsButton(
+                        downloadsOnButton,
+                        it.onClick,
+                        isPrivate,
+                        enabled,
+                        tooltips,
+                        Modifier.testTag(barButtonTag(id)),
+                    )
+                }
             }
 
             else -> {
@@ -996,6 +1025,10 @@ private fun BrowsingRow(
                     }
                 }
 
+                is AddressStandIn.Download -> {
+                    DownloadStandIn(shown, progress, isPrivate, live)
+                }
+
                 is AddressStandIn.Media -> {
                     MediaStandIn(shown.media, shown.actions, tooltips)
                 }
@@ -1020,6 +1053,19 @@ private fun RowScope.ActivityButtons(
     val media = rememberLast(activities.media)
     AnimatedVisibility(activities.media != null, enter = enter, exit = exit) {
         media?.let { MediaButton(it, activities.mediaActions, isPrivate, enabled, tooltips) }
+    }
+    val downloads = rememberLast(activities.downloads)
+    AnimatedVisibility(activities.downloads != null, enter = enter, exit = exit) {
+        downloads?.let {
+            DownloadsButton(
+                it,
+                activities.onOpenDownloads,
+                isPrivate,
+                enabled,
+                tooltips,
+                Modifier.testTag(DOWNLOADS_BUTTON_TAG),
+            )
+        }
     }
 }
 
@@ -1145,6 +1191,7 @@ private fun MiniPill(
     page: PageChrome,
     addresses: AddressSlide,
     activities: BarActivities,
+    isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = 240.dp)) {
@@ -1153,7 +1200,7 @@ private fun MiniPill(
             addresses,
             feather = MINI_PILL_INSET,
             modifier = Modifier.fillMaxHeight().testTag(MINI_PILL_TAG),
-        ) { MiniAddress(it, activities, Modifier.padding(horizontal = MINI_PILL_INSET)) }
+        ) { MiniAddress(it, activities, isPrivate, Modifier.padding(horizontal = MINI_PILL_INSET)) }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
 }
@@ -1162,6 +1209,7 @@ private fun MiniPill(
 private fun MiniAddress(
     page: PageChrome,
     activities: BarActivities,
+    isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1176,6 +1224,14 @@ private fun MiniAddress(
                 contentDescription = stringResource(R.string.bar_media_playing),
                 tint = FetchTheme.colors.content,
                 modifier = Modifier.size(14.dp).testTag(MINI_MEDIA_TAG),
+            )
+        }
+        activities.downloads?.let { progress ->
+            val downloading = progressText(progress)
+            DownloadRing(
+                progress,
+                isPrivate,
+                Modifier.size(16.dp).semantics { contentDescription = downloading }.testTag(MINI_DOWNLOADS_TAG),
             )
         }
         PageGlyph(page, Modifier.size(14.dp))
@@ -1493,6 +1549,8 @@ internal fun PillIconButton(
     tint: Color = FetchTheme.colors.content,
     /** Shows its name when held. */
     tooltips: HoldTooltipState? = null,
+    /** Drawn instead of the [icon]. */
+    glyph: (@Composable () -> Unit)? = null,
 ) {
     val clicks =
         if (tooltips == null) {
@@ -1507,9 +1565,14 @@ internal fun PillIconButton(
                 .clip(shape)
                 .then(clicks)
                 // Inactive controls dim; WCAG exempts them from the contrast minimums.
-                .alpha(if (enabled) 1f else DISABLED_ALPHA),
+                .alpha(if (enabled) 1f else DISABLED_ALPHA)
+                .then(if (glyph != null) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
+        if (glyph != null) {
+            glyph()
+            return@Box
+        }
         Icon(
             imageVector = icon,
             contentDescription = label,
@@ -1660,6 +1723,7 @@ const val BAR_TAG = "bar"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"
 const val MINI_MEDIA_TAG = "bar_mini_media"
+const val MINI_DOWNLOADS_TAG = "bar_mini_downloads"
 internal const val HOST_START_TAG = "bar_host_start"
 internal const val HOST_SITE_TAG = "bar_host_site"
 const val ADDRESS_FIELD_TAG = "address_field"

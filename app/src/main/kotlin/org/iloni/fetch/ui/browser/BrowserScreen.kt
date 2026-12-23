@@ -150,6 +150,8 @@ import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
+import org.iloni.fetch.ui.downloads.DownloadNotices
+import org.iloni.fetch.ui.downloads.RunDownloadNotices
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
@@ -199,7 +201,8 @@ import kotlin.math.roundToInt
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
- * back its ad blocker banner. The bar has controls for the media [media] follows. A cold start's [splash] is told when the first screen is settled,
+ * back its ad blocker banner. The bar has controls for the media [media] follows and shows
+ * the [downloads]' progress, and [downloadNotices] as they start and end. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
 @Composable
@@ -216,6 +219,7 @@ fun BrowserScreen(
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
+    downloadNotices: DownloadNotices? = null,
     media: MediaPlaybackTracker? = null,
     onOpenSettings: (() -> Unit)? = null,
     covered: Boolean = false,
@@ -689,6 +693,19 @@ fun BrowserScreen(
         }
     }
 
+    fun openDownloads() {
+        librarySheet = LibrarySheet.Downloads
+    }
+    // The menu leaves the bar in view; everything else over it leaves the telling to a toast.
+    val canTell =
+        (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+            !barHidden && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null
+    downloadNotices?.let {
+        RunDownloadNotices(it, canTell, showsPrivate = tabs.isPrivate, hasPrivateTabs = tabs.privateTabs.isNotEmpty())
+        // The controls would only come back once it has gone.
+        LaunchedEffect(it.shown) { if (it.shown != null) mediaControls.close() }
+    }
+
     val searchTemplate = browserSettings.searchEngine.searchTemplate
     val label = addressLabel(openingUrl ?: page.url, searchTemplate)
     val chrome =
@@ -935,7 +952,7 @@ fun BrowserScreen(
                             onToggleBookmark = bookmark.toggle,
                             onOpenSheet = { librarySheet = it },
                             onFind = ::startFinding,
-                            onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
+                            onOpenDownloads = ::openDownloads.takeIf { downloads != null },
                             onOpenSettings = onOpenSettings,
                         ),
                 )
@@ -1066,10 +1083,17 @@ fun BrowserScreen(
                     gestures = gestures,
                     addresses = addresses,
                     lift = tabDrag,
-                    activities = BarActivities(mediaControls.media, mediaControls.actions),
+                    activities =
+                        BarActivities(
+                            media = mediaControls.media,
+                            mediaActions = mediaControls.actions,
+                            downloads = rememberDownloadProgress(downloads),
+                            onOpenDownloads = ::openDownloads,
+                        ),
                     standIn =
                         addressStandIn(
                             mode,
+                            download = downloadStandIn(downloadNotices, downloads, tabs.isPrivate, ::openDownloads),
                             media =
                                 mediaControls.media
                                     ?.takeIf { mediaControls.isOpen }

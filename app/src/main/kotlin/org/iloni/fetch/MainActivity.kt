@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -41,6 +42,7 @@ import org.iloni.fetch.tier.rememberFoldsBetweenTiers
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.browser.BrowserScreen
+import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.DownloadPromptHost
 import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
 import org.iloni.fetch.ui.prompts.EnginePromptHost
@@ -129,6 +131,7 @@ class MainActivity : ComponentActivity() {
             FetchAppTheme(mode = theme?.mode ?: ThemeMode.System, pureBlack = theme?.pureBlack == true) {
                 Box(Modifier.fillMaxSize()) {
                     val window = rememberWindowGeometry()
+                    val downloadNotices = remember { DownloadNotices() }
                     BrowserScreen(
                         controller = container.browser,
                         settings = container.settings,
@@ -138,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         shortcuts = container.shortcuts,
                         library = container.library,
                         downloads = container.downloadManager,
+                        downloadNotices = downloadNotices,
                         media = container.mediaTracker,
                         onOpenSettings = {
                             settingsOpenPage = SettingsPage.First
@@ -172,7 +176,11 @@ class MainActivity : ComponentActivity() {
                     val paired by container.browser.pairedSession.collectAsStateWithLifecycle()
                     val peek by container.browser.peek.collectAsStateWithLifecycle()
                     EnginePromptHost(session = rememberAskingSession(peek?.session, session, paired))
-                    DownloadPromptHost(downloads = container.downloadManager)
+                    DownloadPromptHost(
+                        downloads = container.downloadManager,
+                        notices = downloadNotices,
+                        showsPrivate = tabs.isPrivate,
+                    )
                     UpdatePromptHost(
                         updater = container.updater,
                         // Held back while Settings is open, so it never covers the Updates page.

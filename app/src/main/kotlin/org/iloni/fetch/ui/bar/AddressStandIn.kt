@@ -1,6 +1,11 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.BarAction
@@ -24,6 +29,27 @@ sealed interface AddressStandIn {
         val actions: MediaActions,
     ) : AddressStandIn {
         override val key: Any get() = "media"
+    }
+
+    /** A download that just started or ended, for a moment, and one tap away from its file or the list. */
+    @Immutable
+    data class Download(
+        /** Which notice it is: the next one is another stand-in. */
+        val number: Int,
+        val stage: Stage,
+        /** The file; a private tab's is only named in private browsing. */
+        val title: String,
+        val detail: String,
+        /** Both in one sentence, as it is read out. */
+        val said: String,
+        /** Whether a tap opens the file rather than the Downloads list. */
+        val opensFile: Boolean,
+        val onClick: () -> Unit,
+        val onDismiss: () -> Unit,
+    ) : AddressStandIn {
+        override val key: Any get() = number
+
+        enum class Stage { Started, Completed, Failed }
     }
 }
 
@@ -51,16 +77,35 @@ data class MediaActions(
     val onClose: () -> Unit = {},
 )
 
+/**
+ * How far the downloads being saved are. It changes many times a second, so only what draws it reads it,
+ * and assistive technology hears of it in quarters.
+ */
+@Stable
+class DownloadProgress {
+    /** From 0 to 1, or null while a site has not said how much is coming. */
+    var fraction: Float? by mutableStateOf(null)
+
+    val percent: Int? by derivedStateOf { fraction?.let { (it * 4).toInt() * 25 } }
+}
+
 /** What goes on beside the page, each with a small button before the address for as long as it does. */
 @Immutable
 data class BarActivities(
     val media: MediaChrome? = null,
     val mediaActions: MediaActions = MediaActions(),
+    val downloads: DownloadProgress? = null,
+    val onOpenDownloads: () -> Unit = {},
 ) {
-    val count: Int get() = if (media != null) 1 else 0
+    val count: Int get() = listOfNotNull(media, downloads).size
 
-    /** Those shown where there is room for [count]. */
-    fun fitting(count: Int): BarActivities = if (count >= this.count) this else copy(media = media.takeIf { count > 0 })
+    /** Those shown where there is room for [count]: the media first, as the page itself says it downloads. */
+    fun fitting(count: Int): BarActivities =
+        when {
+            count >= this.count -> this
+            count > 0 -> copy(downloads = null)
+            else -> None
+        }
 
     companion object {
         val None = BarActivities()
@@ -69,12 +114,14 @@ data class BarActivities(
 
 /**
  * Which stand-in the bar shows (spec: The bar). Editing the address and finding in the page are the
- * user's own doing and keep the bar.
+ * user's own doing and keep the bar. A download's notice is over in a moment, and comes before the
+ * controls that stay for longer.
  */
 fun addressStandIn(
     mode: BarMode,
+    download: AddressStandIn.Download? = null,
     media: AddressStandIn.Media? = null,
-): AddressStandIn? = if (mode == BarMode.Editing || mode == BarMode.FindInPage) null else media
+): AddressStandIn? = if (mode == BarMode.Editing || mode == BarMode.FindInPage) null else download ?: media
 
 /** How the full bar shares its width while something is going on. */
 internal data class BarRoom(
@@ -88,7 +135,8 @@ internal data class BarRoom(
  * Makes room for [activities] buttons, or for a stand-in, on a bar [width] wide with [buttons] on it. The
  * address keeps its least width: where it would not, one activity still shows, and the last of the user's
  * own buttons step aside. A stand-in takes them all if it has to, and in the narrowest window the tab count
- * too, but never the menu. [alone], as on a bar that was collapsed, it leaves out the user's own anyway.
+ * too, but never the menu. [alone], as on a bar that was collapsed, it leaves out the user's own anyway. [last] is
+ * the button to step aside after the others, if any.
  */
 internal fun BarForm.roomFor(
     width: Dp,
@@ -96,8 +144,9 @@ internal fun BarForm.roomFor(
     activities: Int,
     standIn: Boolean,
     alone: Boolean = false,
+    last: BarAction? = null,
 ): BarRoom {
-    val own = buttons.all.filterNot { it.isControl }
+    val own = buttons.all.filterNot { it.isControl }.sortedBy { it != last }
     if (standIn) {
         fun left(count: Int) = width - PILL_INSETS - BUTTON * count
         val controls = buttons.size - own.size

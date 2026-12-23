@@ -15,10 +15,10 @@ class AddressStandInTest {
 
     @Test
     fun editingAndFindingKeepTheBar() {
-        assertNull(addressStandIn(BarMode.Editing, media))
-        assertNull(addressStandIn(BarMode.FindInPage, media))
-        assertEquals(media, addressStandIn(BarMode.Browsing, media))
-        assertEquals(media, addressStandIn(BarMode.Collapsed, media))
+        assertNull(addressStandIn(BarMode.Editing, media = media))
+        assertNull(addressStandIn(BarMode.FindInPage, media = media))
+        assertEquals(media, addressStandIn(BarMode.Browsing, media = media))
+        assertEquals(media, addressStandIn(BarMode.Collapsed, media = media))
         assertNull(addressStandIn(BarMode.Browsing))
     }
 
@@ -92,4 +92,48 @@ class AddressStandInTest {
         assertEquals(284.dp, width(row = 568, standIn = true))
         assertTrue("never narrower than at rest", width(row = 400, standIn = true) == 240.dp)
     }
+
+    @Test
+    fun aDownloadsNoticeComesBeforeTheMediaControlsButNotBeforeTyping() {
+        assertEquals(notice, addressStandIn(BarMode.Browsing, download = notice, media = media))
+        assertEquals(notice, addressStandIn(BarMode.Collapsed, download = notice))
+        assertNull(addressStandIn(BarMode.Editing, download = notice, media = media))
+        assertNull(addressStandIn(BarMode.FindInPage, download = notice))
+    }
+
+    @Test
+    fun withRoomForOneTheMediaIsShown() {
+        val both = BarActivities(media = MediaChrome("Song"), downloads = DownloadProgress())
+
+        assertEquals(both, both.fitting(2))
+        assertEquals(BarActivities(media = both.media), both.fitting(1).copy(downloads = null))
+        assertNull(both.fitting(1).downloads)
+        assertEquals(0, both.fitting(0).count)
+        val downloads = BarActivities(downloads = both.downloads)
+        assertEquals(downloads, downloads.fitting(1))
+    }
+
+    @Test
+    fun theUsersDownloadsButtonIsTheLastToStepAsideWhileItHasTheRing() {
+        val own = BarButtons(before = listOf(BarAction.Reload), after = listOf(BarAction.Downloads, BarAction.Menu))
+
+        fun yielding(last: BarAction?) =
+            BarForm.Pill.roomFor(300.dp, own, activities = 1, standIn = false, last = last).yielding
+
+        assertEquals(setOf(BarAction.Downloads), yielding(last = null))
+        assertEquals(setOf(BarAction.Reload), yielding(last = BarAction.Downloads))
+    }
+
+    @Test
+    fun progressIsToldInQuarters() {
+        val progress = DownloadProgress()
+        assertNull(progress.percent)
+        for ((fraction, percent) in listOf(0f to 0, 0.24f to 0, 0.25f to 25, 0.74f to 50, 1f to 100)) {
+            progress.fraction = fraction
+            assertEquals(percent, progress.percent)
+        }
+    }
+
+    private val notice =
+        AddressStandIn.Download(1, AddressStandIn.Download.Stage.Started, "a.pdf", "", "", false, {}, {})
 }

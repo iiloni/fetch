@@ -45,4 +45,16 @@
     <string name="download_started">Downloading %1$s</string>
     <string name="download_failed">Could not download %1$s</string>
     <string name="download_completed">Downloaded %1$s</string>
+    <!-- The same of a private tab's file, outside private browsing. -->
+    <string name="download_started_private">Downloading a private file</string>
+    <string name="download_failed_private">Could not download a private file</string>
+    <string name="download_completed_private">Downloaded a private file</string>
+
+    <!-- The bar's ring while files download, how far they are, and what is on it as they start and end. -->
+    <string name="bar_downloading">Downloading</string>
+    <string name="bar_downloading_percent">%1$d%% downloaded</string>
+    <string name="bar_download_open">Open</string>
+    <string name="bar_download_open_file">Open file</string>
+    <string name="bar_download_show_list">Show downloads</string>
+    <string name="bar_download_dismiss">Dismiss</string>
 </resources>

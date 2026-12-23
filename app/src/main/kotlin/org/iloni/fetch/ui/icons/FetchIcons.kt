@@ -299,6 +299,17 @@ object FetchIcons {
         }
     }
 
+    /** An arrow alone, for inside the downloads' ring. */
+    val ArrowDown: ImageVector by lazy {
+        icon("ArrowDown") {
+            moveTo(12f, 5.5f)
+            lineTo(12f, 18.5f)
+            moveTo(6.5f, 13f)
+            lineTo(12f, 18.5f)
+            lineTo(17.5f, 13f)
+        }
+    }
+
     val Download: ImageVector by lazy {
         icon("Download") {
             moveTo(12f, 4f)

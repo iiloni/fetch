@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -33,7 +33,8 @@ import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.prompts.PromptDialog
 
 /**
- * Asks before a page's download starts, and says in a toast that it did, and how it ended. Pages
+ * Asks before a page's download starts, and has the bar say that it did, and how it ended ([notices]),
+ * or a toast where the bar cannot, which names a private tab's file only where [showsPrivate]. Pages
  * can start downloads without a tap, so nothing reaches the Downloads folder unasked; the
  * Downloads sheet and a notification then show the progress. The first download asks for the
  * permission that notification needs, when it is clear what for.
@@ -42,15 +43,18 @@ import org.iloni.fetch.ui.prompts.PromptDialog
 fun DownloadPromptHost(
     downloads: FetchDownloadManager,
     modifier: Modifier = Modifier,
+    notices: DownloadNotices? = null,
+    showsPrivate: Boolean = false,
 ) {
+    val named by rememberUpdatedState(showsPrivate)
     val context = LocalContext.current
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(downloads, context, lifecycle) {
+    LaunchedEffect(downloads, context, lifecycle, notices) {
         // Away from the screen the notifications say it.
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             downloads.notices.collect { notice ->
-                Toast.makeText(context, noticeText(context, notice), Toast.LENGTH_SHORT).show()
+                if (notices?.offer(notice) != true) context.toast(notice, named)
                 // Android stops showing the question by itself once the user has said no twice.
                 if (notice is DownloadNotice.Started && context.lacksNotificationPermission()) {
                     askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -131,16 +135,5 @@ fun DownloadConfirmDialog(
 private fun Context.lacksNotificationPermission(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-
-/** A toast is its own window, read once: the context's current resources are the right ones. */
-private fun noticeText(
-    context: Context,
-    notice: DownloadNotice,
-): String =
-    when (notice) {
-        is DownloadNotice.Started -> context.getString(R.string.download_started, notice.fileName)
-        is DownloadNotice.Completed -> context.getString(R.string.download_completed, notice.fileName)
-        is DownloadNotice.Failed -> context.getString(R.string.download_failed, notice.fileName)
-    }
 
 const val DOWNLOAD_CONFIRM_TAG = "download_confirm"
