@@ -134,6 +134,7 @@ class Emulator:
         self.name = f"fetch-e2e-{self.home.name}"
         self.record = self.home / "emulator.json"
         self.pid: int | None = None
+        self.started: str | None = None
         self.process: subprocess.Popen | None = None
         self.serial: str | None = None
         # Whether the device at [serial] said that it is this emulator.
@@ -148,7 +149,7 @@ class Emulator:
             return False
         if started_at(pid) != started or running_emulators().get(pid) != self.name:
             return False
-        self.pid, self.serial = pid, serial
+        self.pid, self.serial, self.started = pid, serial, started
         return True
 
     def start(self, keep: bool):
@@ -200,11 +201,12 @@ class Emulator:
                 preexec_fn=None if keep else dies_with_parent,
             )
         self.pid = self.process.pid
+        self.started = started_at(self.pid)
         self.note()
 
     def note(self):
         """Leaves word of this emulator for a later run to find."""
-        self.record.write_text(json.dumps({"pid": self.pid, "serial": self.serial, "started": started_at(self.pid)}))
+        self.record.write_text(json.dumps({"pid": self.pid, "serial": self.serial, "started": self.started}))
 
     def adb(self, *arguments: str, timeout: float = ADB_TIMEOUT, check: bool = True) -> str:
         """Runs an adb command on this emulator and no other device, and returns what it printed."""
@@ -248,7 +250,8 @@ class Emulator:
     def is_running(self) -> bool:
         if self.process is not None:
             return self.process.poll() is None
-        return self.pid is not None and running_emulators().get(self.pid) == self.name
+        # Until the process is gone: it has no command line any more while its memory is freed.
+        return self.pid is not None and started_at(self.pid) == self.started
 
     def is_booted(self) -> bool:
         if not self.is_running():
