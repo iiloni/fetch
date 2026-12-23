@@ -81,7 +81,7 @@ class MediaSessionBridge(
         }
         val media = target.media
         val platform = session ?: createSession().also { session = it }
-        val (title, subtitle) = labels(target)
+        val (title, subtitle) = target.labels(context, named = !target.session.isPrivate)
         platform.setMetadata(
             MediaMetadata
                 .Builder()
@@ -109,17 +109,6 @@ class MediaSessionBridge(
             )
             setSessionActivity(openAppIntent())
         }
-
-    private fun labels(target: MediaTarget): Pair<String, String> {
-        if (target.session.isPrivate) return context.getString(R.string.media_private_title) to ""
-        val page = target.session.state.value
-        val title =
-            target.media.title
-                .ifBlank { page.title }
-                .ifBlank { hostOf(page.url) }
-        val subtitle = target.media.artist.ifBlank { hostOf(page.url) }
-        return title to subtitle
-    }
 
     // Notifications tied to a media session (MediaStyle with its token) are exempt from
     // POST_NOTIFICATIONS on Android 13+, so they show whatever the user answered for downloads.
@@ -275,6 +264,25 @@ internal fun playbackStateOf(media: MediaPlaybackState): PlaybackState {
         .setActions(actions)
         .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (media.isPlaying) 1f else 0f)
         .build()
+}
+
+/**
+ * What the media is called, and by whom or where: the same on the lock screen and on the bar. Not
+ * [named], it only says that a private tab is playing.
+ */
+internal fun MediaTarget.labels(
+    context: Context,
+    named: Boolean,
+): Pair<String, String> {
+    if (!named) return context.getString(R.string.media_private_title) to ""
+    val page = session.state.value
+    val host = hostOf(page.url)
+    val title = media.title.ifBlank { page.title }.ifBlank { host }
+    return title to
+        media.artist
+            .ifBlank { host }
+            .takeUnless { it == title }
+            .orEmpty()
 }
 
 private fun hostOf(url: String): String {

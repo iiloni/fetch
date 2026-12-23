@@ -158,6 +158,9 @@ class BrowserController(
     /** What the engine says now of the page in the tab with [id], or null while the tab has no open session. */
     fun pageOf(id: String): EngineSessionState? = live[id]?.session?.state?.value
 
+    /** The tab whose page [session] is, or null for none (a link preview's). */
+    fun tabOf(session: EngineSession): String? = live.entries.firstOrNull { it.value.session === session }?.key
+
     /** Saved engine state of regular tabs, restored or suspended, whose session is not open. */
     private val pendingStates = mutableMapOf<String, String>()
 

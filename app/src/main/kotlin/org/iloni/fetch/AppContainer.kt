@@ -153,10 +153,11 @@ class AppContainer(
         DownloadNotifications(appContext, appScope, downloadManager)
     }
 
+    /** The tab whose media the controls are for, the system's and the bar's alike (spec: Media). */
+    val mediaTracker: MediaPlaybackTracker by lazy { MediaPlaybackTracker(appScope, browser.session) }
+
     /** The system's media controls and audio focus for the tab playing media (spec: Media). */
-    val media: MediaSessionBridge by lazy {
-        MediaSessionBridge(appContext, appScope, MediaPlaybackTracker(appScope, browser.session))
-    }
+    val media: MediaSessionBridge by lazy { MediaSessionBridge(appContext, appScope, mediaTracker) }
 
     val shortcuts: ShortcutRepository get() = data.shortcuts
     val settings: SettingsRepository get() = data.settings

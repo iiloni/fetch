@@ -451,6 +451,52 @@ object FetchIcons {
         }
     }
 
+    val Play: ImageVector by lazy {
+        icon("Play", filled = true, stroked = true) {
+            moveTo(8f, 5.5f)
+            lineTo(18f, 12f)
+            lineTo(8f, 18.5f)
+            close()
+        }
+    }
+
+    val Pause: ImageVector by lazy {
+        icon("Pause") {
+            moveTo(8.5f, 6f)
+            lineTo(8.5f, 18f)
+            moveTo(15.5f, 6f)
+            lineTo(15.5f, 18f)
+        }
+    }
+
+    val Stop: ImageVector by lazy {
+        icon("Stop", filled = true, stroked = true) { roundedRect(7f, 7f, 17f, 17f, radius = 1.5f) }
+    }
+
+    /** The bars of an equalizer: a page is playing. */
+    val Playing: ImageVector by lazy {
+        icon("Playing") {
+            moveTo(5f, 10f)
+            lineTo(5f, 14f)
+            moveTo(9.67f, 5f)
+            lineTo(9.67f, 19f)
+            moveTo(14.33f, 8f)
+            lineTo(14.33f, 16f)
+            moveTo(19f, 10.5f)
+            lineTo(19f, 13.5f)
+        }
+    }
+
+    val Alert: ImageVector by lazy {
+        icon("Alert") {
+            circle(12f, 12f, 8.5f)
+            moveTo(12f, 7.75f)
+            lineTo(12f, 12.5f)
+            moveTo(12f, 16f)
+            lineTo(12f, 16.05f)
+        }
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,

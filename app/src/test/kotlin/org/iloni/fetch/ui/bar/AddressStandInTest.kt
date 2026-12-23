@@ -1,0 +1,95 @@
+package org.iloni.fetch.ui.bar
+
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.design.FetchSpacing
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AddressStandInTest {
+    private val media = AddressStandIn.Media(MediaChrome("Song"), MediaActions())
+
+    @Test
+    fun editingAndFindingKeepTheBar() {
+        assertNull(addressStandIn(BarMode.Editing, media))
+        assertNull(addressStandIn(BarMode.FindInPage, media))
+        assertEquals(media, addressStandIn(BarMode.Browsing, media))
+        assertEquals(media, addressStandIn(BarMode.Collapsed, media))
+        assertNull(addressStandIn(BarMode.Browsing))
+    }
+
+    @Test
+    fun withNothingGoingOnNoButtonStepsAside() {
+        for (form in BarForm.entries) {
+            for (width in listOf(240.dp, 288.dp, 380.dp, 900.dp)) {
+                val room = form.roomFor(width, form.defaultButtons, activities = 0, standIn = false)
+                assertEquals(BarRoom(activities = 0, yielding = emptySet()), room)
+            }
+        }
+    }
+
+    @Test
+    fun anActivityTakesSpareRoomFirst() {
+        val room = BarForm.Pill.roomFor(380.dp, BarForm.Pill.defaultButtons, activities = 1, standIn = false)
+
+        assertEquals(BarRoom(activities = 1, yielding = emptySet()), room)
+    }
+
+    @Test
+    fun onAFullBarTheLastOfTheUsersButtonsStepsAside() {
+        val full =
+            BarButtons(
+                before = listOf(BarAction.Reload),
+                after = listOf(BarAction.Share, BarAction.Tabs, BarAction.Menu),
+            )
+
+        val room = BarForm.Pill.roomFor(350.dp, full, activities = 1, standIn = false)
+
+        assertEquals(BarRoom(activities = 1, yielding = setOf(BarAction.Share)), room)
+    }
+
+    @Test
+    fun theTabCountAndTheMenuStayForAnActivity() {
+        val room = BarForm.Pill.roomFor(288.dp, BarForm.Pill.defaultButtons, activities = 1, standIn = false)
+
+        assertEquals(BarRoom(activities = 1, yielding = emptySet()), room)
+    }
+
+    @Test
+    fun aStandInTakesTheUsersButtonsOnlyWhereItHasTo() {
+        val own = BarButtons(before = listOf(BarAction.Reload), after = listOf(BarAction.Tabs, BarAction.Menu))
+
+        assertEquals(emptySet<BarAction>(), BarForm.TwoRows.roomFor(800.dp, own, 0, standIn = true).yielding)
+        assertEquals(setOf(BarAction.Reload), BarForm.Pill.roomFor(350.dp, own, 0, standIn = true).yielding)
+        assertEquals(
+            setOf(BarAction.Reload),
+            BarForm.TwoRows.roomFor(560.dp, own, 0, standIn = true, alone = true).yielding,
+        )
+        // The narrowest windows: the menu, which has the tabs too, is what always stays.
+        assertEquals(
+            setOf(BarAction.Reload, BarAction.Tabs),
+            BarForm.Pill.roomFor(280.dp, own, 0, standIn = true).yielding,
+        )
+    }
+
+    @Test
+    fun theUrlPillGrowsForWhatGoesOnUpToHalfTheRow() {
+        val spacing = FetchSpacing()
+
+        fun width(
+            row: Int,
+            activities: Int = 0,
+            standIn: Boolean = false,
+        ) = spacing.urlPillWidth(240.dp, row.dp, activities, standIn, controls = 1)
+
+        assertEquals(240.dp, width(row = 850))
+        assertEquals(288.dp, width(row = 850, activities = 1))
+        assertEquals(328.dp, width(row = 850, standIn = true))
+        assertEquals(284.dp, width(row = 568, standIn = true))
+        assertTrue("never narrower than at rest", width(row = 400, standIn = true) == 240.dp)
+    }
+}

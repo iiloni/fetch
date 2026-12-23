@@ -10,8 +10,10 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -243,6 +246,13 @@ class BarAnchor {
         shown = form to buttons
     }
 
+    /**
+     * Buttons of the bar that step aside for now, for something going on ([AddressStandIn], [BarActivities]):
+     * the menu has them meanwhile. They are still among the [buttons], as they are soon back.
+     */
+    var yielding: Set<BarAction> by mutableStateOf(emptySet())
+        internal set
+
     /** Where the menu button is, in the root's pixels, for the menu to open from. */
     var menuButton: Rect by mutableStateOf(Rect.Zero)
         internal set
@@ -295,6 +305,11 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * ([BarAnchor.buttons] has those shown), and [tooltips] names one that is held.
  * The pill stays put under a sideways swipe: its follower moves with it, and between tabs the
  * [addresses] slide through the pill.
+ *
+ * [activities] have a button each before the address, for as long as they go on, and [standIn] takes the
+ * address's place for a while, for which a collapsed or hidden bar comes back as a pill of its own, the tab
+ * strip and the Back / Forward pill staying away. The screen passes none while the bar edits or finds
+ * ([addressStandIn]).
  */
 @Composable
 fun BrowserBar(
@@ -320,10 +335,14 @@ fun BrowserBar(
     gestures: BarGestureActions = BarGestureActions(),
     addresses: AddressSlide = AddressSlide.Still,
     lift: TabLift? = null,
+    activities: BarActivities = BarActivities.None,
+    standIn: AddressStandIn? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
-    val placement = pillPlacement(tier, mode, strategy, side, style)
+    // What stands in for the address brings a bar that is out of the way back, for as long as it lasts.
+    val alone = standIn != null && mode == BarMode.Collapsed
+    val placement = pillPlacement(tier, if (alone) BarMode.Browsing else mode, strategy, side, style)
     val form = barForm(tier, style)
     val barHeight = spacing.barHeight(form)
     val offScreen = placement.hidden || hidden
@@ -344,11 +363,43 @@ fun BrowserBar(
         // An action this browser has no use for (Downloads, on a screen without them) takes no place.
         val offered = pinned.filter { it.isControl || it in pageActions }
         val offeredCount = offered.size.coerceAtMost(form.capacity)
-        val urlPillWidth = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
+        val restingUrlPill = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
+        val urlPillTarget =
+            spacing.urlPillWidth(
+                resting = restingUrlPill,
+                rowWidth = maxWidth,
+                activities = activities.count,
+                standIn = standIn != null,
+                controls = offered.all.count { it.isControl },
+            )
+        val urlPillWidth =
+            morphAcrossTiers(urlPillTarget, if (standIn != null) STAND_IN_SHAPE else activities.count, motion.bar())
         val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
-        val fullWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
-        val shownButtons = offered.fitting(form.buttonsThatFit(fullWidth))
-        if (anchor != null) SideEffect { anchor.onButtons(form, shownButtons) }
+        val restingWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
+        val fullWidth = if (form == BarForm.OneRow) urlPillWidth else restingWidth
+        val shownButtons = offered.fitting(form.buttonsThatFit(restingWidth))
+        val aloneWidth = if (form == BarForm.OneRow) urlPillWidth else compactWidth
+        val room =
+            form.roomFor(
+                // Where it is heading, not every step of the way there.
+                width =
+                    when {
+                        form == BarForm.OneRow -> urlPillTarget
+                        alone -> compactWidth
+                        else -> restingWidth
+                    },
+                buttons = shownButtons,
+                activities = activities.count,
+                standIn = standIn != null,
+                alone = alone,
+            )
+        val shownActivities = activities.fitting(room.activities)
+        if (anchor != null) {
+            SideEffect {
+                anchor.onButtons(form, shownButtons)
+                anchor.yielding = room.yielding
+            }
+        }
         val editorWidth = minOf(maxWidth, EDITOR_MAX)
         // A fold or a resize across tiers morphs the pill on the bar spring (spec: Responsive tiers).
         // To and from the card, a change of what the pill shows does that by itself.
@@ -409,6 +460,7 @@ fun BrowserBar(
             when {
                 mode == BarMode.Editing -> PillContent.Editing
                 mode == BarMode.FindInPage -> PillContent.Find
+                alone -> PillContent.Alone
                 placement.mini -> PillContent.Mini
                 form == BarForm.TwoRows -> PillContent.Card
                 else -> PillContent.Full
@@ -606,6 +658,9 @@ fun BrowserBar(
                                     gestures,
                                     tabActions,
                                     buttons = shownButtons,
+                                    yielding = room.yielding,
+                                    activities = shownActivities,
+                                    standIn = standIn,
                                     pageActions = pageActions,
                                     tooltips = tooltips,
                                     enabled = resting,
@@ -615,7 +670,7 @@ fun BrowserBar(
                             }
                         }
 
-                        PillContent.Full -> {
+                        PillContent.Full, PillContent.Alone -> {
                             BrowsingPill(
                                 page,
                                 addresses,
@@ -625,17 +680,29 @@ fun BrowserBar(
                                 gestures,
                                 tabActions,
                                 buttons = shownButtons,
+                                yielding = room.yielding,
+                                activities = shownActivities,
+                                standIn = standIn,
                                 pageActions = pageActions,
                                 tooltips = tooltips,
                                 // Not again on its way out: a new tab's bar already has the address field.
                                 enabled = resting,
                                 onMenuPlace = onMenuPlace,
-                                modifier = Modifier.width(browsingWidth),
+                                modifier =
+                                    Modifier.width(
+                                        if (target ==
+                                            PillContent.Alone
+                                        ) {
+                                            aloneWidth
+                                        } else {
+                                            browsingWidth
+                                        },
+                                    ),
                             )
                         }
 
                         PillContent.Mini -> {
-                            MiniPill(page, addresses)
+                            MiniPill(page, addresses, activities)
                         }
 
                         // Keyed to the tier: after a fold the field takes the keyboard back.
@@ -653,8 +720,14 @@ fun BrowserBar(
     }
 }
 
-/** What the pill shows, which it morphs between. A state of its own, such as media controls, goes here. */
-private enum class PillContent { Full, Card, Mini, Editing, Find }
+/**
+ * What the pill shows, which it morphs between. Alone is the full pill of a bar that is otherwise out of
+ * the way, back for what stands in for the address ([AddressStandIn]).
+ */
+private enum class PillContent { Full, Alone, Card, Mini, Editing, Find }
+
+/** The URL pill's shape while something stands in for the address, beside one for each number of activities. */
+private const val STAND_IN_SHAPE = -1
 
 /** Where the strip sits while it leaves; not state, it only remembers the last Expanded width. */
 private class StripPlacement {
@@ -771,6 +844,9 @@ private fun BrowsingPill(
     gestures: BarGestureActions,
     tabActions: List<CustomAccessibilityAction>,
     buttons: BarButtons,
+    yielding: Set<BarAction>,
+    activities: BarActivities,
+    standIn: AddressStandIn?,
     pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
     enabled: Boolean,
@@ -787,6 +863,9 @@ private fun BrowsingPill(
             gestures,
             tabActions,
             buttons,
+            yielding,
+            activities,
+            standIn,
             pageActions,
             tooltips,
             enabled,
@@ -818,7 +897,10 @@ private fun BrowsingCard(
     }
 }
 
-/** The address with the bar's [buttons] before and after it. */
+/**
+ * The address with the bar's [buttons] before and after it, but for those [yielding]. The [activities] have
+ * theirs right before the address, and a [standIn] takes the place of both.
+ */
 @Composable
 private fun BrowsingRow(
     page: PageChrome,
@@ -829,6 +911,9 @@ private fun BrowsingRow(
     gestures: BarGestureActions,
     tabActions: List<CustomAccessibilityAction>,
     buttons: BarButtons,
+    yielding: Set<BarAction>,
+    activities: BarActivities,
+    standIn: AddressStandIn?,
     pageActions: Map<BarAction, BrowserAction>,
     tooltips: HoldTooltipState?,
     /** False on its way out, when the user's buttons and shortcuts take no more taps. */
@@ -862,15 +947,22 @@ private fun BrowsingRow(
             }
         }
     }
+    val motion = FetchTheme.motion
+
+    @Composable
+    fun RowScope.place(id: BarAction) =
+        AnimatedVisibility(
+            visible = id !in yielding,
+            enter = fadeIn(motion.quick()) + expandHorizontally(motion.bar()),
+            exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.bar()),
+        ) { button(id) }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        buttons.before.forEach { button(it) }
-        AddressButton(
-            page,
-            addresses,
-            actions.onStartEditing,
-            hold = gestures.holdAddress.takeIf { enabled },
-            doubleTap = gestures.doubleTapAddress.takeIf { enabled },
-            tabActions = tabActions,
+        buttons.before.forEach { place(it) }
+        AnimatedContent(
+            targetState = standIn,
+            // Its own changes, a title or a button of it, are no change of what stands here.
+            contentKey = { it?.key },
+            transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null },
             modifier =
                 Modifier
                     .weight(1f)
@@ -884,9 +976,60 @@ private fun BrowsingRow(
                             Modifier
                         },
                     ),
-        )
-        buttons.after.forEach { button(it) }
+            label = "address",
+        ) { shown ->
+            // On its way out it takes no more taps.
+            val live = enabled && transition.targetState == EnterExitState.Visible
+            when (shown) {
+                null -> {
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        ActivityButtons(activities, isPrivate, live, tooltips)
+                        AddressButton(
+                            page,
+                            addresses,
+                            actions.onStartEditing,
+                            hold = gestures.holdAddress.takeIf { live },
+                            doubleTap = gestures.doubleTapAddress.takeIf { live },
+                            tabActions = tabActions,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+
+                is AddressStandIn.Media -> {
+                    MediaStandIn(shown.media, shown.actions, tooltips)
+                }
+            }
+        }
+        buttons.after.forEach { place(it) }
     }
+}
+
+/** The buttons of what goes on beside the page, making room for themselves as they come and go. */
+@Composable
+private fun RowScope.ActivityButtons(
+    activities: BarActivities,
+    isPrivate: Boolean,
+    enabled: Boolean,
+    tooltips: HoldTooltipState?,
+) {
+    val motion = FetchTheme.motion
+    val enter = fadeIn(motion.quick()) + expandHorizontally(motion.bar())
+    val exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.bar())
+    // What it last showed, for its way out.
+    val media = rememberLast(activities.media)
+    AnimatedVisibility(activities.media != null, enter = enter, exit = exit) {
+        media?.let { MediaButton(it, activities.mediaActions, isPrivate, enabled, tooltips) }
+    }
+}
+
+/** [value], or the last there was once there is none. */
+@Composable
+private fun <T : Any> rememberLast(value: T?): T? {
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return value ?: last[0] as T?
 }
 
 /** One of the user's own buttons on the bar: an icon that says its name while it is held. */
@@ -1001,6 +1144,7 @@ private fun Address(
 private fun MiniPill(
     page: PageChrome,
     addresses: AddressSlide,
+    activities: BarActivities,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = 240.dp)) {
@@ -1009,7 +1153,7 @@ private fun MiniPill(
             addresses,
             feather = MINI_PILL_INSET,
             modifier = Modifier.fillMaxHeight().testTag(MINI_PILL_TAG),
-        ) { MiniAddress(it, Modifier.padding(horizontal = MINI_PILL_INSET)) }
+        ) { MiniAddress(it, activities, Modifier.padding(horizontal = MINI_PILL_INSET)) }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
 }
@@ -1017,6 +1161,7 @@ private fun MiniPill(
 @Composable
 private fun MiniAddress(
     page: PageChrome,
+    activities: BarActivities,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1024,6 +1169,15 @@ private fun MiniAddress(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // A sign that it goes on; the mini-pill is one button, which brings the bar back.
+        if (activities.media?.isPlaying == true) {
+            Icon(
+                imageVector = FetchIcons.Playing,
+                contentDescription = stringResource(R.string.bar_media_playing),
+                tint = FetchTheme.colors.content,
+                modifier = Modifier.size(14.dp).testTag(MINI_MEDIA_TAG),
+            )
+        }
         PageGlyph(page, Modifier.size(14.dp))
         val label = page.label
         if (label == AddressLabel.Empty) {
@@ -1505,6 +1659,7 @@ private fun AddressLabel.text(): String =
 const val BAR_TAG = "bar"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"
+const val MINI_MEDIA_TAG = "bar_mini_media"
 internal const val HOST_START_TAG = "bar_host_start"
 internal const val HOST_SITE_TAG = "bar_host_site"
 const val ADDRESS_FIELD_TAG = "address_field"

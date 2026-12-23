@@ -1,0 +1,144 @@
+package org.iloni.fetch.ui.bar
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.design.FetchSpacing
+
+/**
+ * What takes the address's place on the bar for a while (spec: The bar, While something is going on).
+ * The rest of the bar stays: the tab count, the menu, the gestures, and the user's own buttons where
+ * there is room for them. It is no [BarMode], as the page is still being browsed.
+ */
+sealed interface AddressStandIn {
+    /** What stands there: another key is another stand-in, which fades in over the last. */
+    val key: Any
+
+    /** The controls of the media playing, opened from its button on the bar. */
+    @Immutable
+    data class Media(
+        val media: MediaChrome,
+        val actions: MediaActions,
+    ) : AddressStandIn {
+        override val key: Any get() = "media"
+    }
+}
+
+/** What the bar shows of the media playing, in whichever tab. */
+@Immutable
+data class MediaChrome(
+    /** What is playing; a private tab's only says so outside private browsing. */
+    val title: String,
+    /** By whom or on which site; empty where there is nothing to add. */
+    val subtitle: String = "",
+    val isPlaying: Boolean = false,
+    /** Whether the page lets go of or take up its media now. */
+    val canToggle: Boolean = true,
+    /** It is the tab on screen that plays. */
+    val isActiveTab: Boolean = false,
+)
+
+@Immutable
+data class MediaActions(
+    val onToggle: () -> Unit = {},
+    val onStop: () -> Unit = {},
+    /** Shows the tab that is playing. */
+    val onShowTab: () -> Unit = {},
+    val onOpen: () -> Unit = {},
+    val onClose: () -> Unit = {},
+)
+
+/** What goes on beside the page, each with a small button before the address for as long as it does. */
+@Immutable
+data class BarActivities(
+    val media: MediaChrome? = null,
+    val mediaActions: MediaActions = MediaActions(),
+) {
+    val count: Int get() = if (media != null) 1 else 0
+
+    /** Those shown where there is room for [count]. */
+    fun fitting(count: Int): BarActivities = if (count >= this.count) this else copy(media = media.takeIf { count > 0 })
+
+    companion object {
+        val None = BarActivities()
+    }
+}
+
+/**
+ * Which stand-in the bar shows (spec: The bar). Editing the address and finding in the page are the
+ * user's own doing and keep the bar.
+ */
+fun addressStandIn(
+    mode: BarMode,
+    media: AddressStandIn.Media? = null,
+): AddressStandIn? = if (mode == BarMode.Editing || mode == BarMode.FindInPage) null else media
+
+/** How the full bar shares its width while something is going on. */
+internal data class BarRoom(
+    /** How many of the activities have a button. */
+    val activities: Int,
+    /** Buttons that step aside for them or for the stand-in, and are in the menu meanwhile. */
+    val yielding: Set<BarAction>,
+)
+
+/**
+ * Makes room for [activities] buttons, or for a stand-in, on a bar [width] wide with [buttons] on it. The
+ * address keeps its least width: where it would not, one activity still shows, and the last of the user's
+ * own buttons step aside. A stand-in takes them all if it has to, and in the narrowest window the tab count
+ * too, but never the menu. [alone], as on a bar that was collapsed, it leaves out the user's own anyway.
+ */
+internal fun BarForm.roomFor(
+    width: Dp,
+    buttons: BarButtons,
+    activities: Int,
+    standIn: Boolean,
+    alone: Boolean = false,
+): BarRoom {
+    val own = buttons.all.filterNot { it.isControl }
+    if (standIn) {
+        fun left(count: Int) = width - PILL_INSETS - BUTTON * count
+        val controls = buttons.size - own.size
+        return BarRoom(
+            activities = 0,
+            yielding =
+                when {
+                    !alone && left(buttons.size) >= STAND_IN_ROOM -> emptySet()
+                    left(controls) >= STAND_IN_MIN -> own.toSet()
+                    else -> own.toSet() + BarAction.Tabs
+                },
+        )
+    }
+    // A bar too narrow for its own buttons keeps them all: only what is added has to find room.
+    val spare = (buttonsThatFit(width, limit = Int.MAX_VALUE) - buttons.size).coerceAtLeast(0)
+    val shown = activities.coerceAtMost(maxOf(spare, 1))
+    return BarRoom(shown, own.takeLast((shown - spare).coerceIn(0, own.size)).toSet())
+}
+
+/**
+ * How wide the Expanded tier's URL pill grows from [resting] in a row [rowWidth] wide, up to half of it, for
+ * [activities] more buttons, or for a stand-in beside its [controls].
+ */
+internal fun FetchSpacing.urlPillWidth(
+    resting: Dp,
+    rowWidth: Dp,
+    activities: Int,
+    standIn: Boolean,
+    controls: Int,
+): Dp {
+    val wanted =
+        when {
+            standIn -> maxOf(resting, pillInset * 2 + touchTarget * controls + STAND_IN_WIDE)
+            else -> resting + touchTarget * activities
+        }
+    return wanted.coerceAtMost(maxOf(resting, rowWidth / 2))
+}
+
+/** Room for a stand-in beside the user's own buttons, and what it needs at least: four buttons. */
+private val STAND_IN_ROOM = 224.dp
+private val STAND_IN_MIN = 192.dp
+
+/** What the URL pill gives a stand-in, room allowing. */
+private val STAND_IN_WIDE = 272.dp

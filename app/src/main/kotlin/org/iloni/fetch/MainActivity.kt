@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
                         shortcuts = container.shortcuts,
                         library = container.library,
                         downloads = container.downloadManager,
+                        media = container.mediaTracker,
                         onOpenSettings = {
                             settingsOpenPage = SettingsPage.First
                             settingsOpen = true

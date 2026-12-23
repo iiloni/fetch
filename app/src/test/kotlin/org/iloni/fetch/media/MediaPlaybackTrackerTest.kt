@@ -88,4 +88,21 @@ class MediaPlaybackTrackerTest {
 
             assertSame(first, tracker.target.value?.session)
         }
+
+    @Test
+    fun silencingOnePageLeavesTheControlsWithWhatIsStillHeard() =
+        runTest(UnconfinedTestDispatcher()) {
+            val tracker = MediaPlaybackTracker(backgroundScope, active).also { it.start() }
+            first.updateMedia { it.playing() }
+            active.value = second
+            second.updateMedia { it.playing() }
+            active.value = FakeEngineSession()
+            assertSame("the first to play keeps them", first, tracker.target.value?.session)
+
+            first.updateMedia { it.paused() }
+            assertSame(second, tracker.target.value?.session)
+
+            second.close()
+            assertNull("the tab on screen has none", tracker.target.value)
+        }
 }

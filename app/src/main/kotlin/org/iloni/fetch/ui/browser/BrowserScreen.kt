@@ -113,6 +113,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -125,8 +126,10 @@ import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.AddressSlide
+import org.iloni.fetch.ui.bar.AddressStandIn
 import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
+import org.iloni.fetch.ui.bar.BarActivities
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarCollapse
 import org.iloni.fetch.ui.bar.BarEdge
@@ -141,6 +144,7 @@ import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
+import org.iloni.fetch.ui.bar.addressStandIn
 import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barHeight
@@ -195,7 +199,7 @@ import kotlin.math.roundToInt
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
- * back its ad blocker banner. A cold start's [splash] is told when the first screen is settled,
+ * back its ad blocker banner. The bar has controls for the media [media] follows. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
 @Composable
@@ -212,6 +216,7 @@ fun BrowserScreen(
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
+    media: MediaPlaybackTracker? = null,
     onOpenSettings: (() -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
@@ -267,6 +272,10 @@ fun BrowserScreen(
     var finding by remember { mutableStateOf(false) }
     var findQuery by remember { mutableStateOf(TextFieldValue()) }
     val mode = barMode(editing = editing, finding = finding, collapsed = collapse.collapsed)
+
+    // The bar's controls of the media playing close for whatever else the user turns to.
+    val mediaControls = rememberMediaControls(media, controller, showsPrivate = tabs.isPrivate)
+    LaunchedEffect(session, mode) { mediaControls.close() }
 
     // The keyboard the page asked for takes the bar away; the bar's own keyboard does not.
     val density = LocalDensity.current
@@ -897,6 +906,8 @@ fun BrowserScreen(
                 anchor = barAnchor,
                 onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
             )
+            // What steps aside on the bar for now is in the menu meanwhile.
+            val buttonsForMenu = buttonsOnBar.filter { it !in barAnchor.yielding }
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
             val pinned = browserSettings.barButtons(barForm)
@@ -1055,6 +1066,15 @@ fun BrowserScreen(
                     gestures = gestures,
                     addresses = addresses,
                     lift = tabDrag,
+                    activities = BarActivities(mediaControls.media, mediaControls.actions),
+                    standIn =
+                        addressStandIn(
+                            mode,
+                            media =
+                                mediaControls.media
+                                    ?.takeIf { mediaControls.isOpen }
+                                    ?.let { AddressStandIn.Media(it, mediaControls.actions) },
+                        ),
                 )
             }
             // Above Back / Forward while they show, so the two never overlap.
@@ -1216,11 +1236,11 @@ fun BrowserScreen(
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(pageActions, onBar = buttonsOnBar, closing),
+                    actions = menuActions(pageActions, onBar = buttonsForMenu, closing),
                     items =
                         menuItems(
                             pageActions,
-                            onBar = buttonsOnBar,
+                            onBar = buttonsForMenu,
                             // The strip has them all, and a swipe up on it their switcher, unless that does something else.
                             listsTabs =
                                 tier != LayoutTier.Expanded ||
