@@ -86,17 +86,22 @@
     <string name="bookmarks_no_picker">No file picker</string>
     <string name="bookmarks_no_picker_body">Fetch found no app on this device to choose a file with.</string>
     <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="bookmarks_empty_detail">Add a page here, or with the star in the menu</string>
+    <string name="bookmarks_folder_empty_detail">Bookmarks and folders you add here stay together</string>
     <string name="bookmarks_no_matches">No bookmarks match</string>
+    <string name="bookmarks_no_matches_detail">Search looks at names, addresses and folders</string>
 
     <string name="history_title">History</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
     <string name="history_earlier">Earlier</string>
-    <!-- A history entry's second line: its address, then when it was visited. -->
+    <!-- A history entry's second line: when it was visited, then its address, which may be long. -->
     <string name="history_entry_subtitle">%1$s · %2$s</string>
     <string name="history_delete_one">Remove %1$s from history</string>
     <string name="history_empty">No history yet</string>
+    <string name="history_empty_detail">Pages you visit appear here</string>
     <string name="history_no_matches">No history matches</string>
+    <string name="history_no_matches_detail">Search looks at titles and addresses</string>
     <string name="history_clear">Clear browsing data</string>
     <string name="history_clear_confirm">Clear</string>
     <string name="history_clear_history">Browsing history</string>

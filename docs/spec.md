@@ -294,12 +294,18 @@ strip or the tab switcher, shows the one that is there instead of adding another
 Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or
 from its content once that is at the end being pulled against **(default)**.
 
-Two sheets opened from the menu, on thick glass:
+These and Downloads share one layout **(default)**: rows on groups of tiles, let into the sheet's thick glass;
+what is used every day in a dock at the sheet's foot, within the thumb's reach (search, the way back out of a
+folder, Add); and what is not at the top (a menu, Clear browsing data). A list dissolves into the glass at its
+ends. Rows make room and close up as others come and go. With reduced motion things fade, and nothing slides.
 
-- **Bookmarks**: a search field, the open folder's folders and then its bookmarks, each by name, and a
+Two sheets opened from the menu:
+
+- **Bookmarks**: search, the open folder's folders (two beside each other on a wide sheet) and then its
+  bookmarks, each by name, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
-  - **Folders nest** to any depth. A tap opens one, and its path above the list, Back or the header's
+  - **Folders nest** to any depth. A tap opens one, coming in from the end, and the path under its name, Back or the dock's
     arrow leads out again, before Back closes the sheet. A folder can be added, renamed, moved with all
     that is in it (never into itself) and deleted. A bookmark's dialog chooses its folder, or
     makes a new one on the way **(default)**.
@@ -313,7 +319,7 @@ Two sheets opened from the menu, on thick glass:
     name, skips addresses their folder already has and anything that is not a web page, and says how many
     of each. It is all or nothing, and can be cancelled **(default)**.
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
-  Earlier, with search, delete by button or swipe, and **Clear browsing data**: history
+  Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
   and finished downloads). Either clears cached site icons, but for open tabs' sites. Open
   tabs and pinned shortcuts are never cleared **(default)**.
@@ -470,9 +476,9 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
 - **Downloads** save the response the engine already received into the public Downloads folder
   (`MediaStore`), fetching nothing twice, so files behind a sign-in or a form and `blob:` and `data:`
   files save too. A Downloads list in the app, a sheet opened from the menu like Bookmarks and
-  History, shows their progress, and so does the bar, which also says when one starts, finishes or fails (see
-  *While something is going on*). While it cannot, as under a sheet or Settings or while editing, a
-  toast says it instead, never both. One the user cancels ends without a word **(default)**.
+  History, shows their progress and checks off one that finishes in sight. The bar shows it too, and says when one
+  starts, finishes or fails (see *While something is going on*). While it cannot, as under a sheet or Settings or
+  while editing, a toast says it instead, never both. One the user cancels ends without a word **(default)**.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
   unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
   once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
