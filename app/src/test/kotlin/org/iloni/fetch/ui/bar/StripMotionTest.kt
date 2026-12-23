@@ -17,7 +17,8 @@ class StripMotionTest {
         extent: Int,
         group: TabStripGroup? = null,
         title: String = id,
-    ) = SizedEntry(StripEntry.Chip(TabStripItem(id, title, isActive = false, group = group)), extent)
+        isActive: Boolean = false,
+    ) = SizedEntry(StripEntry.Chip(TabStripItem(id, title, isActive, group = group)), extent)
 
     private fun label(extent: Int) = SizedEntry(StripEntry.Label(group), extent)
 
@@ -54,6 +55,23 @@ class StripMotionTest {
         assertEquals(listOf(160, 55), move.layout.extents)
         // Down to less than the gap there is nothing of the entry itself.
         assertEquals(0, move.to(0.05f).layout.width(1))
+    }
+
+    @Test
+    fun aTabShownAtTheEndClosesUpWhereItStoodAndGrowsThere() {
+        val open = StripMove.at(listOf(chip("a", 110), chip("new", 110), chip("b", 110, isActive = true)), gapPx = 10)
+        val move = open.toward(listOf(chip("a", 110), chip("b", 110), chip("new", 110, isActive = true)))
+        assertEquals(listOf("a", "trace:new", "b", "new"), move.keys)
+        assertEquals("nothing jumps", listOf(110, 110, 110, 0), move.layout.extents)
+        move.to(0.5f)
+        assertEquals(listOf(110, 55, 110, 55), move.layout.extents)
+
+        // Another one shown there meanwhile leaves no second trace of either.
+        val next = move.toward(listOf(chip("b", 110), chip("new", 110), chip("a", 110, isActive = true)))
+        assertEquals(listOf("trace:a", "trace:new", "b", "new", "a"), next.keys)
+        val back = next.toward(listOf(chip("b", 110), chip("a", 110), chip("new", 110, isActive = true)))
+        assertEquals(back.keys.distinct(), back.keys)
+        assertEquals(listOf("b", "a", "new"), back.landed.keys)
     }
 
     @Test

@@ -106,10 +106,12 @@ class GestureChoicesScreenTest {
         }
     }
 
-    /** A tab at the middle of three pages, so it can go back and forward. */
+    /** A tab at the middle of three pages, so it can go back and forward, after one with a page of its own. */
     private fun pageWithHistory(isPrivate: Boolean = false): FakeEngineSession {
         lateinit var session: FakeEngineSession
         compose.runOnIdle {
+            controller.openSession().loadUrl(url(0))
+            engine.session.finishLoading(title = "0")
             controller.openTab(url(1), isPrivate = isPrivate)
             session = engine.session
             session.finishLoading(title = "1")
@@ -500,8 +502,11 @@ class GestureChoicesScreenTest {
             assertEquals(3, tabs.normalTabs.size)
             compose.activity.onBackPressedDispatcher.onBackPressed()
         }
+        // The new tab is still there: the URL pill's swipe has the address ready in it again.
+        node(ADDRESS_FIELD_TAG).assertDoesNotExist()
         swipeUp()
-        compose.runOnIdle { assertEquals(4, tabs.normalTabs.size) }
+        node(ADDRESS_FIELD_TAG).assertExists()
+        compose.runOnIdle { assertEquals(3, tabs.normalTabs.size) }
     }
 
     @Test

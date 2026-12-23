@@ -52,7 +52,8 @@ import org.iloni.fetch.ui.tabs.TabPictures
  *
  * The page gives way to a [back] gesture that will take a step in its tab ([pageBack]).
  *
- * [newTabPage] draws Fetch's own page over a blank one. [onCover] tells, for the active tab,
+ * [newTabPage] draws Fetch's own page over a blank one. While one [comes in][newTabArriving], the engine's
+ * blank surface under it is left out: it would hide what the page grows over. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
  */
 @Composable
@@ -68,6 +69,7 @@ internal fun PageStage(
     newTabPage: @Composable (content: PageContent, isActive: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     split: SplitView = remember { SplitView() },
+    newTabArriving: Boolean = false,
     onFocusPane: (tabId: String) -> Unit = {},
     back: BackPreview? = null,
 ) {
@@ -131,7 +133,7 @@ internal fun PageStage(
                             onFocus = { layer.content.tabId?.let(onFocusPane) },
                         ).leaving(!isLive),
                 ) {
-                    if (session != null) {
+                    if (session != null && !(newTabArriving && content.showsNewTabPage)) {
                         // The page stays clear of the status bar, which shows the page's top edge
                         // blurred under glass, until the page goes fullscreen.
                         FetchTopSafeArea(

@@ -162,7 +162,7 @@ class BrowserController(
     private val pendingStates = mutableMapOf<String, String>()
 
     /** The same for suspended private tabs, in the engine's own form, which has no way to disk. */
-    private val privateSnapshots = mutableMapOf<String, EngineSessionSnapshot>()
+    private val privateSnapshots = mutableMapOf<String, PrivateSnapshot>()
 
     /** Tabs in the order they were last shown, the latest at the end. */
     private val shownOrder = LinkedHashSet<String>()
@@ -308,6 +308,32 @@ class BrowserController(
         if (select) syncActiveSession()
         if (!isPrivate) stripChanged()
         return tab.id
+    }
+
+    /**
+     * Shows a new tab page, in private mode or not, for the address bar to use: the one that is open
+     * already ([newTabToReuse]), or else a new one. Never one of the tabs [closing], which are only still
+     * open for the user to bring back. Returns the tab's id.
+     */
+    fun openNewTabPage(
+        isPrivate: Boolean = mutableTabs.value.isPrivate,
+        closing: Set<String> = emptySet(),
+    ): String {
+        val tab =
+            mutableTabs.value.newTabToReuse(isPrivate) { it.id !in closing && isUnused(it) }
+                ?: return openTab(isPrivate = isPrivate)
+        captureLeaving { mutableTabs.update { it.reusing(tab) } }
+        syncActiveSession()
+        if (!isPrivate) stripChanged()
+        return tab.id
+    }
+
+    /** Whether [tab] is a new tab page that nothing was ever done with: no page before or after it, none on its way. */
+    private fun isUnused(tab: TabModel): Boolean {
+        if (!tab.isBlank || tab.id in pendingStates) return false
+        privateSnapshots[tab.id]?.let { return it.isUnused }
+        val liveTab = live[tab.id] ?: return true
+        return !liveTab.wasAskedToLoad && liveTab.session.state.value.isUnused
     }
 
     /** Puts a new [tab] in its set, after its opener and in its group, or at the end. */
@@ -771,9 +797,18 @@ class BrowserController(
         /** The user's choice, while the reload it started may still redirect to another site. */
         var choice: LayoutChoice? = null
 
+        /** An address was sent to it: until the engine reports that page, the tab only looks blank. */
+        var wasAskedToLoad = false
+
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
     }
+
+    private class PrivateSnapshot(
+        val state: EngineSessionSnapshot,
+        /** Of a new tab page that nothing was done with: the engine has a state for those too. */
+        val isUnused: Boolean,
+    )
 
     private class LayoutChoice(
         val desktop: Boolean,
@@ -800,7 +835,7 @@ class BrowserController(
         val snapshot = privateSnapshots.remove(tab.id)
         val saved = pendingStates.remove(tab.id)
         val restored =
-            (snapshot != null && session.restore(snapshot)) || (saved != null && session.restoreState(saved))
+            (snapshot != null && session.restore(snapshot.state)) || (saved != null && session.restoreState(saved))
         if (!restored && !tab.isBlank) session.loadUrl(tab.url)
         return session
     }
@@ -1016,12 +1051,13 @@ class BrowserController(
         val snapshot = session.snapshot()
         if (live[id] !== liveTab || !maySuspend(id)) return
         val tab = mutableTabs.value.find(id) ?: return
+        val isUnused = isUnused(tab)
         if (tab.isPrivate) {
             // Without a state there is only the address to go back to: better left open.
             if (snapshot == null && !tab.isBlank) return
-            if (snapshot != null) privateSnapshots[id] = snapshot
+            if (snapshot != null) privateSnapshots[id] = PrivateSnapshot(snapshot, isUnused)
         } else {
-            val saved = session.saveState()
+            val saved = session.stateToSave()
             if (saved == null && !tab.isBlank) return
             if (saved != null) pendingStates[id] = saved
             changedTabs += id
@@ -1114,7 +1150,10 @@ class BrowserController(
         isPrivate: Boolean,
         url: String,
     ) {
-        live.values.firstOrNull { it.session === this }?.choice = null
+        live.values.firstOrNull { it.session === this }?.let {
+            it.choice = null
+            it.wasAskedToLoad = true
+        }
         setDesktopMode(desktopModeFor(isPrivate, siteOrigin(url)))
         loadUrl(url)
     }
@@ -1379,7 +1418,7 @@ class BrowserController(
             title = title,
             position = position,
             isActive = isActive,
-            sessionStateJson = live[id]?.session?.saveState() ?: pendingStates[id],
+            sessionStateJson = live[id]?.session?.stateToSave() ?: pendingStates[id],
             thumbnailPath = thumbnails.savedPath(id),
             updatedAtEpochMs = now,
             groupId = groupId,
@@ -1441,10 +1480,16 @@ class BrowserController(
     }
 }
 
+/** A blank page with none before or after it. */
+private val EngineSessionState.isUnused: Boolean get() = isBlank && !canGoBack && !canGoForward
+
+/** The state to restore the tab from. The engine has one even for a session that never showed a page. */
+private fun EngineSession.stateToSave(): String? = if (state.value.isUnused) null else saveState()
+
 // State transitions, pure.
 
 /** Shows [tab], switching to its set. */
-private fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState =
+internal fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState =
     if (tab.isPrivate) {
         copy(mode = BrowsingMode.Private, activePrivateTabId = tab.id)
     } else {
