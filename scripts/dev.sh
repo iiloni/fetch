@@ -514,7 +514,8 @@ case "$command" in
         require_toolchain
         wait_for_turn check
         static_checks
-        gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug "$@"
+        gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
+            compileDevDebugAndroidTestKotlin "$@"
         ;;
     test)
         require_toolchain

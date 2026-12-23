@@ -1,5 +1,7 @@
 package org.iloni.fetch.e2e
 
+import android.content.ContentResolver
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -61,25 +63,28 @@ class DownloadTest {
                 announcedLength = announcedLength,
             )
         }
-        val link = "<a href='/$name' style='position: fixed; inset: 0'>Download</a>"
+        val link = "<a href='/$name' style='position: fixed; inset: 0'>The file</a>"
         fetch.open(site.page("/", "Files", link))
-        fetch.tapPage(0.5f, 0.4f)
+        fetch.tapPage(0.5f, 0.35f)
         fetch.awaitShown(fetch.labelled(R.string.download_confirm_title))
-        fetch.tap(fetch.labelled(R.string.download_confirm_download).clickable(true))
+        fetch.tap(fetch.labelled(R.string.download_confirm_download))
         fetch.await("the download has ended") { items().singleOrNull()?.status?.isFinished == true }
         return items().single()
     }
 
-    private fun items(): List<DownloadItem> = runBlocking { fetch.container.downloadManager.items.first() }
+    private fun items(): List<DownloadItem> {
+        val downloads = fetch.container.downloadManager
+        return runBlocking { downloads.items.first() }
+    }
 
     /** The files in Downloads, unfinished ones included, whose names start with [prefix]. */
     private fun filesNamed(prefix: String): List<String> {
         val name = MediaStore.Downloads.DISPLAY_NAME
         val query =
-            android.os.Bundle().apply {
+            Bundle().apply {
                 putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
-                putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "$name LIKE ?")
-                putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$prefix%"))
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "$name LIKE ?")
+                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$prefix%"))
             }
         return resolver
             .query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(name), query, null)

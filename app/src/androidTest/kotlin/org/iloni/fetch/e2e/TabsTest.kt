@@ -1,5 +1,6 @@
 package org.iloni.fetch.e2e
 
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.BySelector
 import org.iloni.fetch.R
@@ -30,14 +31,15 @@ class TabsTest {
         fetch.tap(tabCount(2))
         fetch.tap(fetch.labelled("First"))
         fetch.awaitPage(first)
-        fetch.awaitPageShows(0x1E8C50)
+        fetch.awaitPageShows(Color.rgb(0x1E, 0x8C, 0x50))
 
         fetch.tap(tabCount(2))
         fetch.tap(fetch.labelled("Second"))
         fetch.awaitPage(second)
-        fetch.awaitPageShows(0x2850C8)
+        fetch.awaitPageShows(Color.rgb(0x28, 0x50, 0xC8))
 
-        assertEquals("neither page loaded again", listOf(1, 1), listOf("/first", "/second").map { site.requestsFor(it).size })
+        assertEquals("the first page never loaded again", 1, site.requestsFor("/first").size)
+        assertEquals("the second page never loaded again", 1, site.requestsFor("/second").size)
     }
 
     @Test

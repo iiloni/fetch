@@ -451,21 +451,28 @@ self-updater reads. `app/build.gradle.kts` signs preview and stable release buil
 `ANDROID_KEYSTORE_PATH` and its passwords and alias are set and such a task is requested.
 `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
-any Kotlin or compileSdk raise it needs. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
+any Kotlin or compileSdk raise it needs. `e2e.yml` runs the end-to-end tests on a KVM emulator on
+pushes to `main` and by hand for any branch (`gh workflow run e2e.yml --ref <branch>`); it is not a
+required check. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
 the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version, and flags
 upstream changes to the files `detector.js` and `sites.js` are ported from.
+`app/src/androidTest` has the end-to-end tests (`org.iloni.fetch.e2e`), the only ones with the real
+engine, its surface and Android under them: `./scripts/dev.sh e2e` (`scripts/e2e.py`) runs each in a
+new process of a cleared Fetch Dev, on an offline emulator of its own. `FetchDriver` acts as a user
+does (UI Automator's touches, controls found by what assistive technology is told) and reads the
+display's own pixels; `FixtureSite` is the website they browse, a server inside the test process.
 Update this section as features land, rather than describing what is planned.
 
 ## Layout
 
 | Path | What lives there |
 | --- | --- |
-| `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's default launcher entry. |
+| `app` | The application module: `org.iloni.fetch`, flavors per channel, `src/<channel>/res` for each channel's default launcher entry, `src/androidTest` for the end-to-end tests. |
 | `core/design` | Tokens, theme, type (bundled fonts in `res/font`), shapes, motion, haptics, Haze glass. No engine or data dependencies. |
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `e2e.py` (the end-to-end runs), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log, the bookmark file formats (`bookmark-files.md`) and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
@@ -503,6 +510,20 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
   `devDebug`, reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the
   Gradle files (`inotifywait`, else `scripts/watch-sources.py` polls) until Ctrl+C. A failed
   build waits for the next save. It does not combine with `--static`.
+- `./scripts/dev.sh e2e [filter]`: the end-to-end tests, on a headless emulator that the run creates,
+  starts and removes, whatever way it ends. It needs KVM and the `android-36` `google_apis` `x86_64`
+  system image. `filter` picks tests by part of their `Class#name`, `--repeat <n>` runs them n times.
+  - **Run it** before a PR that touches the engine adapter, a page's surface or cover, tabs and
+    sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these
+    tests but does not run them.
+  - **Add to it** when something only the real engine or Android can show was wrong or is at stake:
+    a unit test with the fake engine comes first wherever it can fail for the same reason. Wait with
+    `await`, never a fixed sleep, check what is on the glass or what the site received, and show
+    that the test fails without the change.
+  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 5 GB of memory,
+    and every other end-to-end run waits for it); end with `./scripts/dev.sh e2e --stop`.
+  - A failure leaves its screenshot, accessibility tree, browser state and logcat in
+    `app/build/reports/e2e`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
   `adb devices` first and keep at most one worker emulator running at a time. Always name an
   emulator with `--target` or `ANDROID_SERIAL`; `dev.sh android` prefers a physical device.
@@ -603,6 +624,9 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
   `kotlin-stdlib`). Check it when moving GeckoView.
 - GeckoView allows one `GeckoRuntime` per process. Only `AppContainer` creates the engine,
   and the runtime starts lazily with the first session; never start it from a test.
+- Never run Gradle's `connected*` or `install*` tasks: they act on every attached device, and
+  connected tests uninstall Fetch Dev afterwards, with its tabs and settings. `dev.sh e2e` only
+  assembles with Gradle and names its emulator in every adb command.
 - App tests run under `TestFetchApplication`, whose container uses `FakeBrowserEngine` from
   `:core:engine`'s test fixtures, so Robolectric never loads GeckoView. `EngineSurface`
   shows an empty tagged box for a fake session.
@@ -618,8 +642,8 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
 - Read a `WebResponse.body` in blocks: its single-byte `read()` does not return a byte. Neither
   closing it nor an interrupt ends a read already waiting (`READ_TIMEOUT_MS`, five minutes at most), so never wait for one to
   cancel (`FetchDownloadManager.copy`).
-- The Android SDK packages are installed in `ci.yml`, `release.yml`, `geckoview-bump.yml` and
-  `darkreader-bump.yml`; move all four with `compileSdk` or the build tools.
+- The Android SDK packages are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml`
+  and `darkreader-bump.yml`; move all five with `compileSdk` or the build tools.
 - Launcher icons in `app/src/main/res` are generated; `check` refuses hand edits, and copies in a
   channel's source set, which would override them. Change `branding/` (the owner's package) and
   run `./scripts/dev.sh icons`.

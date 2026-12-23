@@ -43,6 +43,9 @@ class FetchDriver : TestWatcher() {
     val container: AppContainer get() = context.appContainer
     val session: EngineSession? get() = container.browser.session.value
     val page: EngineSessionState get() = session?.state?.value ?: EngineSessionState()
+
+    /** How far down the page is scrolled, in its own pixels. */
+    val scrollY: Int get() = session?.scroll?.value?.scrollY ?: 0
     val width: Int get() = device.displayWidth
     val height: Int get() = device.displayHeight
 
@@ -149,7 +152,7 @@ class FetchDriver : TestWatcher() {
         label: BySelector,
         text: String,
     ) {
-        await("$label takes text") { device.findObject(label.focused(true)) != null }
+        await("$label takes text") { device.hasObject(By.copy(label).focused(true)) }
         device.findObject(label).text = text
     }
 
@@ -250,6 +253,10 @@ class FetchDriver : TestWatcher() {
         const val POLL_MS = 50L
         const val COLOR_TOLERANCE = 12
 
-        val PAGE_POINTS = listOf(0.1f to 0.15f, 0.9f to 0.15f, 0.5f to 0.4f, 0.1f to 0.65f, 0.9f to 0.65f)
+        /**
+         * Above the bar and the banner over it: offline, as the tests are, Fetch says that uBlock
+         * Origin is waiting for a connection.
+         */
+        val PAGE_POINTS = listOf(0.1f to 0.2f, 0.9f to 0.2f, 0.5f to 0.35f, 0.1f to 0.5f, 0.9f to 0.5f)
     }
 }

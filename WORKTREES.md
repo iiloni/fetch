@@ -7,7 +7,7 @@ agents can work side by side, each in its own worktree.
 ## Taking turns
 
 Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). With `flock`
-installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `android` run one at a time
+installed, `./scripts/dev.sh check`, `test`, `lint`, `build`, `android` and `e2e` run one at a time
 per worktree, and those runs take turns for a host test slot. The slots are shared with
 Catch, Throw and Bounce: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
 default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). The run
@@ -27,6 +27,14 @@ host slot.
 `android` takes a slot (and this checkout's lock) only for each Gradle build and releases it
 before installing on the device, so neither a slow install nor an `android --watch` session
 left open keeps other runs waiting.
+
+`e2e` holds its slot from the build until its emulator is gone, as the emulator takes 4 to 5 GB
+beside Gradle's daemons. Only one emulator may run on a host, so before it joins any queue for a
+slot it waits for other Fetch runs with one (`fetch-emulator.lock` in the same directory) and then
+for any other emulator, whoever started it. It starts nothing with less than 8 GB of memory
+available. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
+waits for it: stop it with `./scripts/dev.sh e2e --stop` as soon as you are done, and before
+removing the worktree. Emulator files are in `~/.cache/fetch-e2e` while a run lasts.
 
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer

@@ -28,11 +28,11 @@ class FindInPageTest {
 
         fetch.tap(fetch.described(R.string.find_next))
         awaitMatch(2)
-        assertEquals("the second match was in view already", 0, fetch.session?.scroll?.value?.scrollY)
+        assertEquals("the second match was in view already", 0, fetch.scrollY)
 
         fetch.tap(fetch.described(R.string.find_next))
         awaitMatch(3)
-        fetch.await("the page scrolled to the last match") { (fetch.session?.scroll?.value?.scrollY ?: 0) > 0 }
+        fetch.await("the page scrolled to the last match") { fetch.scrollY > 0 }
 
         // Past the last one it starts over, and before the first it ends up at the last.
         fetch.tap(fetch.described(R.string.find_next))

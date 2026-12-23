@@ -369,8 +369,6 @@ def prepare(emulator: Emulator):
         # Another app's crash or slow start is not to cover Fetch.
         "settings put global hide_error_dialogs 1",
         "settings put secure immersive_mode_confirmations confirmed",
-        # Text is set through accessibility; the keyboard would only move things about.
-        "settings put secure show_ime_with_hard_keyboard 0",
         "wm dismiss-keyguard",
     ):
         emulator.shell(command)
