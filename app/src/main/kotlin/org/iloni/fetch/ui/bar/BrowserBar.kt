@@ -248,7 +248,7 @@ class BarAnchor {
 
     /**
      * Buttons of the bar that step aside for now, for something going on ([AddressStandIn], [BarActivities]):
-     * the menu has them meanwhile. They are still among the [buttons], as they are soon back.
+     * the menu has them meanwhile, and Back and Forward float. They are still among the [buttons], as they are soon back.
      */
     var yielding: Set<BarAction> by mutableStateOf(emptySet())
         internal set
@@ -367,9 +367,11 @@ fun BrowserBar(
         // An action this browser has no use for (Downloads, on a screen without them) takes no place.
         val offered = pinned.filter { it.isControl || it in pageActions }
         val offeredCount = offered.size.coerceAtMost(form.capacity)
+        val restingWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
+        val shownButtons = offered.fitting(form.buttonsThatFit(restingWidth))
         val restingUrlPill = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
         // With the user's own Downloads button on the bar, that is the ring.
-        val ownsDownloads = BarAction.Downloads in offered.fitting(form.capacity)
+        val ownsDownloads = BarAction.Downloads in shownButtons
         val beside = if (ownsDownloads) activities.copy(downloads = null) else activities
         val urlPillTarget =
             spacing.urlPillWidth(
@@ -382,9 +384,7 @@ fun BrowserBar(
         val urlPillWidth =
             morphAcrossTiers(urlPillTarget, if (standIn != null) STAND_IN_SHAPE else beside.count, motion.bar())
         val compactWidth = spacing.fullBarWidth(BarForm.Pill, maxWidth, offeredCount)
-        val restingWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
         val fullWidth = if (form == BarForm.OneRow) urlPillWidth else restingWidth
-        val shownButtons = offered.fitting(form.buttonsThatFit(restingWidth))
         val aloneWidth = if (form == BarForm.OneRow) urlPillWidth else compactWidth
         val room =
             form.roomFor(
@@ -560,11 +560,14 @@ fun BrowserBar(
                     // Lifted with the Compact pill by a swipe up, never pushed down into it.
                     .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) },
         ) {
+            // One that steps aside on the bar floats meanwhile, as it does off the bar.
+            fun floats(action: BarAction) = action !in shownButtons || action in room.yielding
+            val floating = floats(BarAction.Back) || floats(BarAction.Forward)
             NavigationPill(
-                visible = navigation.shown && mode == BarMode.Browsing && !offScreen,
+                visible = floating && navigation.shown && mode == BarMode.Browsing && !offScreen,
                 towardLeft = navOnLeft,
-                canGoBack = navigation.canGoBack.takeUnless { BarAction.Back in shownButtons },
-                canGoForward = navigation.canGoForward.takeUnless { BarAction.Forward in shownButtons },
+                canGoBack = navigation.canGoBack.takeIf { floats(BarAction.Back) },
+                canGoForward = navigation.canGoForward.takeIf { floats(BarAction.Forward) },
                 onBack = actions.onBack,
                 onForward = actions.onForward,
                 modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
@@ -1051,7 +1054,7 @@ private fun BrowsingRow(
                 }
 
                 is AddressStandIn.Media -> {
-                    MediaStandIn(shown.media, shown.actions, tooltips)
+                    MediaStandIn(shown.media, shown.actions, tooltips, live)
                 }
             }
         }
@@ -1092,7 +1095,7 @@ private fun RowScope.ActivityButtons(
 
 /** [value], or the last there was once there is none. */
 @Composable
-private fun <T : Any> rememberLast(value: T?): T? {
+internal fun <T : Any> rememberLast(value: T?): T? {
     val last = remember { arrayOfNulls<Any>(1) }
     if (value != null) last[0] = value
     @Suppress("UNCHECKED_CAST")

@@ -170,10 +170,22 @@ class TextSelectionScreenTest {
                 exported = true
             },
         )
-        packages.addIntentFilterForActivity(
-            app,
-            IntentFilter(Intent.ACTION_PROCESS_TEXT, "text/plain").apply { addCategory(Intent.CATEGORY_DEFAULT) },
+        val guarded = ComponentName(app.packageName, "com.example.translator.OnlyForItsMaker")
+        packages.addOrUpdateActivity(
+            ActivityInfo().apply {
+                packageName = guarded.packageName
+                name = guarded.className
+                nonLocalizedLabel = "Not for Fetch"
+                exported = true
+                permission = "com.example.translator.ITS_MAKERS"
+            },
         )
+        for (activity in listOf(app, guarded)) {
+            packages.addIntentFilterForActivity(
+                activity,
+                IntentFilter(Intent.ACTION_PROCESS_TEXT, "text/plain").apply { addCategory(Intent.CATEGORY_DEFAULT) },
+            )
+        }
         show()
         val session = open().also { it.pageText = "the whole page" }.selected()
         node(SELECTION_MORE_TAG).performClick()
@@ -189,6 +201,7 @@ class TextSelectionScreenTest {
                 ).fetchSemanticsNodes()
                 .isNotEmpty()
         }
+        compose.onNodeWithText("Not for Fetch").assertDoesNotExist()
         compose.onNodeWithText("Translate").performClick()
         compose.waitForIdle()
         val started = shadowOf(compose.activity.application).nextStartedActivity

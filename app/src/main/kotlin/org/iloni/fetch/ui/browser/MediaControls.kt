@@ -14,6 +14,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaTarget
@@ -71,6 +74,14 @@ internal fun rememberMediaControls(
     val session = current?.session
     val isPlaying = current?.media?.isPlaying == true
 
+    // A page may only change its title once its next song is playing. With its session, so that one
+    // tab's title never passes for another's.
+    val pages =
+        remember(session) {
+            session?.state?.distinctUntilChangedBy { it.title to it.url }?.map { session to it } ?: emptyFlow()
+        }
+    val page by pages.collectAsStateWithLifecycle(null)
+
     // Media that is only paused when it is first seen has its own controls in the page.
     var recent by remember(session) { mutableStateOf(isPlaying) }
     LaunchedEffect(session, isPlaying) {
@@ -83,7 +94,10 @@ internal fun rememberMediaControls(
     }
     controls.media =
         current?.takeIf { isPlaying || recent }?.let {
-            val (title, subtitle) = it.labels(context, named = !it.session.isPrivate || showsPrivate)
+            val named = !it.session.isPrivate || showsPrivate
+            val latest = page?.takeIf { (of) -> of === it.session }?.second
+            val (title, subtitle) =
+                if (latest != null) it.labels(context, named, latest) else it.labels(context, named)
             MediaChrome(
                 title = title,
                 subtitle = subtitle,

@@ -337,6 +337,23 @@ class DownloadsOnBarScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w300dp-h914dp")
+    fun withoutRoomForTheUsersButtonTheRingHasItsOwn() {
+        val own =
+            BarButtons(
+                before = emptyList(),
+                after = listOf(BarAction.Share, BarAction.Downloads, BarAction.Tabs, BarAction.Menu),
+            )
+        show { it.copy(customBarButtons = mapOf(BarForm.Pill to own)) }
+        assertEquals(false, exists(barButtonTag(BarAction.Downloads)))
+        save()
+        await { exists(DOWNLOAD_NOTICE_TAG) }
+        dismissNotice()
+
+        assertEquals(true, exists(DOWNLOADS_BUTTON_TAG))
+    }
+
+    @Test
     fun severalDownloadsShareTheRing() {
         fun item(
             status: DownloadStatus,

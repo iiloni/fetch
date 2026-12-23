@@ -73,7 +73,7 @@ collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and 
 (`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
 (spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
 drawn by `StandIns.kt` in the address's place, while `BarActivities` are the small media and download buttons before the address; `BarForm.roomFor` says which of the
-user's own buttons step aside, `BarAnchor.yielding`, which the menu then has; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
+user's own buttons step aside, `BarAnchor.yielding`, which the menu then has, or `NavigationPill` for Back and Forward; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
 `ui/browser` feeds them: `MediaControls` from the media the notification has, `DownloadControls.kt`, whose `DownloadProgress` is read only while drawing the ring, and
 `TextSelection.kt`, with other apps' `ACTION_PROCESS_TEXT` in an `OverflowMenu` over `BarAnchor.moreButton`; `showsPrivate` decides whether a private tab's
 media or file is named), suggestions while typing (`AddressSuggestions`: a thick-glass
@@ -259,7 +259,7 @@ the progress of all downloads being saved and a Cancel, one for each that finish
 file, or failed; a tap on the others opens the Downloads sheet through `requestList`, and private
 downloads are never named), whose `DownloadService`, a `dataSync` foreground service, keeps the
 process running and awake while `FetchDownloadManager.isSaving`, and `MediaSessionBridge`, which follows the tab
-`MediaPlaybackTracker` (one in `AppContainer`, shared with the bar's controls) picks into a platform `MediaSession`, a media notification
+`MediaPlaybackTracker` (one in `AppContainer`, shared with the bar's controls; `pauseAll` when the audio is lost) picks into a platform `MediaSession`, a media notification
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
 microphone and location for sites the user allows, picture-in-picture for the

@@ -112,7 +112,7 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 - **What comes first**: editing the address and Find in page keep the bar, then selected text, then a download's notice, then
   the media controls. The others wait or keep to their buttons; none closes what the user is doing **(default)**.
 - **The user's own buttons stay** where there is room. Where there is not, the last of them step aside and
-  are in the menu meanwhile. A pill with room for one more button shows the media's rather than the download's, as the
+  are in the menu meanwhile, and Back and Forward on their floating pill. A pill with room for one more button shows the media's rather than the download's, as the
   notices and Android's notification tell of that **(default)**. The unfolded row's URL pill grows for them, up to half the row.
 - **A collapsed bar** shows on the mini-pill that media plays or how far a download is. For selected text and a notice it
   comes back with nothing but those, the tab count and the menu, a hidden bar too, and collapses again after **(default)**.
@@ -486,7 +486,8 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
   shows a generic title on the lock screen **(default)**. The bar has the controls of the same media as the
-  lock screen, in whichever tab it plays (see *While something is going on*). In split view a fullscreen page covers both
+  lock screen, in whichever tab it plays (see *While something is going on*). When another app takes the audio, or the
+  headphones go, every tab pauses. In split view a fullscreen page covers both
   panes, and only the focused one is shown in picture-in-picture.
 - **Data stays local.** History, bookmarks, tabs and their groups, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be

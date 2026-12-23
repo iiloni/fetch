@@ -19,6 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -38,7 +41,9 @@ import org.iloni.fetch.ui.bar.MEDIA_TOGGLE_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_MEDIA_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.NAV_BACK_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
@@ -199,13 +204,33 @@ class MediaControlsScreenTest {
         openControls()
         // Not by the media's own title, which Gecko keeps to itself in private browsing.
         node(MEDIA_TITLE_TAG).assertTextContains("Radio")
+        compose.runOnUiThread { session.update { it.copy(title = "Next song") } }
+        compose.mainClock.advanceTimeBy(100)
+        node(MEDIA_TITLE_TAG).assertTextContains("Next song")
 
         compose.mainClock.autoAdvance = true
         open("example.com")
         openControls()
         node(MEDIA_TITLE_TAG).assertTextContains("Playing in a private tab")
-        compose.onNodeWithText("Radio", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Next song", substring = true, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText("secret.example", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h914dp")
+    fun aBackButtonThatStepsAsideFloatsMeanwhile() {
+        val own = BarButtons(before = listOf(BarAction.Back), after = listOf(BarAction.Tabs, BarAction.Menu))
+        show(WindowGeometry(widthDp = 360f, heightDp = 914f)) {
+            it.copy(customBarButtons = mapOf(BarForm.Pill to own))
+        }
+        val session = open("example.com")
+        node(barButtonTag(BarAction.Back)).assertExists()
+        node(NAV_BACK_TAG).assertDoesNotExist()
+
+        session.play()
+        compose.waitForIdle()
+        node(barButtonTag(BarAction.Back)).assertDoesNotExist()
+        node(NAV_BACK_TAG).assertExists()
     }
 
     @Test

@@ -25,22 +25,27 @@ internal data class TextApp(
 internal fun rememberTextApps(selected: Boolean): List<TextApp> {
     val context = LocalContext.current
     val apps by produceState(emptyList<TextApp>(), context, selected) {
-        if (selected) value = withContext(Dispatchers.IO) { textApps(context.packageManager) }
+        if (selected) value = withContext(Dispatchers.IO) { textApps(context) }
     }
     return apps
 }
 
-/** As Android's own text toolbar finds them: what is exported to Fetch, in the system's order. */
-internal fun textApps(packages: PackageManager): List<TextApp> =
-    packages
+/** As Android's own text toolbar finds them: what Fetch may start, in the system's order. */
+internal fun textApps(context: Context): List<TextApp> {
+    val packages = context.packageManager
+    return packages
         .queryIntentActivities(processText(), PackageManager.MATCH_DEFAULT_ONLY)
-        .filter { it.activityInfo.exported }
+        .filter { it.activityInfo.exported && context.holds(it.activityInfo.permission) }
         .map { found ->
             TextApp(
                 label = found.loadLabel(packages).toString(),
                 component = ComponentName(found.activityInfo.packageName, found.activityInfo.name),
             )
         }
+}
+
+private fun Context.holds(permission: String?): Boolean =
+    permission == null || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
 private fun processText() =
     Intent(Intent.ACTION_PROCESS_TEXT).addCategory(Intent.CATEGORY_DEFAULT).setType("text/plain")

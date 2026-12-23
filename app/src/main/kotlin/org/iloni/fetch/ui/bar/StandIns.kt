@@ -98,14 +98,16 @@ internal fun MediaStandIn(
     media: MediaChrome,
     actions: MediaActions,
     tooltips: HoldTooltipState?,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val onClose = { if (enabled) actions.onClose() }
     val close = stringResource(R.string.bar_media_close)
     Row(modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         PillIconButton(
             icon = if (media.isPlaying) FetchIcons.Pause else FetchIcons.Play,
             label = stringResource(if (media.isPlaying) R.string.media_pause else R.string.media_play),
-            onClick = actions.onToggle,
+            onClick = { if (enabled) actions.onToggle() },
             enabled = media.canToggle,
             tooltips = tooltips,
             modifier = Modifier.testTag(MEDIA_TOGGLE_TAG),
@@ -121,14 +123,20 @@ internal fun MediaStandIn(
                     .clickable(
                         onClickLabel = if (media.isActiveTab) close else stringResource(R.string.bar_media_show_tab),
                         role = Role.Button,
-                        onClick = if (media.isActiveTab) actions.onClose else actions.onShowTab,
-                    ).semantics { customActions = listOf(action(close, actions.onClose)) }
+                        onClick = {
+                            if (media.isActiveTab) {
+                                onClose()
+                            } else if (enabled) {
+                                actions.onShowTab()
+                            }
+                        },
+                    ).semantics { customActions = listOf(action(close, onClose)) }
                     .testTag(MEDIA_TITLE_TAG),
         )
         PillIconButton(
             icon = FetchIcons.Stop,
             label = stringResource(R.string.media_stop),
-            onClick = actions.onStop,
+            onClick = { if (enabled) actions.onStop() },
             tooltips = tooltips,
             modifier = Modifier.testTag(MEDIA_STOP_TAG),
         )

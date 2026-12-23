@@ -1071,7 +1071,8 @@ fun BrowserScreen(
                     !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered &&
                     linkMenu == null && peek == null
             val navigationShown =
-                navigationFloats &&
+                // Those stepping aside float too, for so short a while that the page leaves no room for them.
+                NAVIGATION.any { it !in buttonsForMenu } &&
                     navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
