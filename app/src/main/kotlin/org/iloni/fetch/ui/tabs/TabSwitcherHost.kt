@@ -198,6 +198,8 @@ fun TabSwitcherHost(
         snapshotFlow { pull.phase }.filter { it != SwitcherPull.Phase.Idle }.collectLatest { phase ->
             when (phase) {
                 SwitcherPull.Phase.Held -> {
+                    // It goes back to the tabs as they are now, too.
+                    leftWith = null
                     if (latestMotion.reducedMotion) return@collectLatest
                     val id = latestTabs.activeTabId
                     transition.drift.snapTo(Offset.Zero)
@@ -211,6 +213,7 @@ fun TabSwitcherHost(
                         val velocity = takeOver(transition, pull, target = 0f, latestMotion)
                         transition.startFlight(transition.heroTabId, opening = false)
                         pull.finish()
+                        pull.goesOnWith(progress)
                         progress.animateTo(0f, latestMotion.pane(FetchMotion.FRACTION_THRESHOLD), velocity)
                         transition.drift.awaitRest()
                     }

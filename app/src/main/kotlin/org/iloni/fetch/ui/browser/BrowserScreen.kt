@@ -513,7 +513,7 @@ fun BrowserScreen(
         )
     // By then the page has left the status bar to the switcher.
     val pulledFromTop by remember(switcherPull) {
-        derivedStateOf { (switcherPull.fraction ?: 0f) > PULLED_FROM_TOP }
+        derivedStateOf { switcherPull.pageAway > PULLED_FROM_TOP }
     }
 
     val barForm = barForm(tier, browserSettings.expandedBarStyle)

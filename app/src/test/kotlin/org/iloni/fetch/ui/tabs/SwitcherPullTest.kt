@@ -113,6 +113,13 @@ class SwitcherPullTest {
     }
 
     @Test
+    fun onceItIsToldToOpenSpeedingUpStillOpens() {
+        assertTrue(drag(from = 0f, down = 200f, millis = 1_000, resting = false))
+        drag(from = 200f, down = 400f, millis = 100, resting = false)
+        assertTrue(lift())
+    }
+
+    @Test
     fun turningBackUpGoesBackFromHoweverFar() {
         drag(from = 0f, down = 400f, millis = 500)
         drag(from = 400f, down = 250f, millis = 100)

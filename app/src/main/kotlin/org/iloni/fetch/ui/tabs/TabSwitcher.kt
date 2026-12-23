@@ -266,7 +266,6 @@ fun TabSwitcher(
                 Modifier
                     .fillMaxSize()
                     .switcherTransition(transition)
-                    .onPlaced { transition?.cardsPlaced(it) }
                     .fetchGlassSource(glass)
                     // Inside the source, so the dock's glass sees the new tab's page there too.
                     .underNewTab(transition?.newTab),
@@ -276,7 +275,11 @@ fun TabSwitcher(
                     transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) },
                     contentAlignment = Alignment.Center,
                     label = "switcher set",
-                    modifier = Modifier.fillMaxSize().switcherZoom(transition),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .switcherZoom(transition)
+                            .onPlaced { transition?.cardsPlaced(it) },
                 ) { private ->
                     TabGrid(
                         tabs = if (private) privateTabs else normalTabs,

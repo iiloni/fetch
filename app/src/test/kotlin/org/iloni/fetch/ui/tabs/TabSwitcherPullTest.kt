@@ -345,7 +345,6 @@ class TabSwitcherPullTest {
         assertTrue(present(TAB_SWITCHER_TAG))
     }
 
-    /** Frame by frame from [held], no step is more than a fair share of the way. */
     @Test
     fun theFirstFrameHasOnlyTheCardThePageGoesTo() {
         tabs = state((1..8).map { "t$it" }, active = "t7")
@@ -370,6 +369,49 @@ class TabSwitcherPullTest {
         hold(200)
         assertTrue("the page is in hand", hero()!!.width < page().width)
         assertEquals(5, cards())
+    }
+
+    @Test
+    fun aTabJustOpenedFromTheSwitcherGoesBackToItsPageInSight() {
+        show()
+        compose.runOnUiThread { open = true }
+        settle()
+        compose.onNodeWithTag(TAB_NEW_TAG).performClick()
+        settle()
+        hold(100)
+        val held = hero()!!
+        assertFalse(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun anotherTabPickedBeforeThePageHasLandedGrowsOutOfItsCard() {
+        show()
+        hold(200)
+        assertTrue(letGo())
+        advance(FRAME_MS * 4)
+        assertTrue("still on its way", present(TAB_HERO_TAG))
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[2].performClick()
+        advance(FRAME_MS * 2)
+        assertFalse(open)
+        assertTrue("the picked tab's page grows", present(TAB_HERO_TAG))
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun thePageIsSaidToBeAwayUntilItIsBack() {
+        show()
+        hold(100)
+        val held = pull.pageAway
+        assertTrue(held > 0f)
+        letGo()
+        advance(FRAME_MS * 3)
+        assertTrue("on its way back", pull.pageAway > 0f && pull.pageAway < held)
+        settle()
+        assertEquals(0f, pull.pageAway, 0f)
     }
 
     @Test
@@ -401,6 +443,7 @@ class TabSwitcherPullTest {
 
     private fun cards() = compose.onAllNodes(hasTestTag(TAB_CARD_TAG)).fetchSemanticsNodes().size
 
+    /** Frame by frame from [held], no step is more than a fair share of the way. */
     private fun assertPathWithoutJumps(held: Rect) {
         var last = held
         var frames = 0

@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -112,6 +113,12 @@ class SwitcherPull internal constructor(
     /** How far in the switcher is, from 0 toward 1, or null while the pull does not move it. */
     internal val fraction: Float? get() = if (isLeading) fractionAt(down * catchUp.value) else null
 
+    /** What the switcher goes back on once the finger has let go. */
+    private var goingBack by mutableStateOf<Animatable<Float, AnimationVector1D>?>(null)
+
+    /** How far the page is on its way into the switcher, under the finger or going back after it. */
+    val pageAway: Float get() = fraction ?: goingBack?.value ?: 0f
+
     private fun fractionAt(down: Float): Float = 1f - exp(-down.coerceAtLeast(0f) / reach)
 
     /**
@@ -171,8 +178,8 @@ class SwitcherPull internal constructor(
             released &&
                 when {
                     speed <= -flick * TURN_BACK -> false
-                    speed >= flick -> wasResting && down >= flickFrom
-                    else -> isArmed
+                    isArmed -> true
+                    else -> speed >= flick && wasResting && down >= flickFrom
                 }
         phase = if (opens) Phase.Opening else Phase.Returning
         return opens
@@ -206,8 +213,14 @@ class SwitcherPull internal constructor(
         catchUp.animateTo(1f, motion.quick())
     }
 
+    /** The page goes back on [progress], until the next [finish]. */
+    internal fun goesOnWith(progress: Animatable<Float, AnimationVector1D>) {
+        goingBack = progress
+    }
+
     /** The switcher has taken over from it. */
     internal fun finish() {
+        goingBack = null
         phase = Phase.Idle
         isLeading = false
         isArmed = false

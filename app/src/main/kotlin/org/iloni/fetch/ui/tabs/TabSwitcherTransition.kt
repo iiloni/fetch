@@ -25,9 +25,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -106,8 +108,8 @@ class TabSwitcherTransition internal constructor() {
     private var switcher by mutableStateOf<LayoutCoordinates?>(null)
 
     /**
-     * The cards' layer, inside the growth from the pill ([switcherTransition]): cards are
-     * measured from here, so a card measured as the switcher grows is where it will rest.
+     * The cards' layer, inside the growth from the pill ([switcherTransition]) and the zoom
+     * ([switcherZoom]): cards are measured from here, so a card measured meanwhile is where it will rest.
      */
     private var cards: LayoutCoordinates? = null
 
@@ -365,6 +367,7 @@ class TabSwitcherTransition internal constructor() {
     internal fun switcherGone() {
         switcher = null
         cards = null
+        cardBounds.clear()
         toggleBounds = null
         bulkBounds = null
     }
@@ -482,9 +485,9 @@ class TabSwitcherTransition internal constructor() {
         tabId: String,
         picture: LayoutCoordinates,
     ) {
-        // Cards are measured at rest: in flight the zoom moves them, and the zoom is worked out
-        // from where they rest.
-        if (flying) return
+        // In flight every frame moves them on screen, but not where they rest. One that comes in
+        // meanwhile, as the others do behind a finger's, is still to be measured: it can be picked.
+        if (flying && tabId in cardBounds) return
         val root = cards ?: switcher ?: return
         if (!root.isAttached || !picture.isAttached) return
         cardBounds[tabId] = root.localBoundingBoxOf(picture, clipBounds = false)
@@ -737,13 +740,15 @@ internal fun SwitcherHero(
                     val drawsLive = page != null && page.size.width > 0 && live > 0f
                     if (!drawsLive || live < 1f) drawContent()
                     if (page != null && drawsLive) {
-                        page.alpha = live
+                        // Not the layer's own alpha: the page itself is drawn from it in the same frame.
+                        val fades = live < 1f
+                        if (fades) drawContext.canvas.saveLayer(size.toRect(), Paint().apply { alpha = live })
                         // Cut as its picture is, which takes over: a wide page loses its sides to a taller card.
                         val cover = maxOf(size.width / page.size.width, size.height / page.size.height)
                         translate(left = (size.width - page.size.width * cover) / 2f) {
                             scale(cover, pivot = Offset.Zero) { drawLayer(page) }
                         }
-                        page.alpha = 1f
+                        if (fades) drawContext.canvas.restore()
                     }
                     if (transition.byFinger) {
                         // Its edge, on a page of the background's color. The card brings its own.
