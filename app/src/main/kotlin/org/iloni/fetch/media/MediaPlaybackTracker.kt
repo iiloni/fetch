@@ -37,6 +37,9 @@ class MediaPlaybackTracker(
 
     private val watched = linkedMapOf<EngineSession, Job>()
     private var bound: EngineSession? = null
+
+    /** Told to pause by [pauseAll], and not yet heard to have done so. */
+    private val silenced = mutableSetOf<EngineSession>()
     private var started = false
 
     /** Starts following the tabs; calling it again does nothing. */
@@ -50,6 +53,16 @@ class MediaPlaybackTracker(
                 choose()
             }
         }
+    }
+
+    /**
+     * Pauses whatever plays, as when another app takes the audio. Meanwhile none of it takes the
+     * controls from another tab that has paused already, which would claim the audio back.
+     */
+    fun pauseAll() {
+        val playing = watched.keys.filter { it.media.isPlaying }
+        silenced += playing
+        playing.forEach { it.pauseMedia() }
     }
 
     private fun watch(session: EngineSession) {
@@ -67,15 +80,16 @@ class MediaPlaybackTracker(
         session: EngineSession,
         media: MediaPlaybackState,
     ) {
+        if (!media.isPlaying) silenced -= session
         val holder = bound
         // Media that starts playing takes the controls from a tab that is only paused.
-        val takesOver = holder == null || holder === session || (media.isPlaying && !holder.media.isPlaying)
+        val takesOver = holder == null || holder === session || (session.isHeard && !holder.media.isPlaying)
         when {
             media.isActive && takesOver -> bound = session
             !media.isActive && holder === session -> bound = null
         }
         // Pages can play over each other: silencing one leaves the controls with what is still heard.
-        if (bound?.media?.isPlaying != true) watched.keys.lastOrNull { it.media.isPlaying }?.let { bound = it }
+        if (bound?.media?.isPlaying != true) watched.keys.lastOrNull { it.isHeard }?.let { bound = it }
         prune()
         choose()
     }
@@ -92,8 +106,13 @@ class MediaPlaybackTracker(
     private fun prune() {
         val active = activeSession.value
         val gone = watched.keys.filter { it !== active && it !== bound && !it.media.isActive }
-        for (session in gone) watched.remove(session)?.cancel()
+        for (session in gone) {
+            watched.remove(session)?.cancel()
+            silenced -= session
+        }
     }
 
     private val EngineSession.media: MediaPlaybackState get() = state.value.media
+
+    private val EngineSession.isHeard: Boolean get() = media.isPlaying && this !in silenced
 }

@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
+import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import java.net.URI
@@ -195,7 +196,7 @@ class MediaSessionBridge(
                 .build()
         if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             // A call holds the audio: the page waits rather than play over it.
-            current?.session?.pauseMedia()
+            tracker.pauseAll()
             return
         }
         focus = request
@@ -218,18 +219,18 @@ class MediaSessionBridge(
     private fun onFocusChange(change: Int) {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             abandonFocus()
-            current?.session?.pauseMedia()
+            tracker.pauseAll()
         }
     }
 
-    /** Headphones unplugged or Bluetooth gone: the page must not carry on out loud. */
+    /** Headphones unplugged or Bluetooth gone: no page must carry on out loud. */
     private val becomingNoisy =
         object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context,
                 intent: Intent,
             ) {
-                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) current?.session?.pauseMedia()
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) tracker.pauseAll()
             }
         }
 
@@ -273,9 +274,9 @@ internal fun playbackStateOf(media: MediaPlaybackState): PlaybackState {
 internal fun MediaTarget.labels(
     context: Context,
     named: Boolean,
+    page: EngineSessionState = session.state.value,
 ): Pair<String, String> {
     if (!named) return context.getString(R.string.media_private_title) to ""
-    val page = session.state.value
     val host = hostOf(page.url)
     // Of private media Gecko itself only says that "Firefox is playing media": the page's title says more.
     val told = media.takeUnless { session.isPrivate }
