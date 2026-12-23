@@ -100,7 +100,7 @@ Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill stay
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll; holding the tab count opens a new tab in the mode showing.
 Sideways swipes through the history instead have `HistorySwipes` lean the page through the system Back's `BackPreview`,
-with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, `AddressShortcut`), Find in page (query field, `3/12`
+with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, and the menu button held, each for a `BarShortcut`), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
@@ -108,7 +108,12 @@ tap setting into a policy whose upward scrolls never expand the bar, except unde
 bar expands without a haptic, and `movedTo` leaves it as it is when the focus moves between split view's panes), pull-to-refresh (`PullToRefresh`: `rememberPullToRefresh` over the
 plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
 becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
-refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), the page
+refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), or, by the user's choice (`PullDown`), pulling
+the page into the tab switcher instead (`PullToTabs`, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
+finger's way down, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
+page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and speed on
+letting go; the hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` and `NavigationStandIn` for what it leaves;
+a flick only counts on a page that had come to rest; it ends at once with a fold, another page or the app being left), the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
 tab) and its top edge live, blurred under a veil of the page's background and feathered into the
@@ -206,7 +211,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, and Pull to refresh, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, pulling down the page among them, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
@@ -353,12 +358,12 @@ top edge, blurred under a veil of the page's background and feathered into the p
 background alone without a live blur, never the theme's tint), springs and eased curves (`FetchMotion`, with `FRACTION_THRESHOLD` and `animateFractionAsState` for springs on a fraction
 that crosses the screen), the motion menus and popovers share (`rememberFetchPopover` and
 `fetchPopover`: out of the control that opened them on `FetchMotion.menu`, and back toward it with a
-Back gesture, a fade alone with reduced motion) and haptics (`FetchHaptics`), all provided by
+Back gesture, a fade alone with reduced motion; `fetchGlassFade` fades other glass without cutting its shadow off) and haptics (`FetchHaptics`), all provided by
 `FetchTheme`. `:core:engine` has the engine adapter: `BrowserEngine`, `EngineSession`
 (state, scroll and events as flows; navigation, desktop mode and dynamic toolbar calls),
 `EngineSurface` (the composable that shows a session, with a `RenderBackend` of
 `TextureView` or `SurfaceView`), their GeckoView implementations (`GeckoBrowserEngine`,
-`GeckoEngineSession`, `FetchGeckoView` for pull-to-refresh), `AddressResolver` (typed
+`GeckoEngineSession`, `FetchGeckoView`, which reports a finger pulling the page down (`PagePull`) and keeps the rest of the gesture from the page for whoever claims it), `AddressResolver` (typed
 input to URL or search, a bare dotted name loading only with a suffix `PublicSuffixes` knows: the
 Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, and local names) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the

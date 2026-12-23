@@ -78,8 +78,9 @@
     <string name="settings_gesture_off">Off</string>
     <string name="settings_unfolded_gestures_title">Unfolded gestures</string>
     <string name="settings_gesture_same">Same as above</string>
-    <string name="settings_pull_to_refresh">Pull to refresh</string>
-    <string name="settings_pull_to_refresh_detail">Pull down at the top of a page to reload it.</string>
+    <string name="settings_hold_menu">Hold the menu button</string>
+    <string name="settings_pull_down">Pull down the page</string>
+    <string name="settings_pull_down_detail">From the very top of a page.</string>
 
     <string name="settings_pill_side_title">Address Bar</string>
     <string name="settings_pill_side">Side</string>

@@ -30,11 +30,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.core.data.settings.AddressShortcut
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.SideSwipe
@@ -43,13 +43,17 @@ import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.MEDIA_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.SELECTION_COPY_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -77,6 +81,7 @@ class GestureChoicesScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
+    private val tracker = MediaPlaybackTracker(scope, controller.session)
 
     @After
     fun stopController() {
@@ -100,6 +105,7 @@ class GestureChoicesScreenTest {
                         window = window,
                         shortcuts = FakeShortcutRepository(),
                         library = fakeLibrary(),
+                        media = tracker.also { it.start() },
                     )
                 }
             }
@@ -533,8 +539,8 @@ class GestureChoicesScreenTest {
         show(
             BarGestures(
                 swipeUp = SwipeUp.Off,
-                holdAddress = AddressShortcut.Reload,
-                doubleTapAddress = AddressShortcut.History,
+                holdAddress = BarShortcut.Reload,
+                doubleTapAddress = BarShortcut.History,
             ),
             window = TABLET,
         ) { it.copy(expandedBarStyle = ExpandedBarStyle.TwoRows) }
@@ -609,7 +615,7 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksHeldAndTappedTwice() {
         show()
         val session = pageWithHistory()
-        val shortcuts = AddressShortcut.entries - AddressShortcut.Off
+        val shortcuts = BarShortcut.entries - BarShortcut.Off
         for (shortcut in shortcuts) {
             use(BarGestures(holdAddress = shortcut))
             assertEquals(LABELS.getValue(shortcut), holdLabel(ADDRESS_TAG))
@@ -630,45 +636,45 @@ class GestureChoicesScreenTest {
     }
 
     private fun assertDone(
-        shortcut: AddressShortcut,
+        shortcut: BarShortcut,
         session: FakeEngineSession,
         times: Int,
     ) {
         node(ADDRESS_FIELD_TAG).assertDoesNotExist()
         when (shortcut) {
-            AddressShortcut.CopyAddress -> {
+            BarShortcut.CopyAddress -> {
                 assertEquals(url(2), clip()?.getItemAt(0)?.text)
                 assertNull(clip()?.description?.extras)
             }
 
-            AddressShortcut.Reload -> {
+            BarShortcut.Reload -> {
                 compose.runOnIdle {
                     assertEquals(times, session.reloads)
                     session.finishLoading(title = "2")
                 }
             }
 
-            AddressShortcut.Bookmarks -> {
+            BarShortcut.Bookmarks -> {
                 closeSheet(BOOKMARKS_SHEET_TAG)
             }
 
-            AddressShortcut.History -> {
+            BarShortcut.History -> {
                 closeSheet(HISTORY_SHEET_TAG)
             }
 
-            AddressShortcut.Share -> {
+            BarShortcut.Share -> {
                 val sent = shadowOf(compose.activity).nextStartedActivity
                 assertEquals(Intent.ACTION_CHOOSER, sent.action)
             }
 
-            AddressShortcut.DesktopSite -> {
+            BarShortcut.DesktopSite -> {
                 compose.runOnIdle {
                     assertEquals(times == 1, session.state.value.desktopMode)
                     session.finishLoading(title = "2")
                 }
             }
 
-            AddressShortcut.Off -> {
+            BarShortcut.Off -> {
                 error("Nothing to do")
             }
         }
@@ -684,7 +690,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aPrivateTabsAddressIsCopiedAsSensitive() {
-        show(BarGestures(holdAddress = AddressShortcut.CopyAddress))
+        show(BarGestures(holdAddress = BarShortcut.CopyAddress))
         pageWithHistory(isPrivate = true)
         node(ADDRESS_TAG).performTouchInput { longClick() }
         assertEquals(url(2), clip()?.getItemAt(0)?.text)
@@ -693,7 +699,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun withoutAPageAShortcutForOneIsNotThere() {
-        show(BarGestures(holdAddress = AddressShortcut.CopyAddress, doubleTapAddress = AddressShortcut.Reload))
+        show(BarGestures(holdAddress = BarShortcut.CopyAddress, doubleTapAddress = BarShortcut.Reload))
         compose.waitForIdle()
         assertNull(holdLabel(ADDRESS_TAG))
         assertFalse("Reload" in offered())
@@ -701,7 +707,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun withADoubleTapASingleOneStillEdits() {
-        show(BarGestures(doubleTapAddress = AddressShortcut.Reload))
+        show(BarGestures(doubleTapAddress = BarShortcut.Reload))
         val session = pageWithHistory()
         node(ADDRESS_TAG).performClick()
         // Once no second tap has come.
@@ -712,7 +718,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aSlowSwipeFromTheAddressIsNoHold() {
-        show(BarGestures(holdAddress = AddressShortcut.Reload))
+        show(BarGestures(holdAddress = BarShortcut.Reload))
         val session = pageWithHistory()
         val tab = tabs.activeTabId
         node(ADDRESS_TAG).performTouchInput { swipeRight(startX = left + 1f, endX = right, durationMillis = 1_500) }
@@ -724,7 +730,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aHoldThatDidItsWorkDoesNotTurnIntoASwipe() {
-        show(BarGestures(holdAddress = AddressShortcut.Reload))
+        show(BarGestures(holdAddress = BarShortcut.Reload))
         val session = pageWithHistory()
         val tab = tabs.activeTabId
         node(ADDRESS_TAG).performTouchInput {
@@ -742,6 +748,99 @@ class GestureChoicesScreenTest {
         }
     }
 
+    // The menu button
+
+    private fun assertHoldingTheMenuReloads(
+        session: FakeEngineSession,
+        reloads: Int = 1,
+    ) {
+        assertEquals("Reload", holdLabel(MENU_BUTTON_TAG))
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        node(MENU_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(reloads, session.reloads) }
+    }
+
+    private fun assertATapStillOpensTheMenu() {
+        node(MENU_BUTTON_TAG).performClick()
+        node(MENU_TAG).assertExists()
+    }
+
+    @Test
+    fun everyShortcutWorksOnTheMenuButtonWithoutOpeningTheMenu() {
+        show()
+        val session = pageWithHistory()
+        for (shortcut in BarShortcut.entries - BarShortcut.Off) {
+            use(BarGestures(holdMenu = shortcut))
+            assertEquals(LABELS.getValue(shortcut), holdLabel(MENU_BUTTON_TAG))
+            node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+            node(MENU_TAG).assertDoesNotExist()
+            assertDone(shortcut, session, times = 1)
+        }
+        assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    fun byDefaultTheMenuButtonIsNotHeld() {
+        show()
+        val session = pageWithHistory()
+        assertNull(holdLabel(MENU_BUTTON_TAG))
+        assertATapStillOpensTheMenu()
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+    }
+
+    @Test
+    fun withoutAPageTheMenuButtonHasNoShortcutForOne() {
+        show(BarGestures(holdMenu = BarShortcut.Reload))
+        compose.waitForIdle()
+        assertNull(holdLabel(MENU_BUTTON_TAG))
+        assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    fun theMenuButtonIsHeldBesideWhatHasTheAddresssPlace() {
+        show(BarGestures(holdMenu = BarShortcut.Reload))
+        val session = pageWithHistory()
+        compose.runOnIdle { session.select("some text") }
+        node(SELECTION_COPY_TAG).assertExists()
+        assertHoldingTheMenuReloads(session)
+        compose.runOnIdle {
+            session.select(null)
+            session.finishLoading(title = "2")
+            session.updateMedia { it.playing().withMetadata("Song", "Band") }
+        }
+        node(MEDIA_BUTTON_TAG).assertExists()
+        assertHoldingTheMenuReloads(session, reloads = 2)
+    }
+
+    @Test
+    fun theMiniPillHasNoMenuButtonToHold() {
+        show(BarGestures(holdMenu = BarShortcut.Reload))
+        val session = pageWithHistory()
+        for (y in listOf(200, 600, 1_200)) compose.runOnIdle { session.scrollTo(y) }
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertExists()
+        node(MENU_BUTTON_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theMenuButtonIsHeldInOneRow() {
+        show(BarGestures(holdMenu = BarShortcut.Reload), window = TABLET)
+        assertHoldingTheMenuReloads(pageWithHistory())
+        assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theMenuButtonIsHeldInTwoRows() {
+        show(BarGestures(holdMenu = BarShortcut.Reload), window = TABLET) {
+            it.copy(expandedBarStyle = ExpandedBarStyle.TwoRows)
+        }
+        assertHoldingTheMenuReloads(pageWithHistory())
+        assertATapStillOpensTheMenu()
+    }
+
     private companion object {
         const val DOUBLE_TAP_WAIT_MS = 500L
         const val HOLD_MS = 1_000L
@@ -750,12 +849,12 @@ class GestureChoicesScreenTest {
 
         val LABELS =
             mapOf(
-                AddressShortcut.CopyAddress to "Copy address",
-                AddressShortcut.Reload to "Reload",
-                AddressShortcut.Bookmarks to "Bookmarks",
-                AddressShortcut.History to "History",
-                AddressShortcut.Share to "Share",
-                AddressShortcut.DesktopSite to "Desktop site",
+                BarShortcut.CopyAddress to "Copy address",
+                BarShortcut.Reload to "Reload",
+                BarShortcut.Bookmarks to "Bookmarks",
+                BarShortcut.History to "History",
+                BarShortcut.Share to "Share",
+                BarShortcut.DesktopSite to "Desktop site",
             )
     }
 }

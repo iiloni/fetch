@@ -206,7 +206,10 @@ private fun PeekContent(
                     session = peek.session,
                     modifier = Modifier.fillMaxSize(),
                     backend = backend,
-                    onPull = { distance -> drag(distance * PULL_SHARE) },
+                    onPull = { pull ->
+                        drag(pull.down * PULL_SHARE)
+                        false
+                    },
                     onPullEnd = { released -> if (released) letGo(0f) else drag(0f) },
                 )
             }

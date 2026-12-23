@@ -5,11 +5,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.PointF
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
+import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
@@ -20,9 +22,9 @@ import kotlin.math.abs
 
 /**
  * The [GeckoView] Fetch shows pages in. On top of GeckoView it switches the render backend
- * at runtime and reports pull-to-refresh: a downward drag that starts while the page cannot
+ * at runtime and reports pulls: a downward drag that starts while the page cannot
  * scroll up. The engine itself decides that, per gesture, so pages that handle touch
- * themselves (maps, carousels) or scroll inside a frame never refresh by accident.
+ * themselves (maps, carousels) or scroll inside a frame are never pulled by accident.
  *
  * Login forms reach the user's password manager (Bitwarden, Google) through Android
  * Autofill: GeckoView reports the page's fields as a virtual structure with the site's
@@ -34,8 +36,8 @@ internal class FetchGeckoView(
     context: Context,
 ) : GeckoView(context) {
     interface PullListener {
-        /** The finger is [distancePx] below where the pull started. */
-        fun onPull(distancePx: Float)
+        /** True to have the finger from here on: the page's own part in the gesture is called off. */
+        fun onPull(pull: PagePull): Boolean
 
         /** The pull ended: [released] when the finger lifted, false when it was cancelled. */
         fun onPullEnd(released: Boolean)
@@ -161,8 +163,9 @@ internal class FetchGeckoView(
                 onTouch?.invoke(true)
                 rememberTouch(event)
                 // On the screen, not in the view: what the pull moves may be the view itself.
-                val gesture = tracker.down(event.rawX, event.rawY)
+                val gesture = tracker.down(event.rawX, event.rawY, event.x, event.y, event.eventTime)
                 val atTop = isPageAtTop()
+                val downTime = event.downTime
                 // The engine answers asynchronously, usually before the drag passes the slop. On a
                 // busy page it takes longer, and the finger may be resting by then.
                 onTouchEventForDetailResult(event).accept { detail ->
@@ -174,14 +177,14 @@ internal class FetchGeckoView(
                                 detail.overscrollDirections(),
                                 atTop,
                             )
-                        tracker.allow(gesture, allowed)?.let { pullListener?.onPull(it) }
+                        tracker.allow(gesture, allowed)?.let { pull(it, downTime) }
                     }
                 }
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                tracker.move(event.rawX, event.rawY)?.let { pullListener?.onPull(it) }
+                tracker.move(event.rawX, event.rawY, event.eventTime)?.let { pull(it, event.downTime) }
             }
 
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
@@ -189,13 +192,37 @@ internal class FetchGeckoView(
             }
 
             MotionEvent.ACTION_UP -> {
+                // Where it was, only later: a finger that rested before it lifted sent nothing to say so.
+                tracker.move(event.rawX, event.rawY, event.eventTime)?.let { pull(it, event.downTime) }
                 if (tracker.up()) pullListener?.onPullEnd(released = true)
             }
         }
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             onTouch?.invoke(false)
         }
-        return super.onTouchEvent(event)
+        return tracker.isClaimed || super.onTouchEvent(event)
+    }
+
+    /**
+     * Reports [pull]. Once it is claimed the page hears no more of the gesture: with a finger on it as
+     * well it would scroll as the pull is taken back up, or take a finger at rest for a long press.
+     */
+    private fun pull(
+        pull: PagePull,
+        downTime: Long,
+    ) {
+        if (pullListener?.onPull(pull) != true || !tracker.claim()) return
+        val cancel =
+            MotionEvent.obtain(
+                downTime,
+                SystemClock.uptimeMillis(),
+                MotionEvent.ACTION_CANCEL,
+                pull.grabX,
+                pull.grabY,
+                0,
+            )
+        super.onTouchEvent(cancel)
+        cancel.recycle()
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -269,54 +296,92 @@ internal class PullGestureTracker(
     private var touching = false
     private var allowed = false
     private var pulling = false
+
+    /** Whether the pull has the gesture to itself, until the next one. */
+    var isClaimed = false
+        private set
     private var startX = 0f
     private var startY = 0f
     private var lastX = 0f
     private var lastY = 0f
+    private var lastTime = 0L
+    private var downTime = 0L
 
-    /** Starts a gesture; returns its id for [allow]. */
+    /** From the finger's coordinates to the page's surface, as the finger went down. */
+    private var toPageX = 0f
+    private var toPageY = 0f
+
+    /** Where the finger was sideways as it began to pull. */
+    private var pullX = 0f
+
+    /** Starts a gesture, [pageX] and [pageY] in the page's surface; returns its id for [allow]. */
     fun down(
         x: Float,
         y: Float,
+        pageX: Float = x,
+        pageY: Float = y,
+        time: Long = 0L,
     ): Int {
         gesture++
         allowed = false
         pulling = false
         touching = true
+        isClaimed = false
         startX = x
         startY = y
         lastX = x
         lastY = y
+        lastTime = time
+        downTime = time
+        toPageX = pageX - x
+        toPageY = pageY - y
         return gesture
     }
 
     /**
      * The engine's answer for [gesture]; answers for an earlier or finished one are ignored.
-     * Returns the pull distance if the finger is already pulling: at rest it sends no more moves.
+     * Returns the pull if the finger is already pulling: at rest it sends no more moves.
      */
     fun allow(
         gesture: Int,
         allowed: Boolean,
-    ): Float? {
+    ): PagePull? {
         if (gesture != this.gesture || !touching) return null
         this.allowed = allowed
-        return move(lastX, lastY)
+        return move(lastX, lastY, lastTime)
     }
 
-    /** The pull distance after a move, or null when this gesture is not a pull. */
+    /** The pull after a move, or null when this gesture is not one. */
     fun move(
         x: Float,
         y: Float,
-    ): Float? {
+        time: Long = 0L,
+    ): PagePull? {
         lastX = x
         lastY = y
+        lastTime = time
         if (!allowed) return null
         val dy = y - startY
         if (!pulling) {
             if (dy <= touchSlop || dy <= abs(x - startX)) return null
             pulling = true
+            pullX = x
         }
-        return (dy - touchSlop).coerceAtLeast(0f)
+        return PagePull(
+            down = (dy - touchSlop).coerceAtLeast(0f),
+            across = x - pullX,
+            grabX = pullX + toPageX,
+            grabY = startY + touchSlop + toPageY,
+            timeMillis = time,
+            downMillis = downTime,
+        )
+    }
+
+    /** Takes the gesture under way for the pull alone; true the first time, if it is a pull. */
+    fun claim(): Boolean {
+        if (!pulling || isClaimed) return false
+        isClaimed = true
+        return true
     }
 
     /** Ends the gesture; true if it was a pull. */

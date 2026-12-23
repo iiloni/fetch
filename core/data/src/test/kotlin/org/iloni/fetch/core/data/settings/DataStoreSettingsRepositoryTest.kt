@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.data.settings
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
@@ -105,9 +106,10 @@ class DataStoreSettingsRepositoryTest {
                     unfoldedSwipeUp = null,
                     unfoldedSwipeUpHold = null,
                     holdTabCount = TabCountHold.NewTab,
-                    holdAddress = AddressShortcut.Off,
-                    doubleTapAddress = AddressShortcut.Off,
-                    pullToRefresh = true,
+                    holdAddress = BarShortcut.Off,
+                    doubleTapAddress = BarShortcut.Off,
+                    holdMenu = BarShortcut.Off,
+                    pullDown = PullDown.Refresh,
                 ),
                 repository.settings.first().gestures,
             )
@@ -120,9 +122,10 @@ class DataStoreSettingsRepositoryTest {
                     unfoldedSwipeUp = SwipeUp.TabSwitcher,
                     unfoldedSwipeUpHold = SwipeUp.ToggleRows,
                     holdTabCount = TabCountHold.SwitchMode,
-                    holdAddress = AddressShortcut.CopyAddress,
-                    doubleTapAddress = AddressShortcut.DesktopSite,
-                    pullToRefresh = false,
+                    holdAddress = BarShortcut.CopyAddress,
+                    doubleTapAddress = BarShortcut.DesktopSite,
+                    holdMenu = BarShortcut.Reload,
+                    pullDown = PullDown.TabSwitcher,
                 )
             repository.changeGestures { chosen }
             assertEquals(BrowserSettings(gestures = chosen), repository.settings.first())
@@ -190,9 +193,37 @@ class DataStoreSettingsRepositoryTest {
         )
         assertEquals(
             listOf("off", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
-            AddressShortcut.entries.map { it.id },
+            BarShortcut.entries.map { it.id },
         )
+        assertEquals(listOf("off", "refresh", "tab_switcher"), PullDown.entries.map { it.id })
     }
+
+    @Test
+    fun theSwitchPullingDownOnceHadStillCountsUntilAChoiceIsMade() =
+        runTest {
+            val store = store()
+            val switch = booleanPreferencesKey("pull_to_refresh")
+            val repository = DataStoreSettingsRepository(store)
+
+            suspend fun pullDown() =
+                repository.settings
+                    .first()
+                    .gestures.pullDown
+            store.edit { it[switch] = false }
+            assertEquals(PullDown.Off, pullDown())
+            store.edit { it[switch] = true }
+            assertEquals(PullDown.Refresh, pullDown())
+
+            // Another gesture's choice leaves it off, and one of its own turns it on again.
+            store.edit { it[switch] = false }
+            repository.changeGestures { it.copy(holdMenu = BarShortcut.Reload) }
+            assertEquals(PullDown.Off, pullDown())
+            for (choice in PullDown.entries) {
+                repository.changeGestures { it.copy(pullDown = choice) }
+                assertEquals(choice, pullDown())
+            }
+            assertEquals(false, store.data.first()[switch])
+        }
 
     @Test
     fun changesArePersisted() =

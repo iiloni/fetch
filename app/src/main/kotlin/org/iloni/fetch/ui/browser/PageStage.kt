@@ -32,6 +32,7 @@ import org.iloni.fetch.core.design.FetchTopSafeArea
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
+import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.split.SplitView
@@ -39,7 +40,9 @@ import org.iloni.fetch.ui.split.focusesPane
 import org.iloni.fetch.ui.split.paneBlur
 import org.iloni.fetch.ui.split.splitArea
 import org.iloni.fetch.ui.split.splitPane
+import org.iloni.fetch.ui.tabs.SwitcherPull
 import org.iloni.fetch.ui.tabs.TabPictures
+import org.iloni.fetch.ui.tabs.recordedFor
 
 /**
  * The page area: the active tab's page and, for a moment after a switch, the one before it
@@ -50,7 +53,8 @@ import org.iloni.fetch.ui.tabs.TabPictures
  * In split view the active tab's page and its companion are both live, each in its pane of [split],
  * and a touch in the companion gives its tab the focus ([onFocusPane]) before the page sees it.
  *
- * The page gives way to a [back] gesture that will take a step in its tab ([pageBack]).
+ * The page gives way to a [back] gesture that will take a step in its tab ([pageBack]), and is recorded for the tab
+ * switcher to show under the finger while a [pull] takes it there.
  *
  * [newTabPage] draws Fetch's own page over a blank one. While one [comes in][newTabArriving], the engine's
  * blank surface under it is left out: it would hide what the page grows over. [onCover] tells, for the active tab,
@@ -63,7 +67,7 @@ internal fun PageStage(
     backend: RenderBackend,
     edge: FetchPageEdge,
     pictureInPicture: Boolean,
-    onPull: (distancePx: Float) -> Unit,
+    onPull: (PagePull) -> Boolean,
     onPullEnd: (released: Boolean) -> Unit,
     onCover: (PageCoverState) -> Unit,
     newTabPage: @Composable (content: PageContent, isActive: Boolean) -> Unit,
@@ -72,6 +76,7 @@ internal fun PageStage(
     newTabArriving: Boolean = false,
     onFocusPane: (tabId: String) -> Unit = {},
     back: BackPreview? = null,
+    pull: SwitcherPull? = null,
 ) {
     val layers = stack.layers
     val slide = stack.slide
@@ -141,12 +146,12 @@ internal fun PageStage(
                             modifier = Modifier.fillMaxSize(),
                             edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
-                            Box(blur) {
+                            Box(if (isActive && pull != null) blur.recordedFor(pull) else blur) {
                                 EngineSurface(
                                     session = session,
                                     modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
                                     backend = backend,
-                                    onPull = { if (isActive) onPull(it) },
+                                    onPull = { isActive && onPull(it) },
                                     onPullEnd = { if (isActive) onPullEnd(it) },
                                 )
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.

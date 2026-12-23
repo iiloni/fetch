@@ -40,4 +40,6 @@ class BarGestureActions(
     val holdAddress: GestureAction? = null,
     /** Tapping it twice. While there is one, a single tap waits to see whether another follows. */
     val doubleTapAddress: GestureAction? = null,
+    /** Holding the menu button. */
+    val holdMenu: GestureAction? = null,
 )

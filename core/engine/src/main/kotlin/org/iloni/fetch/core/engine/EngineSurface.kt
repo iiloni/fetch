@@ -17,9 +17,9 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  * released when it leaves, never closed: the session belongs to whoever created it, so an
  * activity recreation, a fold or a backend switch never reloads the page.
  *
- * [onPull] and [onPullEnd] report a pull-to-refresh gesture: the finger dragging down
- * (distance in pixels) while the page cannot scroll up, then lifting (`released`) or being
- * cancelled. What a pull does is up to the caller.
+ * [onPull] and [onPullEnd] report a pull: the finger dragging the page down while it cannot
+ * scroll up, then lifting (`released`) or being cancelled. What a pull does is up to the caller. A
+ * pull [onPull] answers true to has the gesture to itself, and the page is told no more of it.
  *
  * A session without a native view (a test double) shows an empty box.
  */
@@ -28,7 +28,7 @@ fun EngineSurface(
     session: EngineSession,
     modifier: Modifier = Modifier,
     backend: RenderBackend = RenderBackend.Default,
-    onPull: (distancePx: Float) -> Unit = {},
+    onPull: (PagePull) -> Boolean = { false },
     onPullEnd: (released: Boolean) -> Unit = {},
 ) {
     when (session) {
@@ -44,7 +44,7 @@ const val ENGINE_SURFACE_TAG = "engine_surface"
 private fun GeckoEngineSurface(
     session: GeckoEngineSession,
     backend: RenderBackend,
-    onPull: (Float) -> Unit,
+    onPull: (PagePull) -> Boolean,
     onPullEnd: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -53,7 +53,7 @@ private fun GeckoEngineSurface(
     val listener =
         remember {
             object : FetchGeckoView.PullListener {
-                override fun onPull(distancePx: Float) = currentOnPull(distancePx)
+                override fun onPull(pull: PagePull): Boolean = currentOnPull(pull)
 
                 override fun onPullEnd(released: Boolean) = currentOnPullEnd(released)
             }

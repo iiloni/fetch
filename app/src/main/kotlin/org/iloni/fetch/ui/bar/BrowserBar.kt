@@ -213,7 +213,8 @@ data class BarActions(
  * what is on it, and the switcher draws [face] (what the pill shows, without its glass) on a
  * glass of its own that morphs from the pill into the switcher's dock, so there is only ever
  * one pill on screen. The Expanded tier's tab strip is lent with it ([stripFace] at
- * [stripBounds]), which the switcher slides off the bottom edge and back.
+ * [stripBounds]), which the switcher slides off the bottom edge and back, and the Back / Forward
+ * pill ([navigationFace] at [navigationBounds]), for a page a finger pulls into the switcher.
  */
 @Stable
 class BarAnchor {
@@ -264,6 +265,14 @@ class BarAnchor {
     /** What the tab strip shows, without its glass, recorded every time the bar draws it. */
     var stripFace: GraphicsLayer? = null
         internal set
+
+    /** Where the Back / Forward pill rests, in the root's pixels, or [Rect.Zero] while there is none. */
+    var navigationBounds: Rect by mutableStateOf(Rect.Zero)
+        internal set
+
+    /** What it shows, without its glass, recorded every time it is drawn. */
+    var navigationFace: GraphicsLayer? = null
+        internal set
 }
 
 /**
@@ -295,7 +304,7 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
  * count and the strip. [tabs] fill the Expanded tier's strip. The browsing and collapsed pill take
  * [gestures]: swipes sideways in the Compact tier, and up, let go or held, in either, where the Expanded tier's tab
- * strip takes them too; the full bar's tab count can be held, and its address held or tapped twice. [find] is what the Find in page pill shows.
+ * strip takes them too; the full bar's tab count and menu button can be held, and its address held or tapped twice. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
@@ -571,6 +580,7 @@ fun BrowserBar(
                 onBack = actions.onBack,
                 onForward = actions.onForward,
                 modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
+                anchor = anchor,
             )
         }
         Box(
@@ -971,6 +981,7 @@ private fun BrowsingRow(
                     icon = FetchIcons.More,
                     label = stringResource(R.string.bar_menu),
                     onClick = actions.onMenu,
+                    hold = gestures.holdMenu.takeIf { enabled },
                     modifier =
                         Modifier
                             .then(onMenuPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
@@ -1575,12 +1586,28 @@ internal fun PillIconButton(
     tooltips: HoldTooltipState? = null,
     /** Drawn instead of the [icon]. */
     glyph: (@Composable () -> Unit)? = null,
+    /** What holding it does, in place of showing its name. Letting go afterwards is then no tap. */
+    hold: GestureAction? = null,
 ) {
     val clicks =
-        if (tooltips == null) {
-            Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        } else {
-            Modifier.holdToName(tooltips, label, enabled, onClick)
+        when {
+            hold != null -> {
+                Modifier.combinedClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onLongClickLabel = hold.label,
+                    onLongClick = hold.onPerform,
+                    onClick = onClick,
+                )
+            }
+
+            tooltips == null -> {
+                Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            }
+
+            else -> {
+                Modifier.holdToName(tooltips, label, enabled, onClick)
+            }
         }
     Box(
         modifier =

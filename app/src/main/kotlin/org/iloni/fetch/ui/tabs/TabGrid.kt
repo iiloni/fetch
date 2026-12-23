@@ -29,6 +29,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toRect
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.design.FetchMotion
@@ -285,6 +287,7 @@ private fun PlannedGrid(
             (gone + here).sortedBy { it is SwitcherPlace.Card }
         }
     }
+    val arrived = rememberArrivals(plan, transition)
     Box(
         Modifier
             .fillMaxSize()
@@ -328,6 +331,7 @@ private fun PlannedGrid(
             ) {
                 val spots = plan.places.withIndex().associate { (index, place) -> place.key to index }
                 for (item in shown) {
+                    if (arrived != null && item.key !in arrived) continue
                     val spot = spots[item.key]
                     key(item.key, changes.generation(item.key)) {
                         PlacedItem(
@@ -379,6 +383,38 @@ private fun PlannedGrid(
             }
         }
     }
+}
+
+/**
+ * What of [plan] is composed yet, or null for all of it. A finger that pulls the page in is waiting for
+ * the first frame, which has only the card the page goes to. The others come over the next ones, the
+ * nearest first, before the page has shrunk enough to show them.
+ */
+@Composable
+private fun rememberArrivals(
+    plan: SwitcherPlan,
+    transition: TabSwitcherTransition?,
+): Set<String>? {
+    val order =
+        remember {
+            if (transition?.pull?.isHeld != true) return@remember null
+            val held = plan.places.firstOrNull { it is SwitcherPlace.Card && it.card.isActive }?.bounds
+            held?.let {
+                plan.places.sortedBy { place ->
+                    (place.bounds.center - it.center).toOffset().getDistanceSquared()
+                }
+            }
+        }
+    // Only as the grid comes in: a plan that changes meanwhile has places this never heard of.
+    var count by remember { mutableIntStateOf(if (order == null) Int.MAX_VALUE else 1) }
+    LaunchedEffect(order) {
+        while (count < (order?.size ?: 0)) {
+            withFrameNanos { }
+            count += ARRIVALS_PER_FRAME
+        }
+        count = Int.MAX_VALUE
+    }
+    return remember(count) { order?.takeIf { count < it.size }?.take(count)?.mapTo(HashSet()) { it.key } }
 }
 
 /**
@@ -515,6 +551,9 @@ private class GridChanges {
 
 /** Four cards of about 240 dp across, with their gaps and the gutters. */
 private val GRID_MAX_WIDTH = 1040.dp
+
+/** Two cards take little enough of a frame, and a full screen of them has come before the page is far in. */
+private const val ARRIVALS_PER_FRAME = 2
 
 /** This near the controls above or the dock, a finger that selects scrolls the grid, faster the nearer. */
 private val SCROLL_ZONE = 72.dp

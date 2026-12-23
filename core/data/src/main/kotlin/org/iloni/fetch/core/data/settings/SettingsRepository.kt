@@ -222,7 +222,8 @@ internal class DataStoreSettingsRepository(
             prefs.store(HOLD_TAB_COUNT) { it.holdTabCount }
             prefs.store(HOLD_ADDRESS) { it.holdAddress }
             prefs.store(DOUBLE_TAP_ADDRESS) { it.doubleTapAddress }
-            if (after.pullToRefresh != before.pullToRefresh) prefs[PULL_TO_REFRESH] = after.pullToRefresh
+            prefs.store(HOLD_MENU) { it.holdMenu }
+            prefs.store(PULL_DOWN) { it.pullDown }
         }
     }
 
@@ -246,6 +247,10 @@ internal class DataStoreSettingsRepository(
         val HOLD_TAB_COUNT = stringPreferencesKey("gesture_hold_tab_count")
         val HOLD_ADDRESS = stringPreferencesKey("gesture_hold_address")
         val DOUBLE_TAP_ADDRESS = stringPreferencesKey("gesture_double_tap_address")
+        val HOLD_MENU = stringPreferencesKey("gesture_hold_menu")
+        val PULL_DOWN = stringPreferencesKey("gesture_pull_down")
+
+        /** The switch that [PULL_DOWN] was before it had choices. Read until the user makes one, never written. */
         val PULL_TO_REFRESH = booleanPreferencesKey("pull_to_refresh")
 
         /** Where a bar's buttons are stored: only once the user has changed them. */
@@ -277,7 +282,11 @@ internal class DataStoreSettingsRepository(
                 holdTabCount = this[HOLD_TAB_COUNT].toChoice(defaults.holdTabCount),
                 holdAddress = this[HOLD_ADDRESS].toChoice(defaults.holdAddress),
                 doubleTapAddress = this[DOUBLE_TAP_ADDRESS].toChoice(defaults.doubleTapAddress),
-                pullToRefresh = this[PULL_TO_REFRESH] ?: defaults.pullToRefresh,
+                holdMenu = this[HOLD_MENU].toChoice(defaults.holdMenu),
+                pullDown =
+                    this[PULL_DOWN].toChoice(
+                        if (this[PULL_TO_REFRESH] == false) PullDown.Off else defaults.pullDown,
+                    ),
             )
         }
     }

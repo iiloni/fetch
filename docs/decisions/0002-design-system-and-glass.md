@@ -293,6 +293,16 @@ tabs makes of it, or by 8 dp in a split view's pane, within the gap. With reduce
 moves: menus and sheets fade a little instead. Without a step the handler is off, so Android previews what is behind Fetch; `enableOnBackInvokedCallback` asks for that on
 Android 13 to 15, where it is not the default for apps.
 
+**A pulled page is held, not scrubbed.** Where pulling down shows all tabs (`SwitcherPull`), the finger could have run the switcher's
+zoom like a slider, but the page would then slide out from under it, as its card is rarely where the finger is.
+So the way down only says how far in the switcher is, `1 - e^(-down / 330 dp)`, which never runs out, and the page
+is drawn as far off the zoom's own path as it takes for the grabbed point to stay under the finger. The grid shares that offset less and
+less as it comes to rest. Let go, both the zoom and the offset go on from there on `pane`, at the finger's speed. The page is the
+live one, recorded once more for the hero, since the 480 px picture shows its size when it is nearly full screen; the
+picture takes over as it lands. A `SurfaceView` cannot be recorded, and shows the picture throughout. The first
+frame of a pull has only the card the page goes to; the others follow two a frame, while the page still hides them. The page
+starts to move when that is laid out, and catches up with the finger on `quick` rather than jumping to it.
+
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp
 button 6 dp, a rounded square rather than a circle; menus, cards and the link preview are 16 dp, the menu's sheets 30 dp, controls 12 dp,

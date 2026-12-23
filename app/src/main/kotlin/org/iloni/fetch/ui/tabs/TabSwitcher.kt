@@ -261,6 +261,7 @@ fun TabSwitcher(
                     .underNewTab(transition?.newTab)
                     .background(background),
             )
+            if (transition != null && transition.flying && transition.byFinger) HeldStatusBar(transition)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -349,6 +350,7 @@ fun TabSwitcher(
             )
             if (transition?.bar != null) {
                 StripStandIn(transition)
+                if (transition.flying && transition.byFinger) NavigationStandIn(transition)
                 DockShell(transition)
             }
             Box(

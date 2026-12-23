@@ -45,8 +45,8 @@ enum class TabCountHold(
     SwitchMode("switch_mode"),
 }
 
-/** What holding or double-tapping the address on the bar does. */
-enum class AddressShortcut(
+/** What holding or double-tapping the address on the bar, or holding its menu button, does. */
+enum class BarShortcut(
     override val id: String,
 ) : GestureChoice {
     Off("off"),
@@ -56,6 +56,19 @@ enum class AddressShortcut(
     History("history"),
     Share("share"),
     DesktopSite("desktop_site"),
+}
+
+/** What pulling a page down from its top does. */
+enum class PullDown(
+    override val id: String,
+) : GestureChoice {
+    Off("off"),
+
+    /** Reloads it, past the cache if the pull is held. */
+    Refresh("refresh"),
+
+    /** The page follows the finger into the tab switcher. */
+    TabSwitcher("tab_switcher"),
 }
 
 /**
@@ -70,9 +83,10 @@ data class BarGestures(
     val unfoldedSwipeUp: SwipeUp? = null,
     val unfoldedSwipeUpHold: SwipeUp? = null,
     val holdTabCount: TabCountHold = TabCountHold.NewTab,
-    val holdAddress: AddressShortcut = AddressShortcut.Off,
-    val doubleTapAddress: AddressShortcut = AddressShortcut.Off,
-    val pullToRefresh: Boolean = true,
+    val holdAddress: BarShortcut = BarShortcut.Off,
+    val doubleTapAddress: BarShortcut = BarShortcut.Off,
+    val holdMenu: BarShortcut = BarShortcut.Off,
+    val pullDown: PullDown = PullDown.Refresh,
 ) {
     /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */
     fun swipeUp(unfolded: Boolean): SwipeUp = unfoldedSwipeUp?.takeIf { unfolded } ?: swipeUp

@@ -95,6 +95,7 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -185,6 +186,7 @@ import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
 import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
+import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
 import kotlin.math.roundToInt
 
@@ -486,10 +488,33 @@ fun BrowserScreen(
         rememberPullToRefresh(
             page = session,
             // Fetch's own new tab page sits over a blank page: nothing to refresh.
-            enabled = browserSettings.gestures.pullToRefresh && !editing && !page.isBlank,
+            enabled = browserSettings.gestures.pullDown == PullDown.Refresh && !editing && !page.isBlank,
             isLoading = page.isLoading,
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
+    val switcherPull = rememberSwitcherPull()
+    switcherPull.canRecord = renderBackend.supportsBackdropBlur && !FetchTheme.motion.reducedMotion
+    val pullToTabs =
+        rememberPullToTabs(
+            state = switcherPull,
+            session = session,
+            layout = window,
+            // Only from the page at rest: a finger that holds a link or selects text goes on to drag.
+            enabled =
+                browserSettings.gestures.pullDown == PullDown.TabSwitcher && !page.isBlank &&
+                    (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
+                    !menuOpen && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null,
+            onStart = {
+                switcherShowsPrivate = tabs.isPrivate
+                // The page itself is what the finger holds, but where only its picture can be drawn.
+                if (!switcherPull.canRecord) controller.refreshActiveThumbnail()
+            },
+            onOpen = ::openSwitcher,
+        )
+    // By then the page has left the status bar to the switcher.
+    val pulledFromTop by remember(switcherPull) {
+        derivedStateOf { (switcherPull.fraction ?: 0f) > PULLED_FROM_TOP }
+    }
 
     val barForm = barForm(tier, browserSettings.expandedBarStyle)
     val barHeight = FetchTheme.spacing.barHeight(barForm)
@@ -611,12 +636,13 @@ fun BrowserScreen(
             hasPage = !showNewTabPage && !shownPage.isBlank,
             pageColor = pageColors?.let { it.veryTop ?: it.background },
         )
+    SideEffect { switcherPull.statusBarColor = pageColors?.let { it.veryTop ?: it.background } }
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
     // Halfway through a swipe to another tab, the bars go over to its page.
     val leaning = pageStack.leaning
-    val pageBehindBars = (leaning != null || statusBarEdge) && !covered && !switcherOpen
+    val pageBehindBars = (leaning != null || statusBarEdge) && !covered && !switcherOpen && !pulledFromTop
     val bottomColor = if (leaning != null) knownColors[leaning.tab.tabId]?.bottom else pageColors?.bottom
     val topColor =
         when {
@@ -857,8 +883,18 @@ fun BrowserScreen(
                     backend = renderBackend,
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
-                    onPull = pull::onPull,
-                    onPullEnd = pull::onPullEnd,
+                    onPull = {
+                        if (browserSettings.gestures.pullDown == PullDown.TabSwitcher) {
+                            pullToTabs.onPull(it)
+                        } else {
+                            pull.onPull(it.down)
+                            false
+                        }
+                    },
+                    onPullEnd = { released ->
+                        pullToTabs.onPullEnd(released)
+                        pull.onPullEnd(released)
+                    },
                     onCover = { cover ->
                         pageCovered = cover.visible
                         splash?.screenReady = tabs.isRestored && cover.isSettled
@@ -883,6 +919,7 @@ fun BrowserScreen(
                     newTabArriving = newTab.isRunning,
                     onFocusPane = controller::selectTab,
                     back = pageCue,
+                    pull = switcherPull,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -1233,6 +1270,7 @@ fun BrowserScreen(
                 back = switcherBack,
                 selection = tabSelection,
                 selectionBack = selectionBack,
+                pull = switcherPull,
             )
             // Gone with the group, should its last tab close meanwhile.
             editedGroup?.let(tabs::findGroup)?.takeUnless { covered || pictureInPicture }?.let { group ->
@@ -1660,6 +1698,9 @@ private const val REMEMBERED_PAGE_COLORS = 32
 
 /** Past half covered, the status bar is more glass than the page's color. */
 private const val HALF_COVERED = 0.5f
+
+/** How far in the tab switcher is once a page pulled into it no longer has the status bar. */
+private const val PULLED_FROM_TOP = 0.08f
 
 /** The luminance at which black and white text contrast equally with a color. */
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
