@@ -143,7 +143,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   goes back toward the control it came from, a selection of tabs lets go of its bar,
   the tab switcher zooms part of the way back into the tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
   finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
-  in the page or fullscreen has none. With reduced motion, menus and sheets
+  in the page or fullscreen, or going up from a bookmark folder, has none. With reduced motion, menus and sheets
   only fade a little, and the page, the switcher and Settings stay put until Back goes through.
 
 #### Choices
@@ -252,9 +252,22 @@ from its content once that is at the end being pulled against **(default)**.
 
 Two sheets opened from the menu, on thick glass:
 
-- **Bookmarks**: a search field, one level of named folders as filters and sections, and a
+- **Bookmarks**: a search field, the open folder's folders and then its bookmarks, each by name, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
+  - **Folders nest** to any depth. A tap opens one, and its path above the list, Back or the header's
+    arrow leads out again, before Back closes the sheet. A folder can be added, renamed, moved with all
+    that is in it (never into itself) and deleted. A bookmark's dialog chooses its folder, or
+    makes a new one on the way **(default)**.
+  - **Deleting a folder deletes what is in it**, once a dialog has said how many folders and bookmarks
+    that is; an empty one goes at once. Shortcuts pinned to the new tab page stay **(default)**.
+  - **Search** looks in every folder, folders' names included, and says where each match is. In a folder,
+    Back leaves the results for that folder first **(default)**.
+  - **Import and export** go through Android's document picker, from the sheet's menu: the HTML file other
+    browsers read and write, or Fetch's own JSON, which has everything
+    Fetch stores ([bookmark files](bookmark-files.md)). An import adds to what is there, joins folders of the same
+    name, skips addresses their folder already has and anything that is not a web page, and says how many
+    of each. It is all or nothing, and can be cancelled **(default)**.
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
   Earlier, with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
@@ -512,7 +525,6 @@ Updates page), and Updates downloads, verifies and installs it.
 
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).
 - A top-anchored bar (`BarPosition.Top`).
-- Nested bookmark folders, and bookmark import or export **(default)**.
 - Add-ons other than uBlock Origin **(default)**.
 - Reader mode and page translation **(default)**.
 

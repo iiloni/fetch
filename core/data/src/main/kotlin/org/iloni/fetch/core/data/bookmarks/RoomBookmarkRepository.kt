@@ -3,83 +3,281 @@ package org.iloni.fetch.core.data.bookmarks
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.iloni.fetch.core.data.FetchDatabase
 import org.iloni.fetch.core.data.likePattern
 
-@Entity(tableName = "bookmarks", indices = [Index("url"), Index("folder_name")])
+// Deleting a folder never cascades or orphans by itself: the default foreign key action refuses it
+// while anything is inside, so only `deleteFolder`, which removes the contents first, can.
+
+@Entity(
+    tableName = "bookmark_folders",
+    foreignKeys = [
+        ForeignKey(entity = BookmarkFolderEntity::class, parentColumns = ["id"], childColumns = ["parent_id"]),
+    ],
+    indices = [Index("parent_id")],
+)
+internal data class BookmarkFolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "parent_id") val parentId: Long?,
+    @ColumnInfo(name = "created_at") val createdAtEpochMs: Long,
+    @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
+)
+
+@Entity(
+    tableName = "bookmarks",
+    foreignKeys = [
+        ForeignKey(entity = BookmarkFolderEntity::class, parentColumns = ["id"], childColumns = ["folder_id"]),
+    ],
+    indices = [Index("url"), Index("folder_id")],
+)
 internal data class BookmarkEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val url: String,
-    @ColumnInfo(name = "folder_name") val folderName: String?,
+    @ColumnInfo(name = "folder_id") val folderId: Long?,
     @ColumnInfo(name = "created_at") val createdAtEpochMs: Long,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
 )
 
 @Dao
-internal interface BookmarkDao {
+internal abstract class BookmarkDao(
+    private val database: FetchDatabase,
+) {
     @Query(
         """
         SELECT * FROM bookmarks
         WHERE title LIKE :pattern ESCAPE '\' OR url LIKE :pattern ESCAPE '\'
-        ORDER BY folder_name IS NOT NULL, folder_name COLLATE NOCASE, title COLLATE NOCASE, id
+        ORDER BY title COLLATE NOCASE, id
         """,
     )
-    fun observe(pattern: String): Flow<List<BookmarkEntity>>
-
-    @Query(
-        "SELECT DISTINCT folder_name FROM bookmarks WHERE folder_name IS NOT NULL ORDER BY folder_name COLLATE NOCASE",
-    )
-    fun observeFolders(): Flow<List<String>>
+    abstract fun observe(pattern: String): Flow<List<BookmarkEntity>>
 
     @Query("SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = :url)")
-    fun observeExists(url: String): Flow<Boolean>
+    abstract fun observeExists(url: String): Flow<Boolean>
+
+    @Query("SELECT * FROM bookmark_folders")
+    protected abstract suspend fun allFolders(): List<BookmarkFolderEntity>
+
+    @Query("SELECT * FROM bookmarks")
+    protected abstract suspend fun allBookmarks(): List<BookmarkEntity>
+
+    /** Both tables in one transaction, so no bookmark is ever seen without its folder. */
+    @Transaction
+    open suspend fun everything(): Pair<List<BookmarkFolderEntity>, List<BookmarkEntity>> =
+        allFolders() to allBookmarks()
+
+    /** [everything], again after each change to either table. */
+    fun observeEverything(): Flow<Pair<List<BookmarkFolderEntity>, List<BookmarkEntity>>> =
+        database.invalidationTracker.createFlow("bookmark_folders", "bookmarks").map { everything() }
 
     @Insert
-    suspend fun insert(entity: BookmarkEntity): Long
+    protected abstract suspend fun insert(entity: BookmarkEntity): Long
+
+    @Insert
+    protected abstract suspend fun insert(entities: List<BookmarkEntity>)
 
     @Query(
-        "UPDATE bookmarks SET title = :title, url = :url, folder_name = :folderName, updated_at = :updatedAt WHERE id = :id",
+        "UPDATE bookmarks SET title = :title, url = :url, folder_id = :folderId, updated_at = :updatedAt WHERE id = :id",
     )
-    suspend fun update(
+    protected abstract suspend fun change(
         id: Long,
         title: String,
         url: String,
-        folderName: String?,
+        folderId: Long?,
         updatedAt: Long,
     )
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
-    suspend fun delete(id: Long)
+    abstract suspend fun delete(id: Long)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM bookmark_folders WHERE id = :id)")
+    protected abstract suspend fun folderExists(id: Long): Boolean
+
+    /** Whether [id] is [folderId] or a folder in it, at any depth. */
+    @Query("SELECT :id IN $FOLDER_AND_INSIDE")
+    protected abstract suspend fun isWithin(
+        id: Long,
+        folderId: Long,
+    ): Boolean
+
+    @Insert
+    protected abstract suspend fun insertFolder(entity: BookmarkFolderEntity): Long
+
+    @Query("UPDATE bookmark_folders SET name = :name, parent_id = :parentId, updated_at = :updatedAt WHERE id = :id")
+    protected abstract suspend fun changeFolder(
+        id: Long,
+        name: String,
+        parentId: Long?,
+        updatedAt: Long,
+    )
+
+    @Query("DELETE FROM bookmarks WHERE folder_id IN $FOLDER_AND_INSIDE")
+    protected abstract suspend fun deleteBookmarksWithin(folderId: Long)
+
+    /** One statement, so the folders' references to each other are only checked once all are gone. */
+    @Query("DELETE FROM bookmark_folders WHERE id IN $FOLDER_AND_INSIDE")
+    protected abstract suspend fun deleteFoldersWithin(folderId: Long)
+
+    /** The folder, or the top level if it is gone. */
+    private suspend fun Long?.ifExists(): Long? = this?.takeIf { folderExists(it) }
+
+    @Transaction
+    open suspend fun add(entity: BookmarkEntity): Long = insert(entity.copy(folderId = entity.folderId.ifExists()))
+
+    @Transaction
+    open suspend fun update(
+        id: Long,
+        title: String,
+        url: String,
+        folderId: Long?,
+        updatedAt: Long,
+    ) = change(id, title, url, folderId.ifExists(), updatedAt)
+
+    @Transaction
+    open suspend fun addFolder(entity: BookmarkFolderEntity): Long =
+        insertFolder(entity.copy(parentId = entity.parentId.ifExists()))
+
+    @Transaction
+    open suspend fun updateFolder(
+        id: Long,
+        name: String,
+        parentId: Long?,
+        updatedAt: Long,
+    ): Boolean {
+        if (!folderExists(id) || (parentId != null && isWithin(parentId, folderId = id))) return false
+        changeFolder(id, name, parentId.ifExists(), updatedAt)
+        return true
+    }
+
+    @Transaction
+    open suspend fun deleteFolder(id: Long) {
+        deleteBookmarksWithin(id)
+        deleteFoldersWithin(id)
+    }
+
+    @Transaction
+    open suspend fun addAll(
+        imported: ImportedBookmarks,
+        now: Long,
+    ): BookmarkImportSummary {
+        // A file's dates are only kept if they can be true.
+        fun date(epochMs: Long?): Long? = epochMs?.takeIf { it in 1..now }
+
+        // By place and name, in the order they were made: of several with one name, each is used once. An
+        // HTML file does not keep the spaces in a name, so without an exact match they do not count.
+        val byName = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
+        val byText = HashMap<Pair<Long?, String>, ArrayDeque<Long>>()
+        allFolders().sortedBy { it.id }.forEach { folder ->
+            byName.getOrPut(folder.parentId to folder.name) { ArrayDeque() }.add(folder.id)
+            byText.getOrPut(folder.parentId to collapseSpaces(folder.name)) { ArrayDeque() }.add(folder.id)
+        }
+        val joined = HashSet<Long>()
+
+        fun ArrayDeque<Long>?.next(): Long? {
+            while (true) {
+                val id = this?.removeFirstOrNull() ?: return null
+                if (joined.add(id)) return id
+            }
+        }
+        val folderIds = ArrayList<Long>(imported.folders.size)
+        var foldersAdded = 0
+
+        fun idOf(place: Int): Long? = if (place == ImportedBookmarks.TOP) null else folderIds[place]
+        for (folder in imported.folders) {
+            val parentId = idOf(folder.parent)
+            folderIds +=
+                byName[parentId to folder.name].next()
+                    ?: byText[parentId to collapseSpaces(folder.name)].next()
+                    ?: run {
+                        foldersAdded++
+                        val createdAt = date(folder.createdAtEpochMs) ?: now
+                        insertFolder(
+                            BookmarkFolderEntity(
+                                name = folder.name,
+                                parentId = parentId,
+                                createdAtEpochMs = createdAt,
+                                updatedAtEpochMs = date(folder.updatedAtEpochMs) ?: createdAt,
+                            ),
+                        )
+                    }
+        }
+
+        val saved = allBookmarks().mapTo(HashSet()) { it.folderId to it.url }
+        val added =
+            imported.bookmarks.mapNotNull { page ->
+                val folderId = idOf(page.folder)
+                if (!saved.add(folderId to page.url)) return@mapNotNull null
+                val createdAt = date(page.createdAtEpochMs) ?: now
+                BookmarkEntity(
+                    title = page.title,
+                    url = page.url,
+                    folderId = folderId,
+                    createdAtEpochMs = createdAt,
+                    updatedAtEpochMs = date(page.updatedAtEpochMs) ?: createdAt,
+                )
+            }
+        // In parts, so that cancelling does not have to wait for all of them.
+        added.chunked(IMPORT_CHUNK).forEach { insert(it) }
+        return BookmarkImportSummary(
+            added = added.size,
+            foldersAdded = foldersAdded,
+            alreadySaved = imported.bookmarks.size - added.size,
+            unsupported = imported.unsupported,
+        )
+    }
+
+    private companion object {
+        const val IMPORT_CHUNK = 500
+        const val FOLDER_AND_INSIDE =
+            "(WITH RECURSIVE inside(id) AS (SELECT :folderId UNION " +
+                "SELECT child.id FROM bookmark_folders AS child JOIN inside ON child.parent_id = inside.id) " +
+                "SELECT id FROM inside)"
+    }
 }
 
 internal class RoomBookmarkRepository(
     private val dao: BookmarkDao,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : BookmarkRepository {
+    // Off the caller's thread, which is the main one for the interface: an import can bring thousands.
     override fun bookmarks(query: String): Flow<List<Bookmark>> =
-        dao.observe(likePattern(query)).map { rows -> rows.map { it.toBookmark() } }
+        dao
+            .observe(likePattern(query))
+            .map { rows -> rows.map { it.toBookmark() } }
+            .flowOn(Dispatchers.Default)
 
-    override fun folders(): Flow<List<String>> = dao.observeFolders()
+    override fun tree(): Flow<BookmarkTree> =
+        dao
+            .observeEverything()
+            .map { (folders, bookmarks) ->
+                BookmarkTree(folders.map { it.toFolder() }, bookmarks.map { it.toBookmark() })
+            }.flowOn(Dispatchers.Default)
 
     override fun isBookmarked(url: String): Flow<Boolean> = dao.observeExists(url)
 
     override suspend fun add(
         title: String,
         url: String,
-        folderName: String?,
+        folderId: Long?,
     ): Long {
         val now = clock()
-        return dao.insert(
+        return dao.add(
             BookmarkEntity(
                 title = title.trim(),
                 url = url.trim(),
-                folderName = folderName.normalizedFolder(),
+                folderId = folderId,
                 createdAtEpochMs = now,
                 updatedAtEpochMs = now,
             ),
@@ -90,19 +288,55 @@ internal class RoomBookmarkRepository(
         id: Long,
         title: String,
         url: String,
-        folderName: String?,
-    ) = dao.update(id, title.trim(), url.trim(), folderName.normalizedFolder(), clock())
+        folderId: Long?,
+    ) = dao.update(id, title.trim(), url.trim(), folderId, clock())
 
     override suspend fun delete(id: Long) = dao.delete(id)
 
-    private fun String?.normalizedFolder(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+    override suspend fun addFolder(
+        name: String,
+        parentId: Long?,
+    ): Long {
+        val now = clock()
+        return dao.addFolder(
+            BookmarkFolderEntity(
+                name = folderName(name),
+                parentId = parentId,
+                createdAtEpochMs = now,
+                updatedAtEpochMs = now,
+            ),
+        )
+    }
+
+    override suspend fun updateFolder(
+        id: Long,
+        name: String,
+        parentId: Long?,
+    ): Boolean = dao.updateFolder(id, folderName(name), parentId, clock())
+
+    override suspend fun deleteFolder(id: Long) = dao.deleteFolder(id)
+
+    override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary =
+        withContext(Dispatchers.Default) { dao.addAll(imported, clock()) }
+
+    private fun folderName(name: String): String =
+        name.trim().also { require(it.isNotEmpty()) { "A folder needs a name" } }
 
     private fun BookmarkEntity.toBookmark() =
         Bookmark(
             id = id,
             title = title,
             url = url,
-            folderName = folderName,
+            folderId = folderId,
+            createdAtEpochMs = createdAtEpochMs,
+            updatedAtEpochMs = updatedAtEpochMs,
+        )
+
+    private fun BookmarkFolderEntity.toFolder() =
+        BookmarkFolder(
+            id = id,
+            name = name,
+            parentId = parentId,
             createdAtEpochMs = createdAtEpochMs,
             updatedAtEpochMs = updatedAtEpochMs,
         )

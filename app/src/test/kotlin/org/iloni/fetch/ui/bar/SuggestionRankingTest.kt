@@ -298,7 +298,7 @@ class SuggestionRankingTest {
         fun bookmark(
             url: String,
             title: String,
-        ) = Bookmark(1, title, url, folderName = null, createdAtEpochMs = 0, updatedAtEpochMs = 0)
+        ) = Bookmark(1, title, url, folderId = null, createdAtEpochMs = 0, updatedAtEpochMs = 0)
 
         fun visit(
             url: String,

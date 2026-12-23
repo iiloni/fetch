@@ -86,5 +86,49 @@ internal object FetchMigrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+    /**
+     * Gives bookmark folders a table of their own, so they can nest, where each bookmark had the name of
+     * its one folder. Every distinct name becomes a folder at the top level, exactly as stored: names that
+     * differ in case or spaces were folders of their own, and stay so. Bookmarks keep their ids.
+     */
+    val MIGRATION_5_6 =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmark_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `parent_id` INTEGER, `created_at` INTEGER NOT NULL, " +
+                        "`updated_at` INTEGER NOT NULL, FOREIGN KEY(`parent_id`) REFERENCES `bookmark_folders`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_bookmark_folders_parent_id` ON `bookmark_folders` (`parent_id`)",
+                )
+                db.execSQL(
+                    "INSERT INTO `bookmark_folders` (`name`, `parent_id`, `created_at`, `updated_at`) " +
+                        "SELECT `folder_name`, NULL, MIN(`created_at`), MAX(`updated_at`) FROM `bookmarks` " +
+                        "WHERE `folder_name` IS NOT NULL GROUP BY `folder_name` ORDER BY `folder_name`",
+                )
+
+                // SQLite cannot add a foreign key to a table, nor drop a column before Android 14's version.
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bookmarks_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `url` TEXT NOT NULL, `folder_id` INTEGER, " +
+                        "`created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`folder_id`) REFERENCES `bookmark_folders`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+                )
+                db.execSQL(
+                    "INSERT INTO `bookmarks_new` (`id`, `title`, `url`, `folder_id`, `created_at`, `updated_at`) " +
+                        "SELECT b.`id`, b.`title`, b.`url`, f.`id`, b.`created_at`, b.`updated_at` " +
+                        "FROM `bookmarks` AS b LEFT JOIN `bookmark_folders` AS f ON f.`name` = b.`folder_name`",
+                )
+                db.execSQL("DROP TABLE `bookmarks`")
+                db.execSQL("ALTER TABLE `bookmarks_new` RENAME TO `bookmarks`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmarks_url` ON `bookmarks` (`url`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bookmarks_folder_id` ON `bookmarks` (`folder_id`)")
+            }
+        }
+
+    val ALL: Array<Migration> =
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 }

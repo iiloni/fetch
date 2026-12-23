@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -44,6 +45,7 @@ internal fun PromptDialog(
     actions: @Composable FlowRowScope.() -> Unit,
     modifier: Modifier = Modifier,
     body: String? = null,
+    titleMaxLines: Int = Int.MAX_VALUE,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val spacing = FetchTheme.spacing
@@ -68,6 +70,8 @@ internal fun PromptDialog(
                 text = title,
                 style = FetchTheme.typography.title,
                 color = colors.content,
+                maxLines = titleMaxLines,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
             if (!body.isNullOrBlank()) {

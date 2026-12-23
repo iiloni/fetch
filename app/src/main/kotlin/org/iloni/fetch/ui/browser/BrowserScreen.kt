@@ -1270,6 +1270,7 @@ fun BrowserScreen(
                     },
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
+                takesBack = !covered,
             )
             val splits = tier == LayoutTier.Expanded
             LinkMenu(

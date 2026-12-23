@@ -322,6 +322,30 @@ object FetchIcons {
         }
     }
 
+    /** An arrow down into a tray: bookmarks coming in from a file. */
+    val Import: ImageVector by lazy {
+        icon("Import") {
+            moveTo(12f, 4f)
+            lineTo(12f, 14.5f)
+            moveTo(7.5f, 10f)
+            lineTo(12f, 14.5f)
+            lineTo(16.5f, 10f)
+            tray()
+        }
+    }
+
+    /** An arrow up out of a tray: bookmarks going out to a file. */
+    val Export: ImageVector by lazy {
+        icon("Export") {
+            moveTo(12f, 14.5f)
+            lineTo(12f, 4f)
+            moveTo(7.5f, 8.5f)
+            lineTo(12f, 4f)
+            lineTo(16.5f, 8.5f)
+            tray()
+        }
+    }
+
     /** Two sliders: Settings. */
     val Settings: ImageVector by lazy {
         icon("Settings") {
@@ -508,6 +532,18 @@ object FetchIcons {
         }
     }
 
+    val Folder: ImageVector by lazy { icon("Folder") { folder() } }
+
+    val NewFolder: ImageVector by lazy {
+        icon("NewFolder") {
+            folder()
+            moveTo(12f, 10.5f)
+            lineTo(12f, 15.5f)
+            moveTo(9.5f, 13f)
+            lineTo(14.5f, 13f)
+        }
+    }
+
     private fun icon(
         name: String,
         filled: Boolean = false,
@@ -529,6 +565,29 @@ object FetchIcons {
                 strokeLineJoin = StrokeJoin.Round,
                 pathBuilder = draw,
             ).build()
+
+    private fun PathBuilder.folder() {
+        moveTo(4f, 7f)
+        arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 5.5f, y1 = 5.5f)
+        lineTo(9.5f, 5.5f)
+        lineTo(11.5f, 7.5f)
+        lineTo(18.5f, 7.5f)
+        arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 20f, y1 = 9f)
+        lineTo(20f, 17f)
+        arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 18.5f, y1 = 18.5f)
+        lineTo(5.5f, 18.5f)
+        arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 4f, y1 = 17f)
+        close()
+    }
+
+    private fun PathBuilder.tray() {
+        moveTo(4.5f, 15.5f)
+        lineTo(4.5f, 17.5f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 6.5f, y1 = 19.5f)
+        lineTo(17.5f, 19.5f)
+        arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 19.5f, y1 = 17.5f)
+        lineTo(19.5f, 15.5f)
+    }
 
     private fun PathBuilder.star() {
         moveTo(12f, 3.5f)

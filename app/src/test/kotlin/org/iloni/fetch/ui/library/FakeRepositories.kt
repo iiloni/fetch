@@ -2,9 +2,14 @@ package org.iloni.fetch.ui.library
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.bookmarks.BookmarkImportSummary
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
+import org.iloni.fetch.core.data.bookmarks.BookmarkTree
+import org.iloni.fetch.core.data.bookmarks.ImportedBookmarks
 import org.iloni.fetch.core.data.downloads.DownloadRecord
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.downloads.DownloadStatus
@@ -19,9 +24,11 @@ import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 /** In-memory repositories: the sheets are tested against their contracts, not Room. */
 internal class FakeBookmarkRepository(
     initial: List<Bookmark> = emptyList(),
+    initialFolders: List<BookmarkFolder> = emptyList(),
 ) : BookmarkRepository {
     val state = MutableStateFlow(initial)
-    private var nextId = (initial.maxOfOrNull { it.id } ?: 0) + 1
+    val folders = MutableStateFlow(initialFolders)
+    private var nextId = ((initial.map { it.id } + initialFolders.map { it.id }).maxOrNull() ?: 0) + 1
 
     override fun bookmarks(query: String): Flow<List<Bookmark>> =
         state.map { list ->
@@ -31,18 +38,17 @@ internal class FakeBookmarkRepository(
             }
         }
 
-    override fun folders(): Flow<List<String>> =
-        state.map { list -> list.mapNotNull { it.folderName }.distinct().sorted() }
+    override fun tree(): Flow<BookmarkTree> = combine(folders, state) { folders, list -> BookmarkTree(folders, list) }
 
     override fun isBookmarked(url: String): Flow<Boolean> = state.map { list -> list.any { it.url == url } }
 
     override suspend fun add(
         title: String,
         url: String,
-        folderName: String?,
+        folderId: Long?,
     ): Long {
         val id = nextId++
-        state.value += Bookmark(id, title, url, folderName, 0, 0)
+        state.value += Bookmark(id, title, url, folderId, 0, 0)
         return id
     }
 
@@ -50,14 +56,49 @@ internal class FakeBookmarkRepository(
         id: Long,
         title: String,
         url: String,
-        folderName: String?,
+        folderId: Long?,
     ) {
         state.value =
-            state.value.map { if (it.id == id) it.copy(title = title, url = url, folderName = folderName) else it }
+            state.value.map { if (it.id == id) it.copy(title = title, url = url, folderId = folderId) else it }
     }
 
     override suspend fun delete(id: Long) {
         state.value = state.value.filterNot { it.id == id }
+    }
+
+    override suspend fun addFolder(
+        name: String,
+        parentId: Long?,
+    ): Long {
+        val id = nextId++
+        folders.value += BookmarkFolder(id, name, parentId, 0, 0)
+        return id
+    }
+
+    override suspend fun updateFolder(
+        id: Long,
+        name: String,
+        parentId: Long?,
+    ): Boolean {
+        folders.value = folders.value.map { if (it.id == id) it.copy(name = name, parentId = parentId) else it }
+        return true
+    }
+
+    override suspend fun deleteFolder(id: Long) {
+        val tree = BookmarkTree(folders.value, state.value)
+
+        fun isInside(folderId: Long?) = tree.path(folderId).any { it.id == id }
+        state.value = state.value.filterNot { isInside(it.folderId) }
+        folders.value = folders.value.filterNot { isInside(it.id) }
+    }
+
+    /** What an import is said to have done; only Room can tell what is in one. */
+    var importSummary = BookmarkImportSummary(0, 0, 0, 0)
+    var imports = 0
+
+    override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary {
+        imports++
+        return importSummary
     }
 }
 

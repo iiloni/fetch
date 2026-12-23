@@ -70,6 +70,7 @@ fun LibrarySheetHost(
     site: ActiveSite? = null,
     isPrivate: Boolean = false,
     back: BackPreview = rememberBackPreview(),
+    takesBack: Boolean = true,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -129,6 +130,7 @@ fun LibrarySheetHost(
                                 shortcuts = shortcuts,
                                 onOpen = onOpen,
                                 modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
+                                takesBack = takesBack && sheet == LibrarySheet.Bookmarks,
                             )
                         }
 
