@@ -353,7 +353,7 @@ fun TabSwitcher(
             )
             if (transition?.bar != null) {
                 StripStandIn(transition)
-                if (transition.flying && transition.byFinger) NavigationStandIn(transition)
+                NavigationStandIn(transition)
                 DockShell(transition)
             }
             Box(

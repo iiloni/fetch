@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -423,23 +424,58 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun theBackAndForwardPillIsStillThereAsThePageLeaves() {
+    fun theBackAndForwardPillLeavesWithTheFingerAndComesBackWithThePage() {
         val pill = Rect(20f, 600f, 220f, 696f)
-        bar = BarAnchor().apply { navigationBounds = pill }
+        bar = pillBar(pill)
         show()
-        hold(8)
-        assertEquals(
-            pill,
-            compose
-                .onNodeWithTag(TAB_NAVIGATION_STAND_IN_TAG, useUnmergedTree = true)
-                .fetchSemanticsNode()
-                .boundsInRoot,
-        )
-        pullTo(200)
-        letGo()
+        assertNull(navigation())
+        val lefts = listOf(1, 40, 80, 120).map { pullTo(it).also { advance(CAUGHT_UP_MS) }.let { navigation()!!.left } }
+        assertEquals("from its place", pill.left, lefts.first(), 2f)
+        assertTrue("out with the finger: $lefts", lefts.zipWithNext().all { (a, b) -> b < a - 2f })
+        pullTo(40)
+        advance(CAUGHT_UP_MS)
+        assertEquals("and back with it", lefts[1], navigation()!!.left, 1f)
+
+        // Let go too early, it goes home from there.
+        assertFalse(letGo())
+        val home = navigationUntilGone()
+        assertTrue("$home", home.zipWithNext().all { (a, b) -> b >= a - 1f && b - a < 60f })
+        assertEquals(pill.left, home.last(), 2f)
         settle()
-        assertFalse(present(TAB_NAVIGATION_STAND_IN_TAG))
+
+        // Let go further down, it goes on out.
+        hold(200)
+        val held = navigation()!!.left
+        assertTrue(letGo())
+        val away = navigationUntilGone()
+        assertTrue("on from $held: $away", held - away.first() in -1f..60f)
+        assertTrue("$away", away.zipWithNext().all { (a, b) -> b <= a + 1f && a - b < 60f })
+        settle()
+        assertNull(navigation())
     }
+
+    /** A bar with a Back / Forward pill at rest at [pill], which leaves past the left edge. */
+    private fun pillBar(pill: Rect) =
+        BarAnchor().apply {
+            navigationBounds = pill
+            navigationReach = -pill.right
+        }
+
+    private fun navigation(): Rect? =
+        compose
+            .onAllNodes(hasTestTag(TAB_NAVIGATION_STAND_IN_TAG), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .singleOrNull()
+            ?.takeIf { it.size.width > 0 }
+            ?.let { Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+
+    private fun navigationUntilGone(): List<Float> =
+        buildList {
+            repeat(60) {
+                advance(FRAME_MS)
+                navigation()?.let { add(it.left) }
+            }
+        }
 
     private fun cards() = compose.onAllNodes(hasTestTag(TAB_CARD_TAG)).fetchSemanticsNodes().size
 

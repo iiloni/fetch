@@ -115,6 +115,7 @@ fun TabSwitcherHost(
     transition.newTab = newTab
     transition.pull = pull
     transition.pageIsSplit = tabs.split != null
+    transition.navigationFades = motion.reducedMotion
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
     // The tabs as a new tab was opened. The switcher leaves showing these: the new tab's page is
@@ -242,7 +243,13 @@ fun TabSwitcherHost(
     if (bar != null) {
         val lend = present && transition.shellPlaced
         SideEffect { bar.lent = lend }
-        DisposableEffect(bar) { onDispose { bar.lent = false } }
+        DisposableEffect(bar, transition) {
+            bar.navigationHeld = transition::navigationHeld
+            onDispose {
+                bar.lent = false
+                bar.navigationHeld = { null }
+            }
+        }
     }
     // Android may end the process once the app is in the background, and the tabs are saved
     // then: a tab the user closed must not come back at the next launch.
