@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Point
 import android.graphics.Rect
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.annotation.PluralsRes
@@ -133,17 +133,18 @@ class FetchDriver : TestWatcher() {
     // Touches
 
     fun tap(selector: BySelector) {
-        var last: Rect? = null
-        lateinit var target: Point
-        // Menus and sheets grow into place: only a control that has come to rest is tapped.
+        var bounds: Rect? = null
+        var looks = 0
+        // Menus and sheets grow into place, and the bar moves with the keyboard: only a control that
+        // has come to rest is tapped. Fetch's main thread answers each look, so frames that take
+        // long do not pass for rest.
         await("$selector is on screen and at rest") {
-            val bounds = device.findObject(selector)?.visibleBounds
-            val rests = bounds != null && !bounds.isEmpty && bounds == last
-            last = bounds
-            if (rests) target = Point(bounds.centerX(), bounds.centerY())
-            rests
+            val found = device.findObject(selector)?.visibleBounds?.takeUnless { it.isEmpty }
+            looks = if (found != null && found == bounds) looks + 1 else 0
+            bounds = found
+            looks >= LOOKS_AT_REST
         }
-        touch(target.x, target.y)
+        bounds?.let { touch(it.centerX(), it.centerY()) }
     }
 
     /** Taps the page at a place given as shares of the screen. */
@@ -181,7 +182,7 @@ class FetchDriver : TestWatcher() {
         device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
     }
 
-    /** Puts [text] in the field called [label], once it has the focus. */
+    /** Puts [text] in the field called [label], once it has the focus, and waits for the keyboard. */
     fun type(
         label: BySelector,
         text: String,
@@ -193,6 +194,9 @@ class FetchDriver : TestWatcher() {
             found?.text = text
             found != null
         }
+        // It comes a while after the focus, and what is under it moves out of its way.
+        val keyboard = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        awaitShown(By.pkg(keyboard.substringBefore('/')))
     }
 
     fun shows(selector: BySelector): Boolean = device.hasObject(selector)
@@ -291,6 +295,7 @@ class FetchDriver : TestWatcher() {
         const val TIMEOUT_MS = 30_000L
         const val POLL_MS = 50L
         const val TAP_MS = 60L
+        const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
 
         /**
