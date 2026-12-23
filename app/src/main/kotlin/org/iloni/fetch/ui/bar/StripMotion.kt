@@ -65,8 +65,10 @@ internal data class StripSlot(
     val isLeaving: Boolean = false,
     /** The group that was just dissolved around it, whose tint is still going. */
     val formerGroup: TabStripGroup? = null,
+    /** What an entry that now stands elsewhere leaves in its old place, to close up. */
+    val isTrace: Boolean = false,
 ) {
-    val key: String get() = entry.key
+    val key: String get() = if (isTrace) "trace:${entry.key}" else entry.key
 
     /** The group whose tint it stands on. */
     val tintGroup: TabStripGroup? get() = entry.group ?: formerGroup
@@ -85,7 +87,7 @@ internal data class SizedEntry(
  * The strip's entries going from one arrangement to the next, all on one [progress], so that chips,
  * the tint behind a group and the active tab's backing never disagree about where an edge is: entries
  * that come grow out of the seam they stand in, those that go close up into it, and the rest share
- * what that leaves.
+ * what that leaves. A tab that moves as it comes on screen does both, one at either place.
  */
 internal class StripMove(
     val slots: List<StripSlot>,
@@ -172,13 +174,20 @@ internal class StripMove(
                 slots.mapNotNullTo(HashSet()) { slot ->
                     slot.tintGroup?.id.takeIf { slot.entry is StripEntry.Label && slot.key !in next }
                 }
+            val moved = movedTab(slots, places)
             var after: String? = null
             for (slot in slots) {
-                if (slot.key in next) {
+                if (slot.key in next && slot.key != moved) {
                     after = slot.key
-                } else {
+                } else if (!slot.isTrace || slot.entry.key != moved) {
                     leaving.getOrPut(after) { mutableListOf() } +=
-                        StripSlot(slot.entry, from = slot.at(fraction), to = StripRoom.None, isLeaving = true)
+                        StripSlot(
+                            slot.entry,
+                            from = slot.at(fraction),
+                            to = StripRoom.None,
+                            isLeaving = true,
+                            isTrace = slot.isTrace || slot.key == moved,
+                        )
                 }
             }
             return buildList {
@@ -188,7 +197,7 @@ internal class StripMove(
                     add(
                         StripSlot(
                             entry = place.entry,
-                            from = shown[key]?.at(fraction) ?: StripRoom.None,
+                            from = shown[key]?.takeUnless { key == moved }?.at(fraction) ?: StripRoom.None,
                             to = StripRoom(place.extent.toFloat()),
                             formerGroup = shown[key]?.tintGroup?.takeIf { it.id in dissolved },
                         ),
@@ -196,6 +205,19 @@ internal class StripMove(
                     addAll(leaving[key].orEmpty())
                 }
             }
+        }
+
+        /** The active tab, if [places] has it on another side of its neighbors than [slots] and all else as it was. */
+        private fun movedTab(
+            slots: List<StripSlot>,
+            places: List<SizedEntry>,
+        ): String? {
+            val active = places.firstOrNull { (it.entry as? StripEntry.Chip)?.tab?.isActive == true }?.entry?.key
+            val before = slots.map { it.key }
+            val after = places.map { it.entry.key }
+            val stayed = before.intersect(after.toSet()).toList()
+            val now = after.intersect(before.toSet()).toList()
+            return active.takeIf { stayed != now && stayed - it == now - it }
         }
     }
 }

@@ -25,7 +25,7 @@ folded, and a swipe back always undoes a swipe.
 
 **Where tabs go.** A new group stands where the first of its tabs stood; added tabs go to the end of the group;
 removed ones right after it; ungrouping moves nothing. A link opened from a grouped tab joins its
-group, while New tab opens outside any. Closing the active tab shows a neighbor from its own group
+group, while New tab opens outside any, and passes over a new tab page that is in one unless it is on screen. Closing the active tab shows a neighbor from its own group
 first, and one folded away last.
 
 **Regular groups are rows, private ones are not.** Database version 5 adds `tab_groups` (a random id, name,

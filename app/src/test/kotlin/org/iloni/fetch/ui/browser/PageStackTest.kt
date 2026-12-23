@@ -238,6 +238,21 @@ class PageStackTest {
     }
 
     @Test
+    fun aNewTabStillOnItsWayOutComesInAgainOverThePageAboveIt() {
+        content = page("a").copy(showsNewTabPage = true)
+        show()
+        fadeHalfwayTo("b")
+        arrive("a")
+        repeat(MANY) {
+            frames(1)
+            assertEquals(listOf("b", "a"), onScreen())
+        }
+        change { arriving = false }
+        settle()
+        assertEquals(listOf("a"), onScreen())
+    }
+
+    @Test
     fun leavingAPageOnItsWayInGoesBackToTheOneUnderIt() {
         show()
         arrive("b")
