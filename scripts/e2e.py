@@ -46,8 +46,11 @@ GPU = os.environ.get("FETCH_E2E_GPU") or "swangle"
 
 # The ports adb looks for emulators on: an even one for the console, the next for adb.
 PORTS = range(5554, 5586, 2)
-# The emulator takes 4 to 5 GB, and Gradle builds beside it.
+# The emulator takes 4 to 6 GB, and Gradle builds beside it.
 MIN_MEMORY_MB = 8_000
+# Its software graphics never give back what an app that was stopped had: a round of the tests adds
+# 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
+MAX_EMULATOR_MB = 5_000
 
 # Seconds.
 POLL = 0.2
@@ -115,9 +118,10 @@ def running_emulators() -> dict[int, str]:
     return found
 
 
-def available_memory_mb() -> int | None:
+def memory_mb(file: str, field: str) -> int | None:
+    """What the kernel's [file] under /proc says of [field]."""
     try:
-        match = re.search(r"^MemAvailable:\s+(\d+) kB", (PROC / "meminfo").read_text(), re.MULTILINE)
+        match = re.search(rf"^{field}:\s+(\d+) kB", (PROC / file).read_text(), re.MULTILINE)
     except OSError:
         return None
     return int(match[1]) // 1024 if match else None
@@ -253,6 +257,9 @@ class Emulator:
             return self.process.poll() is None
         # Until the process is gone: it has no command line any more while its memory is freed.
         return self.pid is not None and started_at(self.pid) == self.started
+
+    def is_bloated(self) -> bool:
+        return (memory_mb(f"{self.pid}/status", "VmRSS") or 0) > MAX_EMULATOR_MB
 
     def is_booted(self) -> bool:
         if not self.is_running():
@@ -523,7 +530,28 @@ def write_report(results: list[Result]):
     ElementTree.ElementTree(suite).write(REPORTS / "results.xml", encoding="utf-8", xml_declaration=True)
 
 
-def run_all(emulator: Emulator, wanted: str, repeat: int) -> bool:
+def bring_up(emulator: Emulator, build: Build):
+    """Waits for the emulator and the build, which run side by side, and installs Fetch and its tests."""
+    begun = time.monotonic()
+    booted = built = False
+    while not (booted and built):
+        built = built or build.is_done()
+        if not booted:
+            if booted := emulator.is_booted():
+                say(f"The emulator is up after {time.monotonic() - begun:.0f} s.")
+                prepare(emulator)
+            elif time.monotonic() - begun > BOOT_TIMEOUT:
+                raise Failure(f"The emulator did not start within {BOOT_TIMEOUT} s.")
+        time.sleep(POLL)
+    say(f"Built after {time.monotonic() - begun:.0f} s. Installing.")
+    for directory in APKS:
+        emulator.adb("install", "-r", "-t", str(built_apk(directory)), timeout=INSTALL_TIMEOUT)
+    close_error_dialogs(emulator)
+    say(f"Installed after {time.monotonic() - begun:.0f} s.")
+
+
+def run_all(emulator: Emulator, build: Build, options: argparse.Namespace) -> bool:
+    wanted, repeat = options.filter, options.repeat
     tests = list_tests(emulator)
     chosen = [test for test in tests if wanted.lower() in test.lower()]
     if not chosen:
@@ -532,6 +560,11 @@ def run_all(emulator: Emulator, wanted: str, repeat: int) -> bool:
     for round_number in range(1, repeat + 1):
         if repeat > 1:
             say(f"Round {round_number} of {repeat}")
+            if round_number > 1 and emulator.is_bloated():
+                say("The emulator has grown too large. Starting a new one.")
+                emulator.stop()
+                emulator.start(keep=options.keep)
+                bring_up(emulator, build)
         for test in chosen:
             label = test.removeprefix("org.iloni.fetch.e2e.")
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
@@ -554,7 +587,11 @@ def run(options: argparse.Namespace) -> int:
     kept = emulator.find()
     if others := {pid: avd for pid, avd in running_emulators().items() if pid != emulator.pid}:
         raise Failure(f"Another emulator is running ({describe(others)}); only one may at a time.")
-    memory = available_memory_mb()
+    if kept and emulator.is_bloated():
+        say("The emulator kept by an earlier run has grown too large. Starting a new one.")
+        emulator.stop()
+        kept = False
+    memory = memory_mb("meminfo", "MemAvailable")
     if not kept and memory is not None and memory < MIN_MEMORY_MB:
         raise Failure(f"Only {memory} MB of memory is available; the emulator and the build need {MIN_MEMORY_MB}.")
     shutil.rmtree(REPORTS, ignore_errors=True)
@@ -569,23 +606,8 @@ def run(options: argparse.Namespace) -> int:
             emulator.start(keep=options.keep)
             say(f"Starting an emulator ({emulator.serial}) while Fetch Dev builds.")
         build = Build(emulator.serial)
-        booted = built = False
-        deadline = time.monotonic() + BOOT_TIMEOUT
-        while not (booted and built):
-            built = built or build.is_done()
-            if not booted:
-                if booted := emulator.is_booted():
-                    say(f"The emulator is up after {time.monotonic() - begun:.0f} s.")
-                    prepare(emulator)
-                elif time.monotonic() > deadline:
-                    raise Failure(f"The emulator did not start within {BOOT_TIMEOUT} s.")
-            time.sleep(POLL)
-        say(f"Built after {time.monotonic() - begun:.0f} s. Installing.")
-        for directory in APKS:
-            emulator.adb("install", "-r", "-t", str(built_apk(directory)), timeout=INSTALL_TIMEOUT)
-        close_error_dialogs(emulator)
-        say(f"Installed after {time.monotonic() - begun:.0f} s.")
-        passed = run_all(emulator, options.filter, options.repeat)
+        bring_up(emulator, build)
+        passed = run_all(emulator, build, options)
         finished = True
         return 0 if passed else 1
     finally:

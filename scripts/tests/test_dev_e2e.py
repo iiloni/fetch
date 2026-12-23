@@ -46,6 +46,7 @@ if helper:
     own = proc / str(emulator)
     own.mkdir()
     own.joinpath("stat").write_text(f"{emulator} (qemu) S " + " ".join(str(n) for n in range(4, 30)))
+    own.joinpath("status").write_text(f"VmRSS:\t{os.environ.get('FAKE_RSS_MB', '4000')}000 kB\n")
     own.joinpath("cmdline").write_text("\0".join(["/sdk/emulator/qemu/qemu-system-x86_64-headless", *sys.argv[1:]]))
 else:
     os.setsid()
@@ -295,6 +296,19 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("Stopped the emulator.", self.e2e("--stop").stdout)
         self.assertIn("No emulator of this checkout is running.", self.e2e("--stop").stdout)
         self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_an_emulator_that_has_grown_too_large_is_replaced(self):
+        self.assertEqual(self.e2e("--keep", "--repeat", "2").returncode, 0)
+        self.assertEqual(len(self.log("emulator.log")), 1)
+        self.e2e("--stop")
+
+        result = self.e2e("--keep", "--repeat", "2", FAKE_RSS_MB="6000")
+        self.assertIn("4 of 4 passed.", result.stdout)
+        self.assertEqual(len(self.log("emulator.log")), 3)
+
+        self.assertIn("kept by an earlier run has grown too large", self.e2e().stdout)
+        self.assertEqual(len(self.log("emulator.log")), 4)
         self.assert_nothing_is_left()
 
     def test_a_run_waits_for_any_other_emulator_before_it_joins_the_queue(self):

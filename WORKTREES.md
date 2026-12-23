@@ -28,7 +28,7 @@ host slot.
 before installing on the device, so neither a slow install nor an `android --watch` session
 left open keeps other runs waiting.
 
-`e2e` holds its slot from the build until its emulator is gone, as the emulator takes 4 to 5 GB
+`e2e` holds its slot from the build until its emulator is gone, as the emulator takes 4 to 6 GB
 beside Gradle's daemons. Only one emulator may run on a host, so before it joins any queue for a
 slot it waits for other Fetch runs with one (`fetch-emulator.lock` in the same directory) and then
 for any other emulator, whoever started it. It starts nothing with less than 8 GB of memory

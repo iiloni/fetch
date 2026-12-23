@@ -523,7 +523,7 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
     a unit test with the fake engine comes first wherever it can fail for the same reason. Wait with
     `await`, never a fixed sleep, check what is on the glass or what the site received, and show
     that the test fails without the change.
-  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 5 GB of memory,
+  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory,
     and every other end-to-end run waits for it); end with `./scripts/dev.sh e2e --stop`.
   - A failure leaves its screenshot, accessibility tree, browser state and logcat in
     `app/build/reports/e2e`.
