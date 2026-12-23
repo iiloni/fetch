@@ -36,6 +36,7 @@ import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.KeyboardPrivacy
+import org.iloni.fetch.ui.SwipeAway
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
@@ -43,15 +44,17 @@ import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.rememberSwipeAway
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
+import org.iloni.fetch.ui.swipeToDismiss
 
 /** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings). */
 enum class LibrarySheet { Bookmarks, History, Downloads, Site }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
- * the sheet spring, a tap outside or a swipe up or down ([SheetSwipe]) dismissing it, and drawn back
+ * the sheet spring, a tap outside or a swipe up or down ([SwipeAway]) dismissing it, and drawn back
  * by a Back gesture ([back]), which its owner handles. Opening a
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
@@ -82,7 +85,7 @@ fun LibrarySheetHost(
     val dismiss by rememberUpdatedState(onDismiss)
     val siteGone = sheet == LibrarySheet.Site && site == null
     LaunchedEffect(siteGone) { if (siteGone) dismiss() }
-    val swipe = rememberSheetSwipe(open = sheet != null, onDismiss = { dismiss() })
+    val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
     LaunchedEffect(sheet) {
         if (sheet != null) {
             haptics.sheetOpen()

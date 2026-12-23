@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.settings
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +50,8 @@ import org.iloni.fetch.ui.sites.SiteDataListState
  * Settings over the browser, bound to the app's settings, ad blocker and browsing data, laid out
  * for the window's [tier]. It fades in while [open], with its dock where the browser's bar is, so
  * the bar turns into the dock in place, and Back (predictive: the screen follows the gesture) or
- * its Back button calls [onClose]. It keeps the open page across a
+ * its Back button calls [onClose], as does a swipe that pulls the page away in the Compact tier
+ * ([SettingsSwipe]). It keeps the open page across a
  * fold, a tier change or a recreation. The browser underneath keeps its tab, page and chrome, so
  * closing Settings returns to exactly what was there. It opens on [openPage], the first page
  * unless something asks for another, such as the update prompt for the Updates page.
@@ -166,14 +170,26 @@ fun SettingsHost(
         }
     }
 
+    val swipe = rememberSettingsSwipe(open, page, tier, onDismiss = goBack)
+    val swipedAway = swipe?.screen?.ownsExit == true
+    LaunchedEffect(open) { if (open) swipe?.screen?.reopen() }
+
     AnimatedVisibility(
-        visible = open,
+        visible = open || swipe?.screen?.isLeaving == true,
         // A fade alone: the dock stands where the bar does, so the bar seems to turn into it.
         enter = fadeIn(motion.quick()),
-        exit = fadeOut(motion.quick()),
+        exit = if (swipedAway) ExitTransition.None else fadeOut(motion.quick()),
         modifier = modifier,
     ) {
         BackPreviewSurface(back, open)
+        if (swipe != null) {
+            DisposableEffect(swipe) {
+                onDispose {
+                    swipe.screen.reset()
+                    swipe.page.reset()
+                }
+            }
+        }
         BackStepHandler(BackStep(if (parent != null) pageBack else back, goBack).takeIf { open })
         val cornerRadius = FetchTheme.shapes.radii.dialog
         val screen =
@@ -203,6 +219,7 @@ fun SettingsHost(
                     actions = actions,
                     onBack = goBack,
                     pageBack = { pageBack.progress },
+                    swipe = swipe,
                     tier = tier,
                     foldsBetweenTiers = foldsBetweenTiers,
                     appIcon = appIcon,
