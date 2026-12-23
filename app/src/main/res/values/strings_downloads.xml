@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty">Files you download appear here</string>
     <string name="downloads_status_pending">Waiting</string>
     <string name="downloads_status_running">Downloading</string>

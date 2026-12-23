@@ -20,7 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -382,7 +382,8 @@ class LibrarySheetSwipeTest {
     @Test
     fun pullingAListUpFromItsEndDismisses() {
         show(LibrarySheet.History, entries = 60)
-        list().performScrollToNode(hasText("Entry 59"))
+        // All the way, past the room its last row keeps from the dock: the day's heading is the first item.
+        list().performScrollToIndex(60)
         list().performTouchInput { dragFrom(center, -220f) }
         assertDismissed()
     }

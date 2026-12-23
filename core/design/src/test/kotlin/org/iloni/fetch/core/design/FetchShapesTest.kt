@@ -31,6 +31,12 @@ class FetchShapesTest {
     }
 
     @Test
+    fun aPillAtTheFootOfASheetIsConcentricWithIt() {
+        assertEquals(radii.pill, FetchRadii.concentric(radii.dockedSheet, spacing.sm))
+        assertEquals(RoundedCornerShape(radii.dockedSheet), shapes.dockedSheet)
+    }
+
+    @Test
     fun theTabBadgeIsARoundedSquareConcentricWithItsButton() {
         val badge = 24.dp
         assertEquals(radii.pillBadge, FetchRadii.concentric(radii.pillInner, (spacing.touchTarget - badge) / 2))

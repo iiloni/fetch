@@ -1,7 +1,6 @@
 package org.iloni.fetch.ui.library
 
 import android.util.Log
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,20 +8,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -33,18 +37,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -73,7 +78,7 @@ internal fun LibrarySheetSurface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
+                .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.dockedSheet)
                 .padding(top = FetchTheme.spacing.sm),
     ) {
         Box(
@@ -86,54 +91,50 @@ internal fun LibrarySheetSurface(
     }
 }
 
-/** A sheet's title and actions. With [onBack], a level below the sheet's first, it leads back up. */
+/** A sheet's title and actions. [start] lines the title up with what is under it. */
 @Composable
 internal fun LibraryHeader(
     title: String,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
+    start: Dp = FetchTheme.spacing.gutter,
     action: @Composable RowScope.() -> Unit,
+) = LibraryHeader(modifier = modifier, action = action) { LibraryTitle(title, Modifier.padding(start = start)) }
+
+/** A header around a [title] of any making, whose first line stands beside the actions. */
+@Composable
+internal fun LibraryHeader(
+    modifier: Modifier = Modifier,
+    action: @Composable RowScope.() -> Unit = {},
+    title: @Composable () -> Unit,
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .heightIn(min = FetchTheme.spacing.touchTarget)
-                .padding(
-                    start = if (onBack == null) FetchTheme.spacing.gutter else FetchTheme.spacing.xs,
-                    end = FetchTheme.spacing.xs,
-                ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            LibraryIconButton(
-                icon = FetchIcons.ArrowBack,
-                contentDescription = stringResource(R.string.library_back),
-                onClick = onBack,
-            )
-        }
-        Text(
-            text = title,
-            style = FetchTheme.typography.title,
-            color = FetchTheme.colors.content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
+    Row(modifier = modifier.fillMaxWidth().padding(end = FetchTheme.spacing.xs)) {
+        Box(Modifier.weight(1f)) { title() }
         action()
     }
 }
 
-/** A 48 dp icon button in the library's restrained style. */
+/** The name of a sheet, or of the place it shows. */
 @Composable
-internal fun LibraryIconButton(
-    @DrawableRes icon: Int,
-    contentDescription: String,
-    onClick: () -> Unit,
+internal fun LibraryTitle(
+    text: String,
     modifier: Modifier = Modifier,
-    tint: Color = FetchTheme.colors.content,
-) = LibraryIconButton(painterResource(icon), contentDescription, onClick, tint, modifier)
+) {
+    Box(
+        modifier.fillMaxWidth().heightIn(min = FetchTheme.spacing.touchTarget),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = text,
+            style = FetchTheme.typography.title,
+            color = FetchTheme.colors.content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
 
+/** A 48 dp icon button in the library's restrained style. An icon that [points] turns with the reading direction. */
 @Composable
 internal fun LibraryIconButton(
     icon: ImageVector,
@@ -141,43 +142,18 @@ internal fun LibraryIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = FetchTheme.colors.content,
-) = LibraryIconButton(rememberVectorPainter(icon), contentDescription, onClick, tint, modifier)
-
-@Composable
-private fun LibraryIconButton(
-    icon: Painter,
-    contentDescription: String,
-    onClick: () -> Unit,
-    tint: Color,
-    modifier: Modifier = Modifier,
+    points: Boolean = false,
 ) {
+    val flips = points && LocalLayoutDirection.current == LayoutDirection.Rtl
     // Material's IconButton draws 40 dp; the library's controls are full 48 dp targets.
     IconButton(onClick = onClick, modifier = modifier.size(FetchTheme.spacing.touchTarget)) {
         Icon(
-            painter = icon,
+            imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(ICON_SIZE),
+            modifier = Modifier.size(ICON_SIZE).graphicsLayer { if (flips) scaleX = -1f },
         )
     }
-}
-
-@Composable
-internal fun LibrarySearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SearchField(
-        query = query,
-        onQueryChange = onQueryChange,
-        hint = stringResource(R.string.library_search_hint),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = FetchTheme.spacing.gutter)
-                .background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
-    )
 }
 
 /** A search field without a surface of its own: [modifier] gives it one. */
@@ -209,7 +185,7 @@ internal fun SearchField(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_library_search),
+                    imageVector = FetchIcons.Search,
                     contentDescription = null,
                     tint = colors.contentMuted,
                     modifier = Modifier.size(SMALL_ICON_SIZE),
@@ -231,7 +207,7 @@ internal fun SearchField(
                     exit = fadeOut(FetchTheme.motion.quick()),
                 ) {
                     LibraryIconButton(
-                        icon = R.drawable.ic_library_close,
+                        icon = FetchIcons.Close,
                         contentDescription = stringResource(R.string.library_search_clear),
                         onClick = { onQueryChange("") },
                         tint = colors.contentMuted,
@@ -245,7 +221,7 @@ internal fun SearchField(
 
 /**
  * A page in a library list: its site's icon (or its host's monogram), its title and a muted second line.
- * The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
+ * [inTile] fits it to a sheet's tile ([libraryTile]). The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
  */
 @Composable
 internal fun LibraryRow(
@@ -255,8 +231,9 @@ internal fun LibraryRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconUrl: String = url,
+    inTile: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
-) = LibraryRowFrame(title, subtitle, onClick, trailing, modifier) {
+) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, modifier) {
     val icon = rememberFavicon(iconUrl, isPrivate = false)
     if (icon != null) {
         FaviconPlate(
@@ -278,8 +255,9 @@ internal fun LibraryIconRow(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    inTile: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
-) = LibraryRowFrame(title, subtitle, onClick, trailing, modifier) {
+) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, modifier) {
     Box(
         modifier = Modifier.size(MONOGRAM_SIZE).background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
         contentAlignment = Alignment.Center,
@@ -298,6 +276,7 @@ private fun LibraryRowFrame(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    inTile: Boolean,
     trailing: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
     leading: @Composable () -> Unit,
@@ -310,7 +289,10 @@ private fun LibraryRowFrame(
                 .fillMaxWidth()
                 .heightIn(min = ROW_HEIGHT)
                 .clickable(onClick = onClick)
-                .padding(start = FetchTheme.spacing.gutter, end = FetchTheme.spacing.xs),
+                .padding(
+                    start = if (inTile) FetchTheme.spacing.md else FetchTheme.spacing.gutter,
+                    end = FetchTheme.spacing.xs,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
@@ -323,7 +305,7 @@ private fun LibraryRowFrame(
                 text = title,
                 style = type.body,
                 color = colors.content,
-                maxLines = 1,
+                maxLines = if (inTile) tileTitleLines() else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -359,10 +341,12 @@ private fun Monogram(
     }
 }
 
+/** Names the group of tiles under it, in line with what is on them. */
 @Composable
 internal fun LibrarySectionHeader(
     text: String,
     modifier: Modifier = Modifier,
+    top: Dp = FetchTheme.spacing.lg,
 ) {
     Text(
         text = text,
@@ -372,26 +356,67 @@ internal fun LibrarySectionHeader(
             modifier
                 .fillMaxWidth()
                 .padding(
-                    start = FetchTheme.spacing.gutter,
-                    end = FetchTheme.spacing.gutter,
-                    top = FetchTheme.spacing.lg,
-                    bottom = FetchTheme.spacing.xs,
+                    start = FetchTheme.spacing.md,
+                    end = FetchTheme.spacing.md,
+                    top = top,
+                    bottom = FetchTheme.spacing.sm,
                 ).semantics { heading() },
     )
 }
 
+/** What a sheet shows for want of rows: what is missing, and what would be there or how to find it. */
 @Composable
 internal fun LibraryEmptyState(
-    text: String,
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = text,
-        style = FetchTheme.typography.body,
-        color = FetchTheme.colors.contentMuted,
-        textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth().padding(FetchTheme.spacing.xxl),
-    )
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    // Scrolls where large text or a short window leaves it too little room.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = if (constraints.hasBoundedHeight) maxHeight else 0.dp)
+                    .padding(contentPadding)
+                    .padding(horizontal = spacing.xl, vertical = spacing.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterVertically),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .padding(bottom = spacing.md)
+                        .size(EMPTY_ICON_TILE)
+                        .background(colors.accentSubtle, FetchTheme.shapes.pill),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(EMPTY_ICON_SIZE),
+                )
+            }
+            Text(
+                text = title,
+                style = FetchTheme.typography.title,
+                color = colors.content,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = detail,
+                style = FetchTheme.typography.bodySmall,
+                color = colors.contentMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 /**
@@ -435,6 +460,8 @@ private val ICON_SIZE = 22.dp
 private val SMALL_ICON_SIZE = 20.dp
 private val MONOGRAM_SIZE = 40.dp
 private val ROW_HEIGHT = 64.dp
+private val EMPTY_ICON_TILE = 72.dp
+private val EMPTY_ICON_SIZE = 32.dp
 private val HANDLE_WIDTH = 32.dp
 private val HANDLE_HEIGHT = 4.dp
 
