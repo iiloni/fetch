@@ -27,7 +27,10 @@ data class DownloadRequest(
     val fileName: String,
     /** The response's type without parameters, lower case; [DEFAULT_MIME_TYPE] when unknown. */
     val mimeType: String,
-    /** The file's size in bytes, or [UNKNOWN_LENGTH]. A hint: the site may have it wrong. */
+    /**
+     * The size in bytes the site announced for what [body] gives, or [UNKNOWN_LENGTH]. Fewer bytes
+     * mean the response was cut off; more, that the site announced too little.
+     */
     val contentLength: Long = UNKNOWN_LENGTH,
     /** The page the download started from, if any. */
     val pageUrl: String? = null,
@@ -81,7 +84,8 @@ fun downloadRequestOf(
     body: InputStream? = null,
 ): DownloadRequest {
     val headers = responseHeaders.mapKeys { it.key.lowercase(Locale.ROOT) }
-    // The engine decodes a compressed response, whose length then says nothing of the file's.
+    // The engine decodes a compressed response, whose length then says nothing of the file's. It leaves
+    // an encoding it does not know alone, but which those are is not ours to guess.
     val isEncoded = headers["content-encoding"]?.trim().let { !it.isNullOrEmpty() && !it.equals("identity", true) }
     return DownloadRequest(
         url = url,
