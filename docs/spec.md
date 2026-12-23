@@ -165,7 +165,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
-  finger lifts. Pulling back up drops it. It can be turned off.
+  finger lifts. Pulling back up drops it. The pull can show all tabs instead, or do nothing (see *Choices*).
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
@@ -199,6 +199,24 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, not the mini-pill, and what needs a page does
   nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
+- **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
+  either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
+  new tab page, leaves the button to its tap.
+- **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
+  the tab switcher in the finger's hold:
+  - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
+    other tabs' cards come in around it and the pill turns into the switcher's dock.
+  - Letting go past 132 dp, marked by a haptic, or with a flick, lands it in its card. Short of that, on the way back up, or
+    called off by a second finger, it goes back to where it was. Either way it goes on from where the finger left it, at
+    the finger's speed **(default)**.
+  - A flick counts only once the page has been still for half a second, so the last of a few swipes to the top of a
+    long page never opens the switcher **(default)**.
+  - The page has no part in the gesture once it is pulled: it neither scrolls as the finger goes back up nor takes a
+    finger at rest for a hold. A page that handles the drag itself, or can still scroll up, is not pulled, as for Refresh.
+  - It waits while the bar is hidden (the page's keyboard, fullscreen) or being edited, a search in the page is open or text is
+    selected **(default)**. A fold, another page or leaving the app meanwhile puts the page back at once.
+  - In split view, where no page fills the screen, the switcher grows from the pill under the finger instead. With reduced motion
+    nothing follows the finger: the haptic says when letting go opens the switcher.
 - An address copied in a private tab is marked sensitive, so Android's preview and keyboards leave it out.
 - A drag along the pill whose gesture is off does nothing, rather than counting as a tap on what is under it.
 - Assistive technology is offered what each gesture does as an action, and nothing for one that is off.
@@ -243,7 +261,8 @@ sit under the thumb: two columns on a phone, and as many more as keep each card 
 180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
 rather than growing its cards. Cards close by swiping sideways or with their close control.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
-the tab strip slides off the bottom edge as the switcher opens and back up as it closes.
+the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
+can open it too, the page under the finger all the way (see *Gestures*).
 
 - **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
   under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
@@ -523,8 +542,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
-- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count, and holding or double-tapping the
-  address do, and **Pull to refresh**, on **(default)** or off (see *Gestures*). Swiping sideways is left out on a
+- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count or the menu button, holding or
+  double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
   device without the phone's bar, and holding the tab count is muted while no bar of the device has one. A foldable
   has **Unfolded gestures** below them, for the two swipes up.
 - **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`

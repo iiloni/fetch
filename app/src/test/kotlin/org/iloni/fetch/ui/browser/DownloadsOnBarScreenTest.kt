@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,8 @@ import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.DownloadRequest
@@ -211,6 +214,28 @@ class DownloadsOnBarScreenTest {
 
         node(DOWNLOADS_BUTTON_TAG).performClick()
         await { exists(DOWNLOADS_LIST_TAG) }
+    }
+
+    @Test
+    fun theMenuButtonIsHeldBesideANoticeAndTheRing() {
+        show { it.copy(gestures = BarGestures(holdMenu = BarShortcut.Reload)) }
+        save()
+        await { exists(DOWNLOAD_NOTICE_TAG) }
+        val reloads = engine.session.reloads
+
+        fun hold() {
+            node(MENU_BUTTON_TAG).performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(1_000)
+            node(MENU_BUTTON_TAG).performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(100)
+        }
+        hold()
+        assertEquals(reloads + 1, engine.session.reloads)
+        await { !exists(DOWNLOAD_NOTICE_TAG) && exists(DOWNLOADS_BUTTON_TAG) }
+        compose.runOnUiThread { engine.session.finishLoading(title = "Example") }
+        hold()
+        assertEquals(reloads + 2, engine.session.reloads)
+        assertEquals(false, exists(MENU_TAG))
     }
 
     private fun state(tag: String) =

@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.engine.gecko
 
+import org.iloni.fetch.core.engine.PagePull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,7 +49,7 @@ class PullGestureTrackerTest {
         val tracker = PullGestureTracker(slop)
         val gesture = tracker.down(0f, 0f)
         assertNull(tracker.move(0f, 90f))
-        assertEquals("no more moves are coming", 80f, tracker.allow(gesture, true))
+        assertEquals("no more moves are coming", 80f, tracker.allow(gesture, true)?.down)
         assertTrue(tracker.up())
     }
 
@@ -78,9 +79,9 @@ class PullGestureTrackerTest {
         tracker.allow(gesture, true)
 
         assertNull(tracker.move(100f, 205f))
-        assertEquals(30f, tracker.move(102f, 240f))
+        assertEquals(30f, tracker.move(102f, 240f)?.down)
         // Once pulling, going back above the start clamps at zero rather than ending the pull.
-        assertEquals(0f, tracker.move(102f, 150f))
+        assertEquals(0f, tracker.move(102f, 150f)?.down)
         assertTrue(tracker.up())
         assertFalse("the gesture is over", tracker.up())
     }
@@ -92,7 +93,7 @@ class PullGestureTrackerTest {
 
         assertNull(tracker.move(0f, 50f))
         tracker.allow(gesture, true)
-        assertEquals(60f, tracker.move(0f, 70f))
+        assertEquals(60f, tracker.move(0f, 70f)?.down)
     }
 
     @Test
@@ -125,5 +126,39 @@ class PullGestureTrackerTest {
 
         assertTrue(tracker.cancel())
         assertNull(tracker.move(0f, 90f))
+    }
+
+    @Test
+    fun aPullSaysWhereItTookThePageAndHowFarSidewaysItWent() {
+        val tracker = PullGestureTracker(slop)
+        // The page's surface starts 100 below the screen's top and 30 in from its side.
+        tracker.allow(tracker.down(130f, 300f, pageX = 100f, pageY = 200f, time = 8L), true)
+        assertEquals(
+            PagePull(down = 10f, across = 0f, grabX = 104f, grabY = 210f, timeMillis = 16L, downMillis = 8L),
+            tracker.move(134f, 320f, 16L),
+        )
+        assertEquals(
+            PagePull(down = 40f, across = -24f, grabX = 104f, grabY = 210f, timeMillis = 32L, downMillis = 8L),
+            tracker.move(110f, 350f, 32L),
+        )
+    }
+
+    @Test
+    fun aPullCanHaveTheGestureToItselfUntilTheNextOne() {
+        val tracker = PullGestureTracker(slop)
+        tracker.allow(tracker.down(0f, 0f), true)
+        assertFalse("nothing to claim yet", tracker.claim())
+        tracker.move(0f, 50f)
+        assertFalse(tracker.isClaimed)
+        assertTrue(tracker.claim())
+        assertFalse("the page is told once", tracker.claim())
+
+        // Taken back up and called off, the page still has no part in it.
+        assertEquals(0f, tracker.move(0f, -30f)?.down)
+        tracker.cancel()
+        assertTrue(tracker.isClaimed)
+
+        tracker.down(0f, 0f)
+        assertFalse(tracker.isClaimed)
     }
 }

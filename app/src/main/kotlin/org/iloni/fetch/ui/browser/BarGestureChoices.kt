@@ -5,9 +5,9 @@ import androidx.compose.ui.res.stringResource
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
-import org.iloni.fetch.core.data.settings.AddressShortcut
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
@@ -37,7 +37,7 @@ internal class GestureHooks(
 )
 
 /**
- * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address do
+ * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address and the menu button do
  * what the menu's rows of the same name do ([actions]), and like them nothing where there is no page.
  */
 @Composable
@@ -75,8 +75,9 @@ internal fun barGestureActions(
         up = swipeUp(gestures.swipeUp(unfolded), tabs, hooks),
         upHold = swipeUp(gestures.swipeUpHold(unfolded), tabs, hooks),
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
-        holdAddress = addressShortcut(gestures.holdAddress, actions, controller, hooks),
-        doubleTapAddress = addressShortcut(gestures.doubleTapAddress, actions, controller, hooks),
+        holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
+        doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
+        holdMenu = barShortcut(gestures.holdMenu, actions, controller, hooks),
     )
 
 @Composable
@@ -135,8 +136,8 @@ private fun tabCountHold(
     }
 
 @Composable
-private fun addressShortcut(
-    shortcut: AddressShortcut,
+private fun barShortcut(
+    shortcut: BarShortcut,
     actions: Map<BarAction, BrowserAction>,
     controller: BrowserController,
     hooks: GestureHooks,
@@ -145,37 +146,37 @@ private fun addressShortcut(
 
     fun menuRow(id: BarAction) = action(id)?.let { GestureAction(it.label, it.onClick) }
     return when (shortcut) {
-        AddressShortcut.Off -> {
+        BarShortcut.Off -> {
             null
         }
 
         // For the pages that can be shared: any other address is Fetch's own, or a whole file.
-        AddressShortcut.CopyAddress -> {
+        BarShortcut.CopyAddress -> {
             action(BarAction.Share)?.let {
                 GestureAction(stringResource(R.string.gesture_copy_address), hooks.onCopyAddress)
             }
         }
 
         // Always that. The menu's row turns into Stop as a page loads, which nothing would show here.
-        AddressShortcut.Reload -> {
+        BarShortcut.Reload -> {
             action(BarAction.Reload)?.let {
                 GestureAction(stringResource(R.string.menu_reload)) { controller.reload() }
             }
         }
 
-        AddressShortcut.Bookmarks -> {
+        BarShortcut.Bookmarks -> {
             menuRow(BarAction.Bookmarks)
         }
 
-        AddressShortcut.History -> {
+        BarShortcut.History -> {
             menuRow(BarAction.History)
         }
 
-        AddressShortcut.Share -> {
+        BarShortcut.Share -> {
             menuRow(BarAction.Share)
         }
 
-        AddressShortcut.DesktopSite -> {
+        BarShortcut.DesktopSite -> {
             menuRow(BarAction.DesktopSite)
         }
     }

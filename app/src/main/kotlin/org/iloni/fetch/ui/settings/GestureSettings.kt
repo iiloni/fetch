@@ -6,12 +6,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import org.iloni.fetch.R
-import org.iloni.fetch.core.data.settings.AddressShortcut
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
@@ -81,7 +82,7 @@ internal fun GestureSettings(
         SettingsDivider()
         GestureRow(
             title = R.string.settings_hold_address,
-            options = AddressShortcut.entries,
+            options = BarShortcut.entries,
             selected = gestures.holdAddress,
             label = { it.label },
             tag = SETTINGS_HOLD_ADDRESS_TAG,
@@ -89,20 +90,29 @@ internal fun GestureSettings(
         SettingsDivider()
         GestureRow(
             title = R.string.settings_double_tap_address,
-            options = AddressShortcut.entries,
+            options = BarShortcut.entries,
             selected = gestures.doubleTapAddress,
             label = { it.label },
             tag = SETTINGS_DOUBLE_TAP_TAG,
-            detail = R.string.settings_double_tap_delay.takeIf { gestures.doubleTapAddress != AddressShortcut.Off },
+            detail = R.string.settings_double_tap_delay.takeIf { gestures.doubleTapAddress != BarShortcut.Off },
         ) { choice -> onChange { it.copy(doubleTapAddress = choice) } }
         SettingsDivider()
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings_pull_to_refresh),
-            detail = stringResource(R.string.settings_pull_to_refresh_detail),
-            checked = gestures.pullToRefresh,
-            onCheckedChange = { enabled -> onChange { it.copy(pullToRefresh = enabled) } },
-            modifier = Modifier.testTag(SETTINGS_PULL_TO_REFRESH_TAG),
-        )
+        GestureRow(
+            title = R.string.settings_hold_menu,
+            options = BarShortcut.entries,
+            selected = gestures.holdMenu,
+            label = { it.label },
+            tag = SETTINGS_HOLD_MENU_TAG,
+        ) { choice -> onChange { it.copy(holdMenu = choice) } }
+        SettingsDivider()
+        GestureRow(
+            title = R.string.settings_pull_down,
+            options = PullDown.entries,
+            selected = gestures.pullDown,
+            label = { it.label },
+            tag = SETTINGS_PULL_DOWN_TAG,
+            detail = R.string.settings_pull_down_detail,
+        ) { choice -> onChange { it.copy(pullDown = choice) } }
     }
     if (hasPhoneBar && hasUnfoldedBar) UnfoldedGestures(gestures, onChange)
 }
@@ -196,16 +206,25 @@ private val TabCountHold.label: Int
         }
 
 @get:StringRes
-private val AddressShortcut.label: Int
+private val BarShortcut.label: Int
     get() =
         when (this) {
-            AddressShortcut.Off -> R.string.settings_gesture_off
-            AddressShortcut.CopyAddress -> R.string.gesture_copy_address
-            AddressShortcut.Reload -> R.string.menu_reload
-            AddressShortcut.Bookmarks -> R.string.menu_bookmarks
-            AddressShortcut.History -> R.string.menu_history
-            AddressShortcut.Share -> R.string.menu_share
-            AddressShortcut.DesktopSite -> R.string.menu_desktop
+            BarShortcut.Off -> R.string.settings_gesture_off
+            BarShortcut.CopyAddress -> R.string.gesture_copy_address
+            BarShortcut.Reload -> R.string.menu_reload
+            BarShortcut.Bookmarks -> R.string.menu_bookmarks
+            BarShortcut.History -> R.string.menu_history
+            BarShortcut.Share -> R.string.menu_share
+            BarShortcut.DesktopSite -> R.string.menu_desktop
+        }
+
+@get:StringRes
+private val PullDown.label: Int
+    get() =
+        when (this) {
+            PullDown.Off -> R.string.settings_gesture_off
+            PullDown.Refresh -> R.string.pull_refresh
+            PullDown.TabSwitcher -> R.string.bar_show_tabs
         }
 
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"
@@ -216,7 +235,8 @@ internal const val SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG = "settings_unfolded_swip
 internal const val SETTINGS_HOLD_TAB_COUNT_TAG = "settings_hold_tab_count"
 internal const val SETTINGS_HOLD_ADDRESS_TAG = "settings_hold_address"
 internal const val SETTINGS_DOUBLE_TAP_TAG = "settings_double_tap"
-internal const val SETTINGS_PULL_TO_REFRESH_TAG = "settings_pull_to_refresh"
+internal const val SETTINGS_HOLD_MENU_TAG = "settings_hold_menu"
+internal const val SETTINGS_PULL_DOWN_TAG = "settings_pull_down"
 
 /** One [choice] of the gesture whose row is tagged [row]; null is doing the same as elsewhere. */
 internal fun gestureChoiceTag(

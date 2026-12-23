@@ -8,13 +8,17 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -34,7 +38,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
  * dims while there is nowhere to go that way, and is left out (null) once it is a button on the bar.
  *
  * It flies in from the screen edge on [towardLeft]'s side on the bar spring, and flies back out
- * past that edge when [visible] turns off, rather than shrinking with the pill as it collapses.
+ * past that edge when [visible] turns off, rather than shrinking with the pill as it collapses. The
+ * [anchor] has what it shows and where, for the tab switcher to fade out as a finger pulls the page in.
  */
 @Composable
 internal fun NavigationPill(
@@ -45,6 +50,7 @@ internal fun NavigationPill(
     onBack: () -> Unit,
     onForward: () -> Unit,
     modifier: Modifier = Modifier,
+    anchor: BarAnchor? = null,
 ) {
     val motion = FetchTheme.motion
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -66,6 +72,12 @@ internal fun NavigationPill(
             if (state == EnterExitState.Visible) 0f else 1f
         }
         val shape = FetchTheme.shapes.pill
+        val face = rememberGraphicsLayer()
+        val resting = transition.targetState == EnterExitState.Visible
+        if (anchor != null) {
+            SideEffect { anchor.navigationFace = face }
+            DisposableEffect(anchor) { onDispose { anchor.navigationBounds = Rect.Zero } }
+        }
         Row(
             modifier =
                 Modifier
@@ -74,10 +86,12 @@ internal fun NavigationPill(
                         val bounds = coordinates.boundsInRoot()
                         val rootWidth = coordinates.findRootCoordinates().size.width
                         edgeGap = if (towardLeft) bounds.left else rootWidth - bounds.right
+                        anchor?.navigationBounds = if (resting) bounds else Rect.Zero
                     }.graphicsLayer {
                         val distance = size.width + edgeGap
                         translationX = away * if (towardLeft) -distance else distance
                     }.fetchGlass(FetchTheme.glass, shape)
+                    .then(if (anchor != null) Modifier.recordingInto(face) else Modifier)
                     .height(FetchTheme.spacing.touchTarget)
                     .testTag(NAV_PILL_TAG),
             verticalAlignment = Alignment.CenterVertically,

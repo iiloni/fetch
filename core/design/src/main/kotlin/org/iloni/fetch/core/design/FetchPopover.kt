@@ -101,14 +101,8 @@ fun Modifier.fetchPopover(
     origin: () -> TransformOrigin,
 ): Modifier =
     this
-        .layout { measurable, constraints ->
-            val reach = SHADOW_REACH.roundToPx()
-            val placeable = measurable.measure(constraints.offset(reach * 2, reach * 2))
-            layout(
-                (placeable.width - reach * 2).coerceAtLeast(0),
-                (placeable.height - reach * 2).coerceAtLeast(0),
-            ) { placeable.place(-reach, -reach) }
-        }.graphicsLayer {
+        .shadowRoom()
+        .graphicsLayer {
             alpha = popover.alpha
             scaleX = popover.scale
             scaleY = popover.scale
@@ -121,6 +115,26 @@ fun Modifier.fetchPopover(
                     outset(at.pivotFractionY, size.height, reach),
                 )
         }.padding(SHADOW_REACH)
+
+/**
+ * Fades glass with its shadow whole, as [fetchPopover] does: in a layer larger than the surface, which
+ * keeps its own size and place in its parent. Goes before the glass. [alpha] is read while drawing.
+ */
+fun Modifier.fetchGlassFade(alpha: () -> Float): Modifier =
+    shadowRoom()
+        .graphicsLayer { this.alpha = alpha() }
+        .padding(SHADOW_REACH)
+
+/** Room for a glass's shadow around it, for the layer after this to have it inside: [SHADOW_REACH] of padding goes after that. */
+private fun Modifier.shadowRoom(): Modifier =
+    layout { measurable, constraints ->
+        val reach = SHADOW_REACH.roundToPx()
+        val placeable = measurable.measure(constraints.offset(reach * 2, reach * 2))
+        layout(
+            (placeable.width - reach * 2).coerceAtLeast(0),
+            (placeable.height - reach * 2).coerceAtLeast(0),
+        ) { placeable.place(-reach, -reach) }
+    }
 
 /** A [fraction] of the surface as one of its layer, [layer] wide with [reach] on either side. */
 private fun outset(

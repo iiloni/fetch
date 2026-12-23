@@ -55,14 +55,15 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.SiteDataList
 import org.iloni.fetch.core.data.history.HistoryEntry
-import org.iloni.fetch.core.data.settings.AddressShortcut
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
@@ -258,7 +259,7 @@ class SettingsScreenTest {
     fun theGesturesStartAsTheyWereAndEachChoiceIsStored() {
         show()
         page(SettingsPage.Toolbar)
-        val off = AddressShortcut.Off
+        val off = BarShortcut.Off
         for ((tag, chosen) in listOf(
             SETTINGS_SIDE_SWIPE_TAG to "Switch tabs",
             SETTINGS_SWIPE_UP_TAG to "Show all tabs",
@@ -266,10 +267,11 @@ class SettingsScreenTest {
             SETTINGS_HOLD_TAB_COUNT_TAG to "New tab",
             SETTINGS_HOLD_ADDRESS_TAG to "Off",
             SETTINGS_DOUBLE_TAP_TAG to "Off",
+            SETTINGS_HOLD_MENU_TAG to "Off",
+            SETTINGS_PULL_DOWN_TAG to "Refresh",
         )) {
             row(tag).assertIsEnabled().assertTextContains(chosen)
         }
-        row(SETTINGS_PULL_TO_REFRESH_TAG).assertIsOn()
 
         for (choice in SideSwipe.entries.reversed()) {
             choose(SETTINGS_SIDE_SWIPE_TAG, choice)
@@ -289,17 +291,21 @@ class SettingsScreenTest {
             choose(SETTINGS_HOLD_TAB_COUNT_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.holdTabCount) }
         }
-        for (choice in AddressShortcut.entries - off + off) {
+        for (choice in BarShortcut.entries - off + off) {
             choose(SETTINGS_HOLD_ADDRESS_TAG, choice)
             choose(SETTINGS_DOUBLE_TAP_TAG, choice)
+            choose(SETTINGS_HOLD_MENU_TAG, choice)
             compose.runOnIdle {
                 assertEquals(choice, current.gestures.holdAddress)
                 assertEquals(choice, current.gestures.doubleTapAddress)
+                assertEquals(choice, current.gestures.holdMenu)
             }
         }
         compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
-        row(SETTINGS_PULL_TO_REFRESH_TAG).performClick()
-        compose.runOnIdle { assertEquals(BarGestures(pullToRefresh = false), current.gestures) }
+        for (choice in PullDown.entries.reversed()) {
+            choose(SETTINGS_PULL_DOWN_TAG, choice)
+            compose.runOnIdle { assertEquals(BarGestures(pullDown = choice), current.gestures) }
+        }
     }
 
     @Test
