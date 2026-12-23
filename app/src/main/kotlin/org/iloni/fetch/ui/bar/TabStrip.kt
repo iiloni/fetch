@@ -237,8 +237,10 @@ internal data class TabStripActions(
     val onSelect: (String) -> Unit,
     val onClose: (String) -> Unit,
     val onNewTab: () -> Unit,
-    /** A swipe up anywhere on the strip: the tab switcher. */
-    val onSwipeUp: () -> Unit,
+    /** A swipe up anywhere on the strip; null while that is off. */
+    val onSwipeUp: (() -> Unit)?,
+    /** The same swipe with the finger kept there; null while that is off. */
+    val onSwipeUpHold: (() -> Unit)? = null,
     /** Ends the split view on screen; both of its tabs stay open. */
     val onExitSplit: () -> Unit = {},
     /** Folds a group away, or unfolds it. */
@@ -262,7 +264,7 @@ internal data class TabStripActions(
  * A tab group's chips stand after its label, on one tint of its color. A tap on the label folds them away,
  * all but the tabs on screen, and holding it opens the group's name and color.
  *
- * A swipe up anywhere on the strip opens the tab switcher, as on the URL pill: the strip
+ * A swipe up anywhere on the strip opens the tab switcher, or what the user chose, as on the URL pill, and so does one that is held: the strip
  * follows the finger with resistance and ticks where releasing commits. A drag that starts
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  *
@@ -289,8 +291,24 @@ internal fun TabStrip(
 ) {
     val spacing = FetchTheme.spacing
     val swipes =
-        rememberPillSwipeState(hasPrevious = false, hasNext = false, sideways = false) { swipe ->
-            if (swipe == PillSwipe.TabSwitcher) actions.onSwipeUp()
+        rememberPillSwipeState(
+            sideways = PillDragUse.Left,
+            upward =
+                if (actions.onSwipeUp != null ||
+                    actions.onSwipeUpHold != null
+                ) {
+                    PillDragUse.Swipes
+                } else {
+                    PillDragUse.Left
+                },
+            hasUp = actions.onSwipeUp != null,
+            hasUpHold = actions.onSwipeUpHold != null,
+        ) { swipe ->
+            when (swipe) {
+                PillSwipe.Up -> actions.onSwipeUp?.invoke()
+                PillSwipe.UpHold -> actions.onSwipeUpHold?.invoke()
+                else -> Unit
+            }
         }
     val endZone = spacing.touchTarget + NEW_TAB_FEATHER
     Box(

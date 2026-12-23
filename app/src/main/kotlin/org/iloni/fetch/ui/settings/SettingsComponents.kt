@@ -413,8 +413,9 @@ internal fun <T> SegmentedControl(
     }
 }
 
+/** A row's name, over its [detail] if it has one. */
 @Composable
-private fun RowText(
+internal fun RowText(
     title: String,
     detail: String?,
     modifier: Modifier = Modifier,

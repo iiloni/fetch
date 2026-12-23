@@ -67,6 +67,7 @@ internal fun SettingsPageBody(
             ToolbarPage(
                 state.settings,
                 actions,
+                hasPhoneBar = foldsBetweenTiers || tier == LayoutTier.Compact,
                 hasLayouts = foldsBetweenTiers || tier == LayoutTier.Expanded,
                 onOpenEditor = { onOpenPage(SettingsPage.ToolbarEditor) },
             )
@@ -139,6 +140,8 @@ private fun SearchPage(
 private fun ToolbarPage(
     settings: BrowserSettings,
     actions: SettingsActions,
+    /** This device has the phone's bar, and the unfolded one; a foldable that opens into the latter has both. */
+    hasPhoneBar: Boolean,
     hasLayouts: Boolean,
     onOpenEditor: () -> Unit,
 ) {
@@ -157,7 +160,7 @@ private fun ToolbarPage(
             modifier = Modifier.testTag(SETTINGS_TOOLBAR_EDITOR_TAG),
         )
     }
-    // What gestures on the bar do goes here, once that can be chosen.
+    GestureSettings(settings, actions.onGestures, hasPhoneBar, hasLayouts)
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->

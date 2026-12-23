@@ -190,8 +190,8 @@ internal class PageSwipes(
     ) {
         val toRight =
             when (swipe) {
-                PillSwipe.NextTab -> nextIsRight
-                PillSwipe.PreviousTab -> !nextIsRight
+                PillSwipe.Next -> nextIsRight
+                PillSwipe.Previous -> !nextIsRight
                 else -> return stack.release(to = null, side = 0, velocityX, motion)
             }
         stack.release(to = if (toRight) right else left, side = if (toRight) 1 else -1, velocityX, motion)

@@ -118,6 +118,11 @@ showed as a jump at the very moment the swipe was let go.
 Reduced motion and a `SurfaceView`, which cannot move with the layers around it, replace
 the page as any other switch does.
 
+**A swipe through the history brings in an arrow, not a page.** When the user has the same swipe go back
+and forward (`SideSwipe.History`), there is no picture of the page to come, and a neighboring tab's would be a
+lie. The open page answers as it does system Back (`Modifier.pageBack`), but linearly with the finger, and an
+arrow on glass comes in from the edge it leaves (`HistorySwipeCue`). The accent marks the point where letting go commits.
+
 **Glass is Haze over a `TextureView`, tint over a `SurfaceView`.** The bar, sheets and tab
 switcher blur the page behind them with Haze (`hazeBlur` from `haze-blur`) when GeckoView
 renders through `BACKEND_TEXTURE_VIEW`, whose frames are part of the view hierarchy. With

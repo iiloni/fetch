@@ -93,7 +93,9 @@ import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchGlassMode
@@ -131,6 +133,7 @@ import org.iloni.fetch.ui.bar.BarEdge
 import org.iloni.fetch.ui.bar.BarMode
 import org.iloni.fetch.ui.bar.BrowserBar
 import org.iloni.fetch.ui.bar.FindChrome
+import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
@@ -153,6 +156,7 @@ import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekSheet
 import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.rememberSettingsWriter
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
@@ -215,6 +219,7 @@ fun BrowserScreen(
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
     val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
+    val settingsWriter = rememberSettingsWriter(settings)
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
@@ -437,7 +442,7 @@ fun BrowserScreen(
         rememberPullToRefresh(
             page = session,
             // Fetch's own new tab page sits over a blank page: nothing to refresh.
-            enabled = !editing && !page.isBlank,
+            enabled = browserSettings.gestures.pullToRefresh && !editing && !page.isBlank,
             isLoading = page.isLoading,
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
@@ -657,6 +662,9 @@ fun BrowserScreen(
     // A SurfaceView's page cannot be moved with the finger, and with reduced motion none is.
     val pageCue = pageBack.takeUnless { cutsPages || FetchTheme.motion.reducedMotion }
 
+    val historySwipes =
+        rememberHistorySwipes(pageBack, canGoBack = tabBack != null, canGoForward = page.canGoForward)
+
     // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
     // go to the screen on top, not to the bar or a page field out of sight.
     LaunchedEffect(covered) { if (covered) releaseKeyboard() }
@@ -851,6 +859,7 @@ fun BrowserScreen(
                     IntOffset(pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0, 0)
                 },
             )
+            HistorySwipeCue(historySwipes, Modifier.fillMaxSize())
             SplitDropZone(tabDrag, splitView, tabs.isPrivate)
             SplitDivider(
                 view = splitView,
@@ -919,6 +928,46 @@ fun BrowserScreen(
                             onOpenSettings = onOpenSettings,
                         ),
                 )
+            val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.url) }
+
+            // A tab that a swipe shows has its whole bar, and so has a page.
+            fun expanding(go: () -> Unit): () -> Unit =
+                {
+                    go()
+                    collapse.expand()
+                }
+            val twoRows = browserSettings.expandedBarStyle == ExpandedBarStyle.TwoRows
+            val toggleRows =
+                GestureAction(stringResource(if (twoRows) R.string.gesture_one_row else R.string.gesture_two_rows)) {
+                    val style = if (twoRows) ExpandedBarStyle.OneRow else ExpandedBarStyle.TwoRows
+                    settingsWriter.write { setExpandedBarStyle(style) }
+                    // Shrunk, both look the same.
+                    collapse.expand()
+                }
+            val gestures =
+                barGestureActions(
+                    gestures = browserSettings.gestures,
+                    unfolded = tier == LayoutTier.Expanded,
+                    tabs = tabs,
+                    actions = pageActions,
+                    controller = controller,
+                    hooks =
+                        GestureHooks(
+                            onBack = tabBack?.let(::expanding),
+                            onForward = expanding(controller::goForward).takeIf { page.canGoForward },
+                            onPreviousTab = expanding { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
+                            onNextTab =
+                                expanding { controller.selectAdjacentTab(1) }
+                                    .takeIf { activeIndex in 0 until tabs.tabs.lastIndex },
+                            onTabs = ::openSwitcher,
+                            onNewTab = ::openNewTab,
+                            onEditAddress = editAddress,
+                            rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
+                            onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
+                            tabFollower = pageSwipes,
+                            historyFollower = historySwipes,
+                        ),
+                )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
             // chrome's other layers.
             val chromeAtRest =
@@ -941,7 +990,7 @@ fun BrowserScreen(
                     editor = editor,
                     actions =
                         BarActions(
-                            onStartEditing = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.url) },
+                            onStartEditing = editAddress,
                             onEditorChange = { editor = it },
                             onSubmit = {
                                 if (controller.submit(editor.text, searchTemplate)) {
@@ -968,10 +1017,6 @@ fun BrowserScreen(
                                 switcherOpen = false
                                 menuOpen = true
                             },
-                            onSwipeToTab = { delta ->
-                                if (controller.selectAdjacentTab(delta)) collapse.expand()
-                            },
-                            onSwipeUp = ::openSwitcher,
                             onFindQueryChange = { value ->
                                 val changed = value.text != findQuery.text
                                 findQuery = value
@@ -996,8 +1041,6 @@ fun BrowserScreen(
                             // Counts that do not answer the query in the field yet are marked as such.
                             searching = findState.isSearching || findState.query != findQuery.text,
                         ),
-                    hasPreviousTab = activeIndex > 0,
-                    hasNextTab = activeIndex in 0 until tabs.tabs.lastIndex,
                     anchor = barAnchor,
                     navigation =
                         NavigationChrome(
@@ -1009,7 +1052,7 @@ fun BrowserScreen(
                     pinned = pinned,
                     pageActions = pageActions,
                     tooltips = tooltips,
-                    swipeFollower = pageSwipes,
+                    gestures = gestures,
                     addresses = addresses,
                     lift = tabDrag,
                 )
@@ -1178,7 +1221,10 @@ fun BrowserScreen(
                         menuItems(
                             pageActions,
                             onBar = buttonsOnBar,
-                            hasStrip = tier == LayoutTier.Expanded,
+                            // The strip has them all, and a swipe up on it their switcher, unless that does something else.
+                            listsTabs =
+                                tier != LayoutTier.Expanded ||
+                                    browserSettings.gestures.swipeUp(unfolded = true) != SwipeUp.TabSwitcher,
                             tabs,
                             controller,
                             closing,

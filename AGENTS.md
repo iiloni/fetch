@@ -51,7 +51,7 @@ rises into a card (`TabDragLayer`), the page leans away from the side it nears (
 from then on, folds down to its picture and fades over the drawn page), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
-private mode, held for a new tab in the mode showing, and the mini-pill's press clipped to its shape, or the Expanded row
+private mode, and the mini-pill's press clipped to its shape, or the Expanded row
 with a slim detached URL pill on `UrlPillSide` and the `TabStrip` (chips with the site's
 icon or, without one, its host's monogram, the active one in the accent or private accent on one accent-washed backing that
 slides between tabs on the bar spring, lifted with a shadow behind them while it moves, with
@@ -80,13 +80,21 @@ Compact pill's start, lifted with it by a swipe up, or at the Expanded screen ed
 URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
-and switcher), pill gestures (`PillGestures`: in
+and switcher), pill gestures (`PillGestures`, which only tells the way a drag
+went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
+(`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
+being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
+one on the strip is `Left` to it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
+`BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
+`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings). As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
 `PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
 (`AddressSlide`, off the pages' own strip), with
 "Next tab" and "Previous tab" accessibility actions; in both tiers, swipe up for the
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
-strip takes the same swipe up, claiming it before its list can scroll), Find in page (query field, `3/12`
+strip takes the same swipe up, claiming it before its list can scroll; holding the tab count opens a new tab in the mode showing.
+Sideways swipes through the history instead have `HistorySwipes` lean the page through the system Back's `BackPreview`,
+with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, `AddressShortcut`), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
@@ -182,7 +190,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, and Pull to refresh, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
@@ -398,7 +406,7 @@ for newer releases without installing them. Its `testFixtures` hold `FakeBrowser
 holding every v1 table: pinned shortcuts, bookmarks, history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, the fixed `BarPosition`, the
+(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, `BarGestures`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and

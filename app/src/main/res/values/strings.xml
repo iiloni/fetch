@@ -26,6 +26,11 @@
     <string name="bar_next_tab">Next tab</string>
     <string name="bar_previous_tab">Previous tab</string>
     <string name="bar_show_tabs">Show all tabs</string>
+    <string name="gesture_copy_address">Copy address</string>
+    <string name="gesture_one_row">Switch to one row</string>
+    <string name="gesture_two_rows">Switch to two rows</string>
+    <string name="gesture_show_private">Switch to private tabs</string>
+    <string name="gesture_show_regular">Switch to regular tabs</string>
     <string name="bar_back">Back</string>
     <string name="bar_forward">Forward</string>
 
