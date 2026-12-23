@@ -55,6 +55,9 @@ internal class FetchGeckoView(
     /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
     var onUserInput: (() -> Unit)? = null
 
+    /** A finger went down on the page (true), or the last one left it. */
+    var onTouch: ((down: Boolean) -> Unit)? = null
+
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
 
@@ -155,6 +158,7 @@ internal class FetchGeckoView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()
+                onTouch?.invoke(true)
                 rememberTouch(event)
                 // On the screen, not in the view: what the pull moves may be the view itself.
                 val gesture = tracker.down(event.rawX, event.rawY)
@@ -187,6 +191,9 @@ internal class FetchGeckoView(
             MotionEvent.ACTION_UP -> {
                 if (tracker.up()) pullListener?.onPullEnd(released = true)
             }
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            onTouch?.invoke(false)
         }
         return super.onTouchEvent(event)
     }

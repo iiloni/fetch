@@ -21,7 +21,8 @@ import org.mozilla.geckoview.GeckoSession.SelectionActionDelegate.Selection
  *
  * Gecko says that a selection is out of the way while the page scrolls, and again where it is once that has
  * settled, but nothing if it has left the screen by then. The app keeps it meanwhile, and lets it go
- * [SCROLLED_AWAY_MS] after the last movement without word of it.
+ * [SCROLLED_AWAY_MS] after the last movement without word of it. It is as silent about one whose end was
+ * dragged and let go of out of view, or that the page dropped meanwhile.
  */
 internal class GeckoSelectionDelegate(
     private val scope: CoroutineScope,
@@ -40,6 +41,11 @@ internal class GeckoSelectionDelegate(
     /** Whether it rests in view, with its actions up; not while it is dragged or scrolled. */
     private var isResting = false
     private var leaving: Job? = null
+
+    private var isTouched = false
+
+    /** Whether an end of it is being dragged, until Gecko says where it is again. */
+    private var isDragged = false
 
     /** Whether the app has actions for selected text now. What is selected changes hands. */
     fun setOffered(offered: Boolean) {
@@ -70,7 +76,8 @@ internal class GeckoSelectionDelegate(
 
     /** Lets go of the selection the app has; one the toolbar has is the user's to end. */
     fun clear() {
-        if (mutableSelection.value == null) return
+        // One that has scrolled away is still selected, and would be back with the page.
+        if (!isOffered || current?.second?.isForApp() != true) return
         execute(SelectionActionDelegate.ACTION_UNSELECT)
         forget()
     }
@@ -80,6 +87,7 @@ internal class GeckoSelectionDelegate(
         val session = current?.first
         current = null
         isResting = false
+        isDragged = false
         unpublish()
         if (session != null) toolbar?.onHideAction(session, SelectionActionDelegate.HIDE_REASON_NO_SELECTION)
     }
@@ -89,12 +97,19 @@ internal class GeckoSelectionDelegate(
         if (leaving != null) waitForIt()
     }
 
+    /** The page is touched, or [no longer][down] is. */
+    fun onTouch(down: Boolean) {
+        isTouched = down
+        if (!down && isDragged) waitForIt()
+    }
+
     override fun onShowActionRequest(
         session: GeckoSession,
         selection: Selection,
     ) {
         current = session to selection
         isResting = true
+        isDragged = false
         if (isOffered && selection.isForApp()) {
             // From a field straight to the page's text, Gecko says nothing of the field's having ended.
             toolbar?.onHideAction(session, SelectionActionDelegate.HIDE_REASON_NO_SELECTION)
@@ -111,10 +126,11 @@ internal class GeckoSelectionDelegate(
     ) {
         toolbar?.onHideAction(session, reason)
         isResting = false
+        isDragged = reason == SelectionActionDelegate.HIDE_REASON_ACTIVE_SELECTION
         when (reason) {
             // Dragging a handle: what to do with the text is still there when it is let go.
             SelectionActionDelegate.HIDE_REASON_ACTIVE_SELECTION -> {
-                Unit
+                if (!isTouched && mutableSelection.value != null) waitForIt()
             }
 
             SelectionActionDelegate.HIDE_REASON_ACTIVE_SCROLL -> {

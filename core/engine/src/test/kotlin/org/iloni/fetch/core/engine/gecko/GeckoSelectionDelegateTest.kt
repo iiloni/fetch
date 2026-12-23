@@ -132,11 +132,39 @@ class GeckoSelectionDelegateTest {
         test {
             it.setOffered(true)
             it.show(text)
+            it.onTouch(down = true)
             it.hide(SelectionActionDelegate.HIDE_REASON_ACTIVE_SELECTION)
             advanceTimeBy(SCROLLED_AWAY_MS * 3)
             assertEquals(page, it.selection.value)
+            it.onTouch(down = false)
             it.show(TestSelection("some more text"))
+            advanceTimeBy(SCROLLED_AWAY_MS * 3)
             assertEquals("some more text", it.selection.value?.text)
+        }
+
+    @Test
+    fun anEndLetGoOfWithoutAWordFromThePageEndsIt() =
+        test {
+            it.setOffered(true)
+            it.show(text)
+            it.onTouch(down = true)
+            it.hide(SelectionActionDelegate.HIDE_REASON_ACTIVE_SELECTION)
+            it.onTouch(down = false)
+            assertEquals(page, it.selection.value)
+            advanceTimeBy(SCROLLED_AWAY_MS)
+            runCurrent()
+            assertNull(it.selection.value)
+        }
+
+    @Test
+    fun clearingReachesOneThatHasScrolledAway() =
+        test {
+            it.setOffered(true)
+            it.show(text)
+            it.hide(SelectionActionDelegate.HIDE_REASON_INVISIBLE_SELECTION)
+            assertNull(it.selection.value)
+            it.clear()
+            assertEquals(listOf(SelectionActionDelegate.ACTION_UNSELECT), text.executed)
         }
 
     @Test

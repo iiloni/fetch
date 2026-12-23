@@ -254,6 +254,9 @@ internal class GeckoEngineSession(
         placing = false
     }
 
+    /** A finger went [down] on the page, or left it. */
+    fun onTouch(down: Boolean) = selections.onTouch(down)
+
     override fun loadUrl(url: String) {
         pendingRecovery = null
         requestedUrl = url
