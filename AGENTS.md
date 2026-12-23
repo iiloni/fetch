@@ -112,7 +112,7 @@ refresh" pill of accent-washed glass before the finger lifts, and pulling back d
 the page into the tab switcher instead (`PullToTabs`, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
 finger's way down, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
 page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and speed on
-letting go; the hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` and `NavigationStandIn` for what it leaves;
+letting go; the hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves;
 a flick only counts on a page that had come to rest; it ends at once with a fold, another page or the app being left), the page
 kept clear of the status bar and, in landscape, of a side navigation bar or cutout (`FetchTopSafeArea`, except in fullscreen and picture-in-picture),
 the status bar taking the page's color at its very top (read once the page settles and a few times a second as it scrolls, kept per
@@ -166,7 +166,9 @@ the bar's pill, lent through `BarAnchor`, morphing into the dock's toggle and ba
 blurring away as the toggle's segments come into focus inside it, and the dock's other
 controls growing in at their own pace once the glass has passed them, and going as it sets
 off back), and the
-Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), over the page's surface, which stays mounted; the switcher grows
+Expanded tab strip, lent with it, sliding off the bottom edge and back (`StripStandIn`), and Back and Forward past the screen edge they always fly to and back
+(`NavigationStandIn`, however the switcher comes or goes; `NavigationPill` stays up to date behind it, so what comes back is the
+pill of the page it lands on, and with reduced motion it only fades), over the page's surface, which stays mounted; the switcher grows
 from the pill instead when that card is out of view; a new tab's page grows out of the dock's New
 tab button, over the grid as it was left, whose cards fall back and fade) and a few seconds' undo
 for closed regular tabs, one or many at once (they stay open, hidden, until it is over): a card goes as the button is tapped or the swipe let go, and the undo

@@ -58,7 +58,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -170,12 +172,14 @@ data class FindChrome(
 /**
  * Back and Forward on their own pill above the bar: [shown] when the screen has
  * nothing else over the bar, and each enabled while there is somewhere to go that way.
+ * The tab switcher is not such a thing: [behindSwitcher], the bar lends it the pill ([BarAnchor.lent]).
  */
 @Immutable
 data class NavigationChrome(
     val shown: Boolean = false,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
+    val behindSwitcher: Boolean = false,
 )
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -214,7 +218,8 @@ data class BarActions(
  * glass of its own that morphs from the pill into the switcher's dock, so there is only ever
  * one pill on screen. The Expanded tier's tab strip is lent with it ([stripFace] at
  * [stripBounds]), which the switcher slides off the bottom edge and back, and the Back / Forward
- * pill ([navigationFace] at [navigationBounds]), for a page a finger pulls into the switcher.
+ * pill ([navigationFace] at [navigationBounds]), which it flies past the screen edge and back
+ * ([navigationHeld]).
  */
 @Stable
 class BarAnchor {
@@ -273,6 +278,15 @@ class BarAnchor {
     /** What it shows, without its glass, recorded every time it is drawn. */
     var navigationFace: GraphicsLayer? = null
         internal set
+
+    /** How far it flies to be off the screen, in pixels: to the left when negative. */
+    internal var navigationReach: Float by mutableFloatStateOf(0f)
+
+    /** How far out the bar itself has it, from 0 at rest to 1, for what the page has no pill for. */
+    internal var navigationAway: State<Float>? by mutableStateOf(null)
+
+    /** How far out the tab switcher has it, from 0 to 1, or null while the bar shows it itself. */
+    internal var navigationHeld: () -> Float? by mutableStateOf({ null })
 }
 
 /**
@@ -282,9 +296,15 @@ class BarAnchor {
 private fun Modifier.lentTo(
     anchor: BarAnchor,
     unseen: GraphicsLayer,
+): Modifier = lentWhile(unseen) { anchor.lent }
+
+/** What this draws goes into [unseen], a layer nothing shows, while it is [lent], which is read while drawing. */
+internal fun Modifier.lentWhile(
+    unseen: GraphicsLayer,
+    lent: () -> Boolean,
 ): Modifier =
     drawWithContent {
-        if (anchor.lent) unseen.record { this@drawWithContent.drawContent() } else drawContent()
+        if (lent()) unseen.record { this@drawWithContent.drawContent() } else drawContent()
     }
 
 /** Draws what is inside through [face], so the switcher can show the same. */
@@ -581,6 +601,7 @@ fun BrowserBar(
                 onForward = actions.onForward,
                 modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
                 anchor = anchor,
+                behindSwitcher = navigation.behindSwitcher,
             )
         }
         Box(

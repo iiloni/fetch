@@ -1103,14 +1103,15 @@ fun BrowserScreen(
                 )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
             // chrome's other layers.
-            val chromeAtRest =
+            val chromeClear =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered &&
+                    !barHidden && !menuOpen && librarySheet == null && !covered &&
                     linkMenu == null && peek == null
+            val chromeAtRest = chromeClear && !switcherOpen
             val navigationShown =
                 // Those stepping aside float too, for so short a while that the page leaves no room for them.
                 NAVIGATION.any { it !in buttonsForMenu } &&
-                    navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
+                    navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeClear)
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -1181,6 +1182,7 @@ fun BrowserScreen(
                             shown = navigationShown,
                             canGoBack = tabBack != null,
                             canGoForward = page.canGoForward,
+                            behindSwitcher = switcherOpen,
                         ),
                     style = browserSettings.expandedBarStyle,
                     pinned = pinned,

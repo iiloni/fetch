@@ -35,7 +35,7 @@ within thumb reach. It has four states, morphing between them on the shared moti
 
 | State | What it shows |
 | --- | --- |
-| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing, or does what the user chose) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**. |
+| **Browsing** | The page's host (or title), its security state, the tab count (on a rounded square; tapping it opens the switcher, holding it opens a new tab in the mode showing, or does what the user chose) and the menu. A host too long for the pill reads from its start and is cut in the middle, never through the site that owns it (`en.…wikipedia.org`). Tapping the host starts editing. Over a loaded page, Back and Forward float on a small glass pill, each dimmed while there is nowhere to go: in Compact above the pill's start, rising with the pill when a swipe up lifts it; in Expanded at the screen edge away from the URL pill. It flies in from and out past the nearer screen edge **(default)**, and does so with the tab switcher too (see *Tab switcher*). |
 | **Collapsed** | A mini-pill showing only the host, while the page scrolls down (see *Scroll collapse*). A tap (its press shown on the pill alone, though the touch area is larger) or an upward scroll restores Browsing, without a haptic. |
 | **Editing / Search** | The address field with the keyboard, suggestions above the pill (see *Suggestions*). Back, a tap outside or another tab showing returns to Browsing. |
 | **Find in page** | The query field, match count and previous/next, replacing the address. Closing it, Back, switching tabs or a new page returns to Browsing and clears the highlights. |
@@ -263,6 +263,11 @@ rather than growing its cards. Cards close by swiping sideways or with their clo
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
 can open it too, the page under the finger all the way (see *Gestures*).
+
+**Back and Forward** fly out past their screen edge as the switcher opens and back in as it closes, in step with it:
+under a finger that pulls the page or a Back gesture, and turning back with it midway **(default)**. A swipe up sends them off
+from where it lifted them to. They come back as the buttons of the page being returned to, or not at all where there is no
+page to go back in, such as the new tab page. With reduced motion they fade in place.
 
 - **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
   under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
