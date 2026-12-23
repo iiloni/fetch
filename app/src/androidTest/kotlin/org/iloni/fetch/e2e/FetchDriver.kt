@@ -147,13 +147,18 @@ class FetchDriver : TestWatcher() {
         device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
     }
 
-    /** Puts [text] in the focused field called [label]. */
+    /** Puts [text] in the field called [label], once it has the focus. */
     fun type(
         label: BySelector,
         text: String,
     ) {
-        await("$label takes text") { device.hasObject(By.copy(label).focused(true)) }
-        device.findObject(label).text = text
+        // Compose describes a field on a node inside the one that can be typed in.
+        val field = By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
+        await("$label takes text") {
+            val found = device.findObject(field)
+            found?.text = text
+            found != null
+        }
     }
 
     fun shows(selector: BySelector): Boolean = device.hasObject(selector)

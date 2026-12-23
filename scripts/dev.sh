@@ -238,9 +238,15 @@ android_pick_device() {
     done
 }
 
+# Whether an end-to-end run, from any checkout, started the emulator (scripts/e2e.py notes its
+# serial). Installing there would end the test under way.
+android_is_e2e() {
+    grep -qsF "\"$1\"" "${XDG_CACHE_HOME:-$HOME/.cache}"/fetch-e2e/*/emulator.json
+}
+
 # Sets ANDROID_SERIAL to the device --target, else ANDROID_SERIAL, names: an exact serial, else
 # the only serial prefix or model or device name match. With neither set, takes the only
-# physical device, else the only emulator, and asks (on a terminal) or fails when there are
+# physical device, else the only emulator that no end-to-end run has, and asks (on a terminal) or fails when there are
 # several: emulators usually belong to agents, which name theirs.
 android_select_device() {
     local target=${1:-${ANDROID_SERIAL:-}} serial model name wanted
@@ -255,6 +261,10 @@ android_select_device() {
         devices+=("$serial")
         models[$serial]=$model
         if [[ $serial == emulator-* ]]; then
+            if [[ -z $target ]] && android_is_e2e "$serial"; then
+                echo "Leaving $serial alone: it belongs to an end-to-end run (dev.sh e2e)." >&2
+                continue
+            fi
             emulators+=("$serial")
         else
             physical+=("$serial")

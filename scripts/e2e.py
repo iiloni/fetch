@@ -441,9 +441,15 @@ def problem_in(output: str) -> str | None:
     return "The test did not finish."
 
 
+def installed_at(emulator: Emulator) -> str:
+    """Where Android put Fetch Dev, which is another place after each install."""
+    return emulator.shell(f"pm path {APP}", check=False)
+
+
 def run_test(emulator: Emulator, test: str, evidence: Path) -> Result:
     """Runs [test] alone, in a new process of a Fetch that has never been used."""
     start = time.monotonic()
+    installed = installed_at(emulator)
     # Another test may have been stopped with the display resized.
     for command in ("wm size reset", "wm density reset", f"pm clear {APP}"):
         emulator.shell(command)
@@ -452,6 +458,9 @@ def run_test(emulator: Emulator, test: str, evidence: Path) -> Result:
     emulator.adb("logcat", "-c", check=False)
     output = emulator.shell(f"am instrument -w -r -e class '{test}' {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
+    if installed_at(emulator) != installed:
+        # What is installed now is not this checkout's build, so nothing after this would count.
+        raise Failure(f"Something else installed {APP} on {emulator.serial} during {test}. Run the tests again.")
     if problem:
         collect(emulator, output, evidence)
     emulator.shell(f"am force-stop {APP}")

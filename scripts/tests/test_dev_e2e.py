@@ -54,6 +54,7 @@ case "$*" in
         printf '%s\r\nOK\r\n' "${FAKE_AVD_NAME:-$name}"
         ;;
     "shell getprop sys.boot_completed") echo 1 ;;
+    "shell pm path "*) echo "package:/data/app/${FAKE_REPLACED:+$RANDOM$RANDOM}/base.apk" ;;
     "shell dumpsys connectivity") echo "Active default network: none" ;;
     # A dialog that is there until its app is stopped.
     "shell dumpsys window windows") [[ -e $FAKE_LOG/stopped ]] || echo "  Window{1 u0 Application Not Responding: com.example.launcher}" ;;
@@ -177,6 +178,9 @@ class EndToEndTest(unittest.TestCase):
             self.assertRegex(serial, r"^emulator-55\d\d$")
             tasks = [argument for argument in arguments if not argument.startswith("-")]
             self.assertTrue(tasks and all(task.startswith(":app:assembleDevDebug") for task in tasks), tasks)
+        # The next run may well get another port.
+        for name in ("adb.log", "gradle.log"):
+            (self.tmp / name).unlink(missing_ok=True)
 
     def assert_nothing_is_left(self):
         self.assertEqual(self.emulators(), [])
@@ -231,6 +235,12 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Refusing to install org.iloni.fetch:", result.stderr)
         self.assertFalse(any(" install " in line for line in self.log("adb.log")))
+
+    def test_a_run_whose_app_is_replaced_says_so(self):
+        result = self.e2e(FAKE_REPLACED="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Something else installed org.iloni.fetch.dev on emulator-55", result.stderr)
+        self.assert_nothing_is_left()
 
     def test_a_failed_build_or_emulator_ends_the_run(self):
         for env, told in (("FAKE_BUILD_FAILS", "The build failed."), ("FAKE_EMULATOR_DIES", "Broken AVD system path")):
