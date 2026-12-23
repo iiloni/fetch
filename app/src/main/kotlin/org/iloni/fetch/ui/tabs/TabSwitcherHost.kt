@@ -514,7 +514,7 @@ fun TabThumbnailStore.asTabPictures(): TabPictures =
  */
 private const val LAYOUT_FRAMES = 2
 
-/** The same under a finger, where only a card that is out of view, as in a folded group, takes them all. */
+/** The same under a finger, where only a card that never comes into view takes them all. */
 private const val HELD_LAYOUT_FRAMES = 8
 
 /** The fastest the page drifts back onto its way, in pixels a second. */
