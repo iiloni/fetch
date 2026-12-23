@@ -19,12 +19,12 @@ data class MediaTarget(
 )
 
 /**
- * Picks the tab the system's media controls follow. Media keeps playing in a tab the user
- * switched away from, so the controls stay with it until another tab's media becomes active
- * or it stops being active itself (the page left, the tab closed); then the tab on screen
- * takes over if it has media.
+ * Picks the tab the media controls follow, the system's and the bar's alike. Media keeps playing in
+ * a tab the user switched away from, so the controls stay with it until another tab's media starts
+ * or it stops being active itself (the page left, the tab closed). What is still playing then comes
+ * first, in whichever tab, and after that the tab on screen if it has media.
  *
- * Follows [activeSession], the tab on screen. Methods run on [scope]'s thread, the main one.
+ * Follows [activeSession], the tab on screen, and every tab seen there for as long as it has media. Methods run on [scope]'s thread, the main one.
  */
 class MediaPlaybackTracker(
     private val scope: CoroutineScope,
@@ -35,8 +35,11 @@ class MediaPlaybackTracker(
     /** The media the system's controls should show, or null for none. */
     val target: StateFlow<MediaTarget?> = mutableTarget.asStateFlow()
 
-    private val watched = mutableMapOf<EngineSession, Job>()
+    private val watched = linkedMapOf<EngineSession, Job>()
     private var bound: EngineSession? = null
+
+    /** Told to pause by [pauseAll], and not yet heard to have done so. */
+    private val silenced = mutableSetOf<EngineSession>()
     private var started = false
 
     /** Starts following the tabs; calling it again does nothing. */
@@ -50,6 +53,16 @@ class MediaPlaybackTracker(
                 choose()
             }
         }
+    }
+
+    /**
+     * Pauses whatever plays, as when another app takes the audio. Meanwhile none of it takes the
+     * controls from another tab that has paused already, which would claim the audio back.
+     */
+    fun pauseAll() {
+        val playing = watched.keys.filter { it.media.isPlaying }
+        silenced += playing
+        playing.forEach { it.pauseMedia() }
     }
 
     private fun watch(session: EngineSession) {
@@ -67,13 +80,16 @@ class MediaPlaybackTracker(
         session: EngineSession,
         media: MediaPlaybackState,
     ) {
+        if (!media.isPlaying) silenced -= session
         val holder = bound
         // Media that starts playing takes the controls from a tab that is only paused.
-        val takesOver = holder == null || holder === session || (media.isPlaying && !holder.media.isPlaying)
+        val takesOver = holder == null || holder === session || (session.isHeard && !holder.media.isPlaying)
         when {
             media.isActive && takesOver -> bound = session
             !media.isActive && holder === session -> bound = null
         }
+        // Pages can play over each other: silencing one leaves the controls with what is still heard.
+        if (bound?.media?.isPlaying != true) watched.keys.lastOrNull { it.isHeard }?.let { bound = it }
         prune()
         choose()
     }
@@ -86,12 +102,17 @@ class MediaPlaybackTracker(
         mutableTarget.value = session?.let { MediaTarget(it, it.media) }
     }
 
-    /** Stops watching tabs that are neither on screen nor holding the controls. */
+    /** Stops watching tabs that are not on screen and have no media left. */
     private fun prune() {
-        val keep = setOfNotNull(activeSession.value, bound)
-        val gone = watched.keys - keep
-        for (session in gone) watched.remove(session)?.cancel()
+        val active = activeSession.value
+        val gone = watched.keys.filter { it !== active && it !== bound && !it.media.isActive }
+        for (session in gone) {
+            watched.remove(session)?.cancel()
+            silenced -= session
+        }
     }
 
     private val EngineSession.media: MediaPlaybackState get() = state.value.media
+
+    private val EngineSession.isHeard: Boolean get() = media.isPlaying && this !in silenced
 }

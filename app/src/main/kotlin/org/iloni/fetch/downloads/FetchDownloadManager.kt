@@ -69,6 +69,7 @@ sealed interface DownloadNotice {
 
     data class Started(
         override val fileName: String,
+        override val privateSession: Int? = null,
     ) : DownloadNotice
 
     /** The file is whole, in the Downloads folder. */
@@ -375,7 +376,7 @@ class FetchDownloadManager(
         val request = download.request
         recovery.join()
         val place = withContext(NonCancellable) { open(download) } ?: return
-        tell(DownloadNotice.Started(request.fileName))
+        tell(DownloadNotice.Started(request.fileName, download.privateSession))
         var size: Long? = null
         var name = request.fileName
         val status =

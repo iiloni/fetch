@@ -1,6 +1,7 @@
 package org.iloni.fetch.media
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.EngineSession
@@ -87,5 +88,43 @@ class MediaPlaybackTrackerTest {
             second.updateMedia { it.activated() }
 
             assertSame(first, tracker.target.value?.session)
+        }
+
+    @Test
+    fun silencingOnePageLeavesTheControlsWithWhatIsStillHeard() =
+        runTest(UnconfinedTestDispatcher()) {
+            val tracker = MediaPlaybackTracker(backgroundScope, active).also { it.start() }
+            first.updateMedia { it.playing() }
+            active.value = second
+            second.updateMedia { it.playing() }
+            active.value = FakeEngineSession()
+            assertSame("the first to play keeps them", first, tracker.target.value?.session)
+
+            first.updateMedia { it.paused() }
+            assertSame(second, tracker.target.value?.session)
+
+            second.close()
+            assertNull("the tab on screen has none", tracker.target.value)
+        }
+
+    @Test
+    fun pausingAllHandsTheControlsToNoneOfThem() =
+        runTest(UnconfinedTestDispatcher()) {
+            val tracker = MediaPlaybackTracker(backgroundScope, active).also { it.start() }
+            first.updateMedia { it.playing() }
+            active.value = second
+            second.updateMedia { it.playing() }
+            val heard = mutableListOf<Boolean?>()
+            backgroundScope.launch { tracker.target.collect { heard += it?.media?.isPlaying } }
+
+            tracker.pauseAll()
+
+            assertEquals(1, first.mediaPauses)
+            assertEquals(1, second.mediaPauses)
+            assertSame(first, tracker.target.value?.session)
+            assertEquals("never playing again on the way", listOf<Boolean?>(true, false), heard)
+
+            second.updateMedia { it.playing() }
+            assertSame("what the user starts after that has them", second, tracker.target.value?.session)
         }
 }

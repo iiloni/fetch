@@ -44,6 +44,14 @@
         android:name="android.hardware.location.gps"
         android:required="false" />
 
+    <!-- Other apps' actions for selected text, which Android would otherwise hide from Fetch. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+
     <!--
         The application icon is what Android shows outside the launcher (app info, recents,
         notifications, the default browser picker). Preview keeps Stable's there; only dev

@@ -32,6 +32,9 @@ object AddressResolver {
     private val ipv4 = Regex("^\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d{1,5})?(?:[/?#].*)?$")
     private val localhost = Regex("^localhost(?::\\d{1,5})?(?:[/?#].*)?$", RegexOption.IGNORE_CASE)
 
+    private val whitespace = Regex("\\s+")
+    private const val MAX_QUERY = 1_000
+
     /**
      * @param searchTemplate a search URL with `%s` where the encoded query goes.
      * @return the URL to load, or null for blank input.
@@ -63,6 +66,24 @@ object AddressResolver {
                 ?.get(1)
                 ?.lowercase()
         return if (scheme != null && scheme in passThroughSchemes) text else search(text, searchTemplate)
+    }
+
+    /**
+     * The search for [text] on [searchTemplate], even where it reads like an address; null when blank.
+     * Text from a page comes with its line breaks and without a limit, so it is put on one line and cut to
+     * what a search engine takes.
+     */
+    fun searchFor(
+        text: String,
+        searchTemplate: String,
+    ): String? {
+        val query = text.trim().replace(whitespace, " ")
+        if (query.isEmpty()) return null
+        // Not in the middle of an emoji.
+        return search(
+            query.take(MAX_QUERY).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it },
+            searchTemplate,
+        )
     }
 
     private fun isDomain(text: String): Boolean {

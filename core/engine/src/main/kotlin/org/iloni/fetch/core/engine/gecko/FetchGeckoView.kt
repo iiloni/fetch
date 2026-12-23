@@ -1,7 +1,9 @@
 package org.iloni.fetch.core.engine.gecko
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.PointF
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -9,6 +11,7 @@ import android.view.TextureView
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
 import org.iloni.fetch.core.engine.RenderBackend
+import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -40,11 +43,20 @@ internal class FetchGeckoView(
 
     var pullListener: PullListener? = null
 
+    /** Android's floating toolbar for selected text, for the session to show in this view. */
+    val selectionToolbar: GeckoSession.SelectionActionDelegate? =
+        context.activity()?.let(
+            ::BasicSelectionActionDelegate,
+        )
+
     /** Whether the page itself is scrolled to its very top. */
     var isPageAtTop: () -> Boolean = { false }
 
     /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
     var onUserInput: (() -> Unit)? = null
+
+    /** A finger went down on the page (true), or the last one left it. */
+    var onTouch: ((down: Boolean) -> Unit)? = null
 
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
@@ -146,6 +158,7 @@ internal class FetchGeckoView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()
+                onTouch?.invoke(true)
                 rememberTouch(event)
                 // On the screen, not in the view: what the pull moves may be the view itself.
                 val gesture = tracker.down(event.rawX, event.rawY)
@@ -179,6 +192,9 @@ internal class FetchGeckoView(
                 if (tracker.up()) pullListener?.onPullEnd(released = true)
             }
         }
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            onTouch?.invoke(false)
+        }
         return super.onTouchEvent(event)
     }
 
@@ -203,6 +219,13 @@ internal class FetchGeckoView(
         return super.onKeyDown(keyCode, event)
     }
 }
+
+private tailrec fun Context.activity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.activity()
+        else -> null
+    }
 
 /** Fine enough to catch a line of text or a header on a large screen. */
 private const val SAMPLE_PX = 64

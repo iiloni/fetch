@@ -104,9 +104,12 @@ fun OverflowMenu(
     modifier: Modifier = Modifier,
     actions: List<MenuAction> = emptyList(),
     anchor: BarAnchor? = null,
+    title: String = stringResource(R.string.bar_menu),
+    /** The bar's button it opens from. */
+    button: (BarAnchor) -> Rect = BarAnchor::menuButton,
+    tag: String = MENU_TAG,
 ) {
     val spacing = FetchTheme.spacing
-    val title = stringResource(R.string.bar_menu)
     val insets = WindowInsets.safeDrawing
     // Where this layer sits in the root, which the anchor's bounds are measured in.
     val origin = remember { mutableStateOf(Offset.Zero) }
@@ -131,9 +134,9 @@ fun OverflowMenu(
                         // Read here, in layout, so the menu follows the pill without recomposing.
                         // Closing, it stays put: the pill may be off to edit an address or find.
                         if (open) last.pill = anchor?.bounds?.takeUnless { it.isEmpty }?.translate(-origin.value)
-                        if (open) last.button = anchor?.menuButton?.takeUnless { it.isEmpty }?.translate(-origin.value)
+                        if (open) last.button = anchor?.let(button)?.takeUnless { it.isEmpty }?.translate(-origin.value)
                         val pill = last.pill
-                        val button = last.button
+                        val from = last.button
                         val bottom =
                             if (pill != null) {
                                 pill.top.roundToInt() - spacing.pillMargin.roundToPx()
@@ -155,12 +158,12 @@ fun OverflowMenu(
                             when {
                                 pill == null && side == UrlPillSide.Left -> left
                                 pill == null -> right - menu.width
-                                button == null -> pill.right.roundToInt() - menu.width
-                                button.center.x < pill.center.x -> (button.left - inset).roundToInt()
-                                else -> (button.right + inset).roundToInt() - menu.width
+                                from == null -> pill.right.roundToInt() - menu.width
+                                from.center.x < pill.center.x -> (from.left - inset).roundToInt()
+                                else -> (from.right + inset).roundToInt() - menu.width
                             }.coerceIn(left, (right - menu.width).coerceAtLeast(left))
-                        if (pill != null && button != null && menu.width > 0) {
-                            buttonFraction.floatValue = ((button.center.x - x) / menu.width).coerceIn(0f, 1f)
+                        if (pill != null && from != null && menu.width > 0) {
+                            buttonFraction.floatValue = ((from.center.x - x) / menu.width).coerceIn(0f, 1f)
                         }
                         layout(constraints.maxWidth, constraints.maxHeight) {
                             menu.place(x, (bottom - menu.height).coerceAtLeast(top))
@@ -169,7 +172,7 @@ fun OverflowMenu(
                     .width(MENU_WIDTH)
                     .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.sheet)
                     .consumeTaps()
-                    .testTag(MENU_TAG)
+                    .testTag(tag)
                     .then(
                         if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {},
                     ),
@@ -300,6 +303,8 @@ private val MENU_WIDTH = 264.dp
 private const val DISABLED_ALPHA = 0.55f
 
 const val MENU_TAG = "overflow_menu"
+const val SELECTION_MENU_TAG = "selection_menu"
+const val SELECTION_ALL_TAG = "selection_all"
 const val MENU_DESKTOP_TAG = "menu_desktop"
 const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_SITE_TAG = "menu_site"

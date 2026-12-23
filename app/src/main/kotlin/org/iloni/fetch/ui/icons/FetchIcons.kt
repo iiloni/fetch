@@ -299,6 +299,17 @@ object FetchIcons {
         }
     }
 
+    /** An arrow alone, for inside the downloads' ring. */
+    val ArrowDown: ImageVector by lazy {
+        icon("ArrowDown") {
+            moveTo(12f, 5.5f)
+            lineTo(12f, 18.5f)
+            moveTo(6.5f, 13f)
+            lineTo(12f, 18.5f)
+            lineTo(17.5f, 13f)
+        }
+    }
+
     val Download: ImageVector by lazy {
         icon("Download") {
             moveTo(12f, 4f)
@@ -472,6 +483,52 @@ object FetchIcons {
             roundedRect(14f, 4f, 20f, 10f, radius = 1.5f)
             roundedRect(4f, 14f, 10f, 20f, radius = 1.5f)
             roundedRect(14f, 14f, 20f, 20f, radius = 1.5f)
+        }
+    }
+
+    val Play: ImageVector by lazy {
+        icon("Play", filled = true, stroked = true) {
+            moveTo(8f, 5.5f)
+            lineTo(18f, 12f)
+            lineTo(8f, 18.5f)
+            close()
+        }
+    }
+
+    val Pause: ImageVector by lazy {
+        icon("Pause") {
+            moveTo(8.5f, 6f)
+            lineTo(8.5f, 18f)
+            moveTo(15.5f, 6f)
+            lineTo(15.5f, 18f)
+        }
+    }
+
+    val Stop: ImageVector by lazy {
+        icon("Stop", filled = true, stroked = true) { roundedRect(7f, 7f, 17f, 17f, radius = 1.5f) }
+    }
+
+    /** The bars of an equalizer: a page is playing. */
+    val Playing: ImageVector by lazy {
+        icon("Playing") {
+            moveTo(5f, 10f)
+            lineTo(5f, 14f)
+            moveTo(9.67f, 5f)
+            lineTo(9.67f, 19f)
+            moveTo(14.33f, 8f)
+            lineTo(14.33f, 16f)
+            moveTo(19f, 10.5f)
+            lineTo(19f, 13.5f)
+        }
+    }
+
+    val Alert: ImageVector by lazy {
+        icon("Alert") {
+            circle(12f, 12f, 8.5f)
+            moveTo(12f, 7.75f)
+            lineTo(12f, 12.5f)
+            moveTo(12f, 16f)
+            lineTo(12f, 16.05f)
         }
     }
 

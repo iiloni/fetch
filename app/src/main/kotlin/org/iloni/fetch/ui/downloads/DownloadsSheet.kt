@@ -1,9 +1,7 @@
 package org.iloni.fetch.ui.downloads
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -111,21 +109,10 @@ fun DownloadsSheet(
     modifier: Modifier = Modifier,
 ) {
     val items by downloads.items.collectAsStateWithLifecycle(initialValue = null)
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     LaunchedEffect(downloads) { downloads.track() }
     DownloadsSheetContent(
         items = items,
-        onOpen = { item ->
-            scope.launch {
-                val intent = downloads.openIntent(item)
-                if (intent == null) {
-                    Toast.makeText(context, R.string.downloads_file_missing, Toast.LENGTH_SHORT).show()
-                } else {
-                    context.startViewer(intent)
-                }
-            }
-        },
+        onOpen = rememberDownloadOpener(downloads),
         onCancel = downloads::cancel,
         onRemove = downloads::remove,
         modifier = modifier,
@@ -508,16 +495,6 @@ private val DownloadStatus.label: Int
             DownloadStatus.Failed -> R.string.downloads_status_failed
             DownloadStatus.Cancelled -> R.string.downloads_status_cancelled
         }
-
-private fun Context.startViewer(intent: android.content.Intent) {
-    try {
-        startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, R.string.downloads_open_failed, Toast.LENGTH_SHORT).show()
-    } catch (_: SecurityException) {
-        Toast.makeText(this, R.string.downloads_open_failed, Toast.LENGTH_SHORT).show()
-    }
-}
 
 const val DOWNLOADS_LIST_TAG = "downloads_list"
 const val DOWNLOAD_ROW_TAG = "download_row"

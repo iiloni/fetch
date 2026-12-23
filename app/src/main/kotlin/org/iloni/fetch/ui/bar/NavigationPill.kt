@@ -48,6 +48,8 @@ internal fun NavigationPill(
 ) {
     val motion = FetchTheme.motion
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // What it last had, for its way out.
+    val (back, forward) = rememberLast((canGoBack to canGoForward).takeIf { visible }) ?: (canGoBack to canGoForward)
     // How far the pill rests from the edge it flies to, so it clears the screen entirely.
     var edgeGap by remember { mutableFloatStateOf(0f) }
     AnimatedVisibility(
@@ -81,24 +83,24 @@ internal fun NavigationPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Flush with the pill's edges, so the buttons take its own radius.
-            if (canGoBack != null) {
+            if (back != null) {
                 PillIconButton(
                     icon = FetchIcons.ArrowBack,
                     label = stringResource(R.string.bar_back),
                     onClick = onBack,
-                    enabled = canGoBack,
+                    enabled = back,
                     shape = shape,
                     // Arrows point the way the reading direction goes back and forward.
                     mirrored = rtl,
                     modifier = Modifier.testTag(NAV_BACK_TAG),
                 )
             }
-            if (canGoForward != null) {
+            if (forward != null) {
                 PillIconButton(
                     icon = FetchIcons.ArrowForward,
                     label = stringResource(R.string.bar_forward),
                     onClick = onForward,
-                    enabled = canGoForward,
+                    enabled = forward,
                     shape = shape,
                     mirrored = rtl,
                     modifier = Modifier.testTag(NAV_FORWARD_TAG),

@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
+import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import java.net.URI
@@ -81,7 +82,7 @@ class MediaSessionBridge(
         }
         val media = target.media
         val platform = session ?: createSession().also { session = it }
-        val (title, subtitle) = labels(target)
+        val (title, subtitle) = target.labels(context, named = !target.session.isPrivate)
         platform.setMetadata(
             MediaMetadata
                 .Builder()
@@ -109,17 +110,6 @@ class MediaSessionBridge(
             )
             setSessionActivity(openAppIntent())
         }
-
-    private fun labels(target: MediaTarget): Pair<String, String> {
-        if (target.session.isPrivate) return context.getString(R.string.media_private_title) to ""
-        val page = target.session.state.value
-        val title =
-            target.media.title
-                .ifBlank { page.title }
-                .ifBlank { hostOf(page.url) }
-        val subtitle = target.media.artist.ifBlank { hostOf(page.url) }
-        return title to subtitle
-    }
 
     // Notifications tied to a media session (MediaStyle with its token) are exempt from
     // POST_NOTIFICATIONS on Android 13+, so they show whatever the user answered for downloads.
@@ -206,7 +196,7 @@ class MediaSessionBridge(
                 .build()
         if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             // A call holds the audio: the page waits rather than play over it.
-            current?.session?.pauseMedia()
+            tracker.pauseAll()
             return
         }
         focus = request
@@ -229,18 +219,18 @@ class MediaSessionBridge(
     private fun onFocusChange(change: Int) {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             abandonFocus()
-            current?.session?.pauseMedia()
+            tracker.pauseAll()
         }
     }
 
-    /** Headphones unplugged or Bluetooth gone: the page must not carry on out loud. */
+    /** Headphones unplugged or Bluetooth gone: no page must carry on out loud. */
     private val becomingNoisy =
         object : BroadcastReceiver() {
             override fun onReceive(
                 context: Context,
                 intent: Intent,
             ) {
-                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) current?.session?.pauseMedia()
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) tracker.pauseAll()
             }
         }
 
@@ -275,6 +265,34 @@ internal fun playbackStateOf(media: MediaPlaybackState): PlaybackState {
         .setActions(actions)
         .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (media.isPlaying) 1f else 0f)
         .build()
+}
+
+/**
+ * What the media is called, and by whom or where: the same on the lock screen and on the bar. Not
+ * [named], it only says that a private tab is playing.
+ */
+internal fun MediaTarget.labels(
+    context: Context,
+    named: Boolean,
+    page: EngineSessionState = session.state.value,
+): Pair<String, String> {
+    if (!named) return context.getString(R.string.media_private_title) to ""
+    val host = hostOf(page.url)
+    // Of private media Gecko itself only says that "Firefox is playing media": the page's title says more.
+    val told = media.takeUnless { session.isPrivate }
+    val title =
+        told
+            ?.title
+            .orEmpty()
+            .ifBlank { page.title }
+            .ifBlank { host }
+    return title to
+        told
+            ?.artist
+            .orEmpty()
+            .ifBlank { host }
+            .takeUnless { it == title }
+            .orEmpty()
 }
 
 private fun hostOf(url: String): String {

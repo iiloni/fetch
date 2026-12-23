@@ -30,7 +30,8 @@ Bounce but no code, accounts or data.
 
 One compact **floating pill**, detached from the screen edges and anchored at the bottom,
 within thumb reach. It has four states, morphing between them on the shared motion springs
-([ADR 0002](decisions/0002-design-system-and-glass.md)):
+([ADR 0002](decisions/0002-design-system-and-glass.md)), and room for what goes on beside the page (see
+*While something is going on*):
 
 | State | What it shows |
 | --- | --- |
@@ -97,6 +98,35 @@ these, to be put anywhere on it.
   into the unfolded bar has a Phone / Unfolded switch, starting with the one in use. A flip phone, which opens
   into a phone, has none.
 
+### While something is going on
+
+Text selected in the page, media playing or a download uses the bar for a while. It is no state of its own: only
+the address makes way, and the tab count, the menu and the bar's gestures stay where they are.
+
+| What | What the bar shows |
+| --- | --- |
+| **Selected text** | **Copy**, **Search**, **Share** and a menu with Select all and what other apps offer for text (Translate, Read aloud), in place of the address for as long as the text is selected. Search looks it up with the user's search engine in a new tab of the same mode. |
+| **A download** | While files are being saved, a button with their progress around it before the address, which opens the Downloads list. As one starts, finishes or fails, a notice takes the address's place for a few seconds: tapped, it opens the finished file, or otherwise the list **(default)**. |
+| **Media** | While a tab plays sound or video, on screen or not, a button before the address. It opens the controls in the address's place: play or pause, what is playing, which leads to its tab, and stop. They close 5 seconds after they were last used, and paused media keeps its button for a minute **(default)**. |
+
+- **What comes first**: editing the address and Find in page keep the bar, then selected text, then a download's notice, then
+  the media controls. The others wait or keep to their buttons; none closes what the user is doing **(default)**.
+- **The user's own buttons stay** where there is room. Where there is not, the last of them step aside and
+  are in the menu meanwhile, and Back and Forward on their floating pill. A pill with room for one more button shows the media's rather than the download's, as the
+  notices and Android's notification tell of that **(default)**. The unfolded row's URL pill grows for them, up to half the row.
+- **A collapsed bar** shows on the mini-pill that media plays or how far a download is. For selected text and a notice it
+  comes back with nothing but those, the tab count and the menu, a hidden bar too, and collapses again after **(default)**.
+- **Selected text** has its actions on the bar instead of Android's floating toolbar, which would say the same twice over
+  the page. Text fields keep Android's, with Cut, Paste and what the keyboard adds, and so does any page while
+  the bar is out of sight, as in fullscreen **(default)**. The actions stay while the page scrolls or the ends of
+  the selection are dragged, and go with the selection: with a tap elsewhere, another page or tab, Back, or a moment after it
+  has scrolled out of view, from where scrolling back brings them again. Touching the bar leaves the text selected; using an action
+  lets go of it. Text copied in a private tab is marked sensitive.
+- **Private browsing stays private.** Outside it, the bar says only that a private tab plays something or
+  that a private file was saved; the name shows in private browsing alone.
+- Assistive technology hears a notice once, and a download's progress only in quarters when it asks. Controls stay longer
+  for those who asked Android for more time.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
@@ -142,8 +172,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   springs back if the gesture is called off: a sheet, the peek preview or Settings draws back, a menu
   goes back toward the control it came from, a selection of tabs lets go of its bar,
   the tab switcher zooms part of the way back into the tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
-  finger came from **(default)**. Leaving the app is Android's own preview. Ending an edit, a search
-  in the page or fullscreen, or going up from a bookmark folder, has none. With reduced motion, menus and sheets
+  finger came from **(default)**. Text selected in the page is let go of first. Leaving the app is Android's own preview. Ending an edit, a search
+  in the page, a selection of text or fullscreen, or going up from a bookmark folder, has none. With reduced motion, menus and sheets
   only fade a little, and the page, the switcher and Settings stay put until Back goes through.
 
 #### Choices
@@ -446,7 +476,9 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
 - **Downloads** save the response the engine already received into the public Downloads folder
   (`MediaStore`), fetching nothing twice, so files behind a sign-in or a form and `blob:` and `data:`
   files save too. A Downloads list in the app, a sheet opened from the menu like Bookmarks and
-  History, shows their progress, and checks off one that finishes in sight; a toast says when one starts and ends.
+  History, shows their progress and checks off one that finishes in sight. The bar shows it too, and says when one
+  starts, finishes or fails (see *While something is going on*). While it cannot, as under a sheet or Settings or
+  while editing, a toast says it instead, never both. One the user cancels ends without a word **(default)**.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
   unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
   once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
@@ -459,7 +491,9 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   process, or six hours in the background on Android 15 and later) shows as failed on the next launch.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
-  shows a generic title on the lock screen **(default)**. In split view a fullscreen page covers both
+  shows a generic title on the lock screen **(default)**. The bar has the controls of the same media as the
+  lock screen, in whichever tab it plays (see *While something is going on*). When another app takes the audio, or the
+  headphones go, every tab pauses. In split view a fullscreen page covers both
   panes, and only the focused one is shown in picture-in-picture.
 - **Data stays local.** History, bookmarks, tabs and their groups, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be

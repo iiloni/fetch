@@ -158,6 +158,9 @@ class BrowserController(
     /** What the engine says now of the page in the tab with [id], or null while the tab has no open session. */
     fun pageOf(id: String): EngineSessionState? = live[id]?.session?.state?.value
 
+    /** The tab whose page [session] is, or null for none (a link preview's). */
+    fun tabOf(session: EngineSession): String? = live.entries.firstOrNull { it.value.session === session }?.key
+
     /** Saved engine state of regular tabs, restored or suspended, whose session is not open. */
     private val pendingStates = mutableMapOf<String, String>()
 
@@ -578,6 +581,20 @@ class BrowserController(
         val active = mutableTabs.value.activeTab ?: return
         if (LinkKind.of(url) != LinkKind.Web) return
         openTab(url, active.isPrivate, parentId = active.id, select = false)
+    }
+
+    /**
+     * Searches for [text] from the active tab's page in a new tab after it, in the same browsing mode, and
+     * shows it. False when there was nothing to search for.
+     */
+    fun searchInNewTab(
+        text: String,
+        searchTemplate: String,
+    ): Boolean {
+        val active = mutableTabs.value.activeTab ?: return false
+        val url = AddressResolver.searchFor(text, searchTemplate) ?: return false
+        openTab(url, active.isPrivate, parentId = active.id)
+        return true
     }
 
     /** Previews [url] over the active tab, in its browsing mode, in a session of its own. */

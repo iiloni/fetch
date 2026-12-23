@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.browser
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
@@ -111,8 +112,10 @@ import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -125,8 +128,10 @@ import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.AddressSlide
+import org.iloni.fetch.ui.bar.AddressStandIn
 import org.iloni.fetch.ui.bar.AddressSuggestions
 import org.iloni.fetch.ui.bar.BarActions
+import org.iloni.fetch.ui.bar.BarActivities
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.BarCollapse
 import org.iloni.fetch.ui.bar.BarEdge
@@ -138,15 +143,20 @@ import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
+import org.iloni.fetch.ui.bar.SelectionActions
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
+import org.iloni.fetch.ui.bar.addressStandIn
 import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.navigationPillVisible
+import org.iloni.fetch.ui.downloads.DownloadNotices
+import org.iloni.fetch.ui.downloads.RunDownloadNotices
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
+import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
 import org.iloni.fetch.ui.library.rememberLibraryWriter
@@ -195,7 +205,8 @@ import kotlin.math.roundToInt
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
- * back its ad blocker banner. A cold start's [splash] is told when the first screen is settled,
+ * back its ad blocker banner. The bar has controls for the media [media] follows and shows
+ * the [downloads]' progress, and [downloadNotices] as they start and end. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
 @Composable
@@ -212,6 +223,8 @@ fun BrowserScreen(
     shortcuts: ShortcutRepository = LocalContext.current.appContainer.shortcuts,
     library: LibraryRepositories = LocalContext.current.appContainer.library,
     downloads: FetchDownloadManager? = null,
+    downloadNotices: DownloadNotices? = null,
+    media: MediaPlaybackTracker? = null,
     onOpenSettings: (() -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
@@ -222,6 +235,7 @@ fun BrowserScreen(
     val settingsWriter = rememberSettingsWriter(settings)
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
+    val selection by key(session) { (session?.selection ?: NoSelection).collectAsStateWithLifecycle() }
     val desktopSite by controller.desktopSite.collectAsStateWithLifecycle()
     val darkSite by controller.darkSite.collectAsStateWithLifecycle()
     val pairedSession by controller.pairedSession.collectAsStateWithLifecycle()
@@ -268,6 +282,13 @@ fun BrowserScreen(
     var findQuery by remember { mutableStateOf(TextFieldValue()) }
     val mode = barMode(editing = editing, finding = finding, collapsed = collapse.collapsed)
 
+    // The bar's controls of the media playing close for whatever else the user turns to.
+    val mediaControls = rememberMediaControls(media, controller, showsPrivate = tabs.isPrivate)
+    val hasSelection = selection != null
+    LaunchedEffect(session, mode, hasSelection) { mediaControls.close() }
+    var selectionMenuOpen by remember { mutableStateOf(false) }
+    if (!hasSelection) selectionMenuOpen = false
+
     // The keyboard the page asked for takes the bar away; the bar's own keyboard does not.
     val density = LocalDensity.current
     val ime = WindowInsets.ime
@@ -277,6 +298,24 @@ fun BrowserScreen(
         snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
     }
     val barHidden = pictureInPicture || page.isFullScreen || (imeVisible && !editing && !finding && !imeFromBar)
+
+    // The bar has the actions for text selected in the page, for as long as it is there to show them:
+    // otherwise Android's own toolbar has. The user turning to something else ends the selection.
+    val turnedAway =
+        mode == BarMode.Editing || mode == BarMode.FindInPage || switcherOpen || librarySheet != null || covered ||
+            peek != null
+    val offersSelection = !barHidden && !turnedAway
+    DisposableEffect(session, turnedAway, offersSelection) {
+        // First, or Android's toolbar would take over what is about to go.
+        if (turnedAway) session?.clearSelection()
+        session?.setOffersSelectionActions(offersSelection)
+        onDispose { }
+    }
+    // Another tab, or the other pane, has the bar: nothing is left selected behind it.
+    DisposableEffect(session) {
+        val left = session
+        onDispose { left?.clearSelection() }
+    }
 
     fun releaseKeyboard() {
         focusManager.clearFocusQuietly(keyboard)
@@ -617,6 +656,8 @@ fun BrowserScreen(
     val selectionBack = rememberBackPreview()
     val editingBack = rememberBackPreview()
     val findingBack = rememberBackPreview()
+    val selectedTextBack = rememberBackPreview()
+    val selectionMenuBack = rememberBackPreview()
     val fullScreenBack = rememberBackPreview()
     val pageBack = rememberBackPreview()
     BackStepHandler(
@@ -647,6 +688,14 @@ fun BrowserScreen(
 
             finding -> {
                 BackStep(findingBack) { stopFinding() }
+            }
+
+            selectionMenuOpen -> {
+                BackStep(selectionMenuBack) { selectionMenuOpen = false }
+            }
+
+            hasSelection -> {
+                BackStep(selectedTextBack) { session?.clearSelection() }
             }
 
             page.isFullScreen -> {
@@ -683,6 +732,20 @@ fun BrowserScreen(
             controller.closePeek()
             librarySheet = LibrarySheet.Downloads
         }
+    }
+
+    fun openDownloads() {
+        librarySheet = LibrarySheet.Downloads
+    }
+    // The menu leaves the bar in view; everything else over it leaves the telling to a toast.
+    val canTell =
+        (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+            !barHidden && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null &&
+            !hasSelection
+    downloadNotices?.let {
+        RunDownloadNotices(it, canTell, showsPrivate = tabs.isPrivate, hasPrivateTabs = tabs.privateTabs.isNotEmpty())
+        // The controls would only come back once it has gone.
+        LaunchedEffect(it.shown) { if (it.shown != null) mediaControls.close() }
     }
 
     val searchTemplate = browserSettings.searchEngine.searchTemplate
@@ -903,6 +966,8 @@ fun BrowserScreen(
                 anchor = barAnchor,
                 onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
             )
+            // What steps aside on the bar for now is in the menu meanwhile.
+            val buttonsForMenu = buttonsOnBar.filter { it !in barAnchor.yielding }
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
             val pinned = browserSettings.barButtons(barForm)
@@ -930,7 +995,7 @@ fun BrowserScreen(
                             onToggleBookmark = bookmark.toggle,
                             onOpenSheet = { librarySheet = it },
                             onFind = ::startFinding,
-                            onOpenDownloads = { librarySheet = LibrarySheet.Downloads }.takeIf { downloads != null },
+                            onOpenDownloads = ::openDownloads.takeIf { downloads != null },
                             onOpenSettings = onOpenSettings,
                         ),
                 )
@@ -950,6 +1015,31 @@ fun BrowserScreen(
                     // Shrunk, both look the same.
                     collapse.expand()
                 }
+
+            // Whatever is done with it, the selection has served its purpose.
+            fun withSelection(use: (String) -> Unit) {
+                val text = selection?.text ?: return
+                selectionMenuOpen = false
+                session?.clearSelection()
+                use(text)
+            }
+            val selectionActions =
+                SelectionActions(
+                    onCopy = {
+                        haptics.confirm()
+                        // By the page itself, so it keeps its formatting.
+                        session?.copySelection()
+                        withSelection {
+                            // From Android 13 on, the system says so itself.
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                Toast.makeText(context, R.string.selection_copied, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onSearch = { withSelection { controller.searchInNewTab(it, searchTemplate) } },
+                    onShare = { withSelection { shareText(context, it) } },
+                    onMore = { selectionMenuOpen = true },
+                )
             val gestures =
                 barGestureActions(
                     gestures = browserSettings.gestures,
@@ -981,7 +1071,8 @@ fun BrowserScreen(
                     !barHidden && !menuOpen && !switcherOpen && librarySheet == null && !covered &&
                     linkMenu == null && peek == null
             val navigationShown =
-                navigationFloats &&
+                // Those stepping aside float too, for so short a while that the page leaves no room for them.
+                NAVIGATION.any { it !in buttonsForMenu } &&
                     navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeAtRest)
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
@@ -1061,6 +1152,23 @@ fun BrowserScreen(
                     gestures = gestures,
                     addresses = addresses,
                     lift = tabDrag,
+                    activities =
+                        BarActivities(
+                            media = mediaControls.media,
+                            mediaActions = mediaControls.actions,
+                            downloads = rememberDownloadProgress(downloads),
+                            onOpenDownloads = ::openDownloads,
+                        ),
+                    standIn =
+                        addressStandIn(
+                            mode,
+                            selection = AddressStandIn.Selection(selectionActions).takeIf { hasSelection },
+                            download = downloadStandIn(downloadNotices, downloads, tabs.isPrivate, ::openDownloads),
+                            media =
+                                mediaControls.media
+                                    ?.takeIf { mediaControls.isOpen }
+                                    ?.let { AddressStandIn.Media(it, mediaControls.actions) },
+                        ),
                 )
             }
             // Above Back / Forward while they show, so the two never overlap.
@@ -1223,11 +1331,11 @@ fun BrowserScreen(
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(pageActions, onBar = buttonsOnBar, closing),
+                    actions = menuActions(pageActions, onBar = buttonsForMenu, closing),
                     items =
                         menuItems(
                             pageActions,
-                            onBar = buttonsOnBar,
+                            onBar = buttonsForMenu,
                             // The strip has them all, and a swipe up on it their switcher, unless that does something else.
                             listsTabs =
                                 tier != LayoutTier.Expanded ||
@@ -1240,6 +1348,36 @@ fun BrowserScreen(
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
+                )
+            }
+            val textApps = rememberTextApps(hasSelection)
+            val selectionMenu = rememberFetchPopover(selectionMenuOpen, back = { selectionMenuBack.progress })
+            if (selectionMenu.isPresent) {
+                BackPreviewSurface(selectionMenuBack, selectionMenuOpen)
+                OverflowMenu(
+                    items =
+                        listOf(
+                            MenuItem(
+                                label = stringResource(R.string.selection_select_all),
+                                icon = FetchIcons.Select,
+                                onClick = {
+                                    selectionMenuOpen = false
+                                    session?.selectAll()
+                                },
+                                enabled = selection?.canSelectAll == true,
+                                tag = SELECTION_ALL_TAG,
+                            ),
+                        ) +
+                            textApps.map { app ->
+                                MenuItem(app.label, null, { withSelection { openTextApp(context, app, it) } })
+                            },
+                    side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
+                    popover = selectionMenu,
+                    onDismiss = { selectionMenuOpen = false },
+                    anchor = barAnchor,
+                    title = stringResource(R.string.selection_actions),
+                    button = BarAnchor::moreButton,
+                    tag = SELECTION_MENU_TAG,
                 )
             }
             HoldTooltip(tooltips)
@@ -1503,6 +1641,7 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
     keyboard?.hide()
 }
 
+private val NoSelection: StateFlow<PageSelection?> = MutableStateFlow(null)
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
 private val NAVIGATION = listOf(BarAction.Back, BarAction.Forward)
