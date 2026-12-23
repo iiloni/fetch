@@ -501,8 +501,10 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   A page's download waits for a "Download file?" confirmation naming the file and its site,
   unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
   once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
-  list keeps its file. A private tab's downloads are listed only in memory until private browsing
-  ends, which cancels any still arriving; their finished files stay **(default)**. Downloads
+  list keeps its file. One that ends with fewer bytes than the site announced was cut off, and fails. Without a
+  size to go by (none announced, or a compressed response, whose size is not the file's) only the engine's own
+  error tells, and it has none for some connections; more bytes than announced are kept **(default)**.
+  A private tab's downloads are listed only in memory until private browsing ends, which cancels any still arriving; their finished files stay **(default)**. Downloads
   go on with Fetch in the background, closed from recents or the screen off, under a notification with
   their progress and a Cancel; another says when each finishes, and opens it, or fails. The first
   download asks for Android's notification permission, and downloads run without it too. Notifications

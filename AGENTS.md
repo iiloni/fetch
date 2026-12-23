@@ -257,7 +257,7 @@ the browser, held back while Settings is open, whose View update opens Settings 
 stays `Unsupported`, never going online, on dev builds. `AppContainer` holds
 `FetchDownloadManager` (`downloads/`), which streams the body of each confirmed request into the
 public Downloads folder behind `DownloadStorage` (`MediaStoreDownloads`: a pending `MediaStore` row
-under a sanitized file name, published once whole and deleted on failure or cancellation), closes
+under a sanitized file name, published once whole and deleted on failure or cancellation, one that ends short of its announced `contentLength` having failed), closes
 every request it is given, saved or not, pushes progress into its `items`, keeps regular downloads in
 `DownloadRepository` and private ones in memory until private browsing ends (which stops those still
 arriving), settles on launch what the last run left unfinished, and still follows the downloads

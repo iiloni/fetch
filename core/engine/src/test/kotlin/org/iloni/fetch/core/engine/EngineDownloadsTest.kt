@@ -115,10 +115,12 @@ class EngineDownloadsTest {
 
     @Test
     fun anUnknownOrBadLengthIsUnknown() {
-        val bad = downloadRequestOf("https://e.com/a", mapOf("Content-Length" to "-5"), null, false)
+        for (bad in listOf("-5", "-1", "", "10, 10", "10, 12", "1e3")) {
+            val request = downloadRequestOf("https://e.com/a", mapOf("Content-Length" to bad), null, false)
+            assertEquals(bad, DownloadRequest.UNKNOWN_LENGTH, request.contentLength)
+        }
         val missing = downloadRequestOf("https://e.com/a", emptyMap(), null, false)
 
-        assertEquals(DownloadRequest.UNKNOWN_LENGTH, bad.contentLength)
         assertEquals(DownloadRequest.UNKNOWN_LENGTH, missing.contentLength)
     }
 
@@ -132,7 +134,9 @@ class EngineDownloadsTest {
                 false,
             ).contentLength
 
-        assertEquals(DownloadRequest.UNKNOWN_LENGTH, lengthWith("gzip"))
+        for (encoding in listOf("gzip", "GZIP", "br", "zstd", "deflate, gzip", "aws-chunked")) {
+            assertEquals(encoding, DownloadRequest.UNKNOWN_LENGTH, lengthWith(encoding))
+        }
         assertEquals(10L, lengthWith("identity"))
     }
 
