@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-SDK_WORKFLOWS = ("ci.yml", "darkreader-bump.yml", "geckoview-bump.yml", "release.yml")
+SDK_WORKFLOWS = ("ci.yml", "darkreader-bump.yml", "e2e.yml", "geckoview-bump.yml", "release.yml")
 spec = importlib.util.spec_from_file_location("release", ROOT / "scripts" / "release.py")
 release = importlib.util.module_from_spec(spec)
 # Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
@@ -93,7 +93,8 @@ class AllWorkflowsTest(unittest.TestCase):
             packages = [package for found in sdk_packages(self.workflows[name]).values() for package in found]
             with self.subTest(workflow=name):
                 self.assertTrue(any(package.startswith("build-tools;") for package in packages), packages)
-                for package in packages:
+                # The two whose id has no version in it.
+                for package in set(packages) - {"emulator", "platform-tools"}:
                     self.assertRegex(package, r"^[a-z][a-z-]*(;[\w.-]+)+$")
 
     def test_every_workflow_that_builds_installs_the_same_sdk(self):

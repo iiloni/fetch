@@ -42,7 +42,7 @@ claim_slot() {
         echo "Queued behind earlier runs for a $name."
         # Should this run be killed here, flock outlives it until its turn comes; do not let it
         # keep the locks already taken.
-        flock 7 6>&- 8>&-
+        flock 7 5>&- 6>&- 8>&-
     fi
     while :; do
         for ((slot = 1; slot <= slots; slot++)); do
@@ -71,18 +71,30 @@ claim_slot() {
     done
 }
 
+# Waits on descriptor 8 for other runs in this checkout.
+lock_checkout() {
+    local checkout
+    checkout=$(git -C "$repo_root" rev-parse --absolute-git-dir)
+    exec 8>>"$checkout/fetch-turn.lock"
+    if ! flock -n 8; then
+        echo "Waiting for another run in $repo_root."
+        flock 8
+    fi
+}
+
 # Keep heavy runs in one checkout serial, then claim a slot in the host-wide pool shared
 # with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
 # head of the shared queue holds up every repo behind it, so a run must not wait there for
-# another Fetch run while slots are free. Every run takes the locks in this order (checkout,
-# Fetch, shared), so none can deadlock. Descriptors 6, 8 and 9 stay open, in Gradle's client
-# too, until the command finishes.
+# another Fetch run while slots are free. An end-to-end run waits for its emulator before either,
+# for the same reason. Every run takes the locks in this order (checkout, emulator, Fetch,
+# shared), so none can deadlock. Descriptors 5, 6, 8 and 9 stay open, in Gradle's client too,
+# until the command finishes.
 wait_for_turn() {
     if ! command -v flock >/dev/null; then
         echo "flock not found; running $1 without waiting for other worktrees." >&2
         return
     fi
-    local slots setting detected=false turn_dir checkout cpus mem_kb
+    local slots setting detected=false turn_dir cpus mem_kb
     if [[ -n ${FETCH_TEST_SLOTS+x} ]]; then
         slots=$FETCH_TEST_SLOTS setting=FETCH_TEST_SLOTS
     elif [[ -n ${DEV_TEST_SLOTS+x} ]]; then
@@ -113,11 +125,15 @@ wait_for_turn() {
         return 2
     fi
 
-    checkout=$(git -C "$repo_root" rev-parse --absolute-git-dir)
-    exec 8>>"$checkout/fetch-turn.lock"
-    if ! flock -n 8; then
-        echo "Waiting for another run in $repo_root."
-        flock 8
+    lock_checkout
+    if [[ $1 == e2e ]]; then
+        exec 5>>"$turn_dir/fetch-emulator.lock"
+        if ! flock -n 5; then
+            echo "Waiting for another Fetch run to finish with its emulator."
+            flock 5 8>&-
+        fi
+        # Emulators started by hand or by other projects hold no lock, so they are looked for.
+        python3 -I "$repo_root/scripts/e2e.py" wait
     fi
 
     if $detected && ((slots > fetch_limit)); then
@@ -134,8 +150,10 @@ capitalize() {
 static_checks() {
     python3 -I "$repo_root/branding/validation/validate.py"
     python3 -I "$repo_root/scripts/generate-launcher-icons.py" --check
-    # The scripts' own tests, including `android` against a fake Gradle and adb.
-    python3 -I -m unittest discover -s "$repo_root/scripts/tests"
+    # The scripts' own tests, including `android` and `e2e` against a fake Gradle and adb. File by
+    # file and side by side, as they mostly wait for the processes they start.
+    (cd "$repo_root/scripts/tests" && printf '%s\0' test_*.py) |
+        xargs -0 -P 4 -I{} python3 -I -m unittest discover -q -s "$repo_root/scripts/tests" -p {}
     if command -v shellcheck >/dev/null; then
         shellcheck "$repo_root"/scripts/*.sh
     else
@@ -466,6 +484,28 @@ android() {
     android_launch
 }
 
+# --- e2e -----------------------------------------------------------------------------------
+# The emulator is as heavy as a build and runs beside one, so a slot is held for the whole run.
+e2e() {
+    local argument
+    python3 -I "$repo_root/scripts/e2e.py" check "$@"
+    for argument; do
+        case $argument in
+            -h | --help) return ;;
+            --stop)
+                # Light, but not while a run in this checkout is using the emulator.
+                ! command -v flock >/dev/null || lock_checkout
+                exec python3 -I "$repo_root/scripts/e2e.py" run --stop
+                ;;
+        esac
+    done
+    require_toolchain
+    wait_for_turn e2e
+    # In this shell's place, so what is meant to stop the run reaches what has to clean up. It
+    # keeps the locks, which nothing it starts inherits.
+    exec python3 -I "$repo_root/scripts/e2e.py" run "$@"
+}
+
 command=${1:-help}
 [[ $# -eq 0 ]] || shift
 
@@ -509,6 +549,9 @@ case "$command" in
     android)
         android "$@"
         ;;
+    e2e)
+        e2e "$@"
+        ;;
     format)
         require_toolchain
         gradle spotlessApply "$@"
@@ -550,6 +593,15 @@ Usage: ./scripts/dev.sh <command>
                        --target (or ANDROID_SERIAL) picks another: a serial, or an unambiguous
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
+  e2e [--keep] [--repeat <n>] [filter]
+                       End-to-end tests (app/src/androidTest): the real app and engine on a
+                       headless emulator that this run creates and removes again. No other
+                       device is ever touched. filter runs only the tests whose Class#name
+                       contains it, --repeat runs them n times over. --keep leaves the emulator
+                       up for the next run while you write tests, and e2e --stop stops it. A
+                       failure's screenshot, logs and results are in app/build/reports/e2e.
+                       FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
+                       image
   format               Apply ktlint formatting (spotlessApply)
   icons [--check]      Regenerate launcher icons from branding/
   brand                Validate the brand source package
@@ -557,9 +609,10 @@ Usage: ./scripts/dev.sh <command>
 
 ANDROID_HOME defaults to ~/Android/Sdk. JDK 21 or newer is required.
 
-check, test, lint, build and android queue for a host-wide pool of dev test slots shared
+check, test, lint, build, android and e2e queue for a host-wide pool of dev test slots shared
 with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>);
 android holds a slot only while Gradle builds, not while it installs or waits for changes.
+e2e holds one until its emulator is gone, and first waits for any other emulator to stop.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS
