@@ -223,7 +223,8 @@ class PageImageLoaderTest {
     @Test
     fun aBlobGoesWithoutCookiesOrReferrer() =
         runTest {
-            answer("blob:https://example.com/1")
+            // As the engine answers for one.
+            answer("blob:https://example.com/1", status = 0)
             val request = (load("blob:https://example.com/1") as PageImageResult.Loaded).request
             assertEquals("image.png", request.fileName)
             assertEquals(ImageRequest("blob:https://example.com/1", false, false, null), requests.single())

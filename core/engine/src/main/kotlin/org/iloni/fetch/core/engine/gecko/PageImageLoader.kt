@@ -120,7 +120,8 @@ internal class PageImageLoader(
             if (response.statusCode in 300..399 && location != null) {
                 response.close()
                 url = resolved(url, location) ?: return failed(ImageProblem.Refused)
-            } else if (response.statusCode in 200..299 && response.body != null) {
+            } else if ((isBlob || response.statusCode in 200..299) && response.body != null) {
+                // A `blob:` is no HTTP answer: the engine gives it no status.
                 return recognized(url, image, isPrivate, response)
             } else {
                 response.close()

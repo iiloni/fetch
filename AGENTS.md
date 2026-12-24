@@ -281,7 +281,7 @@ process running and awake while `FetchDownloadManager.isSaving`, and `MediaSessi
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
 audio focus. `ImageActions` (`images/`, one in `AppContainer`) saves a held image through
 `FetchDownloadManager.request` and copies or shares it through `ImageHandover`, at most 32 MB: a regular tab's as a file under
-`cacheDir/shared_images` behind `ImageFileProvider`, deleted after a day (`tidy`, at launch) or with the browsing data, and a private
+`cacheDir/shared_images` behind `ImageFileProvider`, deleted at the first launch a day or more later (`tidy`) or with the browsing data, and a private
 tab's in memory alone (`PrivateImages`, given out by `PrivateImageProvider` through a proxy file descriptor) until private browsing ends. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
 microphone and location for sites the user allows, picture-in-picture for the
 activity, and notifications and the foreground service for downloads. The app icon switcher (`appicon/`: `AppIcon`, `AppIcons`) switches the launcher entry:

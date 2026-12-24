@@ -267,7 +267,7 @@ which hands over the picture itself, not its address. An image that is part of i
   site calls it. Anything that is no image is refused, such as a sign-in page.
 - **Save** is a download like any other, with its question, notices and list (see *Downloads*).
 - **Copy and Share** take pictures up to 32 MB. The app that gets one may read that one alone. From a
-  regular tab it is a file in Fetch's cache, deleted after a day, or with the history. From a private
+  regular tab it is a file in Fetch's cache, deleted with the history, or at the first launch a day or more later. From a private
   tab it is only ever in memory, marked sensitive on the clipboard, and gone when private browsing
   ends, so it can no longer be pasted then **(default)**.
 - A picture that takes over a second says so, and one that cannot be had says why in a toast, leaving

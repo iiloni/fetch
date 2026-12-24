@@ -1,5 +1,6 @@
 package org.iloni.fetch.e2e
 
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -85,7 +86,7 @@ class ImageTest {
         site.serve("/regular") {
             FixtureSite.Response(
                 headers = mapOf("Set-Cookie" to "seen=regular; Path=/"),
-                body = "<!doctype html><title>Regular</title>".toByteArray(),
+                body = "<!doctype html><title>Regular</title>Something to draw".toByteArray(),
             )
         }
         fetch.open(site.url("/regular"))
@@ -94,13 +95,10 @@ class ImageTest {
         fetch.awaitPageShows(GREEN)
 
         fetch.holdPage(0.5f, 0.35f, fetch.labelled(R.string.image_copy))
-        fetch.tap(fetch.labelled(R.string.image_copy))
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        fetch.await("the image is on the clipboard") { clipboard.primaryClip?.getItemAt(0)?.uri != null }
-
-        val clip = clipboard.primaryClip!!
+        val clip = copyImage()
+        assertEquals("${context.packageName}.private_images", clip.getItemAt(0).uri.authority)
         assertEquals("image/png", clip.description.getMimeType(0))
-        assertTrue(clip.description.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+        assertEquals(true, clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
         assertArrayEquals(picture, read(clip.getItemAt(0).uri))
         assertTrue("it is in no file", File(context.cacheDir, "shared_images").listFiles().isNullOrEmpty())
         assertEquals("seen=1", site.requestsFor("/cat.php").last().headers["cookie"])
@@ -141,10 +139,8 @@ class ImageTest {
 
         fetch.holdPage(0.5f, 0.35f, fetch.labelled(R.string.image_copy))
         assertTrue(!fetch.shows(fetch.labelled(R.string.image_copy_address)))
-        fetch.tap(fetch.labelled(R.string.image_copy))
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        fetch.await("the image is on the clipboard") { clipboard.primaryClip?.getItemAt(0)?.uri != null }
-        val copied = read(clipboard.primaryClip!!.getItemAt(0).uri)
+        val clip = copyImage()
+        val copied = read(clip.getItemAt(0).uri)
         assertEquals("a PNG", "PNG", String(copied, 1, 3, Charsets.US_ASCII))
     }
 
@@ -162,6 +158,16 @@ class ImageTest {
         fetch.tap(fetch.labelled(R.string.image_copy))
         fetch.await("the site is asked") { site.requestsFor("/cat.php").size > before }
         assertNull(site.requestsFor("/cat.php").last().headers["cookie"])
+    }
+
+    /** Taps Copy image and waits for the clip. Android's clipboard outlives a test, so it is emptied first. */
+    private fun copyImage(): ClipData {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.clearPrimaryClip()
+        fetch.await("the clipboard is empty") { !clipboard.hasPrimaryClip() }
+        fetch.tap(fetch.labelled(R.string.image_copy))
+        fetch.await("the image is on the clipboard") { clipboard.primaryClip?.getItemAt(0)?.uri != null }
+        return checkNotNull(clipboard.primaryClip)
     }
 
     private fun items(): List<DownloadItem> {
