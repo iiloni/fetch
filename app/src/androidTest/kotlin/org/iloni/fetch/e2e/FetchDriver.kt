@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.InputDevice
@@ -27,6 +29,8 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -182,13 +186,15 @@ class FetchDriver : TestWatcher() {
     }
 
     /**
-     * A finger down and up again at once, both sent before Fetch gets to either. [UiDevice.click]
-     * waits for it in between, which on a slow device makes a tap into holding.
+     * A finger down and up again at once, both with Fetch before it gets to either. The engine
+     * times a hold in a process of its own, so were Fetch to pass on the finger going down and then be
+     * slow to hear of it lifting, the page would be held rather than tapped. [UiDevice.click] waits
+     * for Fetch in between, which asks for just that.
      */
     private fun touch(
         x: Int,
         y: Int,
-    ) {
+    ) = whileFetchWaits {
         val up = SystemClock.uptimeMillis()
         val down = up - TAP_MS
         for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
@@ -197,6 +203,36 @@ class FetchDriver : TestWatcher() {
             check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
             event.recycle()
         }
+        await("Android has handed over the touch", HANDOVER_MS) { hasHandedOverInput() }
+    }
+
+    /** Does [action] while Fetch's main thread, which every touch goes through, stands still. */
+    private fun whileFetchWaits(action: () -> Unit) {
+        val waiting = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            waiting.countDown()
+            done.await()
+        }
+        try {
+            check(waiting.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) { "Fetch's main thread is stuck" }
+            action()
+        } finally {
+            done.countDown()
+        }
+    }
+
+    /**
+     * Whether every touch sent so far is with the window it is for, read or not: Android's input
+     * dispatcher has none left to look at, and none left to send.
+     */
+    private fun hasHandedOverInput(): Boolean {
+        val dispatcher = device.executeShellCommand("dumpsys input").substringAfter("Input Dispatcher State:", "")
+        // Were Android to call these something else, a tap must not pass for handed over.
+        check("InboundQueue:" in dispatcher && "PendingEvent:" in dispatcher) { "Unknown input dispatcher state" }
+        return "InboundQueue: <empty>" in dispatcher &&
+            "PendingEvent: <none>" in dispatcher &&
+            "OutboundQueue: length=" !in dispatcher
     }
 
     /** Holds a finger on the page, at shares of the screen, until [selector] is there for it. */
@@ -372,6 +408,9 @@ class FetchDriver : TestWatcher() {
         const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 50L
         const val TAP_MS = 60L
+
+        /** Less than the five seconds after which Android calls an app that takes no input stuck. */
+        const val HANDOVER_MS = 4_000L
         const val DRAG_STEPS = 20
         const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
