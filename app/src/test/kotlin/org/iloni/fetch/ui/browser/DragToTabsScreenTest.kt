@@ -374,6 +374,25 @@ class DragToTabsScreenTest {
         assertEquals(ids[1], activeTab)
     }
 
+    /** The bar still has the touch for itself until the switcher is over it. */
+    @Test
+    fun anotherFingerOnTheBarLetsGoBeforeTheSwitcherIsThere() {
+        show()
+        threeTabs()
+        compose.mainClock.autoAdvance = false
+        node(BAR_TAG).performTouchInput {
+            down(0, center)
+            repeat(3) { moveBy(0, Offset(0f, -20.dp.toPx()), delayMillis = 1) }
+            down(1, centerRight - Offset(40.dp.toPx(), 0f))
+            repeat(3) { moveBy(0, Offset(0f, -40.dp.toPx()), delayMillis = 1) }
+            up(1)
+            up(0)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
     @Test
     fun backLetsGoOfThePageRatherThanLeavingIt() {
         show()
