@@ -349,6 +349,42 @@ class DarkReaderBumpWorkflowTest(unittest.TestCase):
         self.assertNotRegex((WORKFLOWS / "darkreader-bump.yml").read_text(), r"\bFET-\d")
 
 
+class ReleaseDownloadsTest(unittest.TestCase):
+    """What a release build downloads is in the cache that CI writes, and a refusal is waited out."""
+
+    TASK = "downloadPublishedDependencies"
+
+    def test_check_downloads_what_only_a_release_needs(self):
+        script = (ROOT / "scripts" / "dev.sh").read_text(encoding="utf-8").replace("\\\n", " ")
+        check = next(line for line in script.splitlines() if line.split()[:2] == ["gradle", "spotlessCheck"] and "assembleDevDebug" in line)
+        self.assertIn(self.TASK, check.split())
+        self.assertIn(f'tasks.register("{self.TASK}")', (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8"))
+
+    def test_the_task_does_not_turn_check_into_a_release_build(self):
+        # app/build.gradle.kts splits and signs when a requested task's name contains "release".
+        self.assertNotIn("release", self.TASK.lower())
+
+    @unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+    def test_ci_writes_the_cache_that_a_release_only_reads(self):
+        def cache_options(workflow, job):
+            found = [step for step in load(workflow)["jobs"][job]["steps"] if "gradle/actions/setup-gradle@" in step.get("uses", "")]
+            self.assertEqual(len(found), 1)
+            return found[0].get("with", {})
+
+        self.assertEqual(cache_options("ci.yml", "check"), {})
+        self.assertEqual(cache_options("release.yml", "android"), {"cache-read-only": True})
+
+    def test_gradle_waits_out_a_refused_download(self):
+        lines = (ROOT / "gradle.properties").read_text(encoding="utf-8").splitlines()
+        properties = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+        prefix = "systemProp.org.gradle.internal.repository."
+        tries, backoff = int(properties[prefix + "max.tentatives"]), int(properties[prefix + "initial.backoff"])
+        # The wait doubles after each failed try but the last.
+        seconds = backoff * (2 ** (tries - 1) - 1) / 1000
+        self.assertGreaterEqual(seconds, 60)
+        self.assertLessEqual(seconds, 300)
+
+
 class ReleaseDocsTest(unittest.TestCase):
     def test_docs_describe_the_asset_contract(self):
         docs = (ROOT / "docs" / "releases.md").read_text(encoding="utf-8")

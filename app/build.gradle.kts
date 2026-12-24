@@ -229,6 +229,24 @@ androidComponents {
     }
 }
 
+// `check` builds no release, so files that only a release build needs would never reach the Gradle
+// cache that main's CI writes: each Release run would download them again, and one refused download
+// ends it. `check` runs this task too, which downloads them and builds nothing. Its name must not
+// contain "release", which would split and sign the APKs of the whole invocation (above).
+tasks.register("downloadPublishedDependencies") {
+    description = "Downloads the dependencies of the published release builds without building them."
+    val downloads =
+        listOf("previewReleaseRuntimeClasspath", "stableReleaseRuntimeClasspath", "composeMappingProducerClasspath")
+            .map { name ->
+                configurations
+                    .getByName(name)
+                    .incoming
+                    .artifactView { componentFilter { it is ModuleComponentIdentifier } }
+                    .files
+            }
+    doLast { downloads.forEach { it.files } }
+}
+
 dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:engine"))
