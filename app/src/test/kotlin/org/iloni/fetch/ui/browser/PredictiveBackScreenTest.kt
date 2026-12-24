@@ -43,7 +43,7 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.peek.LINK_MENU_TAG
 import org.iloni.fetch.ui.peek.LINK_PEEK_TAG
-import org.iloni.fetch.ui.peek.PEEK_SHEET_TAG
+import org.iloni.fetch.ui.peek.PEEK_WINDOW_TAG
 import org.iloni.fetch.ui.settings.AboutInfo
 import org.iloni.fetch.ui.settings.SETTINGS_PAGE_SELECTOR_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_PICKER_TAG
@@ -177,7 +177,7 @@ class PredictiveBackScreenTest {
     private fun openPeek() {
         holdLink()
         click(LINK_PEEK_TAG)
-        assertTrue(exists(PEEK_SHEET_TAG))
+        assertTrue(exists(PEEK_WINDOW_TAG))
     }
 
     private fun assertSame(
@@ -341,7 +341,7 @@ class PredictiveBackScreenTest {
         load()
         openPeek()
         val preview = engine.session
-        assertFollowsBack(PEEK_SHEET_TAG)
+        assertFollowsBack(PEEK_WINDOW_TAG)
         assertTrue(preview.isClosed)
         assertNull(controller.peek.value)
 
@@ -603,7 +603,7 @@ class PredictiveBackScreenTest {
         show(reducedMotion = true)
         load()
         openPeek()
-        assertStaysPut(PEEK_SHEET_TAG)
+        assertStaysPut(PEEK_WINDOW_TAG)
     }
 
     @Test

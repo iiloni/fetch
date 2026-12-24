@@ -55,6 +55,14 @@ interface BrowserEngine {
      */
     fun setDarkPagesPaused(paused: Boolean)
 
+    /**
+     * Has sessions that [offer previews][EngineSession.setOffersLinkPreviews] hand over the links the user
+     * taps instead of following them. Only an ordinary tap on an ordinary web link counts: forms, scripts,
+     * redirects, downloads, links to other apps and links within a document are never held back.
+     * Remembered until the engine starts; never starts it.
+     */
+    fun setLinkPreviews(previews: LinkPreviews)
+
     /** What sites may do, as the engine remembers it, for Fetch's site settings. */
     val sitePermissions: SitePermissions
 

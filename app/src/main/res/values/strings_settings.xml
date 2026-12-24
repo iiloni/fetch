@@ -10,6 +10,7 @@
     <string name="settings_section_privacy">Privacy</string>
     <string name="settings_section_app">Fetch</string>
     <string name="settings_page_search">Search</string>
+    <string name="settings_page_links">Links</string>
     <string name="settings_page_toolbar">Toolbar</string>
     <string name="settings_page_toolbar_editor">Customize toolbar</string>
     <string name="settings_page_appearance">Appearance</string>
@@ -22,6 +23,15 @@
 
     <string name="settings_search_title">Search engine</string>
     <string name="settings_search_footer">Searches you type in the address bar go here.</string>
+
+    <string name="settings_link_previews_title">Preview links when tapped</string>
+    <string name="settings_link_previews_footer">A preview floats over the page you are on. Hold a link to open it without one, or to preview it at any time.</string>
+    <string name="settings_link_previews_off">Off</string>
+    <string name="settings_link_previews_off_detail">Links open as usual</string>
+    <string name="settings_link_previews_other">Links to other sites</string>
+    <string name="settings_link_previews_other_detail">Links within a site open as usual</string>
+    <string name="settings_link_previews_all">All links</string>
+    <string name="settings_link_previews_all_detail">Except those that open an app or a file</string>
 
     <string name="settings_scroll_title">On scroll</string>
     <string name="settings_collapse_center">Shrink to the center</string>

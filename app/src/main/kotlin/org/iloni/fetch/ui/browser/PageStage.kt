@@ -224,7 +224,7 @@ internal fun Modifier.leaving(
 internal fun EngineSession?.collectState() = key(this) { (this?.state ?: NoSession).collectAsStateWithLifecycle() }
 
 @Composable
-private fun EngineSession?.collectSurfacePainted() =
+internal fun EngineSession?.collectSurfacePainted() =
     key(this) { (this?.surfacePainted ?: NoSurface).collectAsStateWithLifecycle() }
 
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())

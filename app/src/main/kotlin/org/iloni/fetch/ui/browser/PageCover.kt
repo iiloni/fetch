@@ -49,7 +49,8 @@ internal data class PageCoverState(
 /**
  * The cover for the page of [tabId], shown until [page] has painted and is in the surface that
  * shows it ([surfacePainted]), or while it is still [opening] (on its way, but without an
- * address yet). A page that finishes loading without ever painting is uncovered soon after.
+ * address yet). A page that finishes loading without ever painting is uncovered soon after. Without
+ * [pictures] the cover is Fetch's background alone.
  */
 @Composable
 internal fun rememberPageCover(
@@ -57,7 +58,7 @@ internal fun rememberPageCover(
     page: EngineSessionState,
     opening: Boolean,
     surfacePainted: Boolean,
-    pictures: TabPictures,
+    pictures: TabPictures?,
 ): PageCoverState {
     val unpainted = opening || (!page.isBlank && !(page.hasPainted && surfacePainted))
     val underWay = opening || page.isLoading
@@ -79,7 +80,7 @@ internal fun rememberPageCover(
     var looked by remember(tabId) { mutableStateOf(false) }
     LaunchedEffect(tabId, visible) {
         if (!visible) return@LaunchedEffect
-        picture = tabId?.let { pictures.load(it) }
+        picture = tabId?.let { pictures?.load(it) }
         looked = true
     }
     return PageCoverState(tabId, visible, picture, isSettled = looked || !visible)

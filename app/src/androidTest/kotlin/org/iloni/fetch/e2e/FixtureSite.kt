@@ -98,11 +98,19 @@ class FixtureSite : ExternalResource() {
     }
 
     private fun BufferedReader.readRequest(): Request? {
-        val target = readLine()?.split(' ')?.getOrNull(1) ?: return null
+        val line = readLine()?.split(' ') ?: return null
+        val target = line.getOrNull(1) ?: return null
         val headers =
             generateSequence { readLine()?.takeIf { it.isNotEmpty() } }
                 .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
-        return Request(path = target.substringBefore('?'), headers = headers)
+        val body = CharArray(headers["content-length"]?.toIntOrNull() ?: 0)
+        var length = 0
+        while (length < body.size) {
+            val count = read(body, length, body.size - length)
+            if (count < 0) break
+            length += count
+        }
+        return Request(target.substringBefore('?'), headers, method = line[0], body = String(body, 0, length))
     }
 
     private fun OutputStream.write(response: Response) {
@@ -124,6 +132,8 @@ class FixtureSite : ExternalResource() {
         val path: String,
         /** By name in lower case. */
         val headers: Map<String, String>,
+        val method: String = "GET",
+        val body: String = "",
     )
 
     class Response(

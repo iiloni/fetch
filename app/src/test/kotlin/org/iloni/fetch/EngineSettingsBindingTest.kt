@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -48,6 +50,20 @@ class EngineSettingsBindingTest {
                 listOf(TrackingProtection.Strict, TrackingProtection.Standard),
                 engine.trackingProtectionChanges,
             )
+        }
+
+    @Test
+    fun theLinkPreviewsSettingReachesTheEngineAndFollowsChangesLive() =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = FakeSettingsRepository()
+            val engine = FakeBrowserEngine()
+            backgroundScope.bindLinkPreviews(settings.settings, engine)
+            assertEquals("off unless the user turns them on", LinkPreviews.Off, engine.linkPreviews)
+
+            settings.setLinkPreviews(LinkPreviewMode.OtherSites)
+            assertEquals(LinkPreviews.OtherSites, engine.linkPreviews)
+            settings.setLinkPreviews(LinkPreviewMode.AllLinks)
+            assertEquals(LinkPreviews.All, engine.linkPreviews)
         }
 
     @Test

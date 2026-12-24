@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="link_menu">Link options</string>
+    <string name="link_open">Open link</string>
     <string name="link_peek">Peek preview</string>
     <string name="link_open_tab">Open in new tab</string>
     <string name="link_open_split">Open in split view</string>

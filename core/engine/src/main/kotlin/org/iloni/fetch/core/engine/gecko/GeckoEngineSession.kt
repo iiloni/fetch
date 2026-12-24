@@ -3,6 +3,7 @@ package org.iloni.fetch.core.engine.gecko
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageHold
@@ -86,7 +88,8 @@ import kotlin.math.roundToInt
  * The page's media session ([MediaSession]) maps onto [EngineSessionState.media].
  *
  * The icons a page declares come from [iconHelper], and [iconLoader] fetches the best of them.
- * [imageLoader] fetches an image the user held.
+ * [imageLoader] fetches an image the user held, and [linkPreviews] tells of the links tapped while those are
+ * to be previewed.
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -99,6 +102,7 @@ internal class GeckoEngineSession(
     private val iconHelper: PageIconHelper,
     private val iconLoader: PageIconLoader,
     private val imageLoader: PageImageLoader,
+    private val linkPreviews: LinkPreviewHelper,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
 ) : EngineSession {
@@ -217,6 +221,7 @@ internal class GeckoEngineSession(
             ) { state.value.url }
         session.selectionActionDelegate = selections
         iconHelper.attach(session, ::onPageIcons)
+        linkPreviews.attach(session, ::onLinkTap)
         session.open(runtime)
     }
 
@@ -266,12 +271,36 @@ internal class GeckoEngineSession(
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
 
-    override fun loadUrl(url: String) {
+    override fun loadUrl(url: String) = load(url, GeckoSession.Loader())
+
+    override fun loadLink(
+        url: String,
+        from: EngineSession,
+        sendsReferrer: Boolean,
+    ) {
+        val loader = GeckoSession.Loader()
+        if (sendsReferrer && from is GeckoEngineSession && !from.closed && from.isPrivate == isPrivate) {
+            // Gecko takes the page's own standing and referrer policy from its session.
+            loader.referrer(from.session)
+        } else {
+            // With no referrer at all Gecko has the load be the user's own, with the cookies that keeps for them.
+            // One that is no website is not sent, and gives the load no standing with any site.
+            loader.referrer(NO_WEBSITE)
+        }
+        load(url, loader)
+    }
+
+    private fun load(
+        url: String,
+        loader: GeckoSession.Loader,
+    ) {
         pendingRecovery = null
         requestedUrl = url
         if (state.value.isBlank) firstPage.expect(url)
-        session.loadUri(url)
+        session.load(loader.uri(url))
     }
+
+    override fun setOffersLinkPreviews(offers: Boolean) = linkPreviews.setOffered(session, offers)
 
     override fun reload(bypassCache: Boolean) {
         // The user's way to ask again for an icon that failed or changed.
@@ -440,6 +469,21 @@ internal class GeckoEngineSession(
         return pixels.scaledToWidth(maxWidthPx).takeUnless { it.isEmptyCapture() }
     }
 
+    override suspend fun captureFrame(): Bitmap? {
+        val target = view ?: return null
+        if (closed || state.value.isBlank) return null
+        val frame =
+            try {
+                target.readFrame()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The surface went away while its pixels were read.
+                null
+            }
+        return frame?.takeUnless { it.isEmptyCapture() }
+    }
+
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         val target = view ?: return null
         if (closed || state.value.isBlank) return null
@@ -467,6 +511,7 @@ internal class GeckoEngineSession(
         permissions.close()
         scope.cancel()
         iconHelper.detach(session)
+        linkPreviews.detach(session)
         // Whatever followed this tab's media (the system controls) lets it go.
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
@@ -526,6 +571,31 @@ internal class GeckoEngineSession(
                 iconLookup = IconLookup(choices, icon, SystemClock.elapsedRealtime())
                 if (icon != null) mutableFavicon.value = EngineFavicon(pageUrl, icon)
             }
+    }
+
+    /**
+     * The user tapped a link that its page left to Fetch. One that belongs to another app still goes there, as
+     * it would have if followed.
+     */
+    private fun onLinkTap(reported: ReportedTap) {
+        if (closed) return
+        val link = LinkRequest(reported.url, triggerUri = state.value.url, hasUserGesture = true)
+        when (val decision = loadDecision(link, externalApps)) {
+            is LoadDecision.OpenApp -> {
+                mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link))
+            }
+
+            else -> {
+                val tap =
+                    LinkTap(
+                        reported.url,
+                        view?.let { reported.boundsIn(it) },
+                        reported.opensNewTab,
+                        reported.sendsReferrer,
+                    )
+                mutableEvents.tryEmit(EngineEvent.LinkTapped(tap))
+            }
+        }
     }
 
     private fun dismissRequests() {
@@ -885,6 +955,9 @@ internal class GeckoEngineSession(
         /** How long [snapshot] waits for the engine's latest state. */
         const val FLUSH_TIMEOUT_MS = 1_000L
 
+        /** A referrer Gecko sends to no one. */
+        const val NO_WEBSITE = "about:blank"
+
         fun sessionSettings(
             isPrivate: Boolean,
             desktopMode: Boolean,
@@ -1106,6 +1179,13 @@ internal fun historyDestination(
     var index = current + offset
     while (index in 1 until count - 1 && !wasUsed(index)) index += offset
     return index
+}
+
+/** Where the link is in the window, on the page [view] shows. */
+private fun ReportedTap.boundsIn(view: GeckoView): Rect? {
+    val at = IntArray(2)
+    view.getLocationInWindow(at)
+    return boundsIn(at[0].toFloat(), at[1].toFloat(), view.width)
 }
 
 private fun Bitmap.scaledToWidth(maxWidthPx: Int): Bitmap {

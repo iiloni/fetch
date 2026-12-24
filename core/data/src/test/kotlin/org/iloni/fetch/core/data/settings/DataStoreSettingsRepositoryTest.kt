@@ -38,6 +38,7 @@ class DataStoreSettingsRepositoryTest {
             assertFalse(settings.darkPages)
             assertFalse(settings.pureBlack)
             assertFalse(settings.siteTint)
+            assertEquals(LinkPreviewMode.Off, settings.linkPreviews)
             // The bar as it was before it could be changed.
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
             val controls = listOf(BarAction.Tabs, BarAction.Menu)
@@ -384,6 +385,19 @@ class DataStoreSettingsRepositoryTest {
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
+        }
+
+    @Test
+    fun linkPreviewsAreStoredAndAnUnknownChoiceIsOff() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            for (mode in LinkPreviewMode.entries.reversed()) {
+                repository.setLinkPreviews(mode)
+                assertEquals(BrowserSettings(linkPreviews = mode), repository.settings.first())
+            }
+            store.edit { it[stringPreferencesKey("link_previews")] = "from_a_later_version" }
+            assertEquals(LinkPreviewMode.Off, repository.settings.first().linkPreviews)
         }
 
     @Test
