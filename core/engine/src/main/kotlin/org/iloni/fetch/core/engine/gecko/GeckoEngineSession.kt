@@ -41,9 +41,13 @@ import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
+import org.iloni.fetch.core.engine.PageHold
+import org.iloni.fetch.core.engine.PageImage
+import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.pageBackgroundColor
+import org.iloni.fetch.core.engine.pageImageOf
 import org.iloni.fetch.core.engine.pageLinkOf
 import org.iloni.fetch.core.engine.pageSideColor
 import org.iloni.fetch.core.engine.webSiteOf
@@ -82,6 +86,7 @@ import kotlin.math.roundToInt
  * The page's media session ([MediaSession]) maps onto [EngineSessionState.media].
  *
  * The icons a page declares come from [iconHelper], and [iconLoader] fetches the best of them.
+ * [imageLoader] fetches an image the user held.
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -93,6 +98,7 @@ internal class GeckoEngineSession(
     appPermissions: EngineRequestQueue<EnginePermissionRequest>,
     private val iconHelper: PageIconHelper,
     private val iconLoader: PageIconLoader,
+    private val imageLoader: PageImageLoader,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
 ) : EngineSession {
@@ -693,16 +699,17 @@ internal class GeckoEngineSession(
             element: GeckoSession.ContentDelegate.ContextElement,
         ) {
             if (closed) return
+            val link = pageLinkOf(element.linkUri, element.linkText?.ifBlank { null } ?: element.altText)
+            val image =
+                element.srcUri
+                    .takeIf { element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE }
+                    ?.let { pageImageOf(it, element.altText?.ifBlank { null } ?: element.title, state.value.url) }
+            if (link == null && image == null) return
             // Gecko gives the page's own idea of the screen; the view knows where the finger is.
             val touch = (view as? FetchGeckoView)?.lastTouch
-            val link =
-                pageLinkOf(
-                    uri = element.linkUri,
-                    text = element.linkText?.ifBlank { null } ?: element.altText,
-                    x = touch?.x ?: 0f,
-                    y = touch?.y ?: 0f,
-                ) ?: return
-            mutableEvents.tryEmit(EngineEvent.LinkLongPressed(link))
+            mutableEvents.tryEmit(
+                EngineEvent.LongPressed(PageHold(link, image, x = touch?.x ?: 0f, y = touch?.y ?: 0f)),
+            )
         }
 
         override fun onShowDynamicToolbar(geckoSession: GeckoSession) {
@@ -823,6 +830,8 @@ internal class GeckoEngineSession(
             selections.onScrolled()
         }
     }
+
+    override suspend fun loadImage(image: PageImage): PageImageResult = imageLoader.load(image, isPrivate)
 
     override fun setOffersSelectionActions(offers: Boolean) = selections.setOffered(offers)
 

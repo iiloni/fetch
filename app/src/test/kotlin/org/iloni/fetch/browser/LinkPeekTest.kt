@@ -63,6 +63,7 @@ class LinkPeekTest {
             assertEquals(
                 "Two's",
                 controller.linkMenu.value
+                    ?.hold
                     ?.link
                     ?.text,
             )

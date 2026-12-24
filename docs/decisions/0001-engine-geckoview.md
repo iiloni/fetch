@@ -82,6 +82,16 @@ networks (`.lan`, `.internal`); any other name that resolves to one is not caugh
 SVG icons are skipped, since Android cannot decode them. These requests do not pass through
 uBlock Origin or Tracking Protection.
 
+**A held image's picture is fetched again.** GeckoView names the image a user holds (`ContextElement`) but
+gives out neither the decoded picture nor its bytes, so `:core:engine` fetches it with `GeckoWebExecutor`,
+whose requests carry the cookies of the browsing mode asked for (`FETCH_FLAGS_PRIVATE`) and which reads
+`blob:` too. Such a request is not the page's: Gecko would send it the cookies a site has from being
+visited, where the page's own request to an embedded site gets the ones kept apart for that page (Total
+Cookie Protection). So cookies go only to the page's host and those directly above or below it, and redirects
+are followed by hand and checked one by one. Asking from inside the page, through a built-in extension, would
+get the page's own cookies and cache, at the price of an extension that can read every site and pictures
+sent as text between processes.
+
 **Sites with cookies are listed by a built-in extension too.** GeckoView can clear one site's data
 but cannot say which sites have any, or how much. A second small extension of Fetch's own
 (`assets/extensions/sitedata`), installed the first time the list or a site's sheet asks, reads regular

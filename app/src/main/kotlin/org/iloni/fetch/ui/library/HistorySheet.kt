@@ -92,6 +92,8 @@ class BrowsingDataCleaner(
     private val downloads: DownloadRepository,
     /** Removes the sites' icons, which tell where the user has been as history does. */
     private val clearFavicons: suspend () -> Unit = {},
+    /** Removes the pictures kept for apps they were copied or shared to, for the same reason. */
+    private val clearImages: suspend () -> Unit = {},
     /** Tells whoever lists what is stored to look again. */
     private val onCleared: () -> Unit = {},
     private val clearEngineData: suspend () -> Unit,
@@ -106,12 +108,13 @@ class BrowsingDataCleaner(
                 listOf(
                     history::clearAll,
                     clearFavicons,
+                    clearImages,
                     siteOverrides::clearAll,
                     downloads::clearFinished,
                     clearEngineData,
                 )
             } else {
-                listOf(history::clearAll, clearFavicons)
+                listOf(history::clearAll, clearFavicons, clearImages)
             }
         var failure: Exception? = null
         for (step in steps) {

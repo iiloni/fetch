@@ -20,6 +20,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import org.iloni.fetch.AppContainer
 import org.iloni.fetch.MainActivity
+import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
@@ -107,6 +108,25 @@ class FetchDriver : TestWatcher() {
             page.url == url && !page.isLoading && page.title.isNotEmpty() && session?.surfacePainted?.value == true
         }
 
+    fun openPrivateTab() {
+        tap(described(R.string.bar_menu))
+        tap(labelled(R.string.menu_new_private_tab))
+        awaitShown(labelled(R.string.new_tab_private_title))
+    }
+
+    /** Types [url], a page of [site], into the address bar of the tab showing. */
+    fun goTo(
+        site: FixtureSite,
+        url: String,
+    ) {
+        val visits = site.requests.size
+        tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
+        type(described(R.string.address_field), url)
+        tap(described(R.string.address_go))
+        await("$url is asked for") { site.requests.size > visits }
+        awaitPage(url)
+    }
+
     /** Leaves Fetch for the home screen. */
     fun leave() {
         device.pressHome()
@@ -171,6 +191,28 @@ class FetchDriver : TestWatcher() {
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
             event.recycle()
+        }
+    }
+
+    /** Holds a finger on the page, at shares of the screen, until [selector] is there for it. */
+    fun holdPage(
+        x: Float,
+        y: Float,
+        selector: BySelector,
+    ) {
+        val down = SystemClock.uptimeMillis()
+
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width * x, height * y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN)
+        try {
+            awaitShown(selector)
+        } finally {
+            send(MotionEvent.ACTION_UP)
         }
     }
 
