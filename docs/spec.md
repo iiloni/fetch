@@ -221,13 +221,22 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   leans away with the finger as for system Back, and an arrow on a glass disc comes in from the edge it leaves,
   in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
   arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
-- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `New tab` in the mode showing,
-  `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
-  offered only for its bar.
+- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `Drag to all tabs`, `New tab` in the
+  mode showing, `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
+  offered only for its bar. With **Drag to all tabs** the page goes into the tab switcher in the finger's hold, as when it is
+  pulled down (see *Pull down the page*):
+  - From where the swipe turns up, on any form of the bar, the page shrinks and the end of it that the finger has stays
+    under it, up and sideways. The bar stays where it is and turns into the switcher's dock from there. A swipe that went
+    sideways first still changes tab, goes through the history or scrolls the strip, whatever it does after **(default)**.
+  - Letting go past 96 dp, marked by a haptic, or with a flick, opens the switcher; short of that, on the way back down, with
+    a second finger or with Back, the page returns **(default)**.
+  - The new tab page follows as a web page does. Where no page can, with reduced motion or with text selected in the page, it
+    is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
-  creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference.
+  creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference. It is off, and muted in
+  Settings with its choice kept, on a bar whose swipe up is `Drag to all tabs`, which it does not offer itself.
 - **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
@@ -236,7 +245,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
+- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing or any of what holding the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
@@ -244,7 +253,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
   stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
-- **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
+- **Pull down the page**: `Refresh` **(default)**, `Drag to all tabs` or `Off`. With **Drag to all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
     other tabs' cards come in around it and the pill turns into the switcher's dock.
@@ -334,10 +343,10 @@ sit under the thumb: two columns on a phone, and as many more as keep each card 
 rather than growing its cards. Cards close by swiping sideways or with their close control.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
-can open it too, the page under the finger all the way (see *Gestures*).
+or dragging it up from the bar can open it too, the page under the finger all the way (see *Gestures*).
 
 **Back and Forward** fly out past their screen edge as the switcher opens and back in as it closes, in step with it:
-under a finger that pulls the page or a Back gesture, and turning back with it midway **(default)**. A swipe up sends them off
+under a finger that has the page or a Back gesture, and turning back with it midway **(default)**. A plain swipe up sends them off
 from where it lifted them to. They come back as the buttons of the page being returned to, or not at all where there is no
 page to go back in, such as the new tab page. With reduced motion they fade in place.
 

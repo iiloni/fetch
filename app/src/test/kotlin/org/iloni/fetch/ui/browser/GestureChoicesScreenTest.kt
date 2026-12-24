@@ -45,6 +45,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
@@ -788,14 +789,39 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksOnTheMenuButtonWithoutOpeningTheMenu() {
         show()
         val session = pageWithHistory()
-        for (shortcut in BarShortcut.entries - BarShortcut.Off) {
-            use(BarGestures(holdMenu = shortcut))
+        for (hold in MenuHold.entries - MenuHold.Off - MenuHold.NewTab) {
+            val shortcut = hold.shortcut!!
+            use(BarGestures(holdMenu = hold))
             assertEquals(LABELS.getValue(shortcut), holdLabel(MENU_BUTTON_TAG))
             node(MENU_BUTTON_TAG).performTouchInput { longClick() }
             node(MENU_TAG).assertDoesNotExist()
             assertDone(shortcut, session, times = 1)
         }
         assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    fun holdingTheMenuButtonOpensATabInTheModeShowing() {
+        show(BarGestures(holdMenu = MenuHold.NewTab))
+        pageWithHistory()
+        val before = tabs.normalTabs.size
+        assertEquals("New tab", holdLabel(MENU_BUTTON_TAG))
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        node(MENU_TAG).assertDoesNotExist()
+        node(ADDRESS_FIELD_TAG).assertExists()
+        compose.runOnIdle {
+            assertFalse(tabs.isPrivate)
+            assertEquals(before + 1, tabs.normalTabs.size)
+            controller.openTab(isPrivate = true)
+            controller.openSession().loadUrl("https://private.example/")
+            engine.session.finishLoading(title = "private")
+        }
+        assertEquals("New private tab", holdLabel(MENU_BUTTON_TAG))
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(2, tabs.privateTabs.size)
+            assertEquals(before + 1, tabs.normalTabs.size)
+        }
     }
 
     @Test
@@ -809,7 +835,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun withoutAPageTheMenuButtonHasNoShortcutForOne() {
-        show(BarGestures(holdMenu = BarShortcut.Reload))
+        show(BarGestures(holdMenu = MenuHold.Reload))
         compose.waitForIdle()
         assertNull(holdLabel(MENU_BUTTON_TAG))
         assertATapStillOpensTheMenu()
@@ -817,7 +843,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun theMenuButtonIsHeldBesideWhatHasTheAddresssPlace() {
-        show(BarGestures(holdMenu = BarShortcut.Reload))
+        show(BarGestures(holdMenu = MenuHold.Reload))
         val session = pageWithHistory()
         compose.runOnIdle { session.select("some text") }
         node(SELECTION_COPY_TAG).assertExists()
@@ -833,7 +859,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun theMiniPillHasNoMenuButtonToHold() {
-        show(BarGestures(holdMenu = BarShortcut.Reload))
+        show(BarGestures(holdMenu = MenuHold.Reload))
         val session = pageWithHistory()
         for (y in listOf(200, 600, 1_200)) compose.runOnIdle { session.scrollTo(y) }
         compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertExists()
@@ -845,7 +871,7 @@ class GestureChoicesScreenTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
     fun theMenuButtonIsHeldInOneRow() {
-        show(BarGestures(holdMenu = BarShortcut.Reload), window = TABLET)
+        show(BarGestures(holdMenu = MenuHold.Reload), window = TABLET)
         assertHoldingTheMenuReloads(pageWithHistory())
         assertATapStillOpensTheMenu()
     }
@@ -853,7 +879,7 @@ class GestureChoicesScreenTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
     fun theMenuButtonIsHeldInTwoRows() {
-        show(BarGestures(holdMenu = BarShortcut.Reload), window = TABLET) {
+        show(BarGestures(holdMenu = MenuHold.Reload), window = TABLET) {
             it.copy(expandedBarStyle = ExpandedBarStyle.TwoRows)
         }
         assertHoldingTheMenuReloads(pageWithHistory())

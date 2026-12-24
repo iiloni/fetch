@@ -221,6 +221,35 @@ class FetchDriver : TestWatcher() {
         }
     }
 
+    /** Drags a finger from the middle of [selector] up by a share of the screen, and does [held] before it lifts. */
+    fun dragUpFrom(
+        selector: BySelector,
+        by: Float,
+        held: () -> Unit,
+    ) {
+        awaitShown(selector)
+        val from = checkNotNull(device.findObject(selector)) { "$selector is gone" }.visibleBounds
+        val down = SystemClock.uptimeMillis()
+        var action = MotionEvent.ACTION_DOWN
+
+        fun send(share: Float) {
+            val y = from.exactCenterY() - height * by * share
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, from.exactCenterX(), y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }
+            event.recycle()
+        }
+        send(0f)
+        action = MotionEvent.ACTION_MOVE
+        try {
+            for (step in 1..DRAG_STEPS) send(step / DRAG_STEPS.toFloat())
+            held()
+        } finally {
+            action = MotionEvent.ACTION_UP
+            send(1f)
+        }
+    }
+
     /** Drags a finger down the middle of the page, from and to shares of the screen's height. */
     fun dragPage(
         from: Float,
@@ -343,6 +372,7 @@ class FetchDriver : TestWatcher() {
         const val TIMEOUT_MS = 60_000L
         const val POLL_MS = 50L
         const val TAP_MS = 60L
+        const val DRAG_STEPS = 20
         const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
 

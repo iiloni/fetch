@@ -23,6 +23,12 @@ enum class SwipeUp(
 ) : GestureChoice {
     TabSwitcher("tab_switcher"),
 
+    /**
+     * The page follows the finger into the tab switcher. Only for a swipe up that is let go: the finger has the
+     * page for as long as it is down, so there is nothing left for holding it to do ([BarGestures.swipeUpHold]).
+     */
+    DragToTabs("drag_to_tabs"),
+
     /** A new tab in the mode showing. */
     NewTab("new_tab"),
     EditAddress("edit_address"),
@@ -30,6 +36,10 @@ enum class SwipeUp(
     /** The Expanded tier's bar from one row to two, or back ([ExpandedBarStyle]); nothing in Compact. */
     ToggleRows("toggle_rows"),
     Off("off"),
+    ;
+
+    /** Whether it ends in the tab switcher, one way or the other. */
+    val showsTabs: Boolean get() = this == TabSwitcher || this == DragToTabs
 }
 
 /** What holding the tab count does. */
@@ -49,7 +59,7 @@ enum class TabCountHold(
 /**
  * What holding one of the user's own buttons on the bar does, beside what a tap on it does. Which of
  * these a button offers is [holds]; the tab count and the menu button have choices of their own,
- * [TabCountHold] and [BarShortcut].
+ * [TabCountHold] and [MenuHold].
  */
 enum class ButtonHold(
     override val id: String,
@@ -150,7 +160,7 @@ val BarAction.holds: List<ButtonHold>
             }
         }
 
-/** What holding or double-tapping the address on the bar, or holding its menu button, does. */
+/** What holding or double-tapping the address on the bar does. */
 enum class BarShortcut(
     override val id: String,
 ) : GestureChoice {
@@ -183,6 +193,23 @@ enum class MiniPillHold(
     override val id: String get() = shortcut?.id ?: "edit_address"
 }
 
+/** What holding the menu button does: any [shortcut], or a new tab in the mode showing, which is the menu's alone too. */
+enum class MenuHold(
+    val shortcut: BarShortcut?,
+) : GestureChoice {
+    Off(BarShortcut.Off),
+    NewTab(null),
+    CopyAddress(BarShortcut.CopyAddress),
+    Reload(BarShortcut.Reload),
+    Bookmarks(BarShortcut.Bookmarks),
+    History(BarShortcut.History),
+    Share(BarShortcut.Share),
+    DesktopSite(BarShortcut.DesktopSite),
+    ;
+
+    override val id: String get() = shortcut?.id ?: "new_tab"
+}
+
 /** What pulling a page down from its top does. */
 enum class PullDown(
     override val id: String,
@@ -210,7 +237,7 @@ data class BarGestures(
     val holdTabCount: TabCountHold = TabCountHold.NewTab,
     val holdAddress: BarShortcut = BarShortcut.Off,
     val doubleTapAddress: BarShortcut = BarShortcut.Off,
-    val holdMenu: BarShortcut = BarShortcut.Off,
+    val holdMenu: MenuHold = MenuHold.Off,
     /** Holding what the bar shrinks to as a page scrolls. */
     val holdMiniPill: MiniPillHold = MiniPillHold.Off,
     val pullDown: PullDown = PullDown.Refresh,
@@ -229,5 +256,9 @@ data class BarGestures(
     /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */
     fun swipeUp(unfolded: Boolean): SwipeUp = unfoldedSwipeUp?.takeIf { unfolded } ?: swipeUp
 
-    fun swipeUpHold(unfolded: Boolean): SwipeUp = unfoldedSwipeUpHold?.takeIf { unfolded } ?: swipeUpHold
+    /** Off while the same bar's swipe up has the page follow the finger, whatever was chosen, which is kept. */
+    fun swipeUpHold(unfolded: Boolean): SwipeUp =
+        if (hasSwipeUpHold(unfolded)) unfoldedSwipeUpHold?.takeIf { unfolded } ?: swipeUpHold else SwipeUp.Off
+
+    fun hasSwipeUpHold(unfolded: Boolean): Boolean = swipeUp(unfolded) != SwipeUp.DragToTabs
 }

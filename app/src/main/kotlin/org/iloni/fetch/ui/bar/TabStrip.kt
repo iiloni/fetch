@@ -241,6 +241,8 @@ internal data class TabStripActions(
     val onSwipeUp: (() -> Unit)?,
     /** The same swipe with the finger kept there; null while that is off. */
     val onSwipeUpHold: (() -> Unit)? = null,
+    /** Goes with a swipe up instead, whenever it can. */
+    val upFollower: SwipeUpFollower? = null,
     /** Ends the split view on screen; both of its tabs stay open. */
     val onExitSplit: () -> Unit = {},
     /** Folds a group away, or unfolds it. */
@@ -303,6 +305,7 @@ internal fun TabStrip(
                 },
             hasUp = actions.onSwipeUp != null,
             hasUpHold = actions.onSwipeUpHold != null,
+            upFollower = actions.upFollower,
         ) { swipe ->
             when (swipe) {
                 PillSwipe.Up -> actions.onSwipeUp?.invoke()

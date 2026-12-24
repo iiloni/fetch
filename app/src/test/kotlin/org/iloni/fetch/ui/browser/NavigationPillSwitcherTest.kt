@@ -446,6 +446,17 @@ class NavigationPillSwitcherTest {
         up()
     }
 
+    /** Nothing of it is drawn once it has gone, wherever it would be with no place of its own. */
+    @Test
+    fun goneItIsNowhereInTheSwitcher() {
+        show()
+        open("One", pages = 2)
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.waitForIdle()
+        val standIn = compose.onNodeWithTag(TAB_NAVIGATION_STAND_IN_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        assertFalse(standIn.layoutInfo.isPlaced)
+    }
+
     private companion object {
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)

@@ -43,6 +43,7 @@ class PullToTabsTest {
     private val controller = testBrowserController(engine, scope)
     private var enabled by mutableStateOf(true)
     private var layout by mutableStateOf("folded")
+    private var isBlank by mutableStateOf(false)
     private var now = 10_000L
     private var started = 0
     private var opened = 0
@@ -76,6 +77,7 @@ class PullToTabsTest {
                             state = state,
                             session = session,
                             layout = layout,
+                            isBlank = isBlank,
                             enabled = enabled,
                             onStart = { started++ },
                             onOpen = { opened++ },
@@ -184,6 +186,7 @@ class PullToTabsTest {
         assertDropped("another tab") {
             compose.runOnUiThread { controller.openTab("https://other.example/", isPrivate = false) }
         }
+        assertDropped("the page goes blank") { isBlank = true }
         assertDropped("the app is left") {
             compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         }

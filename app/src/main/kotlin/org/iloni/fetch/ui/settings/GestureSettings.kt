@@ -13,19 +13,21 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
+import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.bar.barForm
 
 /**
  * What the gestures on the bar and the page do (spec: Gestures), a line to each. Swiping sideways is
  * only there on a device that [hasPhoneBar]. Holding the tab count is muted while no bar the device has
- * ([hasUnfoldedBar] too) shows one, and holding the small bar while the bar hides instead of shrinking. A
- * foldable, with both bars, has a second group below for what a swipe up does unfolded, which starts as the same.
+ * ([hasUnfoldedBar] too) shows one, holding the small bar while the bar hides instead of shrinking, and a swipe up
+ * that is held while the same bar's swipe up has the page follow the finger. A foldable, with both bars, has a second group below for what a swipe up does unfolded, which starts as the same.
  */
 @Composable
 internal fun GestureSettings(
@@ -44,6 +46,9 @@ internal fun GestureSettings(
     val shrinks = settings.collapseStrategy != CollapseStrategy.Hide
     // On a foldable, only the group of the unfolded bar has its rows to switch between.
     val swipesUp = SwipeUp.entries.filter { it != SwipeUp.ToggleRows || !hasPhoneBar }
+    // The unfolded bar can go by the choice for a hold here though this one has none.
+    val holdsUnfolded =
+        hasUnfoldedBar && gestures.unfoldedSwipeUpHold == null && gestures.hasSwipeUpHold(unfolded = true)
     SettingsGroup(title = stringResource(R.string.settings_gestures_title)) {
         if (hasPhoneBar) {
             GestureRow(
@@ -62,15 +67,22 @@ internal fun GestureSettings(
             selected = gestures.swipeUp,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_TAG,
-            detail = tabsElsewhere(gestures.swipeUp, gestures.swipeUpHold),
+            detail = swipeUpDetail(gestures, unfolded = false),
         ) { choice -> onChange { it.copy(swipeUp = choice) } }
         SettingsDivider()
         GestureRow(
             title = R.string.settings_swipe_up_hold,
-            options = swipesUp,
+            options = swipesUp - SwipeUp.DragToTabs,
             selected = gestures.swipeUpHold,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_HOLD_TAG,
+            detail =
+                when {
+                    gestures.hasSwipeUpHold(unfolded = false) -> null
+                    holdsUnfolded -> R.string.settings_swipe_up_hold_unfolded_only
+                    else -> R.string.settings_swipe_up_hold_none
+                },
+            enabled = gestures.hasSwipeUpHold(unfolded = false) || holdsUnfolded,
         ) { choice -> onChange { it.copy(swipeUpHold = choice) } }
         SettingsDivider()
         TabCountHoldRow(gestures, onChange, isThere = hasTabCount)
@@ -132,16 +144,18 @@ private fun UnfoldedGestures(
             tag = SETTINGS_UNFOLDED_SWIPE_UP_TAG,
             // The group above says so where this one is the same.
             detail =
-                tabsElsewhere(gestures.swipeUp(unfolded = true), gestures.swipeUpHold(unfolded = true))
+                swipeUpDetail(gestures, unfolded = true)
                     .takeIf { gestures.unfoldedSwipeUp != null || gestures.unfoldedSwipeUpHold != null },
         ) { choice -> onChange { it.copy(unfoldedSwipeUp = choice) } }
         SettingsDivider()
         GestureRow(
             title = R.string.settings_swipe_up_hold,
-            options = options,
+            options = options - SwipeUp.DragToTabs,
             selected = gestures.unfoldedSwipeUpHold,
             label = { it?.label ?: R.string.settings_gesture_same },
             tag = SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG,
+            detail = R.string.settings_swipe_up_hold_none.takeIf { !gestures.hasSwipeUpHold(unfolded = true) },
+            enabled = gestures.hasSwipeUpHold(unfolded = true),
         ) { choice -> onChange { it.copy(unfoldedSwipeUpHold = choice) } }
     }
 }
@@ -173,15 +187,36 @@ internal fun MenuHoldRow(
     tag: String = SETTINGS_HOLD_MENU_TAG,
 ) = GestureRow(
     title = title,
-    options = BarShortcut.entries,
+    options = MenuHold.entries,
     selected = gestures.holdMenu,
-    label = { it.label },
+    label = { it.shortcut?.label ?: R.string.menu_new_tab },
     tag = tag,
 ) { choice -> onChange { it.copy(holdMenu = choice) } }
 
-/** Says where all tabs are, once no swipe up shows them. */
-private fun tabsElsewhere(vararg swipes: SwipeUp): Int? =
-    R.string.settings_swipe_up_tabs_elsewhere.takeIf { SwipeUp.TabSwitcher !in swipes }
+/** What dragging to the tabs is, or where all tabs are once no swipe up shows them. */
+@Composable
+private fun swipeUpDetail(
+    gestures: BarGestures,
+    unfolded: Boolean,
+): Int? {
+    val swipe = gestures.swipeUp(unfolded)
+    return when {
+        // With reduced motion nothing follows, and it opens them as letting go.
+        swipe == SwipeUp.DragToTabs -> {
+            R.string.settings_swipe_up_drag_detail.takeUnless {
+                FetchTheme.motion.reducedMotion
+            }
+        }
+
+        swipe.showsTabs || gestures.swipeUpHold(unfolded).showsTabs -> {
+            null
+        }
+
+        else -> {
+            R.string.settings_swipe_up_tabs_elsewhere
+        }
+    }
+}
 
 /** One gesture, or button, and its choices: a row of a [SettingsGroup]. */
 @Composable
@@ -222,6 +257,7 @@ private val SwipeUp.label: Int
     get() =
         when (this) {
             SwipeUp.TabSwitcher -> R.string.bar_show_tabs
+            SwipeUp.DragToTabs -> R.string.settings_drag_to_tabs
             SwipeUp.NewTab -> R.string.menu_new_tab
             SwipeUp.EditAddress -> R.string.settings_swipe_up_edit
             SwipeUp.ToggleRows -> R.string.settings_swipe_up_rows
@@ -258,7 +294,7 @@ private val PullDown.label: Int
         when (this) {
             PullDown.Off -> R.string.settings_gesture_off
             PullDown.Refresh -> R.string.pull_refresh
-            PullDown.TabSwitcher -> R.string.bar_show_tabs
+            PullDown.TabSwitcher -> R.string.settings_drag_to_tabs
         }
 
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"

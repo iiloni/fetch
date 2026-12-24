@@ -29,10 +29,10 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
-import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.data.settings.holds
 import org.iloni.fetch.core.design.FetchTheme
@@ -412,8 +412,10 @@ class BarEditorScreenTest {
         assertEquals(TabCountHold.Off, gestures.holdTabCount)
         tile(BarAction.Menu).performClick()
         hold().assertTextContains("Off")
-        choose(BarShortcut.Reload)
-        assertEquals(BarGestures(holdTabCount = TabCountHold.Off, holdMenu = BarShortcut.Reload), gestures)
+        choose(MenuHold.NewTab)
+        hold().assertTextContains("New tab")
+        choose(MenuHold.Reload)
+        assertEquals(BarGestures(holdTabCount = TabCountHold.Off, holdMenu = MenuHold.Reload), gestures)
     }
 
     @Test
