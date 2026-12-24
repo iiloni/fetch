@@ -7,7 +7,7 @@ agents can work side by side, each in its own worktree.
 ## Taking turns
 
 Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). With `flock`
-installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `android` run one at a time
+installed, `./scripts/dev.sh check`, `test`, `lint` and `build` run one at a time
 per worktree, and those runs take turns for a host test slot. The slots are shared with
 Catch, Throw and Bounce: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
 default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). The run
@@ -24,9 +24,12 @@ so the companion repos can still take the other slots. It says that it is waitin
 build slot and lists the runs that hold them, which may themselves still be waiting for a
 host slot.
 
-`android` takes a slot (and this checkout's lock) only for each Gradle build and releases it
-before installing on the device, so neither a slow install nor an `android --watch` session
-left open keeps other runs waiting.
+`android` takes no slot and joins no queue, as in the companion repos: whoever runs it is waiting
+to try the app. It waits only for a build in progress in the same worktree, since two would write
+the same outputs (`fetch-build.lock` in the worktree's Git directory). A `check` that is still
+queued for its slot does not hold that lock, so it does not hold `android` up. `android` releases
+the lock before installing on the device, so neither a slow install nor an `android --watch`
+session left open keeps other runs waiting.
 
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer

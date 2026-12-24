@@ -499,7 +499,8 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
 - `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
   (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
-  install), open it and exit. It holds a host slot only while Gradle runs.
+  install), open it and exit. It never queues for a host slot; it waits only for a build in
+  progress in the same checkout.
 - `./scripts/dev.sh android --static`: the same with an R8-minified, resource-shrunk
   `devRelease`. The dev flavor signs with the debug key, so it
   replaces `devDebug` and keeps its tabs and settings. `--target <serial>` (or
