@@ -181,13 +181,13 @@ class BarButtonsScreenTest {
                 override fun isBookmarked(url: String): Flow<Boolean> = if ("next" in url) next else flowOf(true)
             }
         var url by mutableStateOf("https://example.com/")
-        lateinit var star: BookmarkToggle
+        lateinit var star: PageToggle
         compose.setContent { FetchTheme { star = rememberBookmarkToggle(slow, url, "A page", watched = true) } }
-        compose.runOnIdle { assertTrue(star.isBookmarked) }
+        compose.runOnIdle { assertTrue(star.isOn) }
 
         compose.runOnIdle { url = "https://example.com/next" }
         compose.runOnIdle {
-            assertFalse(star.isBookmarked)
+            assertFalse(star.isOn)
             star.toggle()
         }
         compose.runOnIdle { assertTrue(bookmarks.state.value.isEmpty()) }

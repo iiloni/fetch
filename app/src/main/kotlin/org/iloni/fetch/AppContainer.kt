@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
+import org.iloni.fetch.browser.shortcutIconOrigins
 import org.iloni.fetch.core.data.DataModule
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRepository
@@ -137,7 +139,12 @@ class AppContainer(
     }
 
     /** Sites' icons: regular browsing's in the cache, private browsing's in memory alone. */
-    private val favicons by lazy { FaviconStore(File(appContext.cacheDir, "favicons")) }
+    private val favicons by lazy {
+        FaviconStore(
+            File(appContext.cacheDir, "favicons"),
+            pinned = { shortcuts.shortcuts().first().flatMap { shortcutIconOrigins(it.url) } },
+        )
+    }
 
     /**
      * Downloads into the public Downloads folder, and the Downloads list (spec: Downloads).
@@ -188,7 +195,7 @@ class AppContainer(
     /**
      * The menu's Bookmarks and History sheets. Clearing everything also clears the engine's
      * site data, which starts the engine only when the user asks for it. Clearing history takes
-     * the sites' icons with it, but for the regular tabs still open.
+     * the sites' icons with it, but for the regular tabs still open and the shortcuts.
      */
     val library: LibraryRepositories by lazy {
         LibraryRepositories(

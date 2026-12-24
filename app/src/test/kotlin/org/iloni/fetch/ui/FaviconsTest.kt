@@ -13,20 +13,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
 import org.iloni.fetch.core.data.history.HistoryEntry
+import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.testing.solidIcon
 import org.iloni.fetch.testing.temporaryDirectory
@@ -34,8 +38,11 @@ import org.iloni.fetch.ui.bar.TAB_MONOGRAM_TAG
 import org.iloni.fetch.ui.bar.TabStrip
 import org.iloni.fetch.ui.bar.TabStripActions
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.browser.NewTabPage
+import org.iloni.fetch.ui.browser.SHORTCUT_TAG
 import org.iloni.fetch.ui.library.BookmarkActions
 import org.iloni.fetch.ui.library.BookmarksSheetContent
+import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.HistorySheetContent
 import org.iloni.fetch.ui.library.LIBRARY_MONOGRAM_TAG
 import org.iloni.fetch.ui.tabs.TAB_CARD_MONOGRAM_TAG
@@ -44,6 +51,7 @@ import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabSwitcher
 import org.iloni.fetch.ui.tabs.TabSwitcherActions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +60,9 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val SITE = "https://site.example/"
 private const val PLAIN = "https://plain.example/"
+
+/** Enough to look an icon up and be partway through its fade. */
+private const val FADE_FRAMES = 4
 
 /** Sites' icons wherever the chrome lists pages, and the monograms that stand in for them. */
 @RunWith(AndroidJUnit4::class)
@@ -71,9 +82,12 @@ class FaviconsTest {
 
     private fun show(
         dark: Boolean = false,
+        reducedMotion: Boolean = false,
         content: @Composable () -> Unit,
     ) = compose.setContent {
-        FetchTheme(darkTheme = dark) { CompositionLocalProvider(LocalFavicons provides store, content = content) }
+        FetchTheme(darkTheme = dark, reducedMotion = reducedMotion) {
+            CompositionLocalProvider(LocalFavicons provides store, content = content)
+        }
     }
 
     private fun assertShown(
@@ -84,6 +98,31 @@ class FaviconsTest {
         compose.waitForIdle()
         compose.onAllNodesWithTag(FAVICON_TAG, useUnmergedTree = true).assertCountEquals(icons)
         compose.onAllNodesWithTag(monogramTag, useUnmergedTree = true).assertCountEquals(monograms)
+    }
+
+    private val shortcuts = FakeShortcutRepository()
+
+    private fun showNewTabPage(
+        dark: Boolean = false,
+        reducedMotion: Boolean = false,
+        isPrivate: Boolean = false,
+    ) = show(dark, reducedMotion) {
+        NewTabPage(
+            appIcon = AppIcon.Stable,
+            shortcuts = shortcuts,
+            searchTemplate = "https://search.example/?q=%s",
+            onOpen = {},
+            isPrivate = isPrivate,
+        )
+    }
+
+    private fun pin(vararg urls: String) {
+        shortcuts.state.value = urls.mapIndexed { at, url -> PinnedShortcut(at + 1L, "Site ${at + 1}", url, at) }
+    }
+
+    private fun assertIcons(count: Int) {
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(FAVICON_TAG, useUnmergedTree = true).assertCountEquals(count)
     }
 
     /** The color at the middle of the first icon showing. */
@@ -204,6 +243,85 @@ class FaviconsTest {
             )
         }
         assertShown(icons = 1, monograms = 1, LIBRARY_MONOGRAM_TAG)
+    }
+
+    @Test
+    fun aShortcutShowsItsSitesIconAndItsLetterWithoutOne() {
+        // As typed, not where it leads.
+        pin("http://site.example/", PLAIN)
+        save("https://www.site.example/home")
+        save(PLAIN, isPrivate = true)
+        showNewTabPage()
+        assertIcons(1)
+        assertEquals(Color.RED, iconColor())
+        // The label is what it was, read out with or without the icon.
+        compose.onAllNodesWithTag(SHORTCUT_TAG)[0].assertTextContains("Site 1")
+        compose.onAllNodesWithTag(SHORTCUT_TAG)[1].assertTextContains("Site 2")
+        compose.onAllNodesWithTag(SHORTCUT_TAG)[1].assertTextContains("S")
+    }
+
+    @Test
+    fun aShortcutsBlackIconStaysVisibleInTheDark() {
+        save(color = Color.BLACK)
+        pin(SITE)
+        showNewTabPage(dark = true)
+        assertIcons(1)
+        assertEquals(Color.BLACK, iconColor())
+        val pixels = compose.onNodeWithTag(FAVICON_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
+        val plate = pixels[(pixels.width * 0.12f).toInt(), pixels.height / 2]
+        assertEquals("a light ground, was $plate", 1f, plate.red, 0.15f)
+    }
+
+    @Test
+    fun anIconFoundWhileThePageShowsFadesInWithoutMovingTheTile() {
+        pin(SITE)
+        showNewTabPage()
+        assertIcons(0)
+        val tile = compose.onNodeWithTag(SHORTCUT_TAG).fetchSemanticsNode().boundsInRoot
+
+        compose.mainClock.autoAdvance = false
+        save(color = Color.BLACK)
+        repeat(FADE_FRAMES) { compose.mainClock.advanceTimeByFrame() }
+        val partly = iconColor()
+        assertTrue("on its way: ${Integer.toHexString(partly)}", Color.red(partly) in 1..250)
+
+        compose.mainClock.autoAdvance = true
+        assertIcons(1)
+        assertEquals(Color.BLACK, iconColor())
+        assertEquals(tile, compose.onNodeWithTag(SHORTCUT_TAG).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun withReducedMotionAnIconReplacesTheLetterAtOnce() {
+        pin(SITE)
+        showNewTabPage(reducedMotion = true)
+        assertIcons(0)
+        compose.mainClock.autoAdvance = false
+        save(color = Color.BLACK)
+        repeat(FADE_FRAMES) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(Color.BLACK, iconColor())
+    }
+
+    @Test
+    fun aShortcutEditedToAnotherSiteDropsTheIcon() {
+        save()
+        pin(SITE)
+        showNewTabPage()
+        assertIcons(1)
+        compose.runOnIdle { pin(PLAIN) }
+        assertIcons(0)
+        compose.runOnIdle { pin(SITE + "again") }
+        assertIcons(1)
+    }
+
+    @Test
+    fun aPrivateTabShowsNoShortcutsNorTheirIcons() {
+        save()
+        save(isPrivate = true)
+        pin(SITE)
+        showNewTabPage(isPrivate = true)
+        assertIcons(0)
+        compose.onAllNodesWithTag(SHORTCUT_TAG).assertCountEquals(0)
     }
 
     @Test

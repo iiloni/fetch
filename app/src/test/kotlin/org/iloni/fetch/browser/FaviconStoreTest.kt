@@ -27,14 +27,17 @@ class FaviconStoreTest {
     private var now = 1_000_000L
 
     /** A store on [directory]: a second one is the app's next run. */
-    private fun TestScope.store(maxFiles: Int = 500) =
-        FaviconStore(
-            directory,
-            io = StandardTestDispatcher(testScheduler),
-            maxFiles = maxFiles,
-            clock = { now },
-            onError = { message, error -> throw AssertionError(message, error) },
-        )
+    private fun TestScope.store(
+        maxFiles: Int = 500,
+        pinned: List<String> = emptyList(),
+    ) = FaviconStore(
+        directory,
+        io = StandardTestDispatcher(testScheduler),
+        maxFiles = maxFiles,
+        pinned = { pinned },
+        clock = { now },
+        onError = { message, error -> throw AssertionError(message, error) },
+    )
 
     private fun files() = directory.listFiles().orEmpty().toList()
 
@@ -162,6 +165,26 @@ class FaviconStoreTest {
             assertNotNull("private browsing ends on its own", store.load(OTHER, isPrivate = true))
             store.clear()
             assertTrue(files().isEmpty())
+        }
+
+    @Test
+    fun pinnedSitesOutlastTheLimitAndClearing() =
+        runTest {
+            val store = store(maxFiles = 2, pinned = listOf("https://example.com", "https://never.example"))
+            store.save(PAGE, isPrivate = false, solidIcon(Color.RED))
+            for (site in listOf("one", "two", "three")) {
+                now += 60_000
+                store.save("https://$site.example/", isPrivate = false, solidIcon(Color.RED))
+            }
+            assertEquals("the others still make room", 2, files().size)
+            assertNotNull("though used longest ago", store().load(PAGE, isPrivate = false))
+            assertNotNull(store().load("https://three.example/", isPrivate = false))
+
+            store.clear()
+            for (run in listOf(store, store())) {
+                assertEquals(Color.RED, run.load(PAGE, isPrivate = false).color())
+                assertNull(run.load("https://three.example/", isPrivate = false))
+            }
         }
 
     @Test

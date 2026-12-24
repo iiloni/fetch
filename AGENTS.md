@@ -132,7 +132,7 @@ overflow menu (`OverflowMenu`, opened just above the bar's pill with its end ove
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
+new tab, new private tab, Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
 follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
@@ -179,7 +179,7 @@ bar and the room the cards make for it move on one progress (`UndoRoom`), which 
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
-`ShortcutRepository`, opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
+`ShortcutRepository` (`ShortcutGlyph`: the site's icon, found under any of `shortcutIconOrigins`, or the label's letter), opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
 place, the editor opens; dragged, the others make room, the page scrolls at its ends and the order is
 written once on letting go, shown until the repository has it, while Back, a second finger, a fold or the
 shortcut being unpinned meanwhile calls it off; "Move earlier" and "Move later" are the same moves as
@@ -332,7 +332,7 @@ settings, and reloads the page a clear was asked from. Nothing of a private tab 
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
-clearing browsing data clears them but for open regular tabs' sites. `ui/Favicons.kt` draws them
+clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
 `FetchApplication.onTrimMemory` goes through `AppContainer` (which never starts anything for it)

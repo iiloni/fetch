@@ -282,8 +282,9 @@ class DataStoreSettingsRepositoryTest {
             assertEquals("$button", ButtonHold.Off, button.holds.last())
             assertEquals("$button", button.holds.distinct(), button.holds)
         }
-        // The tab count and the menu have choices of their own, and Find in page has none.
+        // The tab count and the menu have choices of their own, and these have none.
         assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.FindInPage))
+        assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.PinPage))
     }
 
     @Test

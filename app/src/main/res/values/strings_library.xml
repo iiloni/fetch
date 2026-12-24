@@ -15,9 +15,9 @@
     <string name="bookmarks_field_title">Name</string>
     <string name="bookmarks_field_url">Address</string>
     <string name="bookmarks_field_folder">Folder</string>
-    <string name="bookmarks_pin_to_new_tab">Pin to New Tab Page</string>
-    <string name="bookmarks_pin">Pin %1$s to New Tab Page</string>
-    <string name="bookmarks_unpin">Unpin %1$s from New Tab Page</string>
+    <string name="bookmarks_pin_to_new_tab">Pin to new tab page</string>
+    <string name="bookmarks_pin">Pin %1$s to new tab page</string>
+    <string name="bookmarks_unpin">Unpin %1$s from new tab page</string>
     <string name="bookmarks_edit_one">Edit %1$s</string>
     <string name="bookmarks_more">More options</string>
     <!-- A bookmark or folder found by a search: the folder it is in, then its address or what it holds. -->
@@ -35,7 +35,7 @@
     <string name="bookmarks_folder_empty_short">Empty</string>
     <string name="bookmarks_folder_delete_title">Delete %1$s?</string>
     <!-- %1$s is bookmarks_count, bookmarks_count_folders or bookmarks_count_both. -->
-    <string name="bookmarks_folder_delete_body">This also deletes the %1$s inside it. Shortcuts pinned to the New Tab Page stay.</string>
+    <string name="bookmarks_folder_delete_body">This also deletes the %1$s inside it. Shortcuts pinned to the new tab page stay.</string>
     <plurals name="bookmarks_count">
         <item quantity="one">%1$d bookmark</item>
         <item quantity="other">%1$d bookmarks</item>
