@@ -354,6 +354,14 @@ class FakeEngineSession(
         if (state.value.media.isActive) updateMedia { it.stopped() }
     }
 
+    /** Whether the page is put aside, silent and hidden ([setShelved]). */
+    var isShelved = false
+        private set
+
+    override fun setShelved(shelved: Boolean) {
+        isShelved = shelved
+    }
+
     override fun saveState(): String? {
         if (isPrivate || history.isEmpty()) return null
         return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")

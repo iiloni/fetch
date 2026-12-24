@@ -164,6 +164,27 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 - Assistive technology hears a notice once, and a download's progress only in quarters when it asks. Controls stay longer
   for those who asked Android for more time.
 
+### Reopening a closed tab
+
+A regular tab that the user closes outside the tab switcher, with the strip's close control, the menu or a gesture, can
+be taken back: a small glass pill beside Back and Forward shows the site's icon and **Reopen tab** for five seconds,
+rising out of the bar and sinking back into it by itself **(default)**. With reduced motion it only fades.
+
+- **It comes back as it was**: its page with its history, scroll position and form contents, its place, its group, its split
+  view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
+  again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
+  anew, as a suspended tab does **(default)**.
+- **A closed tab is closed** meanwhile: it is silent, not among the tabs, not saved, and does not come back after Fetch is
+  closed or has left the screen.
+- **Several closed in a row** come back one by one, the last one first, each with its own five seconds. The icon tells them apart.
+- **Where Back and Forward are not floating**, as on the new tab page or with both on the bar, it stands in their place. A new
+  tab page that only took the place of the last tab goes again as that tab comes back.
+- **It is out of the way** with the bar's other company: while the bar is small or hidden, on typing, in the menu, sheets, tab
+  switcher and Settings, and in fullscreen. Its time runs on; if some is left afterwards, it is there again **(default)**.
+- **Its time follows Android's "Time to take action"** setting, and is fifteen seconds with a screen reader, which also
+  announces it with the page's name **(default)**.
+- **Never offered**: private tabs, of which nothing is kept, and in private browsing nothing at all; a new tab page nothing was done with; and a tab that Back left from its first page.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
@@ -232,7 +253,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
   which goes to the private tabs, opening the first one, or back to the regular ones, or `Off`. Close tab closes at once, as
-  the menu's row does: only the tab switcher has an undo.
+  the menu's row does, and can be taken back the same way (see *Reopening a closed tab*).
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.

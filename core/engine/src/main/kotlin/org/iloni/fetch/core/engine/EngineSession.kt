@@ -125,6 +125,13 @@ interface EngineSession : AutoCloseable {
     fun stopMedia()
 
     /**
+     * Puts the page aside, or takes it back: a tab the user closed that may still return. While
+     * [shelved], the page is hidden as far as it can tell and makes no sound: what it plays is paused, which
+     * it otherwise is not in the background, and the page is muted. Taken back, it goes on from there.
+     */
+    fun setShelved(shelved: Boolean)
+
+    /**
      * The engine's serialized state for this session: back and forward history, scroll
      * positions and form contents, to restore the tab after the process dies. Null before the
      * first page, and always for a private session, whose state is never written anywhere.

@@ -192,6 +192,9 @@ internal class GeckoEngineSession(
     /** The page's active media session, which the media commands control. */
     private var mediaSession: MediaSession? = null
 
+    /** Reaches the page's sound whether or not it has a [mediaSession]: many pages that play never get one. */
+    private val audio = PageAudio(session)
+
     init {
         session.navigationDelegate = Navigation()
         session.progressDelegate = Progress()
@@ -367,6 +370,15 @@ internal class GeckoEngineSession(
 
     override fun stopMedia() {
         mediaSession?.stop()
+    }
+
+    override fun setShelved(shelved: Boolean) {
+        if (closed) return
+        session.settings.suspendMediaWhenInactive = shelved
+        // Pausing does not reach the Web Audio API, which plays on in a hidden page.
+        audio.muteAudio(shelved)
+        // A background page is inactive by now; one still on its way off the screen, or back on it, is not.
+        if (shelved || view != null) session.setActive(!shelved)
     }
 
     override fun saveState(): String? = if (isPrivate) null else savedState?.toString()
@@ -894,6 +906,11 @@ internal class GeckoEngineSession(
             if (desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
     }
 }
+
+/** GeckoView hands out a [MediaSession] only for media it can control, but muting works without any. */
+private class PageAudio(
+    session: GeckoSession,
+) : MediaSession(session)
 
 /** A session's state as Gecko gave it. Not a data class: nothing of it belongs in a log. */
 private class GeckoSnapshot(

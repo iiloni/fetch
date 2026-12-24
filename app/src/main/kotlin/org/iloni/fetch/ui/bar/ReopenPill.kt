@@ -1,0 +1,99 @@
+package org.iloni.fetch.ui.bar
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import org.iloni.fetch.R
+import org.iloni.fetch.core.design.FetchMotion
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.fetchGlass
+import org.iloni.fetch.core.design.fetchGlassFade
+
+/** The offer to bring back the tab that was just closed; without a [tab] there is none. */
+@Immutable
+data class ReopenChrome(
+    val tab: TabStripItem? = null,
+    val onReopen: () -> Unit = {},
+)
+
+/**
+ * [ReopenChrome] on a small glass pill beside Back and Forward (spec: The bar): the closed tab's icon,
+ * which tells several closed in a row apart, and what a tap does. It rises out of the bar and sinks
+ * back into it, or only fades with reduced motion, and takes no taps on its way out.
+ */
+@Composable
+internal fun ReopenPill(
+    reopen: ReopenChrome,
+    modifier: Modifier = Modifier,
+) {
+    val motion = FetchTheme.motion
+    val spacing = FetchTheme.spacing
+    AnimatedVisibility(
+        visible = reopen.tab != null,
+        modifier = modifier,
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
+    ) {
+        // What it offered, for its way out.
+        val tab = rememberLast(reopen.tab) ?: return@AnimatedVisibility
+        val away =
+            transition.animateFloat({ motion.bar(FetchMotion.FRACTION_THRESHOLD) }, label = "reopen") { state ->
+                if (state == EnterExitState.Visible) 0f else 1f
+            }
+        val shape = FetchTheme.shapes.pill
+        val label = stringResource(R.string.bar_reopen_tab)
+        val named = if (tab.title.isBlank()) label else stringResource(R.string.bar_reopen_tab_named, tab.title)
+        Row(
+            modifier =
+                Modifier
+                    .graphicsLayer {
+                        translationY = if (motion.reducedMotion) 0f else away.value * spacing.touchTarget.toPx()
+                    }.fetchGlassFade { (1f - away.value).coerceIn(0f, 1f) }
+                    .fetchGlass(FetchTheme.glass, shape)
+                    .clip(shape)
+                    .clickable(enabled = reopen.tab != null, role = Role.Button, onClick = reopen.onReopen)
+                    .semantics {
+                        contentDescription = named
+                        liveRegion = LiveRegionMode.Polite
+                    }.height(spacing.touchTarget)
+                    .padding(start = spacing.md, end = spacing.lg)
+                    .testTag(REOPEN_PILL_TAG),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Crossfade(tab, animationSpec = motion.quick(), label = "reopenIcon") { TabIcon(it, isPrivate = false) }
+            Text(
+                text = label,
+                style = FetchTheme.typography.label,
+                color = FetchTheme.colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+const val REOPEN_PILL_TAG = "bar_reopen"

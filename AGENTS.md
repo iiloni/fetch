@@ -87,7 +87,8 @@ Compact pill's start, lifted with it by a swipe up, or at the Expanded screen ed
 URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
-and switcher), pill gestures (`PillGestures`, which only tells the way a drag
+and switcher), beside it for a few seconds the tab the user closed last (`ReopenPill`, from `ReopenChrome`, whose time
+`rememberReopenableTab` in `ui/browser` keeps: longer by Android's own setting or with a screen reader; in the pill's place where there is none), pill gestures (`PillGestures`, which only tells the way a drag
 went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
@@ -309,6 +310,10 @@ restores them at launch, records regular visits in `HistoryRepository`, keeps ta
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
+keeps a regular tab closed with `closeTab` at hand, out of the tabs and never saved, for `reopenTab` to put back (`reopenable`,
+over the pure `reopening` in `ClosedTabs.kt`: place, group, openers and split view) until `forgetClosedTabs` or the app leaves the
+screen (its session stays open but `setShelved`, or only its state is kept once it has media, records or memory is short;
+Back's and the switcher's closes, private and unused tabs are gone at once),
 holds the split view (`openInSplit`, `swapSplit`, `setSplitRatio`, `exitSplit`; the focused pane is the
 active tab, `pairedSession` the other's) and held links and images (`LinkPeeks`: `linkMenu` and `peek`, a session
 that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`),
