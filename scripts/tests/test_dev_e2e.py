@@ -202,7 +202,7 @@ class EndToEndTest(unittest.TestCase):
     def assert_nothing_is_left(self):
         self.assertEqual(self.processes(), [])
         self.assertFalse((self.cache / "fetch-e2e").exists())
-        for lock in [*self.turn.glob("*.lock"), self.repo / ".git/fetch-turn.lock"]:
+        for lock in [*self.turn.glob("*.lock"), *(self.repo / ".git").glob("fetch-*.lock")]:
             self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, f"{lock.name} is held")
 
     def test_a_run_touches_only_its_own_emulator_and_leaves_nothing(self):

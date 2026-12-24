@@ -22,12 +22,12 @@ HAS_FLOCK = shutil.which("flock") is not None
 HAS_JAVA = bool(os.environ.get("JAVA_HOME")) or shutil.which("java") is not None
 
 FAKE_GRADLEW = r"""#!/usr/bin/env bash
-# Logs its arguments and whether a dev slot is held, then writes the APK the task names.
+# Logs its arguments and whether this checkout's build lock is held, then writes the APK the task names.
 root=$(cd "$(dirname "$0")" && pwd)
 # dev.sh passes -p <checkout>.
 [[ ${1:-} == -p ]] && shift 2
 held=free
-if command -v flock >/dev/null && ! flock -n "$DEV_TURN_DIR/slot-1.lock" true; then
+if command -v flock >/dev/null && ! flock -n "$root/.git/fetch-build.lock" true; then
     held=held
 fi
 echo "$held $*" >>"$root/../gradle.log"
@@ -388,11 +388,11 @@ class OneShotTests:
     def adb_calls(self, text: str) -> list[str]:
         return [line for line in self.h.log("adb.log") if text in line]
 
-    def assert_slots_free(self):
+    def assert_build_lock_free(self):
         if not HAS_FLOCK:
             return
-        for lock in (self.h.tmp / "turn/slot-1.lock", self.h.repo / ".git/fetch-turn.lock"):
-            self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, lock)
+        lock = self.h.repo / ".git/fetch-build.lock"
+        self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, lock)
 
     def test_builds_installs_and_opens_once_for_the_device_abi(self):
         result = self.h.run(
@@ -412,7 +412,7 @@ class OneShotTests:
                 "tablet-2 shell am start -n org.iloni.fetch.dev/org.iloni.fetch.MainActivity",
             ],
         )
-        self.assert_slots_free()
+        self.assert_build_lock_free()
 
     def test_falls_back_to_a_full_install_without_fast_deploy(self):
         result = self.h.run("android", *self.flags, "--", "--info", FAKE_FASTDEPLOY_FAILS="1")
@@ -443,22 +443,13 @@ class OneShotTests:
         self.assertEqual(len(self.h.log("gradle.log")), 1)
         self.assertEqual(self.adb_calls(" install "), [])
         self.assertEqual(self.adb_calls("am start"), [])
-        self.assert_slots_free()
+        self.assert_build_lock_free()
 
     def test_a_failed_launch_fails_the_run(self):
         result = self.h.run("android", *self.flags, FAKE_LAUNCH_FAILS="1")
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Activity class does not exist", result.stderr)
-
-    @unittest.skipUnless(HAS_FLOCK, "without flock there is no slot pool")
-    def test_a_misconfigured_slot_pool_builds_nothing(self):
-        result = self.h.run("android", *self.flags, FETCH_TEST_SLOTS="0")
-
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("FETCH_TEST_SLOTS must be a positive integer", result.stderr)
-        self.assertEqual(self.h.log("gradle.log"), [])
-        self.assertEqual(self.adb_calls(" install "), [])
 
 
 @unittest.skipUnless(HAS_JAVA, "dev.sh needs a JDK on PATH or JAVA_HOME")
@@ -538,24 +529,24 @@ class AndroidLiveReloadTest(unittest.TestCase):
     def setUp(self):
         self.h = Harness(self)
 
-    def assert_slots_free(self):
+    def assert_build_lock_free(self):
         if not HAS_FLOCK:
             return
-        for lock in (self.h.tmp / "turn/slot-1.lock", self.h.repo / ".git/fetch-turn.lock"):
-            self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, lock)
+        lock = self.h.repo / ".git/fetch-build.lock"
+        self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, lock)
 
     def test_rebuilds_on_save_survives_failures_and_stops_cleanly(self):
         session = LiveSession(self.h, self, FETCH_WATCHER=self.watcher)
         up_to_date = "Fetch Dev is up to date. Watching"
         session.wait_for(up_to_date)
-        # Idle in the watcher: no slot or checkout lock is held.
-        self.assert_slots_free()
+        # Idle in the watcher: the build lock is not held.
+        self.assert_build_lock_free()
 
         # A broken save reports the failure and keeps watching.
         (self.h.repo / "FAIL").touch()
         self.h.save({self.h.source: "fun main() {\n"})
         session.wait_for("Build failed; fix the error above")
-        self.assert_slots_free()
+        self.assert_build_lock_free()
 
         # A burst of saves across modules builds once, then installs and reopens.
         (self.h.repo / "FAIL").unlink()
@@ -589,15 +580,6 @@ class AndroidLiveReloadTest(unittest.TestCase):
 
         self.assertEqual(session.interrupt(), 130)
         self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
-
-    def test_a_misconfigured_slot_pool_stops_the_session(self):
-        result = self.h.run("android", "--watch", FETCH_WATCHER="poll", FETCH_TEST_SLOTS="0")
-
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("FETCH_TEST_SLOTS must be a positive integer", result.stderr)
-        self.assertIn("No build ran", result.stderr)
-        self.assertNotIn("Build failed", result.stderr)
-        self.assertEqual(list(self.h.tmp.glob("fetch-android.*")), [])
 
 
 @unittest.skipUnless(shutil.which("inotifywait"), "inotifywait is not installed")
