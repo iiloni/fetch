@@ -501,7 +501,8 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
 
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
-  and `assembleDevDebug`. **Must pass before you finish.**
+  and `assembleDevDebug`, and downloads what only release builds need, so that main's CI caches it
+  for them. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
 - `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only

@@ -160,6 +160,14 @@ naming it: `apksigner` verifies a single v2+ signer whose certificate is the key
 a debug key), `aapt2` shows the channel's package, version name and code, and the APK holds
 exactly its ABIs. It writes the checksums and `fetch-release.json`.
 
+A release build takes its dependencies from the Gradle cache that CI's **check** writes on `main`,
+which it only reads. `check` builds no release, so it also runs `downloadPublishedDependencies`
+(`app/build.gradle.kts`), which downloads the files that only a release build needs. Whatever is
+missing from the cache is downloaded during the build. When a repository refuses a download for
+now (429, 408 or 5xx), Gradle tries it again for about two minutes (`gradle.properties`) before
+the build fails. If it still fails that way, rerun the failed jobs: nothing was published, and the
+version code stays the same. A rerun builds the tag's own commit, but reads the newest cache.
+
 Publication runs only after the build, and only while the tag still names the built commit. It
 checks the downloaded checksums, uploads the assets to a draft, and publishes the release:
 preview as a pre-release, stable as GitHub's latest unless a higher stable exists. Release
