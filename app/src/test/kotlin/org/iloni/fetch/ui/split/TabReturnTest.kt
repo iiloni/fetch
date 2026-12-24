@@ -3,6 +3,8 @@ package org.iloni.fetch.ui.split
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
@@ -273,6 +275,31 @@ class TabReturnTest {
         assertTrue("the chip moved: $from $now", abs(from.left - now.left) > 20f)
         assertEquals(now.left, last.left, 2f)
         assertEquals(now.width, last.width, 2f)
+    }
+
+    @Test
+    fun itsGlassIsWholeForAsLongAsItIsOverThePage() {
+        show(listOf("One", "Two"), dark = true)
+        letGo("One")
+        val strip = compose.onNodeWithTag(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val held = glassColor()
+        var frames = 0
+        compose.mainClock.advanceTimeByFrame()
+        while (cardBounds().bottom < strip.top - 1f) {
+            val now = glassColor()
+            val off = maxOf(abs(now.red - held.red), abs(now.green - held.green), abs(now.blue - held.blue))
+            assertTrue("the page shows through it in frame $frames: $held $now", off < 0.01f)
+            compose.mainClock.advanceTimeByFrame()
+            frames++
+        }
+        assertTrue("it was on its way: $frames", frames > 4)
+    }
+
+    /** What the card is made of, beside its short title. */
+    private fun glassColor(): Color {
+        val card = cardBounds()
+        val at = Offset(card.left + card.width * 0.6f, card.top + 24f)
+        return compose.onRoot().captureToImage().crop(Rect(at, Size(1f, 1f)))[0, 0]
     }
 
     @Test

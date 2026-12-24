@@ -70,6 +70,7 @@ import org.iloni.fetch.ui.bar.ChipFace
 import org.iloni.fetch.ui.bar.LiftedChip
 import org.iloni.fetch.ui.bar.TabLift
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.bar.activeBacking
 import org.iloni.fetch.ui.bar.chipShowsEnd
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.tabs.TabCard
@@ -456,8 +457,9 @@ private fun DropZone(
 
 /**
  * The tab as it is carried: a card of glass with its picture under what its chip shows, which is all that
- * is left of it at the chip. The glass thins out and the picture folds away on the way back, and what the
- * chip shows stays the same throughout, so there is nothing to see as the strip's own chip takes over.
+ * is left of it at the chip. On the way back the picture folds away and the active tab's glass takes the color
+ * of its backing in the strip; over the strip, whose own glass is behind it by then, the glass thins out. What
+ * the chip shows stays the same throughout, so there is nothing to see as the strip's own chip takes over.
  */
 @Composable
 private fun LiftedCard(
@@ -484,7 +486,7 @@ private fun LiftedCard(
     fun frame() = 1f - drag.landed.value.coerceIn(0f, 1f)
     Box(
         Modifier
-            .placedAt { cardBounds(drag, view, Size(CARD_WIDTH.toPx(), CARD_HEIGHT.toPx()), CARD_ABOVE.toPx()) }
+            .placedAt { cardBounds(drag, view) }
             // Once it has made way the chip shows, which may be a frame before this is out of the composition.
             .graphicsLayer { alpha = if (drag.tab == null) 0f else drag.opacity.value.coerceIn(0f, 1f) }
             .clearAndSetSemantics { testTag = LIFTED_TAB_TAG },
@@ -492,8 +494,14 @@ private fun LiftedCard(
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { (risen() / GLASS_FROM).coerceAtMost(1f) }
-                .fetchGlassThick(FetchTheme.glass, shape),
+                // Whole for as long as any of the title is over the page, which can be of any color.
+                .fetchGlassFade {
+                    with(density) {
+                        val above = drag.chipBounds().top - cardBounds(drag, view).top
+                        (above / GLASS_THINS_FROM.toPx()).coerceIn(0f, 1f)
+                    }
+                }.fetchGlassThick(FetchTheme.glass, shape)
+                .then(if (tab.isActive) Modifier.activeBacking(isPrivate) { 1f - risen() } else Modifier),
         )
         Box(Modifier.matchParentSize().clip(shape)) {
             TabPictureContent(
@@ -568,15 +576,14 @@ private data class LiftedShape(
 }
 
 /** From the chip to a card above the finger, clear of it, and from there to the pane it lands in. */
-private fun cardBounds(
+private fun Density.cardBounds(
     drag: TabDrag,
     view: SplitView,
-    card: Size,
-    above: Float,
 ): Rect {
     val area = view.area
+    val card = Size(CARD_WIDTH.toPx(), CARD_HEIGHT.toPx())
     val left = (drag.finger.x - card.width / 2).coerceIn(0f, (area.width - card.width).coerceAtLeast(0f))
-    val top = (drag.finger.y - card.height - above).coerceAtLeast(0f)
+    val top = (drag.finger.y - card.height - CARD_ABOVE.toPx()).coerceAtLeast(0f)
     val held = lerp(drag.chipBounds(), Rect(Offset(left, top), card), drag.risen.value)
     val side = drag.armed ?: return held
     if (drag.phase != TabDrag.Phase.Landing) return held
@@ -603,8 +610,8 @@ private val CARD_HEIGHT = 168.dp
 /** Between the finger and the card, so the card is seen. */
 private val CARD_ABOVE = 20.dp
 
-/** How far from the chip, of its whole way, the card's glass starts to thin out. */
-private const val GLASS_FROM = 0.35f
+/** How far above its chip the card's glass starts to thin out: with its title at the strip's edge. */
+private val GLASS_THINS_FROM = 24.dp
 
 /** Between which its picture fades: gone before the card is too low to show any. */
 private const val PICTURE_FROM = 0.6f

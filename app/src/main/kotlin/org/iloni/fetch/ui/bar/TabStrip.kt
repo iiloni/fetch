@@ -635,6 +635,22 @@ private fun Modifier.activeIndicator(
         }
     }
 
+/** The active tab's color in the strip, over a tab carried out of it, as much as [share] says. Read while drawing. */
+@Composable
+internal fun Modifier.activeBacking(
+    isPrivate: Boolean,
+    share: () -> Float,
+): Modifier {
+    val colors = FetchTheme.colors
+    val fill = colors.glassFallbackTint
+    val wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle
+    return drawBehind {
+        val alpha = share()
+        drawRect(fill, alpha = alpha)
+        drawRect(wash, alpha = alpha)
+    }
+}
+
 /**
  * The backing while it slides: lifted off the strip behind the chips, swelling out to the
  * strip's own edge (concentric with it) with a soft shadow, then settling back into the
