@@ -67,7 +67,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -86,7 +86,7 @@ these, to be put anywhere on it.
   one place or the other. Back and Forward leave their floating pill the same way, which goes once both
   have. A single icon left at the top of the menu becomes a row **(default)**.
 - A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
-  in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
+  in private tabs) for a bookmarked or pinned page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
   the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
@@ -117,7 +117,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Find in page | Nothing more: holding it shows its name |
+| Pin page, Find in page | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -363,7 +363,8 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 Clean: the **stacked wordmark** (the app icon in use over the "Fetch" lettering), **pinned
 shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
-menu ("Pin to new tab") or the grid's `+` tile **(default)**. Holding a shortcut lifts it with a haptic:
+menu ("Pin to new tab page", or "Unpin from new tab page" for a page that has one) or the grid's `+`
+tile; a private tab's page can be pinned too, as it can be bookmarked **(default)**. Holding a shortcut lifts it with a haptic:
 let go where it is, it opens to be edited or removed; dragged, it takes another place, the others making
 room as it passes them and the page scrolling by itself near its ends. The order is kept once the finger
 lets go; Back, a second finger or a fold calls the drag off **(default)**. Assistive technology moves a

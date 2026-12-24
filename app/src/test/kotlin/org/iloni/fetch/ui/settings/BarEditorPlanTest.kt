@@ -77,7 +77,7 @@ class BarEditorPlanTest {
         assertEquals(BarAction.entries.filter { it !in bar }, plan.inTray.keys.toList())
         assertEquals(95f, plan.trayCellWidth, 0f)
         assertEquals(Offset(47.5f, 56f + 80f + 24f), plan.inTray.values.first())
-        assertEquals(56f + 80f + 3 * 90f, plan.height, 0f)
+        assertEquals(56f + 80f + 4 * 90f, plan.height, 0f)
     }
 
     @Test

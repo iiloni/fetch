@@ -45,8 +45,8 @@ interface ShortcutRepository {
     fun pinnedUrls(): Flow<Set<String>> = shortcuts().map { shortcuts -> shortcuts.mapTo(HashSet()) { it.url } }
 
     /**
-     * Pins [url] if it is not pinned yet, or unpins every shortcut to it: the "Pin to new tab"
-     * toggle for a page or bookmark.
+     * Pins [url] if it is not pinned yet, or unpins every shortcut to it: the "Pin to new tab
+     * page" toggle for a bookmark.
      */
     suspend fun setPinned(
         title: String,

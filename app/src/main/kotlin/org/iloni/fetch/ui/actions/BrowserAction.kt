@@ -22,7 +22,7 @@ data class BrowserAction(
     val enabled: Boolean = true,
     /** A switch's state; null for an action that is not one. */
     val checked: Boolean? = null,
-    /** Drawn in the accent: a switch that is on, or the star of a bookmarked page. */
+    /** Drawn in the accent: a switch that is on, the star of a bookmarked page or the pin of a pinned one. */
     val active: Boolean = checked == true,
     /** Where a switch's state comes from, for the menu's second line. */
     val detail: String? = null,
@@ -40,6 +40,7 @@ val BarAction.title: Int
             BarAction.Reload -> R.string.menu_reload
             BarAction.Share -> R.string.menu_share
             BarAction.Bookmark -> R.string.action_bookmark
+            BarAction.PinPage -> R.string.action_pin_page
             BarAction.NewTab -> R.string.menu_new_tab
             BarAction.NewPrivateTab -> R.string.menu_new_private_tab
             BarAction.Bookmarks -> R.string.menu_bookmarks
@@ -87,6 +88,7 @@ val BarAction.icon: ImageVector
             BarAction.Reload -> FetchIcons.Refresh
             BarAction.Share -> FetchIcons.Share
             BarAction.Bookmark -> FetchIcons.Star
+            BarAction.PinPage -> FetchIcons.Pin
             BarAction.NewTab -> FetchIcons.Plus
             BarAction.NewPrivateTab -> FetchIcons.Private
             BarAction.Bookmarks -> FetchIcons.Bookmarks
