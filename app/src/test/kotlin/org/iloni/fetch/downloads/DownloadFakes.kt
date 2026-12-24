@@ -16,6 +16,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Android's download manager, with what earlier versions left to it: the test sets each one's state. */
 class FakeSystemDownloadManager : SystemDownloadManager {
@@ -42,7 +43,10 @@ class FakeSystemDownloadManager : SystemDownloadManager {
     override fun fileMimeType(id: Long): String? = if (states[id] != null) "application/pdf" else null
 }
 
-/** The Downloads folder in memory. Safe to use from the copying thread and the test's at once. */
+/**
+ * The Downloads folder in memory. Safe to use from the test's thread and those of several downloads
+ * at once: like the real one, it never gives two files the same address.
+ */
 class FakeDownloadStorage : DownloadStorage {
     class SavedFile(
         val name: String,
@@ -65,14 +69,14 @@ class FakeDownloadStorage : DownloadStorage {
 
     /** Writing past this many bytes fails, as on a full disk. */
     var capacity = Int.MAX_VALUE
-    private var nextId = 1
+    private val nextId = AtomicInteger(1)
 
     fun add(
         name: String,
         content: String,
         isPending: Boolean,
     ): Uri {
-        val uri = Uri.parse("content://media/external_primary/downloads/${nextId++}")
+        val uri = Uri.parse("content://media/external_primary/downloads/${nextId.getAndIncrement()}")
         files[uri] = SavedFile(name).also { it.bytes.write(content.toByteArray()) }.also { it.isPending = isPending }
         return uri
     }

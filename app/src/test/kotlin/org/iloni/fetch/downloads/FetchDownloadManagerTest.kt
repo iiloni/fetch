@@ -550,17 +550,21 @@ class FetchDownloadManagerTest {
                 pdf.copy(url = "https://example.com/b", contentLength = 4, body = bodies[1], skipConfirmation = true),
             )
             bodies.forEach { it.send("half") }
-            manager.items.first { list -> list.size == 2 && list.all { it.bytesSoFar == 4L } }
+            val arriving = manager.items.first { list -> list.size == 2 && list.all { it.bytesSoFar == 4L } }
+            val privateUri = Uri.parse(arriving.single { it.isPrivate }.destinationUri)
+            val regularUri = Uri.parse(arriving.single { !it.isPrivate }.destinationUri)
+            assertEquals("each has a file of its own", 2, storage.files.size)
 
             manager.forgetPrivate()
             bodies[1].end()
             manager.await { it.status == DownloadStatus.Completed }
             // No longer in the list, so only its file can tell when it is gone.
-            while (storage.files.size > 1) delay(10)
+            while (storage.files.containsKey(privateUri)) delay(10)
 
             assertEquals(listOf(false), manager.items.first().map { it.isPrivate })
             assertEquals(listOf(true, true), bodies.map { it.isClosed })
-            assertFalse("only the regular one is left", file.isPending)
+            assertEquals("only the regular one is left", setOf(regularUri), storage.files.keys.toSet())
+            assertFalse(file.isPending)
             assertEquals(1, repository.records.value.size)
             bodies[0].end()
         }
