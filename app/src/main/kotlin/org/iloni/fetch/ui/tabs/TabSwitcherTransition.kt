@@ -489,6 +489,12 @@ class TabSwitcherTransition internal constructor() {
      */
     internal val shellThickness: Float get() = ramp(fraction, SHELL_THICKEN)
 
+    /**
+     * The thin glass goes only from under whole thick glass. Between two that both let some through, what is behind
+     * them would show sharp, and a finger can keep the page there.
+     */
+    internal val shellThinness: Float get() = 1f - ramp(fraction - SHELL_THICKEN, SHELL_THIN_GONE)
+
     /** The toggle's segments come in once the pill's face has mostly gone. */
     internal val segmentsAlpha: Float get() = ramp(fraction - SEGMENTS_FROM, 1f - SEGMENTS_FROM)
 
@@ -834,7 +840,7 @@ internal fun DockShell(
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { 1f - transition.shellThickness }
+                .fetchGlassFade { transition.shellThinness }
                 .fetchGlass(glass, shape),
         )
         Box(
@@ -1004,7 +1010,10 @@ private const val EDGE_SLOP = 1f
 private const val FACE_FADE = 0.35f
 
 /** The shell's glass is the toggle's by this much of the way in. */
-private const val SHELL_THICKEN = 0.5f
+private const val SHELL_THICKEN = 0.4f
+
+/** And what it was before has gone from under it this much later. */
+private const val SHELL_THIN_GONE = 0.1f
 
 /** How blurred the pill's face and the toggle's segments are as each fades all the way out. */
 internal val MORPH_BLUR = 10.dp

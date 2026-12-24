@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.TabGroup
@@ -475,6 +476,17 @@ class TabSwitcherPullTest {
         assertTrue("on its way back", pull.pageAway > 0f && pull.pageAway < held)
         settle()
         assertEquals(0f, pull.pageAway, 0f)
+    }
+
+    /** Between two that both let some through, the page would show sharp under a finger that rests there. */
+    @Test
+    fun theBarsGlassIsWholeAllTheWayIntoTheDock() {
+        val transition = TabSwitcherTransition()
+        for (step in 0..100) {
+            runBlocking { transition.progress.snapTo(step / 100f) }
+            assertEquals("at $step%", 1f, maxOf(transition.shellThinness, transition.shellThickness), 0f)
+        }
+        assertEquals("the toggle's alone", 0f, transition.shellThinness, 0f)
     }
 
     @Test
