@@ -67,6 +67,9 @@ internal class FloatingWindow(
     /** Where the finger, or what is left of a drag called off, has it. */
     private var dragged by mutableStateOf(Offset.Zero)
     private var grabbed by mutableStateOf(Offset.Zero)
+
+    /** How far off it already was when the finger took hold. */
+    private var heldFrom = Offset.Zero
     private var springingBack: Job? = null
 
     private class Exit(
@@ -176,11 +179,12 @@ internal class FloatingWindow(
         springingBack?.cancel()
         // Taken again on its way back, it goes on from where it is.
         if (dragged == Offset.Zero) grabbed = at
+        heldFrom = dragged
     }
 
     /** The finger is [by] from where it took hold. */
     fun dragTo(by: Offset) {
-        if (exit == null) dragged = by
+        if (exit == null) dragged = heldFrom + by
     }
 
     /**

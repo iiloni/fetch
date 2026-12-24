@@ -70,11 +70,14 @@ interface EngineSession : AutoCloseable {
 
     /**
      * Loads [url], a link in the page [from] shows, as if the user had followed it there: the site is told
-     * where they come from as far as that page allows, and gets the cookies it would get then.
+     * where they come from as far as that page allows, and gets the cookies it would get then. Without
+     * [sendsReferrer] it is told nothing, and the load counts as one from some other site: never as the user's
+     * own, which [loadUrl] is, or a page could have a link pass for an address they typed.
      */
     fun loadLink(
         url: String,
         from: EngineSession,
+        sendsReferrer: Boolean = true,
     )
 
     /**

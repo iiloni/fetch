@@ -31,7 +31,7 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
       return this.attributes.boxes ?? [BOX];
     }
     getBoundingClientRect() {
-      return BOX;
+      return this.attributes.boxes?.length === 0 ? { left: 0, top: 0, right: 0, bottom: 0 } : BOX;
     }
   }
   class Link extends Element {
@@ -255,6 +255,18 @@ test("of a link over several lines it names the one under the finger", async () 
   ];
   const { left, right } = page.tap(link("https://other.example/", { boxes })).told[0];
   assert.deepEqual([left, right], [0, 80]);
+});
+
+test("a link without a box of its own is where the finger was", async () => {
+  const page = await open();
+  const { left, top, right, bottom } = page.tap(link("https://other.example/", { boxes: [] })).told[0];
+  assert.deepEqual([left, top, right, bottom], [20, 20, 20, 20]);
+});
+
+test("a link within the site that hides where it was is left to the engine", async () => {
+  const page = await open();
+  assertLeftAlone(page.tap(link("/story", { rel: "noreferrer" })), "noreferrer");
+  assertLeftAlone(page.tap(link("https://shop.example.co.uk/", { referrerpolicy: "origin" })), "a policy");
 });
 
 test("a page kept for going back connects anew", async () => {

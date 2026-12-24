@@ -62,6 +62,14 @@
     return host === site || host.endsWith(`.${site}`);
   }
 
+  /** All of `link`, or where the tap was if it has no box of its own, as with `display: contents` and image maps. */
+  function placeOf(link, { clientX, clientY }) {
+    const box = link.getBoundingClientRect();
+    return box.right > box.left && box.bottom > box.top
+      ? box
+      : { left: clientX, top: clientY, right: clientX, bottom: clientY };
+  }
+
   /** What to tell the app of `link`, or null to leave it to the engine. */
   function previewOf(link, event) {
     if (link.hasAttribute("download")) {
@@ -75,7 +83,10 @@
     if (url.href.split("#")[0] === location.href.split("#")[0]) {
       return null;
     }
-    if (links === "other" && isSameSite(url.hostname)) {
+    // A link with a policy of its own is only sure to be kept to by saying nothing. Without its page the load is
+    // no longer one within the site, whose strictest cookies would stay behind: there the engine follows it.
+    const referrer = !link.relList.contains("noreferrer") && !link.hasAttribute("referrerpolicy");
+    if ((links === "other" || !referrer) && isSameSite(url.hostname)) {
       return null;
     }
     const base = document.querySelector("base[target]");
@@ -90,12 +101,11 @@
       boxes.find(
         ({ left, top, right, bottom }) =>
           event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom,
-      ) ?? link.getBoundingClientRect();
+      ) ?? placeOf(link, event);
     return {
       url: url.href,
       newWindow: target === "_blank",
-      // A link with a policy of its own is only sure to be kept to by saying nothing.
-      referrer: !link.relList.contains("noreferrer") && !link.hasAttribute("referrerpolicy"),
+      referrer,
       // Where it is in what shows of the page, whose width says how large a pixel is.
       left: box.left - view.offsetLeft,
       top: box.top - view.offsetTop,

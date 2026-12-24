@@ -273,10 +273,17 @@ internal class GeckoEngineSession(
     override fun loadLink(
         url: String,
         from: EngineSession,
+        sendsReferrer: Boolean,
     ) {
         val loader = GeckoSession.Loader()
-        // Gecko takes the page's own standing and referrer policy from its session.
-        if (from is GeckoEngineSession && !from.closed && from.isPrivate == isPrivate) loader.referrer(from.session)
+        if (sendsReferrer && from is GeckoEngineSession && !from.closed && from.isPrivate == isPrivate) {
+            // Gecko takes the page's own standing and referrer policy from its session.
+            loader.referrer(from.session)
+        } else {
+            // With no referrer at all Gecko has the load be the user's own, with the cookies that keeps for them.
+            // One that is no website is not sent, and gives the load no standing with any site.
+            loader.referrer(NO_WEBSITE)
+        }
         load(url, loader)
     }
 
@@ -935,6 +942,9 @@ internal class GeckoEngineSession(
 
         /** How long [snapshot] waits for the engine's latest state. */
         const val FLUSH_TIMEOUT_MS = 1_000L
+
+        /** A referrer Gecko sends to no one. */
+        const val NO_WEBSITE = "about:blank"
 
         fun sessionSettings(
             isPrivate: Boolean,

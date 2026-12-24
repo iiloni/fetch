@@ -57,6 +57,8 @@ class FloatingWindowPlanTest {
         assertTrue("$plan", plan.window.height > 330f)
         assertTrue("$plan", plan.controls.left > plan.window.right)
         assertTrue("three controls side by side", plan.controls.width >= 48 * 3)
+        assertEquals("no taller than its two rows, to be tapped past", 48f * 2 + 8, plan.controls.height, 0.5f)
+        assertEquals("near a thumb", plan.window.bottom, plan.controls.bottom, 0.5f)
     }
 
     @Test

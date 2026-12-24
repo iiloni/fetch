@@ -279,6 +279,7 @@ class LinkPeekTest {
             assertEquals(place, peek.origin)
             assertEquals(one, peek.sourceTabId)
             assertSame(first, session.linkedFrom)
+            assertTrue(session.toldReferrer)
             assertFalse("a preview's own links open in it", session.offersLinkPreviews)
             assertEquals("the page stays where it is", 1, first.loadedUrls.size)
 
@@ -293,9 +294,11 @@ class LinkPeekTest {
     fun aLinkThatHidesWhereItWasFollowedDoesSoInAPreviewToo() =
         runTest {
             start()
-            open("one").second.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = false))
+            val (_, first) = open("one")
+            first.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = false))
             assertEquals(listOf(LINK), engine.session.loadedUrls)
-            assertNull(engine.session.linkedFrom)
+            assertSame("still a link of the page's, not an address the user typed", first, engine.session.linkedFrom)
+            assertFalse(engine.session.toldReferrer)
         }
 
     @Test
@@ -307,6 +310,9 @@ class LinkPeekTest {
             first.tapLink(LinkTap(LINK, null, opensNewTab = false, sendsReferrer = true))
             assertNull(controller.peek.value)
             assertEquals(LINK, first.loadedUrls.last())
+            first.tapLink(LinkTap(LINK, null, opensNewTab = false, sendsReferrer = false))
+            assertSame(first, first.linkedFrom)
+            assertFalse(first.toldReferrer)
             val before = state.normalTabs.map { it.id }
             first.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = true))
             assertEquals(one, state.normalTabs.single { it.id !in before }.parentId)

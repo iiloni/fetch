@@ -440,6 +440,31 @@ class PeekScreenTest {
     }
 
     @Test
+    fun itsPictureNeverStaysOverAnotherTab() {
+        show()
+        val (one) = openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Kept") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performClick()
+        var frames = 0
+        while (controller.session.value !== session) {
+            assertTrue(frames++ < 30)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue("still growing", exists(PEEK_KEPT_TAG))
+        compose.runOnUiThread { controller.selectTab(one) }
+        // Far less than it would wait for the page it was kept as.
+        compose.mainClock.advanceTimeBy(700)
+        assertFalse(exists(PEEK_KEPT_TAG))
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(one, tabs.activeTabId)
+    }
+
+    @Test
     fun openInSplitKeepsItBesideThePage() {
         show()
         val (one) = openTabs("One")

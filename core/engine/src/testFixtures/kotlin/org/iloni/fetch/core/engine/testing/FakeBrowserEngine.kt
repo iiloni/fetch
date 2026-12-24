@@ -279,10 +279,16 @@ class FakeEngineSession(
     override fun loadLink(
         url: String,
         from: EngineSession,
+        sendsReferrer: Boolean,
     ) {
         loadUrl(url)
         linkedFrom = from
+        toldReferrer = sendsReferrer
     }
+
+    /** Whether the last [loadLink] was to say where the link was. */
+    var toldReferrer = false
+        private set
 
     /** What [setOffersLinkPreviews] last said. */
     var offersLinkPreviews = false

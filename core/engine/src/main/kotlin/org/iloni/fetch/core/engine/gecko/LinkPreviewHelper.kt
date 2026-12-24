@@ -26,6 +26,9 @@ internal class LinkPreviewHelper(
 
     /** The packaged extension, as far as the helper needs it. */
     interface Extension {
+        /** Looks for one that an earlier run of the app has left installed. */
+        fun find(onDone: (isInstalled: Boolean) -> Unit)
+
         fun install(onDone: (isInstalled: Boolean) -> Unit)
 
         fun uninstall(onDone: () -> Unit)
@@ -38,13 +41,15 @@ internal class LinkPreviewHelper(
     }
 
     private var wanted = LinkPreviews.Off
-    private var isInstalled = false
+
+    /** Null until known: Gecko keeps extensions, so one can be left by a run that ended before removing it. */
+    private var isInstalled: Boolean? = null
     private var isChanging = false
     private val pages = mutableMapOf<GeckoSession, SessionPages>()
 
     /** Which links to hand over, in every session that offers previews, at once. */
     fun set(previews: LinkPreviews) {
-        if (previews == wanted) return
+        if (previews == wanted && isInstalled != null) return
         wanted = previews
         pages.values.forEach { it.tell() }
         settle()
@@ -57,7 +62,7 @@ internal class LinkPreviewHelper(
     ) {
         val added = SessionPages(onTap)
         pages[session] = added
-        if (isInstalled) extension.listen(session, added)
+        if (isInstalled == true) extension.listen(session, added)
     }
 
     fun setOffered(
@@ -71,7 +76,7 @@ internal class LinkPreviewHelper(
     }
 
     fun detach(session: GeckoSession) {
-        if (pages.remove(session) != null && isInstalled) extension.listen(session, null)
+        if (pages.remove(session) != null && isInstalled == true) extension.listen(session, null)
     }
 
     /** Installs the helper or removes it, one after the other however quickly the setting changes. */
@@ -86,6 +91,13 @@ internal class LinkPreviewHelper(
                 // One that failed is tried again with the next change; links work as ever meanwhile.
                 if (!installed) return@install
                 pages.forEach { (session, delegate) -> extension.listen(session, delegate) }
+                settle()
+            }
+        } else if (isInstalled == null) {
+            extension.find { found ->
+                isChanging = false
+                // Wanted by now, it is installed as ever, which also brings it up to date.
+                isInstalled = found && wanted == LinkPreviews.Off
                 settle()
             }
         } else {
@@ -136,6 +148,19 @@ internal class LinkPreviewHelper(
         private val runtime: GeckoRuntime,
     ) : Extension {
         private var installed: WebExtension? = null
+
+        override fun find(onDone: (Boolean) -> Unit) {
+            runtime.webExtensionController.list().accept(
+                { extensions ->
+                    installed = extensions?.firstOrNull { it.id == ID }
+                    onDone(installed != null)
+                },
+                { error ->
+                    Log.w(LOG_TAG, "Could not look for the link preview helper", error)
+                    onDone(false)
+                },
+            )
+        }
 
         override fun install(onDone: (Boolean) -> Unit) {
             runtime.webExtensionController.ensureBuiltIn(LOCATION, ID).accept(

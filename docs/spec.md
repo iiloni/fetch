@@ -305,7 +305,7 @@ While it is on, the held link's menu starts with **Open link**, which follows it
 - **Counts as a tapped link**: a finger on an ordinary web link, once the page has had its say. That includes
   links that ask for a new tab, as many sites mark every link that leaves them so **(default)**.
 - **Goes through untouched**: forms, scripts, redirects, a tap the page handles itself, buttons inside a link, links to
-  another place in the same page, downloads the page marks as such, links that belong to an app, and links into a
+  another place in the same page, links within a site that hide the page they are on (`noreferrer`), downloads the page marks as such, links that belong to an app, and links into a
   window the page has named or stays in touch with, as sign-ins use. A link that turns out to be a file downloads, and its
   preview closes.
 - Private tabs do the same, in private browsing.

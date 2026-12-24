@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.roundToIntRect
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -129,6 +130,8 @@ internal class PeekHandover(
     val isDrawn: (LinkPeek) -> Boolean,
     /** Whether that tab is in its place on screen. Snapshot state. */
     val isShown: (LinkPeek) -> Boolean,
+    /** Returns once another page than the kept one is the active tab's. */
+    val awaitLeft: suspend (LinkPeek) -> Unit,
     /** Told while the window opens to the page's size, over the page it leaves. */
     val onGrowing: (Boolean) -> Unit,
 )
@@ -229,13 +232,26 @@ private fun PeekContent(
             }
 
             peek.end == PeekEnd.Kept && window.isFilling -> {
-                window.finishFilling()
-                // Drawn before it is let in, the tab's page needs no cover, which would show through the fade.
-                withTimeoutOrNull(HANDOVER_TIMEOUT_MS) {
-                    snapshotFlow { latestHandover.isDrawn(peek) }.first { it }
-                    latestHandover.onGrowing(false)
-                    snapshotFlow { latestHandover.isShown(peek) }.first { it }
-                    awaitDrawn()
+                coroutineScope {
+                    val handingOver =
+                        launch {
+                            window.finishFilling()
+                            // Drawn before it is let in, the tab's page needs no cover, which would show through the fade.
+                            withTimeoutOrNull(HANDOVER_TIMEOUT_MS) {
+                                snapshotFlow { latestHandover.isDrawn(peek) }.first { it }
+                                latestHandover.onGrowing(false)
+                                snapshotFlow { latestHandover.isShown(peek) }.first { it }
+                                awaitDrawn()
+                            }
+                        }
+                    // The bar and Back work by now. Over the page the user has gone on to, the picture has no business.
+                    val watching =
+                        launch {
+                            latestHandover.awaitLeft(peek)
+                            handingOver.cancel()
+                        }
+                    handingOver.join()
+                    watching.cancel()
                 }
                 latestHandover.onGrowing(false)
                 window.fadeOut()
@@ -302,6 +318,7 @@ private fun PeekContent(
             window.motion = motion
             window.rest = plan.window
         }
+        val controlsAt by rememberUpdatedState(plan.controls.topLeft)
         val scrim = colors.scrim
         Box(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = window.pose.presence) })
         if (isOpen) DismissScrim(dismiss, Modifier.testTag(PEEK_SCRIM_TAG))
@@ -344,7 +361,7 @@ private fun PeekContent(
             modifier =
                 Modifier
                     .placedAt(plan.controls)
-                    .then(if (isOpen) Modifier.dragsAway(window, plan.controls.topLeft, dismiss) else Modifier)
+                    .then(if (isOpen) Modifier.dragsAway(window, { controlsAt }, dismiss) else Modifier)
                     // Moved inside what hears the finger, so that it never moves under it.
                     .graphicsLayer {
                         val shift = window.pose.controlsShift
@@ -703,31 +720,45 @@ private fun clearArea(size: Size): Rect {
     )
 }
 
-/** Has the window follow a finger that drags what this is on, [at] in its holder, any way the finger goes. */
-private fun Modifier.dragsAway(
+/**
+ * Has the window follow a finger that drags what this is on, any way the finger goes. [at] says where in its holder
+ * that is, which can change under the finger, as while the keyboard leaves.
+ */
+internal fun Modifier.dragsAway(
     window: FloatingWindow,
-    at: Offset,
+    at: () -> Offset,
     onDismiss: () -> Unit,
 ): Modifier =
-    pointerInput(window, at, onDismiss) {
+    pointerInput(window, onDismiss) {
         val tracker = VelocityTracker()
         var by = Offset.Zero
-        detectDragGestures(
-            onDragStart = { point ->
-                tracker.resetTracking()
-                by = Offset.Zero
-                window.grab(at + point)
-            },
-            onDragEnd = {
-                val velocity = tracker.calculateVelocity()
-                if (window.release(Offset(velocity.x, velocity.y), this)) onDismiss()
-            },
-            onDragCancel = window::springBack,
-        ) { change, amount ->
-            tracker.addPointerInputChange(change)
-            change.consume()
-            by += amount
-            window.dragTo(by)
+        var isHeld = false
+        try {
+            detectDragGestures(
+                onDragStart = { point ->
+                    tracker.resetTracking()
+                    by = Offset.Zero
+                    isHeld = true
+                    window.grab(at() + point)
+                },
+                onDragEnd = {
+                    isHeld = false
+                    val velocity = tracker.calculateVelocity()
+                    if (window.release(Offset(velocity.x, velocity.y), this)) onDismiss()
+                },
+                onDragCancel = {
+                    isHeld = false
+                    window.springBack()
+                },
+            ) { change, amount ->
+                tracker.addPointerInputChange(change)
+                change.consume()
+                by += amount
+                window.dragTo(by)
+            }
+        } finally {
+            // Called off without a word, as when the density changes.
+            if (isHeld) window.springBack()
         }
     }
 

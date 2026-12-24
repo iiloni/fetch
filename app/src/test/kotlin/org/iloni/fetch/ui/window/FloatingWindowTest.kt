@@ -133,6 +133,25 @@ class FloatingWindowTest {
     }
 
     @Test
+    fun caughtOnItsWayBackItGoesOnFromWhereItIs() {
+        show(startsOpen = true)
+        window.grab(REST.bottomCenter)
+        window.dragTo(Offset(0f, 120f))
+        assertFalse(window.release(Offset.Zero, DENSITY))
+        frames(3)
+        val caught = window.pose.bounds
+        assertTrue("$caught", caught.top > REST.top + 10f)
+        window.grab(REST.bottomCenter)
+        window.dragTo(Offset.Zero)
+        assertEquals(caught, window.pose.bounds)
+        window.dragTo(Offset(0f, 20f))
+        assertTrue(window.pose.bounds.top > caught.top)
+        assertFalse(window.release(Offset.Zero, DENSITY))
+        frames()
+        assertEquals(REST, window.pose.bounds)
+    }
+
+    @Test
     fun aFlickOfAShortDragIsEnough() {
         show(startsOpen = true)
         window.grab(REST.bottomCenter)

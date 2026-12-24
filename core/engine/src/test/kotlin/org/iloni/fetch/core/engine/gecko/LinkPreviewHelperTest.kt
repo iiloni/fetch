@@ -20,8 +20,14 @@ class LinkPreviewHelperTest {
     private class FakeExtension : LinkPreviewHelper.Extension {
         val asked = mutableListOf<String>()
         val delegates = mutableMapOf<GeckoSession, WebExtension.MessageDelegate>()
+        private var onFound: ((Boolean) -> Unit)? = null
         private var onInstalled: ((Boolean) -> Unit)? = null
         private var onUninstalled: (() -> Unit)? = null
+
+        override fun find(onDone: (Boolean) -> Unit) {
+            asked += "find"
+            onFound = onDone
+        }
 
         override fun install(onDone: (Boolean) -> Unit) {
             asked += "install"
@@ -39,6 +45,8 @@ class LinkPreviewHelperTest {
         ) {
             if (delegate == null) delegates -= session else delegates[session] = delegate
         }
+
+        fun found(isThere: Boolean) = onFound!!.also { onFound = null }(isThere)
 
         fun installed(worked: Boolean = true) = onInstalled!!.also { onInstalled = null }(worked)
 
@@ -85,8 +93,33 @@ class LinkPreviewHelperTest {
     fun nothingIsInstalledWhileLinksOpenAsUsual() {
         attach()
         helper.set(LinkPreviews.Off)
-        assertTrue(extension.asked.isEmpty())
+        extension.found(false)
+        helper.set(LinkPreviews.Off)
+        assertEquals("looked for once", listOf("find"), extension.asked)
         assertTrue(extension.delegates.isEmpty())
+    }
+
+    @Test
+    fun oneLeftByAnEarlierRunIsRemoved() {
+        attach()
+        helper.set(LinkPreviews.Off)
+        extension.found(true)
+        assertEquals(listOf("find", "uninstall"), extension.asked)
+        extension.uninstalled()
+        helper.set(LinkPreviews.All)
+        extension.installed()
+        assertEquals(listOf("all"), page().told)
+    }
+
+    @Test
+    fun oneThatIsWantedByTheTimeItIsFoundIsKept() {
+        attach()
+        helper.set(LinkPreviews.Off)
+        helper.set(LinkPreviews.All)
+        extension.found(true)
+        assertEquals("never removed", listOf("find", "install"), extension.asked)
+        extension.installed()
+        assertEquals(listOf("all"), page().told)
     }
 
     @Test

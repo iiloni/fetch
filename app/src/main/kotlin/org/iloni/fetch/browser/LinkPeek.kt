@@ -94,7 +94,8 @@ internal class LinkPeeks(
 
     /**
      * Only the web is previewed: anything else belongs to another app or to the page itself. With [from], the
-     * session whose page has the link, the site is asked as if it had been followed there.
+     * session whose page has the link, the site is asked as if it had been followed there, and told where that
+     * was if [sendsReferrer].
      */
     fun open(
         url: String,
@@ -102,6 +103,7 @@ internal class LinkPeeks(
         isPrivate: Boolean,
         origin: Rect? = null,
         from: EngineSession? = null,
+        sendsReferrer: Boolean = true,
     ) {
         dismissMenu()
         if (LinkKind.of(url) != LinkKind.Web) return
@@ -114,7 +116,7 @@ internal class LinkPeeks(
                 session.events.collect { event -> onEvent(session, isPrivate, event) }
             }
         mutablePeek.value = LinkPeek(sourceTabId, isPrivate, url, session, origin)
-        if (from != null) session.loadLink(url, from) else session.loadUrl(url)
+        if (from != null) session.loadLink(url, from, sendsReferrer) else session.loadUrl(url)
     }
 
     /** Closes the peek the user is done with, its page staying in sight for as long as it takes to leave. */

@@ -624,11 +624,12 @@ class BrowserController(
         tap: LinkTap,
     ) {
         val session = live[tabId]?.session ?: return
-        val source = session.takeIf { tap.sendsReferrer }
         when {
             tabId == mutableTabs.value.activeTabId -> {
                 // A second tap before the preview has covered the page changes nothing.
-                if (links.peek.value == null) links.open(tap.url, tabId, isPrivate, tap.bounds, source)
+                if (links.peek.value == null) {
+                    links.open(tap.url, tabId, isPrivate, tap.bounds, session, tap.sendsReferrer)
+                }
             }
 
             // The user has gone on to another tab, but the page is waiting for the link to be followed.
@@ -636,12 +637,8 @@ class BrowserController(
                 openTab(tap.url, isPrivate = isPrivate, parentId = tabId, select = false)
             }
 
-            source != null -> {
-                session.loadLink(tap.url, source)
-            }
-
             else -> {
-                session.loadUrl(tap.url)
+                session.loadLink(tap.url, session, tap.sendsReferrer)
             }
         }
     }

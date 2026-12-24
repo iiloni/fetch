@@ -1056,6 +1056,7 @@ fun BrowserScreen(
                             } ==
                                 true
                         },
+                        awaitLeft = { kept -> controller.session.first { it !== kept.session } },
                         onGrowing = { pageStack.isCovered = it },
                     ),
                 tooltips = tooltips,

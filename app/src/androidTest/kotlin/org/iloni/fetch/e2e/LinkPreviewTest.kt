@@ -57,6 +57,31 @@ class LinkPreviewTest {
         fetch.awaitPageShows(GREEN)
     }
 
+    /**
+     * A page may have a link say nothing of where it was. That must not make it the user's own doing, for which
+     * a site gets cookies it has kept from other sites' links.
+     */
+    @Test
+    fun aLinkThatHidesItsPageStillCountsAsAnotherSites() {
+        val elsewhere = next("/elsewhere", body = "Signed in").replace("localhost", "127.0.0.1")
+        val signIn =
+            site.page(
+                "/sign-in",
+                "Signed in",
+                "<script>for (const kind of ['Strict', 'Lax']) " +
+                    "document.cookie = `${"$"}{kind}=1; path=/; SameSite=${"$"}{kind}`</script>",
+            )
+        fetch.open(signIn.replace("localhost", "127.0.0.1"))
+        open("<a class='all' rel='noopener noreferrer' target='_blank' href='$elsewhere'>Elsewhere</a>")
+        previewsAreOn()
+        tap()
+        fetch.awaitPageShows(GREEN)
+        val asked = site.requestsFor("/elsewhere").single().headers
+        assertNull(asked["referer"])
+        assertEquals("cross-site", asked["sec-fetch-site"])
+        assertEquals("Lax=1", asked["cookie"])
+    }
+
     @Test
     fun aDismissedPreviewLeavesThePageAsItWas() {
         next()

@@ -118,7 +118,11 @@ the app the address, where the link is, and whether it asked for a new tab or no
 but is installed only while the setting is on, reads nothing but the tapped link, and passes nothing on
 from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
 then loads with the page's session as its referrer (`Loader.referrer`), so the site is told, and its cookies are
-sent, as if the link had been followed. Without the extension, or before it has started, links open as usual.
+sent, as if the link had been followed. A link that keeps its page to itself (`noreferrer`, or a policy of its own)
+cannot load that way, and a load without any referrer counts as the user's own, which would give a page's link the
+site's `SameSite=Strict` cookies. So it loads with a referrer that is no website: nothing is sent, and it counts as
+cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
+itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
 **A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
