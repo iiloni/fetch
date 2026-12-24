@@ -44,6 +44,8 @@ RUN_MB = 10 * 1024
 # A smaller machine never has that much. Its builds make do with half of it, as they did before.
 MAX_SHARE = 0.5
 EMULATOR_MB = 5 * 1024
+# With an emulator to start, even a small machine needs this much.
+MIN_WITH_EMULATOR_MB = 8_000
 
 # Seconds.
 POLL = 2
@@ -121,7 +123,7 @@ def fetch_root(directory: str) -> Path | None:
     for candidate in (path, *path.parents):
         try:
             if 'rootProject.name = "fetch"' in (candidate / "settings.gradle.kts").read_text():
-                return candidate
+                return candidate.resolve()
         except OSError:
             continue
     return None
@@ -174,9 +176,12 @@ class Settings:
         return (
             self.is_usual
             and os.path.realpath(process.args[0]) == self.java
-            and {option for option in self.options if option.startswith("-X")} <= set(process.args)
+            and self.share_options(process)
             and any(f"kotlin-compiler-embeddable-{self.kotlin}.jar" in argument for argument in process.args)
         )
+
+    def share_options(self, process: Process) -> bool:
+        return {option for option in self.options if option.startswith("-X")} <= set(process.args)
 
 
 # --- Gradle's daemons ----------------------------------------------------------------------
@@ -268,6 +273,20 @@ class Machine:
 # --- Counting ------------------------------------------------------------------------------
 
 
+def filesystem(directory: Path) -> str | None:
+    """The device [directory] is on as /proc/locks names it, which on Btrfs is not what stat says."""
+    try:
+        mounts = [line.split() for line in (PROC / "self/mountinfo").read_text().splitlines()]
+    except OSError:
+        return None
+    holding = [mount for mount in mounts if directory.resolve().is_relative_to(mount[4])]
+    if not holding:
+        return None
+    # Of several mounted on the same place, the last one is seen.
+    major, minor = max(enumerate(holding), key=lambda found: (len(found[1][4]), found[0]))[1][2].split(":")
+    return f"{int(major):02x}:{int(minor):02x}"
+
+
 def building() -> dict[Path, str]:
     """The Fetch runs that hold a slot of the shared queue and will build, or do: their notes by checkout.
 
@@ -279,7 +298,9 @@ def building() -> dict[Path, str]:
         locks = (PROC / "locks").read_text()
     except OSError:
         return {}
-    held = {int(inode) for inode in re.findall(r"^\d+: FLOCK .*? \w+:\w+:(\d+) ", locks, re.MULTILINE)}
+    device = filesystem(directory)
+    listed = re.findall(r"^\d+: FLOCK .*? (\w+:\w+):(\d+) ", locks, re.MULTILINE)
+    held = {int(inode) for on, inode in listed if device in (None, on)}
     found = {}
     for lock in sorted(directory.glob("slot-*.lock")):
         try:
@@ -309,21 +330,22 @@ class Count:
         return self.have >= self.need
 
     def __str__(self) -> str:
-        return f"{gb(self.have)} of {gb(self.need)} GB"
+        return f"{gb(max(self.have, 0))} of {gb(self.need)} GB"
 
 
 def gb(megabytes: float) -> str:
     return f"{megabytes / 1024:.1f}"
 
 
-def needed() -> int:
+def needed(command: str) -> int:
     chosen = os.environ.get("FETCH_BUILD_MEMORY_MB")
     if chosen is not None:
         if not re.fullmatch(r"\d+", chosen):
             raise e2e.Failure("FETCH_BUILD_MEMORY_MB must be a number of megabytes; 0 turns the check off.")
         return int(chosen)
     total = e2e.memory_mb("meminfo", "MemTotal")
-    return NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
+    need = NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
+    return max(need, MIN_WITH_EMULATOR_MB) if command == "e2e" else need
 
 
 def count(machine: Machine, settings: Settings, need: int, command: str) -> Count:
@@ -332,6 +354,10 @@ def count(machine: Machine, settings: Settings, need: int, command: str) -> Coun
     lines = [f"  {gb(have)} GB is available"]
     # One Kotlin daemon to a build, those that build first.
     kotlin = sorted((process for process in machine.kotlin if settings.fit_kotlin(process)), key=lambda p: p.memory)
+    # Between two compilations nothing tells whose a Kotlin daemon is, so none counts while another
+    # project builds that could be using them.
+    if any(not d.is_idle and d.root is None and settings.share_options(d.process) for d in machine.daemons):
+        kotlin = []
 
     def held(daemon: Daemon | None) -> int:
         """What a build's daemons hold of what it may come to: no more than that is ever given back."""
@@ -355,7 +381,7 @@ def count(machine: Machine, settings: Settings, need: int, command: str) -> Coun
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
     own = idle.pop(0) if idle else None
-    # Used by a program we know nothing of, a Kotlin daemon is not ours to count on.
+    # Nor does one that something is connected to now.
     kotlin = [process for process in kotlin if not is_connected(process.pid)]
     if taken := held(own):
         have += taken
@@ -380,7 +406,8 @@ class Watch:
     wrapper, for three hours. (It ends what is left over of several that do fit by itself.) One is
     stopped only after WATCH seconds in which it was idle by its own log, with no process of its
     own but Kotlin's daemon, nothing connected to either and next to no CPU time used by either, and
-    only if Fetch alone has ever used it. All of it is looked at once more right before. A build
+    only if Fetch alone has ever used it, none of whose runs that hold a slot may be about to build
+    with it. All of it is looked at once more right before. A build
     that would still connect in the instant between is given another daemon by Gradle's client.
     """
 
@@ -393,6 +420,7 @@ class Watch:
             daemon.is_idle
             and daemon.users()
             and all(daemon.users())
+            and not set(daemon.users()) & set(building())
             and not self.settings.fit_gradle(daemon.process)
             and all(child in kotlin for child in daemon.children)
             and not any(is_connected(process.pid) for process in (daemon.process, *daemon.children))
@@ -479,7 +507,7 @@ def main(arguments: list[str]) -> int:
     waited = int(rest.pop(0)) if step == "wait" else 0
     command = rest[0]
     try:
-        need = needed()
+        need = needed(command)
         if need == 0 or e2e.memory_mb("meminfo", "MemAvailable") is None:
             return 0
         settings = Settings(rest[1:])

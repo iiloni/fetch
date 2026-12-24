@@ -154,6 +154,32 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.connect(101)
         self.assertEqual(self.have(), 8)
 
+    def test_no_kotlin_daemon_counts_while_another_project_may_use_it(self):
+        self.machine.kotlin(101, 3)
+        self.machine.gradle(100, 4, self.foreign, state="busy", options=("-Xmx1g",))
+        self.assertEqual(self.have(), 11)
+        self.machine.gradle(102, 4, self.foreign, state="busy")
+        self.assertEqual(self.have(), 8)
+
+    def test_a_checkout_reached_through_a_link_is_one_run(self):
+        link = self.tmp / "link"
+        link.symlink_to(self.other)
+        self.machine.set_available(20)
+        self.machine.gradle(100, 6, self.other, state="busy")
+        self.take_slot(1, f"check in {link} since 00:10")
+        self.assertEqual(self.have(), 16)
+
+    def test_a_lock_of_the_same_number_elsewhere_is_no_slot(self):
+        lock = self.turn / "slot-1.lock"
+        lock.write_text(f"check in {self.other} since 00:10\n")
+        self.assertEqual(memory.building(), {})
+        (self.machine.proc / "locks").unlink()
+        for device, expected in (("fe:7b", []), (memory.filesystem(self.turn), [self.other.resolve()])):
+            (self.machine.proc / "locks").write_text(
+                f"1: FLOCK  ADVISORY  WRITE 5 {device}:{lock.stat().st_ino} 0 EOF\n"
+            )
+            self.assertEqual(list(memory.building()), expected)
+
     def test_a_run_about_to_build_is_given_the_idle_daemon_first(self):
         self.machine.set_available(20)
         self.machine.gradle(100, 6, self.other)
@@ -199,6 +225,12 @@ class BuildMemoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
         self.machine.set_available(7.9)
         self.assertEqual(self.run_main("check", "check")[0], memory.NOT_ENOUGH)
+
+    def test_an_emulator_needs_its_share_on_a_small_machine_too(self):
+        self.machine.total_gb = 10
+        self.machine.set_available(6)
+        self.assertEqual(self.run_main("check", "check")[0], 0)
+        self.assertEqual(self.run_main("check", "e2e")[0], memory.NOT_ENOUGH)
 
     def test_a_machine_that_does_not_tell_its_memory_has_enough(self):
         (self.machine.proc / "meminfo").unlink()
@@ -271,6 +303,7 @@ class BuildMemoryTest(unittest.TestCase):
             "is connected to over IPv4": lambda pid: self.machine.connect(pid, "tcp"),
             "uses the CPU": lambda pid: self.machine.gradle(pid, 5, options=("-Xmx4g",), ticks=500),
             "has a worker": lambda pid: self.machine.process(90_000_001, ["java", "worker"], 1, parent=pid),
+            "is about to be used": lambda pid: self.take_slot(1, f"check in {self.other} since 00:10"),
             "cannot be read": lambda pid: shutil.rmtree(self.machine.gradle_home / "daemon"),
             "cannot be told": lambda pid: (self.machine.proc / "net/tcp6").unlink(),
         }.items():
@@ -280,6 +313,7 @@ class BuildMemoryTest(unittest.TestCase):
                 self.machine.end(pid)
                 with contextlib.suppress(FileNotFoundError):
                     self.machine.end(90_000_001)
+                (self.turn / "slot-1.lock").write_text("")
 
     def test_only_a_daemon_of_fetch_alone_that_does_not_fit_is_stopped(self):
         self.machine.gradle(100, 5, self.here)

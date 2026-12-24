@@ -354,6 +354,8 @@ class Build:
         command = [str(ROOT / "gradlew"), "-p", str(ROOT), *GRADLE_TASKS, f"-Pfetch.abi={ABI}"]
         self.process = subprocess.Popen(
             command,
+            # Which Gradle's daemon notes as whose build it is.
+            cwd=ROOT,
             stdin=subprocess.DEVNULL,
             # Nothing it is asked to do needs a device. Should that change, not the phone.
             env={**os.environ, "ANDROID_SERIAL": serial},

@@ -26,9 +26,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Only the latest commit is worth an emulator. An unrelated label gets its own group, so it does
-  # not cancel a run.
-  group: e2e-${{ github.event.label && github.event.label.name != 'run e2e' && github.run_id || github.ref }}
+  # Only the latest commit is worth an emulator. What does not ask for a run gets its own group, so
+  # an unrelated label, or a push once `run e2e` is off, does not cancel one.
+  group: >-
+    e2e-${{ ((github.event_name == 'pull_request' &&
+    !contains(github.event.pull_request.labels.*.name, 'run e2e')) ||
+    (github.event.label && github.event.label.name != 'run e2e')) && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:

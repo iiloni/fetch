@@ -151,7 +151,7 @@ class LabelTest(unittest.TestCase):
         return bool(evaluate(self.e2e["jobs"]["e2e"]["if"], github))
 
     def group(self, workflow, github):
-        name, expression = re.fullmatch(r"(\w+-)(\$\{\{.*\}\})", workflow["concurrency"]["group"]).groups()
+        name, expression = re.fullmatch(r"(\w+-)(\$\{\{.*\}\})", workflow["concurrency"]["group"], re.DOTALL).groups()
         return f"{name}{evaluate(expression, github)}"
 
     def test_the_label_runs_the_tests_now_and_on_later_pushes(self):
@@ -174,6 +174,9 @@ class LabelTest(unittest.TestCase):
                 other = pull_request("labeled", "run e2e", label, changed=label)
                 self.assertFalse(self.runs(other))
                 self.assertEqual(self.group(self.e2e, other), "e2e-7")
+
+    def test_a_push_without_the_label_leaves_a_run_that_has_begun(self):
+        self.assertEqual(self.group(self.e2e, pull_request("synchronize", "maintenance")), "e2e-7")
 
     def test_main_and_runs_by_hand_stay(self):
         for name in ("push", "workflow_dispatch"):

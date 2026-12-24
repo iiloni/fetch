@@ -22,7 +22,8 @@ HAS_FLOCK = shutil.which("flock") is not None
 
 FAKE_GRADLEW = r"""#!/usr/bin/env bash
 root=$(cd "$(dirname "$0")" && pwd)
-touch "$root/started"
+pwd -P >"$root/started.new"
+mv "$root/started.new" "$root/started"
 until [[ -e $root/finish ]]; do sleep 0.05; done
 """
 
@@ -340,6 +341,11 @@ class TurnsTest(unittest.TestCase):
         companions[1].finish()
         self.machine.set_available(20)
         self.building(run)
+
+    def test_gradle_is_told_the_checkout_wherever_a_run_was_started(self):
+        run = self.start("first")
+        self.building(run)
+        self.assertEqual((run.repo / "started").read_text().strip(), str(run.repo.resolve()))
 
     def test_a_run_killed_while_it_waits_for_memory_leaves_nothing_behind(self):
         self.machine.set_available(5)

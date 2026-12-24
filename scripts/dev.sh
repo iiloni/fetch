@@ -5,8 +5,10 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
+# From the checkout, whatever directory this was called from: Gradle's daemon notes that one as whose
+# build it is, which build-memory.py goes by.
 gradle() {
-    "$repo_root/gradlew" -p "$repo_root" "$@"
+    (cd "$repo_root" && exec "$repo_root/gradlew" -p "$repo_root" "$@")
 }
 
 require_toolchain() {

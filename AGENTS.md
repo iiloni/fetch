@@ -558,8 +558,8 @@ timeout or run them in the background.
 - Assign the PR to its creator (`gh pr create --assignee @me`). Add a small set of existing
   descriptive labels: `enhancement`, `bug`, `documentation`, `accessibility` or
   `maintenance` (CI, build tooling, dependencies, refactoring, test infrastructure). Do not
-  create labels. Label edits neither restart CI nor authorize merging; only `run e2e` and
-  `merge on pass` start anything.
+  create labels. Label edits neither restart CI nor authorize merging; only `run e2e`,
+  `merge on pass` and `ai review` start anything.
 - Write the body with `.github/pull_request_template.md` (`## Change`, `## Validation`,
   `## Review notes`), for a reviewer who has not seen the conversation: lead with what the
   change enables, then the validation you actually ran and its results, then material risks.

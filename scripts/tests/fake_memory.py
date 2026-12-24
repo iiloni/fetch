@@ -21,6 +21,8 @@ class FakeMachine:
         # The locks are real, those of the private directory the tests queue in.
         if Path("/proc/locks").exists():
             (self.proc / "locks").symlink_to("/proc/locks")
+            (self.proc / "self").mkdir()
+            (self.proc / "self/mountinfo").symlink_to("/proc/self/mountinfo")
         self.set_available(available_gb)
         self.env = {"FETCH_PROC": str(self.proc), "GRADLE_USER_HOME": str(self.gradle_home)}
 
