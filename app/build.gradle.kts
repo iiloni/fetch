@@ -118,6 +118,9 @@ android {
                 .toInt()
         versionCode = fetchVersionCode.get()
         versionName = fetchVersionName.get()
+        // The end-to-end tests (src/androidTest). Run them with `./scripts/dev.sh e2e` alone:
+        // Gradle's connected tests run on every attached device and uninstall the app after.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     flavorDimensions += "channel"
@@ -251,4 +254,10 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.compose.ui.test.junit4)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
 }

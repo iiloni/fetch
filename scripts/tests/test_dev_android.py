@@ -110,6 +110,7 @@ class Harness:
             "FAKE_ADB_LOG": str(self.tmp / "adb.log"),
             "FAKE_ADB_DEVICES": "phone-1",
             "TMPDIR": str(self.tmp),
+            "XDG_CACHE_HOME": str(self.tmp / "cache"),
         }
         self.env.pop("ANDROID_SERIAL", None)
 
@@ -220,6 +221,19 @@ class AndroidDeviceSelectionTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_installed_on("emulator-5580")
+
+    def test_an_end_to_end_runs_emulator_is_used_only_when_named(self):
+        record = self.h.tmp / "cache/fetch-e2e/0123456789/emulator.json"
+        record.parent.mkdir(parents=True)
+        record.write_text('{"pid": 1, "serial": "emulator-5554", "started": "1"}')
+
+        self.assert_refused(self.select("emulator-5554"))
+        self.assertEqual(self.select("emulator-5554 emulator-5580").returncode, 0)
+        self.assert_installed_on("emulator-5580")
+
+        (self.h.tmp / "adb.log").unlink()
+        self.assertEqual(self.select("emulator-5554", "--target", "emulator-5554").returncode, 0)
+        self.assert_installed_on("emulator-5554")
 
     def test_no_device_is_an_error(self):
         result = self.select("")

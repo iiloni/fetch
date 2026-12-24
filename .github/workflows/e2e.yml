@@ -1,0 +1,61 @@
+name: End-to-end
+
+# Fetch with the real engine on an emulator. Never required for merging and not part of CI's
+# `check` or `validation`: it says that something broke, on main or on a branch it is run for.
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: Only tests whose Class#name contains this
+        default: ''
+      repeat:
+        description: How many times to run them
+        default: '1'
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**', 'branding/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only the latest commit is worth an emulator.
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Reads the caches CI's runs on main write; its own would only push those out.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: Allow the runner's user to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Android SDK packages
+        run: >-
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"
+          platform-tools emulator "system-images;android-36;google_apis;x86_64"
+      - name: Run the tests
+        env:
+          FILTER: ${{ inputs.filter }}
+          REPEAT: ${{ inputs.repeat || '1' }}
+        run: ./scripts/dev.sh e2e --repeat "$REPEAT" ${FILTER:+"$FILTER"}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: e2e-reports
+          path: app/build/reports/e2e/
+          retention-days: 7

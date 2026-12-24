@@ -1,0 +1,308 @@
+package org.iloni.fetch.e2e
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.InputDevice
+import android.view.MotionEvent
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+import androidx.core.net.toUri
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import org.iloni.fetch.AppContainer
+import org.iloni.fetch.MainActivity
+import org.iloni.fetch.appContainer
+import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionState
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * Drives the installed Fetch as a user does: real touches on the real screen, found through
+ * accessibility ([UiDevice]), with its own clock and animations. The tests run in Fetch's
+ * process, so they can also read what the engine reports ([container]), but only to wait and to
+ * check, never to act.
+ *
+ * Nothing here sleeps for a fixed time: [await] polls for a condition up to a limit. A failure
+ * leaves a screenshot, the accessibility tree and the browser's state for `dev.sh e2e` to collect.
+ */
+class FetchDriver : TestWatcher() {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context: Context = instrumentation.targetContext
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    /** Whether [open] has started Fetch: there is no browser to ask about before. */
+    private var isLaunched = false
+
+    val container: AppContainer get() = context.appContainer
+    val session: EngineSession? get() = container.browser.session.value
+    val page: EngineSessionState get() = session?.state?.value ?: EngineSessionState()
+
+    /** How far down the page is scrolled, in its own pixels. */
+    val scrollY: Int get() = session?.scroll?.value?.scrollY ?: 0
+    val width: Int get() = device.displayWidth
+    val height: Int get() = device.displayHeight
+
+    override fun starting(description: Description) {
+        // UI Automator otherwise waits up to ten seconds for a quiet screen before every step,
+        // which a page or a progress bar may never give it. Waiting is [await]'s.
+        Configurator.getInstance().waitForIdleTimeout = 0
+    }
+
+    override fun failed(
+        e: Throwable,
+        description: Description,
+    ) {
+        val directory = checkNotNull(context.getExternalFilesDir(EVIDENCE)).apply { mkdirs() }
+        runCatching {
+            File(directory, "screenshot.png").outputStream().use {
+                screenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        runCatching { device.dumpWindowHierarchy(File(directory, "screen.xml")) }
+        runCatching {
+            File(directory, "state.txt").writeText(
+                "$page\n${session?.scroll?.value}\n${session?.findState?.value}\n${container.browser.tabs.value}\n",
+            )
+        }
+    }
+
+    // Getting around
+
+    /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn and named. */
+    fun open(url: String) {
+        val before = if (isLaunched) session else null
+        val launch = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        if (!isLaunched) {
+            // The activity makes the browser, on its thread and with the link in hand. Asking for it
+            // any earlier would make it here, which users never see.
+            checkNotNull(launch.waitForActivityWithTimeout(TIMEOUT_MS)) { "Fetch did not start" }
+            isLaunched = true
+        }
+        instrumentation.removeMonitor(launch)
+        // The tab showing until then may well be at the same address.
+        await("a new tab is showing") { session != null && session !== before }
+        awaitPage(url)
+    }
+
+    /** Waits until [url] has loaded in the active tab, has its title and its surface shows it. */
+    fun awaitPage(url: String) =
+        await("$url is loaded and drawn") {
+            val page = page
+            page.url == url && !page.isLoading && page.title.isNotEmpty() && session?.surfacePainted?.value == true
+        }
+
+    /** Leaves Fetch for the home screen. */
+    fun leave() {
+        device.pressHome()
+        await("Fetch is out of sight") { !device.hasObject(By.pkg(context.packageName)) }
+    }
+
+    /** Opens Fetch from its launcher icon. */
+    fun comeBack() {
+        val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        context.startActivity(launch)
+        await("Fetch is on screen") { device.hasObject(By.pkg(context.packageName)) }
+    }
+
+    /** Gives the display another size and density, as folding a phone does. */
+    fun resizeDisplay(
+        width: Int,
+        height: Int,
+        density: Int,
+    ) {
+        device.executeShellCommand("wm size ${width}x$height")
+        device.executeShellCommand("wm density $density")
+        await("the display is ${width}x$height") { this.width == width && this.height == height }
+    }
+
+    // Touches
+
+    fun tap(selector: BySelector) {
+        var bounds: Rect? = null
+        var looks = 0
+        // Menus and sheets grow into place, and the bar moves with the keyboard: only a control that
+        // has come to rest is tapped. Fetch's main thread answers each look, so frames that take
+        // long do not pass for rest.
+        await("$selector is on screen and at rest") {
+            val found = device.findObject(selector)?.visibleBounds?.takeUnless { it.isEmpty }
+            looks = if (found != null && found == bounds) looks + 1 else 0
+            bounds = found
+            looks >= LOOKS_AT_REST
+        }
+        bounds?.let { touch(it.centerX(), it.centerY()) }
+    }
+
+    /** Taps the page at a place given as shares of the screen. */
+    fun tapPage(
+        x: Float,
+        y: Float,
+    ) {
+        touch((width * x).toInt(), (height * y).toInt())
+    }
+
+    /**
+     * A finger down and up again at once, both sent before Fetch gets to either. [UiDevice.click]
+     * waits for it in between, which on a slow device makes a tap into holding.
+     */
+    private fun touch(
+        x: Int,
+        y: Int,
+    ) {
+        val up = SystemClock.uptimeMillis()
+        val down = up - TAP_MS
+        for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
+            val event = MotionEvent.obtain(down, time, action, x.toFloat(), y.toFloat(), 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
+            event.recycle()
+        }
+    }
+
+    /** Drags a finger down the middle of the page, from and to shares of the screen's height. */
+    fun dragPage(
+        from: Float,
+        to: Float,
+        steps: Int = 40,
+    ) {
+        device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
+    }
+
+    /** Puts [text] in the field called [label], once it has the focus, and waits for the keyboard. */
+    fun type(
+        label: BySelector,
+        text: String,
+    ) {
+        // Compose describes a field on a node inside the one that can be typed in.
+        val field = By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
+        await("$label takes text") {
+            val found = device.findObject(field)
+            found?.text = text
+            found != null
+        }
+        // It comes a while after the focus, and what is under it moves out of its way.
+        val keyboard = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        awaitShown(By.pkg(keyboard.substringBefore('/')))
+    }
+
+    fun shows(selector: BySelector): Boolean = device.hasObject(selector)
+
+    fun awaitShown(selector: BySelector) = await("$selector is on screen") { shows(selector) }
+
+    // What things are called
+
+    fun string(
+        @StringRes id: Int,
+        vararg arguments: Any,
+    ): String = context.getString(id, *arguments)
+
+    fun plural(
+        @PluralsRes id: Int,
+        count: Int,
+    ): String = context.resources.getQuantityString(id, count, count)
+
+    /** Fetch's control described as [id] to assistive technology. */
+    fun described(
+        @StringRes id: Int,
+        vararg arguments: Any,
+    ): BySelector = described(string(id, *arguments))
+
+    fun described(description: String): BySelector = By.pkg(context.packageName).desc(description)
+
+    fun labelled(
+        @StringRes id: Int,
+    ): BySelector = labelled(string(id))
+
+    fun labelled(text: String): BySelector = By.pkg(context.packageName).text(text)
+
+    // What is on the glass
+
+    fun screenshot(): Bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "No screenshot" }
+
+    /**
+     * Whether the screen really shows [color] across the page: at places between the status bar
+     * and the bar, read from the display's own pixels.
+     */
+    fun pageShows(color: Int): Boolean {
+        val screen = screenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return PAGE_POINTS.all { (x, y) ->
+            screen.getPixel((screen.width * x).toInt(), (screen.height * y).toInt()).isCloseTo(color)
+        }
+    }
+
+    fun awaitPageShows(color: Int) = await("the page is drawn in #%06X".format(color and 0xFFFFFF)) { pageShows(color) }
+
+    // Waiting
+
+    /** Polls until [condition] holds, or fails after [timeoutMs] saying [what] never happened. */
+    fun await(
+        what: String,
+        timeoutMs: Long = TIMEOUT_MS,
+        condition: () -> Boolean,
+    ) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (!holds(condition)) {
+            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("Not within $timeoutMs ms: $what. $page")
+            SystemClock.sleep(POLL_MS)
+        }
+    }
+
+    /** Fails if [condition] stops holding at any time in the next [durationMs]. */
+    fun staysTrue(
+        what: String,
+        durationMs: Long,
+        condition: () -> Boolean,
+    ) {
+        val end = SystemClock.uptimeMillis() + durationMs
+        while (SystemClock.uptimeMillis() < end) {
+            if (!condition()) throw AssertionError("No longer true: $what. $page")
+            SystemClock.sleep(POLL_MS)
+        }
+    }
+
+    /** What was found may be gone by the time it is asked: then the answer is not yet. */
+    private fun holds(condition: () -> Boolean): Boolean =
+        try {
+            condition()
+        } catch (_: StaleObjectException) {
+            false
+        }
+
+    private fun Int.isCloseTo(other: Int): Boolean =
+        abs(Color.red(this) - Color.red(other)) <= COLOR_TOLERANCE &&
+            abs(Color.green(this) - Color.green(other)) <= COLOR_TOLERANCE &&
+            abs(Color.blue(this) - Color.blue(other)) <= COLOR_TOLERANCE
+
+    private companion object {
+        /** Where the harness looks for a failure's evidence (scripts/e2e.py). */
+        const val EVIDENCE = "e2e"
+
+        /** Generous, for a slow CI host: a passing test never waits this long. */
+        const val TIMEOUT_MS = 60_000L
+        const val POLL_MS = 50L
+        const val TAP_MS = 60L
+        const val LOOKS_AT_REST = 5
+        const val COLOR_TOLERANCE = 12
+
+        /**
+         * Above the bar and the banner over it: offline, as the tests are, Fetch says that uBlock
+         * Origin is waiting for a connection.
+         */
+        val PAGE_POINTS = listOf(0.1f to 0.2f, 0.9f to 0.2f, 0.5f to 0.35f, 0.1f to 0.5f, 0.9f to 0.5f)
+    }
+}
