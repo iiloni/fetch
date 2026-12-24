@@ -121,7 +121,7 @@ class BookmarksSheetTest {
         compose.onNodeWithTag(BOOKMARK_TITLE_FIELD_TAG).performTextInput("Gecko")
         compose.onNodeWithTag(BOOKMARK_URL_FIELD_TAG).performTextInput("mozilla.github.io/geckoview/")
         compose.onNodeWithTag(BOOKMARK_FOLDER_FIELD_TAG).assert(hasText("Work"))
-        compose.onNodeWithText("Pin to New Tab Page").performClick()
+        compose.onNodeWithText("Pin to new tab page").performClick()
         compose.onNodeWithText("Save").performClick()
         compose.waitForIdle()
 
@@ -366,11 +366,11 @@ class BookmarksSheetTest {
     fun pinsAndUnpinsFromTheList() {
         showSheet()
 
-        compose.onNodeWithContentDescription("Pin Mozilla to New Tab Page").performClick()
+        compose.onNodeWithContentDescription("Pin Mozilla to new tab page").performClick()
         compose.waitForIdle()
         assertEquals(listOf("https://www.mozilla.org/"), shortcuts.state.value.map { it.url })
 
-        compose.onNodeWithContentDescription("Unpin Mozilla from New Tab Page").performClick()
+        compose.onNodeWithContentDescription("Unpin Mozilla from new tab page").performClick()
         compose.waitForIdle()
         assertTrue(shortcuts.state.value.isEmpty())
     }
@@ -378,7 +378,7 @@ class BookmarksSheetTest {
     @Test
     fun aPinMovesWithAnEditedAddress() {
         showSheet()
-        compose.onNodeWithContentDescription("Pin Mozilla to New Tab Page").performClick()
+        compose.onNodeWithContentDescription("Pin Mozilla to new tab page").performClick()
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Edit Mozilla").performClick()
@@ -438,7 +438,7 @@ class BookmarksSheetTest {
 
         compose.onNodeWithContentDescription("Add bookmark").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("Edit Mozilla").assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithContentDescription("Pin Mozilla to New Tab Page").assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("Pin Mozilla to new tab page").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("Edit folder Work").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithContentDescription("More options").assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag(LIBRARY_SEARCH_TAG).assertHeightIsAtLeast(48.dp)

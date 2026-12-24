@@ -468,6 +468,7 @@ fun BrowserBar(
                 onNewTab = actions.onNewTab,
                 onSwipeUp = gestures.up?.onPerform,
                 onSwipeUpHold = gestures.upHold?.onPerform,
+                upFollower = gestures.upFollower,
             )
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
         val stripFace = rememberGraphicsLayer()
@@ -551,6 +552,7 @@ fun BrowserBar(
                 hasPrevious = sideSwipes?.previous != null,
                 hasNext = sideSwipes?.next != null,
                 follower = sideSwipes?.follower,
+                upFollower = gestures.upFollower,
                 yields = { lift?.isHolding == true },
             ) { swipe ->
                 when (swipe) {

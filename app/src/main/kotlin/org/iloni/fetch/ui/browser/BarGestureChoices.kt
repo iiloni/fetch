@@ -19,6 +19,7 @@ import org.iloni.fetch.ui.bar.BarGestureActions
 import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.PillSwipeFollower
 import org.iloni.fetch.ui.bar.SideSwipes
+import org.iloni.fetch.ui.bar.SwipeUpFollower
 import org.iloni.fetch.ui.settings.SettingsPage
 
 /** What the bar's gestures do beyond the controller's own calls. */
@@ -48,6 +49,8 @@ internal class GestureHooks(
     /** Move with a swipe between tabs, and with one through the history. */
     val tabFollower: PillSwipeFollower,
     val historyFollower: PillSwipeFollower,
+    /** Takes the page into the tab switcher with a swipe up. */
+    val upFollower: SwipeUpFollower,
 )
 
 /**
@@ -89,11 +92,16 @@ internal fun barGestureActions(
                 }
             },
         up = swipeUp(gestures.swipeUp(unfolded), tabs, hooks),
+        upFollower = hooks.upFollower.takeIf { gestures.swipeUp(unfolded) == SwipeUp.DragToTabs },
         upHold = swipeUp(gestures.swipeUpHold(unfolded), tabs, hooks),
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
         holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
-        holdMenu = barShortcut(gestures.holdMenu, actions, controller, hooks),
+        holdMenu =
+            when (val shortcut = gestures.holdMenu.shortcut) {
+                null -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
+                else -> barShortcut(shortcut, actions, controller, hooks)
+            },
         holdMiniPill =
             when (val shortcut = gestures.holdMiniPill.shortcut) {
                 // Needs no page, as a tap on the full bar's address does not.
@@ -117,8 +125,8 @@ private fun swipeUp(
     hooks: GestureHooks,
 ): GestureAction? =
     when (choice) {
-        // Assistive technology has these two on the bar already.
-        SwipeUp.TabSwitcher -> GestureAction(label = null, hooks.onTabs)
+        // Assistive technology has these on the bar already. Where the page cannot follow, letting go opens the tabs.
+        SwipeUp.TabSwitcher, SwipeUp.DragToTabs -> GestureAction(label = null, hooks.onTabs)
 
         SwipeUp.EditAddress -> GestureAction(label = null, hooks.onEditAddress)
 

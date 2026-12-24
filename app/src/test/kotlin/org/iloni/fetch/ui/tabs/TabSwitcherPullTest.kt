@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.TabGroup
@@ -114,6 +115,19 @@ class TabSwitcherPullTest {
         advance(CAUGHT_UP_MS)
     }
 
+    /** The finger [up] above and [across] from where it went down on the bar at [LIFT_X] and [LIFT_Y], in dp. */
+    private fun liftTo(
+        up: Int,
+        across: Int = 0,
+        after: Long = 200,
+    ) {
+        now += after
+        compose.runOnUiThread {
+            pull.lift(Offset(px(across), -px(up)), Offset(px(LIFT_X), px(LIFT_Y)), now, downMillis = 0L)
+        }
+        advance(FRAME_MS)
+    }
+
     private fun letGo(released: Boolean = true): Boolean {
         var opens = false
         compose.runOnUiThread {
@@ -169,6 +183,55 @@ class TabSwitcherPullTest {
         assertEquals(page().left, hero.left, 1f)
         assertEquals(page().width, hero.width, 1f)
         assertFalse("not open", open)
+    }
+
+    @Test
+    fun liftedByItsEndThePageKeepsItUnderTheFinger() {
+        show()
+        liftTo(1)
+        var last = Float.MAX_VALUE
+        for ((up, across) in listOf(60 to 0, 140 to 30, 300 to -60, 520 to 90)) {
+            liftTo(up, across)
+            advance(CAUGHT_UP_MS)
+            val hero = hero()!!
+            val page = page()
+            // As far along the page as it was, though the card has cut the page's end off by then.
+            val held = hero.topLeft.y + px(LIFT_Y) / page.height * hero.height
+            assertEquals("up at $up", px(LIFT_Y - up), held, 2f)
+            val sideways = hero.left + px(LIFT_X) * (hero.width / page.width)
+            assertEquals("across at $up", px(LIFT_X + across), sideways, 2f)
+            assertTrue("it shrinks", hero.width < last - 1f)
+            last = hero.width
+        }
+        // Back down at the bar it is the page again, wherever the finger is sideways.
+        liftTo(-10, across = 90)
+        advance(CAUGHT_UP_MS)
+        assertEquals(page().left, hero()!!.left, 1f)
+        assertEquals(page().bottom, hero()!!.bottom, 1f)
+        assertFalse("not open", open)
+    }
+
+    @Test
+    fun aLiftedPageGoesOnFromTheFingerBothWays() {
+        show()
+        liftTo(1)
+        liftTo(70, across = 40)
+        advance(CAUGHT_UP_MS)
+        var held = hero()!!
+        assertFalse(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+
+        liftTo(1)
+        liftTo(200, across = 40)
+        advance(CAUGHT_UP_MS)
+        held = hero()!!
+        assertTrue(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertTrue(present(TAB_SWITCHER_TAG))
+        assertFalse("the hero has landed", present(TAB_HERO_TAG))
     }
 
     @Test
@@ -415,6 +478,17 @@ class TabSwitcherPullTest {
         assertEquals(0f, pull.pageAway, 0f)
     }
 
+    /** Between two that both let some through, the page would show sharp under a finger that rests there. */
+    @Test
+    fun theBarsGlassIsWholeAllTheWayIntoTheDock() {
+        val transition = TabSwitcherTransition()
+        for (step in 0..100) {
+            runBlocking { transition.progress.snapTo(step / 100f) }
+            assertEquals("at $step%", 1f, maxOf(transition.shellThinness, transition.shellThickness), 0f)
+        }
+        assertEquals("the toggle's alone", 0f, transition.shellThinness, 0f)
+    }
+
     @Test
     fun openedWithoutAPullTheCardsComeTogether() {
         show()
@@ -515,6 +589,8 @@ class TabSwitcherPullTest {
         const val CAUGHT_UP_MS = 500L
         const val GRAB_X = 250
         const val GRAB_Y = 300
+        const val LIFT_X = 200
+        const val LIFT_Y = 860
 
         /** In dp, in a frame: the whole way is some 400. */
         const val MAX_STEP = 60

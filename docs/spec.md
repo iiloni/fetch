@@ -67,7 +67,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -86,7 +86,7 @@ these, to be put anywhere on it.
   one place or the other. Back and Forward leave their floating pill the same way, which goes once both
   have. A single icon left at the top of the menu becomes a row **(default)**.
 - A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
-  in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
+  in private tabs) for a bookmarked or pinned page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
   the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
@@ -117,7 +117,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Find in page | Nothing more: holding it shows its name |
+| Pin page, Find in page | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -242,13 +242,22 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   leans away with the finger as for system Back, and an arrow on a glass disc comes in from the edge it leaves,
   in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
   arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
-- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `New tab` in the mode showing,
-  `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
-  offered only for its bar.
+- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `Drag to all tabs`, `New tab` in the
+  mode showing, `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
+  offered only for its bar. With **Drag to all tabs** the page goes into the tab switcher in the finger's hold, as when it is
+  pulled down (see *Pull down the page*):
+  - From where the swipe turns up, on any form of the bar, the page shrinks and the end of it that the finger has stays
+    under it, up and sideways. The bar stays where it is and turns into the switcher's dock from there. A swipe that went
+    sideways first still changes tab, goes through the history or scrolls the strip, whatever it does after **(default)**.
+  - Letting go past 96 dp, marked by a haptic, or with a flick, opens the switcher; short of that, on the way back down, with
+    a second finger or with Back, the page returns **(default)**.
+  - The new tab page follows as a web page does. Where no page can, with reduced motion or with text selected in the page, it
+    is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
-  creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference.
+  creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference. It is off, and muted in
+  Settings with its choice kept, on a bar whose swipe up is `Drag to all tabs`, which it does not offer itself.
 - **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
@@ -257,7 +266,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
+- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing or any of what holding the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
@@ -265,7 +274,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
   stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
-- **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
+- **Pull down the page**: `Refresh` **(default)**, `Drag to all tabs` or `Off`. With **Drag to all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
     other tabs' cards come in around it and the pill turns into the switcher's dock.
@@ -355,10 +364,10 @@ sit under the thumb: two columns on a phone, and as many more as keep each card 
 rather than growing its cards. Cards close by swiping sideways or with their close control.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
-can open it too, the page under the finger all the way (see *Gestures*).
+or dragging it up from the bar can open it too, the page under the finger all the way (see *Gestures*).
 
 **Back and Forward** fly out past their screen edge as the switcher opens and back in as it closes, in step with it:
-under a finger that pulls the page or a Back gesture, and turning back with it midway **(default)**. A swipe up sends them off
+under a finger that has the page or a Back gesture, and turning back with it midway **(default)**. A plain swipe up sends them off
 from where it lifted them to. They come back as the buttons of the page being returned to, or not at all where there is no
 page to go back in, such as the new tab page. With reduced motion they fade in place.
 
@@ -384,13 +393,19 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 Clean: the **stacked wordmark** (the app icon in use over the "Fetch" lettering), **pinned
 shortcuts** in a grid, and the bar in Editing state ready for input. No
 feeds, news, sponsored tiles or suggestions from the network. Shortcuts are added from the
-menu ("Pin to new tab") or the grid's `+` tile **(default)**. Holding a shortcut lifts it with a haptic:
+menu ("Pin to new tab page", or "Unpin from new tab page" for a page that has one) or the grid's `+`
+tile; a private tab's page can be pinned too, as it can be bookmarked **(default)**. Holding a shortcut lifts it with a haptic:
 let go where it is, it opens to be edited or removed; dragged, it takes another place, the others making
 room as it passes them and the page scrolling by itself near its ends. The order is kept once the finger
 lets go; Back, a second finger or a fold calls the drag off **(default)**. Assistive technology moves a
 shortcut with "Move earlier" and "Move later" instead. An edited shortcut keeps its place. With reduced
 motion the others change place at once. A private tab shows no shortcuts, only what private browsing keeps
 **(default)**.
+
+A shortcut shows its site's icon, or its first letter while Fetch has none. Fetch never goes online for
+one: the letter stays until the site is opened in a regular tab. The icon may come from where the site
+itself sends its visitors (`https`, with or without `www.`, `m.`), never from another site that the address
+redirects to **(default)**.
 
 **A new tab page that is open is used again.** Asking for a new tab, from the menu, the bar, a gesture, the tab
 strip or the tab switcher, shows the one that is there instead of adding another, with the address ready
@@ -438,8 +453,9 @@ Two sheets opened from the menu:
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
   Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
-  and finished downloads). Either clears cached site icons, but for open tabs' sites, and pictures kept for sharing. Open
-  tabs and pinned shortcuts are never cleared **(default)**.
+  and finished downloads). Either also clears pictures kept for sharing and cached site
+  icons, but for the icons of open tabs' and pinned shortcuts' sites. Open tabs and pinned
+  shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers

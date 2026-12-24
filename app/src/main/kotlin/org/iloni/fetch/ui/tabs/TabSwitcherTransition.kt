@@ -4,7 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -43,6 +47,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
@@ -489,6 +495,12 @@ class TabSwitcherTransition internal constructor() {
      */
     internal val shellThickness: Float get() = ramp(fraction, SHELL_THICKEN)
 
+    /**
+     * The thin glass goes only from under whole thick glass. Between two that both let some through, what is behind
+     * them would show sharp, and a finger can keep the page there.
+     */
+    internal val shellThinness: Float get() = 1f - ramp(fraction - SHELL_THICKEN, SHELL_THIN_GONE)
+
     /** The toggle's segments come in once the pill's face has mostly gone. */
     internal val segmentsAlpha: Float get() = ramp(fraction - SEGMENTS_FROM, 1f - SEGMENTS_FROM)
 
@@ -834,7 +846,7 @@ internal fun DockShell(
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { 1f - transition.shellThickness }
+                .fetchGlassFade { transition.shellThinness }
                 .fetchGlass(glass, shape),
         )
         Box(
@@ -935,16 +947,20 @@ internal fun NavigationStandIn(
     }
 }
 
-/** Fills the switcher, with what is inside at [bounds]. */
+/**
+ * Fills the switcher, with what is inside at [bounds], or nowhere without any: placed at no size, a picture that is
+ * drawn unclipped would still show in the corner.
+ */
 private fun Modifier.standsAt(bounds: () -> Rect?): Modifier =
     layout { measurable, constraints ->
-        val at = bounds() ?: Rect.Zero
+        val shown = bounds()
+        val at = shown ?: Rect.Zero
         val placeable =
             measurable.measure(
                 Constraints.fixed(at.width.roundToInt().coerceAtLeast(0), at.height.roundToInt().coerceAtLeast(0)),
             )
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(at.left.roundToInt(), at.top.roundToInt())
+            if (shown != null) placeable.place(at.left.roundToInt(), at.top.roundToInt())
         }
     }
 
@@ -1000,7 +1016,10 @@ private const val EDGE_SLOP = 1f
 private const val FACE_FADE = 0.35f
 
 /** The shell's glass is the toggle's by this much of the way in. */
-private const val SHELL_THICKEN = 0.5f
+private const val SHELL_THICKEN = 0.4f
+
+/** And what it was before has gone from under it this much later. */
+private const val SHELL_THIN_GONE = 0.1f
 
 /** How blurred the pill's face and the toggle's segments are as each fades all the way out. */
 internal val MORPH_BLUR = 10.dp
@@ -1040,3 +1059,16 @@ internal data class PageInsets(
     val top: Int = 0,
     val right: Int = 0,
 )
+
+/** As FetchTopSafeArea keeps the page: below the status bar and clear of what is beside it. */
+@Composable
+internal fun pageInsets(): PageInsets {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val sides = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+    return PageInsets(
+        left = sides.getLeft(density, direction),
+        top = WindowInsets.systemBarsIgnoringVisibility.getTop(density),
+        right = sides.getRight(density, direction),
+    )
+}

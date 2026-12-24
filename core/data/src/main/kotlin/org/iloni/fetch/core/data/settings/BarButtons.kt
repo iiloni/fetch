@@ -17,6 +17,9 @@ enum class BarAction(
     Reload("reload"),
     Share("share"),
     Bookmark("bookmark"),
+
+    /** The open page among the new tab page's shortcuts, or no longer. */
+    PinPage("pin_page"),
     NewTab("new_tab"),
     NewPrivateTab("new_private_tab"),
     Bookmarks("bookmarks"),

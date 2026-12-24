@@ -42,6 +42,7 @@ import org.iloni.fetch.ui.split.splitArea
 import org.iloni.fetch.ui.split.splitPane
 import org.iloni.fetch.ui.tabs.SwitcherPull
 import org.iloni.fetch.ui.tabs.TabPictures
+import org.iloni.fetch.ui.tabs.pageInsets
 import org.iloni.fetch.ui.tabs.recordedFor
 
 /**
@@ -146,7 +147,9 @@ internal fun PageStage(
                             modifier = Modifier.fillMaxSize(),
                             edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
-                            Box(if (isActive && pull != null) blur.recordedFor(pull) else blur) {
+                            // Under Fetch's own page this one is blank, and not what the finger takes.
+                            val isTaken = isActive && !content.showsNewTabPage
+                            Box(if (isTaken && pull != null) blur.recordedFor(pull) else blur) {
                                 EngineSurface(
                                     session = session,
                                     modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
@@ -161,7 +164,11 @@ internal fun PageStage(
                             }
                         }
                     }
-                    if (content.showsNewTabPage) Box(blur) { newTabPage(content, isActive) }
+                    if (content.showsNewTabPage) {
+                        Box(if (isActive && pull != null) blur.recordedFor(pull, beyond = pageInsets()) else blur) {
+                            newTabPage(content, isActive)
+                        }
+                    }
                 }
             }
         }

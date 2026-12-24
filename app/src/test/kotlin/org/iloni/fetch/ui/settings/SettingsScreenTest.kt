@@ -63,6 +63,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
@@ -284,7 +285,8 @@ class SettingsScreenTest {
             choose(SETTINGS_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUp) }
         }
-        for (choice in SwipeUp.entries - SwipeUp.ToggleRows) {
+        // Dragging to the tabs leaves nothing for holding to do, so that is not among its choices.
+        for (choice in SwipeUp.entries - SwipeUp.ToggleRows - SwipeUp.DragToTabs) {
             choose(SETTINGS_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUpHold) }
         }
@@ -296,12 +298,14 @@ class SettingsScreenTest {
         for (choice in BarShortcut.entries - off + off) {
             choose(SETTINGS_HOLD_ADDRESS_TAG, choice)
             choose(SETTINGS_DOUBLE_TAP_TAG, choice)
-            choose(SETTINGS_HOLD_MENU_TAG, choice)
             compose.runOnIdle {
                 assertEquals(choice, current.gestures.holdAddress)
                 assertEquals(choice, current.gestures.doubleTapAddress)
-                assertEquals(choice, current.gestures.holdMenu)
             }
+        }
+        for (choice in MenuHold.entries.reversed()) {
+            choose(SETTINGS_HOLD_MENU_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.holdMenu) }
         }
         for (choice in MiniPillHold.entries.reversed()) {
             choose(SETTINGS_HOLD_MINI_PILL_TAG, choice)
@@ -315,12 +319,32 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun theTwoGesturesThatDragThePageToTheTabsAreCalledTheSame() {
+        show()
+        page(SettingsPage.Toolbar)
+        choose(SETTINGS_PULL_DOWN_TAG, PullDown.TabSwitcher)
+        row(SETTINGS_PULL_DOWN_TAG).assertTextContains("Drag to all tabs")
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(SETTINGS_SWIPE_UP_TAG).assertTextContains("Drag to all tabs")
+    }
+
+    @Test
+    fun onlyTheMenuButtonOffersANewTabHeld() {
+        show()
+        page(SettingsPage.Toolbar)
+        choose(SETTINGS_HOLD_MENU_TAG, MenuHold.NewTab)
+        row(SETTINGS_HOLD_MENU_TAG).assertTextContains("New tab")
+        row(SETTINGS_HOLD_ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_ADDRESS_TAG, MenuHold.NewTab)).assertDoesNotExist()
+    }
+
+    @Test
     fun holdingTheSmallBarStepsAsideForHide() {
         show()
         page(SettingsPage.Toolbar)
         row(SETTINGS_HOLD_MENU_TAG).performClick()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, MiniPillHold.EditAddress)).assertDoesNotExist()
-        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, BarShortcut.Off)).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, MenuHold.Off)).performClick()
         choose(SETTINGS_HOLD_MINI_PILL_TAG, MiniPillHold.EditAddress)
         row(collapseTag(CollapseStrategy.Hide)).performClick()
         row(SETTINGS_HOLD_MINI_PILL_TAG)
@@ -376,6 +400,7 @@ class SettingsScreenTest {
         for (choice in SwipeUp.entries + null) {
             choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(BarGestures(unfoldedSwipeUp = choice), current.gestures) }
+            if (choice == SwipeUp.DragToTabs) continue
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle {
                 assertEquals(
@@ -386,6 +411,48 @@ class SettingsScreenTest {
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
         }
         compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
+    }
+
+    @Test
+    fun holdingASwipeUpIsMutedOnTheBarWhoseSwipeUpDragsToTheTabs() {
+        folds = true
+        show()
+        page(SettingsPage.Toolbar)
+        val reason = "Not used while a swipe up drags to all tabs."
+        choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.NewTab)
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(
+            SETTINGS_SWIPE_UP_TAG,
+        ).assertTextContains("Drag to all tabs").assertTextContains("The page follows your finger.")
+        // What was chosen for it is still there, for when it counts again.
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason).assertTextContains("New tab")
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)
+
+        // A choice of its own for the unfolded bar brings its hold back, and only that one's.
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsEnabled().performClick()
+        compose
+            .onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.DragToTabs))
+            .assertDoesNotExist()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)).performClick()
+        // That goes by the choice of the folded one, which can still be made there.
+        row(SETTINGS_SWIPE_UP_HOLD_TAG)
+            .assertIsEnabled()
+            .assertTextContains("Used only on the unfolded bar while a swipe up drags to all tabs.")
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.Off)
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
+
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsEnabled().assertTextContains("New tab")
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(
+                BarGestures(swipeUpHold = SwipeUp.NewTab, unfoldedSwipeUp = SwipeUp.DragToTabs),
+                current.gestures,
+            )
+        }
     }
 
     @Test

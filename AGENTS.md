@@ -92,11 +92,11 @@ and switcher), beside it for a few seconds the tab the user closed last (`Reopen
 went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
-one on the strip is `Left` to it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
+one on the strip is `Left` to it; a swipe up goes to a `SwipeUpFollower` instead while the choice is `SwipeUp.DragToTabs` and there is a page to follow it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
 Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`), which
 `holdButtons` has as a `GestureAction` for each button on the bar, null with nothing to act on and absent when Off, for `Modifier.holdToName` (`ui/HoldTooltip.kt`) to do it, say what it did (`GestureAction.done`) or only name the button;
 `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
-`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings). As they start: in
+`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings), and a bar whose swipe up is `DragToTabs` has no hold. As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
 `PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
 (`AddressSlide`, off the pages' own strip), with
@@ -104,7 +104,7 @@ Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill stay
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll; holding the tab count opens a new tab in the mode showing.
 Sideways swipes through the history instead have `HistorySwipes` lean the page through the system Back's `BackPreview`,
-with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, and the menu button held, each for a `BarShortcut`, and the mini-pill held for a `MiniPillHold`, those and Edit address, collapsed still after all but that), Find in page (query field, `3/12`
+with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, each for a `BarShortcut`, the menu button held for a `MenuHold` and the mini-pill held for a `MiniPillHold`, those and Edit address, collapsed still after all but that), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
@@ -113,8 +113,8 @@ bar expands without a haptic, and `movedTo` leaves it as it is when the focus mo
 plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
 becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
 refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), or, by the user's choice (`PullDown`), pulling
-the page into the tab switcher instead (`PullToTabs`, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
-finger's way down, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
+the page into the tab switcher instead, or, with `SwipeUp.DragToTabs`, dragging it up there from the bar (`PullToTabs` for both, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
+finger's way, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
 page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and speed on
 letting go; the hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves;
 a flick only counts on a page that had come to rest; it ends at once with a fold, another page or the app being left), the page
@@ -133,7 +133,7 @@ overflow menu (`OverflowMenu`, opened just above the bar's pill with its end ove
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
+new tab, new private tab, Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
 follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
@@ -180,7 +180,7 @@ bar and the room the cards make for it move on one progress (`UndoRoom`), which 
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
-`ShortcutRepository`, opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
+`ShortcutRepository` (`ShortcutGlyph`: the site's icon, found under any of `shortcutIconOrigins`, or the label's letter), opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
 place, the editor opens; dragged, the others make room, the page scrolls at its ends and the order is
 written once on letting go, shown until the repository has it, while Back, a second finger, a fold or the
 shortcut being unpinned meanwhile calls it off; "Move earlier" and "Move later" are the same moves as
@@ -337,7 +337,7 @@ settings, and reloads the page a clear was asked from. Nothing of a private tab 
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
-clearing browsing data clears them but for open regular tabs' sites. `ui/Favicons.kt` draws them
+clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
 `FetchApplication.onTrimMemory` goes through `AppContainer` (which never starts anything for it)
