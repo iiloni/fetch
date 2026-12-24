@@ -213,6 +213,7 @@ class SettingsScreenTest {
     @Test
     fun choosingASearchEngineStoresItAndChecksIt() {
         show()
+        page(SettingsPage.Search)
         row(searchEngineTag(SearchEngines.Google)).assertIsSelected()
         for (engine in SearchEngines.all) {
             row(searchEngineTag(engine)).assertIsDisplayed()
@@ -1103,10 +1104,10 @@ class SettingsScreenTest {
     @Test
     fun eachPageShowsOnlyItsOwnSettings() {
         show()
-        assertOnPage(SettingsPage.Search)
-        row(searchEngineTag(SearchEngines.Google)).assertIsDisplayed()
+        assertOnPage(SettingsPage.Toolbar)
+        row(collapseTag(CollapseStrategy.Center)).assertIsDisplayed()
         for (other in listOf(
-            collapseTag(CollapseStrategy.Center),
+            searchEngineTag(SearchEngines.Google),
             themeTag(ThemeMode.System),
             trackingTag(TrackingProtectionLevel.Standard),
             SETTINGS_ADBLOCK_CHECK_TAG,
@@ -1116,10 +1117,10 @@ class SettingsScreenTest {
             compose.onNodeWithTag(other).assertDoesNotExist()
         }
 
-        page(SettingsPage.Toolbar)
-        assertOnPage(SettingsPage.Toolbar)
-        row(collapseTag(CollapseStrategy.Center)).assertIsDisplayed()
-        compose.onNodeWithTag(searchEngineTag(SearchEngines.Google)).assertDoesNotExist()
+        page(SettingsPage.Search)
+        assertOnPage(SettingsPage.Search)
+        row(searchEngineTag(SearchEngines.Google)).assertIsDisplayed()
+        compose.onNodeWithTag(collapseTag(CollapseStrategy.Center)).assertDoesNotExist()
     }
 
     @Test
@@ -1128,14 +1129,14 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SETTINGS_DOCK_TAG).assertIsDisplayed()
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertDoesNotExist()
 
-        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Search").performClick()
+        compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Toolbar").performClick()
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
         for (each in SettingsPage.entries.filter {
             it.parent == null
         }) {
             compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
         }
-        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).assertIsSelected()
         // The picker sits above the dock, not over it.
         val picker = compose.onNodeWithTag(SETTINGS_PICKER_TAG).fetchSemanticsNode().boundsInRoot
         val dock = compose.onNodeWithTag(SETTINGS_DOCK_TAG).fetchSemanticsNode().boundsInRoot
@@ -1146,6 +1147,22 @@ class SettingsScreenTest {
         assertOnPage(SettingsPage.Tracking)
         compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).assertTextContains("Tracking")
         row(trackingTag(TrackingProtectionLevel.Standard)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theFirstSectionStartsWithToolbarAndEndsWithSearch() {
+        tier = LayoutTier.Expanded
+        show()
+        val listed = listOf(SettingsPage.Toolbar, SettingsPage.Links, SettingsPage.Appearance, SettingsPage.Search)
+        val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing }
+        val tops =
+            (listed + rest).map {
+                compose
+                    .onNodeWithTag(settingsPageTag(it))
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top
+            }
+        assertEquals("from top to bottom", tops.sorted(), tops)
     }
 
     @Test
@@ -1185,6 +1202,7 @@ class SettingsScreenTest {
     fun aTapBesideThePickerPutsItAwayAndDoesNothingElse() {
         settings.current.value = BrowserSettings(searchEngineId = SearchEngines.DuckDuckGo.id)
         show()
+        page(SettingsPage.Search)
         compose.onNodeWithTag(SETTINGS_PAGE_SELECTOR_TAG).performClick()
         compose.onNodeWithTag(SETTINGS_PICKER_TAG).assertIsDisplayed()
 
@@ -1228,15 +1246,15 @@ class SettingsScreenTest {
         }) {
             compose.onNodeWithTag(settingsPageTag(each)).assertIsDisplayed()
         }
-        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsSelected()
-        val column = compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).assertIsSelected()
+        val column = compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).fetchSemanticsNode().boundsInRoot
         val title = compose.onNodeWithTag(SETTINGS_PAGE_TITLE_TAG).fetchSemanticsNode().boundsInRoot
         assertTrue(column.right <= title.left)
 
         compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).performClick()
         assertOnPage(SettingsPage.About)
         compose.onNodeWithTag(settingsPageTag(SettingsPage.About)).assertIsSelected()
-        compose.onNodeWithTag(settingsPageTag(SettingsPage.Search)).assertIsNotSelected()
+        compose.onNodeWithTag(settingsPageTag(SettingsPage.Toolbar)).assertIsNotSelected()
 
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
@@ -1263,7 +1281,7 @@ class SettingsScreenTest {
         page(SettingsPage.About)
         compose.onNodeWithTag(SETTINGS_BACK_TAG).performClick()
         compose.runOnIdle { open = true }
-        assertOnPage(SettingsPage.Search)
+        assertOnPage(SettingsPage.Toolbar)
     }
 
     @Test

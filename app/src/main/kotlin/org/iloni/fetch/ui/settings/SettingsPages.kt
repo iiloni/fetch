@@ -22,13 +22,13 @@ enum class SettingsPage(
     @param:StringRes val label: Int,
     val section: SettingsSection,
 ) {
-    Search(R.string.settings_page_search, SettingsSection.Browsing),
-    Links(R.string.settings_page_links, SettingsSection.Browsing),
     Toolbar(R.string.settings_page_toolbar, SettingsSection.Browsing),
 
     /** The toolbar's buttons and layout, opened from [Toolbar]. */
     ToolbarEditor(R.string.settings_page_toolbar_editor, SettingsSection.Browsing),
+    Links(R.string.settings_page_links, SettingsSection.Browsing),
     Appearance(R.string.settings_page_appearance, SettingsSection.Browsing),
+    Search(R.string.settings_page_search, SettingsSection.Browsing),
     Tracking(R.string.settings_page_tracking, SettingsSection.Privacy),
     AdBlocker(R.string.settings_page_adblock, SettingsSection.Privacy),
     Sites(R.string.settings_page_sites, SettingsSection.Privacy),
