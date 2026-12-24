@@ -532,8 +532,19 @@ timeout or run them in the background.
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
   and `assembleDevDebug`, and downloads what only release builds need, so that main's CI caches it
-  for them. **Must pass before you finish.**
-- `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
+  for them. **It must pass on GitHub for your PR's latest commit before you finish**, which runs it on
+  every push. Do not run it here as a routine: use it only for a failure there that targeted tests do
+  not reproduce. (On trial since December 2026.)
+- **Before you push:** run the unit tests for what you changed (next), then
+  `./scripts/dev.sh format`. For a change to `scripts/`, run its tests directly:
+  `python3 -I -m unittest discover -s scripts/tests -p <file>`.
+- `./scripts/dev.sh test <class or module>...`: some unit tests, as in `test TabGroups
+  AddressResolverTest` or `test core/data`. A class goes by any part of its name, without the package
+  and in whatever module it is, and `.method` picks one test. Without names it runs every module's.
+  Further options go to Gradle.
+- `./scripts/dev.sh lint`: the linters alone.
+- `./scripts/dev.sh gradle <args>` neither queues nor waits for memory. Never run tests or builds with
+  it, nor with `./gradlew`: that is how the host runs out of memory.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
 - `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
   (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
@@ -561,6 +572,8 @@ timeout or run them in the background.
   - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory);
     end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end it once it has
     been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
+  - **It builds first and then queues for the emulator**, and tests what it built: you can go on
+    changing and building the checkout meanwhile.
   - A failure leaves its screenshot, accessibility tree, browser state and logcat in
     `app/build/reports/e2e`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
@@ -607,15 +620,15 @@ timeout or run them in the background.
   failures with the label left in place. If a fix changes the approved functionality or
   design, return the PR to draft, remove the label and obtain renewed approval.
 - **Overnight pre-approval.** When the owner pre-approves epics for unattended work, run a
-  thorough `/code-review` of your PR and address valid findings (re-running
-  `./scripts/dev.sh check` after edits) before adding `merge on pass` yourself. Append the
+  thorough `/code-review` of your PR and address valid findings (with `check` passing on
+  GitHub after the last edit) before adding `merge on pass` yourself. Append the
   notable judgment calls you made to `docs/decisions/overnight-review.md` and summarize them
   in the PR body.
 - A PR does not have to be up to date with `main` to merge. Before merging, look at what
   reached `main` since the branch last included it (`git fetch origin main`, then
   `git diff --stat HEAD...origin/main`). If none of it touches your files or behavior,
   squash-merge as it is (`gh pr merge <number> --squash`; only squash merges are allowed).
-  Otherwise merge `main` into the branch, reconcile, run `check` and push.
+  Otherwise merge `main` into the branch, reconcile, run the tests of what both changed and push.
 - Continue through the squash-merge and verify the PR is merged, then fast-forward the
   primary checkout's `main` and remove the worktree. Opening a PR alone does not complete
   the task. Do not watch `main` CI afterwards, and do not fix a failure that comes from

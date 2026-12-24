@@ -9,7 +9,7 @@ them to PublicSuffixData.kt. See PublicSuffixes.kt for why that is enough.
     update-public-suffixes.py --from FILE   the same, from a list already downloaded
 
 Run it now and then, or when a new top-level domain is missing, then run
-`./scripts/dev.sh check` and commit the result.
+`./scripts/dev.sh test PublicSuffixes AddressResolver` and commit the result.
 """
 
 from __future__ import annotations

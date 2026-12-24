@@ -16,7 +16,7 @@ never downloads fonts at runtime.
 
 `PublicSuffixData.kt` is generated from the Public Suffix List and stays under its license, the
 MPL 2.0; the rest of the module is MIT. Refresh it with `python3 -I scripts/update-public-suffixes.py`,
-which downloads the current list, then run `./scripts/dev.sh check` and commit the result. Fetch
+which downloads the current list, then run `./scripts/dev.sh test PublicSuffixes AddressResolver` and commit the result. Fetch
 never downloads the list at runtime.
 
 The "Fetch" lettering (`app/src/main/res/drawable/fetch_lettering.xml`) is artwork outlined from
