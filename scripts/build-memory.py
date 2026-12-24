@@ -53,7 +53,7 @@ EMULATOR_NEED_MB = 7 * 1024
 EMULATOR_MB = 5 * 1024
 
 # Seconds.
-POLL = 2
+POLL = 2 * e2e.LOOK
 REMIND = 5 * 60
 LIMIT = 60 * 60
 # How long builds leave a waiting emulator its memory. Without that, builds that take over each

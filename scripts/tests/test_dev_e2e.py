@@ -165,6 +165,7 @@ class EndToEndTest(unittest.TestCase):
             "FETCH_TEST_SLOTS": "1",
             "FETCH_PROC": str(self.proc),
             "FETCH_E2E_KVM": str(self.tmp / "kvm"),
+            "FETCH_LOOK": "0.1",
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }

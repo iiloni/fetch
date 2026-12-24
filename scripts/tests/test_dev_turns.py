@@ -364,53 +364,57 @@ class TurnsTest(unittest.TestCase):
         self.building(run)
         self.assertEqual((run.repo / "started").read_text().strip(), str(run.repo.resolve()))
 
-    def test_the_tests_of_some_classes_or_modules_queue_like_all_of_them(self):
-        def source(module: str, name: str, body: str = "@Test fun works() {}"):
-            file = self.tmp / "first" / module / "src/test/kotlin" / f"{name}.kt"
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(f"class {name} {{ {body} }}\n")
+    def with_tests(self, name: str) -> str:
+        """Gives the checkout [name] sources of tests, before a run starts in it."""
+        for module, file, body in (
+            ("app", "TabGroupsTest", "@Test fun works() {}"),
+            ("app", "TabGroupsFixture", ""),
+            ("core/data", "TabGroupsDaoTest", "@Test fun works() {}"),
+            ("core/design", "FetchColorsTest", "@Test fun works() {}"),
+            ("core/engine", "TabGroupsFake", ""),
+        ):
+            path = self.tmp / name / module / "src/test/kotlin" / f"{file}.kt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"class {file} {{ {body} }}\n")
+        return name
 
-        source("app", "TabGroupsTest")
-        source("app", "TabGroupsFixture", body="")
-        source("core/data", "TabGroupsDaoTest")
-        source("core/design", "FetchColorsTest")
-        source("core/engine", "TabGroupsFake", body="")
+    def test_only_the_tests_of_the_classes_or_modules_named_are_run(self):
         app, data, design = ":app:testDevDebugUnitTest", ":core:data:testDebugUnitTest", ":core:design:testDebugUnitTest"
         everything = {"testDevDebugUnitTest": [], "testDebugUnitTest": []}
-        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
         for number, (arguments, expected) in enumerate((
             ([], everything),
             (["--rerun"], {**everything, "--rerun": []}),
-            (["TabGroups"], {app: ["*TabGroups*"], data: ["*TabGroups*"]}),
+            (["TabGroups", "--rerun"], {app: ["*TabGroups*"], data: ["*TabGroups*"], "--rerun": []}),
             (["*TabGroupsTest.a tab moves*", "FetchColors"], {app: ["*TabGroupsTest.a tab moves*"], design: ["*FetchColors*"]}),
             (["core/data", "TabGroups"], {app: ["*TabGroups*"], data: []}),
-            (["Nothing"], None),
-            (["org.iloni.fetch.TabGroupsTest"], None),
         )):
-            with self.subTest(arguments), self.ending_its_runs():
-                repo = self.tmp / "first"
-                shutil.copytree(repo, self.tmp / f"run-{number}")
-                run = self.start(f"run-{number}", "test", *arguments)
-                if expected is None:
-                    self.assertEqual(run.process.wait(timeout=20), 2)
-                    self.assertNotIn("Waiting", run.output)
-                    continue
-                self.says(run, SHARED_WAIT)
-                self.runs[number % 4].finish()
+            with self.subTest(arguments):
+                run = self.start(self.with_tests(f"run-{number}"), "test", *arguments)
                 self.building(run)
-                tasks, last = {}, None
-                for argument in (run.repo / "arguments").read_text().splitlines():
-                    if last == "--tests":
-                        tasks[task].append(argument)
-                    elif argument != "--tests":
+                tasks, given = {}, iter((run.repo / "arguments").read_text().splitlines())
+                for argument in given:
+                    if argument == "--tests":
+                        tasks[task].append(next(given))
+                    else:
                         task = argument
                         tasks[task] = []
-                    last = argument
                 self.assertEqual(tasks, expected)
-                run.finish()
-                (self.runs[number % 4].repo / "finish").unlink()
-                self.runs[number % 4] = self.companion(f"companion-again-{number}")
-                self.building(self.runs[number % 4])
+                self.assertEqual(run.finish(), 0)
+
+    def test_a_name_that_no_test_has_fails_before_any_waiting(self):
+        self.machine.set_available(1)
+        for number, name in enumerate(("Nothing", "TabGroupsFixture", "org.iloni.fetch.TabGroupsTest")):
+            with self.subTest(name):
+                run = self.start(self.with_tests(f"run-{number}"), "test", name)
+                self.assertEqual(run.process.wait(timeout=20), 2)
+                self.assertIn("No test class has '", run.output)
+                self.assertNotIn("Waiting", run.output)
+
+    def test_the_tests_of_one_class_queue_like_all_of_them(self):
+        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
+        run = self.start(self.with_tests("first"), "test", "TabGroups")
+        self.says(run, SHARED_WAIT)
+        self.assertFalse(run.started)
 
     def test_a_run_killed_while_it_waits_for_memory_leaves_nothing_behind(self):
         self.machine.set_available(5)

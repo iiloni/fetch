@@ -79,8 +79,9 @@ TEST_TIMEOUT = 480
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
 # it is ended once unused for UNUSED, enough to change a test and run it again, or at its next pause
 # once that run has waited WAITED in all, however often it is used. Starting another costs a minute.
-# Script tests have shorter minutes.
+# Script tests have shorter minutes, and look around more often than once a second.
 MINUTE = float(os.environ.get("FETCH_E2E_MINUTE") or 60)
+LOOK = float(os.environ.get("FETCH_LOOK") or 1)
 UNUSED = 5 * MINUTE
 WAITED = 15 * MINUTE
 # The first in line holds the turn only for moments while it looks around. Longer is another's turn.
@@ -995,7 +996,7 @@ def reach_for_turn(turn: int, begun: float):
             )
             say(f"Waiting for another emulator to stop ({describe(others)}); only one may run at a time.{until}")
             told = others
-        time.sleep(1)
+        time.sleep(LOOK)
 
 
 # --- What dev.sh calls ---------------------------------------------------------------------
