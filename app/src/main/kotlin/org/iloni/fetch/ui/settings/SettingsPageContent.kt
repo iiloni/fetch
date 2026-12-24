@@ -20,6 +20,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -61,6 +62,10 @@ internal fun SettingsPageBody(
     when (page) {
         SettingsPage.Search -> {
             SearchPage(state.settings, actions)
+        }
+
+        SettingsPage.Links -> {
+            LinksPage(state.settings, actions)
         }
 
         SettingsPage.Toolbar -> {
@@ -135,6 +140,46 @@ private fun SearchPage(
         }
     }
 }
+
+@Composable
+private fun LinksPage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup(
+        title = stringResource(R.string.settings_link_previews_title),
+        footer = stringResource(R.string.settings_link_previews_footer),
+    ) {
+        SettingsChoices {
+            LinkPreviewMode.entries.forEachIndexed { index, mode ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(mode.titleRes),
+                    detail = stringResource(mode.detailRes),
+                    selected = settings.linkPreviews == mode,
+                    onSelect = { actions.onLinkPreviews(mode) },
+                    modifier = Modifier.testTag(linkPreviewsTag(mode)),
+                )
+            }
+        }
+    }
+}
+
+private val LinkPreviewMode.titleRes: Int
+    get() =
+        when (this) {
+            LinkPreviewMode.Off -> R.string.settings_link_previews_off
+            LinkPreviewMode.OtherSites -> R.string.settings_link_previews_other
+            LinkPreviewMode.AllLinks -> R.string.settings_link_previews_all
+        }
+
+private val LinkPreviewMode.detailRes: Int
+    get() =
+        when (this) {
+            LinkPreviewMode.Off -> R.string.settings_link_previews_off_detail
+            LinkPreviewMode.OtherSites -> R.string.settings_link_previews_other_detail
+            LinkPreviewMode.AllLinks -> R.string.settings_link_previews_all_detail
+        }
 
 @Composable
 private fun ToolbarPage(

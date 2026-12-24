@@ -1,6 +1,7 @@
 package org.iloni.fetch.browser
 
 import android.util.Log
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
 import java.util.UUID
@@ -597,13 +599,54 @@ class BrowserController(
         return true
     }
 
-    /** Previews [url] over the active tab, in its browsing mode, in a session of its own. */
-    fun peekAt(url: String) {
+    /** Follows [url], a link in the active tab's page, in that tab, whatever tapping it would do. */
+    fun followLink(url: String) {
+        val session = mutableSession.value ?: return
+        if (LinkKind.of(url) == LinkKind.Web) session.loadLink(url, session)
+    }
+
+    /**
+     * Previews [url] over the active tab, in its browsing mode, in a session of its own. The link is at
+     * [origin], in the window's pixels.
+     */
+    fun peekAt(
+        url: String,
+        origin: Rect? = null,
+    ) {
         val active = mutableTabs.value.activeTab ?: return
-        links.open(url, active.id, active.isPrivate)
+        links.open(url, active.id, active.isPrivate, origin)
+    }
+
+    /** The user tapped [tap] in [tabId]'s page, which has left it to Fetch. */
+    private fun onLinkTapped(
+        tabId: String,
+        isPrivate: Boolean,
+        tap: LinkTap,
+    ) {
+        val session = live[tabId]?.session ?: return
+        when {
+            tabId == mutableTabs.value.activeTabId -> {
+                // A second tap before the preview has covered the page changes nothing.
+                if (links.peek.value == null) {
+                    links.open(tap.url, tabId, isPrivate, tap.bounds, session, tap.sendsReferrer)
+                }
+            }
+
+            // The user has gone on to another tab, but the page is waiting for the link to be followed.
+            tap.opensNewTab -> {
+                openTab(tap.url, isPrivate = isPrivate, parentId = tabId, select = false)
+            }
+
+            else -> {
+                session.loadLink(tap.url, session, tap.sendsReferrer)
+            }
+        }
     }
 
     fun closePeek() = links.close()
+
+    /** The user is done with the peek: as [closePeek], but its page can be seen leaving. */
+    fun dismissPeek() = links.dismiss()
 
     /**
      * Makes the peek a tab, its page live and as it is: nothing loads again. It shows at once, or
@@ -869,6 +912,7 @@ class BrowserController(
         val liveTab = LiveTab(session, job)
         live[tab.id] = liveTab
         session.setDesktopModePolicy { navigation -> wantsDesktop(liveTab, tab.isPrivate, navigation) }
+        session.setOffersLinkPreviews(true)
     }
 
     /** Mirrors a session into its tab, and routes what its pages report. */
@@ -954,6 +998,10 @@ class BrowserController(
             // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
                 if (onScreen) requestDownload(event.request, isPrivate) else event.request.close()
+            }
+
+            is EngineEvent.LinkTapped -> {
+                onLinkTapped(tabId, isPrivate, event.tap)
             }
 
             is EngineEvent.LongPressed -> {

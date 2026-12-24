@@ -63,7 +63,10 @@ import kotlin.math.roundToInt
  * [linkMenuItems] or [imageMenuItems].
  */
 internal class LinkMenuActions(
-    val onPeek: (PageLink) -> Unit,
+    /** Follows the link where it is; null while a tap does just that. */
+    val onOpen: ((PageLink) -> Unit)?,
+    /** The preview comes out of the finger, [at] in the window. */
+    val onPeek: (PageLink, at: Offset) -> Unit,
     val onOpenTab: (PageLink) -> Unit,
     /** Null outside the Expanded tier, which has no split view. */
     val onOpenSplit: ((PageLink) -> Unit)?,
@@ -209,7 +212,7 @@ internal fun LinkMenu(
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = spacing.xs)) {
                 val items =
                     if (chosen == Held.Link) {
-                        link?.let { linkMenuItems(it, actions) }
+                        link?.let { linkMenuItems(it, Offset(hold.x, hold.y), actions) }
                     } else {
                         image?.let { imageMenuItems(it, actions) }
                     }
@@ -275,6 +278,7 @@ private fun imageMenuItems(
 @Composable
 private fun linkMenuItems(
     link: PageLink,
+    at: Offset,
     actions: LinkMenuActions,
 ): List<MenuItem> {
     fun item(
@@ -292,6 +296,7 @@ private fun linkMenuItems(
         tag = tag,
     )
 
+    val open = stringResource(R.string.link_open)
     val peek = stringResource(R.string.link_peek)
     val newTab = stringResource(R.string.link_open_tab)
     val split = stringResource(R.string.link_open_split)
@@ -299,7 +304,8 @@ private fun linkMenuItems(
     val share = stringResource(R.string.link_share)
     return buildList {
         if (link.isWeb) {
-            add(item(peek, FetchIcons.Peek, LINK_PEEK_TAG, actions.onPeek))
+            actions.onOpen?.let { add(item(open, FetchIcons.ArrowForward, LINK_OPEN_TAG, it)) }
+            add(item(peek, FetchIcons.Peek, LINK_PEEK_TAG) { actions.onPeek(it, at) })
             add(item(newTab, FetchIcons.Plus, LINK_NEW_TAB_TAG, actions.onOpenTab))
             actions.onOpenSplit?.let { add(item(split, FetchIcons.SplitView, LINK_SPLIT_TAG, it)) }
         }
@@ -335,6 +341,7 @@ private val FINGER_CLEARANCE = 24.dp
 const val LINK_MENU_TAG = "link_menu"
 const val LINK_MENU_SCRIM_TAG = "link_menu_scrim"
 const val LINK_MENU_URL_TAG = "link_menu_url"
+const val LINK_OPEN_TAG = "link_open"
 const val LINK_PEEK_TAG = "link_peek"
 const val LINK_NEW_TAB_TAG = "link_new_tab"
 const val LINK_SPLIT_TAG = "link_split"
