@@ -237,6 +237,8 @@ fun TabSwitcher(
         }
     }
 
+    // As the bar has it, over the page rather than over the switcher.
+    val pageGlass = FetchTheme.glass
     CompositionLocalProvider(
         LocalFetchGlassState provides rememberHazeState(),
         LocalFetchGlassBlurEnabled provides liveBlur,
@@ -353,7 +355,7 @@ fun TabSwitcher(
             )
             if (transition?.bar != null) {
                 StripStandIn(transition)
-                if (transition.flying && transition.byFinger) NavigationStandIn(transition)
+                NavigationStandIn(transition, pageGlass)
                 DockShell(transition)
             }
             Box(

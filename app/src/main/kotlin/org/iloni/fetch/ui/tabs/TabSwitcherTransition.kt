@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import org.iloni.fetch.core.design.FetchGlass
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -444,14 +445,40 @@ class TabSwitcherTransition internal constructor() {
         return strip.translate(0f, (root.size.height - strip.top) * gone)
     }
 
-    /** Where the Back / Forward pill rests, in the switcher's coordinates, or null without one. */
-    internal fun navigationBounds(): Rect? {
-        val root = switcher?.takeIf { it.isAttached } ?: return null
-        return bar?.navigationBounds?.takeIf { !it.isEmpty }?.translate(-root.positionInRoot())
-    }
+    /**
+     * How far out of the screen the switcher has the Back / Forward pill, from 0 to 1, or null while it is the
+     * bar's to show: also until something of the switcher shows, as its glass has nothing to blur before that.
+     */
+    internal val navigationHeld: Float?
+        get() = if (bar?.lent == true && (flying || fraction > 0f)) ramp(fraction, NAVIGATION_GONE) else null
 
-    /** It goes as a finger sets off with the page, and is back in place by the time the page is. */
-    internal val navigationAlpha: Float get() = 1f - ramp(fraction, NAVIGATION_FADE)
+    /** With reduced motion the Back / Forward pill fades where it stands. */
+    internal var navigationFades by mutableStateOf(false)
+
+    /** As with the pill: never two of them, never none. */
+    internal val navigationAlpha: Float
+        get() {
+            val held = navigationHeld ?: return 0f
+            return if (navigationFades) 1f - held else 1f
+        }
+
+    /** How much of the page the switcher's background hides, short of a hero's last moment ([switcherTransition]). */
+    internal val backgroundAlpha: Float get() = if (flying || makesWay) 1f else ramp(fraction, CHROME_FADE)
+
+    /**
+     * Where the Back / Forward pill shows now, in the switcher's coordinates, or null without one: at rest
+     * at 0, then on its way past the screen edge it always flies to, and back. The bar may be flying it in or
+     * out itself, for a page that has no pill, and the two add up without ever passing the edge.
+     */
+    internal fun navigationBounds(): Rect? {
+        val held = navigationHeld ?: 0f
+        val root = switcher?.takeIf { it.isAttached } ?: return null
+        val bar = bar ?: return null
+        val rest = bar.navigationBounds.takeIf { !it.isEmpty }?.translate(-root.positionInRoot()) ?: return null
+        val flown = bar.navigationAway?.value ?: 0f
+        val away = if (navigationFades) flown else 1f - (1f - flown) * (1f - held)
+        return if (held < 1f && flown < 1f) rest.translate(bar.navigationReach * away, 0f) else null
+    }
 
     /** The pill's face fades as the shell leaves it and comes back as the shell returns. */
     internal val faceAlpha: Float get() = 1f - ramp(fraction, FACE_FADE)
@@ -535,7 +562,7 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
         graphicsLayer {
             if (transition.flying || transition.makesWay) return@graphicsLayer
             val fraction = transition.fraction
-            alpha = ramp(fraction, CHROME_FADE)
+            alpha = transition.backgroundAlpha
             val scale = PILL_SCALE + (1f - PILL_SCALE) * fraction
             scaleX = scale
             scaleY = scale
@@ -864,12 +891,19 @@ internal fun StripStandIn(
 }
 
 /**
- * The Back / Forward pill as a finger pulls the page out from under it: the switcher's background is
- * over the real one from the first of the way, and it would be gone at once.
+ * The Back / Forward pill while the switcher stands over the bar, which lends it with the rest: its glass,
+ * with [BarAnchor.navigationFace] on it, at [TabSwitcherTransition.navigationBounds]. The switcher's
+ * background is over the real one from the first frame to the last, so it flies out and back here, with the
+ * switcher's own progress: under a finger or a Back gesture, and turned back midway. What it shows is what the
+ * page on screen has, another tab just picked included, so it lands as the pill that then takes its place.
+ *
+ * Where the switcher fades over the page rather than carrying it, the glass goes over from the switcher's to
+ * [pageGlass], which blurs the page itself as the bar's does: the page would show through sharp otherwise.
  */
 @Composable
 internal fun NavigationStandIn(
     transition: TabSwitcherTransition,
+    pageGlass: FetchGlass,
     modifier: Modifier = Modifier,
 ) {
     val glass = FetchTheme.glass
@@ -877,12 +911,28 @@ internal fun NavigationStandIn(
     Box(
         modifier
             .standsAt { transition.navigationBounds() }
-            .fetchGlassFade { transition.navigationAlpha }
-            .fetchGlass(glass, shape)
-            .drawBehind { transition.bar?.navigationFace?.let { face -> drawLayer(face) } }
-            // A picture of the pill while it goes; the real one is the bar's.
+            // A picture of the pill while it comes and goes; the real one is the bar's.
             .clearAndSetSemantics { testTag = TAB_NAVIGATION_STAND_IN_TAG },
-    )
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .fetchGlassFade { transition.navigationAlpha * (1f - transition.backgroundAlpha) }
+                .fetchGlass(pageGlass, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .fetchGlassFade { transition.navigationAlpha * transition.backgroundAlpha }
+                .fetchGlass(glass, shape),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = transition.navigationAlpha }
+                .drawBehind { transition.bar?.navigationFace?.let { face -> drawLayer(face) } },
+        )
+    }
 }
 
 /** Fills the switcher, with what is inside at [bounds]. */
@@ -907,8 +957,11 @@ internal fun ramp(
 /** The chrome is fully there by this much of the way in, and starts to go only this late out. */
 private const val CHROME_FADE = 0.45f
 
-/** The Back / Forward pill is gone by here as a finger pulls the page in ([NavigationStandIn]). */
-private const val NAVIGATION_FADE = 0.15f
+/**
+ * The Back / Forward pill is off the screen by this much of the way in ([NavigationStandIn]): late enough for a
+ * whole Back gesture, which takes the switcher 40% of the way back, to bring its end into sight.
+ */
+private const val NAVIGATION_GONE = 0.9f
 
 /** The undo bar and the top controls have gone by here on the way out. */
 private const val UNDO_FROM = 0.5f
