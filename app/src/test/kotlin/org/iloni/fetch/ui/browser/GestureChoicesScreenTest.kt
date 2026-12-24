@@ -21,6 +21,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -839,7 +840,7 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksOnTheMenuButtonWithoutOpeningTheMenu() {
         show()
         val session = pageWithHistory()
-        for (hold in MenuHold.entries - MenuHold.Off - MenuHold.NewTab) {
+        for (hold in MenuHold.entries - MenuHold.Off - MenuHold.NewTab - MenuHold.ToggleRows) {
             val shortcut = hold.shortcut!!
             use(BarGestures(holdMenu = hold))
             assertEquals(LABELS.getValue(shortcut), holdLabel(MENU_BUTTON_TAG))
@@ -872,6 +873,57 @@ class GestureChoicesScreenTest {
             assertEquals(2, tabs.privateTabs.size)
             assertEquals(before + 1, tabs.normalTabs.size)
         }
+    }
+
+    @Test
+    fun holdingTheMenuButtonSwitchesThePhonesRowsUnderTheFinger() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows))
+        val session = pageWithHistory()
+        for ((label, style) in listOf(
+            "Switch to two rows" to CompactBarStyle.TwoRows,
+            "Switch to one row" to CompactBarStyle.OneRow,
+        )) {
+            assertEquals(label, holdLabel(MENU_BUTTON_TAG))
+            // The button goes to its place in the other layout before the finger lifts, which is no tap on it.
+            val at = node(MENU_BUTTON_TAG).fetchSemanticsNode().boundsInRoot.center
+            compose.onRoot().performTouchInput {
+                down(at)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                move()
+            }
+            compose.waitForIdle()
+            assertEquals(style, settings.current.value.compactBarStyle)
+            compose.onRoot().performTouchInput { up() }
+            compose.waitForIdle()
+            node(MENU_TAG).assertDoesNotExist()
+        }
+        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        assertNothingHappened(session)
+        assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun holdingTheMenuButtonSwitchesTheUnfoldedRows() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows), window = TABLET)
+        pageWithHistory()
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(ExpandedBarStyle.TwoRows, settings.current.value.expandedBarStyle)
+            assertEquals(CompactBarStyle.OneRow, settings.current.value.compactBarStyle)
+        }
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        node(MENU_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun onItsSideTheMenuButtonHasNoRowsToSwitch() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows), window = WindowGeometry(widthDp = 914f, heightDp = 411f))
+        pageWithHistory()
+        assertNull(holdLabel(MENU_BUTTON_TAG))
+        assertATapStillOpensTheMenu()
     }
 
     @Test

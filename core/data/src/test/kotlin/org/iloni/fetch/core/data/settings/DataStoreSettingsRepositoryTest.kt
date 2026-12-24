@@ -260,7 +260,8 @@ class DataStoreSettingsRepositoryTest {
         )
         assertEquals(BarShortcut.entries.toList(), MiniPillHold.entries.mapNotNull { it.shortcut })
         assertEquals(
-            listOf("off", "new_tab", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
+            listOf("off", "new_tab", "toggle_rows", "copy_address", "reload") +
+                listOf("bookmarks", "history", "share", "desktop_site"),
             MenuHold.entries.map { it.id },
         )
         assertEquals(BarShortcut.entries.toList(), MenuHold.entries.mapNotNull { it.shortcut })

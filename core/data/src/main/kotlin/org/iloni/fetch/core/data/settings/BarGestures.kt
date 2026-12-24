@@ -193,12 +193,18 @@ enum class MiniPillHold(
     override val id: String get() = shortcut?.id ?: "edit_address"
 }
 
-/** What holding the menu button does: any [shortcut], or a new tab in the mode showing, which is the menu's alone too. */
+/** What holding the menu button does: any [shortcut], or what is the menu's alone, as the mini-pill has its own. */
 enum class MenuHold(
-    val shortcut: BarShortcut?,
+    override val id: String,
+    val shortcut: BarShortcut? = null,
 ) : GestureChoice {
     Off(BarShortcut.Off),
-    NewTab(null),
+
+    /** In the mode showing. */
+    NewTab("new_tab"),
+
+    /** The bar showing from one row to two, or back, as [SwipeUp.ToggleRows] does. */
+    ToggleRows("toggle_rows"),
     CopyAddress(BarShortcut.CopyAddress),
     Reload(BarShortcut.Reload),
     Bookmarks(BarShortcut.Bookmarks),
@@ -207,7 +213,7 @@ enum class MenuHold(
     DesktopSite(BarShortcut.DesktopSite),
     ;
 
-    override val id: String get() = shortcut?.id ?: "new_tab"
+    constructor(shortcut: BarShortcut) : this(shortcut.id, shortcut)
 }
 
 /** What pulling a page down from its top does. */

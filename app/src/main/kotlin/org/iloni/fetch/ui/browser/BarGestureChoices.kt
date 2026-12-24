@@ -10,6 +10,7 @@ import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.ButtonHold
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
@@ -98,9 +99,10 @@ internal fun barGestureActions(
         holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
         holdMenu =
-            when (val shortcut = gestures.holdMenu.shortcut) {
-                null -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
-                else -> barShortcut(shortcut, actions, controller, hooks)
+            when (val hold = gestures.holdMenu) {
+                MenuHold.NewTab -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
+                MenuHold.ToggleRows -> hooks.rows
+                else -> hold.shortcut?.let { barShortcut(it, actions, controller, hooks) }
             },
         holdMiniPill =
             when (val shortcut = gestures.holdMiniPill.shortcut) {

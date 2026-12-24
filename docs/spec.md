@@ -281,9 +281,10 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing or any of what holding the address can do. It is on the full bar in
+- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing, `Toggle two rows`, as with a swipe up, or any of what holding
+  the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
-  new tab page, leaves the button to its tap.
+  new tab page or the rows of a phone on its side, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar

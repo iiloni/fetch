@@ -189,7 +189,7 @@ internal fun MenuHoldRow(
     title = title,
     options = MenuHold.entries,
     selected = gestures.holdMenu,
-    label = { it.shortcut?.label ?: R.string.menu_new_tab },
+    label = { it.label },
     tag = tag,
 ) { choice -> onChange { it.copy(holdMenu = choice) } }
 
@@ -286,6 +286,15 @@ private val BarShortcut.label: Int
             BarShortcut.History -> R.string.menu_history
             BarShortcut.Share -> R.string.menu_share
             BarShortcut.DesktopSite -> R.string.menu_desktop
+        }
+
+@get:StringRes
+private val MenuHold.label: Int
+    get() =
+        when (this) {
+            MenuHold.NewTab -> R.string.menu_new_tab
+            MenuHold.ToggleRows -> R.string.settings_swipe_up_rows
+            else -> shortcut?.label ?: R.string.settings_gesture_off
         }
 
 @get:StringRes
