@@ -31,6 +31,20 @@
     <string name="gesture_two_rows">Switch to two rows</string>
     <string name="gesture_show_private">Switch to private tabs</string>
     <string name="gesture_show_regular">Switch to regular tabs</string>
+    <!-- What holding a button on the bar does. -->
+    <string name="hold_hard_reload">Hard reload</string>
+    <string name="hold_search_bookmarks">Search bookmarks</string>
+    <string name="hold_search_history">Search history</string>
+    <string name="hold_downloads_folder">Downloads folder</string>
+    <string name="hold_downloads_folder_none">No app can show the Downloads folder</string>
+    <string name="hold_all_sites">All sites</string>
+    <string name="hold_bookmarked">Bookmarked</string>
+    <string name="hold_dark_pages_on">Turn on dark web pages</string>
+    <string name="hold_dark_pages_off">Turn off dark web pages</string>
+    <string name="hold_dark_pages_now_on">Dark web pages on</string>
+    <string name="hold_dark_pages_now_off">Dark web pages off</string>
+    <!-- Read out for a button that a tap does nothing on, though holding it does. -->
+    <string name="button_unavailable">Unavailable</string>
     <string name="bar_back">Back</string>
     <string name="bar_forward">Forward</string>
 

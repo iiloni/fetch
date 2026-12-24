@@ -90,6 +90,7 @@ fun BookmarksSheet(
     onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     takesBack: Boolean = true,
+    searchReady: Boolean = false,
 ) {
     val tree by remember(bookmarks) { bookmarks.tree() }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedUrls by remember(shortcuts) { shortcuts.pinnedUrls() }.collectAsStateWithLifecycle(initialValue = null)
@@ -120,6 +121,7 @@ fun BookmarksSheet(
             ),
         modifier = modifier,
         takesBack = takesBack,
+        searchReady = searchReady,
     )
     BookmarkTransferDialog(transfer)
 }
@@ -226,6 +228,7 @@ fun BookmarksSheetContent(
     actions: BookmarkActions,
     modifier: Modifier = Modifier,
     takesBack: Boolean = true,
+    searchReady: Boolean = false,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var openFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -296,6 +299,7 @@ fun BookmarksSheetContent(
                 query = query,
                 onQueryChange = { query = it },
                 onBack = if (folder != null) ::back else null,
+                searchReady = searchReady,
                 action = {
                     LibraryAddButton(
                         label = stringResource(R.string.bookmarks_add),

@@ -93,6 +93,7 @@ import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -665,6 +666,38 @@ class ExpandedBarScreenTest {
         // The list scrolled back toward its start, though the drag drifted up on the way.
         chip("Tab 3").assertIsDisplayed()
         chip("Tab 14").assertDoesNotExist()
+    }
+
+    @Test
+    fun swipingUpOnTheStripOpensTheSwitcherWhileItStillGlides() {
+        show()
+        openTabs(*(1..40).map { "Tab $it" }.toTypedArray())
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput {
+            swipe(
+                start = Offset(width * 0.2f, centerY),
+                end = Offset(width * 0.4f, centerY),
+                durationMillis = 60,
+            )
+        }
+
+        fun places() = compose.onAllNodesWithTag(TAB_CHIP_TAG).fetchSemanticsNodes().map { it.boundsInRoot.left }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        val before = places()
+        compose.mainClock.advanceTimeByFrame()
+        assertNotEquals(before, places())
+
+        compose.onNodeWithTag(TAB_STRIP_TAG).performTouchInput {
+            down(center)
+            // A gliding list takes the first move at once, however small.
+            moveBy(Offset(2f, -2f))
+            repeat(10) { moveBy(Offset(0f, -20.dp.toPx())) }
+            up()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 
     @Test
