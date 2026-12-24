@@ -133,7 +133,21 @@ class ManifestTest(unittest.TestCase):
                 f"{TOOLS}replace": "android:icon,android:roundIcon",
             },
         )
-        self.assertEqual(len(manifest[0]), 0)
+        # Nor anything in it, but for keeping ML Kit from starting with the app (FET-98).
+        self.assertEqual(
+            [(child.tag, child.attrib, len(child)) for child in manifest[0]],
+            [
+                (
+                    "provider",
+                    {
+                        f"{ANDROID}name": "com.google.mlkit.common.internal.MlKitInitProvider",
+                        f"{ANDROID}authorities": "${applicationId}.mlkitinitprovider",
+                        f"{TOOLS}node": "remove",
+                    },
+                    0,
+                )
+            ],
+        )
 
     def test_the_launcher_entries_are_the_aliases_alone(self):
         launcher = ({"android.intent.action.MAIN"}, {"android.intent.category.LAUNCHER"})
