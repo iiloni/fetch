@@ -46,6 +46,7 @@ class FixtureSite : ExternalResource() {
         title: String,
         body: String,
         style: String = "",
+        headers: Map<String, String> = emptyMap(),
     ): String {
         val html =
             """
@@ -62,7 +63,7 @@ class FixtureSite : ExternalResource() {
                 requestAnimationFrame(frame);
             })()</script></body></html>
             """.trimIndent()
-        serve(path) { Response(body = html.toByteArray()) }
+        serve(path) { Response(headers = headers, body = html.toByteArray()) }
         return url(path)
     }
 

@@ -117,6 +117,7 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.images.ImageActions
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
@@ -162,6 +163,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
 import org.iloni.fetch.ui.library.rememberLibraryWriter
+import org.iloni.fetch.ui.peek.ImageHandoverHost
+import org.iloni.fetch.ui.peek.ImageMenuActions
 import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
@@ -211,7 +214,8 @@ import kotlin.math.roundToInt
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
  * back its ad blocker banner. The bar has controls for the media [media] follows and shows
- * the [downloads]' progress, and [downloadNotices] as they start and end. A cold start's [splash] is told when the first screen is settled,
+ * the [downloads]' progress, and [downloadNotices] as they start and end.
+ * [images] saves, copies and shares images held in a page. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
 @Composable
@@ -230,6 +234,7 @@ fun BrowserScreen(
     downloads: FetchDownloadManager? = null,
     downloadNotices: DownloadNotices? = null,
     media: MediaPlaybackTracker? = null,
+    images: ImageActions = LocalContext.current.appContainer.images,
     onOpenSettings: ((SettingsPage) -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
@@ -1348,17 +1353,19 @@ fun BrowserScreen(
                 quiet = sheetHeld,
             )
             val splits = tier == LayoutTier.Expanded
+            // The strip shows the new tab; the pill only counts it.
+            val openHeld = { url: String ->
+                controller.openLinkInNewTab(url)
+                haptics.confirm()
+                if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
+            }
+            ImageHandoverHost(images, shownTabIds = setOfNotNull(tabs.activeTabId, tabs.pairedTab?.id))
             LinkMenu(
                 request = linkMenu.takeUnless { covered || pictureInPicture },
                 actions =
                     LinkMenuActions(
                         onPeek = { controller.peekAt(it.url) },
-                        onOpenTab = {
-                            controller.openLinkInNewTab(it.url)
-                            haptics.confirm()
-                            // The strip shows the new tab; the pill only counts it.
-                            if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
-                        },
+                        onOpenTab = { openHeld(it.url) },
                         onOpenSplit =
                             if (splits) {
                                 { link ->
@@ -1370,6 +1377,17 @@ fun BrowserScreen(
                             },
                         onCopy = { copyLink(context, it.url, isPrivate = tabs.isPrivate) },
                         onShare = { shareLink(context, it.text, it.url) },
+                        image =
+                            ImageMenuActions(
+                                onOpenTab = { openHeld(it.url) },
+                                onCopy = { image -> session?.let { images.copy(it, image) } },
+                                onCopyAddress = { copyLink(context, it.url, isPrivate = tabs.isPrivate) },
+                                onSave = { image -> session?.let { images.save(it, image) } },
+                                onShare = { image ->
+                                    val tab = tabs.activeTabId
+                                    session?.let { if (tab != null) images.share(it, image, tab) }
+                                },
+                            ),
                         onDismiss = controller::dismissLinkMenu,
                     ),
             )

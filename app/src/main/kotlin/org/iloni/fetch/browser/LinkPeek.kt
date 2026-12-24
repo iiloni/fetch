@@ -13,13 +13,13 @@ import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.LinkKind
-import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.core.engine.PageHold
 
-/** A link the user holds in the tab on screen, until the screen has offered what to do with it. */
+/** A link or an image the user holds in the tab on screen, until the screen has offered what to do with it. */
 data class LinkMenuRequest(
     val tabId: String,
     val isPrivate: Boolean,
-    val link: PageLink,
+    val hold: PageHold,
 )
 
 /** A link previewed over the page it is in, in a session that is no tab's until it is kept. */
@@ -32,7 +32,7 @@ class LinkPeek internal constructor(
 )
 
 /**
- * Links held in a page: the [menu] waiting to show for one, and the [peek] at one. Like tabs, a peek
+ * Links and images held in a page: the [menu] waiting to show for one, and the [peek] at one. Like tabs, a peek
  * lives above any activity, so a fold or a recreation keeps it. It is no tab: it is not in the strip,
  * never saved and records no visit. It takes the browsing mode of the tab it is over, so a private
  * tab's peek is in private browsing, and it closes with that tab, so that it never keeps private
@@ -56,9 +56,9 @@ internal class LinkPeeks(
     fun offer(
         tabId: String,
         isPrivate: Boolean,
-        link: PageLink,
+        hold: PageHold,
     ) {
-        if (mutablePeek.value == null) mutableMenu.value = LinkMenuRequest(tabId, isPrivate, link)
+        if (mutablePeek.value == null) mutableMenu.value = LinkMenuRequest(tabId, isPrivate, hold)
     }
 
     fun dismissMenu() {
@@ -132,7 +132,7 @@ internal class LinkPeeks(
                 if (!session.state.value.hasPainted) close()
             }
 
-            is EngineEvent.LinkLongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
+            is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
                 Unit
             }
         }
