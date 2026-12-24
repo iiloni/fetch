@@ -3,6 +3,7 @@ package org.iloni.fetch.ui
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -128,6 +129,9 @@ internal fun Modifier.holdToName(
         remember {
             object {
                 var place: LayoutCoordinates? = null
+
+                /** Whether this press can be a hold. */
+                var holds = false
             }
         }
 
@@ -150,6 +154,12 @@ internal fun Modifier.holdToName(
                 forget()
             }
         }
+    // Under a mouse that is still there, the name comes back.
+    LaunchedEffect(naming.held) {
+        if (naming.held || done.value == null) return@LaunchedEffect
+        done.value = null
+        if (tooltips.named?.button === button) say(label)
+    }
     // A button that goes takes its name along.
     DisposableEffect(tooltips) { onDispose { forget() } }
     val haptics = FetchTheme.haptics
@@ -167,6 +177,11 @@ internal fun Modifier.holdToName(
                 Unit
             }
         }
+    val latestPerform by rememberUpdatedState(perform)
+    val pressed by naming.interactions.collectIsPressedAsState()
+    // As it was when the finger came down: a hold can leave itself nothing more to do, and a button that
+    // stopped taking holds there would let go of the touch, for the bar to swipe with.
+    if (!pressed) button.holds = perform != null
     val placed = onPlaced { button.place = it }
     return when {
         perform == null && namedByHold -> {
@@ -185,7 +200,7 @@ internal fun Modifier.holdToName(
                 role = Role.Button,
                 hapticFeedbackEnabled = false,
                 onLongClickLabel = hold?.label,
-                onLongClick = perform,
+                onLongClick = if (button.holds) ({ latestPerform?.invoke() }) else null,
                 onClick = onClick,
             )
         }
@@ -208,7 +223,8 @@ private fun Modifier.holdOnly(
             latestOnHold()
             true
         }
-    }.indication(interactions, LocalIndication.current)
+    }.hoverable(interactions)
+        .indication(interactions, LocalIndication.current)
         .pointerInput(interactions) {
             detectTapGestures(
                 onPress = { at ->

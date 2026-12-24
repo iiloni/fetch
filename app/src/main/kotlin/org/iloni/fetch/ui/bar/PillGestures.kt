@@ -376,6 +376,10 @@ internal class PillSwipeState(
                 pointer = event.changes.firstOrNull { it.pressed }?.id ?: return null
                 continue
             }
+            // On [PointerEventPass.Initial] a button below that was held keeps the rest of the touch. Before
+            // that a move a child takes says nothing: a list still gliding takes the first one there is.
+            val childMayHaveIt =
+                firstWayOnly && change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
             val delta = change.positionChange()
             total += delta
             sinceReset += delta
@@ -388,10 +392,9 @@ internal class PillSwipeState(
                         PillDragAxis.None -> PillDragUse.Left
                     }
                 if (use == PillDragUse.Swipes) {
-                    // Long enough down for a button below to have done its hold, and so still that this is the
-                    // first it hears of the drag: the button has its say before the swipe takes it.
-                    val wasHeld = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
-                    if (firstWayOnly && wasHeld) {
+                    // A finger so still until now that this is the first the button hears of the drag: it has
+                    // its say before the swipe takes it.
+                    if (childMayHaveIt) {
                         awaitPointerEvent(PointerEventPass.Final)
                         if (change.isConsumed) return null
                     }
@@ -406,10 +409,11 @@ internal class PillSwipeState(
                     continue
                 }
             }
-            // A move an ancestor takes after the children have seen it cancels the swipe too, and on
-            // [PointerEventPass.Initial] one that a child takes: a button that was held keeps the rest of the touch.
-            awaitPointerEvent(PointerEventPass.Final)
-            if (change.isConsumed) return null
+            // A move an ancestor takes after the children have seen it cancels the swipe too.
+            if (pass == PointerEventPass.Main || childMayHaveIt) {
+                awaitPointerEvent(PointerEventPass.Final)
+                if (change.isConsumed) return null
+            }
         }
     }
 

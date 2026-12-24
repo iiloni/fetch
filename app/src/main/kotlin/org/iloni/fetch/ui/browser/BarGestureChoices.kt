@@ -35,6 +35,8 @@ internal class GestureHooks(
     /** From one row to two, or back, while the bar showing is one that has them. */
     val rows: GestureAction?,
     val onCopyAddress: () -> Unit,
+    /** Past the cache, while there is a page: one still on its way to a blank tab would be lost to it. */
+    val onHardReload: (() -> Unit)?,
     /** Opens a sheet for a hold, which has given its haptic, with the keyboard up for a [search] if asked. */
     val onOpenSheet: (sheet: LibrarySheet, search: Boolean) -> Unit,
     /** Bookmarks the page, while there is one that is not bookmarked. */
@@ -203,8 +205,7 @@ private fun buttonHold(
 
         // Also while the page loads and a tap stops it: always that, as holding the address is.
         ButtonHold.HardReload -> {
-            GestureAction(label, done = label) { controller.reload(bypassCache = true) }
-                .takeIf { onPage(BarAction.Reload) }
+            hooks.onHardReload?.let { GestureAction(label, done = label, onPerform = it) }
         }
 
         ButtonHold.CopyAddress -> {

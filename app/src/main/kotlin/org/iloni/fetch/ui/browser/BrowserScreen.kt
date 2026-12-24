@@ -1114,6 +1114,7 @@ fun BrowserScreen(
                             onEditAddress = editAddress,
                             rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
+                            onHardReload = { controller.reload(bypassCache = true) }.takeIf { !page.isBlank },
                             onOpenSheet = { sheet, search -> openSheet(sheet, search, byHold = true) },
                             onBookmark = bookmark.add?.takeIf { pageActions[BarAction.Bookmark]?.enabled == true },
                             onOpenDownloadsFolder = { openDownloadsFolder(context) },

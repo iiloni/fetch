@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -223,6 +225,25 @@ class ButtonHoldScreenTest {
         assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
         assertNull(shadowOf(compose.activity).nextStartedActivity)
         assertOneHaptic()
+    }
+
+    @Test
+    fun aPageStillOnItsWayIsNotReloadedAway() {
+        show(BarAction.Reload)
+        lateinit var session: FakeEngineSession
+        compose.runOnIdle {
+            session = controller.openSession() as FakeEngineSession
+            // Its first page has yet to answer, so a reload would be one of the blank page before it.
+            session.update { it.copy(isLoading = true) }
+        }
+        compose.waitForIdle()
+        button(BarAction.Reload).assertContentDescriptionEquals("Stop")
+        assertNull(holdLabel(BarAction.Reload))
+        hold(BarAction.Reload)
+        compose.runOnIdle {
+            assertEquals(0, session.hardReloads)
+            assertEquals(1, session.stops)
+        }
     }
 
     // Bookmarks and History
@@ -467,6 +488,67 @@ class ButtonHoldScreenTest {
             }
         }
         compose.runOnIdle { assertEquals(4, session.hardReloads) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aHoldWithNothingLeftToDoAfterwardsKeepsItsTouchToo() {
+        window = TABLET
+        show(BarAction.Bookmarks)
+        load()
+        for (style in ExpandedBarStyle.entries) {
+            compose.runOnIdle {
+                bookmarks.state.value = emptyList()
+                use(BarAction.Bookmarks, style = style)
+            }
+            compose.waitForIdle()
+            button(BarAction.Bookmarks).performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.waitForIdle()
+            // The page is bookmarked, so there is nothing to hold the button for any more.
+            compose.runOnIdle { assertEquals(1, bookmarks.state.value.size) }
+            compose.mainClock.advanceTimeBy(3_000)
+            node(HOLD_TOOLTIP_TAG).assertTextEquals("Bookmarked")
+            node(BAR_TAG).performTouchInput {
+                advanceEventTime(4_000)
+                repeat(8) { moveBy(Offset(0f, -30.dp.toPx())) }
+                up()
+            }
+            compose.waitForIdle()
+            node(TAB_SWITCHER_TAG).assertDoesNotExist()
+            node(BOOKMARKS_SHEET_TAG).assertDoesNotExist()
+            assertNull(holdLabel(BarAction.Bookmarks))
+        }
+    }
+
+    // Under a mouse
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun underAMouseAButtonSaysItsNameAgainAfterItsHold() {
+        show(BarAction.Reload)
+        val session = load()
+        button(BarAction.Reload).performMouseInput {
+            moveTo(center)
+            press()
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.runOnIdle { assertEquals(1, session.hardReloads) }
+        node(HOLD_TOOLTIP_TAG).assertTextEquals("Hard reload")
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        button(BarAction.Reload).performMouseInput { release() }
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+        node(HOLD_TOOLTIP_TAG).assertTextEquals("Reload")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun aDimmedButtonSaysItsNameUnderAMouse() {
+        show(BarAction.Forward)
+        button(BarAction.Forward).performMouseInput { moveTo(center) }
+        compose.waitForIdle()
+        node(HOLD_TOOLTIP_TAG).assertTextEquals("Forward")
     }
 
     private companion object {
