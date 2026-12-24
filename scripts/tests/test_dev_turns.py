@@ -60,13 +60,14 @@ else
 fi
 """
 
-# Notes at install which of the locks a build takes are still held.
+# Notes at install which of the locks a build could take are still held.
 FAKE_ADB = r"""#!/usr/bin/env bash
 case "$1 ${2:-}" in
     "devices -l") printf 'List of devices attached\nphone-1 device\n' ;;
     "shell getprop") echo arm64-v8a ;;
     "install -r")
-        for lock in "$DEV_TURN_DIR"/*.lock; do
+        for lock in "$DEV_TURN_DIR"/*.lock "$DEV_TURN_DIR"/../*/.git/*.lock; do
+            [[ -e $lock ]] || continue
             flock -n "$lock" true || echo "held: ${lock##*/}"
         done
         echo Installed
@@ -77,6 +78,7 @@ esac
 FETCH_WAIT = "Waiting for a free Fetch build slot (at most 2 at once). Active runs:"
 SHARED_WAIT = "Waiting for a free dev test slot. Active runs:"
 SHARED_QUEUED = "Queued behind earlier runs for a dev test slot."
+BUILD_WAIT = "Waiting for the build in progress in "
 
 
 def executable(path: Path, text: str):
@@ -87,9 +89,9 @@ def executable(path: Path, text: str):
 class Run:
     """One dev.sh (or companion) run in its own checkout."""
 
-    def __init__(self, repo: Path, args: list[str], env: dict[str, str]):
+    def __init__(self, repo: Path, args: list[str], env: dict[str, str], log: str = "output.log"):
         self.repo = repo
-        self.log = repo / "output.log"
+        self.log = repo / log
         with self.log.open("w") as output:
             self.process = subprocess.Popen(
                 [str(repo / "scripts/dev.sh"), *args],
@@ -143,6 +145,12 @@ class TurnsTest(unittest.TestCase):
         for name in ("JAVA_HOME", "ANDROID_SERIAL", "FETCH_TEST_SLOTS", "DEV_TEST_SLOTS"):
             self.env.pop(name, None)
 
+    def again(self, run: Run, *args: str) -> Run:
+        """Another run in the same checkout, told apart from the first by its own log."""
+        other = Run(run.repo, list(args), self.env, log="again.log")
+        self.addCleanup(other.kill_all)
+        return other
+
     def start(self, name: str, *args: str, script: str | None = None, **env: str) -> Run:
         repo = self.tmp / name
         (repo / "scripts").mkdir(parents=True)
@@ -175,7 +183,7 @@ class TurnsTest(unittest.TestCase):
         self.wait_until(lambda: text in run.output, f"{run.repo.name} says {text!r}")
 
     def assert_all_free(self):
-        for lock in [*self.turn.glob("*.lock"), *self.tmp.glob("*/.git/fetch-turn.lock")]:
+        for lock in [*self.turn.glob("*.lock"), *self.tmp.glob("*/.git/fetch-*.lock")]:
             with lock.open("a") as file:
                 try:
                     fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -273,10 +281,46 @@ class TurnsTest(unittest.TestCase):
         queued.process.kill()
         self.says(third, SHARED_QUEUED)
 
-    def test_android_holds_its_turn_only_while_gradle_builds(self):
+    def test_android_builds_while_every_slot_is_taken(self):
+        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
+        self.says(self.start("queued"), SHARED_WAIT)
+
         run = self.start("first", "android", "--static")
         self.building(run)
-        with (self.turn / "fetch-slot-1.lock").open("a") as lock:
+        self.assertEqual(run.finish(), 0, run.output)
+        self.assertIn("Installed", run.output)
+        self.assertNotIn("Waiting", run.output)
+        self.assertNotIn("Queued", run.output)
+
+    def test_android_passes_a_run_in_its_checkout_that_is_still_queued(self):
+        companions = [self.companion(f"companion-{i}") for i in range(4)]
+        self.building(*companions)
+        queued = self.start("first")
+        self.says(queued, SHARED_WAIT)
+
+        android = self.again(queued, "android")
+        self.building(android)
+        self.assertNotIn(BUILD_WAIT, android.output)
+
+        # The queued run gets its slot meanwhile, but does not build over android's outputs.
+        companions[0].finish()
+        self.says(queued, BUILD_WAIT)
+        self.assertEqual((android.finish(), queued.finish()), (0, 0))
+
+    def test_android_waits_for_a_build_in_its_checkout(self):
+        first = self.start("first")
+        self.building(first)
+        android = self.again(first, "android")
+        self.says(android, BUILD_WAIT)
+        self.assertNotIn("Installing", android.output)
+
+        self.assertEqual((first.finish(), android.finish()), (0, 0))
+        self.assertIn("Installed", android.output)
+
+    def test_android_holds_the_build_lock_only_while_gradle_builds(self):
+        run = self.start("first", "android", "--static")
+        self.building(run)
+        with (run.repo / ".git/fetch-build.lock").open("a") as lock:
             with self.assertRaises(BlockingIOError):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
