@@ -73,6 +73,22 @@ case "$*" in
     "shell dumpsys connectivity") echo "Active default network: none" ;;
     # A dialog that is there until its app is stopped.
     "shell dumpsys window windows") [[ -e $FAKE_LOG/stopped ]] || echo "  Window{1 u0 Application Not Responding: com.example.launcher}" ;;
+    # What the last test had open, for as many more looks as the file has lines. Other apps' tasks stay.
+    "shell dumpsys activity activities")
+        cat <<'END'
+ACTIVITY MANAGER ACTIVITIES (dumpsys activity activities)
+Display #0 (activities from top to bottom):
+  * Task{a1b2c3d #2 type=home A=10101:com.example.launcher}
+    * Hist  #0: ActivityRecord{1234567 u0 com.example.launcher/.Home t2}
+END
+        if [[ -s $FAKE_LOG/leftover ]]; then
+            sed -i 1d "$FAKE_LOG/leftover"
+            cat <<'END'
+  * Task{53d587a #16 type=standard A=10216:org.iloni.fetch.dev}
+    * Hist  #1: ActivityRecord{9b6e72f u0 com.android.intentresolver/.ChooserActivityLauncher t16 f}
+END
+        fi
+        ;;
     "shell am force-stop com.example.launcher") touch "$FAKE_LOG/stopped" ;;
     *"-e log true"*)
         for test in one two; do
@@ -213,6 +229,35 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 2)
         self.assertEqual(sum("pm clear org.iloni.fetch.dev" in line for line in self.log("adb.log")), 2)
         self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_a_test_starts_once_nothing_of_the_one_before_is_left(self):
+        (self.tmp / "leftover").write_text("look\n" * 3)
+        result = self.e2e("one")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"Waited \d+\.\d s for what the test before had open to close\.")
+        sent = self.log("adb.log")
+        cleared, started = (next(i for i, line in enumerate(sent) if part in line) for part in ("pm clear", "-e class"))
+        self.assertEqual(sum("dumpsys activity activities" in line for line in sent[cleared:started]), 4)
+
+        self.assertNotIn("Waited", self.e2e("one").stdout)
+
+    def test_a_test_whose_predecessor_stays_open_is_not_started_and_says_why(self):
+        script = self.repo / "scripts/e2e.py"
+        text = script.read_text()
+        self.assertIn("\nCLEANUP_TIMEOUT = 60\n", text)
+        script.write_text(text.replace("\nCLEANUP_TIMEOUT = 60\n", "\nCLEANUP_TIMEOUT = 1\n"))
+        (self.tmp / "leftover").write_text("look\n" * 1000)
+        result = self.e2e("one")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0 of 1 passed.", result.stdout)
+        self.assertIn("Not started: after 1 s Android still had this of the test before:", result.stdout)
+        self.assertIn("com.android.intentresolver/.ChooserActivityLauncher", result.stdout)
+        self.assertNotIn("com.example.launcher", result.stdout)
+        self.assertFalse(any("-e class" in line for line in self.log("adb.log")))
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.one/logcat.txt").exists())
         self.assert_nothing_is_left()
 
     def test_a_filter_picks_tests_and_must_match_one(self):
