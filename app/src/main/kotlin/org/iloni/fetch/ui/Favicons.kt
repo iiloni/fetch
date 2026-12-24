@@ -15,9 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +69,7 @@ internal fun rememberFavicon(
 /**
  * A site's [icon] framed on its plate, [size] across: the same light ground in either theme
  * (`FetchColors.iconPlate`), since sites draw their icons for one, so a dark mark stays visible
- * on dark glass. [ring] edges it. Decorative: the title beside it names the site.
+ * on dark glass. [ring] edges it. An [iconShape] softens the corners of icons that fill their square. Decorative: the title beside it names the site.
  */
 @Composable
 internal fun FaviconPlate(
@@ -77,6 +79,8 @@ internal fun FaviconPlate(
     shape: Shape = CircleShape,
     ring: Color = FetchTheme.colors.glassBorder,
     ringWidth: Dp = 1.dp,
+    iconSize: Dp = size * ICON_SHARE,
+    iconShape: Shape = RectangleShape,
 ) {
     Box(
         modifier =
@@ -92,7 +96,7 @@ internal fun FaviconPlate(
             contentDescription = null,
             contentScale = ContentScale.Fit,
             filterQuality = FilterQuality.High,
-            modifier = Modifier.size(size * ICON_SHARE),
+            modifier = Modifier.size(iconSize).clip(iconShape),
         )
     }
 }

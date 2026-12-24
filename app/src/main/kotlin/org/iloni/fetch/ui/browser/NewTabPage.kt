@@ -68,7 +68,6 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.browser.shortcutIconOrigins
 import org.iloni.fetch.core.data.shortcuts.PinnedShortcut
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
-import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.LinkKind
@@ -351,9 +350,12 @@ private fun ShortcutGlyph(
         if (icon != null) {
             FaviconPlate(
                 icon = icon,
-                size = SHORTCUT_ICON,
-                shape = SHORTCUT_ICON_SHAPE,
+                // The whole tile is its plate: a smaller one would be a frame within a frame.
+                size = TILE_GLYPH,
+                shape = FetchTheme.shapes.card,
                 ring = FetchTheme.colors.border,
+                iconSize = SHORTCUT_ICON,
+                iconShape = SHORTCUT_ICON_SHAPE,
                 modifier = Modifier.graphicsLayer { alpha = fade.value },
             )
         }
@@ -549,9 +551,9 @@ private const val SHORTCUTS_PER_ROW = 4
 private val TILE_WIDTH = 80.dp
 private val TILE_GLYPH = 56.dp
 
-/** A site's icon on its plate, 8 dp inside the tile and concentric with it. */
-private val SHORTCUT_ICON = 40.dp
-private val SHORTCUT_ICON_SHAPE = RoundedCornerShape(FetchRadii.concentric(FetchRadii().card, 8.dp))
+/** A site's icon in its tile, no larger than `EngineFavicon.MAX_SIZE_PX` keeps crisp. */
+private val SHORTCUT_ICON = 28.dp
+private val SHORTCUT_ICON_SHAPE = RoundedCornerShape(6.dp)
 private val SHORTCUT_GRID_MAX_WIDTH = 360.dp
 
 /** The wordmark's icon; its small detail tier (`ic_brand`) is drawn for 48 to 128 dp. */

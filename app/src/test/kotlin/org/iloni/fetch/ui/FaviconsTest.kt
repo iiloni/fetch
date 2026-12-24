@@ -261,6 +261,18 @@ class FaviconsTest {
     }
 
     @Test
+    fun aShortcutsBlackIconStaysVisibleInTheDark() {
+        save(color = Color.BLACK)
+        pin(SITE)
+        showNewTabPage(dark = true)
+        assertIcons(1)
+        assertEquals(Color.BLACK, iconColor())
+        val pixels = compose.onNodeWithTag(FAVICON_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
+        val plate = pixels[(pixels.width * 0.12f).toInt(), pixels.height / 2]
+        assertEquals("a light ground, was $plate", 1f, plate.red, 0.15f)
+    }
+
+    @Test
     fun anIconFoundWhileThePageShowsFadesInWithoutMovingTheTile() {
         pin(SITE)
         showNewTabPage()
