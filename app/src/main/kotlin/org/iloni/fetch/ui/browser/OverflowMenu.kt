@@ -63,6 +63,7 @@ import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.dissolvingEdges
 import kotlin.math.roundToInt
 
 /** One row of the overflow menu. */
@@ -155,6 +156,7 @@ fun OverflowMenu(
     val open = popover.isOpen
     val last = remember { LastMenu() }
     val tiled = hasRoomForTiles()
+    val scroll = rememberScrollState(if (startsAtEnd) Int.MAX_VALUE else 0)
     if (open) {
         last.groups = groups
         last.actions = actions
@@ -230,7 +232,9 @@ fun OverflowMenu(
                 modifier =
                     Modifier
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState(if (startsAtEnd) Int.MAX_VALUE else 0)),
+                        // What there is no room for shows as more to come, not as half a tile.
+                        .dissolvingEdges(scroll)
+                        .verticalScroll(scroll),
             ) {
                 last.groups.forEachIndexed { index, group ->
                     if (index > 0) HorizontalDivider(color = FetchTheme.colors.glassBorder)

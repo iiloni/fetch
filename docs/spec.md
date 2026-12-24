@@ -181,7 +181,7 @@ The menu button opens every action on thick glass just over the bar, in groups b
 - **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
   comes and goes is above what stays, and the tabs and Settings are always the nearest to the thumb **(default)**.
 - **A new tab page has no page to act on**, so that group is left out, and the others are where they were **(default)**.
-- **In a short window** the menu scrolls, starting at its end, with the icons always in sight. With text larger than
+- **In a short window** the menu scrolls, starting at its end, with the icons always in sight, and dissolves into the glass where there is more. With text larger than
   1.3 times, or in a window narrower than 320 dp, what is side by side becomes rows **(default)**.
 - The bookmark star leaves the menu open, to show the change. Everything else closes it.
 
