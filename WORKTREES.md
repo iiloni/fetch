@@ -55,12 +55,36 @@ install nor an `android --watch` session left open keeps other runs waiting.
 
 `e2e` holds its slot from the build until its emulator is gone, as the emulator takes 4 to 6 GB
 beside Gradle's daemons. Only one emulator may run on a host, so before it joins any queue for a
-slot it waits for other Fetch runs with one (`fetch-emulator.lock` in the same directory) and then
-for any other emulator, whoever started it. It needs the same memory as any other run, as it builds
-less than `check` does, but at least 8 GB; an emulator it kept counts towards that. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
-waits for it: stop it with `./scripts/dev.sh e2e --stop` as soon as you are done, and before
-removing the worktree. An `android` in the same worktree waits until the `e2e` run is over, as
+slot it waits for its turn with one (below). It needs the same memory as any other run, as it builds
+less than `check` does, but at least 8 GB; an emulator it kept counts towards that. An `android` in the same worktree waits until the `e2e` run is over, as
 that holds the build lock throughout. Emulator files are in `~/.cache/fetch-e2e` while a run lasts.
+
+### Turns with the emulator
+
+`e2e` runs stand in line for the emulator (`fetch-emulator-queue.lock`), and the first in line takes
+the turn (`fetch-emulator.lock`) once no other run has it and no emulator is up. It holds the turn
+until its run is over. A waiting run says which checkout it waits for.
+
+An emulator left up with `--keep` holds no lock or slot between runs, but others cannot start theirs
+while it is up. Its checkout goes on using it ahead of the line, for as long as nobody else waits.
+Once a run waits, that run ends it:
+
+- when it has been unused for 5 minutes, which leaves time to change a test and run it again, or
+- after its current run, once the waiting run has waited 15 minutes in all, so that a checkout that
+  uses it again and again does not keep the others out.
+
+The checkout's next run then stands in line and starts a new one, which takes about a minute. Still
+stop it with `./scripts/dev.sh e2e --stop` as soon as you are done, and before removing the worktree.
+
+- **No circle:** no run holds the turn while it waits for an emulator to go away, and a run that
+  cannot use the emulator it kept stops it before it stands in line.
+- **What is never ended:** an emulator that a run is using, or one that `e2e` did not start. Runs wait
+  for one started by hand, or by another project, for as long as it is up.
+- **Killed runs:** the kernel drops their locks, and the next in line moves up. An emulator goes with
+  its run, but one started with `--keep` stays up and counts as a kept one.
+- **Worktrees from before the line:** their runs take the turn first and then wait for an emulator to
+  stop, still holding it. A run with these scripts gives up the emulator it kept rather than wait for
+  such a run, but two older worktrees can still wait for each other until one is stopped by hand.
 
 Hosts with at least 12 logical CPUs and 24 GiB of RAM get one slot per four CPUs, up to
 four. Smaller hosts and failed detection use one. Set `DEV_TEST_SLOTS` to a positive integer
