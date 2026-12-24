@@ -140,6 +140,11 @@ class FetchDriver : TestWatcher() {
         await("Fetch is on screen") { device.hasObject(By.pkg(context.packageName)) }
     }
 
+    /** Android's own Back, for whatever is in front. */
+    fun goBack() {
+        device.pressBack()
+    }
+
     /** Gives the display another size and density, as folding a phone does. */
     fun resizeDisplay(
         width: Int,

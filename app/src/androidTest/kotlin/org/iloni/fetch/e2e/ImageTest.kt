@@ -114,7 +114,12 @@ class ImageTest {
         assertTrue("one of the two at a time", !fetch.shows(fetch.labelled(R.string.image_share)))
         fetch.tap(fetch.labelled(R.string.hold_image))
         fetch.tap(fetch.labelled(R.string.image_share))
-        fetch.awaitShown(By.pkg("com.android.intentresolver"))
+        val shareSheet = By.pkg("com.android.intentresolver")
+        fetch.awaitShown(shareSheet)
+        // It is on Fetch's task. Left there, Android may still be removing it when the next test starts,
+        // and then kills that test's process with it.
+        fetch.goBack()
+        fetch.await("the share sheet is closed") { !fetch.shows(shareSheet) }
 
         val shared = File(context.cacheDir, "shared_images").walk().filter { it.isFile }.single()
         assertArrayEquals(picture, shared.readBytes())
