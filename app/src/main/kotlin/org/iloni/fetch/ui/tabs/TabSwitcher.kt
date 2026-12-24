@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -128,6 +129,12 @@ data class TabCard(
 interface TabPictures {
     /** Counts up whenever a picture changes, so cards read theirs again. */
     val changes: StateFlow<Long>
+
+    /** Whether the tab has a picture, though [load] may take a moment to read it. */
+    fun has(tabId: String): Boolean = cached(tabId) != null
+
+    /** The picture if it is at hand, for the first frame. */
+    fun cached(tabId: String): ImageBitmap? = null
 
     suspend fun load(tabId: String): ImageBitmap?
 }
@@ -568,12 +575,20 @@ internal fun TabCardView(
         if (transition != null) {
             // The hero shows what the card shows, and lands where the card shows it.
             DisposableEffect(transition, card.id) { onDispose { transition.forget(card.id) } }
-            SideEffect { picture?.let { if (transition.pictures[card.id] !== it) transition.pictures[card.id] = it } }
+            SideEffect {
+                picture.image?.let { if (transition.pictures[card.id] !== it) transition.pictures[card.id] = it }
+                if (!picture.isAwaited) {
+                    transition.awaited.remove(card.id)
+                } else if (card.id !in transition.awaited) {
+                    transition.awaited[card.id] = Unit
+                }
+            }
         }
         TabPictureContent(
             card = card,
             isPrivate = isPrivate,
-            picture = picture,
+            picture = picture.image,
+            awaited = picture.isAwaited,
             tag = TAB_PICTURE_TAG,
             modifier =
                 Modifier
@@ -593,14 +608,31 @@ internal fun TabCardView(
     }
 }
 
-/** [tabId]'s picture from [pictures], read again whenever it changes. */
+/** A tab's picture as far as its card knows: [isAwaited] while there is one that has yet to be read. */
+@Immutable
+private data class CardPicture(
+    val image: ImageBitmap?,
+    val isAwaited: Boolean,
+)
+
+/** [tabId]'s picture from [pictures], read again whenever it changes, the last one staying until then. */
 @Composable
 private fun rememberTabPicture(
     tabId: String,
     pictures: TabPictures?,
-): State<ImageBitmap?> {
+): State<CardPicture> {
     val version by (pictures?.changes ?: NoPictureChanges).collectAsState()
-    return produceState(null, pictures, tabId, version) { value = pictures?.load(tabId) }
+    val first =
+        remember(pictures, tabId) {
+            val cached = pictures?.cached(tabId)
+            CardPicture(cached, isAwaited = cached == null && pictures?.has(tabId) == true)
+        }
+    return produceState(first, pictures, tabId, version) {
+        val loaded = pictures?.load(tabId)
+        // The one shown already comes in a new wrapper, which is no reason to compose the card again.
+        val isSame = loaded != null && loaded.asAndroidBitmap() === value.image?.asAndroidBitmap()
+        if (!isSame) value = CardPicture(loaded, isAwaited = false)
+    }
 }
 
 /** The site's icon, or a disc with its host's initial while there is none, [size] across. */
@@ -645,13 +677,17 @@ private fun SiteIcon(
     }
 }
 
-/** A tab's [picture], or a calm stand-in with its site's icon or initial while there is none. */
+/**
+ * A tab's [picture], or a calm stand-in with its site's icon or initial while there is none. One that is
+ * [awaited] has only the stand-in's ground until it is there, rather than a glimpse of the stand-in.
+ */
 @Composable
 internal fun TabPictureContent(
     card: TabCard,
     isPrivate: Boolean,
     picture: ImageBitmap?,
     modifier: Modifier = Modifier,
+    awaited: Boolean = false,
     tag: String? = null,
 ) {
     val colors = FetchTheme.colors
@@ -670,6 +706,7 @@ internal fun TabPictureContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm, Alignment.CenterVertically),
     ) {
+        if (awaited) return@Column
         SiteIcon(card, isPrivate, MONOGRAM_SIZE)
         if (card.host.isNotEmpty()) {
             Text(

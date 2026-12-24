@@ -390,6 +390,9 @@ A **grid** of tab cards, anchored to the bottom so the newest tabs and the New t
 sit under the thumb: two columns on a phone, and as many more as keep each card at least
 180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
 rather than growing its cards. Cards close by swiping sideways or with their close control.
+A swiped card fades out from where it was let go. A card keeps its page's picture through every change around
+it, and until a newer one is there; only a tab without a picture shows its site's icon and host instead. A picture
+that is still being read, as after Android ended the app, leaves its place plain for that moment **(default)**.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
 or dragging it up from the bar can open it too, the page under the finger all the way (see *Gestures*).

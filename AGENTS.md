@@ -311,7 +311,8 @@ tabs only when shown), routes back from a tab's first page to its opener or the 
 sent it, tells the screen of a link another app sent (`appArrivals`: `BrowserScreen` closes whatever is over the page,
 the switcher at once by composing another (`switcherVisit`)), saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
-in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
+in `TabThumbnailStore` (cache files for regular tabs, those used last also decoded in at most 32 MB, so that a card
+composed anew has its picture at once (`cached`), memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
 keeps a regular tab closed with `closeTab` at hand, out of the tabs and never saved, for `reopenTab` to put back (`reopenable`,
