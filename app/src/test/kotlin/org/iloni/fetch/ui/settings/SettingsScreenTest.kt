@@ -284,7 +284,8 @@ class SettingsScreenTest {
             choose(SETTINGS_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUp) }
         }
-        for (choice in SwipeUp.entries - SwipeUp.ToggleRows) {
+        // Dragging to the tabs leaves nothing for holding to do, so that is not among its choices.
+        for (choice in SwipeUp.entries - SwipeUp.ToggleRows - SwipeUp.DragToTabs) {
             choose(SETTINGS_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUpHold) }
         }
@@ -376,6 +377,7 @@ class SettingsScreenTest {
         for (choice in SwipeUp.entries + null) {
             choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(BarGestures(unfoldedSwipeUp = choice), current.gestures) }
+            if (choice == SwipeUp.DragToTabs) continue
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle {
                 assertEquals(
@@ -386,6 +388,42 @@ class SettingsScreenTest {
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
         }
         compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
+    }
+
+    @Test
+    fun holdingASwipeUpIsMutedOnTheBarWhoseSwipeUpDragsToTheTabs() {
+        folds = true
+        show()
+        page(SettingsPage.Toolbar)
+        val reason = "Not used while a swipe up drags to all tabs."
+        choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.NewTab)
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(
+            SETTINGS_SWIPE_UP_TAG,
+        ).assertTextContains("Drag to all tabs").assertTextContains("The page follows your finger.")
+        // What was chosen for it is still there, for when it counts again.
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason).assertTextContains("New tab")
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)
+
+        // A choice of its own for the unfolded bar brings its hold back, and only that one's.
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsEnabled().performClick()
+        compose
+            .onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.DragToTabs))
+            .assertDoesNotExist()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)).performClick()
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled()
+
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsEnabled().assertTextContains("New tab")
+        row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(
+                BarGestures(swipeUpHold = SwipeUp.NewTab, unfoldedSwipeUp = SwipeUp.DragToTabs),
+                current.gestures,
+            )
+        }
     }
 
     @Test

@@ -98,7 +98,6 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SettingsRepository
-import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchGlassMode
@@ -515,9 +514,10 @@ fun BrowserScreen(
             state = switcherPull,
             session = session,
             layout = window,
-            // Only from the page at rest: a finger that holds a link or selects text goes on to drag.
+            // Only from the page at rest: a finger that holds a link or selects text goes on to drag. Which
+            // gestures do it is up to the user, and to the page's surface and the bar, which have them.
             enabled =
-                browserSettings.gestures.pullDown == PullDown.TabSwitcher && !page.isBlank &&
+                !page.isBlank &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
                     !menuOpen && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null,
             onStart = {
@@ -755,6 +755,7 @@ fun BrowserScreen(
             }
         },
     )
+    PullBackHandler(switcherPull)
     // A SurfaceView's page cannot be moved with the finger, and with reduced motion none is.
     val pageCue = pageBack.takeUnless { cutsPages || FetchTheme.motion.reducedMotion }
 
@@ -1125,6 +1126,7 @@ fun BrowserScreen(
                             onOpenSettings = onOpenSettings,
                             tabFollower = pageSwipes,
                             historyFollower = historySwipes,
+                            upFollower = pullToTabs,
                         ),
                 )
             // Over the page, above the pill, the banner and Back / Forward step aside for the
@@ -1407,7 +1409,7 @@ fun BrowserScreen(
                             // The strip has them all, and a swipe up on it their switcher, unless that does something else.
                             listsTabs =
                                 tier != LayoutTier.Expanded ||
-                                    browserSettings.gestures.swipeUp(unfolded = true) != SwipeUp.TabSwitcher,
+                                    !browserSettings.gestures.swipeUp(unfolded = true).showsTabs,
                             tabs,
                             controller,
                             closing,

@@ -23,6 +23,12 @@ enum class SwipeUp(
 ) : GestureChoice {
     TabSwitcher("tab_switcher"),
 
+    /**
+     * The page follows the finger into the tab switcher. Only for a swipe up that is let go: the finger has the
+     * page for as long as it is down, so there is nothing left for holding it to do ([BarGestures.swipeUpHold]).
+     */
+    DragToTabs("drag_to_tabs"),
+
     /** A new tab in the mode showing. */
     NewTab("new_tab"),
     EditAddress("edit_address"),
@@ -30,6 +36,10 @@ enum class SwipeUp(
     /** The Expanded tier's bar from one row to two, or back ([ExpandedBarStyle]); nothing in Compact. */
     ToggleRows("toggle_rows"),
     Off("off"),
+    ;
+
+    /** Whether it ends in the tab switcher, one way or the other. */
+    val showsTabs: Boolean get() = this == TabSwitcher || this == DragToTabs
 }
 
 /** What holding the tab count does. */
@@ -229,5 +239,9 @@ data class BarGestures(
     /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */
     fun swipeUp(unfolded: Boolean): SwipeUp = unfoldedSwipeUp?.takeIf { unfolded } ?: swipeUp
 
-    fun swipeUpHold(unfolded: Boolean): SwipeUp = unfoldedSwipeUpHold?.takeIf { unfolded } ?: swipeUpHold
+    /** Off while the same bar's swipe up has the page follow the finger, whatever was chosen, which is kept. */
+    fun swipeUpHold(unfolded: Boolean): SwipeUp =
+        if (hasSwipeUpHold(unfolded)) unfoldedSwipeUpHold?.takeIf { unfolded } ?: swipeUpHold else SwipeUp.Off
+
+    fun hasSwipeUpHold(unfolded: Boolean): Boolean = swipeUp(unfolded) != SwipeUp.DragToTabs
 }

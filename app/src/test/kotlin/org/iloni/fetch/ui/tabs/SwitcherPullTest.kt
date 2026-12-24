@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.tabs
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.ui.tabs.SwitcherPull.Phase
@@ -154,5 +155,73 @@ class SwitcherPullTest {
         drag(from = 0f, down = 20f, millis = 100)
         assertTrue(pull.isHeld)
         assertFalse(pull.isDropped)
+    }
+
+    // Up from the bar
+
+    /** The finger goes on to [to] above where it took the bar over [millis], a move every 10 ms. */
+    private fun lift(
+        from: Float,
+        to: Float,
+        millis: Long,
+        across: Float = 0f,
+    ): Boolean {
+        var armed = false
+        val steps = (millis / 10).toInt()
+        for (step in 1..steps) {
+            now += 10
+            val up = from + (to - from) * step / steps
+            armed = pull.lift(Offset(across, -up), from = Offset(200f, 860f), now, downMillis = 1_000L) || armed
+        }
+        return armed
+    }
+
+    @Test
+    fun aSlowLiftOpensOnceItIsFarEnough() {
+        assertFalse(lift(from = 0f, to = 90f, millis = 600))
+        assertTrue("told once, as it gets there", lift(from = 90f, to = 110f, millis = 200))
+        assertFalse(lift(from = 110f, to = 130f, millis = 200))
+        assertTrue(lift())
+        assertEquals(Phase.Opening, pull.phase)
+    }
+
+    @Test
+    fun aSlowLiftThatStopsShortOrComesBackDownReturns() {
+        lift(from = 0f, to = 90f, millis = 600)
+        assertFalse(lift())
+        assertEquals(Phase.Returning, pull.phase)
+        pull.finish()
+
+        lift(from = 0f, to = 300f, millis = 600)
+        lift(from = 300f, to = 40f, millis = 900)
+        assertFalse(pull.isArmed)
+        assertFalse(lift())
+        pull.finish()
+
+        lift(from = 0f, to = 400f, millis = 600)
+        lift(from = 400f, to = 250f, millis = 100)
+        assertTrue("still far enough", pull.isArmed)
+        assertFalse("but on its way down", lift())
+    }
+
+    @Test
+    fun aFlickUpOpensFromAsLittleAsAnyOtherSwipeOnTheBar() {
+        lift(from = 0f, to = 25f, millis = 20)
+        assertFalse(pull.isArmed)
+        assertTrue(lift())
+        pull.finish()
+
+        now += 1_000
+        pull.lift(Offset(0f, -10f), Offset(200f, 860f), now + 5, downMillis = now)
+        assertFalse("a twitch", pull.onPullEnd(released = true, timeMillis = now + 6))
+    }
+
+    @Test
+    fun belowWhereTheLiftBeganThereIsNoWay() {
+        lift(from = 0f, to = 200f, millis = 400)
+        lift(from = 200f, to = -40f, millis = 400)
+        assertFalse(pull.isArmed)
+        assertEquals(0f, pull.pageAway, 0f)
+        assertFalse(lift())
     }
 }

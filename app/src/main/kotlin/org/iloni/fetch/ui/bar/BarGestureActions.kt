@@ -38,6 +38,8 @@ class BarGestureActions(
     val side: SideSwipes? = null,
     /** Up on the pill, collapsed or not, or on the Expanded tier's tab strip. */
     val up: GestureAction? = null,
+    /** Goes with that swipe instead, whenever it can. */
+    val upFollower: SwipeUpFollower? = null,
     /** The same swipe with the finger kept there. */
     val upHold: GestureAction? = null,
     val holdTabCount: GestureAction? = null,

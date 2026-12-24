@@ -91,11 +91,11 @@ and switcher), pill gestures (`PillGestures`, which only tells the way a drag
 went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
-one on the strip is `Left` to it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
+one on the strip is `Left` to it; a swipe up goes to a `SwipeUpFollower` instead while the choice is `SwipeUp.DragToTabs` and there is a page to follow it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
 Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`), which
 `holdButtons` has as a `GestureAction` for each button on the bar, null with nothing to act on and absent when Off, for `Modifier.holdToName` (`ui/HoldTooltip.kt`) to do it, say what it did (`GestureAction.done`) or only name the button;
 `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
-`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings). As they start: in
+`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings), and a bar whose swipe up is `DragToTabs` has no hold. As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
 `PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
 (`AddressSlide`, off the pages' own strip), with
@@ -112,8 +112,8 @@ bar expands without a haptic, and `movedTo` leaves it as it is when the focus mo
 plain `PullRefreshState`; held armed for 600 ms, counted by a ring around the glass disc, the pull
 becomes a hard refresh, `reload(bypassCache = true)`, told by its own haptic and a "Hard
 refresh" pill of accent-washed glass before the finger lifts, and pulling back drops it), or, by the user's choice (`PullDown`), pulling
-the page into the tab switcher instead (`PullToTabs`, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
-finger's way down, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
+the page into the tab switcher instead, or, with `SwipeUp.DragToTabs`, dragging it up there from the bar (`PullToTabs` for both, over `SwitcherPull` in `ui/tabs`: how far in the switcher is comes from the
+finger's way, and the page is drawn off the zoom's path to stay under it (`offsetOf`); `TabSwitcherHost` lets it lead once the
 page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and speed on
 letting go; the hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves;
 a flick only counts on a page that had come to rest; it ends at once with a fold, another page or the app being left), the page

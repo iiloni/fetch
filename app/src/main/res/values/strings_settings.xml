@@ -70,6 +70,9 @@
     <string name="settings_side_swipe_history">Back and forward</string>
     <string name="settings_swipe_up">Swipe up</string>
     <string name="settings_swipe_up_hold">Swipe up and hold</string>
+    <string name="settings_swipe_up_hold_none">Not used while a swipe up drags to all tabs.</string>
+    <string name="settings_swipe_up_drag">Drag to all tabs</string>
+    <string name="settings_swipe_up_drag_detail">The page follows your finger.</string>
     <string name="settings_swipe_up_edit">Edit address</string>
     <string name="settings_swipe_up_rows">Toggle two rows</string>
     <string name="settings_swipe_up_tabs_elsewhere">See all tabs from the tab count or the menu.</string>
