@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -28,6 +27,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
@@ -35,6 +35,10 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.findNearestAncestor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -440,6 +444,7 @@ internal fun Modifier.swipeToDismiss(
             sideways.place = it
         }.offset { IntOffset(sideways.offset.roundToInt(), swipe.offset.roundToInt()) }
         .contentSwipes(swipe)
+        .then(SidewaysSwipeElement(sideways))
         .pointerInput(sideways) { followFinger(sideways) { true } }
         .draggable(swipe.draggableState, Orientation.Vertical)
         .pointerInput(sideways) { dragSideways(sideways) }
@@ -463,19 +468,49 @@ private suspend fun PointerInputScope.dragSideways(swipe: SwipeAway) =
         }
     }
 
-/** The swipe over the screen's side of the window around this, for a list in it to keep its rows' drags from. */
-internal val LocalSidewaysSwipe = staticCompositionLocalOf<SwipeAway?> { null }
+/**
+ * Leaves sideways drags in here to the rows, whether or not one has a use for them: none moves the window around it
+ * ([swipeToDismiss]).
+ */
+internal fun Modifier.keepsSidewaysDrags(): Modifier = this then KeepsSidewaysDragsElement
 
-/** Leaves sideways drags in here to the rows, whether or not one has a use for them: none moves the window around it. */
-@Composable
-internal fun Modifier.keepsSidewaysDrags(): Modifier {
-    val swipe = LocalSidewaysSwipe.current ?: return this
-    return pointerInput(swipe) {
-        awaitEachGesture {
-            // The window has had it already, on its way in.
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            swipe.callOff()
-        }
+private data class SidewaysSwipeElement(
+    private val swipe: SwipeAway,
+) : ModifierNodeElement<SidewaysSwipeNode>() {
+    override fun create() = SidewaysSwipeNode(swipe)
+
+    override fun update(node: SidewaysSwipeNode) {
+        node.swipe = swipe
+    }
+}
+
+/** Where what [keepsSidewaysDrags] finds the swipe of the window it is in. */
+private class SidewaysSwipeNode(
+    var swipe: SwipeAway,
+) : Modifier.Node(),
+    TraversableNode {
+    override val traverseKey: Any get() = SidewaysSwipeNode
+
+    companion object Key
+}
+
+private data object KeepsSidewaysDragsElement : ModifierNodeElement<KeepsSidewaysDragsNode>() {
+    override fun create() = KeepsSidewaysDragsNode()
+
+    override fun update(node: KeepsSidewaysDragsNode) = Unit
+}
+
+private class KeepsSidewaysDragsNode : DelegatingNode() {
+    init {
+        delegate(
+            SuspendingPointerInputModifierNode {
+                awaitEachGesture {
+                    // The window has had it already, on its way in.
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    (findNearestAncestor(SidewaysSwipeNode) as? SidewaysSwipeNode)?.swipe?.callOff()
+                }
+            },
+        )
     }
 }
 

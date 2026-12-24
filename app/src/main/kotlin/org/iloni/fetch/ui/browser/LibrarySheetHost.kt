@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +43,6 @@ import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.KeyboardPrivacy
-import org.iloni.fetch.ui.LocalSidewaysSwipe
 import org.iloni.fetch.ui.SwipeAway
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
@@ -195,7 +193,7 @@ fun LibrarySheetHost(
                     }
                 val swipes = Modifier.swipeToDismiss(swipe, sideways).consumeTaps()
                 val sheetModifier = size.then(swipes)
-                SheetSurroundings(isPrivate, sideways) {
+                KeyboardPrivacy(isPrivate) {
                     when (shown.sheet) {
                         LibrarySheet.Bookmarks -> {
                             BookmarksSheet(
@@ -250,14 +248,6 @@ fun LibrarySheetHost(
         }
     }
 }
-
-/** What the sheets go by from around them. */
-@Composable
-private fun SheetSurroundings(
-    isPrivate: Boolean,
-    sideways: SwipeAway,
-    content: @Composable () -> Unit,
-) = CompositionLocalProvider(LocalSidewaysSwipe provides sideways) { KeyboardPrivacy(isPrivate, content = content) }
 
 /** A plain holder, not state: it only follows the sheet passed in. */
 private class LastSheet {
