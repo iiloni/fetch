@@ -33,7 +33,7 @@ enum class SwipeUp(
     NewTab("new_tab"),
     EditAddress("edit_address"),
 
-    /** The Expanded tier's bar from one row to two, or back ([ExpandedBarStyle]); nothing in Compact. */
+    /** The bar showing from one row to two, or back: [CompactBarStyle] on a phone, [ExpandedBarStyle] unfolded. */
     ToggleRows("toggle_rows"),
     Off("off"),
     ;

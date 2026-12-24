@@ -68,6 +68,7 @@ data class BrowserSettings(
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
+    val compactBarStyle: CompactBarStyle = CompactBarStyle.OneRow,
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
     val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
     val gestures: BarGestures = BarGestures(),
@@ -107,6 +108,8 @@ interface SettingsRepository {
 
     suspend fun setExpandedBarStyle(style: ExpandedBarStyle)
 
+    suspend fun setCompactBarStyle(style: CompactBarStyle)
+
     /** Puts [buttons] on the bar's [form]. Its default ones make it follow the defaults again. */
     suspend fun setBarButtons(
         form: BarForm,
@@ -142,6 +145,7 @@ internal class DataStoreSettingsRepository(
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
+                    compactBarStyle = prefs[COMPACT_BAR_STYLE].toEnum(defaults.compactBarStyle),
                     customBarButtons =
                         BarForm.entries
                             .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it, form) } }
@@ -199,6 +203,10 @@ internal class DataStoreSettingsRepository(
         store.edit { it[EXPANDED_BAR_STYLE] = style.name }
     }
 
+    override suspend fun setCompactBarStyle(style: CompactBarStyle) {
+        store.edit { it[COMPACT_BAR_STYLE] = style.name }
+    }
+
     override suspend fun setBarButtons(
         form: BarForm,
         buttons: BarButtons,
@@ -253,6 +261,7 @@ internal class DataStoreSettingsRepository(
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
+        val COMPACT_BAR_STYLE = stringPreferencesKey("compact_bar_style")
         val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")
         val SWIPE_UP = stringPreferencesKey("gesture_swipe_up")
         val SWIPE_UP_HOLD = stringPreferencesKey("gesture_swipe_up_hold")
@@ -273,6 +282,7 @@ internal class DataStoreSettingsRepository(
             get() =
                 when (this) {
                     BarForm.Pill -> stringPreferencesKey("bar_buttons_pill")
+                    BarForm.PhoneCard -> stringPreferencesKey("bar_buttons_phone_card")
                     BarForm.OneRow -> stringPreferencesKey("bar_buttons_one_row")
                     BarForm.TwoRows -> stringPreferencesKey("bar_buttons_two_rows")
                 }

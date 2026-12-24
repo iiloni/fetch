@@ -293,13 +293,12 @@ class SettingsScreenTest {
             choose(SETTINGS_SIDE_SWIPE_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.sideSwipe) }
         }
-        // A phone's bar has no rows to switch between.
-        for (choice in SwipeUp.entries.reversed() - SwipeUp.ToggleRows) {
+        for (choice in SwipeUp.entries.reversed()) {
             choose(SETTINGS_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUp) }
         }
         // Dragging to the tabs leaves nothing for holding to do, so that is not among its choices.
-        for (choice in SwipeUp.entries - SwipeUp.ToggleRows - SwipeUp.DragToTabs) {
+        for (choice in SwipeUp.entries - SwipeUp.DragToTabs) {
             choose(SETTINGS_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUpHold) }
         }
@@ -404,7 +403,7 @@ class SettingsScreenTest {
         page(SettingsPage.Toolbar)
         row(SETTINGS_SIDE_SWIPE_TAG).assertTextContains("While folded")
         row(SETTINGS_SWIPE_UP_TAG).performClick()
-        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.ToggleRows)).assertDoesNotExist()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.ToggleRows)).assertExists()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)).performClick()
 
         compose.onNodeWithText("Unfolded gestures").performScrollTo().assertIsDisplayed()
@@ -897,6 +896,7 @@ class SettingsScreenTest {
                                 {},
                                 {},
                                 {},
+                                {},
                                 { _, _ -> },
                                 {},
                                 {},
@@ -1016,6 +1016,7 @@ class SettingsScreenTest {
                     about = ABOUT.copy(channel = ReleaseChannel.Stable),
                     actions =
                         SettingsActions(
+                            {},
                             {},
                             {},
                             {},

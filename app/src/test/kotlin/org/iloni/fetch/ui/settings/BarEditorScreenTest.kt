@@ -30,6 +30,7 @@ import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.ButtonHold
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.GestureChoice
 import org.iloni.fetch.core.data.settings.MenuHold
@@ -296,10 +297,124 @@ class BarEditorScreenTest {
         compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).assertDoesNotExist()
         compose.onNodeWithTag(barEditorTierTag(LayoutTier.Expanded)).assertDoesNotExist()
         compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).assertDoesNotExist()
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.TwoRows)).assertExists()
         // A resized window has the bar it shows.
         compose.runOnIdle { tier = LayoutTier.Expanded }
         compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).assertExists()
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.TwoRows)).assertDoesNotExist()
         compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).assertDoesNotExist()
+    }
+
+    // A phone's two rows
+
+    private val card = BarForm.PhoneCard.defaultButtons
+
+    private fun showTwoRows(buttons: BarButtons = card) {
+        settings.current.value =
+            settings.current.value.copy(
+                compactBarStyle = CompactBarStyle.TwoRows,
+                customBarButtons = mapOf(BarForm.PhoneCard to buttons),
+            )
+        show()
+    }
+
+    @Test
+    fun aPhonePicksTwoRowsAndArrangesBoth() {
+        show()
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.OneRow)).assertIsSelected()
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.TwoRows)).performClick()
+        assertEquals(CompactBarStyle.TwoRows, settings.current.value.compactBarStyle)
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("6 of 10")
+
+        // From the tray into each row, from one to the other, and off it.
+        drag(BarAction.History, Offset(20f, 28f))
+        assertEquals(card.copy(before = listOf(BarAction.History)), stored(BarForm.PhoneCard))
+        drag(BarAction.Bookmark, Offset(20f, 80f))
+        assertEquals(listOf(BarAction.Bookmark) + card.below.orEmpty(), stored(BarForm.PhoneCard).below)
+        drag(BarAction.History, Offset(400f, 80f))
+        assertEquals(emptyList<BarAction>(), stored(BarForm.PhoneCard).before)
+        assertEquals(BarAction.History, stored(BarForm.PhoneCard).below?.last())
+        drag(BarAction.History, Offset(200f, 300f))
+        assertEquals(card.copy(below = listOf(BarAction.Bookmark) + card.below.orEmpty()), stored(BarForm.PhoneCard))
+
+        // The pill's own are as they were, and come back with it.
+        assertEquals(BarForm.Pill.defaultButtons, stored(BarForm.Pill))
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.OneRow)).performClick()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("2 of 5")
+    }
+
+    @Test
+    fun aTapFillsTheLowerRowThenTheOther() {
+        showTwoRows()
+        val added = listOf(BarAction.NewTab, BarAction.History, BarAction.Downloads, BarAction.Bookmark)
+        for (action in added) tile(action).performClick()
+        assertEquals(
+            listOf(BarAction.Back, BarAction.Forward, BarAction.Share, BarAction.NewTab, BarAction.History) + ending,
+            stored(BarForm.PhoneCard).below,
+        )
+        assertEquals(
+            listOf(BarAction.Reload, BarAction.Downloads, BarAction.Bookmark),
+            stored(BarForm.PhoneCard).after,
+        )
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("10 of 10")
+        tile(BarAction.Settings).performClick()
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+    }
+
+    @Test
+    fun aFullRowSaysSoWhileTheOtherHasRoom() {
+        showTwoRows(card.copy(after = listOf(BarAction.Reload, BarAction.Bookmark, BarAction.History)))
+        drag(BarAction.Settings, Offset(20f, 28f), release = false)
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Take a button off it first.")
+        editor { moveTo(Offset(20f, 80f)) }
+        editor { up() }
+        assertEquals(BarAction.Settings, stored(BarForm.PhoneCard).below?.first())
+    }
+
+    @Test
+    fun theLowerRowKeepsItsLastButton() {
+        val last = BarButtons(after = ending, below = listOf(BarAction.Share))
+        showTwoRows(last)
+        drag(BarAction.Share, Offset(200f, 300f), release = false)
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The lower row keeps at least one button.")
+        editor { up() }
+        assertEquals(last, stored(BarForm.PhoneCard))
+        tile(BarAction.Share).performClick()
+        compose.onNodeWithTag(BAR_EDITOR_REMOVE_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(BAR_EDITOR_EARLIER_TAG).assertIsNotEnabled()
+    }
+
+    @Test
+    fun assistiveTechnologyHearsWhichRow() {
+        showTwoRows()
+
+        fun place(action: BarAction) = tile(action).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("Beside the address, 1 of 1", place(BarAction.Reload))
+        assertEquals("In the lower row, 1 of 5", place(BarAction.Back))
+        customAction(BarAction.Back, "Move earlier")
+        assertEquals("Beside the address, 2 of 2", place(BarAction.Back))
+        customAction(BarAction.Back, "Move later")
+        assertEquals(card, stored(BarForm.PhoneCard))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h1400dp")
+    fun theNarrowestPhoneHasRoomForTheFirstOnes() {
+        showTwoRows()
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("6 of 7")
+    }
+
+    @Test
+    fun aFoldablesTwoLayoutsAreChosenApart() {
+        folds = true
+        show()
+        compose.onNodeWithTag(barStyleTag(CompactBarStyle.TwoRows)).performScrollTo().performClick()
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Expanded)).performScrollTo().performClick()
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.OneRow)).assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(CompactBarStyle.TwoRows, settings.current.value.compactBarStyle)
+            assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        }
     }
 
     @Test

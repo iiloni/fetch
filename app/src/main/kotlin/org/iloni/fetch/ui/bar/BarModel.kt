@@ -3,11 +3,14 @@ package org.iloni.fetch.ui.bar
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.tier.WindowGeometry
 import java.net.URLDecoder
 import kotlin.math.abs
 
@@ -231,24 +234,46 @@ private fun searchQuery(
     }
 }
 
-/** The form the full bar has in [tier], laid out in [style] where it is Expanded. */
-fun barForm(
+/**
+ * The form the user gave the full bar in [tier]. In a window with [isRoomForTwoRows] false, a phone on its side,
+ * the Compact tier has the pill whatever the choice, as two rows would leave little of the page.
+ */
+fun BrowserSettings.barForm(
     tier: LayoutTier,
-    style: ExpandedBarStyle,
+    isRoomForTwoRows: Boolean = true,
 ): BarForm =
     when {
-        tier != LayoutTier.Expanded -> BarForm.Pill
-        style == ExpandedBarStyle.TwoRows -> BarForm.TwoRows
-        else -> BarForm.OneRow
+        tier == LayoutTier.Expanded -> {
+            if (expandedBarStyle == ExpandedBarStyle.TwoRows) BarForm.TwoRows else BarForm.OneRow
+        }
+
+        compactBarStyle == CompactBarStyle.TwoRows && isRoomForTwoRows -> {
+            BarForm.PhoneCard
+        }
+
+        else -> {
+            BarForm.Pill
+        }
     }
 
-/** How tall the full bar of this [form] is: a pill, or the tab strip's row on top of the address row. */
+/** The form of the bar in [tier] until the user chooses another. */
+fun defaultBarForm(tier: LayoutTier): BarForm = BrowserSettings().barForm(tier)
+
+/** Whether the window is tall enough for a phone's bar of two rows. */
+val WindowGeometry.isRoomForTwoRows: Boolean get() = heightDp >= TWO_ROWS_MIN_HEIGHT_DP
+
+private const val TWO_ROWS_MIN_HEIGHT_DP = 480f
+
+/** How tall the full bar of this [form] is: a pill, or a card with a second row over or under the address. */
 fun FetchSpacing.barHeight(form: BarForm): Dp =
-    if (form == BarForm.TwoRows) pillHeight + touchTarget + pillInset else pillHeight
+    when (form) {
+        BarForm.TwoRows, BarForm.PhoneCard -> pillHeight + touchTarget + pillInset
+        BarForm.Pill, BarForm.OneRow -> pillHeight
+    }
 
 /**
- * How many buttons fit on a bar of this form [width] wide, its own controls among them, leaving the
- * address enough room to be read: at most its [BarForm.capacity].
+ * How many buttons fit beside the address on a bar of this form [width] wide, its own controls among them, leaving
+ * the address enough room to be read: at most its [BarForm.capacity].
  */
 internal fun BarForm.buttonsThatFit(
     width: Dp,
@@ -257,6 +282,10 @@ internal fun BarForm.buttonsThatFit(
     val room = width - PILL_INSETS - addressMin
     return (room / BUTTON).toInt().coerceIn(0, limit)
 }
+
+/** How many fit in the row under the address, which they have to themselves: at most its [BarForm.lowerCapacity]. */
+internal fun BarForm.lowerButtonsThatFit(width: Dp): Int =
+    ((width - PILL_INSETS) / BUTTON).toInt().coerceIn(0, lowerCapacity)
 
 /** The lock and a host of a dozen characters, or more where there is plenty of room. */
 private val BarForm.addressMin: Dp get() = if (this == BarForm.TwoRows) 200.dp else 144.dp
@@ -279,11 +308,11 @@ fun pillPlacement(
     mode: BarMode,
     strategy: CollapseStrategy,
     side: UrlPillSide,
-    style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
+    form: BarForm = defaultBarForm(tier),
 ): PillPlacement {
     val sideBias = if (side == UrlPillSide.Right) 1f else -1f
-    // The card of two rows is as wide as the row, and what it turns into stays in the middle of it.
-    val homeBias = if (barForm(tier, style) == BarForm.OneRow) sideBias else 0f
+    // A card of two rows, and what it turns into, is in the middle of the row.
+    val homeBias = if (form == BarForm.OneRow) sideBias else 0f
     return when {
         // The address field, wider than the URL pill, takes the middle of the row in either tier.
         mode == BarMode.Editing -> PillPlacement(0f, mini = false, hidden = false)

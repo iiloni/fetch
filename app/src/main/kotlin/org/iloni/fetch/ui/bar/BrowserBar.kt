@@ -10,6 +10,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +28,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +63,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -128,7 +131,6 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
-import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchShapes
@@ -332,8 +334,9 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * keyboard or is in fullscreen. [anchor], when given, follows the pill's bounds. [navigation]
  * floats Back and Forward above the start of the Compact browsing pill, rising with it as a
  * swipe up lifts it, and in the Expanded tier at the screen edge away from the URL pill.
- * In the [ExpandedBarStyle.TwoRows] [style] the Expanded tier's pill is a card as wide as the row
- * while browsing, with the tab strip over the address, and otherwise the same pill in the middle of it.
+ * As a [form] of two rows the pill is a card while browsing, and otherwise the same pill in the middle of the row:
+ * in the Expanded tier as wide as the row, with the tab strip over the address ([BarForm.TwoRows]), and in the
+ * Compact tier with the address over a row of buttons ([BarForm.PhoneCard]).
  *
  * [pinned] are the buttons the user put on this form of the bar, on either side of the address,
  * each of them one of [pageActions]. The last ones go where the bar is too narrow for all of them
@@ -365,8 +368,8 @@ fun BrowserBar(
     find: FindChrome = FindChrome(),
     anchor: BarAnchor? = null,
     navigation: NavigationChrome = NavigationChrome(),
-    style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
-    pinned: BarButtons = barForm(tier, style).defaultButtons,
+    form: BarForm = defaultBarForm(tier),
+    pinned: BarButtons = form.defaultButtons,
     pageActions: Map<BarAction, BrowserAction> = emptyMap(),
     tooltips: HoldTooltipState? = null,
     gestures: BarGestureActions = BarGestureActions(),
@@ -380,8 +383,7 @@ fun BrowserBar(
     val motion = FetchTheme.motion
     // What stands in for the address brings a bar that is out of the way back, for as long as it lasts.
     val alone = standIn != null && mode == BarMode.Collapsed
-    val placement = pillPlacement(tier, if (alone) BarMode.Browsing else mode, strategy, side, style)
-    val form = barForm(tier, style)
+    val placement = pillPlacement(tier, if (alone) BarMode.Browsing else mode, strategy, side, form)
     val barHeight = spacing.barHeight(form)
     val offScreen = placement.hidden || hidden
     val bias by animateFractionAsState(placement.bias, motion.bar, label = "pillBias")
@@ -402,7 +404,10 @@ fun BrowserBar(
         val offered = pinned.filter { it.isControl || it in pageActions }
         val offeredCount = offered.size.coerceAtMost(form.capacity)
         val restingWidth = spacing.fullBarWidth(form, maxWidth, offeredCount)
-        val shownButtons = offered.fitting(form.buttonsThatFit(restingWidth))
+        val shownButtons =
+            offered.fitting(form.buttonsThatFit(restingWidth), lower = form.lowerButtonsThatFit(restingWidth))
+        // On its own the pill has one row, with only the controls of both.
+        val rowButtons = if (alone) shownButtons.inOneRow() else shownButtons.copy(below = null)
         val restingUrlPill = spacing.fullBarWidth(BarForm.OneRow, maxWidth, offeredCount)
         // With the user's own Downloads button on the bar, that is the ring.
         val ownsDownloads = BarAction.Downloads in shownButtons
@@ -429,7 +434,7 @@ fun BrowserBar(
                         alone -> compactWidth
                         else -> restingWidth
                     },
-                buttons = shownButtons,
+                buttons = rowButtons,
                 activities = beside.count,
                 standIn = standIn != null,
                 alone = alone,
@@ -508,6 +513,7 @@ fun BrowserBar(
                 alone -> PillContent.Alone
                 placement.mini -> PillContent.Mini
                 form == BarForm.TwoRows -> PillContent.Card
+                form == BarForm.PhoneCard -> PillContent.PhoneCard
                 else -> PillContent.Full
             }
         val glass = FetchTheme.glass
@@ -659,8 +665,8 @@ fun BrowserBar(
                     ),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            AnimatedContent(
-                targetState = content,
+            val contents = updateTransition(content, label = "pill")
+            contents.AnimatedContent(
                 modifier =
                     Modifier
                         .then(lending)
@@ -689,9 +695,22 @@ fun BrowserBar(
                     (fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()))
                         .using(SizeTransform(clip = true) { _, _ -> motion.bar() })
                 },
-                // The card's address row stays put as the tabs over it come and go.
-                contentAlignment = if (form == BarForm.TwoRows) Alignment.BottomCenter else Alignment.Center,
-                label = "pill",
+                contentAlignment =
+                    when {
+                        // The address goes with the glass's top edge as the buttons under it come and go.
+                        PillContent.PhoneCard == contents.currentState || PillContent.PhoneCard == content -> {
+                            Alignment.TopCenter
+                        }
+
+                        // The card's address row stays put as the tabs over it come and go.
+                        form == BarForm.TwoRows -> {
+                            Alignment.BottomCenter
+                        }
+
+                        else -> {
+                            Alignment.Center
+                        }
+                    },
             ) { target ->
                 val resting = transition.targetState == EnterExitState.Visible
                 val onMenuPlace: ((LayoutCoordinates) -> Unit)? =
@@ -706,8 +725,56 @@ fun BrowserBar(
                     } else {
                         null
                     }
+                // On its way out it keeps the buttons it had: what comes in may have others.
+                val (inRow, yielding) =
+                    rememberLast((rowButtons to room.yielding).takeIf { resting }) ?: (rowButtons to room.yielding)
                 KeyboardPrivacy(isPrivate) {
                     when (target) {
+                        PillContent.PhoneCard -> {
+                            val lower = shownButtons.below.orEmpty()
+                            PhoneCard(
+                                page = page,
+                                buttons = rememberLast(lower.takeIf { resting }) ?: lower,
+                                button = { id ->
+                                    BarButton(
+                                        id,
+                                        tabCount,
+                                        isPrivate,
+                                        actions,
+                                        gestures,
+                                        onButton,
+                                        pageActions,
+                                        tooltips,
+                                        enabled = resting,
+                                        onMenuPlace = onMenuPlace,
+                                    )
+                                },
+                                modifier = Modifier.width(browsingWidth),
+                            ) {
+                                BrowsingRow(
+                                    page,
+                                    addresses,
+                                    tabCount,
+                                    isPrivate,
+                                    actions,
+                                    gestures,
+                                    tabActions,
+                                    buttons = inRow,
+                                    yielding = yielding,
+                                    activities = shownActivities,
+                                    downloadsOnButton = onButton,
+                                    progress = activities.downloads,
+                                    standIn = standIn,
+                                    pageActions = pageActions,
+                                    tooltips = tooltips,
+                                    enabled = resting,
+                                    onMenuPlace = onMenuPlace,
+                                    onMorePlace = onMorePlace,
+                                    outlined = true,
+                                )
+                            }
+                        }
+
                         PillContent.Card -> {
                             BrowsingCard(
                                 page = page,
@@ -732,8 +799,8 @@ fun BrowserBar(
                                     actions,
                                     gestures,
                                     tabActions,
-                                    buttons = shownButtons,
-                                    yielding = room.yielding,
+                                    buttons = inRow,
+                                    yielding = yielding,
                                     activities = shownActivities,
                                     downloadsOnButton = onButton,
                                     progress = activities.downloads,
@@ -757,8 +824,8 @@ fun BrowserBar(
                                 actions,
                                 gestures,
                                 tabActions,
-                                buttons = shownButtons,
-                                yielding = room.yielding,
+                                buttons = inRow,
+                                yielding = yielding,
                                 activities = shownActivities,
                                 downloadsOnButton = onButton,
                                 progress = activities.downloads,
@@ -805,7 +872,7 @@ fun BrowserBar(
  * What the pill shows, which it morphs between. Alone is the full pill of a bar that is otherwise out of
  * the way, back for what stands in for the address ([AddressStandIn]).
  */
-private enum class PillContent { Full, Alone, Card, Mini, Editing, Find }
+private enum class PillContent { Full, Alone, Card, PhoneCard, Mini, Editing, Find }
 
 /** The URL pill's shape while something stands in for the address, beside one for each number of activities. */
 private const val STAND_IN_SHAPE = -1
@@ -839,7 +906,7 @@ private fun FetchSpacing.fullBarWidth(
     buttons: Int,
 ): Dp =
     when (form) {
-        BarForm.Pill -> {
+        BarForm.Pill, BarForm.PhoneCard -> {
             minOf(rowWidth, COMPACT_PILL_MAX)
         }
 
@@ -857,11 +924,17 @@ private fun FetchSpacing.fullBarWidth(
         }
     }
 
-/** How many buttons there is room for on the full bar of [form] in a window [windowWidth] wide. */
+/** How many buttons there is room for beside the address on the full bar of [form] in a window [windowWidth] wide. */
 internal fun FetchSpacing.roomForButtons(
     form: BarForm,
     windowWidth: Dp,
 ): Int = form.buttonsThatFit(fullBarWidth(form, windowWidth - gutter * 2, form.capacity))
+
+/** Likewise in the row under it. */
+internal fun FetchSpacing.roomForLowerButtons(
+    form: BarForm,
+    windowWidth: Dp,
+): Int = form.lowerButtonsThatFit(fullBarWidth(form, windowWidth - gutter * 2, form.capacity))
 
 /**
  * [target], morphed on [spec] when the [tier] (or the bar's form in it) changes and followed as it is
@@ -986,6 +1059,32 @@ private fun BrowsingCard(
 }
 
 /**
+ * The Compact tier's bar as one card (spec: Responsive tiers): the [address] row, at the top where the pill's
+ * address goes from there, over a row of [buttons], each in the middle of an equal share of it.
+ */
+@Composable
+private fun PhoneCard(
+    page: PageChrome,
+    buttons: List<BarAction>,
+    button: @Composable (BarAction) -> Unit,
+    modifier: Modifier = Modifier,
+    address: @Composable () -> Unit,
+) {
+    val spacing = FetchTheme.spacing
+    Box(modifier.height(spacing.barHeight(BarForm.PhoneCard))) {
+        Column(Modifier.fillMaxSize().padding(spacing.pillInset), Arrangement.SpaceBetween) {
+            Box(Modifier.height(spacing.touchTarget)) { address() }
+            Row(Modifier.fillMaxWidth().testTag(LOWER_ROW_TAG)) {
+                for (id in buttons) {
+                    key(id) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { button(id) } }
+                }
+            }
+        }
+        LoadProgress(page, Modifier.align(Alignment.BottomStart))
+    }
+}
+
+/**
  * The address with the bar's [buttons] before and after it, but for those [yielding]. The [activities] have
  * theirs right before the address, and a [standIn] takes the place of both.
  */
@@ -1016,47 +1115,6 @@ private fun BrowsingRow(
     /** Draws the address as a field of its own, where the row is too wide for it to read as one. */
     outlined: Boolean = false,
 ) {
-    val button: @Composable (BarAction) -> Unit = { id ->
-        val hold = gestures.holdButtons[id].takeIf { enabled }
-        val namedByHold = id !in gestures.holdButtons
-        when (id) {
-            BarAction.Tabs -> {
-                TabCountButton(tabCount, isPrivate, actions.onTabs, gestures.holdTabCount)
-            }
-
-            BarAction.Menu -> {
-                PillIconButton(
-                    icon = FetchIcons.More,
-                    label = stringResource(R.string.bar_menu),
-                    onClick = actions.onMenu,
-                    hold = gestures.holdMenu.takeIf { enabled },
-                    modifier =
-                        Modifier
-                            .then(onMenuPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
-                            .testTag(MENU_BUTTON_TAG),
-                )
-            }
-
-            BarAction.Downloads if downloadsOnButton != null -> {
-                pageActions[id]?.let {
-                    DownloadsButton(
-                        downloadsOnButton,
-                        it.onClick,
-                        isPrivate,
-                        enabled,
-                        tooltips,
-                        Modifier.testTag(barButtonTag(id)),
-                        hold,
-                        namedByHold,
-                    )
-                }
-            }
-
-            else -> {
-                pageActions[id]?.let { PinnedButton(it, isPrivate, tooltips, enabled, hold, namedByHold) }
-            }
-        }
-    }
     val motion = FetchTheme.motion
 
     @Composable
@@ -1065,7 +1123,20 @@ private fun BrowsingRow(
             visible = id !in yielding,
             enter = fadeIn(motion.quick()) + expandHorizontally(motion.bar()),
             exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.bar()),
-        ) { button(id) }
+        ) {
+            BarButton(
+                id,
+                tabCount,
+                isPrivate,
+                actions,
+                gestures,
+                downloadsOnButton,
+                pageActions,
+                tooltips,
+                enabled,
+                onMenuPlace,
+            )
+        }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         buttons.before.forEach { place(it) }
         AnimatedContent(
@@ -1120,6 +1191,61 @@ private fun BrowsingRow(
             }
         }
         buttons.after.forEach { place(it) }
+    }
+}
+
+/** One of the bar's buttons, wherever on it: the tab count, the menu or an action of the page. */
+@Composable
+private fun BarButton(
+    id: BarAction,
+    tabCount: Int,
+    isPrivate: Boolean,
+    actions: BarActions,
+    gestures: BarGestureActions,
+    downloadsOnButton: DownloadProgress?,
+    pageActions: Map<BarAction, BrowserAction>,
+    tooltips: HoldTooltipState?,
+    enabled: Boolean,
+    onMenuPlace: ((LayoutCoordinates) -> Unit)?,
+) {
+    val hold = gestures.holdButtons[id].takeIf { enabled }
+    val namedByHold = id !in gestures.holdButtons
+    when (id) {
+        BarAction.Tabs -> {
+            TabCountButton(tabCount, isPrivate, actions.onTabs, gestures.holdTabCount)
+        }
+
+        BarAction.Menu -> {
+            PillIconButton(
+                icon = FetchIcons.More,
+                label = stringResource(R.string.bar_menu),
+                onClick = actions.onMenu,
+                hold = gestures.holdMenu.takeIf { enabled },
+                modifier =
+                    Modifier
+                        .then(onMenuPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
+                        .testTag(MENU_BUTTON_TAG),
+            )
+        }
+
+        BarAction.Downloads if downloadsOnButton != null -> {
+            pageActions[id]?.let {
+                DownloadsButton(
+                    downloadsOnButton,
+                    it.onClick,
+                    isPrivate,
+                    enabled,
+                    tooltips,
+                    Modifier.testTag(barButtonTag(id)),
+                    hold,
+                    namedByHold,
+                )
+            }
+        }
+
+        else -> {
+            pageActions[id]?.let { PinnedButton(it, isPrivate, tooltips, enabled, hold, namedByHold) }
+        }
     }
 }
 
@@ -1826,6 +1952,7 @@ private fun AddressLabel.text(): String =
     }
 
 const val BAR_TAG = "bar"
+const val LOWER_ROW_TAG = "bar_lower_row"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"
 const val MINI_MEDIA_TAG = "bar_mini_media"

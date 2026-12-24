@@ -29,7 +29,7 @@ class BarEditorPlanTest {
         action: BarAction,
         at: Offset,
         buttons: BarButtons = bar,
-        capacity: Int = 7,
+        capacity: BarCapacity = BarCapacity(7),
     ) = dropAt(action, at, buttons, capacity, sizes, reach = 24f, reluctance = 12f)
 
     @Test
@@ -127,8 +127,81 @@ class BarEditorPlanTest {
 
     @Test
     fun aFullBarRefusesAnotherButLetsItsOwnMove() {
-        assertEquals(BarDrop.Full(bar), drop(BarAction.History, Offset(10f, 30f), capacity = 5))
-        assertFalse(drop(BarAction.Reload, Offset(10f, 30f), capacity = 5) is BarDrop.Full)
+        assertEquals(BarDrop.Full(bar), drop(BarAction.History, Offset(10f, 30f), capacity = BarCapacity(5)))
+        assertFalse(drop(BarAction.Reload, Offset(10f, 30f), capacity = BarCapacity(5)) is BarDrop.Full)
+    }
+
+    // With a row under the address
+
+    private val card =
+        BarButtons(after = listOf(BarAction.Reload), below = listOf(BarAction.Back, BarAction.Share) + ending)
+    private val room = BarCapacity(beside = 2, below = 5)
+
+    @Test
+    fun theLowerRowIsSpreadUnderTheAddress() {
+        val plan = barEditorPlan(card, sizes)
+        // As tall as the bar itself.
+        assertEquals(108f, plan.barHeight, 0f)
+        assertEquals(28f, plan.address.center.y, 0f)
+        val lower = card.below.orEmpty().map { plan.onBar.getValue(it) }
+        assertEquals(listOf(50.5f, 143.5f, 236.5f, 329.5f), lower.map { it.x })
+        assertTrue(lower.all { it.y == 80f })
+        val crowded = card.copy(below = BarAction.entries.filter { it != BarAction.Reload }.take(9))
+        assertEquals(156f, barEditorPlan(crowded, sizes).barHeight, 0f)
+    }
+
+    @Test
+    fun aButtonLandsInTheRowItIsHeldOver() {
+        assertEquals(
+            listOf(BarAction.History, BarAction.Reload),
+            drop(BarAction.History, Offset(260f, 28f), card, room).buttons.after,
+        )
+        assertEquals(
+            listOf(BarAction.History) + card.below.orEmpty(),
+            drop(BarAction.History, Offset(20f, 80f), card, room).buttons.below,
+        )
+        val moved = drop(BarAction.Share, Offset(20f, 28f), card, room).buttons
+        assertEquals(BarButtons(listOf(BarAction.Share), card.after, listOf(BarAction.Back) + ending), moved)
+        assertEquals(
+            BarDrop.Placed(card.without(BarAction.Share)),
+            drop(BarAction.Share, Offset(200f, 150f), card, room),
+        )
+    }
+
+    @Test
+    fun aRowWithFewButtonsTakesOneAtItsVeryEdge() {
+        // Far from where it will be, and nearer to the address's row.
+        val few = BarButtons(after = listOf(BarAction.Reload), below = listOf(BarAction.Menu))
+        assertEquals(
+            listOf(BarAction.Reload, BarAction.Menu),
+            drop(BarAction.Reload, Offset(10f, 60f), few, room).buttons.below,
+        )
+        assertEquals(
+            listOf(BarAction.Share, BarAction.Menu),
+            drop(BarAction.Share, Offset(10f, 60f), few, room).buttons.below,
+        )
+        assertEquals(listOf(BarAction.Share), drop(BarAction.Share, Offset(10f, 50f), few, room).buttons.before)
+    }
+
+    @Test
+    fun aFullRowRefusesWhatTheOtherStillTakes() {
+        val full = room.copy(beside = 1)
+        assertEquals(BarDrop.Full(card), drop(BarAction.History, Offset(20f, 28f), card, full))
+        assertTrue(BarAction.History in drop(BarAction.History, Offset(20f, 80f), card, full).buttons)
+        // Its own still change places in it.
+        assertEquals(listOf(BarAction.Reload), drop(BarAction.Reload, Offset(20f, 28f), card, full).buttons.before)
+        assertNull(card.moved(BarAction.Back, -1, full))
+        assertEquals(listOf(BarAction.Reload, BarAction.Back), card.moved(BarAction.Back, -1, room)?.after)
+        assertNull(card.moved(BarAction.Menu, 1, room))
+    }
+
+    @Test
+    fun theLastButtonOfTheLowerRowStaysThere() {
+        val last = BarButtons(after = listOf(BarAction.Menu), below = listOf(BarAction.Share))
+        assertEquals(BarDrop.Stays(last), drop(BarAction.Share, Offset(200f, 150f), last, room))
+        assertEquals(BarDrop.Stays(last), drop(BarAction.Share, Offset(20f, 28f), last, room))
+        assertEquals(BarDrop.Placed(last), drop(BarAction.Share, Offset(20f, 80f), last, room))
+        assertNull(last.moved(BarAction.Share, -1, room))
     }
 
     @Test

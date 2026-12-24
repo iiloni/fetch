@@ -33,7 +33,7 @@ internal class GestureHooks(
     val onTabs: () -> Unit,
     val onNewTab: (isPrivate: Boolean) -> Unit,
     val onEditAddress: () -> Unit,
-    /** From one row to two, or back, while the bar showing is one that has them. */
+    /** From one row to two, or back, unless the window has no room for two. */
     val rows: GestureAction?,
     val onCopyAddress: () -> Unit,
     /** Past the cache, while there is a page: one still on its way to a blank tab would be lost to it. */

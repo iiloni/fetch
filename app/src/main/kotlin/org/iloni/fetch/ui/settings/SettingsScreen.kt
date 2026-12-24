@@ -80,6 +80,7 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -136,6 +137,7 @@ class SettingsActions(
     val onCollapseStrategy: (CollapseStrategy) -> Unit,
     val onUrlPillSide: (UrlPillSide) -> Unit,
     val onExpandedBarStyle: (ExpandedBarStyle) -> Unit,
+    val onCompactBarStyle: (CompactBarStyle) -> Unit,
     val onBarButtons: (BarForm, BarButtons) -> Unit,
     val onExpandOnlyOnTap: (Boolean) -> Unit,
     val onThemeMode: (ThemeMode) -> Unit,
@@ -702,7 +704,7 @@ private fun SettingsScreenPreview() {
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),
             about = AboutInfo("0.1.0-dev", 1, ReleaseChannel.Dev, EngineInfo("GeckoView", "146.0")),
-            actions = SettingsActions({}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = SettingsActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             onBack = {},
         )
     }

@@ -41,6 +41,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(LinkPreviewMode.Off, settings.linkPreviews)
             // The bar as it was before it could be changed.
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
+            assertEquals(CompactBarStyle.OneRow, settings.compactBarStyle)
             val controls = listOf(BarAction.Tabs, BarAction.Menu)
             assertEquals(BarButtons(after = controls), settings.barButtons(BarForm.Pill))
             assertEquals(BarButtons(after = listOf(BarAction.Menu)), settings.barButtons(BarForm.OneRow))
@@ -67,6 +68,36 @@ class DataStoreSettingsRepositoryTest {
             repository.setBarButtons(BarForm.TwoRows, BarForm.TwoRows.defaultButtons)
             repository.setBarButtons(BarForm.Pill, BarForm.Pill.defaultButtons)
             assertEquals(emptyMap<BarForm, BarButtons>(), repository.settings.first().customBarButtons)
+        }
+
+    @Test
+    fun barsFromBeforePhonesHadTwoRowsStayAsTheyWere() =
+        runTest {
+            val store = store()
+            store.edit {
+                it[stringPreferencesKey("bar_buttons_pill")] = "share,address,reload,menu"
+                it[stringPreferencesKey("bar_buttons_two_rows")] = "back,address,menu"
+                it[stringPreferencesKey("expanded_bar_style")] = "TwoRows"
+                it[stringPreferencesKey("gesture_swipe_up")] = "toggle_rows"
+            }
+            val repository = DataStoreSettingsRepository(store)
+            val before = repository.settings.first()
+            val pill = BarButtons(before = listOf(BarAction.Share), after = listOf(BarAction.Reload, BarAction.Menu))
+            assertEquals(CompactBarStyle.OneRow, before.compactBarStyle)
+            assertEquals(ExpandedBarStyle.TwoRows, before.expandedBarStyle)
+            assertEquals(pill, before.barButtons(BarForm.Pill))
+            assertEquals(BarForm.PhoneCard.defaultButtons, before.barButtons(BarForm.PhoneCard))
+            assertEquals(SwipeUp.ToggleRows, before.gestures.swipeUp)
+
+            // Each layout keeps its own from there.
+            val card = BarButtons(before = listOf(BarAction.Share), below = listOf(BarAction.Tabs, BarAction.Menu))
+            repository.setCompactBarStyle(CompactBarStyle.TwoRows)
+            repository.setBarButtons(BarForm.PhoneCard, card)
+            val after = repository.settings.first()
+            assertEquals(CompactBarStyle.TwoRows, after.compactBarStyle)
+            assertEquals(ExpandedBarStyle.TwoRows, after.expandedBarStyle)
+            assertEquals(card, after.barButtons(BarForm.PhoneCard))
+            assertEquals(before.customBarButtons, after.customBarButtons - BarForm.PhoneCard)
         }
 
     @Test

@@ -39,8 +39,58 @@ class BarButtonsTest {
     fun whatIsStoredComesBack() {
         val menuAlone = BarButtons(before = listOf(Menu))
         for (buttons in listOf(bar.with(Menu, 0), menuAlone, BarButtons(after = BarAction.entries))) {
-            for (form in BarForm.entries) assertEquals(buttons, BarButtons.decode(buttons.encode(), form))
+            for (form in BarForm.entries - BarForm.PhoneCard) {
+                assertEquals(buttons, BarButtons.decode(buttons.encode(), form))
+            }
         }
+        for (buttons in listOf(card, card.without(Forward), BarForm.PhoneCard.defaultButtons)) {
+            assertEquals(buttons, BarButtons.decode(buttons.encode(), BarForm.PhoneCard))
+        }
+    }
+
+    // With a row under the address
+
+    private val card = BarButtons(before = listOf(Back), after = listOf(Reload), below = listOf(Forward, Tabs, Menu))
+
+    @Test
+    fun theTurnToTheLowerRowTakesAPlaceToo() {
+        assertEquals(listOf(0, 2, 4, 5, 6, -1), listOf(Back, Reload, Forward, Tabs, Menu, Share).map(card::placeOf))
+        for (action in card.all) assertEquals(card, card.with(action, card.placeOf(action)))
+        assertEquals(listOf(Reload, Share), card.with(Share, 3).after)
+        assertEquals(listOf(Share, Forward, Tabs, Menu), card.with(Share, 4).below)
+        assertEquals(listOf(Forward, Tabs, Menu, Share), card.with(Share, card.lastPlace).below)
+        assertEquals(card.with(Share, card.lastPlace), card.with(Share, 99))
+        // One step from the end of the address's row to the start of the other, and back.
+        val lower = card.with(Reload, card.placeOf(Reload) + 1)
+        assertEquals(BarButtons(listOf(Back), emptyList(), listOf(Reload, Forward, Tabs, Menu)), lower)
+        assertEquals(card, lower.with(Reload, lower.placeOf(Reload) - 1))
+    }
+
+    @Test
+    fun oneAddedGoesToTheLowerRowUnlessAskedFor() {
+        assertEquals(listOf(Forward, Share, Tabs, Menu), card.adding(Share).below)
+        assertEquals(listOf(Reload, Share), card.addingBeside(Share).after)
+    }
+
+    @Test
+    fun eachRowKeepsItsControlsWhereItIsNarrow() {
+        assertEquals(card, card.fitting(2, lower = 3))
+        assertEquals(BarButtons(listOf(Back), emptyList(), listOf(Tabs, Menu)), card.fitting(1, lower = 2))
+        assertEquals(BarButtons(emptyList(), emptyList(), listOf(Tabs, Menu)), card.fitting(0, lower = 0))
+        assertEquals(BarButtons(listOf(Back), listOf(Reload, Forward, Tabs, Menu)), card.inOneRow())
+    }
+
+    @Test
+    fun theLowerRowIsNeverEmptyAsItIsRead() {
+        fun read(stored: String) = BarButtons.decode(stored, BarForm.PhoneCard)
+        assertEquals(BarButtons(after = listOf(Reload), below = listOf(Menu)), read("address,reload,menu"))
+        assertEquals(BarButtons(after = listOf(Reload), below = listOf(Menu)), read("address,reload,menu,row,hologram"))
+        assertEquals(BarButtons(below = listOf(Share, Tabs, Menu)), read("address,row,share,share"))
+        assertEquals(BarButtons(below = listOf(Tabs, Menu)), read(""))
+        assertTrue(card.canLeaveRow(Menu))
+        assertFalse(BarButtons(below = listOf(Menu)).canLeaveRow(Menu))
+        // A form of one row takes no notice of another.
+        assertEquals(BarButtons(after = listOf(Share, Menu)), BarButtons.decode("address,share,row,menu", BarForm.Pill))
     }
 
     @Test
@@ -79,7 +129,13 @@ class BarButtonsTest {
     @Test
     fun theDefaultsFitTheirBarsAndIdsAreUnique() {
         for (form in BarForm.entries) {
-            assertTrue(form.defaultButtons.size <= form.capacity)
+            assertTrue(form.defaultButtons.besideAddress <= form.capacity)
+            assertEquals(form.lowerCapacity > 0, form.defaultButtons.below != null)
+            assertTrue(
+                form.defaultButtons.below
+                    .orEmpty()
+                    .size <= form.lowerCapacity,
+            )
             assertTrue(Menu in form.defaultButtons)
         }
         assertEquals(

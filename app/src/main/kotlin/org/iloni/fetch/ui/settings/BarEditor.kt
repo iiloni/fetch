@@ -86,6 +86,7 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ButtonHold
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.holds
 import org.iloni.fetch.core.design.FetchTheme
@@ -96,13 +97,14 @@ import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.roomForButtons
+import org.iloni.fetch.ui.bar.roomForLowerButtons
 import org.iloni.fetch.ui.icons.FetchIcons
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
- * The toolbar editor (spec: Buttons on the bar): a live preview of the bar in either tier, the
- * Expanded tier's layout, and the bar's buttons over a tray of the actions still in the menu, moved
+ * The toolbar editor (spec: Buttons on the bar): a live preview of the bar in either tier, that
+ * tier's layout, and the bar's buttons over a tray of the actions still in the menu, moved
  * between the two by holding and dragging, or by a tap, which on the bar also offers what holding the
  * button does ([HoldCard]). Only a device that [foldsBetweenTiers] has both to
  * choose from, starting with the [tier] the window has; any other has the bar of its own.
@@ -117,19 +119,27 @@ internal fun BarEditorPage(
 ) {
     var chosen by rememberSaveable { mutableStateOf(tier) }
     val edited = if (foldsBetweenTiers) chosen else tier
-    val form = barForm(edited, settings.expandedBarStyle)
+    val form = settings.barForm(edited)
     val state = remember(form) { BarEditorState(form) }
     val stored = settings.barButtons(form)
     val haptics = FetchTheme.haptics
     val direction = LocalLayoutDirection.current
-    val previewWidth = barPreviewWidth(edited, isWindowTier = edited == tier)
+    val previewWidth = barPreviewWidth(edited, form, isWindowTier = edited == tier)
     state.stored = stored
     // What is there already may stay, such as buttons put there in a wider window.
     state.capacity =
-        FetchTheme.spacing
-            .roomForButtons(form, previewWidth)
-            .coerceAtLeast(stored.size)
-            .coerceAtMost(form.capacity)
+        with(FetchTheme.spacing) {
+            BarCapacity(
+                beside =
+                    roomForButtons(form, previewWidth)
+                        .coerceAtLeast(stored.besideAddress)
+                        .coerceAtMost(form.capacity),
+                below =
+                    roomForLowerButtons(form, previewWidth)
+                        .coerceAtLeast(stored.below.orEmpty().size)
+                        .coerceAtMost(form.lowerCapacity),
+            )
+        }
     SideEffect {
         state.haptics = haptics
         state.direction = direction
@@ -164,31 +174,21 @@ internal fun BarEditorPage(
             BarPreview(edited, settings, buttons, previewWidth)
         }
         if (edited == LayoutTier.Expanded) {
-            SettingsGroup(title = stringResource(R.string.bar_editor_layout)) {
-                SettingsChoices {
-                    ExpandedBarStyle.entries.forEachIndexed { index, style ->
-                        if (index > 0) SettingsDivider()
-                        val one = style == ExpandedBarStyle.OneRow
-                        SettingsChoiceRow(
-                            title =
-                                stringResource(
-                                    if (one) R.string.bar_editor_layout_one else R.string.bar_editor_layout_two,
-                                ),
-                            detail =
-                                stringResource(
-                                    if (one) {
-                                        R.string.bar_editor_layout_one_detail
-                                    } else {
-                                        R.string.bar_editor_layout_two_detail
-                                    },
-                                ),
-                            selected = settings.expandedBarStyle == style,
-                            onSelect = { actions.onExpandedBarStyle(style) },
-                            modifier = Modifier.testTag(barStyleTag(style)),
-                        )
-                    }
-                }
-            }
+            LayoutChoices(
+                options = ExpandedBarStyle.entries,
+                selected = settings.expandedBarStyle,
+                details = listOf(R.string.bar_editor_layout_one_detail, R.string.bar_editor_layout_two_detail),
+                onSelect = actions.onExpandedBarStyle,
+                tag = ::barStyleTag,
+            )
+        } else {
+            LayoutChoices(
+                options = CompactBarStyle.entries,
+                selected = settings.compactBarStyle,
+                details = listOf(R.string.bar_editor_phone_one_detail, R.string.bar_editor_phone_two_detail),
+                onSelect = actions.onCompactBarStyle,
+                tag = ::barStyleTag,
+            )
         }
         Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.lg)) {
@@ -199,13 +199,11 @@ internal fun BarEditorPage(
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 Text(
-                    text = stringResource(R.string.bar_editor_count, buttons.size, state.capacity),
+                    text = stringResource(R.string.bar_editor_count, buttons.size, state.capacity.total),
                     style = FetchTheme.typography.label,
                     color =
                         with(FetchTheme.colors) {
-                            if (state.notice ==
-                                BarNotice.Full
-                            ) {
+                            if (state.notice == BarNotice.Full || state.notice == BarNotice.RowFull) {
                                 destructive
                             } else {
                                 contentMuted
@@ -224,6 +222,31 @@ internal fun BarEditorPage(
                 destructive = true,
                 modifier = Modifier.testTag(BAR_EDITOR_RESET_TAG),
             )
+        }
+    }
+}
+
+/** How the bar being edited is laid out: the [options] are one row and two, whose [details] differ by tier. */
+@Composable
+private fun <T> LayoutChoices(
+    options: List<T>,
+    selected: T,
+    details: List<Int>,
+    onSelect: (T) -> Unit,
+    tag: (T) -> String,
+) {
+    SettingsGroup(title = stringResource(R.string.bar_editor_layout)) {
+        SettingsChoices {
+            options.forEachIndexed { index, style ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(LAYOUT_NAMES[index]),
+                    detail = stringResource(details[index]),
+                    selected = style == selected,
+                    onSelect = { onSelect(style) },
+                    modifier = Modifier.testTag(tag(style)),
+                )
+            }
         }
     }
 }
@@ -464,7 +487,14 @@ private fun Modifier.tileSemantics(
 ): Modifier {
     if (!onBar) return semantics { contentDescription = name }
     val buttons = state.buttons
-    val place = stringResource(R.string.bar_editor_place, buttons.all.indexOf(action) + 1, buttons.size)
+    val lower = buttons.below
+    val (row, where) =
+        when {
+            lower == null -> buttons.all to R.string.bar_editor_place
+            action in lower -> lower to R.string.bar_editor_place_lower
+            else -> buttons.before + buttons.after to R.string.bar_editor_place_beside
+        }
+    val place = stringResource(where, row.indexOf(action) + 1, row.size)
     val earlier = stringResource(R.string.bar_editor_earlier)
     val later = stringResource(R.string.bar_editor_later)
     val remove = stringResource(R.string.bar_editor_remove)
@@ -474,13 +504,13 @@ private fun Modifier.tileSemantics(
         selected = isSelected
         customActions =
             buildList {
-                if (buttons.moved(action, -1) != null) {
+                if (state.moved(action, -1) != null) {
                     add(CustomAccessibilityAction(earlier) { state.move(action, -1) })
                 }
-                if (buttons.moved(action, 1) != null) {
+                if (state.moved(action, 1) != null) {
                     add(CustomAccessibilityAction(later) { state.move(action, 1) })
                 }
-                if (action.isRemovable) {
+                if (state.canRemove(action)) {
                     add(
                         CustomAccessibilityAction(remove) {
                             state.remove(action)
@@ -519,7 +549,9 @@ private fun BarHint(
                         stringResource(
                             when (state.notice) {
                                 BarNotice.Full -> R.string.bar_editor_full
+                                BarNotice.RowFull -> R.string.bar_editor_row_full
                                 BarNotice.MenuStays -> R.string.bar_editor_menu_stays
+                                BarNotice.RowStays -> R.string.bar_editor_row_stays
                                 null -> R.string.bar_editor_hint
                             },
                         ),
@@ -540,12 +572,11 @@ private fun BarHint(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                val buttons = state.buttons
                 HintButton(
                     FetchIcons.ArrowBack,
                     stringResource(R.string.bar_editor_earlier),
                     directional = true,
-                    enabled = buttons.moved(action, -1) != null,
+                    enabled = state.moved(action, -1) != null,
                     onClick = { state.move(action, -1) },
                     modifier = Modifier.testTag(BAR_EDITOR_EARLIER_TAG),
                 )
@@ -553,14 +584,14 @@ private fun BarHint(
                     FetchIcons.ArrowForward,
                     stringResource(R.string.bar_editor_later),
                     directional = true,
-                    enabled = buttons.moved(action, 1) != null,
+                    enabled = state.moved(action, 1) != null,
                     onClick = { state.move(action, 1) },
                     modifier = Modifier.testTag(BAR_EDITOR_LATER_TAG),
                 )
                 HintButton(
                     FetchIcons.Close,
                     stringResource(R.string.bar_editor_remove),
-                    enabled = action.isRemovable,
+                    enabled = state.canRemove(action),
                     onClick = { state.remove(action) },
                     modifier = Modifier.testTag(BAR_EDITOR_REMOVE_TAG),
                 )
@@ -762,6 +793,9 @@ internal fun barEditorTierTag(tier: LayoutTier) = "bar_editor_tier_${tier.name}"
 
 internal fun barStyleTag(style: ExpandedBarStyle) = "bar_editor_style_${style.name}"
 
+internal fun barStyleTag(style: CompactBarStyle) = "bar_editor_phone_style_${style.name}"
+
+private val LAYOUT_NAMES = listOf(R.string.bar_editor_layout_one, R.string.bar_editor_layout_two)
 private val HAIRLINE = 1.dp
 private val ADDRESS_MIN = 112.dp
 private val TRAY_CELL_MIN = 84.dp

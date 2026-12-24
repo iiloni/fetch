@@ -39,13 +39,13 @@ internal fun GestureSettings(
     val gestures = settings.gestures
     val forms =
         listOfNotNull(
+            // The phone's pill, which it also has on its side where it is a card otherwise.
             BarForm.Pill.takeIf { hasPhoneBar },
-            barForm(LayoutTier.Expanded, settings.expandedBarStyle).takeIf { hasUnfoldedBar },
+            settings.barForm(LayoutTier.Compact).takeIf { hasPhoneBar },
+            settings.barForm(LayoutTier.Expanded).takeIf { hasUnfoldedBar },
         )
     val hasTabCount = forms.any { BarAction.Tabs in settings.barButtons(it) }
     val shrinks = settings.collapseStrategy != CollapseStrategy.Hide
-    // On a foldable, only the group of the unfolded bar has its rows to switch between.
-    val swipesUp = SwipeUp.entries.filter { it != SwipeUp.ToggleRows || !hasPhoneBar }
     // The unfolded bar can go by the choice for a hold here though this one has none.
     val holdsUnfolded =
         hasUnfoldedBar && gestures.unfoldedSwipeUpHold == null && gestures.hasSwipeUpHold(unfolded = true)
@@ -63,7 +63,7 @@ internal fun GestureSettings(
         }
         GestureRow(
             title = R.string.settings_swipe_up,
-            options = swipesUp,
+            options = SwipeUp.entries,
             selected = gestures.swipeUp,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_TAG,
@@ -72,7 +72,7 @@ internal fun GestureSettings(
         SettingsDivider()
         GestureRow(
             title = R.string.settings_swipe_up_hold,
-            options = swipesUp - SwipeUp.DragToTabs,
+            options = SwipeUp.entries - SwipeUp.DragToTabs,
             selected = gestures.swipeUpHold,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_HOLD_TAG,
