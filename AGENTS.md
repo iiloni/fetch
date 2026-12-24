@@ -308,7 +308,8 @@ tab), closes and switches between them, shows the new tab page that is open alre
 (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`: an unused one, on screen or outside groups and split
 view; `openTab` always adds a tab), opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
-sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
+sent it, tells the screen of a link another app sent (`appArrivals`: `BrowserScreen` closes whatever is over the page,
+the switcher at once by composing another (`switcherVisit`)), saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page

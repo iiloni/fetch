@@ -2,6 +2,7 @@ package org.iloni.fetch
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -10,11 +11,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.engine.DownloadRequest
+import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
+import org.iloni.fetch.ui.downloads.DOWNLOAD_CONFIRM_TAG
+import org.iloni.fetch.ui.prompts.PROMPT_CONFIRM_DIALOG_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_TAG
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,6 +121,103 @@ class IncomingLinksTest {
         activity.recreate()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, tabs.normalTabs.count { it.openedByApp })
+    }
+
+    private fun openSwitcher() {
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    private fun assertShowsLink() {
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.onNodeWithText("shared.example").assertIsDisplayed()
+        assertEquals("https://shared.example/post", tabs.activeTab?.url)
+    }
+
+    @Test
+    fun aLinkBringsFetchBackOnItsPageRatherThanTheSwitcher() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        openSwitcher()
+        activity.pause().stop()
+
+        activity.newIntent(view("https://shared.example/post"))
+        activity.restart().start().resume()
+        assertShowsLink()
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun aLinkShowsOverASwitcherThatARecreatedActivityBringsBack() {
+        val saved = Bundle()
+        val old = Robolectric.buildActivity(MainActivity::class.java).setup()
+        openSwitcher()
+        old
+            .pause()
+            .stop()
+            .saveInstanceState(saved)
+            .destroy()
+
+        // As Android does it: the state first, then the link, and only then the first frame.
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create(saved).start()
+        activity.restoreInstanceState(saved).postCreate(saved)
+        activity.newIntent(view("https://shared.example/post")).resume().visible()
+        assertShowsLink()
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun aRecreatedActivityKeepsItsSwitcher() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, view("https://shared.example/post")).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        openSwitcher()
+        activity.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aLinkThatIsRefusedOrReplayedLeavesTheSwitcherOpen() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        openSwitcher()
+        activity.newIntent(view("file:///sdcard/page.html"))
+        activity.newIntent(
+            view("https://shared.example/post").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        assertTrue(tabs.normalTabs.none { it.openedByApp })
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun aLinkAnswersNoneOfTheDialogsThatWait() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, view("https://asking.example/")).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        val asking = tabs.activeTabId!!
+        val answers = mutableListOf<Boolean>()
+        app.engine.session.showPrompt(EnginePromptRequest.Confirm("", "Leave the queue?", onResult = { answers += it }))
+        app.engine.session.requestDownload(
+            DownloadRequest(
+                url = "https://asking.example/a.pdf",
+                fileName = "a.pdf",
+                mimeType = "application/pdf",
+                body = "%PDF".byteInputStream(),
+            ),
+        )
+        compose.onNodeWithTag(PROMPT_CONFIRM_DIALOG_TAG).assertExists()
+        compose.onNodeWithTag(DOWNLOAD_CONFIRM_TAG).assertExists()
+
+        activity.newIntent(view("https://shared.example/post"))
+        assertShowsLink()
+        assertEquals(emptyList<Boolean>(), answers)
+        compose.onNodeWithTag(DOWNLOAD_CONFIRM_TAG).assertExists()
+        // The page asks again where it is: in its own tab.
+        compose.onNodeWithTag(PROMPT_CONFIRM_DIALOG_TAG).assertDoesNotExist()
+        app.container.browser.selectTab(asking)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(PROMPT_CONFIRM_DIALOG_TAG).assertExists()
+        activity.pause().stop().destroy()
     }
 
     @Test

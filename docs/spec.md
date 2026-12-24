@@ -22,6 +22,10 @@ Fetch is a browser, not a web-app host:
   follows leave Fetch, never ones they type or another app sends, and following links
   within the site already open stays in Fetch. A private tab asks before a link leaves for
   an app **(default)**.
+- **A link from another app shows its page**, in a new regular tab, whatever Fetch had open: the tab switcher, the
+  menu, a sheet, a held link's menu, a preview, Find in page, an address being typed or Settings. The switcher is gone
+  at once, without its way back into a tab **(default)**. A dialog in which a page, a permission or a download waits for an answer
+  stays unanswered.
 
 The name, icon and accent are Fetch's own. It shares a design language with Catch, Throw and
 Bounce but no code, accounts or data.
