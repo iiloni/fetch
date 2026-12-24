@@ -161,8 +161,8 @@ internal class TabDrag(
             else -> 0f
         }
 
-    /** The tab as its chip shows it now. */
-    val shownTab: TabStripItem? get() = tab?.let { chip?.tab ?: it }
+    /** The tab as its chip shows it now; landing, it has left that behind and stays as it was. */
+    val shownTab: TabStripItem? get() = tab?.let { if (phase == Phase.Landing) it else chip?.tab ?: it }
 
     /** Where its chip is in the page area. Read in layout, it follows the strip. */
     fun chipBounds(): Rect = chip?.bounds()?.translate(-origin) ?: Rect.Zero
