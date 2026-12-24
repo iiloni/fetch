@@ -442,7 +442,11 @@ class DragToTabsScreenTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
     fun norDoesItHoldTheButtonItCameDownOn() {
-        show(BarGestures(swipeUp = SwipeUp.DragToTabs, holdMenu = MenuHold.NewTab), geometry = TABLET, style = ExpandedBarStyle.TwoRows)
+        show(
+            BarGestures(swipeUp = SwipeUp.DragToTabs, holdMenu = MenuHold.NewTab),
+            geometry = TABLET,
+            style = ExpandedBarStyle.TwoRows,
+        )
         threeTabs()
         val strip = node(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
         val menu = node(MENU_BUTTON_TAG).fetchSemanticsNode().boundsInRoot
