@@ -48,7 +48,8 @@ well past `MIN_PANE`, leaves the split with the other pane's tab still open; a t
 chip and dragging it out of the strip (`TabDrag`, over `Modifier.tabLifting` in `ui/bar`: the chip
 rises into a card (`TabDragLayer`), the page leans away from the side it nears (`SplitLean`), and
 `SplitDropZone` shows where it lands; let go there, the chip is back at once and the card, under the bar
-from then on, folds down to its picture and fades over the drawn page), the
+from then on, folds down to its picture and fades over the drawn page; let go elsewhere, it is the chip again by the time
+it is back: it draws the chip's own `ChipFace` and `ChipEndGlyph`, and goes to where `LiftedChip` says the chip is now), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, and the mini-pill's press clipped to its shape, or the Expanded row

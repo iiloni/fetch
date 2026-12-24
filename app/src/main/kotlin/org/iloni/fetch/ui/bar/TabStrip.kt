@@ -341,7 +341,6 @@ internal fun TabStrip(
                     gap = gap,
                     taken = labels.values.fold(0.dp) { taken, width -> taken + width + gap },
                 )
-            val closeOnEveryChip = chipWidth >= CLOSE_ON_EVERY_CHIP_FROM
             val density = LocalDensity.current
             val gapPx = with(density) { gap.roundToPx() }
             val places =
@@ -402,7 +401,7 @@ internal fun TabStrip(
                             TabChip(
                                 tab = tab,
                                 isPrivate = isPrivate,
-                                showEnd = tab.closable && (tab.isActive || tab.inSplit || closeOnEveryChip),
+                                showEnd = chipShowsEnd(tab, chipWidth),
                                 actions = actions,
                                 lift = lift,
                                 enabled = !slot.isLeaving,
@@ -635,6 +634,22 @@ private fun Modifier.activeIndicator(
             }
         }
     }
+
+/** The active tab's color in the strip, over a tab carried out of it, as much as [share] says. Read while drawing. */
+@Composable
+internal fun Modifier.activeBacking(
+    isPrivate: Boolean,
+    share: () -> Float,
+): Modifier {
+    val colors = FetchTheme.colors
+    val fill = colors.glassFallbackTint
+    val wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle
+    return drawBehind {
+        val alpha = share()
+        drawRect(fill, alpha = alpha)
+        drawRect(wash, alpha = alpha)
+    }
+}
 
 /**
  * The backing while it slides: lifted off the strip behind the chips, swelling out to the
@@ -991,8 +1006,6 @@ private fun TabChip(
     lift: TabLift? = null,
     enabled: Boolean = true,
 ) {
-    val colors = FetchTheme.colors
-    val spacing = FetchTheme.spacing
     val shape = FetchTheme.shapes.pillInner
     val title = tab.title.ifEmpty { stringResource(R.string.tab_untitled) }
     val closeLabel = stringResource(R.string.tab_close, title)
@@ -1017,7 +1030,10 @@ private fun TabChip(
                 .clip(shape),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(
+        ChipFace(
+            tab = tab,
+            isPrivate = isPrivate,
+            endShare = { endShare.value },
             modifier =
                 Modifier
                     .matchParentSize()
@@ -1063,19 +1079,8 @@ private fun TabChip(
                                     }
                                 }
                         }
-                    }.layout { measurable, constraints ->
-                        // Padding that follows the button in and out without composing the chip each frame.
-                        val start = CHIP_START_PADDING.roundToPx()
-                        val end = lerp(spacing.md, spacing.touchTarget, endShare.value).roundToPx()
-                        val placeable = measurable.measure(constraints.offset(horizontal = -start - end))
-                        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(start, 0) }
                     }.testTag(TAB_CHIP_TAG),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-        ) {
-            TabIcon(tab, isPrivate)
-            ChipTitle(title)
-        }
+        )
         if (hasEnd || endShows) {
             ChipEndButton(
                 exitsSplit = tab.inSplit,
@@ -1085,6 +1090,42 @@ private fun TabChip(
                 modifier = Modifier.align(Alignment.CenterEnd).graphicsLayer { alpha = endShare.value },
             )
         }
+    }
+}
+
+/** Whether [tab]'s chip, [width] wide, has a button at its end: to close it, or to end the split view it is in. */
+internal fun chipShowsEnd(
+    tab: TabStripItem,
+    width: Dp,
+): Boolean = tab.closable && (tab.isActive || tab.inSplit || width >= CLOSE_ON_EVERY_CHIP_FROM)
+
+/**
+ * What a chip shows of its [tab]: the icon and the title, which leaves [endShare] of the end button's room
+ * free. A tab lifted out of the strip shows the same, so nothing of it changes as it leaves or comes back.
+ */
+@Composable
+internal fun ChipFace(
+    tab: TabStripItem,
+    isPrivate: Boolean,
+    endShare: () -> Float,
+    modifier: Modifier = Modifier,
+    start: () -> Dp = { CHIP_START_PADDING },
+) {
+    val spacing = FetchTheme.spacing
+    Row(
+        modifier =
+            modifier.layout { measurable, constraints ->
+                // Padding that follows the button in and out without composing the chip each frame.
+                val before = start().roundToPx()
+                val after = lerp(spacing.md, spacing.touchTarget, endShare()).roundToPx()
+                val placeable = measurable.measure(constraints.offset(horizontal = -before - after))
+                layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(before, 0) }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        TabIcon(tab, isPrivate)
+        ChipTitle(tab.title.ifEmpty { stringResource(R.string.tab_untitled) })
     }
 }
 
@@ -1169,26 +1210,28 @@ private fun ChipEndButton(
                 .testTag(if (exitsSplit) TAB_CHIP_EXIT_SPLIT_TAG else TAB_CHIP_CLOSE_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(CLOSE_CIRCLE_SIZE)
-                    .clip(CircleShape)
-                    .indication(interactions, LocalIndication.current),
-            contentAlignment = Alignment.Center,
-        ) {
-            Crossfade(exitsSplit, animationSpec = FetchTheme.motion.quick(), label = "chipEnd") { exits ->
-                Icon(
-                    imageVector = if (exits) FetchIcons.SplitExit else FetchIcons.Close,
-                    contentDescription = null,
-                    tint = FetchTheme.colors.content,
-                    modifier =
-                        Modifier
-                            .padding(
-                                if (exits) 0.dp else 1.dp,
-                            ).size(if (exits) EXIT_ICON_SIZE else CLOSE_ICON_SIZE),
-                )
-            }
+        ChipEndGlyph(exitsSplit, Modifier.clip(CircleShape).indication(interactions, LocalIndication.current))
+    }
+}
+
+/** What a chip's end button shows, in the circle it is pressed in. */
+@Composable
+internal fun ChipEndGlyph(
+    exitsSplit: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.size(CLOSE_CIRCLE_SIZE), contentAlignment = Alignment.Center) {
+        Crossfade(exitsSplit, animationSpec = FetchTheme.motion.quick(), label = "chipEnd") { exits ->
+            Icon(
+                imageVector = if (exits) FetchIcons.SplitExit else FetchIcons.Close,
+                contentDescription = null,
+                tint = FetchTheme.colors.content,
+                modifier =
+                    Modifier
+                        .padding(
+                            if (exits) 0.dp else 1.dp,
+                        ).size(if (exits) EXIT_ICON_SIZE else CLOSE_ICON_SIZE),
+            )
         }
     }
 }
@@ -1302,7 +1345,7 @@ private val NEW_TAB_BLUR = 12.dp
 
 /** Enough stops that the eased feather shows no bands. */
 private const val FEATHER_STOPS = 8
-private val CHIP_START_PADDING = 10.dp
+internal val CHIP_START_PADDING = 10.dp
 private val MONOGRAM_SIZE = 24.dp
 private val ACTIVE_RING = 2.dp
 private val CLOSE_CIRCLE_SIZE = 28.dp
