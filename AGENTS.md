@@ -458,8 +458,8 @@ self-updater reads. `app/build.gradle.kts` signs preview and stable release buil
 `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org weekly and opens a
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
 any Kotlin or compileSdk raise it needs. `e2e.yml` runs the end-to-end tests on a KVM emulator on
-pushes to `main` and by hand for any branch (`gh workflow run e2e.yml --ref <branch>`); it is not a
-required check. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
+pushes to `main`, on pull requests with the `run e2e` label and by hand for any branch
+(`gh workflow run e2e.yml --ref <branch>`); it is not a required check. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
 the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version, and flags
 upstream changes to the files `detector.js` and `sites.js` are ported from.
 `app/src/androidTest` has the end-to-end tests (`org.iloni.fetch.e2e`), the only ones with the real
@@ -478,7 +478,7 @@ Update this section as features land, rather than describing what is planned.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces. Room schemas are exported to `core/data/schemas` and committed. |
 | `branding` | The brand source package. Never edited by hand; `validation/validate.py` checks it. |
-| `scripts` | `dev.sh` (every build command), `e2e.py` (the end-to-end runs), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `build-memory.py` (whether there is memory for another build), `e2e.py` (the end-to-end runs), `worktree.sh`, the live-reload watcher, the launcher icon generator, the CI gate, the release helper (`release.py`, `release.sh`), the GeckoView and Dark Reader bump helpers, `update-public-suffixes.py` (refreshes `PublicSuffixData.kt`) and the scripts' tests (`scripts/tests`). |
 | `docs` | The spec, decisions (ADRs), releases (`releases.md`), the overnight review log, the bookmark file formats (`bookmark-files.md`) and user setup notes (passwords and passkeys). |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
@@ -498,11 +498,15 @@ Update this section as features land, rather than describing what is planned.
 Always build through `./scripts/dev.sh` from the checkout you are working in. It sets
 `ANDROID_HOME` (default `~/Android/Sdk`), checks for JDK 21 and queues heavy runs in a
 host-wide slot pool shared with the companion repos, at most two Fetch runs at once (see
-`WORKTREES.md`).
+`WORKTREES.md`). A run also waits, for up to an hour, until there is memory for it, and counts what
+an idle Gradle daemon would hand over: do not wait for memory yourself first, do not stop daemons,
+and never run `./gradlew --stop`, which ends other checkouts' builds. Give queued commands a long
+timeout or run them in the background.
 
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
-  and `assembleDevDebug`. **Must pass before you finish.**
+  and `assembleDevDebug`, and downloads what only release builds need, so that main's CI caches it
+  for them. **Must pass before you finish.**
 - `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
 - `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
@@ -517,12 +521,13 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
   `devDebug`, reinstalls and reopens on every saved change to `app/src`, `core/*/src` or the
   Gradle files (`inotifywait`, else `scripts/watch-sources.py` polls) until Ctrl+C. A failed
   build waits for the next save. It does not combine with `--static`.
-- `./scripts/dev.sh e2e [filter]`: the end-to-end tests, on a headless emulator that the run creates,
+- `./scripts/dev.sh e2e <filter>`: targeted end-to-end tests, on a headless emulator that the run creates,
   starts and removes, whatever way it ends. It needs KVM and the `android-36` `google_apis` `x86_64`
   system image. `filter` picks tests by part of their `Class#name`, `--repeat <n>` runs them n times.
-  - **Run it** before a PR that touches the engine adapter, a page's surface or cover, tabs and
-    sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these
-    tests but does not run them.
+  - **Run the tests for what changed** before a PR that touches the engine adapter, a page's surface
+    or cover, tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView.
+    `check` compiles these tests but does not run them. Do not run the full set locally as a routine
+    finishing check: it runs on GitHub (`run e2e`, below).
   - **Add to it** when something only the real engine or Android can show was wrong or is at stake:
     a unit test with the fake engine comes first wherever it can fail for the same reason. Wait with
     `await`, never a fixed sleep, check what is on the glass or what the site received, and show
@@ -554,13 +559,22 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
 - Assign the PR to its creator (`gh pr create --assignee @me`). Add a small set of existing
   descriptive labels: `enhancement`, `bug`, `documentation`, `accessibility` or
   `maintenance` (CI, build tooling, dependencies, refactoring, test infrastructure). Do not
-  create labels. Label edits neither restart CI nor authorize merging.
+  create labels. Label edits neither restart CI nor authorize merging; only `run e2e`,
+  `merge on pass` and `ai review` start anything.
 - Write the body with `.github/pull_request_template.md` (`## Change`, `## Validation`,
   `## Review notes`), for a reviewer who has not seen the conversation: lead with what the
   change enables, then the validation you actually ran and its results, then material risks.
   Remove the template's comments and omit empty review notes.
 - Iterate on the draft without `merge on pass`. CI runs `check` on every update; the
   `validation` job deliberately fails until `merge on pass` is applied.
+- Run the full end-to-end set before merging only when targeted tests cannot give enough coverage
+  (a GeckoView bump, or changes to the engine adapter, page surfaces or the test infrastructure that
+  reach every page), or when the user asks for it. Offload it to GitHub by adding `run e2e` to the
+  draft with `gh pr edit <number> --add-label 'run e2e'`; agents may do this without merge approval.
+  It runs at once and on every later push while the label stays. When it has finished, inspect the
+  results and remove the label (`--remove-label 'run e2e'`), unless upcoming commits need another
+  full run. `run e2e` requests tests only: they are not required for merging, `merge on pass` does
+  not start them, and the PR stays a draft until it is approved.
 - `merge on pass` means functionality and design are approved and authorizes merging once
   `validation` passes. After approval, mark the PR ready, add the label and watch CI. Fix
   failures with the label left in place. If a fix changes the approved functionality or

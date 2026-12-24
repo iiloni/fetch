@@ -29,7 +29,7 @@ from pathlib import Path
 Path(os.environ["FAKE_LOG"]).joinpath("emulator.log").open("a").write(" ".join(sys.argv[1:]) + "\n")
 if os.environ.get("FAKE_EMULATOR_DIES"):
     sys.exit("PANIC: Broken AVD system path")
-proc = Path(os.environ["FETCH_E2E_PROC"])
+proc = Path(os.environ["FETCH_PROC"])
 emulator = os.getpid()
 def end(*_):
     if os.getpid() != emulator:
@@ -64,7 +64,7 @@ shift 2
 case "$*" in
     "emu avd name")
         # Nobody answers at the port unless the emulator is there.
-        compgen -G "$FETCH_E2E_PROC/*/cmdline" >/dev/null || { echo "error: could not connect to TCP port"; exit 1; }
+        compgen -G "$FETCH_PROC/*/cmdline" >/dev/null || { echo "error: could not connect to TCP port"; exit 1; }
         name=$(sed -n 's/.*-avd \([^ ]*\).*/\1/p' "$FAKE_LOG/emulator.log" | tail -1)
         printf '%s\r\nOK\r\n' "${FAKE_AVD_NAME:-$name}"
         ;;
@@ -128,7 +128,7 @@ class EndToEndTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.repo = self.tmp / "repo"
         (self.repo / "scripts").mkdir(parents=True)
-        for name in ("dev.sh", "e2e.py"):
+        for name in ("dev.sh", "e2e.py", "build-memory.py"):
             shutil.copy2(SCRIPTS / name, self.repo / "scripts" / name)
         self.executable(self.repo / "gradlew", FAKE_GRADLEW)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
@@ -153,12 +153,12 @@ class EndToEndTest(unittest.TestCase):
             "XDG_CACHE_HOME": str(self.cache),
             "DEV_TURN_DIR": str(self.turn),
             "FETCH_TEST_SLOTS": "1",
-            "FETCH_E2E_PROC": str(self.proc),
+            "FETCH_PROC": str(self.proc),
             "FETCH_E2E_KVM": str(self.tmp / "kvm"),
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }
-        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU"):
+        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_BUILD_MEMORY_MB"):
             self.env.pop(name, None)
         self.addCleanup(self.end_emulators)
 
@@ -275,12 +275,24 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse(self.turn.exists())
         self.assertEqual(self.log("adb.log"), [])
 
-    def test_too_little_memory_starts_nothing(self):
-        (self.proc / "meminfo").write_text("MemAvailable:   4000000 kB\n")
-        result = self.e2e()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Only 3906 MB of memory is available", result.stderr)
+    def test_too_little_memory_starts_nothing_until_there_is_more(self):
+        (self.proc / "meminfo").write_text("MemAvailable:   9000000 kB\n")
+        process = self.start()
+        output = self.tmp / "output.log"
+        self.wait_until(lambda: "This e2e would have 8.6 of 14.0 GB:" in output.read_text(), "it waits")
         self.assertEqual((self.log("emulator.log"), self.log("gradle.log")), ([], []))
+        self.assertFalse((self.turn / "slot-1.lock").exists())
+
+        (self.proc / "meminfo").write_text("MemAvailable:   20000000 kB\n")
+        self.assertEqual(process.wait(timeout=30), 0, output.read_text())
+        self.assert_nothing_is_left()
+
+    def test_a_run_that_has_built_says_so_in_its_slot(self):
+        process = self.start(FAKE_TEST_HANGS="1")
+        self.wait_until(lambda: (self.tmp / "testing").exists(), "a test runs")
+        self.assertRegex((self.turn / "slot-1.lock").read_text(), rf"^e2e \(built\) in {self.repo} since \d\d:\d\d$")
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=30)
 
     def test_an_interrupted_run_cleans_up(self):
         for sent in (signal.SIGINT, signal.SIGTERM):
