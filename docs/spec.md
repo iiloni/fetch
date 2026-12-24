@@ -424,6 +424,19 @@ strip or the tab switcher, shows the one that is there instead of adding another
 Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or
 from its content once that is at the end being pulled against **(default)**.
 
+**In the Expanded tier these sheets are windows at the side** (Bookmarks, History, Downloads and Site settings), the
+page in sight beside them, undimmed. Compact keeps them at the bottom, across the screen.
+
+- **Side**: the URL pill's, so within reach of the thumb that opened it. With the bar in two rows, the half of the screen
+  the menu button is in **(default)**. All of them open there, from a button or a gesture elsewhere too.
+- **Size**: 46% of the width, but 360 to 420 dp, about a phone's, and as tall as there is room for, up to 720 dp; Site
+  settings only as tall as its content. The window stands at the bottom, over the bar's end, clear of every edge **(default)**.
+- **Coming and going**: it slides in from its side, and back there with Back, a tap on the page or a swipe out over that
+  side. Such a swipe starts anywhere but on a list's rows, which have sideways swipes of their own. Up and down work
+  as in Compact. The tap that closes it does nothing in the page **(default)**.
+- **Folding and unfolding** turn one into the other with the same folder, search and place in the list.
+- Over a split view it covers the pane on its side, whichever has the focus **(default)**.
+
 These and Downloads share one layout **(default)**: rows on groups of tiles, let into the sheet's thick glass;
 what is used every day in a dock at the sheet's foot, within the thumb's reach (search, the way back out of a
 folder, Add); and what is not at the top (a menu, Clear browsing data). A list dissolves into the glass at its
@@ -431,7 +444,7 @@ ends. Rows make room and close up as others come and go. With reduced motion thi
 
 Two sheets opened from the menu:
 
-- **Bookmarks**: search, the open folder's folders (two beside each other on a wide sheet) and then its
+- **Bookmarks**: search, the open folder's folders (two beside each other where the sheet is wide enough) and then its
   bookmarks, each by name, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
@@ -587,7 +600,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   microphone are asked for each call, unless Site settings allows or blocks them **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
-- **Site settings**, opened from the menu on a glass sheet over the page, holds everything of the
+- **Site settings**, opened from the menu on a glass sheet over the page (at its side in the Expanded tier), holds everything of the
   open site: its layout (Automatic, Mobile, Desktop), dark pages (Automatic, Off, On) and its
   permissions (Ask, Allow, Block), with a reset of them all. Camera and microphone are always
   listed, other permissions once the site has asked for them. A new layout reloads the page; a page

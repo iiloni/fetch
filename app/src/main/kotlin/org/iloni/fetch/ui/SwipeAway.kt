@@ -5,7 +5,9 @@ import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -26,6 +29,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -90,7 +94,8 @@ internal class SwipeFeel private constructor(
 }
 
 /**
- * Dismisses a floating sheet or a full screen by swiping it up or down. The surface follows the
+ * Dismisses a floating sheet or a full screen by swiping it up or down, or a window at the screen's side by
+ * swiping it out over that side ([axis], [outward]). The surface follows the
  * finger, as its [feel] has it, from anywhere its content does not scroll, and from a list only when
  * the gesture starts at the end it pulls against: one that has scrolled the list never takes the
  * surface along.
@@ -103,10 +108,11 @@ internal class SwipeFeel private constructor(
 internal class SwipeAway(
     private val scope: CoroutineScope,
     private val feel: SwipeFeel = SwipeFeel.Sheet,
+    val axis: Orientation = Orientation.Vertical,
 ) {
     private enum class Phase { Resting, Leaving, Gone }
 
-    /** How far below its place the sheet is, in pixels; negative above it. */
+    /** How far below its place the sheet is, or right of it, in pixels; negative above or left of it. */
     var offset by mutableFloatStateOf(0f)
         private set
 
@@ -130,6 +136,9 @@ internal class SwipeAway(
     /** Whether the sheet is open, not on its way out. */
     var enabled = false
 
+    /** The only way it goes along its [axis], as the sign of its [offset]; 0 for either. */
+    var outward = 0f
+
     /** Whether it goes off the screen once dismissed, rather than back to its place under its host's own exit. */
     var leavesScreen = true
 
@@ -143,16 +152,17 @@ internal class SwipeAway(
     /** The sheet's place at rest, whatever [offset] it is drawn at. */
     var place: LayoutCoordinates? = null
 
-    private val height: Float get() =
+    /** Its size along the [axis]. */
+    private val extent: Float get() =
         place
             ?.takeIf { it.isAttached }
             ?.size
-            ?.height
+            ?.let { if (axis == Orientation.Vertical) it.height else it.width }
             ?.toFloat() ?: 0f
 
     /** Fades with the distance, so the page comes through as the sheet lets go of it. */
     val alpha: Float
-        get() = height.let { if (it > 0f) 1f - (abs(offset) / it).coerceAtMost(1f) * SWIPE_FADE else 1f }
+        get() = extent.let { if (it > 0f) 1f - (abs(offset) / it).coerceAtMost(1f) * SWIPE_FADE else 1f }
 
     /** A finger is down on the sheet. Scrolling by anything else (a wheel, TalkBack) never moves it. */
     private var isHeld = false
@@ -160,7 +170,7 @@ internal class SwipeAway(
     private var pastThreshold = false
     private var moving: Job? = null
 
-    /** How fast the finger goes down the screen, in pixels a second. */
+    /** How fast the finger goes along the [axis], in pixels a second. */
     private var speed: () -> Float = { 0f }
 
     /** Runs from the content's last move until it counts as resting. */
@@ -169,7 +179,8 @@ internal class SwipeAway(
     /** The content had come to rest before the finger went down. */
     private var wasResting = true
 
-    private val isDraggable: Boolean get() = isHeld && enabled && phase == Phase.Resting
+    /** Whether a drag of the finger that is down would move it. */
+    val isDraggable: Boolean get() = isHeld && enabled && phase == Phase.Resting
 
     val draggableState = DraggableState(::drag)
 
@@ -211,7 +222,7 @@ internal class SwipeAway(
         resting = scope.launch { delay(RESTING_MILLIS) }
     }
 
-    /** A finger went down, and moves down the screen at [speed]. */
+    /** A finger went down, and moves along the [axis] at [speed]. */
     fun hold(speed: () -> Float) {
         this.speed = speed
         isHeld = true
@@ -244,7 +255,9 @@ internal class SwipeAway(
         if (!isDraggable || delta == 0f) return
         moving?.cancel()
         val reach = with(density) { feel.reach.toPx() }
-        offset = (offset + delta * feel.follow).coerceIn(-reach, reach)
+        offset =
+            (offset + delta * feel.follow)
+                .coerceIn(if (outward > 0f) 0f else -reach, if (outward < 0f) 0f else reach)
         val past = abs(offset) >= dismissDistance() && (pastThreshold || isMeant())
         if (past && !pastThreshold) haptics.pillSnap()
         pastThreshold = past
@@ -285,7 +298,7 @@ internal class SwipeAway(
 
     /** How far from its place letting go dismisses it. */
     private fun dismissDistance(): Float =
-        with(density) { minOf(height * DISMISS_FRACTION, feel.dismissDistance.toPx()) * feel.follow }
+        with(density) { minOf(extent * DISMISS_FRACTION, feel.dismissDistance.toPx()) * feel.follow }
 
     /** Whether the finger is pulling the surface away, not still scrolling to the content's end. */
     private fun isMeant(): Boolean =
@@ -297,7 +310,7 @@ internal class SwipeAway(
             val outward = velocity * sign(offset)
             val fling = FLING_VELOCITY.toPx()
             when {
-                height <= 0f || outward <= -fling -> false
+                extent <= 0f || outward <= -fling -> false
                 distance >= dismissDistance() -> pastThreshold || isMeant()
                 else -> wasResting && outward >= fling && distance >= MIN_FLING_DISTANCE.toPx() * feel.follow
             }
@@ -340,8 +353,9 @@ internal class SwipeAway(
         clearance: Float,
     ): Float {
         val root = place.findRootCoordinates()
-        val top = root.localPositionOf(place, Offset.Zero).y
-        return clearance + if (direction > 0f) root.size.height - top else top + place.size.height
+        val at = root.localPositionOf(place, Offset.Zero).along(axis)
+        val screen = if (axis == Orientation.Vertical) root.size.height else root.size.width
+        return clearance + if (direction > 0f) screen - at else at + extent
     }
 
     private fun settle(velocity: Float) {
@@ -391,15 +405,18 @@ internal fun rememberSwipeAway(
     onDismiss: () -> Unit,
     feel: SwipeFeel = SwipeFeel.Sheet,
     leavesScreen: Boolean = true,
+    axis: Orientation = Orientation.Vertical,
+    outward: Float = 0f,
 ): SwipeAway {
     val scope = rememberCoroutineScope()
-    val swipe = remember(scope, feel) { SwipeAway(scope, feel) }
+    val swipe = remember(scope, feel, axis) { SwipeAway(scope, feel, axis) }
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val density = LocalDensity.current
     SideEffect {
         swipe.enabled = open
         swipe.leavesScreen = leavesScreen
+        swipe.outward = outward
         swipe.motion = motion
         swipe.haptics = haptics
         swipe.density = density
@@ -409,15 +426,58 @@ internal fun rememberSwipeAway(
 }
 
 /**
- * Lets [swipe] move the sheet: by its lists through nested scroll, and by the rest of it directly.
+ * Lets [swipe] move the sheet: by its lists through nested scroll, and by the rest of it directly. [sideways]
+ * moves it over the screen's side instead, while that is enabled, from anywhere but what [keepsSidewaysDrags].
  * Goes after the sheet's size and before its glass.
  */
-internal fun Modifier.swipeToDismiss(swipe: SwipeAway): Modifier =
+internal fun Modifier.swipeToDismiss(
+    swipe: SwipeAway,
+    sideways: SwipeAway,
+): Modifier =
     this
-        .onPlaced { swipe.place = it }
-        .offset { IntOffset(0, swipe.offset.roundToInt()) }
+        .onPlaced {
+            swipe.place = it
+            sideways.place = it
+        }.offset { IntOffset(sideways.offset.roundToInt(), swipe.offset.roundToInt()) }
         .contentSwipes(swipe)
+        .pointerInput(sideways) { followFinger(sideways) { true } }
         .draggable(swipe.draggableState, Orientation.Vertical)
+        .pointerInput(sideways) { dragSideways(sideways) }
+
+/**
+ * Like `draggable`, but a finger the [swipe] has no use for is left alone altogether: were its drag taken for
+ * nothing, a list scrolled a little askew would stand still.
+ */
+private suspend fun PointerInputScope.dragSideways(swipe: SwipeAway) =
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (!swipe.isDraggable) return@awaitEachGesture
+        val start =
+            awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                change.consume()
+                swipe.drag(over)
+            } ?: return@awaitEachGesture
+        horizontalDrag(start.id) { change ->
+            swipe.drag(change.positionChange().x)
+            change.consume()
+        }
+    }
+
+/** The swipe over the screen's side of the window around this, for a list in it to keep its rows' drags from. */
+internal val LocalSidewaysSwipe = staticCompositionLocalOf<SwipeAway?> { null }
+
+/** Leaves sideways drags in here to the rows, whether or not one has a use for them: none moves the window around it. */
+@Composable
+internal fun Modifier.keepsSidewaysDrags(): Modifier {
+    val swipe = LocalSidewaysSwipe.current ?: return this
+    return pointerInput(swipe) {
+        awaitEachGesture {
+            // The window has had it already, on its way in.
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            swipe.callOff()
+        }
+    }
+}
 
 /**
  * Lets the scrolling content inside move the surface [swipe] belongs to, which draws itself at its offset
@@ -441,7 +501,7 @@ private suspend fun PointerInputScope.followFinger(
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (!input.canStart(down)) return@awaitEachGesture
         val tracker = VelocityTracker()
-        val speed = FingerSpeed(down.uptimeMillis)
+        val speed = FingerSpeed(down.uptimeMillis, swipe.axis)
         swipe.hold(speed::now)
         var finger = down.id
         // Added up from the moves: positions are relative to the sheet, which goes with the finger.
@@ -458,7 +518,7 @@ private suspend fun PointerInputScope.followFinger(
             val event = awaitPointerEvent(PointerEventPass.Final)
             val change = event.changes.firstOrNull { it.id == finger }
             if (change != null && change.pressed) {
-                travelled += change.positionChangeIgnoreConsumed().y
+                travelled += change.positionChangeIgnoreConsumed().along(swipe.axis)
                 tracker.addPosition(change.uptimeMillis, Offset(0f, travelled))
             } else {
                 event.changes.firstOrNull { it.pressed }?.let {
@@ -478,6 +538,7 @@ private suspend fun PointerInputScope.followFinger(
  */
 private class FingerSpeed(
     private val downAt: Long,
+    private val axis: Orientation,
 ) {
     private val tracker = VelocityTracker()
     private var firstMove = 0L
@@ -490,10 +551,10 @@ private class FingerSpeed(
     }
 
     fun onEvent(change: PointerInputChange) {
-        val from = travelled - change.previousPosition.y
-        change.historical.forEach { moveTo(from + it.position.y, it.uptimeMillis) }
+        val from = travelled - change.previousPosition.along(axis)
+        change.historical.forEach { moveTo(from + it.position.along(axis), it.uptimeMillis) }
         // One that lifts is said to be where it was, which is no move.
-        moveTo(from + change.position.y, change.uptimeMillis)
+        moveTo(from + change.position.along(axis), change.uptimeMillis)
         heardAt = change.uptimeMillis
     }
 
@@ -508,7 +569,7 @@ private class FingerSpeed(
         tracker.addPosition(at, Offset(0f, to))
     }
 
-    /** In pixels a second, down the screen being positive. */
+    /** In pixels a second, down the screen or to the right being positive. */
     fun now(): Float =
         when {
             heardAt - lastMove > RESTED_MILLIS -> 0f
@@ -522,3 +583,5 @@ private class FingerSpeed(
         const val MILLIS_PER_SECOND = 1_000f
     }
 }
+
+private fun Offset.along(axis: Orientation): Float = if (axis == Orientation.Vertical) y else x

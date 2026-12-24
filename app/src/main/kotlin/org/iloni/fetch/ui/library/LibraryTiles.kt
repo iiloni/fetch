@@ -58,6 +58,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.keepsSidewaysDrags
 
 /**
  * A library sheet around a list: its [header], then the [body], which runs on behind the [dock] at the
@@ -78,7 +79,10 @@ internal fun LibraryListSheet(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             val foot = if (dock != null) DOCK_RESERVE else spacing.sm
             CompositionLocalProvider(LocalBringIntoViewSpec provides rememberClearOf(foot)) {
-                body(PaddingValues(start = spacing.sm, end = spacing.sm, bottom = foot))
+                // Rows are swiped too, whatever the list is on.
+                Box(Modifier.fillMaxSize().keepsSidewaysDrags()) {
+                    body(PaddingValues(start = spacing.sm, end = spacing.sm, bottom = foot))
+                }
             }
             if (dock != null) {
                 Box(

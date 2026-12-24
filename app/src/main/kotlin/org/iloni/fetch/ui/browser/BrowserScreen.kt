@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -195,6 +196,7 @@ import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
 
 /**
@@ -684,7 +686,11 @@ fun BrowserScreen(
         }
     SystemBarIcons(
         overStatusBar = topColor.takeIf { pageBehindBars },
-        overNavigationBar = bottomColor.takeIf { pageBehindBars && librarySheet == null && peek == null },
+        // A sheet takes the page's place there, but for one at the side, which leaves most of it.
+        overNavigationBar =
+            bottomColor.takeIf {
+                pageBehindBars && (librarySheet == null || tier == LayoutTier.Expanded) && peek == null
+            },
     )
 
     // Back in the tab: the page's history, then the tab that opened this one or the app that
@@ -1387,6 +1393,14 @@ fun BrowserScreen(
                     },
                 )
             }
+            val windowWidth = LocalWindowInfo.current.containerSize.width
+            val sheetSide by remember(browserSettings.expandedBarStyle, browserSettings.urlPillSide, windowWidth) {
+                derivedStateOf {
+                    with(browserSettings) {
+                        sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, windowWidth)
+                    }
+                }
+            }
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,
@@ -1415,6 +1429,7 @@ fun BrowserScreen(
                 takesBack = !covered,
                 searchReady = sheetSearches,
                 quiet = sheetHeld,
+                side = sheetSide.takeIf { tier == LayoutTier.Expanded },
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.

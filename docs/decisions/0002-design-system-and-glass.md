@@ -262,7 +262,10 @@ gesture that has scrolled a list never goes on to move the sheet, so reaching th
 not close it, and only pulling again from there does. Letting go tells the host at once, which frees
 the page, while the sheet finishes its way out on `sheet` from the finger's speed. The host's own
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
-springs back on the same spring.
+springs back on the same spring. A window at the side (ADR 0003) also goes out over its side, by a second `SwipeAway` on the
+other axis, but only that way, as the other leads across the page. Its lists keep sideways drags from it
+(`keepsSidewaysDrags`), whether or not a row has a use for one: a swipe that deletes in one list must not close another. It
+comes in over 160 dp from its side as it fades in, and only fades with reduced motion.
 
 **Settings goes back into the bar.** Its dock stands where the bar does, so a swipe that closes it (`SettingsSwipe`, on the
 sheets' `SwipeAway`) leaves the dock there and takes only the page: off the browser as a rounded card with a new tab page's
@@ -292,7 +295,7 @@ has got, on Material's decelerating curve: surfaces answer the first move and th
 gesture called off springs back on `quick`. One that goes through leaves the preview where it is, so
 the surface's own exit goes on from there rather than starting over; and one whose surface has gone
 meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown. Sheets shrink to
-92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
+92% toward the bottom edge, or their side's, and menus go back to where they grew from (`rememberFetchPopover`'s
 `back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
 switcher takes 40% of its zoom, which shows where it leads with the grid still in sight, and settles
 on `pane` when called off; its selection's bar goes 40% of the way back into the dock. A page shifts by up to 24 dp and draws back into the card a swipe between

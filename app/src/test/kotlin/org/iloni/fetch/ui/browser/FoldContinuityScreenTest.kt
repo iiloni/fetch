@@ -17,18 +17,25 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.update
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.bookmarks.Bookmark
+import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -52,7 +59,10 @@ import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_LIST_TAG
+import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
@@ -90,15 +100,17 @@ class FoldContinuityScreenTest {
 
     private val tabs get() = controller.tabs.value
 
-    private fun show() {
+    private val settings = FakeSettingsRepository()
+
+    private fun show(bookmarks: FakeBookmarkRepository = FakeBookmarkRepository()) {
         compose.setContent {
             FetchTheme {
                 BrowserScreen(
                     controller = controller,
-                    settings = FakeSettingsRepository(),
+                    settings = settings,
                     window = window,
                     shortcuts = FakeShortcutRepository(),
-                    library = fakeLibrary(),
+                    library = fakeLibrary(bookmarks),
                     downloads = testDownloadManager(scope),
                 )
             }
@@ -282,6 +294,60 @@ class FoldContinuityScreenTest {
             compose.onNodeWithTag(sheet).assertDoesNotExist()
         }
         assertEquals(0, session.reloads)
+    }
+
+    @Test
+    fun aSheetOpenAcrossAFoldKeepsItsFolderSearchAndPlace() {
+        val bookmarks = FakeBookmarkRepository()
+        bookmarks.folders.value = listOf(BookmarkFolder(1, "Recipes", null, 0, 0))
+        bookmarks.state.value = List(60) { Bookmark(it + 1L, "Saved ${it + 10}", "https://site$it.example/", 1, 0, 0) }
+        show(bookmarks)
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_BOOKMARKS_TAG).performClick()
+        compose.onNodeWithText("Recipes").performClick()
+        compose.onNodeWithTag(BOOKMARK_LIST_TAG).performScrollToNode(hasText("Saved 50"))
+        val place = scrolled()
+        assertTrue("scrolled", place > 0f)
+
+        unfold()
+        assertEquals(place, scrolled(), 0f)
+        compose.onNodeWithText("Saved 50").assertIsDisplayed()
+        fold()
+        assertEquals(place, scrolled(), 0f)
+
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("Saved 4")
+        unfold()
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).assertEditableText("Saved 4")
+        compose.onNodeWithText("Saved 42").assertIsDisplayed()
+    }
+
+    private fun scrolled(): Float =
+        compose
+            .onNodeWithTag(BOOKMARK_LIST_TAG)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+            .value()
+
+    @Test
+    fun aSheetFloatsAtThePillsSideOnlyWhileUnfolded() {
+        window = INNER
+        show()
+        load()
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_HISTORY_TAG).performClick()
+        val open = bounds(HISTORY_SHEET_TAG)
+        assertNear(bounds(BAR_TAG).right, open.right)
+        assertTrue("the page has more room than it: $open", open.left > open.right - open.left)
+
+        compose.runOnIdle { settings.current.update { it.copy(urlPillSide = UrlPillSide.Left) } }
+        compose.waitForIdle()
+        assertNear(bounds(BAR_TAG).left, bounds(HISTORY_SHEET_TAG).left)
+
+        fold()
+        val folded = bounds(HISTORY_SHEET_TAG)
+        assertNear(750.dp - folded.right, folded.left)
+        assertTrue("$folded", folded.right - folded.left > open.right - open.left)
     }
 
     @Test

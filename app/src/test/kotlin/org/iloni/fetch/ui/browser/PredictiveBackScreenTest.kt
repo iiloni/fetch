@@ -280,6 +280,30 @@ class PredictiveBackScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aSheetAtTheSideGoesBackTowardItsSide() {
+        show(window = TABLET)
+        load()
+        openHistory()
+        val rest = drawn(HISTORY_SHEET_TAG)
+        back.swipe(0.6f)
+        val shrunk = drawn(HISTORY_SHEET_TAG)
+        assertTrue("it keeps to its side: $shrunk", rest.right - shrunk.right < shrunk.left - rest.left)
+        back.cancel()
+        compose.waitForIdle()
+        assertFollowsBack(HISTORY_SHEET_TAG)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun withReducedMotionASheetAtTheSideOnlyFades() {
+        show(reducedMotion = true, window = TABLET)
+        load()
+        openHistory()
+        assertStaysPut(HISTORY_SHEET_TAG)
+    }
+
+    @Test
     fun aSheetHeldAsBackGoesThroughLeavesOnce() {
         show()
         load()

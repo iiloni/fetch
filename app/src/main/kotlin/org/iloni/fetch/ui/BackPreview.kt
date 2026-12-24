@@ -176,7 +176,8 @@ internal fun BackPreviewSurface(
 }
 
 /**
- * A sheet drawing back toward the bottom edge it came from as [back] goes on. It stays as solid as it
+ * A sheet drawing back toward the edge it came from as [back] goes on: the bottom one, or with [side] the left
+ * (-1) or right (1) one. It stays as solid as it
  * is: held there, a faded one would mix the page's text with its own. With reduced motion it fades a
  * little instead of moving. For a layer as large as the screen, so the fade never cuts the
  * sheet's shadow; [alpha] is what the layer has otherwise.
@@ -185,6 +186,7 @@ internal fun GraphicsLayerScope.drawSheetBack(
     back: BackPreview,
     motion: FetchMotion,
     alpha: Float = 1f,
+    side: Float = 0f,
 ) {
     val progress = back.progress
     this.alpha = alpha
@@ -195,8 +197,9 @@ internal fun GraphicsLayerScope.drawSheetBack(
     val scale = 1f - SHEET_SHRINK * progress
     scaleX = scale
     scaleY = scale
-    transformOrigin = TransformOrigin(0.5f, 1f)
-    translationY = SHEET_DROP.toPx() * progress
+    transformOrigin = if (side == 0f) TransformOrigin(0.5f, 1f) else TransformOrigin((side + 1f) / 2, 0.5f)
+    val drop = SHEET_DROP.toPx() * progress
+    if (side == 0f) translationY = drop else translationX = drop * side
 }
 
 /** Material's curve for back previews: they answer the finger's first move and then hold back. */
