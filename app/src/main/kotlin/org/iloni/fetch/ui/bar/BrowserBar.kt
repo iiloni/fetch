@@ -234,6 +234,9 @@ class BarAnchor {
     var face: GraphicsLayer? = null
         internal set
 
+    /** The outline of its glass at whatever size it is; null until there is a bar. */
+    internal var shape: Shape? by mutableStateOf(null)
+
     /** Read while drawing, so the bar and its stand-in trade places on the same frame. */
     var lent: Boolean by mutableStateOf(false)
 
@@ -517,14 +520,20 @@ fun BrowserBar(
                 else -> PillContent.Full
             }
         val glass = FetchTheme.glass
-        val shape = FetchTheme.shapes.pill
+        val contents = updateTransition(content, label = "pill")
+        // Rounder while it is, or was, the phone's card. Unfolding, the other card has its own corners at once.
+        val isPhoneCard = PillContent.PhoneCard == contents.currentState || content == PillContent.PhoneCard
+        val shape = if (isPhoneCard && !expanded) phoneCardShape() else FetchTheme.shapes.pill
         val face = rememberGraphicsLayer()
         // Lent to the tab switcher, the pill still draws, into a layer nothing shows, so its
         // face stays current (a tab picked in the switcher shows its address as the pill returns).
         val unseen = rememberGraphicsLayer()
         val lending =
             anchor?.let {
-                SideEffect { it.face = face }
+                SideEffect {
+                    it.face = face
+                    it.shape = shape
+                }
                 Modifier.lentTo(it, unseen)
             } ?: Modifier
         val recordingFace = Modifier.recordingInto(face)
@@ -665,7 +674,6 @@ fun BrowserBar(
                     ),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            val contents = updateTransition(content, label = "pill")
             contents.AnimatedContent(
                 modifier =
                     Modifier
@@ -698,7 +706,7 @@ fun BrowserBar(
                 contentAlignment =
                     when {
                         // The address goes with the glass's top edge as the buttons under it come and go.
-                        PillContent.PhoneCard == contents.currentState || PillContent.PhoneCard == content -> {
+                        isPhoneCard -> {
                             Alignment.TopCenter
                         }
 
@@ -770,7 +778,6 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
-                                    outlined = true,
                                 )
                             }
                         }
@@ -1060,7 +1067,8 @@ private fun BrowsingCard(
 
 /**
  * The Compact tier's bar as one card (spec: Responsive tiers): the [address] row, at the top where the pill's
- * address goes from there, over a row of [buttons], each in the middle of an equal share of it.
+ * address goes from there, over a row of [buttons], each in the middle of an equal share of it. The whole address
+ * row is one field, sunk into the glass by its fill alone: the buttons beside the address are in it too.
  */
 @Composable
 private fun PhoneCard(
@@ -1072,8 +1080,18 @@ private fun PhoneCard(
 ) {
     val spacing = FetchTheme.spacing
     Box(modifier.height(spacing.barHeight(BarForm.PhoneCard))) {
-        Column(Modifier.fillMaxSize().padding(spacing.pillInset), Arrangement.SpaceBetween) {
-            Box(Modifier.height(spacing.touchTarget)) { address() }
+        val inset = spacing.barInset(BarForm.PhoneCard)
+        Column(
+            Modifier.fillMaxSize().padding(start = inset, top = inset, end = inset, bottom = spacing.pillInset),
+            Arrangement.SpaceBetween,
+        ) {
+            Box(
+                Modifier
+                    .height(spacing.touchTarget)
+                    .clip(FetchTheme.shapes.pill)
+                    .background(FetchTheme.colors.glassField)
+                    .testTag(ADDRESS_ROW_TAG),
+            ) { address() }
             Row(Modifier.fillMaxWidth().testTag(LOWER_ROW_TAG)) {
                 for (id in buttons) {
                     key(id) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { button(id) } }
@@ -1952,6 +1970,7 @@ private fun AddressLabel.text(): String =
     }
 
 const val BAR_TAG = "bar"
+const val ADDRESS_ROW_TAG = "bar_address_row"
 const val LOWER_ROW_TAG = "bar_lower_row"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"

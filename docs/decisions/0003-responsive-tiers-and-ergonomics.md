@@ -60,10 +60,14 @@ Back / Forward pill, the ad blocker banner, the new tab page) takes it from `bar
 **The Compact bar can be a card of two rows too, and that is another choice.** On a phone the second row is for buttons, not tabs,
 so "two rows" means something else there and suits other people: `CompactBarStyle` is stored apart from
 `ExpandedBarStyle`, and a foldable keeps one of each. `BrowserSettings.barForm` gives the form of the bar (`BarForm`) for a tier and a
-window, and everything downstream takes that form rather than a tier and a style. Four rules follow from the phone's size:
+window, and everything downstream takes that form rather than a tier and a style. Five rules follow from the phone's size:
 
-- The card (`PillContent.PhoneCard`) is as wide as the pill and as tall as the unfolded card. With Back and Forward in its lower
-  row it covers 132 dp of the page, less than the pill with its floating pill (140 dp).
+- The card (`PillContent.PhoneCard`) is as wide as the pill and 112 dp tall. With Back and Forward in its lower
+  row it covers 136 dp of the page, less than the pill with its floating pill (140 dp).
+- The address and the buttons beside it are one field, told from the glass by its fill (`FetchColors.glassField`) and not by a line:
+  an outline ran along the card's own edge. It keeps the pill's corners, 8 dp inside a card that is as much rounder (30 dp), and
+  `PhoneCardShape` rounds the glass by its height, so it keeps pace with every morph. The fill is darker than the glass in the dark theme too, where
+  a lighter one would leave an accent less than 3:1 over a white page.
 - Only the full bar has two rows. Editing, find, the mini-pill and what a collapsed bar comes back for are the one pill, so nothing
   that uses the address's place has a second version.
 - A window under 480 dp tall gets the pill (`isRoomForTwoRows`), without changing the setting. That is the height

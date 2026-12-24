@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.settings
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ class BarEditorPlanTest {
             width = 380f,
             button = 48f,
             inset = 4f,
+            lowerInset = 4f,
             addressMin = 112f,
             between = 80f,
             trayCellMin = 84f,
@@ -140,7 +142,6 @@ class BarEditorPlanTest {
     @Test
     fun theLowerRowIsSpreadUnderTheAddress() {
         val plan = barEditorPlan(card, sizes)
-        // As tall as the bar itself.
         assertEquals(108f, plan.barHeight, 0f)
         assertEquals(28f, plan.address.center.y, 0f)
         val lower = card.below.orEmpty().map { plan.onBar.getValue(it) }
@@ -148,6 +149,19 @@ class BarEditorPlanTest {
         assertTrue(lower.all { it.y == 80f })
         val crowded = card.copy(below = BarAction.entries.filter { it != BarAction.Reload }.take(9))
         assertEquals(156f, barEditorPlan(crowded, sizes).barHeight, 0f)
+    }
+
+    @Test
+    fun allOfTheAddresssRowIsOneFieldSetOffFromTheCardsEdge() {
+        val plan = barEditorPlan(card, sizes.copy(inset = 8f))
+        // As tall as the bar itself.
+        assertEquals(112f, plan.barHeight, 0f)
+        assertEquals(Rect(8f, 8f, 372f, 56f), plan.field)
+        assertEquals(60f, plan.lowerTop)
+        for (center in listOf(plan.address.center, plan.onBar.getValue(BarAction.Reload))) {
+            assertTrue(plan.field!!.contains(center))
+        }
+        assertNull(barEditorPlan(bar, sizes).field)
     }
 
     @Test

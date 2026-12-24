@@ -68,7 +68,7 @@ on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the Expanded bar is one card,
 `PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, and with `CompactBarStyle.TwoRows` the phone's is
-`PillContent.PhoneCard`, the address over a row of buttons (`BarButtons.below`, `LOWER_ROW_TAG`), except in a window too short for it
+`PillContent.PhoneCard`, the address, in a field of its own fill (`glassField`), over a row of buttons (`BarButtons.below`, `LOWER_ROW_TAG`), its glass a `PhoneCardShape`, except in a window too short for it
 (`isRoomForTwoRows`); either is that pill again to edit, find and
 collapse, `BrowserSettings.barForm` picking the `BarForm` and `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
 (`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and

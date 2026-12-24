@@ -96,6 +96,7 @@ import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.bar.barForm
+import org.iloni.fetch.ui.bar.barInset
 import org.iloni.fetch.ui.bar.roomForButtons
 import org.iloni.fetch.ui.bar.roomForLowerButtons
 import org.iloni.fetch.ui.icons.FetchIcons
@@ -271,7 +272,8 @@ private fun BarBoard(
                 BarEditorSizes(
                     width = maxWidth.toPx(),
                     button = spacing.touchTarget.toPx(),
-                    inset = spacing.pillInset.toPx(),
+                    inset = spacing.barInset(state.form).toPx(),
+                    lowerInset = spacing.pillInset.toPx(),
                     addressMin = ADDRESS_MIN.toPx(),
                     between = (hintHeight + headingHeight).toPx(),
                     // Larger text has fewer names to a row, rather than names broken inside a word.
@@ -312,6 +314,9 @@ private fun BarBoardContent(
     val cardRoom by animateFloatAsState(state.cardRoom, motion.bar(), label = "editorCard")
     val address by animateRectAsState(plan.address, motion.bar(), label = "editorAddress")
 
+    // As on the bar: a phone's card is rounder, around a field with all of the address's row in it.
+    val shape = if (plan.field == null) FetchTheme.shapes.pill else FetchTheme.shapes.dockedSheet
+
     Box(
         Modifier
             .fillMaxWidth()
@@ -331,10 +336,20 @@ private fun BarBoardContent(
                     val tall = barHeight.roundToInt().coerceAtLeast(0)
                     val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
                     layout(placeable.width, tall) { placeable.place(0, 0) }
-                }.clip(FetchTheme.shapes.pill)
+                }.clip(shape)
                 .background(colors.surface)
-                .border(HAIRLINE, colors.border, FetchTheme.shapes.pill),
+                .border(HAIRLINE, colors.border, shape),
         )
+        plan.field?.let { field ->
+            Box(
+                with(density) {
+                    Modifier
+                        .offset { IntOffset(field.left.roundToInt(), field.top.roundToInt()) }
+                        .size(field.width.toDp(), field.height.toDp())
+                        .background(colors.glassField, FetchTheme.shapes.pill)
+                },
+            )
+        }
         Box(
             Modifier
                 .offset { IntOffset(address.left.roundToInt(), address.top.roundToInt()) }
@@ -345,7 +360,7 @@ private fun BarBoardContent(
                         measurable.measure(Constraints.fixed(wide, tall))
                     layout(wide, tall) { placeable.place(0, 0) }
                 },
-        ) { AddressBlock() }
+        ) { AddressBlock(outlined = plan.field == null) }
         // Under it, what a tap or a full bar has to say, then the tray's heading.
         Column(Modifier.fillMaxWidth().offset { IntOffset(0, barHeight.roundToInt()) }) {
             BarHint(state, Modifier.fillMaxWidth().height(hintHeight))
@@ -706,15 +721,16 @@ private fun HintButton(
     }
 }
 
-/** Where the address is on the bar. It stays, and the buttons go around it. */
+/** Where the address is on the bar. It stays, and the buttons go around it. [outlined] where no field shows it. */
 @Composable
-private fun AddressBlock() {
+private fun AddressBlock(outlined: Boolean) {
     val colors = FetchTheme.colors
     Row(
         Modifier
             .fillMaxSize()
-            .border(HAIRLINE, colors.border, FetchTheme.shapes.pillInner)
-            .padding(horizontal = FetchTheme.spacing.md),
+            .then(
+                if (outlined) Modifier.border(HAIRLINE, colors.border, FetchTheme.shapes.pillInner) else Modifier,
+            ).padding(horizontal = FetchTheme.spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

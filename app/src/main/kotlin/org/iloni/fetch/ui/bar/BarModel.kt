@@ -267,9 +267,16 @@ private const val TWO_ROWS_MIN_HEIGHT_DP = 480f
 /** How tall the full bar of this [form] is: a pill, or a card with a second row over or under the address. */
 fun FetchSpacing.barHeight(form: BarForm): Dp =
     when (form) {
-        BarForm.TwoRows, BarForm.PhoneCard -> pillHeight + touchTarget + pillInset
+        BarForm.TwoRows -> pillHeight + touchTarget + pillInset
+        BarForm.PhoneCard -> barInset(form) + touchTarget + xs + touchTarget + pillInset
         BarForm.Pill, BarForm.OneRow -> pillHeight
     }
+
+/**
+ * Between the sides of the full bar of this [form], or its top, and what is on it. A phone's card stands further off
+ * the address's field, whose fill would otherwise run along the glass's edge.
+ */
+internal fun FetchSpacing.barInset(form: BarForm): Dp = if (form == BarForm.PhoneCard) sm else pillInset
 
 /**
  * How many buttons fit beside the address on a bar of this form [width] wide, its own controls among them, leaving
@@ -279,18 +286,19 @@ internal fun BarForm.buttonsThatFit(
     width: Dp,
     limit: Int = capacity,
 ): Int {
-    val room = width - PILL_INSETS - addressMin
+    val room = width - insets - addressMin
     return (room / BUTTON).toInt().coerceIn(0, limit)
 }
 
 /** How many fit in the row under the address, which they have to themselves: at most its [BarForm.lowerCapacity]. */
 internal fun BarForm.lowerButtonsThatFit(width: Dp): Int =
-    ((width - PILL_INSETS) / BUTTON).toInt().coerceIn(0, lowerCapacity)
+    ((width - insets) / BUTTON).toInt().coerceIn(0, lowerCapacity)
 
 /** The lock and a host of a dozen characters, or more where there is plenty of room. */
 private val BarForm.addressMin: Dp get() = if (this == BarForm.TwoRows) 200.dp else 144.dp
 
-internal val PILL_INSETS = 8.dp
+/** On both sides together. */
+internal val BarForm.insets: Dp get() = FetchSpacing().barInset(this) * 2
 internal val BUTTON = 48.dp
 
 /** Where the pill sits and whether it is on screen, for each tier, state and setting. */

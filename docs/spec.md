@@ -535,7 +535,8 @@ from Jetpack WindowManager's `FoldingFeature`
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
 - **Two rows on a phone** (*Layout* in Settings › Toolbar › Customize toolbar) gives the address a row of its own over a row of
-  buttons, on one card of glass as wide as the pill. There are no tabs on it.
+  buttons, on one card of glass as wide as the pill. There are no tabs on it. The address's row is a field of its own, with the
+  buttons beside the address in it: a fill well inside the card, with no outline.
   - Back and Forward are in the lower row at first, so nothing floats over the page. Taken off the bar, they float above the
     card as they do above the pill **(default)**.
   - Scrolled away it is the same mini-pill, or hidden, as otherwise, and while editing or finding the same pill. It

@@ -45,6 +45,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_ROW_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
@@ -153,7 +154,7 @@ class PhoneCardScreenTest {
     private fun Dp.px() = with(compose.density) { toPx() }
 
     private fun assertIsCard() {
-        assertEquals(108.dp.px(), bounds(BAR_TAG).height, 1f)
+        assertEquals(112.dp.px(), bounds(BAR_TAG).height, 1f)
         node(LOWER_ROW_TAG).assertIsDisplayed()
     }
 
@@ -180,6 +181,21 @@ class PhoneCardScreenTest {
         assertEquals("beside the address", address.center.y, bounds(barButtonTag(BarAction.Reload)).center.y, 1f)
         node(TAB_STRIP_TAG).assertDoesNotExist()
         node(NAV_PILL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun theAddresssRowIsOneFieldWellInsideTheCard() {
+        show()
+        open("One")
+        val bar = bounds(BAR_TAG)
+        val field = bounds(ADDRESS_ROW_TAG)
+        for (gap in listOf(field.left - bar.left, bar.right - field.right, field.top - bar.top)) {
+            assertEquals(8.dp.px(), gap, 1f)
+        }
+        // Reload is in it, at its end, as in the address itself.
+        assertEquals(field.right, bounds(barButtonTag(BarAction.Reload)).right, 1f)
+        assertEquals(field.left, bounds(ADDRESS_TAG).left, 1f)
+        assertTrue(bounds(LOWER_ROW_TAG).top >= field.bottom)
     }
 
     @Test
@@ -233,7 +249,7 @@ class PhoneCardScreenTest {
         node(NAV_FORWARD_TAG).assertIsNotEnabled()
         node(NAV_BACK_TAG).assertDoesNotExist()
         assertTrue(bounds(NAV_PILL_TAG).bottom < bounds(BAR_TAG).top)
-        compose.runOnIdle { assertEquals((108 + 24 + 60).dp.px(), session.visibleToolbarHeight.toFloat(), 1f) }
+        compose.runOnIdle { assertEquals((112 + 24 + 60).dp.px(), session.visibleToolbarHeight.toFloat(), 1f) }
     }
 
     @Test
@@ -241,8 +257,8 @@ class PhoneCardScreenTest {
         show()
         val session = open("One")
         compose.runOnIdle {
-            assertEquals(132.dp.px(), session.dynamicToolbarMaxHeight.toFloat(), 1f)
-            assertEquals(132.dp.px(), session.visibleToolbarHeight.toFloat(), 1f)
+            assertEquals(136.dp.px(), session.dynamicToolbarMaxHeight.toFloat(), 1f)
+            assertEquals(136.dp.px(), session.visibleToolbarHeight.toFloat(), 1f)
         }
         settings.current.value = BrowserSettings()
         compose.waitForIdle()

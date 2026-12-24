@@ -7,6 +7,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.WindowGeometry
@@ -276,8 +277,19 @@ class BarModelTest {
         assertEquals(card.lowerCapacity, spacing.roomForLowerButtons(card, 700.dp))
         assertEquals("all of the first ones fit the narrowest phone", 5, card.defaultButtons.below?.size)
         for (form in BarForm.entries - card) assertEquals(0, spacing.roomForLowerButtons(form, 1280.dp))
-        assertEquals(spacing.barHeight(BarForm.TwoRows), spacing.barHeight(card))
-        assertTrue(spacing.barHeight(card) > spacing.barHeight(BarForm.Pill))
+        assertEquals(112.dp, spacing.barHeight(card))
+    }
+
+    @Test
+    fun aPhonesTwoRowsAreRounderAndConcentricWithTheAddresssField() {
+        val spacing = FetchSpacing()
+        val radii = FetchRadii()
+        val card = spacing.barHeight(BarForm.PhoneCard)
+        val shape = PhoneCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, card)
+        assertEquals(radii.pill, FetchRadii.concentric(shape.radiusAt(card), spacing.barInset(BarForm.PhoneCard)))
+        // With the morph there and back, and past either end of a spring.
+        val heights = listOf(36.dp, spacing.pillHeight, (spacing.pillHeight + card) / 2, card, 120.dp)
+        assertEquals(listOf(22.dp, 22.dp, 26.dp, 30.dp, 30.dp), heights.map(shape::radiusAt))
     }
 
     @Test

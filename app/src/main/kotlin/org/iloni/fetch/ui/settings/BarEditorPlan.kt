@@ -12,6 +12,8 @@ internal data class BarEditorSizes(
     val button: Float,
     /** Between the edge of the bar and what is on it. */
     val inset: Float,
+    /** Between the address's row and one under it, and between that and the edge. */
+    val lowerInset: Float,
     /** The least room the address is shown with. */
     val addressMin: Float,
     /** What is between the bar and the tray under it: the hint and the tray's heading. */
@@ -30,6 +32,8 @@ internal data class BarEditorSizes(
 internal data class BarEditorPlan(
     val onBar: Map<BarAction, Offset>,
     val address: Rect,
+    /** The field the address and the buttons beside it are in together; null on a bar without one. */
+    val field: Rect?,
     /** Where the row under the address starts; null on a bar without one. */
     val lowerTop: Float?,
     val barHeight: Float,
@@ -80,7 +84,8 @@ internal fun barEditorPlan(
 
     // A row of their own has a gap over it, as on the bar.
     val lower = buttons.below.orEmpty()
-    val lowerTop = sizes.inset * 2 + rows.size * sizes.button
+    val addressBottom = sizes.inset + rows.size * sizes.button
+    val lowerTop = addressBottom + sizes.lowerInset
     val perRow = (room / sizes.button).toInt().coerceAtLeast(1)
     val lowerCenters =
         lower.chunked(perRow).flatMapIndexed { row, items ->
@@ -96,7 +101,11 @@ internal fun barEditorPlan(
 
     val lowerRows = (lower.size + perRow - 1) / perRow
     val barHeight =
-        if (buttons.below == null) lowerTop else lowerTop + lowerRows.coerceAtLeast(1) * sizes.button + sizes.inset
+        if (buttons.below == null) {
+            addressBottom + sizes.inset
+        } else {
+            lowerTop + lowerRows.coerceAtLeast(1) * sizes.button + sizes.lowerInset
+        }
     val trayTop = barHeight + sizes.between + card
     val columns = (sizes.width / sizes.trayCellMin).toInt().coerceAtLeast(1)
     val cell = sizes.width / columns
@@ -108,6 +117,8 @@ internal fun barEditorPlan(
                 action to centers[if (index < addressAt) index else index + 1]!!
             } + lowerCenters,
         address = address,
+        field =
+            Rect(sizes.inset, sizes.inset, sizes.inset + room, addressBottom).takeIf { buttons.below != null },
         lowerTop = lowerTop.takeIf { buttons.below != null },
         barHeight = barHeight,
         inTray =
