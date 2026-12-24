@@ -149,6 +149,8 @@ data class FetchColors(
     val glassHighlight: Color,
     /** The soft drop shadow that lifts glass off the page. */
     val glassShadow: Color,
+    /** Dims the page under a window that floats over it, which stays recognizable. */
+    val scrim: Color,
     /** Private tabs' background, a quiet iris cast on the usual neutrals. */
     val privateSurface: Color,
     val privateAccent: Color,
@@ -182,6 +184,7 @@ val LightFetchColors =
         glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassHighlight = Color.White.copy(alpha = 0.9f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
+        scrim = FetchPalette.ShadowLight.copy(alpha = 0.42f),
         privateSurface = FetchPalette.IrisPaperLight,
         privateAccent = FetchPalette.RoyalIrisEnd,
         onPrivateAccent = FetchPalette.Cream,
@@ -220,6 +223,7 @@ val DarkFetchColors =
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.10f),
         glassHighlight = Color.White.copy(alpha = 0.08f),
         glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),
+        scrim = FetchPalette.ShadowDark.copy(alpha = 0.6f),
         privateSurface = FetchPalette.IrisGraphiteDark,
         privateAccent = FetchPalette.PaleIrisOnDark,
         onPrivateAccent = FetchPalette.PaperDark,

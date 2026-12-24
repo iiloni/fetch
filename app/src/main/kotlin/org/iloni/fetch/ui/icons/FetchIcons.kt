@@ -197,6 +197,19 @@ object FetchIcons {
         }
     }
 
+    /** An arrow turning back on itself: what was closed comes back. */
+    val Undo: ImageVector by lazy {
+        icon("Undo") {
+            moveTo(9f, 5f)
+            lineTo(5f, 9f)
+            lineTo(9f, 13f)
+            moveTo(5f, 9f)
+            lineTo(14.5f, 9f)
+            arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 14.5f, y1 = 19f)
+            lineTo(9f, 19f)
+        }
+    }
+
     /** A clock: History. */
     val History: ImageVector by lazy {
         icon("History") {
@@ -262,6 +275,22 @@ object FetchIcons {
             quadTo(12f, 23.5f, 2.5f, 12f)
             close()
             circle(12f, 12f, 2.75f)
+        }
+    }
+
+    /** Two arrows out to opposite corners: open to the whole screen. */
+    val Expand: ImageVector by lazy {
+        icon("Expand") {
+            moveTo(13.75f, 10.25f)
+            lineTo(20f, 4f)
+            moveTo(14f, 4f)
+            lineTo(20f, 4f)
+            lineTo(20f, 10f)
+            moveTo(10.25f, 13.75f)
+            lineTo(4f, 20f)
+            moveTo(10f, 20f)
+            lineTo(4f, 20f)
+            lineTo(4f, 14f)
         }
     }
 

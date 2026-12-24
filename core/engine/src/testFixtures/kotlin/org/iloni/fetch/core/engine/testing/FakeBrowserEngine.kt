@@ -30,6 +30,8 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.ImageProblem
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.LinkPreviews
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageHold
@@ -105,6 +107,14 @@ class FakeBrowserEngine(
         origin: String,
         isPrivate: Boolean = false,
     ): Boolean = !darkPagesPaused && ((if (isPrivate) privateDarkPageSites else darkPageSites)[origin] ?: darkPages)
+
+    /** What [setLinkPreviews] last asked for. */
+    var linkPreviews = LinkPreviews.Off
+        private set
+
+    override fun setLinkPreviews(previews: LinkPreviews) {
+        linkPreviews = previews
+    }
 
     override val sitePermissions = FakeSitePermissions()
 
@@ -224,7 +234,7 @@ class FakeEngineSession(
     /** Every state [restoreState] accepted, in order. */
     val restoredStates = mutableListOf<String>()
 
-    /** What [captureThumbnail] returns while the session shows a page. */
+    /** What [captureThumbnail] and [captureFrame] return while the session shows a page. */
     var thumbnail: Bitmap? = null
     var thumbnailCaptures = 0
         private set
@@ -257,8 +267,40 @@ class FakeEngineSession(
 
     override fun loadUrl(url: String) {
         loadedUrls += url
+        linkedFrom = null
         if (!reportsLoads) return
         open(EngineNavigation(url, isDirect = true))
+    }
+
+    /** The session [loadLink] was last told a link was in, or null after any other load. */
+    var linkedFrom: EngineSession? = null
+        private set
+
+    override fun loadLink(
+        url: String,
+        from: EngineSession,
+        sendsReferrer: Boolean,
+    ) {
+        loadUrl(url)
+        linkedFrom = from
+        toldReferrer = sendsReferrer
+    }
+
+    /** Whether the last [loadLink] was to say where the link was. */
+    var toldReferrer = false
+        private set
+
+    /** What [setOffersLinkPreviews] last said. */
+    var offersLinkPreviews = false
+        private set
+
+    override fun setOffersLinkPreviews(offers: Boolean) {
+        offersLinkPreviews = offers
+    }
+
+    /** The user taps a link that the page hands over, as the engine does while links are previewed. */
+    fun tapLink(tap: LinkTap) {
+        mutableEvents.tryEmit(EngineEvent.LinkTapped(tap))
     }
 
     /** The user follows a link on the page to [url]. */
@@ -354,6 +396,14 @@ class FakeEngineSession(
         if (state.value.media.isActive) updateMedia { it.stopped() }
     }
 
+    /** Whether the page is put aside, silent and hidden ([setShelved]). */
+    var isShelved = false
+        private set
+
+    override fun setShelved(shelved: Boolean) {
+        isShelved = shelved
+    }
+
     override fun saveState(): String? {
         if (isPrivate || history.isEmpty()) return null
         return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")
@@ -418,6 +468,8 @@ class FakeEngineSession(
         thumbnailCaptures++
         return thumbnail.takeUnless { isClosed || state.value.isBlank }
     }
+
+    override suspend fun captureFrame(): Bitmap? = thumbnail.takeUnless { isClosed || state.value.isBlank }
 
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         pageEdgeSamples++

@@ -254,6 +254,7 @@ class BrowserControllerTest {
             controller.selectTab(second)
 
             controller.closeTab(second)
+            controller.forgetClosedTabs()
             assertTrue(secondSession.isClosed)
             assertEquals(listOf(first, third), state.normalTabs.map { it.id })
             assertEquals("the next tab moves into its place", third, state.activeTabId)
@@ -286,6 +287,7 @@ class BrowserControllerTest {
             assertNotEquals(only, active.id)
             assertTrue(active.isBlank)
             assertNull(controller.session.value)
+            controller.forgetClosedTabs()
             assertTrue(engine.sessions.single().isClosed)
         }
 
@@ -756,6 +758,7 @@ class BrowserControllerTest {
             )
 
             controller.closeTab(tab)
+            controller.forgetClosedTabs()
             settle()
             assertFalse(file.exists())
         }

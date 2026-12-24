@@ -79,11 +79,12 @@ class AppContainer(
     /** Work that lives as long as the app, such as following settings into the engine. */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** The engine, following the Tracking Protection and Dark web pages settings live from its creation. */
+    /** The engine, following the Tracking Protection, Dark web pages and Preview links settings live from its creation. */
     val engine: BrowserEngine by lazy {
         engineFactory(appContext).also { engine ->
             appScope.bindTrackingProtection(settings.settings, engine)
             appScope.bindDarkPages(settings.settings, isAppDark, engine)
+            appScope.bindLinkPreviews(settings.settings, engine)
         }
     }
 
@@ -213,6 +214,7 @@ class AppContainer(
                                     .map { it.url },
                         )
                     },
+                    forgetClosedTabs = { browser.forgetClosedTabs() },
                     clearImages = { images.clear() },
                     onCleared = { browser.siteData.refresh() },
                 ) { engine.clearBrowsingData() },

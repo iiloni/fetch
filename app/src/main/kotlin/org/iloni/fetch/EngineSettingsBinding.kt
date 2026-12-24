@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.engine.BrowserEngine
+import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.ui.isDark
 
@@ -33,6 +35,23 @@ internal fun CoroutineScope.bindTrackingProtection(
             .map { it.trackingProtectionLevel.toEngine() }
             .distinctUntilChanged()
             .collect(engine::setTrackingProtection)
+    }
+
+/** The engine's links to hand over for the stored setting. */
+internal fun LinkPreviewMode.toEngine(): LinkPreviews =
+    when (this) {
+        LinkPreviewMode.Off -> LinkPreviews.Off
+        LinkPreviewMode.OtherSites -> LinkPreviews.OtherSites
+        LinkPreviewMode.AllLinks -> LinkPreviews.All
+    }
+
+/** Applies the Preview links setting to [engine] now and whenever it changes, in open pages too. */
+internal fun CoroutineScope.bindLinkPreviews(
+    settings: Flow<BrowserSettings>,
+    engine: BrowserEngine,
+): Job =
+    launch {
+        settings.map { it.linkPreviews.toEngine() }.distinctUntilChanged().collect(engine::setLinkPreviews)
     }
 
 /**

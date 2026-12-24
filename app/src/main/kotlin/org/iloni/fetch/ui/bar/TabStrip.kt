@@ -1241,7 +1241,7 @@ internal fun ChipEndGlyph(
 
 /** The site's own icon, ringed in the accent for the active tab, or the tab's monogram. */
 @Composable
-private fun TabIcon(
+internal fun TabIcon(
     tab: TabStripItem,
     isPrivate: Boolean,
 ) {

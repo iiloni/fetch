@@ -63,6 +63,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
@@ -223,6 +224,18 @@ class SettingsScreenTest {
         row(searchEngineTag(SearchEngines.Kagi)).assertIsSelected()
         row(searchEngineTag(SearchEngines.Google)).assertIsNotSelected()
         compose.onNodeWithText("kagi.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun linksArePreviewedOnlyOnceTheUserSaysWhich() {
+        show()
+        page(SettingsPage.Links)
+        row(linkPreviewsTag(LinkPreviewMode.Off)).assertIsSelected()
+        for (mode in listOf(LinkPreviewMode.OtherSites, LinkPreviewMode.AllLinks, LinkPreviewMode.Off)) {
+            row(linkPreviewsTag(mode)).performClick()
+            compose.runOnIdle { assertEquals(mode, current.linkPreviews) }
+            row(linkPreviewsTag(mode)).assertIsSelected()
+        }
     }
 
     @Test

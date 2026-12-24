@@ -39,6 +39,9 @@ enum class ThemeMode { System, Light, Dark }
 /** GeckoView's Enhanced Tracking Protection level (spec: Engine and privacy). */
 enum class TrackingProtectionLevel { Standard, Strict }
 
+/** Which links open in a preview when tapped, rather than in the tab (spec: Links and peek previews). */
+enum class LinkPreviewMode { Off, OtherSites, AllLinks }
+
 data class BrowserSettings(
     val collapseStrategy: CollapseStrategy = CollapseStrategy.Center,
     val urlPillSide: UrlPillSide = UrlPillSide.Right,
@@ -63,6 +66,7 @@ data class BrowserSettings(
     val pureBlack: Boolean = false,
     /** Whether glass over a page takes a hint of the site's color; never in private tabs. */
     val siteTint: Boolean = false,
+    val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
     val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
@@ -99,6 +103,8 @@ interface SettingsRepository {
 
     suspend fun setSiteTint(enabled: Boolean)
 
+    suspend fun setLinkPreviews(mode: LinkPreviewMode)
+
     suspend fun setExpandedBarStyle(style: ExpandedBarStyle)
 
     /** Puts [buttons] on the bar's [form]. Its default ones make it follow the defaults again. */
@@ -134,6 +140,7 @@ internal class DataStoreSettingsRepository(
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                     pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
+                    linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
                     customBarButtons =
                         BarForm.entries
@@ -182,6 +189,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setSiteTint(enabled: Boolean) {
         store.edit { it[SITE_TINT] = enabled }
+    }
+
+    override suspend fun setLinkPreviews(mode: LinkPreviewMode) {
+        store.edit { it[LINK_PREVIEWS] = mode.name }
     }
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
@@ -240,6 +251,7 @@ internal class DataStoreSettingsRepository(
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")
+        val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
         val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")
         val SWIPE_UP = stringPreferencesKey("gesture_swipe_up")

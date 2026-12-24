@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onPlaced
@@ -96,6 +97,7 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -144,6 +146,7 @@ import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
+import org.iloni.fetch.ui.bar.ReopenChrome
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.SelectionActions
 import org.iloni.fetch.ui.bar.TabStripGroup
@@ -167,7 +170,8 @@ import org.iloni.fetch.ui.peek.ImageMenuActions
 import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
-import org.iloni.fetch.ui.peek.PeekSheet
+import org.iloni.fetch.ui.peek.PeekHandover
+import org.iloni.fetch.ui.peek.PeekWindow
 import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSettingsWriter
@@ -715,6 +719,7 @@ fun BrowserScreen(
     val selectionMenuBack = rememberBackPreview()
     val fullScreenBack = rememberBackPreview()
     val pageBack = rememberBackPreview()
+    val peekBack = rememberBackPreview()
     BackStepHandler(
         when {
             covered -> {
@@ -817,18 +822,18 @@ fun BrowserScreen(
             val count = tabs.tabs.count { it.groupId == group.id }
             group.id to TabStripGroup(group.id, group.name, group.color, group.isCollapsed, count)
         }
-    val stripTabs =
-        tabs.tabs.map { tab ->
-            TabStripItem(
-                id = tab.id,
-                title = tab.displayTitle(searchTemplate),
-                isActive = tab.id == tabs.activeTabId,
-                host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
-                url = tab.url,
-                inSplit = split?.contains(tab.id) == true,
-                group = stripGroups[tab.groupId],
-            )
-        }
+
+    fun stripItem(tab: TabModel) =
+        TabStripItem(
+            id = tab.id,
+            title = tab.displayTitle(searchTemplate),
+            isActive = tab.id == tabs.activeTabId,
+            host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
+            url = tab.url,
+            inSplit = split?.contains(tab.id) == true,
+            group = stripGroups[tab.groupId],
+        )
+    val stripTabs = tabs.tabs.map(::stripItem)
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     fun neighbor(delta: Int): PageNeighbor? {
@@ -1018,6 +1023,46 @@ fun BrowserScreen(
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+            // Under the bar, which makes way for it and comes back over the page it leaves as a tab.
+            PeekWindow(
+                peek = peek.takeUnless { pictureInPicture },
+                actions =
+                    PeekActions(
+                        onClose = controller::dismissPeek,
+                        onPromote = {
+                            haptics.confirm()
+                            controller.promotePeek()
+                        },
+                        onSplit =
+                            if (tier == LayoutTier.Expanded) {
+                                {
+                                    haptics.confirm()
+                                    controller.promotePeek(beside = true)
+                                }
+                            } else {
+                                null
+                            },
+                    ),
+                back = peekBack,
+                handover =
+                    PeekHandover(
+                        isDrawn = { kept ->
+                            pageStack.current?.let { it.content.session === kept.session && it.isReady } ==
+                                true
+                        },
+                        isShown = { kept ->
+                            pageStack.current?.let {
+                                it.content.session === kept.session &&
+                                    it.isRevealed
+                            } ==
+                                true
+                        },
+                        awaitLeft = { kept -> controller.session.first { it !== kept.session } },
+                        onGrowing = { pageStack.isCovered = it },
+                    ),
+                tooltips = tooltips,
+                backend = renderBackend,
+            )
             // Under the bar, so its shadow never falls on the pill it grows out of.
             AddressSuggestions(
                 // Nothing until something is typed: a page's own address is not a search for it.
@@ -1053,6 +1098,7 @@ fun BrowserScreen(
                     title = page.title.ifBlank { chrome.tabTitle },
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
+            val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
             val pageActions =
                 pageActions(
                     page = page,
@@ -1061,12 +1107,19 @@ fun BrowserScreen(
                     pinned = pin.isOn,
                     desktopSite = desktopSite,
                     darkSite = darkSite,
+                    // Bringing it back would leave private browsing, and says what was open outside it.
+                    reopenable = lastClosed?.takeIf { !tabs.isPrivate }?.displayTitle(searchTemplate),
                     controller = controller,
                     hooks =
                         ActionHooks(
                             onBack = tabBack,
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
+                            onReopenTab = {
+                                haptics.confirm()
+                                // Asked for by name, wherever it was: it is to be seen.
+                                controller.reopenTab(show = true)
+                            },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
                             onTogglePin = pin.toggle,
@@ -1163,6 +1216,10 @@ fun BrowserScreen(
                 // Those stepping aside float too, for so short a while that the page leaves no room for them.
                 NAVIGATION.any { it !in buttonsForMenu } &&
                     navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeClear)
+            // Bringing it back would leave private browsing, and says what is open outside it.
+            val reopenable =
+                rememberReopenableTab(controller)
+                    ?.takeIf { chromeAtRest && mode == BarMode.Browsing && !tabs.isPrivate && !switcherPull.isHeld }
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -1218,7 +1275,7 @@ fun BrowserScreen(
                     tabCount = tabs.tabs.size.coerceAtLeast(1),
                     isPrivate = tabs.isPrivate,
                     tabs = stripTabs,
-                    hidden = barHidden,
+                    hidden = barHidden || peek != null,
                     find =
                         FindChrome(
                             query = findQuery,
@@ -1259,11 +1316,20 @@ fun BrowserScreen(
                                     ?.takeIf { mediaControls.isOpen }
                                     ?.let { AddressStandIn.Media(it, mediaControls.actions) },
                         ),
+                    reopen =
+                        ReopenChrome(
+                            tab = reopenable?.let { stripItem(it) },
+                            onReopen = {
+                                haptics.confirm()
+                                controller.reopenTab()
+                            },
+                        ),
                 )
             }
-            // Above Back / Forward while they show, so the two never overlap.
+            // Above Back / Forward and a closed tab's pill while they show, so they never overlap.
+            val pillShown = navigationShown || reopenable != null
             val bannerLift by animateDpAsState(
-                if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
+                if (pillShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
                 FetchTheme.motion.bar(),
                 label = "bannerLift",
             )
@@ -1384,7 +1450,13 @@ fun BrowserScreen(
                 request = linkMenu.takeUnless { covered || pictureInPicture },
                 actions =
                     LinkMenuActions(
-                        onPeek = { controller.peekAt(it.url) },
+                        onOpen =
+                            if (browserSettings.linkPreviews == LinkPreviewMode.Off) {
+                                null
+                            } else {
+                                { link -> controller.followLink(link.url) }
+                            },
+                        onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at)) },
                         onOpenTab = { openHeld(it.url) },
                         onOpenSplit =
                             if (splits) {
@@ -1411,27 +1483,9 @@ fun BrowserScreen(
                         onDismiss = controller::dismissLinkMenu,
                     ),
             )
-            PeekSheet(
-                peek = peek.takeUnless { pictureInPicture },
-                actions =
-                    PeekActions(
-                        onClose = controller::closePeek,
-                        onPromote = {
-                            haptics.confirm()
-                            controller.promotePeek()
-                        },
-                        onSplit =
-                            if (splits) {
-                                {
-                                    haptics.confirm()
-                                    controller.promotePeek(beside = true)
-                                }
-                            } else {
-                                null
-                            },
-                    ),
-                backend = renderBackend,
-                takesBack = !covered,
+            // Over what has Back below it, though the window itself lies under the bar.
+            BackStepHandler(
+                BackStep(peekBack, controller::dismissPeek).takeIf { peek != null && !pictureInPicture && !covered },
             )
             if (menu.isPresent) {
                 BackPreviewSurface(menuBack, menuOpen)

@@ -129,6 +129,12 @@ internal class PageStack(
     var faces: List<PageFace> by mutableStateOf(emptyList())
         private set
 
+    /**
+     * True while something over the pages brings the active tab's in, such as the window it was previewed in
+     * opening to its size. The page waits under the last one until then, and is there at once, without a fade.
+     */
+    var isCovered by mutableStateOf(false)
+
     /** The tab a swipe let go toward, until it is the active one. */
     private var landing: Landing? = null
 
@@ -332,8 +338,10 @@ internal class PageStack(
         }
         slide.moveTo(layer.slot, motion)
         if (!layer.isRevealed) {
+            val covered = isCovered
+            if (covered) snapshotFlow { isCovered }.first { !it }
             withTimeoutOrNull(HOLD_MS) { snapshotFlow { layer.isReady }.first { it } }
-            layer.alpha.snapTo(0f)
+            layer.alpha.snapTo(if (covered) 1f else 0f)
             layer.isRevealed = true
             layers = layers - layer + layer
         }

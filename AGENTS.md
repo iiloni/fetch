@@ -87,7 +87,8 @@ Compact pill's start, lifted with it by a swipe up, or at the Expanded screen ed
 URL pill, flying in from and out past that side, Back taking system Back's steps in the tab, each
 dimmed where there is nowhere to go, the ad blocker banner moving up above it, counted in the
 toolbar height the engine is told, and stepping aside with the pill and for the menu, sheets
-and switcher), pill gestures (`PillGestures`, which only tells the way a drag
+and switcher), beside it for a few seconds the tab the user closed last (`ReopenPill`, from `ReopenChrome`, whose time
+`rememberReopenableTab` in `ui/browser` keeps: longer by Android's own setting or with a screen reader; in the pill's place where there is none), pill gestures (`PillGestures`, which only tells the way a drag
 went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` in `:core:data`, which `barGestureActions`
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
@@ -132,7 +133,7 @@ overflow menu (`OverflowMenu`, opened just above the bar's pill with its end ove
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
+new tab, new private tab, Reopen closed tab (with that tab's title), Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
 follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
@@ -193,12 +194,15 @@ kept until it is covered when both are of the same mode and the page can be blur
 that was open before comes in the same way (without the engine's blank surface, `PageStage`'s `newTabArriving`), the
 engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
 for an app (`AppLinkDialog`), what a held link or image offers (`ui/peek`: `LinkMenu`, thick glass at the finger:
-peek, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
+peek, after Open link while a tap would preview it, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
 page; for an image new tab, copy, copy address, save and share, without the addresses for a `data:` or `blob:` one; an image
 that is a link has both sets under a switch, one at a time, the menu's top staying where it is; `ImageHandoverHost` has the
-toasts and opens the share sheet) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
-button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
-split pane, by handing over its session, so nothing reloads).
+toasts and opens the share sheet) and the link preview (`PeekWindow`: a live page in a window that floats over the dimmed page and under the
+bar, which steps aside, its controls outside it; `ui/window` has what is not the preview's own: `floatingWindowPlan` lays window
+and controls out, `FloatingWindow` moves it, out of the link's place (`LinkPeek.origin`), under a finger or a Back gesture, back into
+the link or on to `fill` the page's, and `drawFloating` draws content laid out once at rest; dismissed, its session lasts until it has
+left (`LinkPeeks.dismiss`); kept as a tab, or as a split pane, it hands over its session, so nothing reloads, and a picture of
+the page grows to the page's size over the last tab's page (`PageStack.isCovered`) until the tab has drawn it).
 Text fields that can show in private
 browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 `IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
@@ -213,7 +217,7 @@ in Compact a page pulled down from its top or up from its bottom takes it away (
 fades over the bar; a page with a `parent` goes back to that one instead),
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
-`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Toolbar,
+`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Links, Toolbar,
 Appearance, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
@@ -221,7 +225,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, pulling down the page among them, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+engine, which tapped links open in a preview, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, pulling down the page among them, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
@@ -309,9 +313,15 @@ restores them at launch, records regular visits in `HistoryRepository`, keeps ta
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
+keeps a regular tab closed with `closeTab` at hand, out of the tabs and never saved, for `reopenTab` to put back (`reopenable`,
+over the pure `reopening` in `ClosedTabs.kt`: place, group, openers and split view), at most 25 and in memory alone, until
+`forgetClosedTabs`, which clearing browsing data calls. While it is the `reopenOffer` its session stays open but `setShelved`; from
+`endReopenOffer`, as the pill's time is up or the app leaves the screen, or once it has media, records or memory is short, only its
+state is kept, as it is at once for the switcher's (`closeTabs`); tabs closed by Back, private and unused ones are gone at once,
 holds the split view (`openInSplit`, `swapSplit`, `setSplitRatio`, `exitSplit`; the focused pane is the
 active tab, `pairedSession` the other's) and held links and images (`LinkPeeks`: `linkMenu` and `peek`, a session
-that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`),
+that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`; a tapped link
+comes as `EngineEvent.LinkTapped`, and `followLink` opens one past the preview),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs
@@ -351,7 +361,7 @@ layer's `BackStep` (menu, library sheet, the switcher's selection, switcher, edi
 with handlers of their own above it for split view's handle, an open bookmark folder, the link menu and the peek; none of them
 takes Back while Settings covers the browser, and without a step it is Android's. Each step has a
 `BackPreview`, the predictive gesture's progress, which its surface draws: `drawSheetBack` for the
-library sheets and the peek, `DockMorph` for the switcher's selection bar, `rememberFetchPopover`'s `back` for the overflow and link menus, split
+library sheets, `FloatingWindow` for the peek, `DockMorph` for the switcher's selection bar, `rememberFetchPopover`'s `back` for the overflow and link menus, split
 view's pill and Settings' picker, `TabSwitcherHost`'s scrub of its zoom, and `Modifier.pageBack` for
 the page (`PageBack.kt`: all but the companion pane, and the status bar's edge with it); `SettingsHost`
 draws its own. Editing, find, selected text, fullscreen and going up a bookmark folder have no preview to draw. A gesture called off springs
@@ -387,7 +397,7 @@ painted (`hasPainted`) and whether the surface showing them has their page yet (
 `SurfacePaintGate`, by the `TextureView`'s frames, passing over the engine's flat blank ones; `TextureSurface`
 takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s, and
 keeps GeckoView from taking it up again on every frame, which left pages black after coming back), tell a page put at a position from one scrolled there
-(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails, read the colors behind the top and bottom of the page
+(`EngineScroll.placements`, which leave the bar expanded), capture thumbnails and the frame on screen (`captureFrame`, without having the engine draw), read the colors behind the top and bottom of the page
 (`samplePageEdgeColors`: strips read back from the render view, `pageBackgroundColor` taking each
 one's most common shade, and `pageSideColor` the page's background from its sides, which buttons
 and pictures keep clear of), find in page (`findState`,
@@ -434,9 +444,15 @@ before asking, as Gecko asks about location whatever it has stored.
 extension (`assets/extensions/sitedata`, installed by `SiteDataHelper` when first asked, which passes on
 only sites and counts; raise its manifest version with any change too) and clears a whole site with
 `clearDataFromBaseDomain`, never by host or with `SITE_DATA` or `AUTH_SESSIONS` (ADR 0001).
+`BrowserEngine.setLinkPreviews` has tapped links handed over rather than followed (`LinkPreviews`, off by default), through a
+fourth built-in extension (`assets/extensions/linkpreviews`, tested by `scripts/tests/link_previews.test.mjs`; raise its manifest version
+with any change too), as GeckoView cannot tell a link from a form or a script before a load (ADR 0001).
+`LinkPreviewHelper` installs it only while previews are on and tells each page over a port which links to report, none
+unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not; a tap becomes `EngineEvent.LinkTapped`
+(`LinkTap`, with the link's place in the window), and `EngineSession.loadLink` follows it as if from its page, referrer and all.
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
-starts); `AppContainer` follows the Tracking Protection and Dark web pages settings into the engine.
+starts); `AppContainer` follows the Tracking Protection, Dark web pages and link preview settings into the engine.
 `BrowserEngine.extensions` is the `ExtensionManager`: when the runtime starts,
 `UBlockOriginInstaller` lists GeckoView's add-ons and, if uBlock Origin is missing or older
 than the release pinned in `UBlockOrigin`, downloads it from addons.mozilla.org

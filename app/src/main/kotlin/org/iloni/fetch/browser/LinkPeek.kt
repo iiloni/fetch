@@ -1,8 +1,10 @@
 package org.iloni.fetch.browser
 
+import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +31,26 @@ class LinkPeek internal constructor(
     /** The link's own address; the session's state has where it led. */
     val url: String,
     val session: EngineSession,
-)
+    /** Where the link is, in the window's pixels, for the preview to come out of; null when not known. */
+    val origin: Rect? = null,
+) {
+    /** How it ended, set before it is gone from the screen's state; null while it is open. */
+    @Volatile
+    var end: PeekEnd? = null
+        internal set
+}
+
+/** What became of a preview. */
+enum class PeekEnd {
+    /** The user is done with it. Its page can still be seen for a moment. */
+    Dismissed,
+
+    /** Its page is a tab's now. */
+    Kept,
+
+    /** Its page went from under it, as when its tab closed. */
+    Closed,
+}
 
 /**
  * Links and images held in a page: the [menu] waiting to show for one, and the [peek] at one. Like tabs, a peek
@@ -37,6 +58,9 @@ class LinkPeek internal constructor(
  * never saved and records no visit. It takes the browsing mode of the tab it is over, so a private
  * tab's peek is in private browsing, and it closes with that tab, so that it never keeps private
  * browsing's cookies after the last private tab.
+ *
+ * One the user [dismisses][dismiss] is gone at once for everything but its own way out: its page is still
+ * there to be seen for a moment, silenced, before its session closes.
  */
 internal class LinkPeeks(
     private val engine: BrowserEngine,
@@ -53,6 +77,9 @@ internal class LinkPeeks(
 
     private var following: Job? = null
 
+    /** The last one dismissed, and what closes it. */
+    private var leaving: Pair<LinkPeek, Job>? = null
+
     fun offer(
         tabId: String,
         isPrivate: Boolean,
@@ -65,11 +92,18 @@ internal class LinkPeeks(
         mutableMenu.value = null
     }
 
-    /** Only the web is previewed: anything else belongs to another app or to the page itself. */
+    /**
+     * Only the web is previewed: anything else belongs to another app or to the page itself. With [from], the
+     * session whose page has the link, the site is asked as if it had been followed there, and told where that
+     * was if [sendsReferrer].
+     */
     fun open(
         url: String,
         sourceTabId: String,
         isPrivate: Boolean,
+        origin: Rect? = null,
+        from: EngineSession? = null,
+        sendsReferrer: Boolean = true,
     ) {
         dismissMenu()
         if (LinkKind.of(url) != LinkKind.Web) return
@@ -81,17 +115,43 @@ internal class LinkPeeks(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 session.events.collect { event -> onEvent(session, isPrivate, event) }
             }
-        mutablePeek.value = LinkPeek(sourceTabId, isPrivate, url, session)
-        session.loadUrl(url)
+        mutablePeek.value = LinkPeek(sourceTabId, isPrivate, url, session, origin)
+        if (from != null) session.loadLink(url, from, sendsReferrer) else session.loadUrl(url)
     }
 
+    /** Closes the peek the user is done with, its page staying in sight for as long as it takes to leave. */
+    fun dismiss() {
+        val taken = remove(PeekEnd.Dismissed) ?: return
+        finishLeaving()
+        taken.session.stop()
+        taken.session.pauseMedia()
+        leaving =
+            taken to
+            scope.launch {
+                delay(LEAVING_MS)
+                finishLeaving()
+            }
+    }
+
+    /** Closes the peek at once, and whatever is left of the one before. */
     fun close() {
-        take()?.session?.close()
+        remove(PeekEnd.Closed)?.session?.close()
+        finishLeaving()
+    }
+
+    private fun finishLeaving() {
+        val (peek, job) = leaving ?: return
+        leaving = null
+        job.cancel()
+        peek.session.close()
     }
 
     /** Hands the peek over with its session still open: whoever takes it closes it. */
-    fun take(): LinkPeek? {
+    fun take(): LinkPeek? = remove(PeekEnd.Kept)
+
+    private fun remove(end: PeekEnd): LinkPeek? {
         val taken = mutablePeek.value ?: return null
+        taken.end = end
         following?.cancel()
         following = null
         mutablePeek.value = null
@@ -106,7 +166,7 @@ internal class LinkPeeks(
 
     fun onTabClosed(tabId: String) {
         if (mutableMenu.value?.tabId == tabId) dismissMenu()
-        if (mutablePeek.value?.sourceTabId == tabId) close()
+        if (mutablePeek.value?.sourceTabId == tabId || leaving?.first?.sourceTabId == tabId) close()
     }
 
     private fun onEvent(
@@ -132,9 +192,16 @@ internal class LinkPeeks(
                 if (!session.state.value.hasPainted) close()
             }
 
-            is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
+            is EngineEvent.LinkTapped, is EngineEvent.LongPressed, is EngineEvent.PageVisited,
+            EngineEvent.ShowToolbarRequested,
+            -> {
                 Unit
             }
         }
+    }
+
+    private companion object {
+        /** Longer than any way out takes (`PeekWindow`). */
+        const val LEAVING_MS = 800L
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
@@ -279,7 +280,13 @@ internal fun MenuRow(
             if (item.detail != null) {
                 Spacer(Modifier.height(spacing.xxs))
                 // Thick glass keeps muted text legible over any page (ADR 0002).
-                Text(text = item.detail, style = FetchTheme.typography.caption, color = colors.contentMuted)
+                Text(
+                    text = item.detail,
+                    style = FetchTheme.typography.caption,
+                    color = colors.contentMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (checked != null) {
@@ -311,6 +318,7 @@ const val MENU_SITE_TAG = "menu_site"
 const val MENU_TABS_TAG = "menu_tabs"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"
 const val MENU_NEW_PRIVATE_TAB_TAG = "menu_new_private_tab"
+const val MENU_REOPEN_TAB_TAG = "menu_reopen_tab"
 const val MENU_CLOSE_TAB_TAG = "menu_close_tab"
 const val MENU_CLOSE_PRIVATE_TABS_TAG = "menu_close_private_tabs"
 const val MENU_FORWARD_TAG = "menu_forward"

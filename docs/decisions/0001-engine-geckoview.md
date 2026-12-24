@@ -109,6 +109,26 @@ clear regular cookies and leave private ones, while other storage goes in both. 
 tab offers no clearing. GeckoView also reports success whatever Gecko managed to clear, so the cookies are
 counted again afterwards.
 
+**Tapped links are held back by a built-in extension.** Previewing a link when it is tapped needs to know that a
+load comes from a link. GeckoView asks before every load (`onLoadRequest`), but in GeckoView 162 says neither
+the method nor what caused it: a form, a script and a link with a finger on it look alike, and a form's body is
+lost once its load is refused. So another small extension (`assets/extensions/linkpreviews`) listens in the page
+itself, after the page's own handlers, for a trusted tap on a web link. It holds back only that, and tells
+the app the address, where the link is, and whether it asked for a new tab or no referrer. It can see every page,
+but is installed only while the setting is on, reads nothing but the tapped link, and passes nothing on
+from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
+then loads with the page's session as its referrer (`Loader.referrer`), so the site is told, and its cookies are
+sent, as if the link had been followed. A link that keeps its page to itself (`noreferrer`, or a policy of its own)
+cannot load that way, and a load without any referrer counts as the user's own, which would give a page's link the
+site's `SameSite=Strict` cookies. So it loads with a referrer that is no website: nothing is sent, and it counts as
+cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
+itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
+
+**A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
+again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
+blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,
+`captureFrame` copies what the view already shows (`TextureView.getBitmap`, or `PixelCopy` for a `SurfaceView`).
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory

@@ -224,6 +224,28 @@ class FaviconsTest {
     }
 
     @Test
+    fun theSwitchersUndoBarShowsTheIconOfTheOneTabThatClosed() {
+        save()
+        var closed by mutableStateOf(listOf(TabCard("1", "Site", "site.example", isActive = false, url = SITE)))
+        show {
+            TabSwitcher(
+                normalTabs = emptyList(),
+                privateTabs = emptyList(),
+                showingPrivate = false,
+                actions = TabSwitcherActions({}, {}, {}, {}, {}, {}, {}),
+                undoTabs = closed,
+            )
+        }
+        assertShown(icons = 1, monograms = 0, TAB_CARD_MONOGRAM_TAG)
+        assertEquals(Color.RED, iconColor())
+        closed = listOf(TabCard("2", "Plain", "plain.example", isActive = false, url = PLAIN))
+        assertShown(icons = 0, monograms = 1, TAB_CARD_MONOGRAM_TAG)
+        closed = closed + TabCard("1", "Site", "site.example", isActive = false, url = SITE)
+        assertShown(icons = 0, monograms = 0, TAB_CARD_MONOGRAM_TAG)
+        compose.onNodeWithText("Closed 2 tabs").assertExists()
+    }
+
+    @Test
     fun bookmarksShowTheirSitesIconsNeverPrivateOnes() {
         save()
         save(PLAIN, isPrivate = true)

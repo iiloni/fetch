@@ -271,6 +271,7 @@ class TabSuspensionTest {
             controller.onTrimMemory(TRIM_MEMORY_BACKGROUND)
             runCurrent()
             controller.closeTab(one)
+            controller.forgetClosedTabs()
             gate.complete(Unit)
             settle()
             assertTrue(session.isClosed)

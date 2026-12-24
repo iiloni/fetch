@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -143,6 +144,7 @@ import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
+import kotlin.math.roundToInt
 
 /** What the bar shows about the page under it. */
 @Immutable
@@ -343,6 +345,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * address's place for a while, for which a collapsed or hidden bar comes back as a pill of its own, the tab
  * strip and the Back / Forward pill staying away. The screen passes none while the bar edits or finds
  * ([addressStandIn]).
+ *
+ * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none.
  */
 @Composable
 fun BrowserBar(
@@ -370,6 +374,7 @@ fun BrowserBar(
     lift: TabLift? = null,
     activities: BarActivities = BarActivities.None,
     standIn: AddressStandIn? = null,
+    reopen: ReopenChrome = ReopenChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -598,9 +603,20 @@ fun BrowserBar(
         ) {
             // One that steps aside on the bar floats meanwhile, as it does off the bar.
             fun floats(action: BarAction) = action !in shownButtons || action in room.yielding
-            val floating = floats(BarAction.Back) || floats(BarAction.Forward)
+            val floating = listOf(BarAction.Back, BarAction.Forward).count(::floats)
+            val inPlace = mode == BarMode.Browsing && !offScreen
+            val navigates = floating > 0 && navigation.shown && inPlace
+            val navWidth = if (navigates) spacing.touchTarget * floating + spacing.pillMargin else 0.dp
+            val besideNav by animateDpAsState(navWidth, motion.bar(), label = "besideNav")
+            ReopenPill(
+                if (inPlace) reopen else reopen.copy(tab = null),
+                Modifier
+                    .align(BiasAbsoluteAlignment(navSide, 1f))
+                    .absoluteOffset { IntOffset((-navSide * besideNav.toPx()).roundToInt(), 0) }
+                    .widthIn(max = navSpan - navWidth),
+            )
             NavigationPill(
-                visible = floating && navigation.shown && mode == BarMode.Browsing && !offScreen,
+                visible = navigates,
                 towardLeft = navOnLeft,
                 canGoBack = navigation.canGoBack.takeIf { floats(BarAction.Back) },
                 canGoForward = navigation.canGoForward.takeIf { floats(BarAction.Forward) },

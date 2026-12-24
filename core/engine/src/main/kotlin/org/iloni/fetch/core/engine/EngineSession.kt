@@ -69,6 +69,24 @@ interface EngineSession : AutoCloseable {
     fun loadUrl(url: String)
 
     /**
+     * Loads [url], a link in the page [from] shows, as if the user had followed it there: the site is told
+     * where they come from as far as that page allows, and gets the cookies it would get then. Without
+     * [sendsReferrer] it is told nothing, and the load counts as one from some other site: never as the user's
+     * own, which [loadUrl] is, or a page could have a link pass for an address they typed.
+     */
+    fun loadLink(
+        url: String,
+        from: EngineSession,
+        sendsReferrer: Boolean = true,
+    )
+
+    /**
+     * Whether links the user taps here may be handed over ([EngineEvent.LinkTapped]), as
+     * [BrowserEngine.setLinkPreviews] says; not at first. It can change under a page.
+     */
+    fun setOffersLinkPreviews(offers: Boolean)
+
+    /**
      * Loads the page again. With [bypassCache] (a hard refresh) everything on it comes from the
      * network, past the engine's caches and any proxy's.
      */
@@ -125,6 +143,13 @@ interface EngineSession : AutoCloseable {
     fun stopMedia()
 
     /**
+     * Puts the page aside, or takes it back: a tab the user closed that may still return. While
+     * [shelved], the page is hidden as far as it can tell and makes no sound: what it plays is paused, which
+     * it otherwise is not in the background, and the page is muted. Taken back, it goes on from there.
+     */
+    fun setShelved(shelved: Boolean)
+
+    /**
      * The engine's serialized state for this session: back and forward history, scroll
      * positions and form contents, to restore the tab after the process dies. Null before the
      * first page, and always for a private session, whose state is never written anywhere.
@@ -161,6 +186,12 @@ interface EngineSession : AutoCloseable {
      * switcher. Null when the session is not on screen or shows nothing yet.
      */
     suspend fun captureThumbnail(maxWidthPx: Int = THUMBNAIL_MAX_WIDTH_PX): Bitmap?
+
+    /**
+     * The frame on screen now, at full size, to stand in for the page as it moves to another surface. Unlike for
+     * [captureThumbnail] the engine draws nothing for it, which can leave the surface empty for a moment.
+     */
+    suspend fun captureFrame(): Bitmap?
 
     /**
      * The colors behind the top and the bottom of the page as it is shown: the most common
@@ -337,6 +368,14 @@ sealed interface EngineEvent {
      */
     data class DownloadRequested(
         val request: DownloadRequest,
+    ) : EngineEvent
+
+    /**
+     * The user tapped a link that is to be previewed ([BrowserEngine.setLinkPreviews]). The engine has not
+     * followed it, and will not.
+     */
+    data class LinkTapped(
+        val tap: LinkTap,
     ) : EngineEvent
 
     /** The user held a finger on a link or an image. What to offer for it is up to the app. */
