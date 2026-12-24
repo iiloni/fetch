@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -171,6 +172,7 @@ import org.iloni.fetch.ui.peek.PeekSheet
 import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSettingsWriter
+import org.iloni.fetch.ui.settings.SettingsPage
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
@@ -206,7 +208,8 @@ import kotlin.math.roundToInt
  * (both default to the activity's). The new tab page's icon ([appIcons]) and pinned
  * [shortcuts], and the menu's Bookmarks and History sheets ([library]), default to the app's.
  * [downloads] adds the menu's
- * Downloads sheet, and [onOpenSettings] the Settings row; without them the rows are left out.
+ * Downloads sheet, and [onOpenSettings], which opens Settings on a page of it, the Settings row; without
+ * them the rows are left out.
  * In [pictureInPicture] only the page shows. While [covered] by another full screen
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
@@ -232,7 +235,7 @@ fun BrowserScreen(
     downloadNotices: DownloadNotices? = null,
     media: MediaPlaybackTracker? = null,
     images: ImageActions = LocalContext.current.appContainer.images,
-    onOpenSettings: (() -> Unit)? = null,
+    onOpenSettings: ((SettingsPage) -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
 ) {
@@ -279,6 +282,9 @@ fun BrowserScreen(
     var editedGroup by remember { mutableStateOf<String?>(null) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // Whether it opened for a search, and by a hold, whose haptic is enough. Not saved: it is open by then.
+    var sheetSearches by remember { mutableStateOf(false) }
+    var sheetHeld by remember { mutableStateOf(false) }
     // The menu opens from the pill, wherever the tier and side put it.
     val barAnchor = remember { BarAnchor() }
     val tooltips = remember { HoldTooltipState() }
@@ -446,6 +452,16 @@ fun BrowserScreen(
         } else if (editedTab != active) {
             stopEditing()
         }
+    }
+
+    fun openSheet(
+        sheet: LibrarySheet,
+        search: Boolean = false,
+        byHold: Boolean = false,
+    ) {
+        sheetSearches = search
+        sheetHeld = byHold
+        librarySheet = sheet
     }
 
     fun openSwitcher() {
@@ -761,13 +777,11 @@ fun BrowserScreen(
             controller.dismissLinkMenu()
             // It would cover the sheet.
             controller.closePeek()
-            librarySheet = LibrarySheet.Downloads
+            openSheet(LibrarySheet.Downloads)
         }
     }
 
-    fun openDownloads() {
-        librarySheet = LibrarySheet.Downloads
-    }
+    fun openDownloads() = openSheet(LibrarySheet.Downloads)
     // The menu leaves the bar in view; everything else over it leaves the telling to a toast.
     val canTell =
         (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
@@ -1018,7 +1032,9 @@ fun BrowserScreen(
                     library.bookmarks,
                     url = page.url,
                     title = page.title.ifBlank { chrome.tabTitle },
-                    watched = !page.isBlank && (menu.isPresent || BarAction.Bookmark in pinned),
+                    watched =
+                        !page.isBlank &&
+                            (menu.isPresent || BarAction.Bookmark in pinned || BarAction.Bookmarks in pinned),
                 )
             val pageActions =
                 pageActions(
@@ -1035,7 +1051,7 @@ fun BrowserScreen(
                             onNewTab = { openNewTab(it) },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
-                            onOpenSheet = { librarySheet = it },
+                            onOpenSheet = { openSheet(it) },
                             onFind = ::startFinding,
                             onOpenDownloads = ::openDownloads.takeIf { downloads != null },
                             onOpenSettings = onOpenSettings,
@@ -1085,6 +1101,7 @@ fun BrowserScreen(
             val gestures =
                 barGestureActions(
                     gestures = browserSettings.gestures,
+                    buttons = pinned,
                     unfolded = tier == LayoutTier.Expanded,
                     tabs = tabs,
                     actions = pageActions,
@@ -1102,6 +1119,15 @@ fun BrowserScreen(
                             onEditAddress = editAddress,
                             rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
+                            onHardReload = { controller.reload(bypassCache = true) }.takeIf { !page.isBlank },
+                            onOpenSheet = { sheet, search -> openSheet(sheet, search, byHold = true) },
+                            onBookmark = bookmark.add?.takeIf { pageActions[BarAction.Bookmark]?.enabled == true },
+                            onOpenDownloadsFolder = { openDownloadsFolder(context) },
+                            darkPages =
+                                darkPagesAction(browserSettings.darkPages) { on ->
+                                    settingsWriter.write { setDarkPages(on) }
+                                }.takeUnless { darkSite.isPaused },
+                            onOpenSettings = onOpenSettings,
                             tabFollower = pageSwipes,
                             historyFollower = historySwipes,
                         ),
@@ -1323,6 +1349,8 @@ fun BrowserScreen(
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
                 takesBack = !covered,
+                searchReady = sheetSearches,
+                quiet = sheetHeld,
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
@@ -1483,6 +1511,27 @@ private fun TabModel.displayTitle(searchTemplate: String): String =
             is AddressLabel.Raw -> label.text
         }
     }
+
+/** Turns Dark web pages on, or off if they [are][on], and says so: a page dark by itself shows no difference. */
+@Composable
+private fun darkPagesAction(
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+): GestureAction =
+    GestureAction(
+        label = stringResource(if (on) R.string.hold_dark_pages_off else R.string.hold_dark_pages_on),
+        done = stringResource(if (on) R.string.hold_dark_pages_now_off else R.string.hold_dark_pages_now_on),
+        onPerform = { onChange(!on) },
+    )
+
+/** Shows the device's Downloads folder, where Fetch saves to, in its own app for files. */
+private fun openDownloadsFolder(context: Context) {
+    try {
+        context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, R.string.hold_downloads_folder_none, Toast.LENGTH_SHORT).show()
+    }
+}
 
 /** Offers the page to other apps through Android's share sheet. */
 private fun shareLink(

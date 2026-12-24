@@ -249,6 +249,9 @@ internal fun DownloadsButton(
     enabled: Boolean,
     tooltips: HoldTooltipState?,
     modifier: Modifier = Modifier,
+    /** For the user's own button, what holding it does. */
+    hold: GestureAction? = null,
+    namedByHold: Boolean = hold == null,
 ) {
     val state = progressText(progress)
     PillIconButton(
@@ -256,6 +259,8 @@ internal fun DownloadsButton(
         label = stringResource(R.string.downloads_title),
         onClick = { if (enabled) onClick() },
         tooltips = tooltips,
+        hold = hold,
+        namedByHold = namedByHold,
         glyph = { DownloadRing(progress, isPrivate, Modifier.size(RING_SIZE)) },
         modifier = modifier.semantics { stateDescription = state },
     )

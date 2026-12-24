@@ -48,7 +48,8 @@ well past `MIN_PANE`, leaves the split with the other pane's tab still open; a t
 chip and dragging it out of the strip (`TabDrag`, over `Modifier.tabLifting` in `ui/bar`: the chip
 rises into a card (`TabDragLayer`), the page leans away from the side it nears (`SplitLean`), and
 `SplitDropZone` shows where it lands; let go there, the chip is back at once and the card, under the bar
-from then on, folds down to its picture and fades over the drawn page), the
+from then on, folds down to its picture and fades over the drawn page; let go elsewhere, it is the chip again by the time
+it is back: it draws the chip's own `ChipFace` and `ChipEndGlyph`, and goes to where `LiftedChip` says the chip is now), the
 bar (`BrowserBar`: the Compact pill in Browsing, Collapsed, Editing and
 Find in page states with the tab count on a rounded square (`FetchShapes.pillBadge`), filled in
 private mode, and the mini-pill's press clipped to its shape, or the Expanded row
@@ -91,6 +92,8 @@ went (`PillSwipe`); what each gesture does is the user's choice, `BarGestures` i
 (`ui/browser/BarGestureChoices.kt`) turns into a `GestureAction` each for the bar (`BarGestureActions`), its label
 being what assistive technology is offered, and null where a gesture is off: a drag the pill has no use for is `Ignored` but no tap, and
 one on the strip is `Left` to it. A swipe up that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts;
+Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`), which
+`holdButtons` has as a `GestureAction` for each button on the bar, null with nothing to act on and absent when Off, for `Modifier.holdToName` (`ui/HoldTooltip.kt`) to do it, say what it did (`GestureAction.done`) or only name the button;
 `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
 `SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings). As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
@@ -234,7 +237,7 @@ license and the source link, which opens in a tab); `SettingsHost`'s `openPage` 
 other than the first; `BarPosition` is not offered. The Toolbar page opens `SettingsPage.ToolbarEditor`, a page with a `parent`, which Back goes to
 and the lists of pages leave out (`BarEditorPage`: `BarPreview`, the real `BrowserBar` over a sketch of a page at the
 tier's width, scaled by its density; `BarBoard`, the bar's buttons over a tray, laid out by the pure `barEditorPlan` and
-dragged by `BarEditorState`, which `dropAt` tells where a held button lands; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
+dragged by `BarEditorState`, which `dropAt` tells where a held button lands, with a `HoldCard` between them for the button tapped, the tab count's and the menu's being the rows of `GestureSettings`; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the session that asks, the preview's first, then the active
 tab's, then the other pane's (`rememberAskingSession`): glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a

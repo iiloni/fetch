@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -81,6 +82,13 @@ internal class BarEditorState(
     var selected by mutableStateOf<BarAction?>(null)
         private set
 
+    /** How tall the card with what holding a button does is, once laid out. */
+    var cardHeight by mutableFloatStateOf(0f)
+
+    /** Whether there is room for that card. It stays under a finger that lifts a button, so the tray does not move. */
+    private var hasCard by mutableStateOf(false)
+    val cardRoom: Float get() = if (hasCard) cardHeight else 0f
+
     /** The finger, in the root's coordinates. */
     var finger by mutableStateOf<Offset?>(null)
         private set
@@ -116,7 +124,7 @@ internal class BarEditorState(
     /** The action whose tile is at [at], in the editor. */
     fun actionAt(at: Offset): BarAction? {
         val sizes = sizes ?: return null
-        val plan = barEditorPlan(buttons, sizes)
+        val plan = barEditorPlan(buttons, sizes, cardRoom)
         val point = toStart(at)
         val half = sizes.button / 2
         return BarAction.entries.firstOrNull { action ->
@@ -133,7 +141,7 @@ internal class BarEditorState(
         at: Offset,
     ) {
         val sizes = sizes ?: return
-        val center = barEditorPlan(buttons, sizes).centerOf(action) ?: return
+        val center = barEditorPlan(buttons, sizes, cardRoom).centerOf(action) ?: return
         val root = place?.takeIf { it.isAttached }?.localToRoot(at) ?: return
         before = arranged
         selected = null
@@ -202,6 +210,7 @@ internal class BarEditorState(
         // From where the finger left it, in the same frame.
         heldAt?.let { tiles[action]?.startFrom(it) }
         held = null
+        hasCard = false
         notice = null
         finger = null
     }
@@ -211,7 +220,7 @@ internal class BarEditorState(
         if (held != null || action in buttons) return true
         if (isFull) {
             // Its controls would stand where the notice goes.
-            selected = null
+            select(null)
             notice = BarNotice.Full
             haptics?.reject()
             return false
@@ -241,12 +250,13 @@ internal class BarEditorState(
     fun select(action: BarAction?) {
         notice = null
         selected = action?.takeIf { it != selected }
+        hasCard = selected != null
     }
 
     private fun change(to: BarButtons) {
         arranged = to
+        if (selected?.let { it !in to } == true) select(null)
         notice = null
-        if (selected?.let { it !in to } == true) selected = null
         haptics?.itemMove()
         onChange(to)
     }

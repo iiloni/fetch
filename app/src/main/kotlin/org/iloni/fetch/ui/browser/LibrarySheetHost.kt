@@ -60,6 +60,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site }
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site], and closes when that tab no longer shows one. [isPrivate] is
  * whether they are opened from private browsing, whose typing the keyboard is asked not to learn from.
+ * [searchReady] has Bookmarks and History open with the keyboard up for a search, and [quiet] without a
+ * haptic, for a hold that has given its own.
  */
 @Composable
 fun LibrarySheetHost(
@@ -74,6 +76,8 @@ fun LibrarySheetHost(
     isPrivate: Boolean = false,
     back: BackPreview = rememberBackPreview(),
     takesBack: Boolean = true,
+    searchReady: Boolean = false,
+    quiet: Boolean = false,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
@@ -88,7 +92,7 @@ fun LibrarySheetHost(
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
     LaunchedEffect(sheet) {
         if (sheet != null) {
-            haptics.sheetOpen()
+            if (!quiet) haptics.sheetOpen()
             swipe.reopen()
         }
     }
@@ -134,6 +138,7 @@ fun LibrarySheetHost(
                                 onOpen = onOpen,
                                 modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
                                 takesBack = takesBack && sheet == LibrarySheet.Bookmarks,
+                                searchReady = searchReady && sheet == LibrarySheet.Bookmarks,
                             )
                         }
 
@@ -143,6 +148,7 @@ fun LibrarySheetHost(
                                 cleaner = library.cleaner,
                                 onOpen = onOpen,
                                 modifier = sheetModifier.testTag(HISTORY_SHEET_TAG),
+                                searchReady = searchReady && sheet == LibrarySheet.History,
                             )
                         }
 

@@ -225,6 +225,7 @@ internal class DataStoreSettingsRepository(
             prefs.store(HOLD_MENU) { it.holdMenu }
             prefs.store(HOLD_MINI_PILL) { it.holdMiniPill }
             prefs.store(PULL_DOWN) { it.pullDown }
+            for (button in BarAction.entries) prefs.store(button.holdKey) { it.customButtonHolds[button] }
         }
     }
 
@@ -264,6 +265,9 @@ internal class DataStoreSettingsRepository(
                     BarForm.TwoRows -> stringPreferencesKey("bar_buttons_two_rows")
                 }
 
+        /** Where what holding a button does is stored: only once the user has chosen it. */
+        val BarAction.holdKey: Preferences.Key<String> get() = stringPreferencesKey("gesture_hold_button_$id")
+
         inline fun <reified T : Enum<T>> String?.toEnum(default: T): T =
             enumValues<T>().firstOrNull { it.name == this } ?: default
 
@@ -290,6 +294,12 @@ internal class DataStoreSettingsRepository(
                     this[PULL_DOWN].toChoice(
                         if (this[PULL_TO_REFRESH] == false) PullDown.Off else defaults.pullDown,
                     ),
+                customButtonHolds =
+                    BarAction.entries
+                        .mapNotNull { button ->
+                            // One the button does not offer is as unknown as one nothing offers.
+                            button.holds.firstOrNull { it.id == this[button.holdKey] }?.let { button to it }
+                        }.toMap(),
             )
         }
     }

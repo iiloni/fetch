@@ -144,8 +144,8 @@ class MainActivity : ComponentActivity() {
                         downloadNotices = downloadNotices,
                         media = container.mediaTracker,
                         images = container.images,
-                        onOpenSettings = {
-                            settingsOpenPage = SettingsPage.First
+                        onOpenSettings = { page ->
+                            settingsOpenPage = page
                             settingsOpen = true
                         },
                         covered = settingsOpen && !inPictureInPicture,

@@ -999,6 +999,8 @@ private fun BrowsingRow(
     outlined: Boolean = false,
 ) {
     val button: @Composable (BarAction) -> Unit = { id ->
+        val hold = gestures.holdButtons[id].takeIf { enabled }
+        val namedByHold = id !in gestures.holdButtons
         when (id) {
             BarAction.Tabs -> {
                 TabCountButton(tabCount, isPrivate, actions.onTabs, gestures.holdTabCount)
@@ -1026,12 +1028,14 @@ private fun BrowsingRow(
                         enabled,
                         tooltips,
                         Modifier.testTag(barButtonTag(id)),
+                        hold,
+                        namedByHold,
                     )
                 }
             }
 
             else -> {
-                pageActions[id]?.let { PinnedButton(it, isPrivate, tooltips, enabled) }
+                pageActions[id]?.let { PinnedButton(it, isPrivate, tooltips, enabled, hold, namedByHold) }
             }
         }
     }
@@ -1141,13 +1145,15 @@ internal fun <T : Any> rememberLast(value: T?): T? {
     return value ?: last[0] as T?
 }
 
-/** One of the user's own buttons on the bar: an icon that says its name while it is held. */
+/** One of the user's own buttons on the bar: an icon that does [hold] when held, or says its name if it is [namedByHold]. */
 @Composable
 private fun PinnedButton(
     action: BrowserAction,
     isPrivate: Boolean,
     tooltips: HoldTooltipState?,
     enabled: Boolean,
+    hold: GestureAction?,
+    namedByHold: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -1161,6 +1167,8 @@ private fun PinnedButton(
         mirrored = action.id.isDirectional && LocalLayoutDirection.current == LayoutDirection.Rtl,
         tint = if (action.active) accent else colors.content,
         tooltips = tooltips,
+        hold = hold,
+        namedByHold = namedByHold,
         modifier =
             modifier
                 .testTag(barButtonTag(action.id))
@@ -1610,15 +1618,20 @@ internal fun PillIconButton(
     /** Flips the icon sideways, for arrows in a right-to-left layout. */
     mirrored: Boolean = false,
     tint: Color = FetchTheme.colors.content,
-    /** Shows its name when held. */
+    /** Shows its name when held, if it is [namedByHold], or under a mouse. */
     tooltips: HoldTooltipState? = null,
     /** Drawn instead of the [icon]. */
     glyph: (@Composable () -> Unit)? = null,
     /** What holding it does, in place of showing its name. Letting go afterwards is then no tap. */
     hold: GestureAction? = null,
+    namedByHold: Boolean = hold == null,
 ) {
     val clicks =
         when {
+            tooltips != null -> {
+                Modifier.holdToName(tooltips, label, enabled, hold, namedByHold, onClick)
+            }
+
             hold != null -> {
                 Modifier.combinedClickable(
                     enabled = enabled,
@@ -1629,12 +1642,8 @@ internal fun PillIconButton(
                 )
             }
 
-            tooltips == null -> {
-                Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            }
-
             else -> {
-                Modifier.holdToName(tooltips, label, enabled, onClick)
+                Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             }
         }
     Box(

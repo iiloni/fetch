@@ -31,8 +31,8 @@
     <string name="settings_expand_on_tap_detail">Scrolling back up leaves the bar small until you tap it.</string>
     <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
 
-    <string name="settings_toolbar_editor_detail">Choose its buttons and layout</string>
-    <string name="settings_toolbar_editor_detail_phone">Choose and arrange its buttons</string>
+    <string name="settings_toolbar_editor_detail">Choose its buttons, what holding them does, and its layout</string>
+    <string name="settings_toolbar_editor_detail_phone">Choose its buttons and what holding them does</string>
     <string name="bar_editor_phone">Phone</string>
     <string name="bar_editor_unfolded">Unfolded</string>
     <string name="bar_editor_layout">Layout</string>
@@ -44,7 +44,7 @@
     <string name="bar_editor_on_bar">On the bar</string>
     <string name="bar_editor_count">%1$d of %2$d</string>
     <string name="bar_editor_tray">More buttons</string>
-    <string name="bar_editor_hint">Hold and drag to arrange, or tap a button.</string>
+    <string name="bar_editor_hint">Hold and drag to arrange, or tap a button to add it or change its hold.</string>
     <string name="bar_editor_full">The bar is full. Take a button off first.</string>
     <string name="bar_editor_menu_stays">The menu always stays on the bar.</string>
     <string name="bar_editor_address">Address</string>
@@ -54,6 +54,10 @@
     <string name="bar_editor_later">Move later</string>
     <string name="bar_editor_more">Show what it can do</string>
     <string name="bar_editor_place">On the bar, %1$d of %2$d</string>
+    <!-- What holding the button that was tapped does, with the choices beside it. -->
+    <string name="bar_editor_hold">Hold</string>
+    <string name="bar_editor_hold_off">Holding it shows its name.</string>
+    <string name="bar_editor_hold_none">There is nothing to choose for this button. Holding it shows its name.</string>
     <string name="bar_editor_reset">Reset to default</string>
     <string name="bar_editor_sample_one">Recipes</string>
     <string name="bar_editor_sample_two">Example</string>
