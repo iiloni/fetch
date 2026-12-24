@@ -204,7 +204,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   new tab page, leaves the button to its tap.
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
-  stays small **(default)**; a tap still brings it back, as does letting go of a hold while this is off or has nothing to act on.
+  stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
+  brings it back, as does letting go of a hold while this is off or has nothing to act on.
 - **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
