@@ -78,7 +78,8 @@ data class TabSwitcherCallbacks(
  * hidden, and really close when the undo bar goes, others close, a tab is picked or opened, the
  * switcher leaves or the app goes to the background. Keeping them open, rather than reopening them, brings
  * them back exactly as they were: place, group, history and form contents included. Private tabs close at
- * once and never come back, so closing several asks first.
+ * once and never come back, so closing several asks first. Once really closed, the regular ones are the
+ * menu's to reopen, from their state.
  *
  * A [pull] on the page brings the switcher in under the finger, the page in the finger's hold, and hands it
  * over as it is let go: on into the switcher once [open], or back to the page.
@@ -312,8 +313,7 @@ fun TabSwitcherHost(
             privateTabs = listed.privateTabs.map { it.toCard(listed.activePrivateTabId) },
             showingPrivate = showingPrivate,
             pictures = pictures,
-            undoCount = pendingClose.size,
-            undoTitle = pendingClose.singleOrNull()?.let(title).orEmpty(),
+            undoTabs = pendingClose.map { it.toCard(activeId = null) },
             liveBlur = liveBlur,
             transition = transition,
             leaving = !open,

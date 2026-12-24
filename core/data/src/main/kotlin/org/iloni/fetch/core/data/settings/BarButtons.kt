@@ -22,6 +22,9 @@ enum class BarAction(
     PinPage("pin_page"),
     NewTab("new_tab"),
     NewPrivateTab("new_private_tab"),
+
+    /** Brings back the tab the user closed last. */
+    ReopenTab("reopen_tab"),
     Bookmarks("bookmarks"),
     History("history"),
     Downloads("downloads"),

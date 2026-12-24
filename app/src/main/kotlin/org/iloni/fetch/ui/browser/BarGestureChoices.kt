@@ -153,7 +153,7 @@ private fun tabCountHold(
             GestureAction(newTabLabel(isPrivate = true)) { hooks.onNewTab(true) }
         }
 
-        // As the menu's row and the strip's control do: there is no undo outside the switcher.
+        // As the menu's row and the strip's control do, which can be taken back the same way.
         TabCountHold.CloseTab -> {
             GestureAction(stringResource(R.string.menu_close_tab)) { tabs.activeTabId?.let { controller.closeTab(it) } }
         }

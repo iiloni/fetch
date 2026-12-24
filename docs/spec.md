@@ -67,7 +67,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, Pin page, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -164,6 +164,32 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 - Assistive technology hears a notice once, and a download's progress only in quarters when it asks. Controls stay longer
   for those who asked Android for more time.
 
+### Reopening a closed tab
+
+A regular tab that the user closes outside the tab switcher, with the strip's close control, the menu or a gesture, can
+be taken back: a small glass pill beside Back and Forward shows the site's icon and **Reopen tab** for five seconds,
+rising out of the bar and sinking back into it by itself **(default)**. With reduced motion it only fades.
+
+- **It comes back as it was**: its page with its history, scroll position and form contents, its place, its group, its split
+  view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
+  again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
+  anew, as a suspended tab does **(default)**.
+- **The menu always has Reopen closed tab**, with the title of the one it would bring back, for the last 25 regular tabs
+  that the user closed, in the tab switcher too, once its undo is over. It brings them back one by one, the last one
+  first, each on screen, and is dimmed when there is none. Once the pill is gone, they come back from their saved state **(default)**.
+- **A closed tab is closed** meanwhile: it is silent, not among the tabs and not saved. What brings it back is only in
+  memory, so it is gone once Android or the user ends Fetch, and with Clear browsing data. Tabs that Back closed and new tab
+  pages nothing was done with cannot be reopened **(default)**.
+- **Private tabs never come back**, and in private browsing the menu's row is dimmed and names no tab.
+- **Several closed in a row** come back one by one, the last one first, each with its own five seconds. The icon tells them apart.
+- **Where Back and Forward are not floating**, as on the new tab page or with both on the bar, it stands in their place. A new
+  tab page that only took the place of the last tab goes again as that tab comes back.
+- **It is out of the way** with the bar's other company: while the bar is small or hidden, on typing, in the menu, sheets, tab
+  switcher and Settings, and in fullscreen. Its time runs on; if some is left afterwards, it is there again **(default)**.
+- **Its time follows Android's "Time to take action"** setting, and is fifteen seconds with a screen reader, which also
+  announces it with the page's name **(default)**.
+- **Never offered**: private tabs, of which nothing is kept, and in private browsing nothing at all; a new tab page nothing was done with; and a tab that Back left from its first page.
+
 ### Suggestions
 
 While an address or a search is typed, up to five matching pages float on thick glass above the
@@ -241,7 +267,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
   which goes to the private tabs, opening the first one, or back to the regular ones, or `Off`. Close tab closes at once, as
-  the menu's row does: only the tab switcher has an undo.
+  the menu's row does, and can be taken back the same way (see *Reopening a closed tab*).
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
@@ -372,7 +398,7 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 - **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
   under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
 - **Close all** is a red icon alone at the top right, for the set showing. Regular tabs can be brought back
-  from the undo bar for a few seconds, all at once and as they were; closing several private tabs asks
+  from the undo bar for a few seconds, all at once and as they were, and one by one from the menu after that; closing several private tabs asks
   first, as they never come back **(default)**.
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
@@ -465,8 +491,8 @@ Two sheets opened from the menu:
   Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
   and finished downloads). Either also clears pictures kept for sharing and cached site
-  icons, but for the icons of open tabs' and pinned shortcuts' sites. Open tabs and pinned
-  shortcuts are never cleared themselves **(default)**.
+  icons, but for the icons of open tabs' and pinned shortcuts' sites, and closed tabs can no longer be reopened. Open
+  tabs and pinned shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers

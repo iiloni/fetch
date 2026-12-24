@@ -214,6 +214,7 @@ class AppContainer(
                                     .map { it.url },
                         )
                     },
+                    forgetClosedTabs = { browser.forgetClosedTabs() },
                     clearImages = { images.clear() },
                     onCleared = { browser.siteData.refresh() },
                 ) { engine.clearBrowsingData() },

@@ -65,7 +65,7 @@ class TabSwitcherTest {
         private: List<TabCard> = emptyList(),
         showingPrivate: Boolean = false,
         pictures: TabPictures? = null,
-        undoTitle: String? = null,
+        undoTabs: List<TabCard> = emptyList(),
     ) {
         compose.setContent {
             FetchTheme {
@@ -75,8 +75,7 @@ class TabSwitcherTest {
                     showingPrivate = showingPrivate,
                     actions = actions,
                     pictures = pictures,
-                    undoCount = if (undoTitle != null) 1 else 0,
-                    undoTitle = undoTitle.orEmpty(),
+                    undoTabs = undoTabs,
                 )
             }
         }
@@ -277,7 +276,7 @@ class TabSwitcherTest {
 
     @Test
     fun theUndoBarBringsATabBack() {
-        show(undoTitle = "Three")
+        show(undoTabs = listOf(TabCard("3", "Three", "three.example", isActive = false)))
         compose.onNodeWithTag(TAB_UNDO_TAG).assertIsDisplayed()
         compose.onNodeWithText("Closed Three").assertIsDisplayed()
         compose.onNodeWithText("Undo").performClick()
