@@ -19,6 +19,7 @@ import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
+import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.bar.barForm
 
@@ -45,6 +46,9 @@ internal fun GestureSettings(
     val shrinks = settings.collapseStrategy != CollapseStrategy.Hide
     // On a foldable, only the group of the unfolded bar has its rows to switch between.
     val swipesUp = SwipeUp.entries.filter { it != SwipeUp.ToggleRows || !hasPhoneBar }
+    // The unfolded bar can go by the choice for a hold here though this one has none.
+    val holdsUnfolded =
+        hasUnfoldedBar && gestures.unfoldedSwipeUpHold == null && gestures.hasSwipeUpHold(unfolded = true)
     SettingsGroup(title = stringResource(R.string.settings_gestures_title)) {
         if (hasPhoneBar) {
             GestureRow(
@@ -72,8 +76,13 @@ internal fun GestureSettings(
             selected = gestures.swipeUpHold,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_HOLD_TAG,
-            detail = R.string.settings_swipe_up_hold_none.takeIf { !gestures.hasSwipeUpHold(unfolded = false) },
-            enabled = gestures.hasSwipeUpHold(unfolded = false),
+            detail =
+                when {
+                    gestures.hasSwipeUpHold(unfolded = false) -> null
+                    holdsUnfolded -> R.string.settings_swipe_up_hold_unfolded_only
+                    else -> R.string.settings_swipe_up_hold_none
+                },
+            enabled = gestures.hasSwipeUpHold(unfolded = false) || holdsUnfolded,
         ) { choice -> onChange { it.copy(swipeUpHold = choice) } }
         SettingsDivider()
         TabCountHoldRow(gestures, onChange, isThere = hasTabCount)
@@ -185,15 +194,27 @@ internal fun MenuHoldRow(
 ) { choice -> onChange { it.copy(holdMenu = choice) } }
 
 /** What dragging to the tabs is, or where all tabs are once no swipe up shows them. */
+@Composable
 private fun swipeUpDetail(
     gestures: BarGestures,
     unfolded: Boolean,
 ): Int? {
     val swipe = gestures.swipeUp(unfolded)
     return when {
-        swipe == SwipeUp.DragToTabs -> R.string.settings_swipe_up_drag_detail
-        swipe.showsTabs || gestures.swipeUpHold(unfolded).showsTabs -> null
-        else -> R.string.settings_swipe_up_tabs_elsewhere
+        // With reduced motion nothing follows, and it opens them as letting go.
+        swipe == SwipeUp.DragToTabs -> {
+            R.string.settings_swipe_up_drag_detail.takeUnless {
+                FetchTheme.motion.reducedMotion
+            }
+        }
+
+        swipe.showsTabs || gestures.swipeUpHold(unfolded).showsTabs -> {
+            null
+        }
+
+        else -> {
+            R.string.settings_swipe_up_tabs_elsewhere
+        }
     }
 }
 

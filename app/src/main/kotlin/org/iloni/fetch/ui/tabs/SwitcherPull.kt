@@ -101,6 +101,7 @@ class SwitcherPull internal constructor(
 
     private val velocity = VelocityTracker()
     private var firstMove = 0L
+    private var firstWay = 0f
     private var lastMove = 0L
     private var downAt = 0L
 
@@ -192,6 +193,7 @@ class SwitcherPull internal constructor(
             isDropped = false
             recordsPage = canRecord
             firstMove = timeMillis
+            firstWay = at.y
             phase = Phase.Held
         }
         if (phase != Phase.Held) return false
@@ -237,13 +239,16 @@ class SwitcherPull internal constructor(
     /**
      * How fast the finger goes on its way, in pixels a second. A few moves in a row say too little of it, and
      * a quick swipe may be nearly over by the first: until then it is how far the finger has come since it went down.
+     * A thumb may well have rested on the bar before it flicks up, which is no part of a lift.
      */
-    private fun speed(): Float =
-        if (lastMove - firstMove >= TRACKED_MILLIS) {
-            velocity.calculateVelocity().y
-        } else {
-            way * MILLIS_PER_SECOND / (lastMove - downAt).coerceAtLeast(1L)
-        }
+    private fun speed(): Float {
+        val moved = lastMove - firstMove
+        if (moved >= TRACKED_MILLIS) return velocity.calculateVelocity().y
+        val sinceDown = way * MILLIS_PER_SECOND / (lastMove - downAt).coerceAtLeast(1L)
+        if (!lifts || moved < MOVE_MILLIS) return sinceDown
+        val sinceMoved = (way - firstWay) * MILLIS_PER_SECOND / moved
+        return if (sinceMoved < 0f) sinceMoved else maxOf(sinceMoved, sinceDown)
+    }
 
     /** Lets go of the page, for good until the finger lifts; [atOnce] when it has nothing left to go back over. */
     internal fun callOff(atOnce: Boolean = false) {
@@ -352,6 +357,9 @@ class SwitcherPull internal constructor(
         /** At this share of a flick's speed, a finger pulling a page that has only just come to its top means to. */
         private const val SLOWED = 0.4f
         private const val TRACKED_MILLIS = 40L
+
+        /** Moves any closer together than this say nothing of a speed. */
+        private const val MOVE_MILLIS = 6L
         private const val MILLIS_PER_SECOND = 1_000f
         private const val VELOCITY_STEP = 0.001f
     }

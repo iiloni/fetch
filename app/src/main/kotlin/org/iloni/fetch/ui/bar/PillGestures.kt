@@ -405,7 +405,11 @@ internal class PillSwipeState(
                     break
                 }
                 joined = event.changes.count { it.pressed } > 1
-                if (joined) break
+                if (joined) {
+                    // Nor is it for the button the other finger came down on.
+                    event.changes.forEach { it.consume() }
+                    break
+                }
                 by += change.positionChange()
                 change.consume()
                 follower.onDrag(by, now)

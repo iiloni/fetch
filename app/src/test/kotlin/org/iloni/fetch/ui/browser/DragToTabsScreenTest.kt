@@ -31,6 +31,7 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.design.FetchTheme
@@ -41,6 +42,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -434,6 +436,26 @@ class DragToTabsScreenTest {
         }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun norDoesItHoldTheButtonItCameDownOn() {
+        show(BarGestures(swipeUp = SwipeUp.DragToTabs, holdMenu = MenuHold.NewTab), geometry = TABLET, style = ExpandedBarStyle.TwoRows)
+        threeTabs()
+        val strip = node(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val menu = node(MENU_BUTTON_TAG).fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        node(TAB_STRIP_TAG).performTouchInput {
+            down(0, center)
+            repeat(3) { moveBy(0, Offset(0f, -10.dp.toPx()), delayMillis = 1) }
+            down(1, menu.center - strip.topLeft)
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("holding it opens a tab", 3, controller.tabs.value.normalTabs.size)
         assertFalse(exists(TAB_SWITCHER_TAG))
     }
 

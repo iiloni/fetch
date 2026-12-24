@@ -534,6 +534,7 @@ fun BrowserScreen(
             state = switcherPull,
             session = session,
             layout = window,
+            isBlank = page.isBlank,
             // Only from the page at rest: a finger that holds a link or selects text goes on to drag. Which
             // gestures do it is up to the user, and to the page's surface and the bar, which have them.
             enabled =

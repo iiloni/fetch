@@ -204,6 +204,20 @@ class SwitcherPullTest {
         assertFalse("but on its way down", lift())
     }
 
+    /** Known as a lift once it has gone some way, and over 30 ms later. */
+    @Test
+    fun aFlickUpOpensHoweverLongTheThumbRestedFirst() {
+        now += 400
+        lift(from = 0f, to = 60f, millis = 40)
+        assertFalse(pull.isArmed)
+        assertTrue(lift())
+        pull.finish()
+
+        now += 1_000
+        lift(from = 20f, to = 24f, millis = 30)
+        assertFalse("creeping up", lift())
+    }
+
     @Test
     fun aFlickUpOpensFromAsLittleAsAnyOtherSwipeOnTheBar() {
         lift(from = 0f, to = 25f, millis = 20)

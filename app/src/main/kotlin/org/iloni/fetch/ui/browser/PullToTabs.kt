@@ -118,7 +118,7 @@ internal class PullToTabs(
 /**
  * Takes the page of [session] into the tab switcher through [state], pulled down or by a swipe up on the bar. [onStart] comes before anything of the
  * switcher is composed, and [onOpen] as the finger lets go of a pull that opens it. While not [enabled]
- * nothing can be pulled, and a pull under way goes back. It also ends with its page, its [layout] (a fold)
+ * nothing can be pulled, and a pull under way goes back. It also ends with its page, also one giving way to or taking over from a [blank][isBlank] one, its [layout] (a fold)
  * and as the app is left, at once: there is no page as it was to go back to.
  *
  * With reduced motion a swipe up is left to the bar, as nothing would follow it. So is one from the strip at the
@@ -129,6 +129,7 @@ internal fun rememberPullToTabs(
     state: SwitcherPull,
     session: EngineSession?,
     layout: Any?,
+    isBlank: Boolean,
     enabled: Boolean,
     onStart: () -> Unit,
     onOpen: () -> Unit,
@@ -157,7 +158,7 @@ internal fun rememberPullToTabs(
             )
         }
     LaunchedEffect(state, enabled) { if (!enabled && state.isHeld) state.callOff() }
-    LaunchedEffect(state, session, layout) { if (state.isHeld) state.callOff(atOnce = true) }
+    LaunchedEffect(state, session, isBlank, layout) { if (state.isHeld) state.callOff(atOnce = true) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (state.isHeld) state.callOff(atOnce = true) }
     LaunchedEffect(pull, session) {
         session

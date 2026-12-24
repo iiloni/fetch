@@ -435,7 +435,13 @@ class SettingsScreenTest {
             .onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.DragToTabs))
             .assertDoesNotExist()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)).performClick()
-        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled()
+        // That goes by the choice of the folded one, which can still be made there.
+        row(SETTINGS_SWIPE_UP_HOLD_TAG)
+            .assertIsEnabled()
+            .assertTextContains("Used only on the unfolded bar while a swipe up drags to all tabs.")
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.Off)
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)
+        choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
 
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
         choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, SwipeUp.DragToTabs)
