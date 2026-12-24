@@ -590,7 +590,7 @@ class LibrarySheetSwipeTest {
         side = UrlPillSide.Left
         sheet = LibrarySheet.History
         compose.waitForIdle()
-        assertEquals(16f * compose.density.density, left(), 1f)
+        assertEquals(12f * compose.density.density, left(), 1f)
     }
 
     private companion object {

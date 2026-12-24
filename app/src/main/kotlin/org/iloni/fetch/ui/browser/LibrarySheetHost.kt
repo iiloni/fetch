@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -171,9 +172,17 @@ fun LibrarySheetHost(
                         .graphicsLayer { drawSheetBack(back, motion, swipe.alpha * sideways.alpha, outward) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
                         .padding(
-                            // In line with the bar, at the side.
-                            horizontal = if (side == null) spacing.sm else spacing.gutter,
-                            vertical = spacing.pillMargin,
+                            if (side == null) {
+                                PaddingValues(horizontal = spacing.sm, vertical = spacing.pillMargin)
+                            } else {
+                                // As far past the bar's edge below as beside: its rounder corner then covers the bar's.
+                                PaddingValues(
+                                    start = spacing.pillMargin,
+                                    top = spacing.pillMargin,
+                                    end = spacing.pillMargin,
+                                    bottom = spacing.sm,
+                                )
+                            },
                         ),
                 contentAlignment =
                     when (side) {

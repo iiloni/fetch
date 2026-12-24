@@ -337,12 +337,14 @@ class FoldContinuityScreenTest {
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         compose.onNodeWithTag(MENU_HISTORY_TAG).performClick()
         val open = bounds(HISTORY_SHEET_TAG)
-        assertNear(bounds(BAR_TAG).right, open.right)
+        // Past the bar by as much below as beside, or the bar's corner shows behind the window's rounder one.
+        assertNear(bounds(BAR_TAG).right + 4.dp, open.right)
+        assertNear(bounds(BAR_TAG).bottom + 4.dp, open.bottom)
         assertTrue("the page has more room than it: $open", open.left > open.right - open.left)
 
         compose.runOnIdle { settings.current.update { it.copy(urlPillSide = UrlPillSide.Left) } }
         compose.waitForIdle()
-        assertNear(bounds(BAR_TAG).left, bounds(HISTORY_SHEET_TAG).left)
+        assertNear(bounds(BAR_TAG).left - 4.dp, bounds(HISTORY_SHEET_TAG).left)
 
         fold()
         val folded = bounds(HISTORY_SHEET_TAG)
