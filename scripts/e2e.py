@@ -75,6 +75,7 @@ BOOT_TIMEOUT = 300
 INSTALL_TIMEOUT = 300
 ADB_TIMEOUT = 60
 TEST_TIMEOUT = 480
+CLEANUP_TIMEOUT = 60
 
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
 # it is ended once unused for UNUSED, enough to change a test and run it again, or at its next pause
@@ -600,16 +601,51 @@ def installed_at(emulator: Emulator) -> str:
     return emulator.shell(f"pm path {APP}", check=False)
 
 
+def leftovers(emulator: Emulator) -> list[str]:
+    """Fetch's tasks that Android still has, being removed or not, each with the activities in it."""
+    found, is_fetchs = [], False
+    for line in emulator.shell("dumpsys activity activities").splitlines():
+        if task := re.match(r"\s*\* (Task\{.*)", line):
+            if is_fetchs := re.search(rf"\b[AI]=(?:\d+:)?{re.escape(APP)}[\s/}}]", task[1]) is not None:
+                found.append(task[1])
+        elif is_fetchs and (activity := re.match(r"\s*\* Hist\s+#\d+: (.*)", line)):
+            found.append(f"  {activity[1]}")
+    return found
+
+
+def await_cleanup(emulator: Emulator) -> str | None:
+    """Waits until nothing of the last test is left, and returns what still is if that takes too long.
+
+    Clearing Fetch's data has Android remove its task, and with it what other apps had opened there,
+    such as the share sheet. If one of those is slow to close, Android gives up on it after a second
+    and kills whatever process Fetch has by then, which would be the next test's.
+    """
+    begun = time.monotonic()
+    waited = False
+    while left := leftovers(emulator):
+        if time.monotonic() - begun > CLEANUP_TIMEOUT:
+            return "\n".join([f"Not started: after {CLEANUP_TIMEOUT} s Android still had this of the test before:", *left])
+        waited = True
+        time.sleep(POLL)
+    if waited:
+        say(f"  Waited {time.monotonic() - begun:.1f} s for what the test before had open to close.")
+    return None
+
+
 def run_test(emulator: Emulator, test: str, evidence: Path) -> Result:
     """Runs [test] alone, in a new process of a Fetch that has never been used."""
     start = time.monotonic()
     installed = installed_at(emulator)
+    # Before the clean-up, which a test that fails to start may have to be explained by.
+    emulator.adb("logcat", "-c", check=False)
     # Another test may have been stopped with the display resized.
     for command in ("wm size reset", "wm density reset", f"pm clear {APP}"):
         emulator.shell(command)
+    if left := await_cleanup(emulator):
+        collect(emulator, "", evidence)
+        return Result(test, time.monotonic() - start, left)
     # Asked at the first download, by a dialog that is Android's and not what is tested.
     emulator.shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
-    emulator.adb("logcat", "-c", check=False)
     output = emulator.shell(f"am instrument -w -r -e class '{test}' {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
     if installed_at(emulator) != installed:
