@@ -24,18 +24,40 @@ so the companion repos can still take the other slots. It says that it is waitin
 build slot and lists the runs that hold them, which may themselves still be waiting for a
 host slot.
 
+A run also waits until there is memory for it (`scripts/build-memory.py`): 14 GB, the 10 GB a build
+can come to and a margin, or half of the memory on a smaller machine. Counted towards that is what is
+available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them: ones
+started with this checkout's settings that no other project uses. For every Fetch run that already
+holds a host slot or is building, 10 GB is set aside, less what its daemons hold by now, so two runs
+never count on the same memory or the same daemon. An `e2e` run stops counting once it has built.
+
+- **Where it waits:** before it joins the shared queue, with nothing held but Fetch's own locks, so
+  the companion repos pass. When it is given its slot it looks again, one Fetch run at a time
+  (`fetch-memory.lock`), and if the memory is gone it gives the slot back and waits outside once more.
+- **What it says:** what it has, what it needs and which runs take the rest, at once and every five
+  minutes. After an hour of waiting for memory it gives up with an error.
+- **What it stops:** Gradle keeps an idle daemon that no longer fits, as after a change of
+  `org.gradle.jvmargs`, for three hours. A waiting run ends one with a plain `SIGTERM`, and its
+  Kotlin daemon with it, after watching it for 15 seconds: idle by its own log, used by Fetch
+  checkouts alone, without any other process of its own, with nothing connected and no CPU time used.
+  It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
+- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 14 GB, and 0 turns the check off. Without
+  `/proc/meminfo` or `python3` there is no check.
+
+Runs of checkouts from before this check take the same locks and are counted by their slots.
+
 `android` takes no slot and joins no queue, as in the companion repos: whoever runs it is waiting
-to try the app. It waits only for a build in progress in the same worktree, since two would write
-the same outputs (`fetch-build.lock` in the worktree's Git directory). A `check` that is still
-queued for its slot does not hold that lock, so it does not hold `android` up. `android` releases
-the lock before installing on the device, so neither a slow install nor an `android --watch`
-session left open keeps other runs waiting.
+to try the app. It does not wait for memory either, only for a build in progress in the same
+worktree, since two would write the same outputs (`fetch-build.lock` in the worktree's Git
+directory). A `check` that is still queued for its slot does not hold that lock, so it does not
+hold `android` up. `android` releases the lock before installing on the device, so neither a slow
+install nor an `android --watch` session left open keeps other runs waiting.
 
 `e2e` holds its slot from the build until its emulator is gone, as the emulator takes 4 to 6 GB
 beside Gradle's daemons. Only one emulator may run on a host, so before it joins any queue for a
 slot it waits for other Fetch runs with one (`fetch-emulator.lock` in the same directory) and then
-for any other emulator, whoever started it. It starts nothing with less than 8 GB of memory
-available. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
+for any other emulator, whoever started it. It needs the same memory as any other run, as it builds
+less than `check` does, but at least 8 GB; an emulator it kept counts towards that. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
 waits for it: stop it with `./scripts/dev.sh e2e --stop` as soon as you are done, and before
 removing the worktree. An `android` in the same worktree waits until the `e2e` run is over, as
 that holds the build lock throughout. Emulator files are in `~/.cache/fetch-e2e` while a run lasts.

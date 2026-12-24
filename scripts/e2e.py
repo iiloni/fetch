@@ -28,7 +28,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Android/Sdk")
 # Script tests point these at processes and a device of their own.
-PROC = Path(os.environ.get("FETCH_E2E_PROC") or "/proc")
+PROC = Path(os.environ.get("FETCH_PROC") or "/proc")
 KVM = Path(os.environ.get("FETCH_E2E_KVM") or "/dev/kvm")
 
 # Always the separate Fetch Dev app, as `dev.sh android` installs.
@@ -47,11 +47,12 @@ GPU = os.environ.get("FETCH_E2E_GPU") or "swangle"
 
 # The ports adb looks for emulators on: an even one for the console, the next for adb.
 PORTS = range(5554, 5586, 2)
-# The emulator takes 4 to 6 GB, and Gradle builds beside it.
-MIN_MEMORY_MB = 8_000
 # Its software graphics never give back what an app that was stopped had: a round of the tests adds
 # 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
 MAX_EMULATOR_MB = 5_000
+
+# What a run adds to its name in its slot once it will not build any more (build-memory.py).
+BUILT = "(built)"
 
 # Seconds.
 POLL = 0.2
@@ -353,6 +354,8 @@ class Build:
         command = [str(ROOT / "gradlew"), "-p", str(ROOT), *GRADLE_TASKS, f"-Pfetch.abi={ABI}"]
         self.process = subprocess.Popen(
             command,
+            # Which Gradle's daemon notes as whose build it is.
+            cwd=ROOT,
             stdin=subprocess.DEVNULL,
             # Nothing it is asked to do needs a device. Should that change, not the phone.
             env={**os.environ, "ANDROID_SERIAL": serial},
@@ -581,6 +584,14 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace) -> bo
     return failed == 0
 
 
+def note_built():
+    """Tells runs waiting for memory that this one's build is over, and its daemon free to take over."""
+    if slot := os.environ.get("FETCH_SLOT_LOCK"):
+        # Written in place: the file is the lock.
+        lock = Path(slot)
+        lock.write_text(lock.read_text().replace("e2e in ", f"e2e {BUILT} in ", 1))
+
+
 def run(options: argparse.Namespace) -> int:
     begun = time.monotonic()
     emulator = Emulator()
@@ -592,9 +603,6 @@ def run(options: argparse.Namespace) -> int:
         say("The emulator kept by an earlier run has grown too large. Starting a new one.")
         emulator.stop()
         kept = False
-    memory = memory_mb("meminfo", "MemAvailable")
-    if not kept and memory is not None and memory < MIN_MEMORY_MB:
-        raise Failure(f"Only {memory} MB of memory is available; the emulator and the build need {MIN_MEMORY_MB}.")
     shutil.rmtree(REPORTS, ignore_errors=True)
     REPORTS.mkdir(parents=True)
     finished = False
@@ -608,6 +616,7 @@ def run(options: argparse.Namespace) -> int:
             say(f"Starting an emulator ({emulator.serial}) while Fetch Dev builds.")
         build = Build(emulator.serial)
         bring_up(emulator, build)
+        note_built()
         passed = run_all(emulator, build, options)
         finished = True
         return 0 if passed else 1
