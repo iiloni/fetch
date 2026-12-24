@@ -92,6 +92,8 @@ class BrowsingDataCleaner(
     private val downloads: DownloadRepository,
     /** Removes the sites' icons, which tell where the user has been as history does. */
     private val clearFavicons: suspend () -> Unit = {},
+    /** Lets go of the tabs that could still be reopened, which tell the same. */
+    private val forgetClosedTabs: suspend () -> Unit = {},
     /** Removes the pictures kept for apps they were copied or shared to, for the same reason. */
     private val clearImages: suspend () -> Unit = {},
     /** Tells whoever lists what is stored to look again. */
@@ -106,6 +108,8 @@ class BrowsingDataCleaner(
         val steps: List<suspend () -> Unit> =
             if (scope == ClearBrowsingDataScope.Everything) {
                 listOf(
+                    // First, so that no page of theirs is there to store anything anew.
+                    forgetClosedTabs,
                     history::clearAll,
                     clearFavicons,
                     clearImages,
@@ -114,7 +118,7 @@ class BrowsingDataCleaner(
                     clearEngineData,
                 )
             } else {
-                listOf(history::clearAll, clearFavicons, clearImages)
+                listOf(forgetClosedTabs, history::clearAll, clearFavicons, clearImages)
             }
         var failure: Exception? = null
         for (step in steps) {

@@ -67,7 +67,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, Pin page, New tab, New private tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -174,8 +174,13 @@ rising out of the bar and sinking back into it by itself **(default)**. With red
   view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
   again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
   anew, as a suspended tab does **(default)**.
-- **A closed tab is closed** meanwhile: it is silent, not among the tabs, not saved, and does not come back after Fetch is
-  closed or has left the screen.
+- **The menu always has Reopen closed tab**, with the title of the one it would bring back, for the last 25 regular tabs
+  that the user closed, in the tab switcher too, once its undo is over. It brings them back one by one, the last one
+  first, each on screen, and is dimmed when there is none. Once the pill is gone, they come back from their saved state **(default)**.
+- **A closed tab is closed** meanwhile: it is silent, not among the tabs and not saved. What brings it back is only in
+  memory, so it is gone once Android or the user ends Fetch, and with Clear browsing data. Tabs that Back closed and new tab
+  pages nothing was done with cannot be reopened **(default)**.
+- **Private tabs never come back**, and in private browsing the menu's row is dimmed and names no tab.
 - **Several closed in a row** come back one by one, the last one first, each with its own five seconds. The icon tells them apart.
 - **Where Back and Forward are not floating**, as on the new tab page or with both on the bar, it stands in their place. A new
   tab page that only took the place of the last tab goes again as that tab comes back.
@@ -374,7 +379,7 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 - **The controls in the top corners** (Select, and Close all) lie flat on the background until cards come
   under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
 - **Close all** is a red icon alone at the top right, for the set showing. Regular tabs can be brought back
-  from the undo bar for a few seconds, all at once and as they were; closing several private tabs asks
+  from the undo bar for a few seconds, all at once and as they were, and one by one from the menu after that; closing several private tabs asks
   first, as they never come back **(default)**.
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
@@ -454,8 +459,8 @@ Two sheets opened from the menu:
   Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
   and finished downloads). Either also clears pictures kept for sharing and cached site
-  icons, but for the icons of open tabs' and pinned shortcuts' sites. Open tabs and pinned
-  shortcuts are never cleared themselves **(default)**.
+  icons, but for the icons of open tabs' and pinned shortcuts' sites, and closed tabs can no longer be reopened. Open
+  tabs and pinned shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers

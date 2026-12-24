@@ -73,6 +73,32 @@ class ReopenTabTest {
     }
 
     @Test
+    fun theMenuBringsItBackAfterFetchWasLeft() {
+        fetch.open(site.page("/other", "Other", "Other page", style = "body { background: #2850C8 }"))
+        fetch.open(site.page("/first", "First", "First page"))
+        val second =
+            site.page("/second", "Second", "<p>Second</p>", style = "body { height: 12000px; background: #1E8C50 }")
+        fetch.goTo(site, second)
+        val at = scrollDown()
+        val session = fetch.session
+
+        closeTab()
+        fetch.await("the other tab is showing") { fetch.page.title == "Other" }
+        fetch.leave()
+        fetch.comeBack()
+        fetch.awaitPageShows(BLUE)
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.menu_reopen_tab))
+        fetch.awaitPage(second)
+        fetch.awaitPageShows(GREEN)
+        assertNotSame("rebuilt from its state", session, fetch.session)
+        fetch.await("it is where it was: $at") { abs(scrollY - at) <= 2 }
+        fetch.goBack()
+        fetch.await("its history is there") { fetch.page.title == "First" }
+    }
+
+    @Test
     fun aPageWithMediaIsSilentAtOnceAndComesBackWhereItWas() {
         serveSound(seconds = 20)
         fetch.open(site.page("/other", "Other", "Other page"))

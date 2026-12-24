@@ -67,6 +67,9 @@ class ReopenTabTest {
     private val state get() = controller.tabs.value
     private val order get() = state.normalTabs.map { it.title }
 
+    /** The same by address, as a page restored from its state says its title only once it has loaded. */
+    private val sites get() = state.normalTabs.map { it.url.removePrefix("https://").substringBefore(".example") }
+
     @Test
     fun aClosedTabComesBackWithItsPageInItsPlaceAndOnScreen() =
         runTest {
@@ -140,7 +143,7 @@ class ReopenTabTest {
         }
 
     @Test
-    fun itIsSavedAsClosedAtOnceAndForgottenAsTheAppLeavesTheScreen() =
+    fun itIsSavedAsClosedAtOnceAndNoLongerOfferedOnceTheAppLeavesTheScreen() =
         runTest {
             start()
             open("one")
@@ -162,8 +165,156 @@ class ReopenTabTest {
 
             controller.closeTab(two)
             controller.onBackground()
+            runCurrent()
             assertTrue(session.isClosed)
+            assertNull(controller.reopenOffer.value)
+            settle()
+            assertEquals(listOf("one"), savedTabs.state.value.map { it.title })
+            assertTrue("but it can come back while the process lives", controller.reopenTab())
+        }
+
+    // Once it is no longer offered
+
+    @Test
+    fun onceNoLongerOfferedItComesBackFromItsState() =
+        runTest {
+            start()
+            open("one")
+            val (two, session) = open("two")
+            session.loadUrl("https://two.example/next")
+            session.finishLoading(title = "Next")
+            controller.closeTab(two)
+            assertEquals(two, controller.reopenOffer.value?.id)
+            controller.endReopenOffer()
+            runCurrent()
+            assertNull(controller.reopenOffer.value)
+            assertEquals("Next", controller.reopenable.value?.title)
+            assertTrue("no page stays open for it", session.isClosed)
+
+            assertTrue(controller.reopenTab())
+            assertEquals(two, state.activeTabId)
+            assertEquals("https://two.example/next", engine.session.state.value.url)
+            assertTrue("with its history", engine.session.state.value.canGoBack)
+            assertTrue("restored, not loaded anew", engine.session.loadedUrls.isEmpty())
+        }
+
+    @Test
+    fun bringingBackTheLastOneDoesNotOfferTheOneBeforeAgain() =
+        runTest {
+            start()
+            open("one")
+            val (two, _) = open("two")
+            val (three, _) = open("three")
+            controller.closeTab(two)
+            controller.endReopenOffer()
+            controller.closeTab(three)
+            controller.reopenTab()
+            assertNull(controller.reopenOffer.value)
+            assertEquals(two, controller.reopenable.value?.id)
+        }
+
+    @Test
+    fun askedToShowItComesOnScreenThoughItClosedInTheBackground() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            open("two")
+            controller.closeTab(one)
+            controller.reopenTab(show = true)
+            assertEquals(one, state.activeTabId)
+            assertEquals(listOf("one", "two"), order)
+        }
+
+    @Test
+    fun tabsClosedTogetherComeBackOneByOneButAreNotOffered() =
+        runTest {
+            start()
+            val ids = listOf("one", "two", "three").map { open(it).first }
+            val group = controller.groupTabs(ids.take(2), "Trip", TabGroupColor.entries.first())!!
+            val sessions = engine.sessions.toList()
+            controller.closeTabs(ids)
+            runCurrent()
+            assertNull(controller.reopenOffer.value)
+            assertTrue(sessions.all { it.isClosed })
+            assertTrue(state.normalTabs.single().isBlank)
+
+            controller.reopenTab(show = true)
+            assertEquals("in place of the new tab page", listOf("three"), sites)
+            controller.reopenTab(show = true)
+            controller.reopenTab(show = true)
             assertFalse(controller.reopenTab())
+            assertEquals(listOf("one", "two", "three"), sites)
+            assertEquals(listOf(group, group, null), state.normalTabs.map { it.groupId })
+            assertEquals("Trip", state.normalGroups.single().name)
+            assertEquals(ids[0], state.activeTabId)
+        }
+
+    @Test
+    fun closingTabsTogetherEndsTheOfferOfTheOneBefore() =
+        runTest {
+            start()
+            open("one")
+            val (two, session) = open("two")
+            val (three, _) = open("three")
+            controller.closeTab(two)
+            controller.closeTabs(listOf(three))
+            runCurrent()
+            assertNull(controller.reopenOffer.value)
+            assertTrue(session.isClosed)
+            controller.reopenTab()
+            controller.reopenTab()
+            assertEquals(listOf("one", "two", "three"), sites)
+        }
+
+    @Test
+    fun onlyTheLastOnesAreKept() =
+        runTest {
+            start()
+            val ids = (1..30).map { open("site$it").first }
+            controller.closeTabs(ids)
+            runCurrent()
+            var back = 0
+            while (controller.reopenTab()) back++
+            assertEquals(25, back)
+            assertEquals((6..30).map { "site$it" }, sites)
+        }
+
+    @Test
+    fun oneClosedBeforeItsFirstPageCameLoadsItsAddress() =
+        runTest {
+            start()
+            open("one")
+            controller.openTab()
+            controller.submit("https://slow.example/", "https://search.example/?q=%s")
+            val session = engine.session
+            controller.closeTab(state.activeTabId!!)
+            controller.endReopenOffer()
+            runCurrent()
+            assertTrue(session.isClosed)
+            controller.reopenTab()
+            assertEquals("https://slow.example/", engine.session.state.value.url)
+        }
+
+    @Test
+    fun aPageThatWentOnBeforeItWasLetGoIsToldAsItIs() =
+        runTest {
+            start()
+            open("one")
+            val (two, session) = open("two")
+            settle()
+            val visits = history.state.value.size
+            controller.closeTab(two)
+            session.sendTo("https://two.example/next")
+            session.finishLoading(title = "Next")
+            session.emit(EngineEvent.PageVisited("https://two.example/next"))
+            controller.endReopenOffer()
+            settle()
+            assertEquals("Next", controller.reopenable.value?.title)
+            assertEquals(visits, history.state.value.size)
+            controller.reopenTab()
+            settle()
+            assertEquals("https://two.example/next", state.find(two)?.url)
+            assertEquals(visits + 1, history.state.value.size)
         }
 
     @Test
@@ -228,7 +379,8 @@ class ReopenTabTest {
             assertNull("not one that Back left", controller.reopenable.value)
             val (two, _) = open("two")
             controller.closeTabs(listOf(two))
-            assertNull("nor the switcher's, which has its own undo", controller.reopenable.value)
+            assertNull("nor the switcher's, which has its own undo", controller.reopenOffer.value)
+            assertEquals("though it can come back", two, controller.reopenable.value?.id)
         }
 
     // Groups, openers and split view
@@ -417,7 +569,7 @@ class ReopenTabTest {
         }
 
     @Test
-    fun itsPictureIsTakenAsItClosesAndGoesOnceForgotten() =
+    fun itsPictureIsTakenAsItClosesAndGoesOnceNoLongerOffered() =
         runTest {
             start()
             open("one")
@@ -428,7 +580,7 @@ class ReopenTabTest {
             settle()
             val file = File(thumbnailDirectory, "$two.webp")
             assertTrue(file.exists())
-            controller.forgetClosedTabs()
+            controller.endReopenOffer()
             settle()
             assertFalse(file.exists())
         }

@@ -197,6 +197,19 @@ object FetchIcons {
         }
     }
 
+    /** An arrow turning back on itself: what was closed comes back. */
+    val Undo: ImageVector by lazy {
+        icon("Undo") {
+            moveTo(9f, 5f)
+            lineTo(5f, 9f)
+            lineTo(9f, 13f)
+            moveTo(5f, 9f)
+            lineTo(14.5f, 9f)
+            arcTo(5f, 5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 14.5f, y1 = 19f)
+            lineTo(9f, 19f)
+        }
+    }
+
     /** A clock: History. */
     val History: ImageVector by lazy {
         icon("History") {

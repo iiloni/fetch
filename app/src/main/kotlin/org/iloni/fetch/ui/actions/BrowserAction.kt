@@ -24,7 +24,7 @@ data class BrowserAction(
     val checked: Boolean? = null,
     /** Drawn in the accent: a switch that is on, the star of a bookmarked page or the pin of a pinned one. */
     val active: Boolean = checked == true,
-    /** Where a switch's state comes from, for the menu's second line. */
+    /** For the menu's second line: where a switch's state comes from, or which tab would come back. */
     val detail: String? = null,
 )
 
@@ -43,6 +43,7 @@ val BarAction.title: Int
             BarAction.PinPage -> R.string.action_pin_page
             BarAction.NewTab -> R.string.menu_new_tab
             BarAction.NewPrivateTab -> R.string.menu_new_private_tab
+            BarAction.ReopenTab -> R.string.menu_reopen_tab
             BarAction.Bookmarks -> R.string.menu_bookmarks
             BarAction.History -> R.string.menu_history
             BarAction.Downloads -> R.string.menu_downloads
@@ -91,6 +92,7 @@ val BarAction.icon: ImageVector
             BarAction.PinPage -> FetchIcons.Pin
             BarAction.NewTab -> FetchIcons.Plus
             BarAction.NewPrivateTab -> FetchIcons.Private
+            BarAction.ReopenTab -> FetchIcons.Undo
             BarAction.Bookmarks -> FetchIcons.Bookmarks
             BarAction.History -> FetchIcons.History
             BarAction.Downloads -> FetchIcons.Download

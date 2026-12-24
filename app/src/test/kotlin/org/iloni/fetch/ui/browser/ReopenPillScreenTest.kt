@@ -13,12 +13,15 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +45,7 @@ import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
 import org.iloni.fetch.ui.bar.REOPEN_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
@@ -57,7 +61,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The pill that offers a closed tab: where it stands, when it goes and what a tap does. */
+/** The pill that offers a closed tab (where it stands, when it goes, what a tap does), and the menu's way to it. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
 class ReopenPillScreenTest {
@@ -169,7 +173,7 @@ class ReopenPillScreenTest {
     }
 
     @Test
-    fun itLeavesByItselfAndTheTabWithIt() {
+    fun itLeavesByItself() {
         show()
         open("One", "Two")
         close()
@@ -177,7 +181,7 @@ class ReopenPillScreenTest {
         assertTrue(isOffered())
         pass(200 + LANDING_MS)
         assertFalse(isOffered())
-        assertNull(controller.reopenable.value)
+        assertNull(controller.reopenOffer.value)
     }
 
     @Test
@@ -267,6 +271,74 @@ class ReopenPillScreenTest {
         compose.onNodeWithTag(MENU_CLOSE_TAB_TAG).performClick()
         pass(LANDING_MS)
         assertTrue(isOffered())
+    }
+
+    private fun openMenu() {
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theMenuStillBringsItBackOnceThePillIsGone() {
+        show()
+        open("One", "Two", "Three")
+        val two = tabs.tabs[1].id
+        openMenu()
+        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            controller.selectTab(tabs.tabs[2].id)
+            controller.closeTab(two)
+        }
+        compose.mainClock.advanceTimeBy(REOPEN_MS + LANDING_MS)
+        compose.waitForIdle()
+        assertFalse(isOffered())
+
+        openMenu()
+        compose
+            .onNode(hasText("Reopen closed tab"))
+            .performScrollTo()
+            .assertIsEnabled()
+            .assert(hasText("Two"))
+            .performClick()
+        compose.waitForIdle()
+        assertEquals("on screen, though it closed behind another", two, tabs.activeTabId)
+        openMenu()
+        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun theMenuNamesNoRegularTabInPrivateBrowsing() {
+        show()
+        open("One", "Two")
+        compose.runOnUiThread {
+            controller.closeTab(tabs.activeTabId!!)
+            controller.openTab("https://secret.example/", isPrivate = true)
+            engine.session.finishLoading(title = "Secret")
+        }
+        compose.waitForIdle()
+        openMenu()
+        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+        compose.onNode(hasText("Two")).assertDoesNotExist()
+    }
+
+    @Test
+    fun asAButtonOfTheBarItLeavesTheMenu() {
+        val buttons = BarButtons(after = listOf(BarAction.ReopenTab, BarAction.Tabs, BarAction.Menu))
+        show(settings = BrowserSettings(customBarButtons = mapOf(BarForm.Pill to buttons)))
+        open("One", "Two")
+        compose.onNodeWithTag(barButtonTag(BarAction.ReopenTab)).assertIsNotEnabled()
+        val two = tabs.activeTabId
+        compose.runOnUiThread { controller.closeTab(two!!) }
+        compose.waitForIdle()
+        openMenu()
+        compose.onNode(hasText("Reopen closed tab")).assertDoesNotExist()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(barButtonTag(BarAction.ReopenTab)).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(two, tabs.activeTabId)
     }
 
     @Test

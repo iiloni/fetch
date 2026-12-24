@@ -1054,6 +1054,7 @@ fun BrowserScreen(
                     title = page.title.ifBlank { chrome.tabTitle },
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
+            val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
             val pageActions =
                 pageActions(
                     page = page,
@@ -1062,12 +1063,19 @@ fun BrowserScreen(
                     pinned = pin.isOn,
                     desktopSite = desktopSite,
                     darkSite = darkSite,
+                    // Bringing it back would leave private browsing, and says what was open outside it.
+                    reopenable = lastClosed?.takeIf { !tabs.isPrivate }?.displayTitle(searchTemplate),
                     controller = controller,
                     hooks =
                         ActionHooks(
                             onBack = tabBack,
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
+                            onReopenTab = {
+                                haptics.confirm()
+                                // Asked for by name, wherever it was: it is to be seen.
+                                controller.reopenTab(show = true)
+                            },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
                             onTogglePin = pin.toggle,
