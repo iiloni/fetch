@@ -176,7 +176,7 @@ bar and the room the cards make for it move on one progress (`UndoRoom`), which 
 switcher leaves; a long list makes room only at its end, and with reduced motion the bar fades in
 place), the new tab page (`NewTabPage`: the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted
 `fetch_lettering` outline) and the pinned shortcuts from
-`ShortcutRepository`, opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
+`ShortcutRepository` (`ShortcutGlyph`: the site's icon, found under any of `shortcutIconOrigins`, or the label's letter), opened by tap, added with `+` and held to be lifted (`ShortcutDrag`: let go in
 place, the editor opens; dragged, the others make room, the page scrolls at its ends and the order is
 written once on letting go, shown until the repository has it, while Back, a second finger, a fold or the
 shortcut being unpinned meanwhile calls it off; "Move earlier" and "Move later" are the same moves as
@@ -324,7 +324,7 @@ settings, and reloads the page a clear was asked from. Nothing of a private tab 
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
 bounded memory cache over them, and memory only for private tabs until the last one closes;
-clearing browsing data clears them but for open regular tabs' sites. `ui/Favicons.kt` draws them
+clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
 `FetchApplication.onTrimMemory` goes through `AppContainer` (which never starts anything for it)

@@ -43,14 +43,22 @@ val LocalFavicons = staticCompositionLocalOf<FaviconStore?> { null }
 internal fun rememberFavicon(
     url: String,
     isPrivate: Boolean,
+): ImageBitmap? = rememberFavicon(remember(url) { listOfNotNull(siteOrigin(url)) }, isPrivate)
+
+/** The icon of the first of [origins] that has one, for a site known by several. */
+@Composable
+internal fun rememberFavicon(
+    origins: List<String>,
+    isPrivate: Boolean,
 ): ImageBitmap? {
     val favicons = LocalFavicons.current ?: return null
-    val origin = remember(url) { siteOrigin(url) } ?: return null
+    if (origins.isEmpty()) return null
     // Another site starts over: the one before never shows for it, even for a frame.
-    return key(favicons, origin, isPrivate) {
+    return key(favicons, origins, isPrivate) {
         val version by favicons.changes.collectAsState()
-        val icon by produceState(favicons.cached(origin, isPrivate)?.asImageBitmap(), version) {
-            value = favicons.load(origin, isPrivate)?.asImageBitmap()
+        val cached = remember { origins.firstNotNullOfOrNull { favicons.cached(it, isPrivate) }?.asImageBitmap() }
+        val icon by produceState(cached, version) {
+            value = origins.firstNotNullOfOrNull { favicons.load(it, isPrivate) }?.asImageBitmap()
         }
         icon
     }
