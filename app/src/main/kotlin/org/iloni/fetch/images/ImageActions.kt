@@ -62,6 +62,7 @@ class ImageActions(
 
     private val privateJobs = mutableSetOf<Job>()
     private var handing: Job? = null
+    private var handingIsPrivate = false
 
     /** The tab a share is on its way from. */
     private var sharingFrom: String? = null
@@ -98,9 +99,23 @@ class ImageActions(
         sharingFrom = null
     }
 
-    /** [tabId] is on screen now: a share from another one would come out of nowhere. */
-    fun onShown(tabId: String?) {
-        if (sharingFrom == null || sharingFrom == tabId) return
+    /** [tabIds] are on screen now, two in split view: a share from another one would come out of nowhere. */
+    fun onShown(tabIds: Set<String>) {
+        if (sharingFrom == null || sharingFrom in tabIds) return
+        callOff()
+    }
+
+    /**
+     * Browsing data is being cleared, and the files of pictures with it. One still on its way would only
+     * be written after that; a private tab's is not written at all.
+     */
+    suspend fun clear() {
+        if (!handingIsPrivate) callOff()
+        handover.clear()
+    }
+
+    /** Drops the copy or share on its way, and a share the screen has not taken yet. */
+    private fun callOff() {
         handing?.cancel()
         mutableShare.value = null
         sharingFrom = null
@@ -118,9 +133,8 @@ class ImageActions(
         image: PageImage,
         onReady: (HeldImage) -> Unit,
     ) {
-        handing?.cancel()
-        mutableShare.value = null
-        sharingFrom = null
+        callOff()
+        handingIsPrivate = session.isPrivate
         handing =
             run(session, image) { request ->
                 when (val result = handover.hold(request)) {

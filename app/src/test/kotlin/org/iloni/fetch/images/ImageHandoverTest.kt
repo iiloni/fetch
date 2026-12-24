@@ -113,6 +113,35 @@ class ImageHandoverTest {
         }
 
     @Test
+    fun aPictureThereIsNoMemoryForIsTooLarge() =
+        runBlocking {
+            var isClosed = false
+            val body =
+                object : InputStream() {
+                    override fun read(): Int = throw OutOfMemoryError("Java heap space")
+
+                    override fun close() {
+                        isClosed = true
+                    }
+                }
+            assertEquals(
+                HandoverResult.Failed(ImageProblem.TooLarge),
+                handover().hold(request(body, isPrivate = true)),
+            )
+            assertTrue(isClosed)
+        }
+
+    @Test
+    fun aPrivatePictureIsWholeWhateverLengthWasAnnounced() =
+        runBlocking {
+            for (length in listOf(-1L, 3L, 6L)) {
+                val image = ready(handover().hold(request(TestBody("secret"), isPrivate = true, length = length)))
+                val kept = PrivateImages.find(image.uri.lastPathSegment!!)
+                assertArrayEquals("$length", "secret".toByteArray(), kept?.bytes)
+            }
+        }
+
+    @Test
     fun aPictureCutShortLeavesNothing() =
         runBlocking {
             assertEquals(

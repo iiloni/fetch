@@ -206,7 +206,7 @@ class AppContainer(
                                     .map { it.url },
                         )
                     },
-                    clearImages = { imageHandover.clear() },
+                    clearImages = { images.clear() },
                     onCleared = { browser.siteData.refresh() },
                 ) { engine.clearBrowsingData() },
         )

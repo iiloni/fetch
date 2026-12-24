@@ -309,7 +309,8 @@ which hands over the picture itself, not its address. An image that is part of i
   tab it is only ever in memory, marked sensitive on the clipboard, and gone when private browsing
   ends, so it can no longer be pasted then **(default)**.
 - A picture that takes over a second says so, and one that cannot be had says why in a toast, leaving
-  nothing behind. A share still on its way is dropped when another tab is shown.
+  nothing behind. A share still on its way is dropped once its tab is no longer on screen,
+  in either pane of split view, and a regular tab's copy or share when the history is cleared.
 
 ### Scroll collapse
 

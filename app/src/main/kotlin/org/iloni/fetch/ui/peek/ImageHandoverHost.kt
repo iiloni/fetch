@@ -21,17 +21,17 @@ import org.iloni.fetch.images.shareImageIntent
 
 /**
  * Says how it went with an image the user copied, shared or saved, and opens Android's share sheet once
- * one to share is here, as long as the tab it is from is the one showing ([shownTabId]). Away from the
+ * one to share is here, as long as the tab it is from is still showing ([shownTabIds]). Away from the
  * screen nothing is said, and a share waits.
  */
 @Composable
 internal fun ImageHandoverHost(
     images: ImageActions,
-    shownTabId: String?,
+    shownTabIds: Set<String>,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(images, shownTabId) { images.onShown(shownTabId) }
+    LaunchedEffect(images, shownTabIds) { images.onShown(shownTabIds) }
     LaunchedEffect(images, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { images.notices.collect { notice -> noticeText(notice)?.let(context::toast) } }

@@ -246,8 +246,53 @@ class PageImageLoaderTest {
             assertEquals(ImageProblem.NotAnImage, problem(load("data:image/png,hello")))
             assertEquals(ImageProblem.NotAnImage, problem(load("data:image/png")))
             assertTrue(requests.isEmpty())
-            assertNull(inlineBytes("data:nothing"))
+            assertNull(inlineStream("data:nothing"))
+            assertEquals("no base64", ImageProblem.NotAnImage, problem(load("data:image/png;base64,=AAA")))
         }
+
+    @Test
+    fun anInlineImageIsReadHoweverItIsWritten() {
+        val picture = ByteArray(200_001) { (it * 31).toByte() }
+        val base64 = android.util.Base64.encodeToString(picture, android.util.Base64.NO_WRAP)
+        for (uri in listOf(
+            "data:image/png;base64,$base64",
+            "data:image/png; BASE64 ,$base64",
+            // Lines that end anywhere but between groups of four, no padding, and escapes across blocks.
+            "data:image/png;base64," + base64.trimEnd('=').chunked(77).joinToString("%0A"),
+            "data:image/png;base64,$base64#fragment",
+            "data:image/png," + picture.joinToString("") { "%%%02x".format(it) },
+        )) {
+            assertArrayEquals(uri.take(40), picture, inlineStream(uri)!!.readBlocks())
+        }
+        val text = "a\uD83D\uDE00%25é".repeat(20_000)
+        assertEquals(text.replace("%25", "%"), String(inlineStream("data:,$text")!!.readBlocks()))
+    }
+
+    @Test
+    fun aRedirectLeadsWhereABrowserWouldGo() {
+        val base = "https://a.example/img/cat.php?x=1#y"
+        val targets =
+            mapOf(
+                "?v=2" to "https://a.example/img/cat.php?v=2",
+                "b.png" to "https://a.example/img/b.png",
+                "/b.png?c" to "https://a.example/b.png?c",
+                "//cdn.test/b.png" to "https://cdn.test/b.png",
+                "https://cdn.test/a|b c.png" to "https://cdn.test/a%7Cb%20c.png",
+                "/50%.png" to "https://a.example/50%25.png",
+                "/50%25.png" to "https://a.example/50%25.png",
+            )
+        for ((location, url) in targets) assertEquals(location, url, resolved(base, location))
+        assertEquals("https://a.example/img/b.png?q=a%7Cb", resolved("$base|", "b.png?q=a|b"))
+        assertEquals("https://a.example/b.png", resolved("https://a.example", "b.png"))
+        assertEquals("https://a.example/?v=2", resolved("https://a.example", "?v=2"))
+        // The engine drops a tab or a line break, so neither may hide a host from the check.
+        for (location in listOf("https://local\thost/a.png", "https://local\nhost/a.png")) {
+            assertNull(resolved(base, location))
+        }
+        for (location in listOf("https:\\\\localhost\\a.png", "https:/localhost/a.png", "https:localhost/a.png")) {
+            assertFalse(location, resolved(base, location)?.let { isLoadableImage(it, PAGE) } == true)
+        }
+    }
 
     /** As the engine's stream has to be read. */
     private fun InputStream.readBlocks(): ByteArray {

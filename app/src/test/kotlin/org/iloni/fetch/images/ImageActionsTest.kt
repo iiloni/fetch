@@ -83,21 +83,54 @@ class ImageActionsTest {
         runTest {
             val actions = actions()
             actions.share(session(), IMAGE, "one")
-            actions.onShown("one")
+            actions.onShown(setOf("one"))
             val image = actions.share.value!!
             actions.finishShare(image)
             assertNull(actions.share.value)
 
             actions.share(session(), IMAGE, "one")
             assertNotNull(actions.share.value)
-            actions.onShown("two")
+            actions.onShown(setOf("two"))
             assertNull(actions.share.value)
 
             val slow = session().apply { imageGate = CompletableDeferred() }
             actions.share(slow, IMAGE, "two")
-            actions.onShown("three")
+            actions.onShown(setOf("three"))
             slow.imageGate!!.complete(Unit)
             assertNull("it is not on its way any more", actions.share.value)
+        }
+
+    @Test
+    fun aShareIsKeptWhileItsTabIsInEitherPane() =
+        runTest {
+            val actions = actions()
+            val slow = session().apply { imageGate = CompletableDeferred() }
+            actions.share(slow, IMAGE, "one")
+            actions.onShown(setOf("two", "one"))
+            slow.imageGate!!.complete(Unit)
+            assertNotNull(actions.share.value)
+        }
+
+    @Test
+    fun clearingBrowsingDataCallsOffWhatIsOnItsWay() =
+        runTest {
+            val actions = actions()
+            val slow = session().apply { imageGate = CompletableDeferred() }
+            actions.copy(slow, IMAGE)
+            actions.clear()
+            slow.imageGate!!.complete(Unit)
+            assertTrue(copied.isEmpty())
+
+            actions.share(session(), IMAGE, "one")
+            assertNotNull(actions.share.value)
+            actions.clear()
+            assertNull("its file is gone", actions.share.value)
+
+            val private = session(isPrivate = true).apply { imageGate = CompletableDeferred() }
+            actions.copy(private, IMAGE)
+            actions.clear()
+            private.imageGate!!.complete(Unit)
+            assertTrue("it has no file", copied.single().isPrivate)
         }
 
     @Test
@@ -106,7 +139,7 @@ class ImageActionsTest {
             val actions = actions()
             val slow = session().apply { imageGate = CompletableDeferred() }
             actions.copy(slow, IMAGE)
-            actions.onShown("two")
+            actions.onShown(setOf("two"))
             slow.imageGate!!.complete(Unit)
             assertEquals(1, copied.size)
         }

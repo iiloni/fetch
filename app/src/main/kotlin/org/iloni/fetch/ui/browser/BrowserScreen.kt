@@ -1359,7 +1359,7 @@ fun BrowserScreen(
                 haptics.confirm()
                 if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
             }
-            ImageHandoverHost(images, shownTabId = tabs.activeTabId)
+            ImageHandoverHost(images, shownTabIds = setOfNotNull(tabs.activeTabId, tabs.pairedTab?.id))
             LinkMenu(
                 request = linkMenu.takeUnless { covered || pictureInPicture },
                 actions =

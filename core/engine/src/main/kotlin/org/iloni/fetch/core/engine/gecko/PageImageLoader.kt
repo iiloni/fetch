@@ -7,7 +7,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.ImageFormat
@@ -95,9 +94,8 @@ internal class PageImageLoader(
         image: PageImage,
         isPrivate: Boolean,
     ): PageImageResult {
-        if (image.url.length > MAX_DATA_URI_CHARS) return failed(ImageProblem.TooLarge)
-        val bytes = withContext(io) { inlineBytes(image.url) } ?: return failed(ImageProblem.NotAnImage)
-        return recognized(image.url, image, isPrivate, ImageResponse(200, body = ByteArrayInputStream(bytes)))
+        val body = inlineStream(image.url) ?: return failed(ImageProblem.NotAnImage)
+        return recognized(image.url, image, isPrivate, ImageResponse(200, body = body))
     }
 
     private suspend fun request(
@@ -151,7 +149,8 @@ internal class PageImageLoader(
                 throw e
             } catch (_: IOException) {
                 response.close()
-                return failed(ImageProblem.Unreachable)
+                // Nothing had to arrive for an inline one: it is malformed.
+                return failed(if (isDataUri(url)) ImageProblem.NotAnImage else ImageProblem.Unreachable)
             }
         val format = ImageFormat.of(head)
         if (format == null) {
@@ -179,9 +178,6 @@ internal class PageImageLoader(
         const val RESPONSE_TIMEOUT_MS = 30_000L
         const val HEAD_TIMEOUT_MS = 15_000L
         const val MAX_REDIRECTS = 5
-
-        /** The page and its engine hold such an address whole already; this only bounds the copies. */
-        const val MAX_DATA_URI_CHARS = 32 * 1_024 * 1_024
     }
 }
 
@@ -274,31 +270,109 @@ private fun originOf(pageUrl: String): String? {
     return "${page.scheme?.lowercase()}://$authority/"
 }
 
-private fun resolved(
+/**
+ * Where [location] leads from [base], or null for nowhere. Whoever uses it checks and asks for the result
+ * alone, never [location]: what is checked is then what is asked for, however the engine reads the rest.
+ */
+internal fun resolved(
     base: String,
     location: String,
 ): String? =
     try {
-        URI(base).resolve(location).toString()
+        val from = URI(escaped(base)).let { if (it.rawPath.isNullOrEmpty()) it.resolve("/") else it }
+        val to = URI(escaped(location.trim()))
+        if (to.toString().startsWith("?")) {
+            // Java would drop the last part of the path for it.
+            from.toString().substringBefore('#').substringBefore('?') + to
+        } else {
+            from.resolve(to).toString()
+        }
     } catch (_: IllegalArgumentException) {
         null
     } catch (_: URISyntaxException) {
-        // An address Java refuses may still lead to one that is whole.
-        location.takeIf { LinkKind.of(it) == LinkKind.Web }
+        null
     }
 
-/** What a `data:` address holds, base64 or percent-encoded, or null when it is malformed. */
-internal fun inlineBytes(uri: String): ByteArray? {
+/** [url] with what browsers let pass in an address, and Java does not, as `%XX`. */
+private fun escaped(url: String): String = url.replace(LENIENT_IN_URLS) { "%%%02X".format(it.value.single().code) }
+
+private val LENIENT_IN_URLS = Regex("[ \"<>\\\\^`{|}]|%(?![0-9A-Fa-f]{2})")
+
+/** What a `data:` address holds, base64 or percent-encoded, or null when it is none. */
+internal fun inlineStream(uri: String): InputStream? {
     val comma = uri.indexOf(',')
     if (comma < 0) return null
-    val content = uri.substring(comma + 1)
-    val isBase64 = uri.substring(0, comma).trimEnd().endsWith(";base64", ignoreCase = true)
-    val bytes = percentDecoded(content.substringBefore('#'))
-    if (!isBase64) return bytes
-    return try {
-        Base64.decode(bytes, Base64.DEFAULT)
-    } catch (_: IllegalArgumentException) {
-        null
+    val end = uri.indexOf('#', comma).takeIf { it >= 0 } ?: uri.length
+    return InlineStream(uri, comma + 1, end, isBase64 = BASE64_MARK.containsMatchIn(uri.substring(0, comma)))
+}
+
+private val BASE64_MARK = Regex(";\\s*base64\\s*$", RegexOption.IGNORE_CASE)
+
+/**
+ * Decodes [text] from [position] to [end] a block at a time: it may be many megabytes, which the page and
+ * its engine hold already. Malformed base64 breaks it off with an [IOException].
+ */
+private class InlineStream(
+    private val text: String,
+    private var position: Int,
+    private val end: Int,
+    private val isBase64: Boolean,
+) : InputStream() {
+    private var block = ByteArrayInputStream(ByteArray(0))
+
+    /** Base64 digits short of a group of four, for the next block. */
+    private var rest = ByteArray(0)
+
+    override fun read(): Int = if (advance()) block.read() else -1
+
+    override fun read(
+        target: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int =
+        when {
+            length == 0 -> 0
+            advance() -> block.read(target, offset, length)
+            else -> -1
+        }
+
+    /** Whether there is anything more. */
+    private fun advance(): Boolean {
+        while (block.available() == 0) {
+            if (position >= end) return false
+            block = ByteArrayInputStream(next())
+        }
+        return true
+    }
+
+    private fun next(): ByteArray {
+        var stop = minOf(position + BLOCK_CHARS, end)
+        if (stop < end) {
+            // An escape or a surrogate pair stays whole.
+            stop = (stop - 2 until stop).firstOrNull { text[it] == '%' } ?: stop
+            if (text[stop - 1].isHighSurrogate()) stop--
+        }
+        val bytes = percentDecoded(text.substring(position, stop))
+        position = stop
+        return if (isBase64) fromBase64(bytes) else bytes
+    }
+
+    private fun fromBase64(bytes: ByteArray): ByteArray {
+        val digits = ByteArray(rest.size + bytes.size)
+        rest.copyInto(digits)
+        var size = rest.size
+        for (byte in bytes) if (byte > ' '.code) digits[size++] = byte
+        val whole = if (position < end) size - size % 4 else size
+        rest = digits.copyOfRange(whole, size)
+        return try {
+            Base64.decode(digits, 0, whole, Base64.DEFAULT)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Malformed base64", e)
+        }
+    }
+
+    private companion object {
+        const val BLOCK_CHARS = 64 * 1_024
     }
 }
 

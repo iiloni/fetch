@@ -90,8 +90,8 @@ internal enum class ImageFormat(
     ;
 
     companion object {
-        /** How much of a file [of] wants to see. */
-        const val HEAD_BYTES = 1_024
+        /** How much of a file [of] wants to see: an SVG may have a license and a long DOCTYPE in front. */
+        const val HEAD_BYTES = 8 * 1_024
 
         /** The format of a file that starts with [head], or null when it is no image. */
         fun of(head: ByteArray): ImageFormat? =

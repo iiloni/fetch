@@ -60,6 +60,12 @@ class PageImageTest {
                 "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"a.dtd\"><svg >".toByteArray() to ImageFormat.Svg,
             )
         for ((head, format) in files) assertEquals(format, ImageFormat.of(head))
+
+        val entities = (1..40).joinToString("\n") { "<!ENTITY ns_$it \"http://ns.example.com/$it.0/\">" }
+        val doctype = "<!DOCTYPE svg PUBLIC \"a\" \"b\" [\n$entities\n]>"
+        val exported = "<?xml version=\"1.0\"?>\n<!-- Generator -->\n$doctype\n<svg/>"
+        assertTrue("longer than most", exported.length > 1_024)
+        assertEquals(ImageFormat.Svg, ImageFormat.of(exported.toByteArray().copyOf(ImageFormat.HEAD_BYTES)))
     }
 
     @Test

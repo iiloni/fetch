@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +98,7 @@ class ImageHandover(
                 }
 
                 else -> {
-                    val size = open(name).use { body.copyAtMost(maxBytes, it) }
+                    val size = open(name, request.contentLength).use { body.copyAtMost(maxBytes, it) }
                     when {
                         size == null -> HandoverResult.Failed(ImageProblem.TooLarge)
                         size < request.contentLength -> HandoverResult.Failed(ImageProblem.Unreachable)
@@ -111,6 +110,10 @@ class ImageHandover(
             // The site, the engine or a full disk; none has more to tell the user.
             Log.w(LOG_TAG, "Could not take in an image", e)
             HandoverResult.Failed(ImageProblem.Unreachable)
+        } catch (e: OutOfMemoryError) {
+            // A private tab's picture is one large allocation, and the browser's tabs are worth more.
+            Log.w(LOG_TAG, "No memory for an image", e)
+            HandoverResult.Failed(ImageProblem.TooLarge)
         } finally {
             request.close()
         }
@@ -136,7 +139,11 @@ class ImageHandover(
 
     /** Where a picture goes while it is held. */
     private interface Place {
-        fun open(name: String): OutputStream
+        /** [length] is what the site says is coming, negative when it does not. */
+        fun open(
+            name: String,
+            length: Long,
+        ): OutputStream
 
         fun finish(
             name: String,
@@ -151,7 +158,10 @@ class ImageHandover(
     ) : Place {
         private fun file(name: String) = File(folder, name)
 
-        override fun open(name: String): OutputStream {
+        override fun open(
+            name: String,
+            length: Long,
+        ): OutputStream {
             if (!folder.mkdirs()) throw IOException("No place for the image")
             return file(name).outputStream()
         }
@@ -171,16 +181,19 @@ class ImageHandover(
     }
 
     private inner class MemoryPlace : Place {
-        private val bytes = ByteArrayOutputStream()
+        private var picture = PictureBytes(0)
         private var id: String? = null
 
-        override fun open(name: String): OutputStream = bytes
+        override fun open(
+            name: String,
+            length: Long,
+        ): OutputStream = PictureBytes(length.coerceIn(0, maxBytes.toLong()).toInt()).also { picture = it }
 
         override fun finish(
             name: String,
             mimeType: String,
         ): HeldImage {
-            val id = PrivateImages.add(PrivateImages.Image(name, mimeType, bytes.toByteArray())).also { this.id = it }
+            val id = PrivateImages.add(PrivateImages.Image(name, mimeType, picture.whole())).also { this.id = it }
             val authority = PrivateImageProvider.authority(context.packageName)
             return HeldImage("content://$authority/$id".toUri(), name, mimeType, isPrivate = true)
         }
@@ -211,6 +224,13 @@ class ImageHandover(
             file: File,
         ): Uri = FileProvider.getUriForFile(context, authority(context.packageName), file)
     }
+}
+
+/** Bytes with room for [size], which are handed over without another copy when that is what came. */
+private class PictureBytes(
+    size: Int,
+) : ByteArrayOutputStream(size) {
+    fun whole(): ByteArray = if (count == buf.size) buf else toByteArray()
 }
 
 /** Copies everything to [output] and says how much that was, or null once it is more than [limit]. */
