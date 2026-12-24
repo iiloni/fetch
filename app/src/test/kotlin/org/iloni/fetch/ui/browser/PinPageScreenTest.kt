@@ -257,6 +257,8 @@ class PinPageScreenTest {
         button().performClick()
         // Shown at once, before the repository has written it.
         button().assertContentDescriptionEquals("Unpin from new tab page").performClick()
+        button().assertContentDescriptionEquals("Unpin from new tab page")
+        assertEquals("the second tap did nothing", listOf(HapticFeedbackType.Confirm), played)
         compose.runOnIdle { gate.complete(Unit) }
         assertEquals(listOf("An article" to PAGE), pinned())
         assertEquals(listOf(PAGE), writes)
