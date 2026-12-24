@@ -3,7 +3,6 @@ package org.iloni.fetch.e2e
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
@@ -75,9 +74,7 @@ class TabsTest {
         fetch.open(site.page("/first", "First", "First page"))
         fetch.tap(fetch.described(R.string.bar_menu))
         fetch.tap(fetch.labelled(R.string.menu_settings))
-        // The dock, which has the name of the page showing, opens the list of them.
-        fetch.tap(By.clickable(true).hasDescendant(fetch.labelled(R.string.settings_page_search)))
-        fetch.tap(fetch.labelled(R.string.settings_page_toolbar))
+        // Settings opens on Toolbar, which has the gestures.
         fetch.tap(fetch.labelled(R.string.settings_swipe_up))
         fetch.tap(fetch.labelled(R.string.settings_drag_to_tabs))
         fetch.goBack()

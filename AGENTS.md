@@ -209,7 +209,7 @@ browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 bar's pill, the library sheets, Settings, a tab group's name (by the group's mode) and the page prompts (by the
 asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
-mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
+mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page, Toolbar, and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
 app sends; it fades in, closes by its Back button or a predictive Back that the screen follows,
 in Compact a page pulled down from its top or up from its bottom takes it away (`SettingsSwipe`, over the sheets' `SwipeAway` with
@@ -217,8 +217,8 @@ in Compact a page pulled down from its top or up from its bottom takes it away (
 fades over the bar; a page with a `parent` goes back to that one instead),
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
-`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Links, Toolbar,
-Appearance, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
+`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Toolbar, Links,
+Appearance, Search, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
@@ -558,8 +558,9 @@ timeout or run them in the background.
     a unit test with the fake engine comes first wherever it can fail for the same reason. Wait with
     `await`, never a fixed sleep, check what is on the glass or what the site received, and show
     that the test fails without the change.
-  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory,
-    and every other end-to-end run waits for it); end with `./scripts/dev.sh e2e --stop`.
+  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory);
+    end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end it once it has
+    been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
   - A failure leaves its screenshot, accessibility tree, browser state and logcat in
     `app/build/reports/e2e`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
