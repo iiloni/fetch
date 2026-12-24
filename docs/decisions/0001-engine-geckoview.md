@@ -124,6 +124,24 @@ site's `SameSite=Strict` cookies. So it loads with a referrer that is no website
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
+**A page's link never loads as the user's own.** A load Fetch asks for with no referrer counts as the user's: the site
+gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one of two ways:
+
+- **In a new window of the engine's.** For a link that asks for one, in a tab on screen, Fetch lets Gecko open it
+  (`onNewSession`) and makes the session a tab. Gecko loads it itself, so the cookies, the referrer, a link's own
+  `noreferrer`, a frame's standing and a form's body are all as the page asked. The page and its window can reach each other as the web
+  allows. GeckoView opens the session a message after it is handed over, so the app hears of it only then.
+- **From the page's session** (`EngineSession.loadLink`), for what Fetch opens itself: held links and images, links for a new
+  window in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
+  policy from whatever that session shows by then, so the controller first checks that it is still the link's page
+  (`LinkSource`), or, for a link within a site, another page of the same origin. Failing that, or for a link in another site's frame
+  (told by `triggerUri`, or a held link's `baseUri`), it loads with a referrer that is no website, as above.
+
+GeckoView 162 does not say that a link is `noreferrer`: not in `LoadRequest`, which drops the flag Gecko passes, nor in
+`ContextElement`. On the second way the site may therefore learn the page's origin, as the page's own policy has it, from
+a link that meant to hide it. A held link's `baseUri` is the frame's word, which a `<base>` can change. Saved tabs do
+not record whose address they have, so one restored without an engine state loads as no website's.
+
 **A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,

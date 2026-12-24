@@ -336,6 +336,21 @@ While it is on, the held link's menu starts with **Open link**, which follows it
   preview closes.
 - Private tabs do the same, in private browsing.
 
+**A page's link stays the page's**, wherever it opens: in a new tab, split view, a preview, or in place of an app that did
+not take it. The site it leads to is told where the user comes from as far as the page allows, and gets the cookies it
+gets for links from there, never those it keeps for addresses the user goes to themselves. What the user types, picks or
+searches for, and links other apps send, are the user's own.
+
+- **A link that asks for a new tab** loads in it exactly as the page asked, a form's contents and `noreferrer` included. A
+  window a page opens can answer the page, as sign-ins use.
+- **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
+  the other site may learn the page's site, though never its address unless the page allows it **(default)**. The same goes for a
+  link for a new tab inside a preview.
+- **A link opened behind the page** loads when it is first shown. If its page is gone by then (the tab closed, suspended or on
+  another page), the site is told nothing and takes it for a link from elsewhere, which can mean signing in again **(default)**.
+  So is a tab that comes back after a restart before it had ever loaded.
+- **A link in another site's frame** is that site's, never one of the page around it.
+
 ### Images
 
 Holding an image opens the same menu, under the image's description and address: **Open image in new

@@ -2,6 +2,8 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CancellationException
@@ -90,6 +92,9 @@ import kotlin.math.roundToInt
  * The icons a page declares come from [iconHelper], and [iconLoader] fetches the best of them.
  * [imageLoader] fetches an image the user held, and [linkPreviews] tells of the links tapped while those are
  * to be previewed.
+ *
+ * With [windowFor], the session is the new window the page's link to that address asked for: GeckoView opens it
+ * and Gecko loads it. [createWindow] makes such a session, in a layout and for an address.
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -105,6 +110,8 @@ internal class GeckoEngineSession(
     private val linkPreviews: LinkPreviewHelper,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
+    windowFor: String? = null,
+    private val createWindow: (desktopMode: Boolean, url: String) -> GeckoEngineSession,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
 
@@ -128,6 +135,8 @@ internal class GeckoEngineSession(
 
     /** Lives until [close]: derives [permissionRequest] and loads [favicon]. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val main = Handler(Looper.getMainLooper())
 
     // The app's Android permission requests come first: a site of this tab may be waiting on one.
     override val permissionRequest: StateFlow<EnginePermissionRequest?> =
@@ -171,8 +180,16 @@ internal class GeckoEngineSession(
 
     private val firstPage = FirstPageGate()
 
-    /** What [loadUrl] last asked for, to ask again if the content process dies before it starts. */
-    private var requestedUrl: String? = null
+    /** What was last asked for, to ask again if the content process dies before it starts. */
+    private var requestedUrl: String? = windowFor
+
+    /** Whether [requestedUrl] was a page's link, which must not be asked for again as the user's own address. */
+    private var requestedLink = windowFor != null
+
+    private var opensWindows = false
+
+    /** The link whose window GeckoView is about to ask for ([Navigation.onNewSession]). */
+    private var windowLink: EngineEvent.OpenInNewTab? = null
 
     /** Whether the current document gave a title, rather than keeping the one it had before. */
     private var titleReported = false
@@ -222,7 +239,7 @@ internal class GeckoEngineSession(
         session.selectionActionDelegate = selections
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
-        session.open(runtime)
+        if (windowFor == null) session.open(runtime) else firstPage.expect(windowFor)
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -271,33 +288,46 @@ internal class GeckoEngineSession(
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
 
-    override fun loadUrl(url: String) = load(url, GeckoSession.Loader())
+    override fun loadUrl(url: String) = load(url, GeckoSession.Loader(), isLink = false)
 
     override fun loadLink(
         url: String,
-        from: EngineSession,
+        from: EngineSession?,
         sendsReferrer: Boolean,
     ) {
-        val loader = GeckoSession.Loader()
-        if (sendsReferrer && from is GeckoEngineSession && !from.closed && from.isPrivate == isPrivate) {
-            // Gecko takes the page's own standing and referrer policy from its session.
-            loader.referrer(from.session)
-        } else {
-            // With no referrer at all Gecko has the load be the user's own, with the cookies that keeps for them.
-            // One that is no website is not sent, and gives the load no standing with any site.
-            loader.referrer(NO_WEBSITE)
-        }
-        load(url, loader)
+        val loader =
+            if (sendsReferrer && from is GeckoEngineSession && from.isPrivate == isPrivate && from.isOpen) {
+                // Gecko takes the page's own standing and referrer policy from its session.
+                GeckoSession.Loader().referrer(from.session)
+            } else {
+                linkFromNowhere()
+            }
+        load(url, loader, isLink = true)
     }
+
+    private val isOpen: Boolean get() = !closed && session.isOpen
+
+    /**
+     * For a link whose page cannot be named. With no referrer at all Gecko has the load be the user's own, with
+     * the cookies that keeps for them. One that is no website is not sent, and gives the load no standing with
+     * any site.
+     */
+    private fun linkFromNowhere() = GeckoSession.Loader().referrer(NO_WEBSITE)
 
     private fun load(
         url: String,
         loader: GeckoSession.Loader,
+        isLink: Boolean,
     ) {
         pendingRecovery = null
         requestedUrl = url
+        requestedLink = isLink
         if (state.value.isBlank) firstPage.expect(url)
         session.load(loader.uri(url))
+    }
+
+    override fun setOpensWindows(opens: Boolean) {
+        opensWindows = opens
     }
 
     override fun setOffersLinkPreviews(offers: Boolean) = linkPreviews.setOffered(session, offers)
@@ -539,10 +569,11 @@ internal class GeckoEngineSession(
         lastCrashAt = now
         val saved = savedState
         val url = if (state.value.isBlank) requestedUrl else state.value.url
+        val isLink = requestedLink
         val recover: (() -> Unit)? =
             when {
                 saved != null -> ({ session.restoreState(saved) })
-                url != null -> ({ session.loadUri(url) })
+                url != null -> ({ session.load((if (isLink) linkFromNowhere() else GeckoSession.Loader()).uri(url)) })
                 else -> null
             }
         firstPage.expect(url.orEmpty())
@@ -582,7 +613,8 @@ internal class GeckoEngineSession(
         val link = LinkRequest(reported.url, triggerUri = state.value.url, hasUserGesture = true)
         when (val decision = loadDecision(link, externalApps)) {
             is LoadDecision.OpenApp -> {
-                mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link))
+                val pageUrl = state.value.url.takeIf { reported.sendsReferrer }
+                mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
             }
 
             else -> {
@@ -666,15 +698,48 @@ internal class GeckoEngineSession(
                 }
 
                 is LoadDecision.OpenInNewTab -> {
-                    mutableEvents.tryEmit(EngineEvent.OpenInNewTab(decision.url))
-                    GeckoResult.fromValue(AllowOrDeny.DENY)
+                    val opened = EngineEvent.OpenInNewTab(decision.url, link.pageUrl(state.value.url))
+                    if (opensWindows && view != null && !closed) {
+                        windowLink = opened
+                        null
+                    } else {
+                        mutableEvents.tryEmit(opened)
+                        GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
                 }
 
                 is LoadDecision.OpenApp -> {
-                    mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link))
+                    val pageUrl = link.pageUrl(state.value.url)
+                    mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
             }
+        }
+
+        override fun onNewSession(
+            session: GeckoSession,
+            uri: String,
+        ): GeckoResult<GeckoSession>? {
+            val link = windowLink ?: return null
+            windowLink = null
+            if (closed) return null
+            val window = createWindow(requestedDesktopMode, link.url)
+            val result = GeckoResult<GeckoSession>()
+            // GeckoView opens the window in a message of its own once it has the result, and nothing may show or
+            // close it before that. So the app hears of it one message later.
+            main.post {
+                result.complete(window.session)
+                main.post { handOver(link, window) }
+            }
+            return result
+        }
+
+        private fun handOver(
+            link: EngineEvent.OpenInNewTab,
+            window: GeckoEngineSession,
+        ) {
+            val isHeard = !closed && window.isOpen && mutableEvents.subscriptionCount.value > 0
+            if (!isHeard || !mutableEvents.tryEmit(link.copy(session = window))) window.close()
         }
 
         override fun onLoadError(
@@ -781,11 +846,18 @@ internal class GeckoEngineSession(
             element: GeckoSession.ContentDelegate.ContextElement,
         ) {
             if (closed) return
-            val link = pageLinkOf(element.linkUri, element.linkText?.ifBlank { null } ?: element.altText)
+            val page = state.value.url
+            val isForeign = !isSameOrigin(element.baseUri, page)
+            val link =
+                pageLinkOf(
+                    element.linkUri,
+                    element.linkText?.ifBlank { null } ?: element.altText,
+                    pageUrl = page.takeUnless { isForeign },
+                )
             val image =
                 element.srcUri
                     .takeIf { element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE }
-                    ?.let { pageImageOf(it, element.altText?.ifBlank { null } ?: element.title, state.value.url) }
+                    ?.let { pageImageOf(it, element.altText?.ifBlank { null } ?: element.title, page, isForeign) }
             if (link == null && image == null) return
             // Gecko gives the page's own idea of the screen; the view knows where the finger is.
             val touch = (view as? FetchGeckoView)?.lastTouch
@@ -1017,6 +1089,21 @@ internal data class LinkRequest(
     val isRedirect: Boolean = false,
 )
 
+/**
+ * [showing], the page the session shows, if the link is its own; null for one in a frame of another site, or of
+ * no site Gecko would name.
+ */
+internal fun LinkRequest.pageUrl(showing: String): String? = showing.takeIf { isSameOrigin(triggerUri, it) }
+
+/** Whether both are web pages of one origin. */
+private fun isSameOrigin(
+    one: String?,
+    other: String,
+): Boolean {
+    val origin = one?.let(::originOf) ?: return false
+    return origin == originOf(other)
+}
+
 /** The navigation whose layout the app chooses, or null for anything but a web page. */
 internal fun LinkRequest.toNavigation(): EngineNavigation? =
     if (LinkKind.of(uri) == LinkKind.Web) {
@@ -1077,8 +1164,8 @@ internal sealed interface LoadDecision {
  * - A web link goes to the app that owns its domain, unless the user is already on that site
  *   in Fetch: following links within a site keeps them here, as in other browsers.
  * - A web link meant for a new window opens in a new tab; a pop-up without a gesture, or a
- *   new window for a non-web document, is refused. Fetch loads the new tab with its own
- *   authority, which must never carry a page into a local document Gecko would refuse it.
+ *   new window for a non-web document, is refused: where Fetch loads the new tab itself, that must
+ *   never carry a page into a local document Gecko would refuse it.
  */
 internal fun loadDecision(
     request: LinkRequest,

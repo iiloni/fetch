@@ -308,7 +308,8 @@ tab), closes and switches between them, shows the new tab page that is open alre
 (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`: an unused one, on screen or outside groups and split
 view; `openTab` always adds a tab), opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
-sent it, saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
+sent it, loads a page's link as one from that page (`TabModel.link`, a `LinkSource`, which says whether the tab it was in still shows its page;
+null for an address of the user's own; never pass a page's address to `loadUrl`), saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
@@ -390,7 +391,9 @@ Back gesture, a fade alone with reduced motion; `fetchGlassFade` fades other gla
 input to URL or search, a bare dotted name loading only with a suffix `PublicSuffixes` knows: the
 Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, and local names) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
-app for a non-web scheme, with intents that never reach a browser). Sessions save and
+app for a non-web scheme, with intents that never reach a browser). A link that asks for a new tab
+gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked, from a session that
+`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it. Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:
@@ -449,7 +452,7 @@ fourth built-in extension (`assets/extensions/linkpreviews`, tested by `scripts/
 with any change too), as GeckoView cannot tell a link from a form or a script before a load (ADR 0001).
 `LinkPreviewHelper` installs it only while previews are on and tells each page over a port which links to report, none
 unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not; a tap becomes `EngineEvent.LinkTapped`
-(`LinkTap`, with the link's place in the window), and `EngineSession.loadLink` follows it as if from its page, referrer and all.
+(`LinkTap`, with the link's place in the window), and `EngineSession.loadLink` follows it as if from its page, referrer and all, or from no website when there is no page to name: never as the user's own, which only `loadUrl` is.
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection, Dark web pages and link preview settings into the engine.

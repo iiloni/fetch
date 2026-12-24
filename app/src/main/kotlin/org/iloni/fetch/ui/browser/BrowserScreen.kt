@@ -1440,8 +1440,8 @@ fun BrowserScreen(
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
-            val openHeld = { url: String ->
-                controller.openLinkInNewTab(url)
+            val openHeld = { url: String, pageUrl: String? ->
+                controller.openLinkInNewTab(url, pageUrl)
                 haptics.confirm()
                 if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
             }
@@ -1454,15 +1454,15 @@ fun BrowserScreen(
                             if (browserSettings.linkPreviews == LinkPreviewMode.Off) {
                                 null
                             } else {
-                                { link -> controller.followLink(link.url) }
+                                { link -> controller.followLink(link.url, link.pageUrl) }
                             },
-                        onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at)) },
-                        onOpenTab = { openHeld(it.url) },
+                        onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at), link.pageUrl) },
+                        onOpenTab = { openHeld(it.url, it.pageUrl) },
                         onOpenSplit =
                             if (splits) {
                                 { link ->
                                     haptics.confirm()
-                                    controller.openLinkInSplit(link.url)
+                                    controller.openLinkInSplit(link.url, link.pageUrl)
                                 }
                             } else {
                                 null
@@ -1471,7 +1471,7 @@ fun BrowserScreen(
                         onShare = { shareLink(context, it.text, it.url) },
                         image =
                             ImageMenuActions(
-                                onOpenTab = { openHeld(it.url) },
+                                onOpenTab = { openHeld(it.url, it.pageUrl.takeUnless { _ -> it.isInForeignFrame }) },
                                 onCopy = { image -> session?.let { images.copy(it, image) } },
                                 onCopyAddress = { copyLink(context, it.url, isPrivate = tabs.isPrivate) },
                                 onSave = { image -> session?.let { images.save(it, image) } },

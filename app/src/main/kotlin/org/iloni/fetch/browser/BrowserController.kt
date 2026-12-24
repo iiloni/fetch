@@ -317,7 +317,8 @@ class BrowserController(
      * Opens a tab, in private mode or not, after its opener ([parentId]) or at the end, and
      * shows it if [select]. A shown tab with a [url] loads it at once; one left in the
      * background loads it when first shown, like a restored tab, so no unseen page runs.
-     * Without a url it is a new tab page whose session waits for the address bar.
+     * Without a url it is a new tab page whose session waits for the address bar. A [url] that is a
+     * page's, not the user's, comes with its [link].
      */
     fun openTab(
         url: String? = null,
@@ -325,8 +326,17 @@ class BrowserController(
         parentId: String? = null,
         openedByApp: Boolean = false,
         select: Boolean = true,
+        link: LinkSource? = null,
     ): String {
-        val tab = TabModel(newTabId(), isPrivate, url = url.orEmpty(), parentId = parentId, openedByApp = openedByApp)
+        val tab =
+            TabModel(
+                newTabId(),
+                isPrivate,
+                url = url.orEmpty(),
+                parentId = parentId,
+                openedByApp = openedByApp,
+                link = link,
+            )
         captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
         if (!isPrivate) stripChanged()
@@ -644,11 +654,18 @@ class BrowserController(
         return show(mutableTabs.value.splitWith(tabId, side, companion) ?: return false)
     }
 
-    /** Opens [url] in a new tab beside the active one, which keeps the focus. See [showBeside]. */
-    fun openLinkInSplit(url: String): Boolean {
+    /**
+     * Opens [url], a link in the active tab's page at [pageUrl], in a new tab beside it, which keeps the focus.
+     * See [showBeside].
+     */
+    fun openLinkInSplit(
+        url: String,
+        pageUrl: String? = null,
+    ): Boolean {
         val active = mutableTabs.value.activeTab ?: return false
         if (tier != LayoutTier.Expanded || LinkKind.of(url) != LinkKind.Web) return false
-        return showBeside(openTab(url, active.isPrivate, parentId = active.id, select = false))
+        val link = LinkSource(active.id, pageUrl)
+        return showBeside(openTab(url, active.isPrivate, parentId = active.id, select = false, link = link))
     }
 
     /**
@@ -694,11 +711,18 @@ class BrowserController(
 
     fun dismissLinkMenu() = links.dismissMenu()
 
-    /** Opens [url] in the background, after the active tab, as a link followed to a new window does. */
-    fun openLinkInNewTab(url: String) {
+    /**
+     * Opens [url], a link or an image in the active tab's page at [pageUrl], in the background after it. Without
+     * a [pageUrl], the page cannot be named, and the site is told nothing.
+     */
+    fun openLinkInNewTab(
+        url: String,
+        pageUrl: String? = null,
+    ) {
         val active = mutableTabs.value.activeTab ?: return
         if (LinkKind.of(url) != LinkKind.Web) return
-        openTab(url, active.isPrivate, parentId = active.id, select = false)
+        val link = LinkSource(active.id, pageUrl)
+        openTab(url, active.isPrivate, parentId = active.id, select = false, link = link)
     }
 
     /**
@@ -715,23 +739,33 @@ class BrowserController(
         return true
     }
 
-    /** Follows [url], a link in the active tab's page, in that tab, whatever tapping it would do. */
-    fun followLink(url: String) {
+    /** Follows [url], a link in the active tab's page at [pageUrl], in that tab, whatever tapping it would do. */
+    fun followLink(
+        url: String,
+        pageUrl: String? = null,
+    ) {
+        val active = mutableTabs.value.activeTab ?: return
         val session = mutableSession.value ?: return
-        if (LinkKind.of(url) == LinkKind.Web) session.loadLink(url, session)
+        if (LinkKind.of(url) == LinkKind.Web) session.loadLink(url, LinkSource(active.id, pageUrl).sessionFor(url))
     }
 
     /**
-     * Previews [url] over the active tab, in its browsing mode, in a session of its own. The link is at
-     * [origin], in the window's pixels.
+     * Previews [url], a link in the active tab's page at [pageUrl], over that tab, in its browsing mode, in a
+     * session of its own. The link is at [origin], in the window's pixels.
      */
     fun peekAt(
         url: String,
         origin: Rect? = null,
+        pageUrl: String? = null,
     ) {
         val active = mutableTabs.value.activeTab ?: return
-        links.open(url, active.id, active.isPrivate, origin)
+        val from = LinkSource(active.id, pageUrl).sessionFor(url)
+        links.open(url, active.id, active.isPrivate, origin, from)
     }
+
+    /** The session to follow a link to [url] from here in, while it shows a page the link may count as one of. */
+    private fun LinkSource.sessionFor(url: String): EngineSession? =
+        live[tabId]?.session?.takeIf { isStillAt(it.state.value.url, url) }
 
     /** The user tapped [tap] in [tabId]'s page, which has left it to Fetch. */
     private fun onLinkTapped(
@@ -750,7 +784,9 @@ class BrowserController(
 
             // The user has gone on to another tab, but the page is waiting for the link to be followed.
             tap.opensNewTab -> {
-                openTab(tap.url, isPrivate = isPrivate, parentId = tabId, select = false)
+                val pageUrl = session.state.value.url
+                val link = LinkSource(tabId, pageUrl.takeIf { tap.sendsReferrer })
+                openTab(tap.url, isPrivate = isPrivate, parentId = tabId, select = false, link = link)
             }
 
             else -> {
@@ -773,7 +809,15 @@ class BrowserController(
         val page = taken.session.state.value
         val url = page.url.takeUnless { page.isBlank } ?: taken.url
         val source = taken.sourceTabId.takeIf { mutableTabs.value.find(it) != null }
-        val tab = TabModel(newTabId(), taken.isPrivate, url = url, title = page.title, parentId = source)
+        val tab =
+            TabModel(
+                newTabId(),
+                taken.isPrivate,
+                url = url,
+                title = page.title,
+                parentId = source,
+                link = LinkSource.Unknown,
+            )
         val inSplit = beside && tier == LayoutTier.Expanded
         adopt(tab, taken.session)
         captureLeaving { add(tab, select = !inSplit) }
@@ -807,6 +851,10 @@ class BrowserController(
     ): Boolean {
         val url = AddressResolver.resolve(input, searchTemplate) ?: return false
         val session = openSession()
+        // Whatever link it opened with, this address is the user's own.
+        mutableTabs.value.activeTabId?.let { id ->
+            mutableTabs.update { it.updating(id) { tab -> tab.copy(link = null) } }
+        }
         session.loadInSiteMode(mutableTabs.value.activeTab?.isPrivate ?: session.isPrivate, url)
         return true
     }
@@ -862,7 +910,8 @@ class BrowserController(
         if (mutablePendingAppLink.value == request) mutablePendingAppLink.value = null
         if (opened) return
         val fallback = request.link.fallbackUrl?.takeIf { LinkKind.of(it) == LinkKind.Web } ?: return
-        live[request.tabId]?.session?.loadInSiteMode(request.isPrivate, fallback)
+        val from = LinkSource(request.tabId, request.pageUrl).sessionFor(fallback)
+        live[request.tabId]?.session?.loadInSiteMode(request.isPrivate, fallback) { loadLink(fallback, from) }
     }
 
     // Layout and the app's lifecycle
@@ -1042,7 +1091,10 @@ class BrowserController(
         val saved = pendingStates.remove(tab.id)
         val restored =
             (snapshot != null && session.restore(snapshot.state)) || (saved != null && session.restoreState(saved))
-        if (!restored && !tab.isBlank) session.loadUrl(tab.url)
+        if (!restored && !tab.isBlank) {
+            val link = tab.link
+            if (link == null) session.loadUrl(tab.url) else session.loadLink(tab.url, link.sessionFor(tab.url))
+        }
         return session
     }
 
@@ -1059,6 +1111,7 @@ class BrowserController(
         live[tab.id] = liveTab
         session.setDesktopModePolicy { navigation -> wantsDesktop(liveTab, tab.isPrivate, navigation) }
         session.setOffersLinkPreviews(true)
+        session.setOpensWindows(true)
     }
 
     /** Mirrors a session into its tab, and routes what its pages report. */
@@ -1127,14 +1180,18 @@ class BrowserController(
         val onScreen = mutableTabs.value.isOnScreen(tabId)
         when (event) {
             is EngineEvent.OpenInNewTab -> {
-                if (mutableTabs.value.find(tabId) != null) {
-                    openTab(event.url, isPrivate = isPrivate, parentId = tabId, select = active)
+                val link = LinkSource(tabId, event.pageUrl)
+                val window = event.session
+                when {
+                    mutableTabs.value.find(tabId) == null -> window?.close()
+                    window != null -> openWindow(event.url, window, parentId = tabId, select = active, link)
+                    else -> openTab(event.url, isPrivate, parentId = tabId, select = active, link = link)
                 }
             }
 
             // Only a tab on screen may send the user to another app.
             is EngineEvent.ExternalAppLink -> {
-                if (onScreen) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link)
+                if (onScreen) mutablePendingAppLink.value = AppLinkRequest(tabId, isPrivate, event.link, event.pageUrl)
             }
 
             is EngineEvent.PageVisited -> {
@@ -1163,6 +1220,23 @@ class BrowserController(
                 Unit
             }
         }
+    }
+
+    /** Makes [window], which the engine is loading a page's [link] to [url] in, a tab beside that page's. */
+    private fun openWindow(
+        url: String,
+        window: EngineSession,
+        parentId: String,
+        select: Boolean,
+        link: LinkSource,
+    ) {
+        val tab = TabModel(newTabId(), window.isPrivate, url = url, parentId = parentId, link = link)
+        // The mode it was made in is its opener's; the engine asks again before it requests the page.
+        window.setDesktopMode(desktopModeFor(tab.isPrivate, siteOrigin(url)))
+        adopt(tab, window)
+        captureLeaving { add(tab, select) }
+        if (select) syncActiveSession()
+        if (!tab.isPrivate) stripChanged()
     }
 
     private fun requestDownload(
@@ -1423,17 +1497,18 @@ class BrowserController(
         origin: String?,
     ): Boolean = desktopChoices.of(origin, isPrivate) ?: tierWantsDesktop.value
 
-    /** Loads [url] in its site's mode, so a known address never needs a second load. */
+    /** Loads [url] in its site's mode, so a known address never needs a second load. The user's own, but for [load]. */
     private fun EngineSession.loadInSiteMode(
         isPrivate: Boolean,
         url: String,
+        load: EngineSession.() -> Unit = { loadUrl(url) },
     ) {
         live.values.firstOrNull { it.session === this }?.let {
             it.choice = null
             it.wasAskedToLoad = true
         }
         setDesktopMode(desktopModeFor(isPrivate, siteOrigin(url)))
-        loadUrl(url)
+        load()
     }
 
     /**
@@ -1618,7 +1693,16 @@ class BrowserController(
                 saved
                     .filter { it.id !in opened }
                     .map {
-                        TabModel(id = it.id, isPrivate = false, url = it.url, title = it.title, groupId = it.groupId)
+                        TabModel(
+                            id = it.id,
+                            isPrivate = false,
+                            url = it.url,
+                            title = it.title,
+                            groupId = it.groupId,
+                            // One saved without a state, such as a link opened in the background and never
+                            // looked at, no longer says whose address it has.
+                            link = LinkSource.Unknown,
+                        )
                     }
             val groups = savedGroups + state.normalGroups
             state

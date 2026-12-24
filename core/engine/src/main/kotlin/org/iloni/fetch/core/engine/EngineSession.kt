@@ -71,14 +71,21 @@ interface EngineSession : AutoCloseable {
     /**
      * Loads [url], a link in the page [from] shows, as if the user had followed it there: the site is told
      * where they come from as far as that page allows, and gets the cookies it would get then. Without
-     * [sendsReferrer] it is told nothing, and the load counts as one from some other site: never as the user's
-     * own, which [loadUrl] is, or a page could have a link pass for an address they typed.
+     * [sendsReferrer], or with no session that shows the page any more, it is told nothing, and the load counts
+     * as one from some other site: never as the user's own, which [loadUrl] is, or a page could have a link pass
+     * for an address they typed.
      */
     fun loadLink(
         url: String,
-        from: EngineSession,
+        from: EngineSession?,
         sendsReferrer: Boolean = true,
     )
+
+    /**
+     * Whether a link that asks for a new window gets one while the page is on screen, which the engine loads
+     * itself ([EngineEvent.OpenInNewTab.session]); not at first. Otherwise the engine only tells of the link.
+     */
+    fun setOpensWindows(opens: Boolean)
 
     /**
      * Whether links the user taps here may be handed over ([EngineEvent.LinkTapped]), as
@@ -338,11 +345,19 @@ sealed interface EngineEvent {
     data object ShowToolbarRequested : EngineEvent
 
     /**
-     * The user followed a link meant for a new window (`target="_blank"`). The engine has not
-     * loaded it: it belongs in a new tab beside this one, in the same browsing mode.
+     * The user followed a link meant for a new window (`target="_blank"`), or a script opened one as they
+     * touched the page. It belongs in a new tab beside this one, in the same browsing mode.
      */
     data class OpenInNewTab(
         val url: String,
+        /** The page the link is in, or null when it is in a frame of another site there. */
+        val pageUrl: String? = null,
+        /**
+         * The new window, where the engine is loading [url] just as the page asked for it, which nothing the app
+         * could load does as well: only the engine knows of a link's own `noreferrer`. Whoever hears of it makes
+         * it a tab's or closes it. Null when the engine has not loaded the link ([EngineSession.setOpensWindows]).
+         */
+        val session: EngineSession? = null,
     ) : EngineEvent
 
     /**
@@ -351,6 +366,8 @@ sealed interface EngineEvent {
      */
     data class ExternalAppLink(
         val link: ExternalLink,
+        /** The page the link is in, or null when it is in a frame of another site there or hides its page. */
+        val pageUrl: String? = null,
     ) : EngineEvent
 
     /**

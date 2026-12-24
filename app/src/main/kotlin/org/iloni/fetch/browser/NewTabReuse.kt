@@ -24,7 +24,7 @@ internal fun BrowserTabsState.newTabToReuse(
  * to go back to, as whatever opened it back then has nothing to do with it now.
  */
 internal fun BrowserTabsState.reusing(tab: TabModel): BrowserTabsState {
-    val fresh = tab.copy(parentId = null, openedByApp = false)
+    val fresh = tab.copy(parentId = null, openedByApp = false, link = null)
     val list = tabsOf(tab.isPrivate)
     val tabs =
         if (isOnScreen(tab.id)) {
