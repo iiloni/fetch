@@ -122,7 +122,6 @@ INSTRUMENTATION_CODE: 0
 
 
 @unittest.skipUnless(HAS_JAVA and HAS_FLOCK, "dev.sh e2e needs a JDK and flock")
-@unittest.skipUnless(os.access("/dev/kvm", os.R_OK | os.W_OK), "dev.sh e2e needs KVM")
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -142,6 +141,7 @@ class EndToEndTest(unittest.TestCase):
         self.proc = self.tmp / "proc"
         self.proc.mkdir()
         (self.proc / "meminfo").write_text("MemAvailable:   20000000 kB\n")
+        (self.tmp / "kvm").touch()
         self.cache = self.tmp / "cache"
         self.turn = self.tmp / "turn"
         self.env = {
@@ -154,6 +154,7 @@ class EndToEndTest(unittest.TestCase):
             "DEV_TURN_DIR": str(self.turn),
             "FETCH_TEST_SLOTS": "1",
             "FETCH_E2E_PROC": str(self.proc),
+            "FETCH_E2E_KVM": str(self.tmp / "kvm"),
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }
@@ -265,6 +266,14 @@ class EndToEndTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(told, result.stderr)
                 self.assert_nothing_is_left()
+
+    def test_a_host_without_kvm_is_told_so_before_any_waiting(self):
+        (self.tmp / "kvm").unlink()
+        result = self.e2e()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The emulator needs KVM:", result.stderr)
+        self.assertFalse(self.turn.exists())
+        self.assertEqual(self.log("adb.log"), [])
 
     def test_too_little_memory_starts_nothing(self):
         (self.proc / "meminfo").write_text("MemAvailable:   4000000 kB\n")

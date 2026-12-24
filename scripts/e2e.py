@@ -27,8 +27,9 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Android/Sdk")
-# Script tests point this at processes of their own.
+# Script tests point these at processes and a device of their own.
 PROC = Path(os.environ.get("FETCH_E2E_PROC") or "/proc")
+KVM = Path(os.environ.get("FETCH_E2E_KVM") or "/dev/kvm")
 
 # Always the separate Fetch Dev app, as `dev.sh android` installs.
 APP = "org.iloni.fetch.dev"
@@ -639,8 +640,8 @@ def check_host():
     ):
         if not path.exists():
             raise Failure(f"{path} is missing. Install it with: sdkmanager '{package}'")
-    if sys.platform == "linux" and not os.access("/dev/kvm", os.R_OK | os.W_OK):
-        raise Failure("The emulator needs KVM: /dev/kvm is missing or not yours to use.")
+    if sys.platform == "linux" and not os.access(KVM, os.R_OK | os.W_OK):
+        raise Failure(f"The emulator needs KVM: {KVM} is missing or not yours to use.")
 
 
 def wait_for_emulators():
