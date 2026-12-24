@@ -568,7 +568,7 @@ case "$command" in
         wait_for_turn check "$@"
         static_checks
         gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
-            compileDevDebugAndroidTestKotlin "$@"
+            compileDevDebugAndroidTestKotlin downloadPublishedDependencies "$@"
         ;;
     test)
         require_toolchain
@@ -625,8 +625,8 @@ case "$command" in
 Usage: ./scripts/dev.sh <command>
 
   check [gradle args]  Brand and icon validation, script tests, shellcheck, ktlint (Spotless),
-                       Android lint, every module's unit tests and the devDebug APK. Must pass
-                       before a PR.
+                       Android lint, every module's unit tests and the devDebug APK. Also
+                       downloads what only release builds need. Must pass before a PR.
   test [gradle args]   Unit tests of every module
   lint [gradle args]   ktlint (Spotless) and Android lint
   build [channel] [type] [gradle args]
