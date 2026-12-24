@@ -342,7 +342,8 @@ class EndToEndTest(unittest.TestCase):
         output = self.tmp / "output.log"
         self.wait_until(lambda: "Waiting for another emulator to stop (by-hand" in output.read_text(), "it waits")
         # Every other repo waits behind whoever holds the shared gate or a slot.
-        self.assertEqual([path.name for path in self.turn.glob("*.lock")], ["fetch-emulator.lock"])
+        locks = sorted(path.name for path in self.turn.glob("*.lock"))
+        self.assertEqual(locks, ["fetch-emulator-queue.lock", "fetch-emulator.lock"])
         self.assertEqual(self.log("emulator.log"), [])
 
         shutil.rmtree(other)

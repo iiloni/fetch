@@ -122,9 +122,12 @@ lock_checkout() {
 # with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
 # head of the shared queue holds up every repo behind it, so a run must not wait there for
 # another Fetch run while slots are free. An end-to-end run waits for its emulator before either,
-# for the same reason. Every run takes the locks in this order (checkout, emulator, Fetch,
-# shared, build), so none can deadlock. Descriptors 4, 5, 6, 8 and 9 stay open, in Gradle's
-# client too, until the command finishes.
+# for the same reason. Every run takes the locks in this order (checkout, line for the emulator,
+# emulator, Fetch, shared, build), so none can deadlock over them. An emulator left up by `--keep`
+# holds up others like a lock, but between runs, outside that order: scripts/e2e.py (Taking turns)
+# sees to it that nobody holds the emulator lock while waiting for one to go away, nor stands in
+# line with one up. Descriptors 4, 5, 6, 8 and 9 stay open, in Gradle's client too, until the
+# command finishes.
 wait_for_turn() {
     slot_lock=
     if ! command -v flock >/dev/null; then
@@ -164,13 +167,12 @@ wait_for_turn() {
 
     lock_checkout
     if [[ $1 == e2e ]]; then
-        exec 5>>"$turn_dir/fetch-emulator.lock"
-        if ! flock -n 5; then
-            echo "Waiting for another Fetch run to finish with its emulator."
-            flock 5 8>&-
-        fi
-        # Emulators started by hand or by other projects hold no lock, so they are looked for.
-        python3 -I "$repo_root/scripts/e2e.py" wait
+        # Open for reading too: who has a lock is noted in its file. e2e.py locks them on these
+        # descriptors, so they stay locked here when it ends. Emulators started by hand or by other
+        # projects hold no lock, so it looks for them.
+        exec 5<>"$turn_dir/fetch-emulator.lock" 7<>"$turn_dir/fetch-emulator-queue.lock"
+        python3 -I "$repo_root/scripts/e2e.py" wait 8>&- || return
+        exec 7>&-
     fi
 
     if $detected && ((slots > fetch_limit)); then
@@ -655,7 +657,9 @@ Usage: ./scripts/dev.sh <command>
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. filter runs only the tests whose Class#name
                        contains it, --repeat runs them n times over. --keep leaves the emulator
-                       up for the next run while you write tests, and e2e --stop stops it. A
+                       up for the next run while you write tests, and e2e --stop stops it. While
+                       another checkout waits for an emulator, that ends it once it has been unused
+                       for 5 minutes, or after a run once the other has waited 15. A
                        failure's screenshot, logs and results are in app/build/reports/e2e.
                        FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
                        image
@@ -669,7 +673,7 @@ ANDROID_HOME defaults to ~/Android/Sdk. JDK 21 or newer is required.
 check, test, lint, build and e2e queue for a host-wide pool of dev test slots shared with
 the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>). android
 never queues; it waits only for a build in progress in this checkout. e2e holds its slot until
-its emulator is gone, and first waits for any other emulator to stop.
+its emulator is gone, and first waits its turn for one and for any other emulator to stop.
 Before they join the queue they wait, for up to an hour, until there is memory for a build: 14 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
 available. FETCH_BUILD_MEMORY_MB sets another amount, and 0 turns this off.

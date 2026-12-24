@@ -561,8 +561,9 @@ timeout or run them in the background.
     a unit test with the fake engine comes first wherever it can fail for the same reason. Wait with
     `await`, never a fixed sleep, check what is on the glass or what the site received, and show
     that the test fails without the change.
-  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory,
-    and every other end-to-end run waits for it); end with `./scripts/dev.sh e2e --stop`.
+  - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory);
+    end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end it once it has
+    been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
   - A failure leaves its screenshot, accessibility tree, browser state and logcat in
     `app/build/reports/e2e`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check

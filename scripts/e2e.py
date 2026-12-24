@@ -12,6 +12,7 @@ Gradle only assembles here: its connected tests would run on every attached devi
 
 import argparse
 import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -60,6 +61,16 @@ BOOT_TIMEOUT = 300
 INSTALL_TIMEOUT = 300
 ADB_TIMEOUT = 60
 TEST_TIMEOUT = 480
+
+# A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
+# it is ended once unused for UNUSED, enough to change a test and run it again, or at its next pause
+# once that run has waited WAITED in all, however often it is used. Starting another costs a minute.
+# Script tests have shorter minutes.
+MINUTE = float(os.environ.get("FETCH_E2E_MINUTE") or 60)
+UNUSED = 5 * MINUTE
+WAITED = 15 * MINUTE
+# The first in line holds the turn only for moments while it looks around. Longer is another's turn.
+PATIENCE = 5
 
 
 class Failure(Exception):
@@ -133,14 +144,20 @@ def memory_mb(file: str, field: str) -> int | None:
 
 
 class Emulator:
-    """The one emulator this checkout may start, and the only way to adb."""
+    """The one emulator a checkout may start, by default this one, and the only way to adb."""
 
-    def __init__(self):
-        self.home = state_directory()
+    def __init__(self, home: Path | None = None):
+        self.home = home or state_directory()
         self.name = f"fetch-e2e-{self.home.name}"
         self.record = self.home / "emulator.json"
         self.pid: int | None = None
         self.started: str | None = None
+        # The checkout it belongs to, the run that last used it as its process and when that started,
+        # and when that run left it up. Unknown for one kept by an older version of this script, and
+        # the time also after a run that was killed.
+        self.root: str | None = None
+        self.user: list | None = None
+        self.kept_at: float | None = None
         self.process: subprocess.Popen | None = None
         self.serial: str | None = None
         # Whether the device at [serial] said that it is this emulator.
@@ -156,7 +173,15 @@ class Emulator:
         if started_at(pid) != started or running_emulators().get(pid) != self.name:
             return False
         self.pid, self.serial, self.started = pid, serial, started
+        self.root, self.user, self.kept_at = record.get("root"), record.get("user"), record.get("kept")
         return True
+
+    def is_in_use(self) -> bool:
+        """Whether its run is still there: a second look, for a run with another DEV_TURN_DIR."""
+        if self.kept_at is not None or not self.user:
+            return False
+        pid, started = self.user
+        return started is not None and started_at(pid) == started
 
     def start(self, keep: bool):
         self.discard()
@@ -188,6 +213,17 @@ class Emulator:
         self.serial = f"emulator-{port}"
         command = [str(tool("emulator", "emulator")), "-avd", self.name, "-port", str(port), "-gpu", GPU]
         command += ["-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot", "-no-metrics"]
+
+        self.user = [os.getpid(), started_at(os.getpid())]
+
+        def before_it_runs():
+            # In the emulator's own process, so there is never one without a word of whose it is.
+            self.pid = os.getpid()
+            self.started = started_at(self.pid)
+            self.note()
+            if not keep:
+                dies_with_parent()
+
         REPORTS.mkdir(parents=True, exist_ok=True)
         with (REPORTS / "emulator.log").open("wb") as log:
             self.process = subprocess.Popen(
@@ -204,15 +240,19 @@ class Emulator:
                 },
                 # Out of reach of Ctrl+C, which this script answers itself.
                 start_new_session=True,
-                preexec_fn=None if keep else dies_with_parent,
+                preexec_fn=before_it_runs,
             )
         self.pid = self.process.pid
         self.started = started_at(self.pid)
-        self.note()
 
-    def note(self):
-        """Leaves word of this emulator for a later run to find."""
-        self.record.write_text(json.dumps({"pid": self.pid, "serial": self.serial, "started": self.started}))
+    def note(self, kept_at: float | None = None):
+        """Leaves word of this emulator for later runs to find, in this checkout and others."""
+        record = {"pid": self.pid, "serial": self.serial, "started": self.started}
+        record |= {"root": str(ROOT), "user": self.user, "kept": kept_at}
+        # At once: with half a record, after a run that was killed, nobody would know it for ours.
+        new = self.record.with_suffix(".new")
+        new.write_text(json.dumps(record))
+        new.replace(self.record)
 
     def adb(self, *arguments: str, timeout: float = ADB_TIMEOUT, check: bool = True) -> str:
         """Runs an adb command on this emulator and no other device, and returns what it printed."""
@@ -609,6 +649,8 @@ def run(options: argparse.Namespace) -> int:
     try:
         if kept:
             say(f"Using the emulator kept by an earlier run ({emulator.serial}).")
+            emulator.user = [os.getpid(), started_at(os.getpid())]
+            emulator.note()
         else:
             # Whoever starts adb's server passes on its open files, locks included; this has none.
             subprocess.run([str(tool("platform-tools", "adb")), "start-server"], check=True, timeout=ADB_TIMEOUT)
@@ -627,17 +669,144 @@ def run(options: argparse.Namespace) -> int:
         if build:
             build.stop()
         if options.keep and finished:
-            say(f"{emulator.serial} is kept for the next run. Stop it with ./scripts/dev.sh e2e --stop.")
+            emulator.note(kept_at=time.time())
+            say(
+                f"{emulator.serial} is kept for the next run, unless other checkouts wait for one too long. "
+                "Stop it with ./scripts/dev.sh e2e --stop."
+            )
         else:
             emulator.stop()
         say(f"Finished after {time.monotonic() - begun:.0f} s.")
 
 
-# --- What dev.sh calls ---------------------------------------------------------------------
+# --- Taking turns --------------------------------------------------------------------------
+#
+# Two locks, on descriptors dev.sh opens: this process takes them, dev.sh keeps them. Whoever uses an
+# emulator that Fetch started has the turn, from before it starts or takes one up until the run is over
+# (fetch-emulator.lock, which older versions of these scripts take too). Those who want the turn stand in
+# line for it (fetch-emulator-queue.lock), and only the first in line reaches for it.
+#
+# A kept emulator is as good as a lock: nobody else can go on while it is up. So that no two runs wait
+# for each other,
+# - nobody has the turn while waiting for an emulator to go away, so a checkout can use the one it kept
+#   ahead of the line, and
+# - nobody stands in line with an emulator up: a run that cannot use the one it kept gives it up first.
+#
+# The kernel drops the locks of a run that is killed, and with the turn it is certain that no run is
+# using a kept emulator, whatever happened to the one that did.
+TURN = 5
+LINE = 7
+
+
+def try_lock(lock: int, patience: float = 0) -> bool:
+    deadline = time.monotonic() + patience
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                return False
+        time.sleep(0.05)
+
+
+def sign(lock: int):
+    """Notes in the file of [lock] who has it: dev.sh, whose process the run goes on in."""
+    os.ftruncate(lock, 0)
+    os.pwrite(lock, f"{os.getppid()} e2e in {ROOT} since {time.strftime('%H:%M')}".encode(), 0)
+
+
+def holder(lock: int) -> str | None:
+    """Who signed [lock], if that run is still there. Older versions of this script do not sign."""
+    pid, _, note = os.pread(lock, 4096, 0).decode(errors="replace").partition(" ")
+    try:
+        os.kill(int(pid), 0)
+    except (OSError, ValueError):
+        return None
+    return note
+
+
+def emulator_of_fetch(pid: int, avd: str) -> Emulator | None:
+    """The emulator in process [pid], if an end-to-end run of any checkout started it."""
+    if not (match := re.fullmatch(r"fetch-e2e-([0-9a-f]{10})", avd)):
+        return None
+    emulator = Emulator(state_directory().parent / match[1])
+    return emulator if emulator.find() and emulator.pid == pid else None
 
 
 def describe(emulators: dict[int, str]) -> str:
-    return ", ".join(f"{avd}, process {pid}" for pid, avd in emulators.items())
+    found = []
+    for pid, avd in emulators.items():
+        ours = emulator_of_fetch(pid, avd)
+        found.append(f"{avd}, process {pid}" + (f", kept in {ours.root}" if ours and ours.root else ""))
+    return "; ".join(found)
+
+
+def wait_for_emulators():
+    """Waits for this run's turn with the emulator, and until none is up but one this checkout kept."""
+    # Not to stand in line for a run that is gone.
+    dies_with_parent()
+    begun = time.monotonic()
+    mine = Emulator()
+    if mine.find():
+        if try_lock(TURN, PATIENCE):
+            if running_emulators().keys() == {mine.pid}:
+                sign(TURN)
+                return
+            fcntl.flock(TURN, fcntl.LOCK_UN)
+        say("Stopping the emulator kept by an earlier run, as another run or emulator is in its way, and queueing.")
+        mine.stop()
+
+    if not try_lock(LINE):
+        has_it = holder(TURN) or describe(running_emulators()) or "another Fetch run"
+        ahead = holder(LINE) or "another Fetch run"
+        say(f"Queued for an emulator behind {ahead}. Only one may run at a time; now: {has_it}.")
+        fcntl.flock(LINE, fcntl.LOCK_EX)
+    sign(LINE)
+
+    told = None
+    # Since when an emulator has been seen without a run, where its checkout did not note it.
+    seen: dict[tuple[int, str | None], float] = {}
+
+    def unused(emulator: Emulator) -> float:
+        if emulator.kept_at is not None:
+            return time.time() - emulator.kept_at
+        return time.monotonic() - seen.setdefault((emulator.pid, emulator.started), time.monotonic())
+
+    while True:
+        if not try_lock(TURN):
+            say(f"Waiting for {holder(TURN) or 'another Fetch run'} to finish with its emulator.")
+            # Blocking, so that whoever has it cannot take it again and again.
+            fcntl.flock(TURN, fcntl.LOCK_EX)
+            seen.clear()
+            told = None
+        others = running_emulators()
+        if not others:
+            sign(TURN)
+            return
+        kept = [emulator_of_fetch(pid, avd) for pid, avd in others.items()]
+        may_end = all(kept) and not any(emulator.is_in_use() for emulator in kept)
+        if may_end:
+            idle = min(unused(emulator) for emulator in kept)
+            if idle >= UNUSED or time.monotonic() - begun >= WAITED:
+                say(f"Stopping an emulator that no run is using ({describe(others)}).")
+                for emulator in kept:
+                    emulator.stop()
+                continue
+        fcntl.flock(TURN, fcntl.LOCK_UN)
+        if told != others:
+            until = (
+                f" It is stopped once unused for {UNUSED / MINUTE:.0f} minutes, or after its run once this one "
+                f"has waited {WAITED / MINUTE:.0f}."
+                if may_end
+                else ""
+            )
+            say(f"Waiting for another emulator to stop ({describe(others)}); only one may run at a time.{until}")
+            told = others
+        time.sleep(1)
+
+
+# --- What dev.sh calls ---------------------------------------------------------------------
 
 
 def check_host():
@@ -651,18 +820,6 @@ def check_host():
             raise Failure(f"{path} is missing. Install it with: sdkmanager '{package}'")
     if sys.platform == "linux" and not os.access(KVM, os.R_OK | os.W_OK):
         raise Failure(f"The emulator needs KVM: {KVM} is missing or not yours to use.")
-
-
-def wait_for_emulators():
-    """Waits until no emulator runs but one this checkout kept, whoever started it."""
-    emulator = Emulator()
-    emulator.find()
-    announced = False
-    while others := {pid: avd for pid, avd in running_emulators().items() if pid != emulator.pid}:
-        if not announced:
-            say(f"Waiting for another emulator to stop ({describe(others)}); only one may run at a time.")
-            announced = True
-        time.sleep(2)
 
 
 def stop_kept():
