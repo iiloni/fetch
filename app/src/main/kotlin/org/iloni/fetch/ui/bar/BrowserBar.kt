@@ -534,7 +534,10 @@ fun BrowserBar(
                 sideways =
                     when {
                         sideSwipes != null -> PillDragUse.Swipes
-                        expanded -> PillDragUse.Left
+
+                        // Nor is a drag along a mini-pill that can be held a hold.
+                        expanded && (content != PillContent.Mini || gestures.holdMiniPill == null) -> PillDragUse.Left
+
                         else -> whenOff
                     },
                 upward = if (gestures.up != null || gestures.upHold != null) PillDragUse.Swipes else whenOff,
@@ -557,6 +560,8 @@ fun BrowserBar(
         // The mini-pill's tap area is a touch target, taller than the pill; its press shows on
         // the pill alone.
         val miniPress = remember { MutableInteractionSource() }
+        // Not on its way off the screen, under a finger that was already there.
+        val miniHold = gestures.holdMiniPill.takeIf { swipeable }
         val pressIndication = LocalIndication.current
         // The swipes reached without the gesture, on the element TalkBack focuses, and the tab switcher
         // where there is no tab count to open it: beside the strip, or on a pill the user took it off.
@@ -621,11 +626,13 @@ fun BrowserBar(
                     .then(
                         if (content == PillContent.Mini) {
                             Modifier
-                                .clickable(
+                                .combinedClickable(
                                     interactionSource = miniPress,
                                     indication = null,
                                     onClickLabel = expandLabel,
                                     role = Role.Button,
+                                    onLongClickLabel = miniHold?.label,
+                                    onLongClick = miniHold?.onPerform,
                                     onClick = actions.onExpand,
                                 ).semantics { customActions = tabActions }
                         } else {

@@ -5,10 +5,16 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -36,7 +43,9 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
@@ -82,6 +91,13 @@ class GestureChoicesScreenTest {
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
     private val tracker = MediaPlaybackTracker(scope, controller.session)
+    private val played = mutableListOf<HapticFeedbackType>()
+    private val haptics =
+        object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                played += hapticFeedbackType
+            }
+        }
 
     @After
     fun stopController() {
@@ -97,16 +113,19 @@ class GestureChoicesScreenTest {
     ) {
         settings.current.value = change(BrowserSettings(gestures = gestures))
         compose.setContent {
-            FetchTheme(reducedMotion = reducedMotion) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    BrowserScreen(
-                        controller = controller,
-                        settings = settings,
-                        window = window,
-                        shortcuts = FakeShortcutRepository(),
-                        library = fakeLibrary(),
-                        media = tracker.also { it.start() },
-                    )
+            // Outside the theme, whose own haptics go through it as well.
+            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                FetchTheme(reducedMotion = reducedMotion) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        BrowserScreen(
+                            controller = controller,
+                            settings = settings,
+                            window = window,
+                            shortcuts = FakeShortcutRepository(),
+                            library = fakeLibrary(),
+                            media = tracker.also { it.start() },
+                        )
+                    }
                 }
             }
         }
@@ -840,6 +859,284 @@ class GestureChoicesScreenTest {
         assertHoldingTheMenuReloads(pageWithHistory())
         assertATapStillOpensTheMenu()
     }
+
+    // The mini-pill
+
+    private fun scroll(
+        session: FakeEngineSession,
+        vararg to: Int,
+    ) {
+        for (y in to) compose.runOnIdle { session.scrollTo(y) }
+        compose.waitForIdle()
+    }
+
+    /** The whole of the collapsed bar's touch target, which TalkBack focuses. */
+    private fun mini() =
+        compose.onNode(
+            SemanticsMatcher("the mini-pill") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show the address bar"
+            },
+        )
+
+    private fun miniHoldLabel(): String? =
+        mini()
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.OnLongClick)
+            ?.label
+
+    private fun assertSmall() {
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertExists()
+        node(ADDRESS_TAG).assertDoesNotExist()
+    }
+
+    private fun assertFull() {
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        node(ADDRESS_TAG).assertIsDisplayed()
+    }
+
+    private fun collapsedPage(isPrivate: Boolean = false): FakeEngineSession =
+        pageWithHistory(isPrivate).also {
+            scroll(it, 200, 600, 1_200)
+            assertSmall()
+        }
+
+    @Test
+    fun everyShortcutWorksOnTheMiniPillWhichStaysSmall() {
+        show()
+        val session = collapsedPage()
+        for (hold in MiniPillHold.entries - MiniPillHold.Off - MiniPillHold.EditAddress) {
+            val shortcut = hold.shortcut!!
+            use(BarGestures(holdMiniPill = hold))
+            assertEquals(LABELS.getValue(shortcut), miniHoldLabel())
+            mini().performTouchInput { longClick() }
+            assertDone(shortcut, session, times = 1)
+            assertSmall()
+        }
+        mini().performClick()
+        assertFull()
+    }
+
+    @Test
+    fun byDefaultHoldingTheMiniPillIsATap() {
+        show()
+        val session = collapsedPage()
+        assertNull(miniHoldLabel())
+        mini().performTouchInput { longClick() }
+        assertFull()
+        assertNothingHappened(session)
+        assertEquals(emptyList<HapticFeedbackType>(), played)
+    }
+
+    @Test
+    fun withNothingToShareTheMiniPillIsNotHeld() {
+        show(BarGestures(holdMiniPill = MiniPillHold.CopyAddress))
+        val session = pageWithHistory()
+        compose.runOnIdle {
+            session.loadUrl("data:text/plain,hello")
+            session.finishLoading(title = "")
+        }
+        scroll(session, 200, 600, 1_200)
+        assertSmall()
+        assertNull(miniHoldLabel())
+        mini().performTouchInput { longClick() }
+        assertFull()
+        assertNull(clip())
+    }
+
+    private fun assertHoldingTheMiniPillEdits(
+        session: FakeEngineSession,
+        address: String,
+    ) {
+        assertEquals("Edit address", miniHoldLabel())
+        mini().performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(HOLD_MS)
+        // Before the finger lifts, all of it selected as after a tap on the address.
+        val field = node(ADDRESS_FIELD_TAG).assertIsFocused().fetchSemanticsNode().config
+        assertEquals(address, field[SemanticsProperties.EditableText].text)
+        assertEquals(TextRange(0, address.length), field[SemanticsProperties.TextSelectionRange])
+        // Lifting it, over the field by now, is no tap: the text would no longer be selected.
+        node(ADDRESS_FIELD_TAG).performTouchInput { up() }
+        assertEquals(
+            TextRange(0, address.length),
+            node(ADDRESS_FIELD_TAG).fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange],
+        )
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(HapticFeedbackType.LongPress), played)
+            assertEquals(0, session.reloads)
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        // As after any edit.
+        node(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        assertFull()
+    }
+
+    @Test
+    fun holdingTheMiniPillCanEditTheAddress() {
+        show(BarGestures(holdMiniPill = MiniPillHold.EditAddress))
+        assertHoldingTheMiniPillEdits(collapsedPage(), url(2))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedHoldingTheMiniPillCanEditTheAddress() {
+        show(BarGestures(holdMiniPill = MiniPillHold.EditAddress), window = TABLET)
+        assertHoldingTheMiniPillEdits(collapsedPage(), url(2))
+    }
+
+    @Test
+    fun theAddressOfAPageThatCannotBeSharedCanBeEditedFromTheMiniPill() {
+        show(BarGestures(holdMiniPill = MiniPillHold.EditAddress))
+        val session = pageWithHistory()
+        compose.runOnIdle {
+            session.loadUrl("data:text/plain,hello")
+            session.finishLoading(title = "")
+        }
+        scroll(session, 200, 600, 1_200)
+        assertHoldingTheMiniPillEdits(session, "data:text/plain,hello")
+    }
+
+    @Test
+    fun aHoldOnTheMiniPillActsOnceWithOneHapticBeforeTheFingerLifts() {
+        show(BarGestures(holdMiniPill = MiniPillHold.Reload))
+        val session = collapsedPage()
+        val tab = tabs.activeTabId
+        mini().performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(HOLD_MS)
+        compose.runOnIdle {
+            assertEquals(1, session.reloads)
+            assertEquals(listOf(HapticFeedbackType.LongPress), played)
+        }
+        // Nor does the rest of the touch make it a swipe or a tap.
+        mini().performTouchInput {
+            repeat(5) { moveBy(Offset(20.dp.toPx(), 0f)) }
+            repeat(5) { moveBy(Offset(0f, -20.dp.toPx())) }
+            up()
+        }
+        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertSmall()
+        compose.runOnIdle {
+            assertEquals(1, session.reloads)
+            assertEquals(tab, tabs.activeTabId)
+            assertEquals(listOf(HapticFeedbackType.LongPress), played)
+        }
+    }
+
+    @Test
+    fun slowSwipesOnTheMiniPillAreNoHold() {
+        show(BarGestures(holdMiniPill = MiniPillHold.Reload, swipeUpHold = SwipeUp.NewTab))
+        val session = collapsedPage()
+        val tab = tabs.activeTabId
+        mini().performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -20.dp.toPx())) }
+            advanceEventTime(HOLD_MS)
+            move()
+            up()
+        }
+        compose.runOnIdle {
+            assertEquals(3, tabs.normalTabs.size)
+            assertEquals(0, session.reloads)
+            controller.closeTab(tabs.activeTabId!!)
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+            controller.selectTab(tab!!)
+        }
+        scroll(session, 1_600, 2_000)
+        assertSmall()
+
+        mini().performTouchInput { swipeRight(startX = centerX, endX = right + 200f, durationMillis = 1_500) }
+        compose.runOnIdle {
+            assertEquals(0, session.reloads)
+            assertFalse(tabs.activeTabId == tab)
+            controller.selectTab(tab!!)
+        }
+        scroll(session, 2_400, 2_800)
+        assertSmall()
+
+        mini().performTouchInput { swipeUp(startY = centerY, endY = top - 200f, durationMillis = 300) }
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+    }
+
+    @Test
+    fun aDragOnTheMiniPillWhoseGestureIsOffIsNoHold() {
+        show(BarGestures(sideSwipe = SideSwipe.Off, swipeUp = SwipeUp.Off, holdMiniPill = MiniPillHold.Reload))
+        val session = collapsedPage()
+        for (step in listOf(Offset(3f, 0f), Offset(0f, -3f))) {
+            mini().performTouchInput {
+                down(center)
+                repeat(8) { moveBy(step * density) }
+                advanceEventTime(HOLD_MS)
+                move()
+                up()
+            }
+        }
+        assertNothingHappened(session)
+        assertSmall()
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+    }
+
+    @Test
+    fun aBarThatGrowsOrShrinksUnderTheFingerDoesNothing() {
+        show(BarGestures(holdMiniPill = MiniPillHold.Reload, holdAddress = BarShortcut.Reload))
+        val session = collapsedPage()
+        mini().performTouchInput { down(center) }
+        scroll(session, 1_100, 1_000)
+        assertFull()
+        compose.mainClock.advanceTimeBy(HOLD_MS)
+        node(BAR_TAG).performTouchInput { up() }
+        assertFull()
+        assertNothingHappened(session)
+
+        node(ADDRESS_TAG).performTouchInput { down(center) }
+        scroll(session, 1_400, 1_800)
+        assertSmall()
+        compose.mainClock.advanceTimeBy(HOLD_MS)
+        mini().performTouchInput { up() }
+        assertSmall()
+        assertNothingHappened(session)
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+    }
+
+    @Test
+    fun aPrivateTabsAddressIsCopiedAsSensitiveFromTheMiniPill() {
+        show(BarGestures(holdMiniPill = MiniPillHold.CopyAddress))
+        collapsedPage(isPrivate = true)
+        mini().performTouchInput { longClick() }
+        assertEquals(url(2), clip()?.getItemAt(0)?.text)
+        assertTrue(clip()!!.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+    }
+
+    private fun assertTheMiniPillIsHeldIn(style: ExpandedBarStyle) {
+        show(BarGestures(holdMiniPill = MiniPillHold.Reload), window = TABLET) {
+            it.copy(expandedBarStyle = style, collapseStrategy = CollapseStrategy.Side)
+        }
+        val session = collapsedPage()
+        // Unfolded there is no sideways swipe, but a drag that way is no hold either.
+        mini().performTouchInput {
+            down(center)
+            repeat(8) { moveBy(Offset(4.dp.toPx(), 0f)) }
+            advanceEventTime(HOLD_MS)
+            move()
+            up()
+        }
+        compose.runOnIdle { assertEquals(0, session.reloads) }
+        assertSmall()
+        mini().performTouchInput { longClick() }
+        compose.runOnIdle { assertEquals(1, session.reloads) }
+        assertSmall()
+        mini().performClick()
+        assertFull()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theMiniPillIsHeldInOneRow() = assertTheMiniPillIsHeldIn(ExpandedBarStyle.OneRow)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theMiniPillIsHeldInTwoRows() = assertTheMiniPillIsHeldIn(ExpandedBarStyle.TwoRows)
 
     private companion object {
         const val DOUBLE_TAP_WAIT_MS = 500L

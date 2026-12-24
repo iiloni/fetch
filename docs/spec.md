@@ -197,11 +197,15 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   which goes to the private tabs, opening the first one, or back to the regular ones. Close tab closes at once, as
   the menu's row does: only the tab switcher has an undo.
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
-  `History`, `Share` or `Desktop site`. They are on the full bar in either tier, not the mini-pill, and what needs a page does
-  nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
+  `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
+  needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
 - **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page, leaves the button to its tap.
+- **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
+  can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
+  stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
+  brings it back, as does letting go of a hold while this is off or has nothing to act on.
 - **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
@@ -547,10 +551,10 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
-- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count or the menu button, holding or
+- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count, the menu button or the small bar, holding or
   double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
-  device without the phone's bar, and holding the tab count is muted while no bar of the device has one. A foldable
-  has **Unfolded gestures** below them, for the two swipes up.
+  device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
+  small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.
 - **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`
   **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,

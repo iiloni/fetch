@@ -58,6 +58,26 @@ enum class BarShortcut(
     DesktopSite("desktop_site"),
 }
 
+/**
+ * What holding the mini-pill does: any [shortcut], or editing the address, which a tap on the full bar does
+ * already. A type of its own, so that no other gesture can come to have that.
+ */
+enum class MiniPillHold(
+    val shortcut: BarShortcut?,
+) : GestureChoice {
+    Off(BarShortcut.Off),
+    EditAddress(null),
+    CopyAddress(BarShortcut.CopyAddress),
+    Reload(BarShortcut.Reload),
+    Bookmarks(BarShortcut.Bookmarks),
+    History(BarShortcut.History),
+    Share(BarShortcut.Share),
+    DesktopSite(BarShortcut.DesktopSite),
+    ;
+
+    override val id: String get() = shortcut?.id ?: "edit_address"
+}
+
 /** What pulling a page down from its top does. */
 enum class PullDown(
     override val id: String,
@@ -86,6 +106,8 @@ data class BarGestures(
     val holdAddress: BarShortcut = BarShortcut.Off,
     val doubleTapAddress: BarShortcut = BarShortcut.Off,
     val holdMenu: BarShortcut = BarShortcut.Off,
+    /** Holding what the bar shrinks to as a page scrolls. */
+    val holdMiniPill: MiniPillHold = MiniPillHold.Off,
     val pullDown: PullDown = PullDown.Refresh,
 ) {
     /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */

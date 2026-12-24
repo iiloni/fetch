@@ -109,6 +109,7 @@ class DataStoreSettingsRepositoryTest {
                     holdAddress = BarShortcut.Off,
                     doubleTapAddress = BarShortcut.Off,
                     holdMenu = BarShortcut.Off,
+                    holdMiniPill = MiniPillHold.Off,
                     pullDown = PullDown.Refresh,
                 ),
                 repository.settings.first().gestures,
@@ -125,6 +126,7 @@ class DataStoreSettingsRepositoryTest {
                     holdAddress = BarShortcut.CopyAddress,
                     doubleTapAddress = BarShortcut.DesktopSite,
                     holdMenu = BarShortcut.Reload,
+                    holdMiniPill = MiniPillHold.EditAddress,
                     pullDown = PullDown.TabSwitcher,
                 )
             repository.changeGestures { chosen }
@@ -144,6 +146,8 @@ class DataStoreSettingsRepositoryTest {
                 it[swipeUp] = "teleport"
                 it[stringPreferencesKey("gesture_side_swipe")] = "history"
                 it[stringPreferencesKey("gesture_hold_address")] = "Reload"
+                // Known, but only to the mini-pill.
+                it[stringPreferencesKey("gesture_hold_menu")] = "edit_address"
                 it[stringPreferencesKey("gesture_unfolded_swipe_up")] = "teleport"
             }
             val repository = DataStoreSettingsRepository(store)
@@ -195,6 +199,11 @@ class DataStoreSettingsRepositoryTest {
             listOf("off", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
             BarShortcut.entries.map { it.id },
         )
+        assertEquals(
+            listOf("off", "edit_address", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
+            MiniPillHold.entries.map { it.id },
+        )
+        assertEquals(BarShortcut.entries.toList(), MiniPillHold.entries.mapNotNull { it.shortcut })
         assertEquals(listOf("off", "refresh", "tab_switcher"), PullDown.entries.map { it.id })
     }
 

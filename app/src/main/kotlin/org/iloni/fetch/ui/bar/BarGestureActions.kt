@@ -42,4 +42,6 @@ class BarGestureActions(
     val doubleTapAddress: GestureAction? = null,
     /** Holding the menu button. */
     val holdMenu: GestureAction? = null,
+    /** Holding the mini-pill, which stays one unless this edits the address. */
+    val holdMiniPill: GestureAction? = null,
 )

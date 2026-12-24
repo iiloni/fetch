@@ -223,6 +223,7 @@ internal class DataStoreSettingsRepository(
             prefs.store(HOLD_ADDRESS) { it.holdAddress }
             prefs.store(DOUBLE_TAP_ADDRESS) { it.doubleTapAddress }
             prefs.store(HOLD_MENU) { it.holdMenu }
+            prefs.store(HOLD_MINI_PILL) { it.holdMiniPill }
             prefs.store(PULL_DOWN) { it.pullDown }
         }
     }
@@ -248,6 +249,7 @@ internal class DataStoreSettingsRepository(
         val HOLD_ADDRESS = stringPreferencesKey("gesture_hold_address")
         val DOUBLE_TAP_ADDRESS = stringPreferencesKey("gesture_double_tap_address")
         val HOLD_MENU = stringPreferencesKey("gesture_hold_menu")
+        val HOLD_MINI_PILL = stringPreferencesKey("gesture_hold_mini_pill")
         val PULL_DOWN = stringPreferencesKey("gesture_pull_down")
 
         /** The switch that [PULL_DOWN] was before it had choices. Read until the user makes one, never written. */
@@ -283,6 +285,7 @@ internal class DataStoreSettingsRepository(
                 holdAddress = this[HOLD_ADDRESS].toChoice(defaults.holdAddress),
                 doubleTapAddress = this[DOUBLE_TAP_ADDRESS].toChoice(defaults.doubleTapAddress),
                 holdMenu = this[HOLD_MENU].toChoice(defaults.holdMenu),
+                holdMiniPill = this[HOLD_MINI_PILL].toChoice(defaults.holdMiniPill),
                 pullDown =
                     this[PULL_DOWN].toChoice(
                         if (this[PULL_TO_REFRESH] == false) PullDown.Off else defaults.pullDown,
