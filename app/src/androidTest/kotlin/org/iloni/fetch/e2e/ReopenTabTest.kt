@@ -85,6 +85,8 @@ class ReopenTabTest {
         closeTab()
         fetch.await("the other tab is showing") { fetch.page.title == "Other" }
         fetch.leave()
+        // Out of sight, it is not stopped yet, and coming back sooner finds the tab still offered.
+        fetch.await("the tab is no longer offered") { fetch.container.browser.reopenOffer.value == null }
         fetch.comeBack()
         fetch.awaitPageShows(BLUE)
 
