@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pictures copied or shared from regular tabs (images/ImageHandover), and nothing else. -->
+<paths>
+    <cache-path
+        name="images"
+        path="shared_images/" />
+</paths>

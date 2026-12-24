@@ -198,7 +198,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the tab count** for a new tab in the mode showing.
 - **Hold a tab in the Expanded tier's strip and drag it out** to put it beside the open page (see
   *Split view*).
-- **Hold a link** for its menu (see *Links and peek previews*).
+- **Hold a link or an image** for its menu (see *Links and peek previews* and *Images*).
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
@@ -281,6 +281,36 @@ A **peek preview** shows where a link leads without leaving the page:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
 - From a private tab the preview is private too. A link copied from a private tab is marked
   sensitive, so the system's clipboard preview hides it.
+
+### Images
+
+Holding an image opens the same menu, under the image's description and address: **Open image in new
+tab** (behind the page), **Copy image**, **Copy image address**, **Save image** and **Share image**,
+which hands over the picture itself, not its address. An image that is part of its page (`data:`,
+`blob:`) has no address to open or copy, so it offers only the other three **(default)**.
+
+- **An image that is a link** has a switch at the top of the menu, **Link** and **Image**, and shows one
+  set at a time, the link's first **(default)**: both at once would fill a phone's screen.
+- **Not images here**: a video, an audio player, a drawing (`<canvas>`, inline SVG) and a picture a page
+  shows as a background do nothing when held, or offer their link's menu if they are in one. A page that
+  handles the hold itself keeps it, as for links. Held inside a peek preview, nothing is offered.
+- **The picture is asked for again**, as the engine gives out neither the one it has drawn nor its bytes
+  ([ADR 0001](decisions/0001-engine-geckoview.md)). A private tab's request stays in private browsing.
+  Cookies go along only to the page's own host, or one directly above or below it, and a site is told the
+  page's origin, never its address **(default)**. A picture that another site only gives to people
+  signed in there may therefore be refused. `file:`, `content:` and the engine's own addresses are never
+  read, a redirect cannot lead to them, and a page from the internet cannot have Fetch ask an address on
+  the user's network.
+- **What arrives decides** the type and the extension: a file's first bytes, not what the page or the
+  site calls it. Anything that is no image is refused, such as a sign-in page.
+- **Save** is a download like any other, with its question, notices and list (see *Downloads*).
+- **Copy and Share** take pictures up to 32 MB. The app that gets one may read that one alone. From a
+  regular tab it is a file in Fetch's cache, deleted with the history, or at the first launch a day or more later. From a private
+  tab it is only ever in memory, marked sensitive on the clipboard, and gone when private browsing
+  ends, so it can no longer be pasted then **(default)**.
+- A picture that takes over a second says so, and one that cannot be had says why in a toast, leaving
+  nothing behind. A share still on its way is dropped once its tab is no longer on screen,
+  in either pane of split view, and a regular tab's copy or share when the history is cleared.
 
 ### Scroll collapse
 
@@ -392,8 +422,9 @@ Two sheets opened from the menu:
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
   Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
-  and finished downloads). Either clears cached site icons, but for the sites of open tabs
-  and pinned shortcuts, which are never cleared themselves **(default)**.
+  and finished downloads). Either also clears pictures kept for sharing and cached site
+  icons, but for the icons of open tabs' and pinned shortcuts' sites. Open tabs and pinned
+  shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers

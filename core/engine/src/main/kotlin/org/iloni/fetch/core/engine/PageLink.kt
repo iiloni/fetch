@@ -6,9 +6,6 @@ data class PageLink(
     val url: String,
     /** The link's text, or its picture's description; empty when it has neither. */
     val text: String = "",
-    /** Where the finger was, in the window's pixels. */
-    val x: Float = 0f,
-    val y: Float = 0f,
 ) {
     /** Whether it opens in a tab, rather than only in another app (`mailto:`). */
     val isWeb: Boolean get() = LinkKind.of(url) == LinkKind.Web
@@ -21,21 +18,21 @@ data class PageLink(
 internal fun pageLinkOf(
     uri: String?,
     text: String?,
-    x: Float = 0f,
-    y: Float = 0f,
 ): PageLink? {
     val url = uri?.trim().orEmpty()
     if (url.isEmpty() || LinkKind.of(url) == LinkKind.Engine) return null
-    val label =
-        text
-            .orEmpty()
-            .replace(WHITESPACE, " ")
-            .trim()
-            .take(MAX_LINK_TEXT)
-    return PageLink(url, label, x, y)
+    return PageLink(url, heldText(text))
 }
+
+/** What a page calls something the user held, on one line. */
+internal fun heldText(text: String?): String =
+    text
+        .orEmpty()
+        .replace(WHITESPACE, " ")
+        .trim()
+        .take(MAX_HELD_TEXT)
 
 private val WHITESPACE = Regex("\\s+")
 
 /** A link can wrap a whole article; its first words are enough to tell which one it is. */
-private const val MAX_LINK_TEXT = 200
+private const val MAX_HELD_TEXT = 200

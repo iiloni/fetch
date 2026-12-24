@@ -40,6 +40,9 @@ import org.iloni.fetch.downloads.DownloadStorage
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.MediaStoreDownloads
 import org.iloni.fetch.downloads.SystemDownloadManager
+import org.iloni.fetch.images.ImageActions
+import org.iloni.fetch.images.ImageHandover
+import org.iloni.fetch.images.copyImage
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
 import org.iloni.fetch.ui.ThemeChoice
@@ -121,6 +124,7 @@ class AppContainer(
                         .collect {
                             downloadManager.forgetPrivate()
                             downloadNotifications.forgetPrivate()
+                            images.forgetPrivate()
                         }
                 }
             }
@@ -153,6 +157,20 @@ class AppContainer(
             repository = downloads,
             scope = appScope,
         ).also { manager -> appScope.launch { manager.refresh() } }
+    }
+
+    /** Pictures on their way to other apps, by the clipboard or a share. */
+    private val imageHandover by lazy { ImageHandover(appContext) }
+
+    /** Saves, copies and shares the images held in pages (spec: Images). */
+    val images: ImageActions by lazy {
+        appScope.launch { imageHandover.tidy() }
+        ImageActions(
+            scope = appScope,
+            handover = imageHandover,
+            copy = { copyImage(appContext, it) },
+            onDownload = { downloadManager.request(it) },
+        )
     }
 
     /** The downloads' notifications, and the service that keeps them running (spec: Downloads). */
@@ -195,6 +213,7 @@ class AppContainer(
                                     .map { it.url },
                         )
                     },
+                    clearImages = { images.clear() },
                     onCleared = { browser.siteData.refresh() },
                 ) { engine.clearBrowsingData() },
         )

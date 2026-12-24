@@ -192,9 +192,11 @@ kept until it is covered when both are of the same mode and the page can be blur
 `SurfaceView`); opened from the bar over a new tab page of the same mode, the page stays put; the switcher, drawn above it, lets it through in the same shape (`underNewTab`), a tab
 that was open before comes in the same way (without the engine's blank surface, `PageStage`'s `newTabArriving`), the
 engine's warm-up waits for it, and with reduced motion it only fades in), the private-tab confirmation before a link leaves
-for an app (`AppLinkDialog`), what a held link offers (`ui/peek`: `LinkMenu`, thick glass at the finger:
+for an app (`AppLinkDialog`), what a held link or image offers (`ui/peek`: `LinkMenu`, thick glass at the finger:
 peek, new tab, split view in Expanded, copy and share, with only the last two for a link that is no web
-page) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
+page; for an image new tab, copy, copy address, save and share, without the addresses for a `data:` or `blob:` one; an image
+that is a link has both sets under a switch, one at a time, the menu's top staying where it is; `ImageHandoverHost` has the
+toasts and opens the share sheet) and the link preview (`PeekSheet`: a live page in a glass sheet with its own header, closed by
 button, scrim, Back, a swipe down on the header or a pull at the page's top, or kept as a tab, or as a
 split pane, by handing over its session, so nothing reloads).
 Text fields that can show in private
@@ -280,7 +282,10 @@ downloads are never named), whose `DownloadService`, a `dataSync` foreground ser
 process running and awake while `FetchDownloadManager.isSaving`, and `MediaSessionBridge`, which follows the tab
 `MediaPlaybackTracker` (one in `AppContainer`, shared with the bar's controls; `pauseAll` when the audio is lost) picks into a platform `MediaSession`, a media notification
 (`MediaActionReceiver` for its buttons; a private tab's media shows a generic title) and
-audio focus. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
+audio focus. `ImageActions` (`images/`, one in `AppContainer`) saves a held image through
+`FetchDownloadManager.request` and copies or shares it through `ImageHandover`, at most 32 MB: a regular tab's as a file under
+`cacheDir/shared_images` behind `ImageFileProvider`, deleted at the first launch a day or more later (`tidy`) or with the browsing data, and a private
+tab's in memory alone (`PrivateImages`, given out by `PrivateImageProvider` through a proxy file descriptor) until private browsing ends. The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys, camera,
 microphone and location for sites the user allows, picture-in-picture for the
 activity, and notifications and the foreground service for downloads. The app icon switcher (`appicon/`: `AppIcon`, `AppIcons`) switches the launcher entry:
 the manifest's `MAIN`/`LAUNCHER` filter is on three `activity-alias`es of `MainActivity`
@@ -305,7 +310,7 @@ in `TabThumbnailStore` (cache files for regular tabs, memory only for private on
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
 holds the split view (`openInSplit`, `swapSplit`, `setSplitRatio`, `exitSplit`; the focused pane is the
-active tab, `pairedSession` the other's) and held links (`LinkPeeks`: `linkMenu` and `peek`, a session
+active tab, `pairedSession` the other's) and held links and images (`LinkPeeks`: `linkMenu` and `peek`, a session
 that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
@@ -388,7 +393,10 @@ one's most common shade, and `pageSideColor` the page's background from its side
 and pictures keep clear of), find in page (`findState`,
 `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's
 `SessionFinder`, keeping only the latest answer), open `target=_blank` links as new-tab
-requests, report a link the user holds (`EngineEvent.LinkLongPressed` with a `PageLink`), hand over the text selected in the page (`selection`, a
+requests, report a link or image the user holds (`EngineEvent.LongPressed` with a `PageHold`: a `PageLink`, a `PageImage` or both),
+fetch a held image's picture (`loadImage`, by `PageImageLoader` over `GeckoWebExecutor` in the session's browsing mode: cookies only
+to the page's own host or one above or below it, the page's origin as referrer, every redirect checked by `isLoadableImage`, and a
+`DownloadRequest` named and typed by its first bytes, `ImageFormat`), hand over the text selected in the page (`selection`, a
 `PageSelection`, while `setOffersSelectionActions`; `GeckoSelectionDelegate` leaves fields, and everything otherwise, to GeckoView's
 own floating toolbar, `FetchGeckoView.selectionToolbar`) and report
 visits (never for private sessions). A response the engine will not

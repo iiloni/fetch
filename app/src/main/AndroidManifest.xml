@@ -174,5 +174,24 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_file_paths" />
         </provider>
+
+        <!--
+            Let the app the user copies or shares a page's image to read that image alone: a regular
+            tab's from a cache directory of its own, a private tab's from memory.
+        -->
+        <provider
+            android:name=".images.ImageFileProvider"
+            android:authorities="${applicationId}.images"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/image_file_paths" />
+        </provider>
+        <provider
+            android:name=".images.PrivateImageProvider"
+            android:authorities="${applicationId}.private_images"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

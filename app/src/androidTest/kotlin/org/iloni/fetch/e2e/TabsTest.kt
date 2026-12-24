@@ -52,11 +52,11 @@ class TabsTest {
         fetch.open(site.url("/check"))
         assertEquals("regular tabs share theirs", "regular=1", cookiesSentTo("/check"))
 
-        openPrivateTab()
-        goTo(site.url("/check"))
+        fetch.openPrivateTab()
+        fetch.goTo(site, site.url("/check"))
         assertNull("a private tab has none of theirs", cookiesSentTo("/check"))
-        goTo(site.url("/private"))
-        goTo(site.url("/check"))
+        fetch.goTo(site, site.url("/private"))
+        fetch.goTo(site, site.url("/check"))
         assertEquals("a private tab has its own", "private=1", cookiesSentTo("/check"))
         assertTrue(fetch.page.isPrivate)
 
@@ -66,25 +66,6 @@ class TabsTest {
         fetch.await("the regular tab asks for the page") { site.requestsFor("/check").size > visits }
         assertEquals("a regular tab has none of a private one's", "regular=1", cookiesSentTo("/check"))
     }
-
-    private fun openPrivateTab() {
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.menu_new_private_tab))
-        fetch.awaitShown(fetch.labelled(R.string.new_tab_private_title))
-    }
-
-    /** Types [url] into the address bar of the tab showing. */
-    private fun goTo(url: String) {
-        val visits = site.requests.size
-        fetch.tap(addressPill())
-        fetch.type(fetch.described(R.string.address_field), url)
-        fetch.tap(fetch.described(R.string.address_go))
-        fetch.await("$url is asked for") { site.requests.size > visits }
-        fetch.awaitPage(url)
-    }
-
-    private fun addressPill(): BySelector =
-        if (fetch.page.isBlank) fetch.labelled(R.string.address_placeholder) else fetch.labelled("localhost")
 
     private fun tabCount(count: Int): BySelector = fetch.described(fetch.plural(R.plurals.bar_tab_count, count))
 
