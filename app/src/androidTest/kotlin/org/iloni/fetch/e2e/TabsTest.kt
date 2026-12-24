@@ -1,7 +1,9 @@
 package org.iloni.fetch.e2e
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
@@ -66,6 +68,40 @@ class TabsTest {
         fetch.await("the regular tab asks for the page") { site.requestsFor("/check").size > visits }
         assertEquals("a regular tab has none of a private one's", "regular=1", cookiesSentTo("/check"))
     }
+
+    /** The engine keeps a blank page of its own under Fetch's, which is white. */
+    @Test
+    fun aFingerTakesTheNewTabPageIntoTheSwitcherAsItLooks() {
+        fetch.open(site.page("/first", "First", "First page"))
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.menu_settings))
+        // The dock, which has the name of the page showing, opens the list of them.
+        fetch.tap(By.clickable(true).hasDescendant(fetch.labelled(R.string.settings_page_search)))
+        fetch.tap(fetch.labelled(R.string.settings_page_toolbar))
+        fetch.tap(fetch.labelled(R.string.settings_swipe_up))
+        fetch.tap(fetch.labelled(R.string.settings_drag_to_tabs))
+        fetch.goBack()
+        fetch.openPrivateTab()
+        // A new tab waits for an address. The page itself is what ends that.
+        fetch.tapPage(0.5f, 0.2f)
+        fetch.awaitShown(fetch.described(R.string.bar_menu))
+
+        val before = middle()
+        assertTrue("the page is no white one", before.none(::isWhite))
+        fetch.dragUpFrom(fetch.labelled(R.string.address_placeholder), by = 0.15f) {
+            fetch.await("the page is on its way") { middle() != before }
+            fetch.staysTrue("the page looks as it did", durationMs = 1_000) { middle().none(::isWhite) }
+        }
+        fetch.awaitShown(fetch.described(R.string.tabs_done))
+    }
+
+    /** What the display shows down the middle of the page. */
+    private fun middle(): List<Int> {
+        val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return (screen.height / 5 until screen.height / 2 step 8).map { screen.getPixel(screen.width / 2, it) }
+    }
+
+    private fun isWhite(color: Int) = minOf(Color.red(color), Color.green(color), Color.blue(color)) > 0xF8
 
     private fun tabCount(count: Int): BySelector = fetch.described(fetch.plural(R.plurals.bar_tab_count, count))
 

@@ -4,7 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -43,6 +47,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
@@ -1053,3 +1059,16 @@ internal data class PageInsets(
     val top: Int = 0,
     val right: Int = 0,
 )
+
+/** As FetchTopSafeArea keeps the page: below the status bar and clear of what is beside it. */
+@Composable
+internal fun pageInsets(): PageInsets {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val sides = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+    return PageInsets(
+        left = sides.getLeft(density, direction),
+        top = WindowInsets.systemBarsIgnoringVisibility.getTop(density),
+        right = sides.getRight(density, direction),
+    )
+}

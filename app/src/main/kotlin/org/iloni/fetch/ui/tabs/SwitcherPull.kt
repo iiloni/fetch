@@ -14,12 +14,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.engine.PagePull
@@ -361,14 +363,30 @@ internal fun rememberSwitcherPull(): SwitcherPull {
     return remember { SwitcherPull(density) }.also { it.density = density }
 }
 
-/** Keeps a recording of the page inside for the hero of a [pull] to show, while there is one. */
+/**
+ * Keeps a recording of the page inside for the hero of a [pull] to show, while there is one. The hero stands where a
+ * web page does, so a page that runs on under the system's bars is recorded without its [beyond].
+ */
 @Composable
-internal fun Modifier.recordedFor(pull: SwitcherPull): Modifier {
+internal fun Modifier.recordedFor(
+    pull: SwitcherPull,
+    beyond: PageInsets = PageInsets(),
+): Modifier {
     val layer = rememberGraphicsLayer()
+    val within = rememberGraphicsLayer()
     return drawWithContent {
         if (pull.recordsPage) {
             layer.record { this@drawWithContent.drawContent() }
-            pull.page = layer
+            if (beyond == PageInsets()) {
+                pull.page = layer
+            } else {
+                val width = layer.size.width - beyond.left - beyond.right
+                val height = layer.size.height - beyond.top
+                within.record(size = IntSize(width.coerceAtLeast(0), height.coerceAtLeast(0))) {
+                    translate(-beyond.left.toFloat(), -beyond.top.toFloat()) { drawLayer(layer) }
+                }
+                pull.page = within
+            }
             drawLayer(layer)
         } else {
             drawContent()

@@ -512,8 +512,23 @@ fun BrowserScreen(
             isLoading = page.isLoading,
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
+    // The tab has a page on the way whose session has not reported it yet (a link from another app).
+    val onItsWay = tabs.activeTab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
+    var openingFailed by remember(tabs.activeTabId, onItsWay) { mutableStateOf(false) }
+    LaunchedEffect(tabs.activeTabId, onItsWay) {
+        if (onItsWay == null) return@LaunchedEffect
+        // One that never starts (an address the engine cannot read) leaves the new tab page.
+        delay(OPENING_TIMEOUT_MS)
+        openingFailed = true
+    }
+    val openingUrl = onItsWay.takeUnless { openingFailed }
+    // Until saved tabs are back, the screen does not know yet whether a page is coming.
+    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
     val switcherPull = rememberSwitcherPull()
     switcherPull.canRecord = renderBackend.supportsBackdropBlur && !FetchTheme.motion.reducedMotion
+    // It has no picture to stand in for it, and one still coming in has its own way to go.
+    val newTabPageFollows =
+        showNewTabPage && tabs.activeTab != null && switcherPull.canRecord && !newTab.isRunning
     val pullToTabs =
         rememberPullToTabs(
             state = switcherPull,
@@ -522,7 +537,7 @@ fun BrowserScreen(
             // Only from the page at rest: a finger that holds a link or selects text goes on to drag. Which
             // gestures do it is up to the user, and to the page's surface and the bar, which have them.
             enabled =
-                !page.isBlank &&
+                (!page.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
                     !menuOpen && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null,
             onStart = {
@@ -561,19 +576,7 @@ fun BrowserScreen(
         }
     }
     FullScreenSystemBars(page.isFullScreen)
-    // The tab has a page on the way whose session has not reported it yet (a link from another app).
-    val onItsWay = tabs.activeTab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
-    var openingFailed by remember(tabs.activeTabId, onItsWay) { mutableStateOf(false) }
-    LaunchedEffect(tabs.activeTabId, onItsWay) {
-        if (onItsWay == null) return@LaunchedEffect
-        // One that never starts (an address the engine cannot read) leaves the new tab page.
-        delay(OPENING_TIMEOUT_MS)
-        openingFailed = true
-    }
-    val openingUrl = onItsWay.takeUnless { openingFailed }
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
-    // Until saved tabs are back, the screen does not know yet whether a page is coming.
-    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
     RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
     // stacked: the new page then shows at once, under its cover until it has drawn.
@@ -657,7 +660,11 @@ fun BrowserScreen(
             hasPage = !showNewTabPage && !shownPage.isBlank,
             pageColor = pageColors?.let { it.veryTop ?: it.background },
         )
-    SideEffect { switcherPull.statusBarColor = pageColors?.let { it.veryTop ?: it.background } }
+    val newTabPageColor = with(FetchTheme.colors) { if (tabs.isPrivate) privateSurface else background }
+    SideEffect {
+        switcherPull.statusBarColor =
+            if (showNewTabPage) newTabPageColor else pageColors?.let { it.veryTop ?: it.background }
+    }
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
@@ -905,7 +912,8 @@ fun BrowserScreen(
                     pictureInPicture = pictureInPicture,
                     onPull = {
                         if (browserSettings.gestures.pullDown == PullDown.TabSwitcher) {
-                            pullToTabs.onPull(it)
+                            // Under Fetch's own new tab page there is none to pull.
+                            !page.isBlank && pullToTabs.onPull(it)
                         } else {
                             pull.onPull(it.down)
                             false

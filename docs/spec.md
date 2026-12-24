@@ -230,8 +230,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
     sideways first still changes tab, goes through the history or scrolls the strip, whatever it does after **(default)**.
   - Letting go past 96 dp, marked by a haptic, or with a flick, opens the switcher; short of that, on the way back down, with
     a second finger or with Back, the page returns **(default)**.
-  - Where no page can follow, on the new tab page, with reduced motion or with text selected in the page, it is a plain
-    `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
+  - The new tab page follows as a web page does. Where no page can, with reduced motion or with text selected in the page, it
+    is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that

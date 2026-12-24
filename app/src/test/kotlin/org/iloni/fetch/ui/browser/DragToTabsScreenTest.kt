@@ -315,6 +315,30 @@ class DragToTabsScreenTest {
         compose.runOnIdle { assertEquals("held, it has its own", 4, controller.tabs.value.normalTabs.size) }
     }
 
+    @Test
+    fun theNewTabPageFollowsAsAnyOther() {
+        show()
+        threeTabs()
+        for (isPrivate in listOf(false, true)) {
+            compose.runOnIdle { controller.openTab(isPrivate = isPrivate) }
+            compose.waitForIdle()
+            val tab = activeTab
+            lift(up = 60)
+            val near = hero()!!
+            node(BAR_TAG).performTouchInput { moveBy(Offset(0f, -100.dp.toPx())) }
+            assertTrue(hero()!!.width < near.width)
+            node(BAR_TAG).performTouchInput { moveBy(Offset(0f, 150.dp.toPx())) }
+            letGo()
+            assertFalse("back on the page", exists(TAB_SWITCHER_TAG))
+            lift(up = 160)
+            letGo()
+            assertTrue(exists(TAB_SWITCHER_TAG))
+            assertEquals(tab, activeTab)
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+        }
+    }
+
     // Where the page cannot follow
 
     private fun assertOnlyLettingGoOpens() {
@@ -322,15 +346,6 @@ class DragToTabsScreenTest {
         assertFalse(exists(TAB_SWITCHER_TAG))
         letGo()
         assertTrue(exists(TAB_SWITCHER_TAG))
-    }
-
-    @Test
-    fun onTheNewTabPageLettingGoOpensTheSwitcher() {
-        show()
-        threeTabs()
-        compose.runOnIdle { controller.openTab() }
-        compose.waitForIdle()
-        assertOnlyLettingGoOpens()
     }
 
     @Test
