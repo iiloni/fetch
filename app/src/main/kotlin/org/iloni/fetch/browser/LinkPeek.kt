@@ -93,16 +93,16 @@ internal class LinkPeeks(
     }
 
     /**
-     * Only the web is previewed: anything else belongs to another app or to the page itself. With [from], the
-     * session whose page has the link, the site is asked as if it had been followed there, and told where that
-     * was if [sendsReferrer].
+     * Only the web is previewed: anything else belongs to another app or to the page itself. The site is asked as
+     * if the link had been followed in [from], the session whose page has it, and told where that was if
+     * [sendsReferrer] ([EngineSession.loadLink]).
      */
     fun open(
         url: String,
         sourceTabId: String,
         isPrivate: Boolean,
         origin: Rect? = null,
-        from: EngineSession? = null,
+        from: EngineSession?,
         sendsReferrer: Boolean = true,
     ) {
         dismissMenu()
@@ -116,7 +116,7 @@ internal class LinkPeeks(
                 session.events.collect { event -> onEvent(session, isPrivate, event) }
             }
         mutablePeek.value = LinkPeek(sourceTabId, isPrivate, url, session, origin)
-        if (from != null) session.loadLink(url, from, sendsReferrer) else session.loadUrl(url)
+        session.loadLink(url, from, sendsReferrer)
     }
 
     /** Closes the peek the user is done with, its page staying in sight for as long as it takes to leave. */
@@ -177,13 +177,14 @@ internal class LinkPeeks(
         when (event) {
             // A preview opens nothing of its own: where its links lead shows in the preview.
             is EngineEvent.OpenInNewTab -> {
-                if (LinkKind.of(event.url) == LinkKind.Web) session.loadUrl(event.url)
+                event.session?.close()
+                if (LinkKind.of(event.url) == LinkKind.Web) session.followOwn(event.url, event.pageUrl)
             }
 
             is EngineEvent.ExternalAppLink -> {
                 event.link.fallbackUrl
                     ?.takeIf { LinkKind.of(it) == LinkKind.Web }
-                    ?.let(session::loadUrl)
+                    ?.let { session.followOwn(it, event.pageUrl) }
             }
 
             is EngineEvent.DownloadRequested -> {
@@ -199,6 +200,12 @@ internal class LinkPeeks(
             }
         }
     }
+
+    /** Follows a link to [url] in the session's own page, or in another site's frame there without a [pageUrl]. */
+    private fun EngineSession.followOwn(
+        url: String,
+        pageUrl: String?,
+    ) = loadLink(url, from = this, sendsReferrer = pageUrl != null)
 
     private companion object {
         /** Longer than any way out takes (`PeekWindow`). */

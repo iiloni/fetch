@@ -263,7 +263,7 @@ internal fun sharesCookies(
 }
 
 /** `https://example.com/` for any address there; null for no web page. */
-private fun originOf(pageUrl: String): String? {
+internal fun originOf(pageUrl: String): String? {
     if (LinkKind.of(pageUrl) != LinkKind.Web) return null
     val page = Uri.parse(pageUrl)
     val authority = page.encodedAuthority?.substringAfterLast('@')?.takeIf { it.isNotEmpty() } ?: return null

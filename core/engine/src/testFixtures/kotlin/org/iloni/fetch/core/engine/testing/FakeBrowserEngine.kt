@@ -267,6 +267,7 @@ class FakeEngineSession(
 
     override fun loadUrl(url: String) {
         loadedUrls += url
+        isLink = false
         linkedFrom = null
         if (!reportsLoads) return
         open(EngineNavigation(url, isDirect = true))
@@ -278,17 +279,30 @@ class FakeEngineSession(
 
     override fun loadLink(
         url: String,
-        from: EngineSession,
+        from: EngineSession?,
         sendsReferrer: Boolean,
     ) {
         loadUrl(url)
+        isLink = true
         linkedFrom = from
-        toldReferrer = sendsReferrer
+        toldReferrer = from != null && sendsReferrer
     }
+
+    /** Whether the last load was a page's link ([loadLink]) rather than the user's own address ([loadUrl]). */
+    var isLink = false
+        private set
 
     /** Whether the last [loadLink] was to say where the link was. */
     var toldReferrer = false
         private set
+
+    /** What [setOpensWindows] last said. */
+    var opensWindows = false
+        private set
+
+    override fun setOpensWindows(opens: Boolean) {
+        opensWindows = opens
+    }
 
     /** What [setOffersLinkPreviews] last said. */
     var offersLinkPreviews = false
@@ -611,8 +625,18 @@ class FakeEngineSession(
         mutableState.update { it.copy(media = transform(it.media)) }
     }
 
-    /** The user follows a `target="_blank"` link to [url]. */
-    fun openInNewTab(url: String) = emit(EngineEvent.OpenInNewTab(url))
+    /**
+     * The user follows a `target="_blank"` link to [url] in the page, or without a [pageUrl] in another site's
+     * frame there. The engine loads it itself in [window], if given one.
+     */
+    fun openInNewTab(
+        url: String,
+        pageUrl: String? = state.value.url,
+        window: FakeEngineSession? = null,
+    ) {
+        window?.open(EngineNavigation(url, hasUserGesture = true))
+        emit(EngineEvent.OpenInNewTab(url, pageUrl, window))
+    }
 
     /** The user holds a finger on a link, an image or both. */
     fun longPress(hold: PageHold) = emit(EngineEvent.LongPressed(hold))
@@ -636,7 +660,10 @@ class FakeEngineSession(
     }
 
     /** The user follows a link that belongs to another app. */
-    fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))
+    fun followExternalLink(
+        link: ExternalLink,
+        pageUrl: String? = state.value.url,
+    ) = emit(EngineEvent.ExternalAppLink(link, pageUrl))
 
     /** True unless a test empties the surface: most have no use for the engine's delay. */
     private val mutableSurfacePainted = MutableStateFlow(true)
