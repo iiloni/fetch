@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -17,6 +18,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -333,6 +337,31 @@ class DragToTabsScreenTest {
     fun withReducedMotionLettingGoOpensTheSwitcher() {
         show(reducedMotion = true)
         threeTabs()
+        assertOnlyLettingGoOpens()
+    }
+
+    @Test
+    fun withTextSelectedInThePageLettingGoOpensTheSwitcher() {
+        show()
+        threeTabs()
+        compose.runOnIdle { pages[1].select("some words") }
+        compose.waitForIdle()
+        assertOnlyLettingGoOpens()
+    }
+
+    /** Android's own gesture starts there, and would take the page away again. */
+    @Test
+    fun fromAndroidsGestureAreaLettingGoOpensTheSwitcher() {
+        show()
+        threeTabs()
+        compose.runOnUiThread {
+            val gestures = WindowInsetsCompat.Type.mandatorySystemGestures()
+            // Tall enough to have all of the bar in it.
+            val insets = WindowInsetsCompat.Builder().setInsets(gestures, Insets.of(0, 0, 0, 1_000)).build()
+            val host = compose.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            ViewCompat.dispatchApplyWindowInsets(host, insets)
+        }
+        compose.waitForIdle()
         assertOnlyLettingGoOpens()
     }
 
