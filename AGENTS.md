@@ -666,12 +666,13 @@ host-wide slot pool shared with the companion repos, at most two Fetch runs at o
 
 ## Shipping and operating
 
-There are no releases yet. The signing secrets are configured; the release workflows stay off
-until the owner sets `RELEASES_ENABLED` ([docs/releases.md](docs/releases.md), which
-also fixes the asset names and `fetch-release.json` the self-updater reads); the self-updater
-([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md)) finds nothing to install
-until a release is published. Publishing anything, pushing tags, running the tag or promote workflows, creating
-repository secrets or variables and changing repository settings each require specific owner
-approval. Collect credentials only through private secret entry, never chat; never commit
-signing keys. `./scripts/release.sh` only tags locally and prints changelogs; pushing a tag
-publishes.
+Releases are on: `RELEASES_ENABLED` is `true` and the signing secrets are configured, so the tag,
+promote and release workflows really publish, and installed preview and stable apps offer what
+they publish as an update ([ADR 0005](docs/decisions/0005-release-pipeline-and-self-updater.md)).
+[GitHub Releases](https://github.com/iiloni/fetch/releases) (`gh release list`) shows what is out
+on each channel; [docs/releases.md](docs/releases.md) describes the pipeline and fixes the asset
+names and `fetch-release.json` the self-updater reads. Publishing anything, pushing tags, running
+the tag or promote workflows, creating repository secrets or variables and changing repository
+settings each require specific owner approval. Collect credentials only through private secret
+entry, never chat; never commit signing keys. `./scripts/release.sh` only tags locally and prints
+changelogs; pushing a tag publishes.

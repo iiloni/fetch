@@ -4,8 +4,10 @@ Fetch publishes signed Android APKs, with SHA-256 checksums and a small release 
 [GitHub Releases](https://github.com/iiloni/fetch/releases). The pipeline is the companion apps'
 (Catch, Throw, Bounce) without their server image ([ADR 0005](decisions/0005-release-pipeline-and-self-updater.md)).
 
-**Publishing is off.** Every workflow below stops before it builds, tags or publishes anything
-until the owner completes the [one-time setup](#one-time-setup) and sets `RELEASES_ENABLED`.
+**Publishing is on.** The [one-time setup](#one-time-setup) is done and `RELEASES_ENABLED` is
+`true`, so running Tag release or Promote release, or pushing a `v*` tag, publishes to everyone who
+has that channel installed. Each needs the owner's specific approval. Setting the variable to
+anything else turns publishing off again.
 
 ## Channels and versions
 
@@ -83,9 +85,10 @@ too. Debug builds compress them for faster installs.
 
 ## One-time setup
 
-Fetch is public. No signing secret, release variable or repository setting was configured when
-the workflows were added, and adding them changed none. Each step is the owner's; an agent
-needs the owner's specific approval for each and collects nothing through chat.
+This is done for `iiloni/fetch`; the steps remain as the reference for a new key or repository.
+Do not repeat step 1 for this one: installed apps only take updates signed with the key they have.
+Each step is the owner's; an agent needs the owner's specific approval for each and collects
+nothing through chat.
 
 1. Create and back up a persistent signing key outside every checkout, with JDK 21:
 
@@ -123,7 +126,7 @@ needs the owner's specific approval for each and collects nothing through chat.
 
    The Release workflow decodes the key into an owner-only temporary file, builds without
    Gradle's configuration and build caches, and removes the file even after a failure.
-3. To enable publishing, set the **repository Actions variable** `RELEASES_ENABLED=true`.
+3. To turn publishing on, set the **repository Actions variable** `RELEASES_ENABLED=true`.
    Unset, or any other value (`TRUE` included), stops Release before it builds and makes Tag
    release and Promote release fail before they tag. No personal access token is needed:
    scoped `GITHUB_TOKEN` permissions create tags and releases and request CI.
@@ -134,9 +137,6 @@ needs the owner's specific approval for each and collects nothing through chat.
 6. For the [GeckoView bump](#geckoview-security-updates): allow GitHub Actions to create pull
    requests (*Settings › Actions › General › Workflow permissions*). Without it the workflow
    pushes its branch and fails at opening the PR.
-
-Opening or merging the change that added this does not release, push a tag, create a secret or
-change a setting.
 
 ## Workflows and recovery
 
