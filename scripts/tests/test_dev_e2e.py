@@ -69,6 +69,8 @@ case "$*" in
         printf '%s\r\nOK\r\n' "${FAKE_AVD_NAME:-$name}"
         ;;
     "shell getprop sys.boot_completed") echo 1 ;;
+    # What was installed, by what the build wrote.
+    "install "*) cat "${!#}" >>"$FAKE_LOG/installed.log" ;;
     "shell pm path "*) echo "package:/data/app/${FAKE_REPLACED:+$RANDOM$RANDOM}/base.apk" ;;
     "shell dumpsys connectivity") echo "Active default network: none" ;;
     # A dialog that is there until its app is stopped.
@@ -91,6 +93,10 @@ END
         ;;
     "shell am force-stop com.example.launcher") touch "$FAKE_LOG/stopped" ;;
     *"-e log true"*)
+        if [[ -n ${FAKE_TEST_GATE:-} ]]; then
+            touch "$FAKE_TEST_GATE.reached"
+            until [[ -e $FAKE_TEST_GATE ]]; do sleep 0.02; done
+        fi
         for test in one two; do
             printf 'INSTRUMENTATION_STATUS: class=org.iloni.fetch.e2e.PageTest\nINSTRUMENTATION_STATUS: test=%s\n' "$test"
             echo "INSTRUMENTATION_STATUS_CODE: 1"
@@ -110,6 +116,10 @@ esac
 FAKE_GRADLEW = r"""#!/usr/bin/env bash
 shift 2
 echo "${ANDROID_SERIAL:-none} $*" >>"$FAKE_LOG/gradle.log"
+if [[ -n ${FAKE_BUILD_GATE:-} ]]; then
+    touch "$FAKE_BUILD_GATE.reached"
+    until [[ -e $FAKE_BUILD_GATE ]]; do sleep 0.02; done
+fi
 [[ -z ${FAKE_BUILD_FAILS:-} ]] || exit 1
 root=$(cd "$(dirname "$0")" && pwd)
 for kind in dev/debug androidTest/dev/debug; do
@@ -117,7 +127,7 @@ for kind in dev/debug androidTest/dev/debug; do
     mkdir -p "$out"
     id=${FAKE_APPLICATION_ID:-org.iloni.fetch.dev}
     echo "{\"applicationId\": \"$id\", \"elements\": [{\"outputFile\": \"app.apk\"}]}" >"$out/output-metadata.json"
-    touch "$out/app.apk"
+    echo "$kind ${FAKE_BUILD:-}" >"$out/app.apk"
 done
 """
 
@@ -171,10 +181,11 @@ class EndToEndTest(unittest.TestCase):
             "FETCH_TEST_SLOTS": "1",
             "FETCH_PROC": str(self.proc),
             "FETCH_E2E_KVM": str(self.tmp / "kvm"),
+            "FETCH_LOOK": "0.1",
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }
-        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_BUILD_MEMORY_MB"):
+        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
             self.env.pop(name, None)
         self.addCleanup(self.end_emulators)
 
@@ -186,7 +197,10 @@ class EndToEndTest(unittest.TestCase):
 
     def end_emulators(self):
         for pid in self.processes():
-            os.kill(pid, signal.SIGKILL)
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
     def processes(self) -> list[int]:
         """The emulators running, and their helpers."""
@@ -208,7 +222,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertLessEqual(len(serials), 1)
         for line in self.log("gradle.log"):
             serial, *arguments = line.split(" ")
-            self.assertRegex(serial, r"^emulator-55\d\d$")
+            self.assertEqual(serial, "emulator-none")
             tasks = [argument for argument in arguments if not argument.startswith("-")]
             self.assertTrue(tasks and all(task.startswith(":app:assembleDevDebug") for task in tasks), tasks)
         # The next run may well get another port.
@@ -332,12 +346,46 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(process.wait(timeout=30), 0, output.read_text())
         self.assert_nothing_is_left()
 
-    def test_a_run_that_has_built_says_so_in_its_slot(self):
+    def held(self) -> set[str]:
+        locks = [*self.turn.glob("*.lock"), *(self.repo / ".git").glob("fetch-*.lock")]
+        return {lock.name for lock in locks if subprocess.run(["flock", "-n", str(lock), "true"]).returncode}
+
+    def test_builds_have_everything_they_need_while_a_test_runs(self):
         process = self.start(FAKE_TEST_HANGS="1")
         self.wait_until(lambda: (self.tmp / "testing").exists(), "a test runs")
-        self.assertRegex((self.turn / "slot-1.lock").read_text(), rf"^e2e \(built\) in {self.repo} since \d\d:\d\d$")
+        self.assertEqual(self.held(), {"fetch-emulator.lock", "slot-emulator.lock", "fetch-e2e.lock"})
+        self.assertRegex((self.turn / "slot-emulator.lock").read_text(), rf"^e2e \(built\) in {self.repo} since \d\d:\d\d$")
         os.killpg(process.pid, signal.SIGTERM)
         process.wait(timeout=30)
+
+    def test_on_github_the_emulator_boots_while_the_app_builds(self):
+        gate = self.tmp / "gate"
+        process = self.start(GITHUB_ACTIONS="true", FAKE_BUILD_GATE=str(gate))
+        self.wait_until(lambda: "The emulator is up" in (self.tmp / "output.log").read_text(), "it boots")
+        self.assertTrue(self.tmp.joinpath("gate.reached").exists())
+        self.assertEqual(self.log("installed.log"), [])
+        gate.touch()
+        self.assertEqual(process.wait(timeout=30), 0, (self.tmp / "output.log").read_text())
+        self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_elsewhere_no_emulator_starts_before_the_app_is_built(self):
+        gate = self.tmp / "gate"
+        process = self.start(FAKE_BUILD_GATE=str(gate))
+        self.wait_until(lambda: self.tmp.joinpath("gate.reached").exists(), "it builds")
+        self.assertEqual(self.held() & {"fetch-emulator.lock", "slot-emulator.lock"}, set())
+        gate.touch()
+        self.assertEqual(process.wait(timeout=30), 0)
+        output = (self.tmp / "output.log").read_text()
+        self.assertLess(output.index("Built after "), output.index("Starting an emulator"))
+
+    def test_a_failed_build_leaves_a_kept_emulator_alone(self):
+        self.assertEqual(self.e2e("--keep").returncode, 0)
+        kept = sorted(self.processes())
+        self.assertIn("The build failed.", self.e2e("--keep", FAKE_BUILD_FAILS="1").stderr)
+        self.assertEqual(sorted(self.processes()), kept)
+        self.assertIn("Using the emulator kept by an earlier run", self.e2e().stdout)
+        self.assert_nothing_is_left()
 
     def test_an_interrupted_run_cleans_up(self):
         for sent in (signal.SIGINT, signal.SIGTERM):
@@ -377,7 +425,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(len(self.log("emulator.log")), 4)
         self.assert_nothing_is_left()
 
-    def test_a_run_waits_for_any_other_emulator_before_it_joins_the_queue(self):
+    def test_a_run_that_waits_for_another_emulator_holds_up_no_build(self):
         other = self.proc / "4000000"
         other.mkdir()
         (other / "stat").write_text("4000000 (qemu) S " + " ".join(str(n) for n in range(4, 30)))
@@ -386,9 +434,8 @@ class EndToEndTest(unittest.TestCase):
         process = self.start()
         output = self.tmp / "output.log"
         self.wait_until(lambda: "Waiting for another emulator to stop (by-hand" in output.read_text(), "it waits")
-        # Every other repo waits behind whoever holds the shared gate or a slot.
-        locks = sorted(path.name for path in self.turn.glob("*.lock"))
-        self.assertEqual(locks, ["fetch-emulator-queue.lock", "fetch-emulator.lock"])
+        # The turn itself it has only for the moments when it looks.
+        self.assertEqual(self.held() - {"fetch-emulator.lock"}, {"fetch-emulator-queue.lock", "fetch-e2e.lock"})
         self.assertEqual(self.log("emulator.log"), [])
 
         shutil.rmtree(other)
