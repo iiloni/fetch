@@ -68,7 +68,7 @@ class LinkPreviewTest {
             site.page(
                 "/sign-in",
                 "Signed in",
-                "<script>for (const kind of ['Strict', 'Lax']) " +
+                "Welcome<script>for (const kind of ['Strict', 'Lax']) " +
                     "document.cookie = `${"$"}{kind}=1; path=/; SameSite=${"$"}{kind}`</script>",
             )
         fetch.open(signIn.replace("localhost", "127.0.0.1"))

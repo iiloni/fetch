@@ -32,19 +32,20 @@ class PeekDragTest {
     @Test
     fun aDragCutShortLetsTheWindowGoBackToItsPlace() {
         lateinit var window: FloatingWindow
-        var canDrag by mutableStateOf(true)
+        var onDismiss by mutableStateOf({})
         compose.setContent {
             val scope = rememberCoroutineScope()
             window = remember { FloatingWindow(scope, { 0f }, startsOpen = true).also { it.rest = REST } }
-            val drags = if (canDrag) Modifier.dragsAway(window, { Offset.Zero }, onDismiss = {}) else Modifier
-            Box(Modifier.size(200.dp).testTag("controls").then(drags))
+            Box(Modifier.size(200.dp).testTag("controls").dragsAway(window, { Offset.Zero }, onDismiss))
         }
         compose.onNodeWithTag("controls").performTouchInput {
             down(center)
             repeat(4) { moveBy(Offset(0f, 20f)) }
         }
         compose.runOnIdle { assertNotEquals(REST, window.pose.bounds) }
-        canDrag = false
+        // Starts the gesture over, without a word to the one under way.
+        val before = onDismiss
+        onDismiss = { before() }
         compose.waitForIdle()
         assertEquals(REST, window.pose.bounds)
     }
