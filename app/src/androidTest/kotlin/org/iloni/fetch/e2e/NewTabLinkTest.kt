@@ -1,5 +1,6 @@
 package org.iloni.fetch.e2e
 
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
@@ -101,7 +102,7 @@ class NewTabLinkTest {
             site.page(
                 "/",
                 "First",
-                "<button class='all' onclick=\"open('/next')\">Open</button>" +
+                "<button class='all' onclick=\"window.open('/next')\">Open</button>" +
                     "<script>addEventListener('message', ({ data }) => fetch('/heard?' + data))</script>",
                 STYLE,
             ),
@@ -138,13 +139,10 @@ class NewTabLinkTest {
         fetch.holdPage(0.5f, 0.3f, fetch.labelled(R.string.link_peek))
         fetch.tap(fetch.labelled(R.string.link_peek))
         val browser = fetch.container.browser
-        fetch.await("the preview is drawn") {
-            val session = browser.peek.value?.session
-            session?.state?.value?.title == "Previewed" && session.surfacePainted.value
-        }
+        // Grown to its full size: the page around it is dimmed.
+        fetch.awaitPageShows(GRAY)
         assertEquals("a held link's own page", here, site.requestsFor("/previewed").single().headers["referer"])
-        // Until the preview has come to rest, a tap may miss the page in it.
-        fetch.tap(fetch.labelled("Next"))
+        fetch.tapPage(0.5f, 0.3f)
         fetch.await("the link is followed") {
             browser.peek.value
                 ?.session
@@ -235,6 +233,8 @@ class NewTabLinkTest {
     private fun elsewhere(url: String) = url.replace("localhost", "127.0.0.1")
 
     private companion object {
+        /** What [STYLE] draws a link in. */
+        val GRAY = Color.rgb(0xDD, 0xDD, 0xDD)
         const val STYLE =
             ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD; font-size: 32px }"
     }
