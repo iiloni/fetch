@@ -27,8 +27,8 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
-import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -218,7 +218,7 @@ class DownloadsOnBarScreenTest {
 
     @Test
     fun theMenuButtonIsHeldBesideANoticeAndTheRing() {
-        show { it.copy(gestures = BarGestures(holdMenu = BarShortcut.Reload)) }
+        show { it.copy(gestures = BarGestures(holdMenu = MenuHold.Reload)) }
         save()
         await { exists(DOWNLOAD_NOTICE_TAG) }
         val reloads = engine.session.reloads

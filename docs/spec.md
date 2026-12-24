@@ -245,7 +245,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
+- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing or any of what holding the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
@@ -253,7 +253,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
   stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
-- **Pull down the page**: `Refresh` **(default)**, `Show all tabs` or `Off`. With **Show all tabs** the page itself goes into
+- **Pull down the page**: `Refresh` **(default)**, `Drag to all tabs` or `Off`. With **Drag to all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
     other tabs' cards come in around it and the pill turns into the switcher's dock.

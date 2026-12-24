@@ -63,6 +63,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
@@ -297,12 +298,14 @@ class SettingsScreenTest {
         for (choice in BarShortcut.entries - off + off) {
             choose(SETTINGS_HOLD_ADDRESS_TAG, choice)
             choose(SETTINGS_DOUBLE_TAP_TAG, choice)
-            choose(SETTINGS_HOLD_MENU_TAG, choice)
             compose.runOnIdle {
                 assertEquals(choice, current.gestures.holdAddress)
                 assertEquals(choice, current.gestures.doubleTapAddress)
-                assertEquals(choice, current.gestures.holdMenu)
             }
+        }
+        for (choice in MenuHold.entries.reversed()) {
+            choose(SETTINGS_HOLD_MENU_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.holdMenu) }
         }
         for (choice in MiniPillHold.entries.reversed()) {
             choose(SETTINGS_HOLD_MINI_PILL_TAG, choice)
@@ -316,12 +319,32 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun theTwoGesturesThatDragThePageToTheTabsAreCalledTheSame() {
+        show()
+        page(SettingsPage.Toolbar)
+        choose(SETTINGS_PULL_DOWN_TAG, PullDown.TabSwitcher)
+        row(SETTINGS_PULL_DOWN_TAG).assertTextContains("Drag to all tabs")
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
+        row(SETTINGS_SWIPE_UP_TAG).assertTextContains("Drag to all tabs")
+    }
+
+    @Test
+    fun onlyTheMenuButtonOffersANewTabHeld() {
+        show()
+        page(SettingsPage.Toolbar)
+        choose(SETTINGS_HOLD_MENU_TAG, MenuHold.NewTab)
+        row(SETTINGS_HOLD_MENU_TAG).assertTextContains("New tab")
+        row(SETTINGS_HOLD_ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_ADDRESS_TAG, MenuHold.NewTab)).assertDoesNotExist()
+    }
+
+    @Test
     fun holdingTheSmallBarStepsAsideForHide() {
         show()
         page(SettingsPage.Toolbar)
         row(SETTINGS_HOLD_MENU_TAG).performClick()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, MiniPillHold.EditAddress)).assertDoesNotExist()
-        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, BarShortcut.Off)).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, MenuHold.Off)).performClick()
         choose(SETTINGS_HOLD_MINI_PILL_TAG, MiniPillHold.EditAddress)
         row(collapseTag(CollapseStrategy.Hide)).performClick()
         row(SETTINGS_HOLD_MINI_PILL_TAG)

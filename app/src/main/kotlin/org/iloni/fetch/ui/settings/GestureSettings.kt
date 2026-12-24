@@ -13,6 +13,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
@@ -177,9 +178,9 @@ internal fun MenuHoldRow(
     tag: String = SETTINGS_HOLD_MENU_TAG,
 ) = GestureRow(
     title = title,
-    options = BarShortcut.entries,
+    options = MenuHold.entries,
     selected = gestures.holdMenu,
-    label = { it.label },
+    label = { it.shortcut?.label ?: R.string.menu_new_tab },
     tag = tag,
 ) { choice -> onChange { it.copy(holdMenu = choice) } }
 
@@ -235,7 +236,7 @@ private val SwipeUp.label: Int
     get() =
         when (this) {
             SwipeUp.TabSwitcher -> R.string.bar_show_tabs
-            SwipeUp.DragToTabs -> R.string.settings_swipe_up_drag
+            SwipeUp.DragToTabs -> R.string.settings_drag_to_tabs
             SwipeUp.NewTab -> R.string.menu_new_tab
             SwipeUp.EditAddress -> R.string.settings_swipe_up_edit
             SwipeUp.ToggleRows -> R.string.settings_swipe_up_rows
@@ -272,7 +273,7 @@ private val PullDown.label: Int
         when (this) {
             PullDown.Off -> R.string.settings_gesture_off
             PullDown.Refresh -> R.string.pull_refresh
-            PullDown.TabSwitcher -> R.string.bar_show_tabs
+            PullDown.TabSwitcher -> R.string.settings_drag_to_tabs
         }
 
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"

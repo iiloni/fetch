@@ -97,7 +97,11 @@ internal fun barGestureActions(
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
         holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
-        holdMenu = barShortcut(gestures.holdMenu, actions, controller, hooks),
+        holdMenu =
+            when (val shortcut = gestures.holdMenu.shortcut) {
+                null -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
+                else -> barShortcut(shortcut, actions, controller, hooks)
+            },
         holdMiniPill =
             when (val shortcut = gestures.holdMiniPill.shortcut) {
                 // Needs no page, as a tap on the full bar's address does not.

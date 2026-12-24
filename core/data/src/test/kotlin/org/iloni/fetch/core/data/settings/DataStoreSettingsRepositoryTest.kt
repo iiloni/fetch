@@ -108,7 +108,7 @@ class DataStoreSettingsRepositoryTest {
                     holdTabCount = TabCountHold.NewTab,
                     holdAddress = BarShortcut.Off,
                     doubleTapAddress = BarShortcut.Off,
-                    holdMenu = BarShortcut.Off,
+                    holdMenu = MenuHold.Off,
                     holdMiniPill = MiniPillHold.Off,
                     pullDown = PullDown.Refresh,
                 ),
@@ -125,7 +125,7 @@ class DataStoreSettingsRepositoryTest {
                     holdTabCount = TabCountHold.SwitchMode,
                     holdAddress = BarShortcut.CopyAddress,
                     doubleTapAddress = BarShortcut.DesktopSite,
-                    holdMenu = BarShortcut.Reload,
+                    holdMenu = MenuHold.NewTab,
                     holdMiniPill = MiniPillHold.EditAddress,
                     pullDown = PullDown.TabSwitcher,
                 )
@@ -227,6 +227,11 @@ class DataStoreSettingsRepositoryTest {
             MiniPillHold.entries.map { it.id },
         )
         assertEquals(BarShortcut.entries.toList(), MiniPillHold.entries.mapNotNull { it.shortcut })
+        assertEquals(
+            listOf("off", "new_tab", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site"),
+            MenuHold.entries.map { it.id },
+        )
+        assertEquals(BarShortcut.entries.toList(), MenuHold.entries.mapNotNull { it.shortcut })
         assertEquals(listOf("off", "refresh", "tab_switcher"), PullDown.entries.map { it.id })
         assertEquals(
             listOf(
@@ -325,7 +330,7 @@ class DataStoreSettingsRepositoryTest {
 
             // Another gesture's choice leaves it off, and one of its own turns it on again.
             store.edit { it[switch] = false }
-            repository.changeGestures { it.copy(holdMenu = BarShortcut.Reload) }
+            repository.changeGestures { it.copy(holdMenu = MenuHold.Reload) }
             assertEquals(PullDown.Off, pullDown())
             for (choice in PullDown.entries) {
                 repository.changeGestures { it.copy(pullDown = choice) }

@@ -103,7 +103,7 @@ Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill stay
 switcher, which the Expanded pill also offers as a "Show all tabs" action; the Expanded
 strip takes the same swipe up, claiming it before its list can scroll; holding the tab count opens a new tab in the mode showing.
 Sideways swipes through the history instead have `HistorySwipes` lean the page through the system Back's `BackPreview`,
-with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, and the menu button held, each for a `BarShortcut`, and the mini-pill held for a `MiniPillHold`, those and Edit address, collapsed still after all but that), Find in page (query field, `3/12`
+with an arrow, `HistorySwipeCue`, from the edge it leaves; the address can also be held or double-tapped, each for a `BarShortcut`, the menu button held for a `MenuHold` and the mini-pill held for a `MiniPillHold`, those and Edit address, collapsed still after all but that), Find in page (query field, `3/12`
 count, previous / next, close; a tab switch, a new page or address, Back or close ends it
 and clears the highlights), scroll collapse (`ScrollCollapse`, followed per frame by `BarCollapse`, whose only snapshot
 state is whether the bar is collapsed, with `ScrollCollapsePolicy.of` turning the Expand only on
