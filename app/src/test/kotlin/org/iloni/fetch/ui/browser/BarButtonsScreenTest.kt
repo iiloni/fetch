@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -35,7 +36,9 @@ import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -195,8 +198,14 @@ class BarButtonsScreenTest {
     }
 
     @Test
-    fun holdingAButtonOnlyNamesIt() {
+    fun withoutAHoldAButtonOnlyNamesItself() {
         show(BarButtons(after = listOf(BarAction.Reload)))
+        compose.runOnIdle {
+            settings.current.value =
+                settings.current.value.copy(
+                    gestures = BarGestures().withButtonHold(BarAction.Reload, ButtonHold.Off),
+                )
+        }
         val session = load()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
@@ -221,7 +230,8 @@ class BarButtonsScreenTest {
         }
         compose.waitForIdle()
         compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
-        button(BarAction.Forward).assertIsNotEnabled()
+        // Dimmed, it can still be held.
+        button(BarAction.Forward).assertHasNoClickAction()
     }
 
     @Test

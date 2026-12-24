@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,11 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,12 +83,16 @@ import kotlinx.coroutines.delay
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.holds
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.actions.icon
 import org.iloni.fetch.ui.actions.isDirectional
+import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.roomForButtons
@@ -94,7 +103,8 @@ import kotlin.math.sign
 /**
  * The toolbar editor (spec: Buttons on the bar): a live preview of the bar in either tier, the
  * Expanded tier's layout, and the bar's buttons over a tray of the actions still in the menu, moved
- * between the two by holding and dragging, or by a tap. Only a device that [foldsBetweenTiers] has both to
+ * between the two by holding and dragging, or by a tap, which on the bar also offers what holding the
+ * button does ([HoldCard]). Only a device that [foldsBetweenTiers] has both to
  * choose from, starting with the [tier] the window has; any other has the bar of its own.
  */
 @Composable
@@ -204,7 +214,7 @@ internal fun BarEditorPage(
                     modifier = Modifier.testTag(BAR_EDITOR_COUNT_TAG),
                 )
             }
-            BarBoard(state)
+            BarBoard(state) { button -> HoldCard(button, settings.gestures, actions.onGestures) }
         }
         SettingsGroup {
             SettingsActionRow(
@@ -218,9 +228,15 @@ internal fun BarEditorPage(
     }
 }
 
-/** The bar as a board to arrange its buttons on, over the tray of the others, laid out by [barEditorPlan]. */
+/**
+ * The bar as a board to arrange its buttons on, over the tray of the others, laid out by [barEditorPlan].
+ * Between them is the [card] of the button that was tapped.
+ */
 @Composable
-private fun BarBoard(state: BarEditorState) {
+private fun BarBoard(
+    state: BarEditorState,
+    card: @Composable (BarAction) -> Unit,
+) {
     val spacing = FetchTheme.spacing
     val typography = FetchTheme.typography
     val hintHeight = maxOf(spacing.pillHeight, typography.bodySmall.lines(2) + spacing.lg)
@@ -244,7 +260,7 @@ private fun BarBoard(state: BarEditorState) {
         LaunchedEffect(state, sizes) { state.cancel() }
         state.sizes = sizes
         // Laid out anew it is simply there, so what is on its way starts over with the sizes.
-        key(state, sizes) { BarBoardContent(state, sizes, hintHeight, headingHeight) }
+        key(state, sizes) { BarBoardContent(state, sizes, hintHeight, headingHeight, card) }
     }
 }
 
@@ -254,12 +270,13 @@ private fun BarBoardContent(
     sizes: BarEditorSizes,
     hintHeight: Dp,
     headingHeight: Dp,
+    card: @Composable (BarAction) -> Unit,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
     val density = LocalDensity.current
-    val plan = barEditorPlan(state.buttons, sizes)
+    val plan = barEditorPlan(state.buttons, sizes, state.cardRoom)
     val isHeld = state.held != null
     // The page keeps its length under a finger that is dragging, so that it does not scroll away.
     val lifted = remember(isHeld) { plan.height }
@@ -269,6 +286,7 @@ private fun BarBoardContent(
         label = "editorHeight",
     )
     val barHeight by animateFloatAsState(plan.barHeight, motion.bar(), label = "editorBar")
+    val cardRoom by animateFloatAsState(state.cardRoom, motion.bar(), label = "editorCard")
     val address by animateRectAsState(plan.address, motion.bar(), label = "editorAddress")
 
     Box(
@@ -312,9 +330,15 @@ private fun BarBoardContent(
                 text = stringResource(R.string.bar_editor_tray),
                 style = FetchTheme.typography.label,
                 color = colors.contentMuted,
-                modifier = Modifier.height(headingHeight).padding(horizontal = spacing.lg).semantics { heading() },
+                modifier =
+                    Modifier
+                        .offset { IntOffset(0, cardRoom.roundToInt()) }
+                        .height(headingHeight)
+                        .padding(horizontal = spacing.lg)
+                        .semantics { heading() },
             )
         }
+        HoldCardPlace(state, top = { barHeight.roundToInt() + hintHeight.roundToPx() }, card)
         val cell = with(density) { plan.trayCellWidth.toDp() }
         val cellHeight = with(density) { sizes.trayCellHeight.toDp() }
         for (action in BarAction.entries) {
@@ -545,6 +569,84 @@ private fun BarHint(
     }
 }
 
+/** Where the [card] of the button that was tapped is, fading as it comes and goes, and brought into view. */
+@Composable
+private fun HoldCardPlace(
+    state: BarEditorState,
+    top: Density.() -> Int,
+    card: @Composable (BarAction) -> Unit,
+) {
+    val motion = FetchTheme.motion
+    val spacing = FetchTheme.spacing
+    AnimatedContent(
+        targetState = state.selected,
+        transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null },
+        label = "editorHold",
+        modifier = Modifier.fillMaxWidth().offset { IntOffset(0, top()) },
+    ) { button ->
+        if (button == null) return@AnimatedContent
+        val view = remember { BringIntoViewRequester() }
+        val isShown = button == state.selected
+        val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
+        Box(
+            Modifier
+                .bringIntoViewRequester(view)
+                // One on its way out no longer says how tall the card is.
+                .onSizeChanged { if (isShown) state.cardHeight = it.height.toFloat() }
+                .padding(bottom = spacing.lg),
+        ) { card(button) }
+        // Clear of the dock too, and no further: a short screen still shows the bar above it.
+        LaunchedEffect(view, isShown) {
+            if (isShown) {
+                withFrameNanos {}
+                view.bringIntoView(Rect(0f, 0f, 1f, state.cardHeight + clearance))
+            }
+        }
+    }
+}
+
+/**
+ * What holding [button] does, to choose as in the gesture settings. The tab count's and the menu's are the
+ * very same settings as there. One button for every form of the bar, so it is not the layout's.
+ */
+@Composable
+private fun HoldCard(
+    button: BarAction,
+    gestures: BarGestures,
+    onChange: (change: (BarGestures) -> BarGestures) -> Unit,
+) {
+    SettingsGroup {
+        when (button) {
+            BarAction.Tabs -> {
+                TabCountHoldRow(gestures, onChange, title = R.string.bar_editor_hold, tag = BAR_EDITOR_HOLD_TAG)
+            }
+
+            BarAction.Menu -> {
+                MenuHoldRow(gestures, onChange, title = R.string.bar_editor_hold, tag = BAR_EDITOR_HOLD_TAG)
+            }
+
+            else -> {
+                val hold = gestures.buttonHold(button)
+                val holds = button.holds
+                GestureRow(
+                    title = R.string.bar_editor_hold,
+                    options = holds.ifEmpty { listOf(ButtonHold.Off) },
+                    selected = hold,
+                    label = { it.label },
+                    tag = BAR_EDITOR_HOLD_TAG,
+                    detail =
+                        when {
+                            holds.isEmpty() -> R.string.bar_editor_hold_none
+                            hold == ButtonHold.Off -> R.string.bar_editor_hold_off
+                            else -> null
+                        },
+                    enabled = holds.isNotEmpty(),
+                ) { choice -> onChange { it.withButtonHold(button, choice) } }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HintButton(
     icon: ImageVector,
@@ -650,6 +752,7 @@ internal const val BAR_EDITOR_HINT_TAG = "bar_editor_hint"
 internal const val BAR_EDITOR_EARLIER_TAG = "bar_editor_earlier"
 internal const val BAR_EDITOR_LATER_TAG = "bar_editor_later"
 internal const val BAR_EDITOR_REMOVE_TAG = "bar_editor_remove"
+internal const val BAR_EDITOR_HOLD_TAG = "bar_editor_hold"
 internal const val BAR_EDITOR_RESET_TAG = "bar_editor_reset"
 internal const val BAR_EDITOR_PREVIEW_TAG = "bar_editor_preview"
 
@@ -675,6 +778,9 @@ private const val WRITE_WAIT_MS = 1_000L
 /** Near the top is the title's pill, and near the bottom the dock, which take their part of these. */
 private val SCROLL_ZONE_TOP = 120.dp
 private val SCROLL_ZONE_BOTTOM = 160.dp
+
+/** What the dock takes of the screen's end, with a little air. */
+private val CARD_CLEARANCE = 112.dp
 private val SCROLL_SLOP = 24.dp
 private val SCROLL_SPEED = 720.dp
 private const val NANOS_PER_SECOND = 1_000_000_000f

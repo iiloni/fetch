@@ -143,8 +143,8 @@ class MainActivity : ComponentActivity() {
                         downloads = container.downloadManager,
                         downloadNotices = downloadNotices,
                         media = container.mediaTracker,
-                        onOpenSettings = {
-                            settingsOpenPage = SettingsPage.First
+                        onOpenSettings = { page ->
+                            settingsOpenPage = page
                             settingsOpen = true
                         },
                         covered = settingsOpen && !inPictureInPicture,

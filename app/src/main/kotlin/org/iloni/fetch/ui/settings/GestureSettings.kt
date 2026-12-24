@@ -73,15 +73,7 @@ internal fun GestureSettings(
             tag = SETTINGS_SWIPE_UP_HOLD_TAG,
         ) { choice -> onChange { it.copy(swipeUpHold = choice) } }
         SettingsDivider()
-        GestureRow(
-            title = R.string.settings_hold_tab_count,
-            options = TabCountHold.entries,
-            selected = gestures.holdTabCount,
-            label = { it.label },
-            tag = SETTINGS_HOLD_TAB_COUNT_TAG,
-            detail = R.string.settings_hold_tab_count_none.takeIf { !hasTabCount },
-            enabled = hasTabCount,
-        ) { choice -> onChange { it.copy(holdTabCount = choice) } }
+        TabCountHoldRow(gestures, onChange, isThere = hasTabCount)
         SettingsDivider()
         GestureRow(
             title = R.string.settings_hold_address,
@@ -100,13 +92,7 @@ internal fun GestureSettings(
             detail = R.string.settings_double_tap_delay.takeIf { gestures.doubleTapAddress != BarShortcut.Off },
         ) { choice -> onChange { it.copy(doubleTapAddress = choice) } }
         SettingsDivider()
-        GestureRow(
-            title = R.string.settings_hold_menu,
-            options = BarShortcut.entries,
-            selected = gestures.holdMenu,
-            label = { it.label },
-            tag = SETTINGS_HOLD_MENU_TAG,
-        ) { choice -> onChange { it.copy(holdMenu = choice) } }
+        MenuHoldRow(gestures, onChange)
         SettingsDivider()
         GestureRow(
             title = R.string.settings_hold_mini_pill,
@@ -160,12 +146,46 @@ private fun UnfoldedGestures(
     }
 }
 
+/** What holding the tab count does, muted while no bar has one. The toolbar editor's card has the same setting. */
+@Composable
+internal fun TabCountHoldRow(
+    gestures: BarGestures,
+    onChange: (change: (BarGestures) -> BarGestures) -> Unit,
+    @StringRes title: Int = R.string.settings_hold_tab_count,
+    tag: String = SETTINGS_HOLD_TAB_COUNT_TAG,
+    isThere: Boolean = true,
+) = GestureRow(
+    title = title,
+    options = TabCountHold.entries,
+    selected = gestures.holdTabCount,
+    label = { it.label },
+    tag = tag,
+    detail = R.string.settings_hold_tab_count_none.takeIf { !isThere },
+    enabled = isThere,
+) { choice -> onChange { it.copy(holdTabCount = choice) } }
+
+/** What holding the menu button does, likewise. */
+@Composable
+internal fun MenuHoldRow(
+    gestures: BarGestures,
+    onChange: (change: (BarGestures) -> BarGestures) -> Unit,
+    @StringRes title: Int = R.string.settings_hold_menu,
+    tag: String = SETTINGS_HOLD_MENU_TAG,
+) = GestureRow(
+    title = title,
+    options = BarShortcut.entries,
+    selected = gestures.holdMenu,
+    label = { it.label },
+    tag = tag,
+) { choice -> onChange { it.copy(holdMenu = choice) } }
+
 /** Says where all tabs are, once no swipe up shows them. */
 private fun tabsElsewhere(vararg swipes: SwipeUp): Int? =
     R.string.settings_swipe_up_tabs_elsewhere.takeIf { SwipeUp.TabSwitcher !in swipes }
 
+/** One gesture, or button, and its choices: a row of a [SettingsGroup]. */
 @Composable
-private fun <T : GestureChoice?> GestureRow(
+internal fun <T : GestureChoice?> GestureRow(
     @StringRes title: Int,
     options: List<T>,
     selected: T,
@@ -216,6 +236,7 @@ private val TabCountHold.label: Int
             TabCountHold.NewPrivateTab -> R.string.menu_new_private_tab
             TabCountHold.CloseTab -> R.string.menu_close_tab
             TabCountHold.SwitchMode -> R.string.settings_hold_tab_count_mode
+            TabCountHold.Off -> R.string.settings_gesture_off
         }
 
 @get:StringRes

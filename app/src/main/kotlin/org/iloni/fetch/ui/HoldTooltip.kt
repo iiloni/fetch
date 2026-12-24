@@ -2,7 +2,11 @@ package org.iloni.fetch.ui
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,20 +26,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.core.design.rememberFetchPopover
+import org.iloni.fetch.ui.bar.GestureAction
 import kotlin.math.roundToInt
 
 /** A button that says what it does while it is held, and for a moment after, or under a mouse. */
@@ -98,36 +110,137 @@ class HoldTooltipState {
     internal var named by mutableStateOf<Named?>(null)
 }
 
-/** [holdToName] for a button called [label], whose name shows in [tooltips]. */
+/**
+ * [holdToName] for a button called [label], whose name shows in [tooltips]. With a [hold], holding it does
+ * that instead, and says so where nothing else would; its name still shows under a mouse. If it is not
+ * [namedByHold] either, a hold is a tap like any other. A [hold] needs no [enabled] tap: it is all there is
+ * to a button without one.
+ */
 @Composable
 internal fun Modifier.holdToName(
     tooltips: HoldTooltipState,
     label: String,
     enabled: Boolean = true,
+    hold: GestureAction? = null,
+    namedByHold: Boolean = hold == null,
     onClick: () -> Unit,
 ): Modifier {
     val button =
         remember {
             object {
                 var place: LayoutCoordinates? = null
+
+                /** Whether this press can be a hold. */
+                var holds = false
             }
         }
 
     fun forget() {
         if (tooltips.named?.button === button) tooltips.named = null
     }
-    val hold =
+
+    fun say(text: String) {
+        val place = button.place?.takeIf { it.isAttached } ?: return forget()
+        tooltips.named = HoldTooltipState.Named(button, text, place.boundsInRoot())
+    }
+    // Set as a hold is done, and said until its button is let go rather than the name.
+    val done = remember { mutableStateOf<String?>(null) }
+    val naming =
         rememberHoldToName { show ->
-            val place = button.place?.takeIf { it.isAttached }
-            if (show && place != null) {
-                tooltips.named = HoldTooltipState.Named(button, label, place.boundsInRoot())
+            if (show) {
+                say(done.value ?: label)
             } else {
+                done.value = null
                 forget()
             }
         }
+    // Under a mouse that is still there, the name comes back.
+    LaunchedEffect(naming.held) {
+        if (naming.held || done.value == null) return@LaunchedEffect
+        done.value = null
+        if (tooltips.named?.button === button) say(label)
+    }
     // A button that goes takes its name along.
     DisposableEffect(tooltips) { onDispose { forget() } }
-    return onPlaced { button.place = it }.holdToName(hold, enabled, onClick)
+    val haptics = FetchTheme.haptics
+    val perform =
+        hold?.let {
+            {
+                haptics.holdArm()
+                it.onPerform()
+                it.done?.let { text ->
+                    done.value = text
+                    naming.held = true
+                    // Under a mouse its name shows already.
+                    say(text)
+                }
+                Unit
+            }
+        }
+    val latestPerform by rememberUpdatedState(perform)
+    val pressed by naming.interactions.collectIsPressedAsState()
+    // As it was when the finger came down: a hold can leave itself nothing more to do, and a button that
+    // stopped taking holds there would let go of the touch, for the bar to swipe with.
+    if (!pressed) button.holds = perform != null
+    val placed = onPlaced { button.place = it }
+    return when {
+        perform == null && namedByHold -> {
+            placed.holdToName(naming, enabled, onClick)
+        }
+
+        perform != null && !enabled -> {
+            placed.holdOnly(naming.interactions, hold.label, perform)
+        }
+
+        else -> {
+            placed.combinedClickable(
+                interactionSource = naming.interactions,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                hapticFeedbackEnabled = false,
+                onLongClickLabel = hold?.label,
+                onLongClick = if (button.holds) ({ latestPerform?.invoke() }) else null,
+                onClick = onClick,
+            )
+        }
+    }
+}
+
+/** A button that can only be held: a tap on it has nothing to do now, which assistive technology is told. */
+@Composable
+private fun Modifier.holdOnly(
+    interactions: MutableInteractionSource,
+    label: String?,
+    onHold: () -> Unit,
+): Modifier {
+    val latestOnHold by rememberUpdatedState(onHold)
+    val unavailable = stringResource(R.string.button_unavailable)
+    return semantics(mergeDescendants = true) {
+        role = Role.Button
+        stateDescription = unavailable
+        onLongClick(label) {
+            latestOnHold()
+            true
+        }
+    }.hoverable(interactions)
+        .indication(interactions, LocalIndication.current)
+        .pointerInput(interactions) {
+            detectTapGestures(
+                onPress = { at ->
+                    val press = PressInteraction.Press(at)
+                    interactions.emit(press)
+                    var end: PressInteraction = PressInteraction.Cancel(press)
+                    try {
+                        if (tryAwaitRelease()) end = PressInteraction.Release(press)
+                    } finally {
+                        // Also for a button that changes or goes under the finger.
+                        interactions.tryEmit(end)
+                    }
+                },
+                onLongPress = { latestOnHold() },
+            )
+        }
 }
 
 /**

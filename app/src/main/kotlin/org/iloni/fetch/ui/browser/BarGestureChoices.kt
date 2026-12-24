@@ -6,16 +6,20 @@ import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
+import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.ui.actions.BrowserAction
+import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.bar.BarGestureActions
 import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.PillSwipeFollower
 import org.iloni.fetch.ui.bar.SideSwipes
+import org.iloni.fetch.ui.settings.SettingsPage
 
 /** What the bar's gestures do beyond the controller's own calls. */
 internal class GestureHooks(
@@ -31,6 +35,16 @@ internal class GestureHooks(
     /** From one row to two, or back, while the bar showing is one that has them. */
     val rows: GestureAction?,
     val onCopyAddress: () -> Unit,
+    /** Past the cache, while there is a page: one still on its way to a blank tab would be lost to it. */
+    val onHardReload: (() -> Unit)?,
+    /** Opens a sheet for a hold, which has given its haptic, with the keyboard up for a [search] if asked. */
+    val onOpenSheet: (sheet: LibrarySheet, search: Boolean) -> Unit,
+    /** Bookmarks the page, while there is one that is not bookmarked. */
+    val onBookmark: (() -> Unit)?,
+    val onOpenDownloadsFolder: () -> Unit,
+    /** Dark web pages, on or off, while the app is dark. */
+    val darkPages: GestureAction?,
+    val onOpenSettings: ((SettingsPage) -> Unit)?,
     /** Move with a swipe between tabs, and with one through the history. */
     val tabFollower: PillSwipeFollower,
     val historyFollower: PillSwipeFollower,
@@ -43,6 +57,8 @@ internal class GestureHooks(
 @Composable
 internal fun barGestureActions(
     gestures: BarGestures,
+    /** The user's buttons on the bar showing. */
+    buttons: BarButtons,
     unfolded: Boolean,
     tabs: BrowserTabsState,
     actions: Map<BarAction, BrowserAction>,
@@ -85,6 +101,13 @@ internal fun barGestureActions(
 
                 else -> barShortcut(shortcut, actions, controller, hooks)
             },
+        holdButtons =
+            buildMap {
+                for (button in buttons.all) {
+                    val hold = gestures.buttonHold(button)
+                    if (hold != ButtonHold.Off) put(button, buttonHold(hold, tabs, actions, controller, hooks))
+                }
+            },
     )
 
 @Composable
@@ -112,7 +135,7 @@ private fun tabCountHold(
     tabs: BrowserTabsState,
     controller: BrowserController,
     hooks: GestureHooks,
-): GestureAction =
+): GestureAction? =
     when (hold) {
         TabCountHold.NewTab -> {
             GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
@@ -128,19 +151,125 @@ private fun tabCountHold(
         }
 
         TabCountHold.SwitchMode -> {
-            val toPrivate = !tabs.isPrivate
-            GestureAction(
-                stringResource(if (toPrivate) R.string.gesture_show_private else R.string.gesture_show_regular),
-            ) {
-                // The first private tab opens as every new tab does, with the address ready.
-                if (toPrivate && tabs.privateTabs.isEmpty()) {
-                    hooks.onNewTab(true)
-                } else {
-                    controller.switchPrivateMode(toPrivate)
-                }
-            }
+            switchMode(tabs, controller, hooks)
+        }
+
+        TabCountHold.Off -> {
+            null
         }
     }
+
+@Composable
+private fun switchMode(
+    tabs: BrowserTabsState,
+    controller: BrowserController,
+    hooks: GestureHooks,
+): GestureAction {
+    val toPrivate = !tabs.isPrivate
+    return GestureAction(
+        stringResource(if (toPrivate) R.string.gesture_show_private else R.string.gesture_show_regular),
+        onPerform = {
+            // The first private tab opens as every new tab does, with the address ready.
+            if (toPrivate && tabs.privateTabs.isEmpty()) {
+                hooks.onNewTab(true)
+            } else {
+                controller.switchPrivateMode(toPrivate)
+            }
+        },
+    )
+}
+
+/** What holding a button does now, or null while it has nothing to act on. */
+@Composable
+private fun buttonHold(
+    hold: ButtonHold,
+    tabs: BrowserTabsState,
+    actions: Map<BarAction, BrowserAction>,
+    controller: BrowserController,
+    hooks: GestureHooks,
+): GestureAction? {
+    val label = stringResource(hold.label)
+
+    fun sheet(
+        sheet: LibrarySheet,
+        search: Boolean = false,
+    ) = GestureAction(label, { hooks.onOpenSheet(sheet, search) })
+
+    fun settings(page: SettingsPage) = hooks.onOpenSettings?.let { open -> GestureAction(label, { open(page) }) }
+
+    fun onPage(needs: BarAction) = actions[needs]?.enabled == true
+    return when (hold) {
+        ButtonHold.Off -> {
+            null
+        }
+
+        // Also while the page loads and a tap stops it: always that, as holding the address is.
+        ButtonHold.HardReload -> {
+            hooks.onHardReload?.let { GestureAction(label, done = label, onPerform = it) }
+        }
+
+        ButtonHold.CopyAddress -> {
+            GestureAction(label, hooks.onCopyAddress).takeIf { onPage(BarAction.Share) }
+        }
+
+        ButtonHold.BookmarkPage -> {
+            val done = stringResource(R.string.hold_bookmarked)
+            hooks.onBookmark?.let { GestureAction(label, done, it) }
+        }
+
+        ButtonHold.Bookmarks -> {
+            sheet(LibrarySheet.Bookmarks)
+        }
+
+        ButtonHold.SearchBookmarks -> {
+            sheet(LibrarySheet.Bookmarks, search = true)
+        }
+
+        ButtonHold.History -> {
+            sheet(LibrarySheet.History)
+        }
+
+        ButtonHold.SearchHistory -> {
+            sheet(LibrarySheet.History, search = true)
+        }
+
+        ButtonHold.NewTab -> {
+            GestureAction(label, { hooks.onNewTab(false) })
+        }
+
+        ButtonHold.NewPrivateTab -> {
+            GestureAction(label, { hooks.onNewTab(true) })
+        }
+
+        ButtonHold.SwitchMode -> {
+            switchMode(tabs, controller, hooks)
+        }
+
+        ButtonHold.TabSwitcher -> {
+            GestureAction(label, hooks.onTabs)
+        }
+
+        ButtonHold.DownloadsFolder -> {
+            GestureAction(label, hooks.onOpenDownloadsFolder)
+        }
+
+        ButtonHold.SiteSettings -> {
+            sheet(LibrarySheet.Site).takeIf { onPage(BarAction.SiteSettings) }
+        }
+
+        ButtonHold.AllSites -> {
+            settings(SettingsPage.Sites)
+        }
+
+        ButtonHold.DarkPages -> {
+            hooks.darkPages
+        }
+
+        ButtonHold.CustomizeToolbar -> {
+            settings(SettingsPage.ToolbarEditor)
+        }
+    }
+}
 
 @Composable
 private fun barShortcut(

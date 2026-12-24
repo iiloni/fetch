@@ -38,10 +38,11 @@ internal data class BarEditorPlan(
     fun centerOf(action: BarAction): Offset? = onBar[action] ?: inTray[action]
 }
 
-/** The editor's plan with [buttons] on the bar. */
+/** The editor's plan with [buttons] on the bar, and room for a [card] that tall between it and the tray. */
 internal fun barEditorPlan(
     buttons: BarButtons,
     sizes: BarEditorSizes,
+    card: Float = 0f,
 ): BarEditorPlan {
     val room = (sizes.width - sizes.inset * 2).coerceAtLeast(sizes.addressMin)
     val widths =
@@ -76,7 +77,7 @@ internal fun barEditorPlan(
     }
 
     val barHeight = sizes.inset * 2 + rows.size * sizes.button
-    val trayTop = barHeight + sizes.between
+    val trayTop = barHeight + sizes.between + card
     val columns = (sizes.width / sizes.trayCellMin).toInt().coerceAtLeast(1)
     val cell = sizes.width / columns
     val offBar = BarAction.entries.filter { it !in buttons }

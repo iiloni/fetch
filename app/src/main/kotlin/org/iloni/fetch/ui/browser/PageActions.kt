@@ -28,6 +28,7 @@ import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
+import org.iloni.fetch.ui.settings.SettingsPage
 
 /** What the browser's actions do beyond the controller's own calls. A null hook leaves its action out. */
 internal class ActionHooks(
@@ -40,13 +41,15 @@ internal class ActionHooks(
     val onOpenSheet: (LibrarySheet) -> Unit,
     val onFind: () -> Unit,
     val onOpenDownloads: (() -> Unit)?,
-    val onOpenSettings: (() -> Unit)?,
+    val onOpenSettings: ((SettingsPage) -> Unit)?,
 )
 
 /** Whether the open page is bookmarked, and changing that. */
 @Stable
 internal class BookmarkToggle(
     val isBookmarked: Boolean,
+    /** Bookmarks the page and does no more, without a haptic of its own; null while it is bookmarked, or may be. */
+    val add: (() -> Unit)? = null,
     val toggle: () -> Unit,
 )
 
@@ -71,19 +74,29 @@ internal fun rememberBookmarkToggle(
     var requested by remember(url) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(stored) { if (requested == stored) requested = null }
     val write = rememberLibraryWriter()
-    return BookmarkToggle(isBookmarked = requested ?: stored ?: false) toggle@{
-        val current = stored ?: return@toggle
-        if (requested != null) return@toggle
-        requested = !current
-        haptics.confirm()
+
+    fun change(from: Boolean) {
+        requested = !from
         write {
             try {
-                bookmarks.toggle(url, title, current)
+                bookmarks.toggle(url, title, from)
             } catch (error: Exception) {
                 // The star goes back to what is stored; the writer logs the failure.
                 requested = null
                 throw error
             }
+        }
+    }
+
+    // Asked for as it is by then: a second tap can come before this is composed again.
+    fun known(): Boolean? = stored.takeIf { requested == null }
+    return BookmarkToggle(
+        isBookmarked = requested ?: stored ?: false,
+        add = { if (known() == false) change(from = false) }.takeIf { known() == false },
+    ) {
+        known()?.let {
+            haptics.confirm()
+            change(from = it)
         }
     }
 }
@@ -164,7 +177,7 @@ internal fun pageActions(
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
             enabled = hasPage && desktopSite.origin != null,
         ),
-        hooks.onOpenSettings?.let { action(BarAction.Settings, onClick = it) },
+        hooks.onOpenSettings?.let { open -> action(BarAction.Settings, onClick = { open(SettingsPage.First) }) },
     ).associateBy { it.id }
 }
 

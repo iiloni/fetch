@@ -376,6 +376,10 @@ internal class PillSwipeState(
                 pointer = event.changes.firstOrNull { it.pressed }?.id ?: return null
                 continue
             }
+            // On [PointerEventPass.Initial] a button below that was held keeps the rest of the touch. Before
+            // that a move a child takes says nothing: a list still gliding takes the first one there is.
+            val childMayHaveIt =
+                firstWayOnly && change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
             val delta = change.positionChange()
             total += delta
             sinceReset += delta
@@ -388,6 +392,12 @@ internal class PillSwipeState(
                         PillDragAxis.None -> PillDragUse.Left
                     }
                 if (use == PillDragUse.Swipes) {
+                    // A finger so still until now that this is the first the button hears of the drag: it has
+                    // its say before the swipe takes it.
+                    if (childMayHaveIt) {
+                        awaitPointerEvent(PointerEventPass.Final)
+                        if (change.isConsumed) return null
+                    }
                     change.consume()
                     return SwipeStart(change, way, total)
                 }
@@ -400,7 +410,7 @@ internal class PillSwipeState(
                 }
             }
             // A move an ancestor takes after the children have seen it cancels the swipe too.
-            if (pass == PointerEventPass.Main) {
+            if (pass == PointerEventPass.Main || childMayHaveIt) {
                 awaitPointerEvent(PointerEventPass.Final)
                 if (change.isConsumed) return null
             }

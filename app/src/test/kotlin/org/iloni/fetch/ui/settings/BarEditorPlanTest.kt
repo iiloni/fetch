@@ -45,6 +45,16 @@ class BarEditorPlanTest {
     }
 
     @Test
+    fun aCardMovesOnlyTheTray() {
+        val plan = barEditorPlan(bar, sizes)
+        val withCard = barEditorPlan(bar, sizes, card = 72f)
+        assertEquals(plan.onBar, withCard.onBar)
+        assertEquals(plan.address, withCard.address)
+        assertEquals(plan.inTray.mapValues { it.value + Offset(0f, 72f) }, withCard.inTray)
+        assertEquals(plan.height + 72f, withCard.height, 0f)
+    }
+
+    @Test
     fun aBarTooFullForOneRowGoesOnInTheNext() {
         val many = BarButtons(before = BarAction.entries.take(4), after = BarAction.entries.drop(4).take(7))
         val plan = barEditorPlan(many, sizes)
