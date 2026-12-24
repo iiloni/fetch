@@ -13,7 +13,7 @@
     <string name="summary_method_summarization">Summarization API</string>
     <string name="summary_method_prompt">Prompt API</string>
 
-    <string name="summary_notice">Your phone makes the summary itself, with Google\'s Gemini Nano. The page and its summary stay on this phone.\n\nGoogle\'s ML Kit, which runs it, reports its use to Google: this phone\'s model and Android version, Fetch\'s name and version, how long it took, the length of the text, its language, errors and an identifier for this installation. This cannot be turned off.</string>
+    <string name="summary_notice">Your phone makes the summary itself, with Google\'s Gemini Nano. The page and its summary stay on this phone.\n\nGoogle\'s ML Kit, which runs it, reports its use to Google: this phone\'s model and Android version, Fetch\'s name and version, how long it took, the length of the text, its language, errors, and identifiers of this installation, the device or the user. Google offers no way to turn this off.</string>
     <string name="summary_download">Your phone has to download the model from Google first. It may be large, so Wi-Fi is best.</string>
     <string name="summary_download_start">Download</string>
     <string name="summary_preparing">Reading the page…</string>
