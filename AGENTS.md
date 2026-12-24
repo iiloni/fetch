@@ -132,7 +132,7 @@ overflow menu (`OverflowMenu`, opened just above the bar's pill with its end ove
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
 its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Bookmarks, History, Find in page, Desktop site with whether it
+new tab, new private tab, Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
 follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
 Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets

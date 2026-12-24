@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.iloni.fetch.R
@@ -19,6 +20,7 @@ import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
@@ -26,6 +28,7 @@ import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.icon
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.isPinned
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.settings.SettingsPage
@@ -38,65 +41,107 @@ internal class ActionHooks(
     val onNewTab: (isPrivate: Boolean) -> Unit,
     val onShare: () -> Unit,
     val onToggleBookmark: () -> Unit,
+    val onTogglePin: () -> Unit,
     val onOpenSheet: (LibrarySheet) -> Unit,
     val onFind: () -> Unit,
     val onOpenDownloads: (() -> Unit)?,
     val onOpenSettings: ((SettingsPage) -> Unit)?,
 )
 
-/** Whether the open page is bookmarked, and changing that. */
+/** Whether the open page is something the user made it, such as bookmarked, and changing that. */
 @Stable
-internal class BookmarkToggle(
-    val isBookmarked: Boolean,
-    /** Bookmarks the page and does no more, without a haptic of its own; null while it is bookmarked, or may be. */
+internal class PageToggle(
+    val isOn: Boolean,
+    /** Turns it on and does no more, without a haptic of its own; null while it is on, or may be. */
     val add: (() -> Unit)? = null,
     val toggle: () -> Unit,
 )
 
-/**
- * The bookmark of the page at [url], followed while [watched]. The star shows what a tap asked for at
- * once, until the repository has it; another tap meanwhile is ignored rather than writing twice.
- */
+/** The bookmark of the page at [url], followed while [watched]. */
 @Composable
 internal fun rememberBookmarkToggle(
     bookmarks: BookmarkRepository,
     url: String,
     title: String,
     watched: Boolean,
-): BookmarkToggle {
+): PageToggle =
+    rememberPageToggle(
+        source = bookmarks,
+        url = url,
+        watched = watched,
+        isOn = { bookmarks.isBookmarked(url) },
+        change = { from -> bookmarks.toggle(url, title, from) },
+    )
+
+/** The new tab page's shortcut to the page at [url], followed while [watched]. */
+@Composable
+internal fun rememberPinToggle(
+    shortcuts: ShortcutRepository,
+    url: String,
+    title: String,
+    watched: Boolean,
+): PageToggle =
+    rememberPageToggle(
+        source = shortcuts,
+        url = url,
+        watched = watched,
+        isOn = { shortcuts.isPinned(url) },
+        change = { from -> shortcuts.toggle(url, title, from) },
+    )
+
+/**
+ * What the repository [source] has of the page at [url] ([isOn]), followed while [watched], and its [change].
+ * What a tap asked for shows at once, until the repository has it; another tap meanwhile is ignored rather
+ * than writing twice.
+ */
+@Composable
+private fun rememberPageToggle(
+    source: Any,
+    url: String,
+    watched: Boolean,
+    isOn: () -> Flow<Boolean>,
+    change: suspend (from: Boolean) -> Unit,
+): PageToggle {
     val haptics = FetchTheme.haptics
     // With its address, as the last page's answer is still here when the page changes.
-    val answer by remember(bookmarks, url, watched) {
-        if (watched) bookmarks.isBookmarked(url).map { url to it } else flowOf(null)
+    val answer by remember(source, url, watched) {
+        if (watched) isOn().map { url to it } else flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
-    // Null until the repository answers, so the star never acts on a guess.
+    // Null until the repository answers, so a tap never acts on a guess.
     val stored = answer?.takeIf { it.first == url }?.second
     var requested by remember(url) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(stored) { if (requested == stored) requested = null }
+    var writing by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(stored, watched, writing) {
+        // Unwatched, the answer to a finished write never comes, and what is stored can change meanwhile.
+        if (requested == stored || (!watched && !writing)) requested = null
+    }
     val write = rememberLibraryWriter()
 
-    fun change(from: Boolean) {
+    fun request(from: Boolean) {
         requested = !from
+        writing = true
         write {
             try {
-                bookmarks.toggle(url, title, from)
+                change(from)
             } catch (error: Exception) {
-                // The star goes back to what is stored; the writer logs the failure.
+                // Back to what is stored; the writer logs the failure.
                 requested = null
                 throw error
+            } finally {
+                writing = false
             }
         }
     }
 
     // Asked for as it is by then: a second tap can come before this is composed again.
     fun known(): Boolean? = stored.takeIf { requested == null }
-    return BookmarkToggle(
-        isBookmarked = requested ?: stored ?: false,
-        add = { if (known() == false) change(from = false) }.takeIf { known() == false },
+    return PageToggle(
+        isOn = requested ?: stored ?: false,
+        add = { if (known() == false) request(from = false) }.takeIf { known() == false },
     ) {
         known()?.let {
             haptics.confirm()
-            change(from = it)
+            request(from = it)
         }
     }
 }
@@ -107,6 +152,7 @@ internal fun pageActions(
     page: EngineSessionState,
     hasSession: Boolean,
     bookmarked: Boolean,
+    pinned: Boolean,
     desktopSite: DesktopSiteState,
     darkSite: DarkSiteState,
     controller: BrowserController,
@@ -140,6 +186,11 @@ internal fun pageActions(
             label = stringResource(if (bookmarked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add),
             icon = if (bookmarked) FetchIcons.StarFilled else FetchIcons.Star,
             active = bookmarked,
+        ),
+        action(BarAction.PinPage, onClick = hooks.onTogglePin, enabled = onWeb).copy(
+            label = stringResource(if (pinned) R.string.menu_unpin_page else R.string.menu_pin_page),
+            icon = if (pinned) FetchIcons.PinFilled else FetchIcons.Pin,
+            active = pinned,
         ),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
         action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
@@ -289,6 +340,8 @@ private val MENU_ROWS =
         BarAction.Bookmarks,
         BarAction.History,
         BarAction.Downloads,
+        // The first of those about the open page.
+        BarAction.PinPage,
         BarAction.FindInPage,
         BarAction.DesktopSite,
         BarAction.DarkPage,
@@ -308,6 +361,7 @@ private val MENU_TAGS =
         BarAction.Bookmarks to MENU_BOOKMARKS_TAG,
         BarAction.History to MENU_HISTORY_TAG,
         BarAction.Downloads to MENU_DOWNLOADS_TAG,
+        BarAction.PinPage to MENU_PIN_PAGE_TAG,
         BarAction.FindInPage to MENU_FIND_TAG,
         BarAction.DesktopSite to MENU_DESKTOP_TAG,
         BarAction.DarkPage to MENU_DARK_PAGE_TAG,

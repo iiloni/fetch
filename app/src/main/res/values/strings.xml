@@ -91,6 +91,9 @@
     <string name="menu_bookmark_remove">Remove bookmark</string>
     <string name="action_tabs">Tabs</string>
     <string name="action_bookmark">Bookmark</string>
+    <string name="action_pin_page">Pin page</string>
+    <string name="menu_pin_page">Pin to new tab page</string>
+    <string name="menu_unpin_page">Unpin from new tab page</string>
     <string name="menu_bookmarks">Bookmarks</string>
     <string name="menu_history">History</string>
     <string name="menu_downloads">Downloads</string>

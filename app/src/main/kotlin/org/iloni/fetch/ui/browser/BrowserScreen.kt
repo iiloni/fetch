@@ -1031,11 +1031,19 @@ fun BrowserScreen(
                         !page.isBlank &&
                             (menu.isPresent || BarAction.Bookmark in pinned || BarAction.Bookmarks in pinned),
                 )
+            val pin =
+                rememberPinToggle(
+                    shortcuts,
+                    url = page.url,
+                    title = page.title.ifBlank { chrome.tabTitle },
+                    watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
+                )
             val pageActions =
                 pageActions(
                     page = page,
                     hasSession = session != null,
-                    bookmarked = bookmark.isBookmarked,
+                    bookmarked = bookmark.isOn,
+                    pinned = pin.isOn,
                     desktopSite = desktopSite,
                     darkSite = darkSite,
                     controller = controller,
@@ -1046,6 +1054,7 @@ fun BrowserScreen(
                             onNewTab = { openNewTab(it) },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
+                            onTogglePin = pin.toggle,
                             onOpenSheet = { openSheet(it) },
                             onFind = ::startFinding,
                             onOpenDownloads = ::openDownloads.takeIf { downloads != null },
