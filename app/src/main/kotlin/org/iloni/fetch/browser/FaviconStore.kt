@@ -22,7 +22,7 @@ import java.security.MessageDigest
  * Sites' icons, one per origin, for the tab strip, the tab switcher, Bookmarks and History.
  * Regular browsing's are files in [directory] (the app's cache, which Android may clear), at
  * most [maxFiles] of them, those visited or read longest ago going first, with the ones in use decoded in
- * memory.
+ * memory. Those of the origins in [pinned], the new tab page's shortcuts, outlast both that limit and [clear].
  *
  * Private browsing's are apart: only in memory, never written, gone with the last private tab
  * ([clearPrivate]). Neither side ever answers for the other, so a private tab leaves no trace
@@ -35,6 +35,7 @@ class FaviconStore(
     private val directory: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val maxFiles: Int = MAX_FILES,
+    private val pinned: suspend () -> Collection<String> = { emptyList() },
     private val clock: () -> Long = System::currentTimeMillis,
     private val onError: (String, Throwable) -> Unit = ::logBrowserError,
 ) {
@@ -96,10 +97,10 @@ class FaviconStore(
 
     /**
      * Forgets regular browsing's icons, files included, when the user clears browsing data;
-     * those of the sites in [keepFor], the tabs still open, stay.
+     * those of the sites in [keepFor], the tabs still open, and of the [pinned] ones stay.
      */
     suspend fun clear(keepFor: Collection<String> = emptyList()) {
-        val kept = keepFor.mapNotNull(::siteOrigin).toSet()
+        val kept = keepFor.mapNotNull(::siteOrigin).toSet() + pinned()
         files.withLock {
             regular.snapshot().keys.forEach { if (it !in kept) regular.remove(it) }
             val names = kept.map(::fileName).toSet()
@@ -153,10 +154,15 @@ class FaviconStore(
         }
     }
 
-    private fun prune() {
+    private suspend fun prune() {
         val stored = directory.listFiles().orEmpty()
         if (stored.size <= maxFiles) return
-        stored.sortedBy { it.lastModified() }.take(stored.size - maxFiles).forEach { it.delete() }
+        val kept = pinned().map(::fileName).toSet()
+        stored
+            .filter { it.name !in kept }
+            .sortedBy { it.lastModified() }
+            .take(stored.size - maxFiles)
+            .forEach { it.delete() }
     }
 
     /** A hash, so any origin makes a safe name and the directory does not list the sites visited. */

@@ -372,6 +372,11 @@ shortcut with "Move earlier" and "Move later" instead. An edited shortcut keeps 
 motion the others change place at once. A private tab shows no shortcuts, only what private browsing keeps
 **(default)**.
 
+A shortcut shows its site's icon, or its first letter while Fetch has none. Fetch never goes online for
+one: the letter stays until the site is opened in a regular tab. The icon may come from where the site
+itself sends its visitors (`https`, with or without `www.`, `m.`), never from another site that the address
+redirects to **(default)**.
+
 **A new tab page that is open is used again.** Asking for a new tab, from the menu, the bar, a gesture, the tab
 strip or the tab switcher, shows the one that is there instead of adding another, with the address ready
 **(default)**:
@@ -418,8 +423,9 @@ Two sheets opened from the menu:
 - **History**: one entry per page at its latest visit, grouped into Today, Yesterday and
   Earlier, each with when it was, then its address; with search, delete by button or swipe, and **Clear browsing data**: history
   alone, or everything (history, the engine's cookies, site data and cache, site settings
-  and finished downloads). Either clears cached site icons, but for open tabs' sites, and pictures kept for sharing. Open
-  tabs and pinned shortcuts are never cleared **(default)**.
+  and finished downloads). Either also clears pictures kept for sharing and cached site
+  icons, but for the icons of open tabs' and pinned shortcuts' sites. Open tabs and pinned
+  shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
 
 ## Responsive tiers
