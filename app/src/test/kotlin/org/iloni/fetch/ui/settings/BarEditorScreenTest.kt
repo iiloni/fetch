@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,7 +28,13 @@ import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
+import org.iloni.fetch.core.data.settings.BarShortcut
+import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.TabCountHold
+import org.iloni.fetch.core.data.settings.holds
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
@@ -334,6 +341,135 @@ class BarEditorScreenTest {
         assertEquals(BarForm.TwoRows.defaultButtons, stored(BarForm.TwoRows))
         assertEquals(listOf(BarAction.Share, BarAction.Menu), stored(BarForm.OneRow).after)
         assertEquals(BarForm.Pill.defaultButtons, stored(BarForm.Pill))
+    }
+
+    // What holding a button does
+
+    private fun hold() = compose.onNodeWithTag(BAR_EDITOR_HOLD_TAG)
+
+    private fun choose(choice: GestureChoice) {
+        hold().performClick()
+        compose.onNodeWithTag(gestureChoiceTag(BAR_EDITOR_HOLD_TAG, choice)).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun top(tag: String) =
+        compose
+            .onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .boundsInRoot.top
+
+    @Test
+    fun aTapOnAButtonOffersWhatHoldingItDoes() {
+        settings.current.value =
+            settings.current.value.copy(
+                customBarButtons =
+                    mapOf(
+                        BarForm.Pill to BarButtons(after = listOf(BarAction.Bookmark, BarAction.FindInPage) + ending),
+                    ),
+            )
+        show()
+        hold().assertDoesNotExist()
+        val tray = top(barEditorTileTag(BarAction.Share))
+        tile(BarAction.Bookmark).performClick()
+        hold().assertTextContains("Bookmarks").assertIsDisplayed()
+        // Between the bar and the tray, which makes room.
+        assertTrue(top(BAR_EDITOR_HOLD_TAG) > top(barEditorTileTag(BarAction.Bookmark)))
+        val rowEnd =
+            hold()
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom
+        assertTrue(top(barEditorTileTag(BarAction.Share)) > rowEnd)
+
+        hold().performClick()
+        for (choice in BarAction.Bookmark.holds) {
+            compose.onNodeWithTag(gestureChoiceTag(BAR_EDITOR_HOLD_TAG, choice)).assertExists()
+        }
+        compose.onNodeWithTag(gestureChoiceTag(BAR_EDITOR_HOLD_TAG, ButtonHold.HardReload)).assertDoesNotExist()
+        compose.onNodeWithTag(gestureChoiceTag(BAR_EDITOR_HOLD_TAG, ButtonHold.SearchBookmarks)).performClick()
+        assertEquals(ButtonHold.SearchBookmarks, gestures.buttonHold(BarAction.Bookmark))
+        choose(ButtonHold.Off)
+        assertEquals(ButtonHold.Off, gestures.buttonHold(BarAction.Bookmark))
+        hold().assertTextContains("Holding it shows its name.")
+
+        tile(BarAction.FindInPage).performClick()
+        hold().assertIsNotEnabled().assertTextContains("Off")
+        tile(BarAction.FindInPage).performClick()
+        hold().assertDoesNotExist()
+        assertEquals(tray, top(barEditorTileTag(BarAction.Share)), 1f)
+    }
+
+    private val gestures get() = settings.current.value.gestures
+
+    @Test
+    fun theTabCountAndTheMenuHaveTheSettingsTheGesturesHave() {
+        settings.current.value =
+            settings.current.value.copy(gestures = BarGestures(holdTabCount = TabCountHold.CloseTab))
+        show()
+        tile(BarAction.Tabs).performClick()
+        hold().assertTextContains("Close tab")
+        choose(TabCountHold.Off)
+        assertEquals(TabCountHold.Off, gestures.holdTabCount)
+        tile(BarAction.Menu).performClick()
+        hold().assertTextContains("Off")
+        choose(BarShortcut.Reload)
+        assertEquals(BarGestures(holdTabCount = TabCountHold.Off, holdMenu = BarShortcut.Reload), gestures)
+    }
+
+    @Test
+    fun theCardGoesWithADragWhichStillLandsWhereItIsLetGo() {
+        show()
+        tile(BarAction.Share).performClick()
+        tile(BarAction.Share).performClick()
+        hold().assertExists()
+        // The tray stays under the finger that lifts a button from it.
+        val reload = top(barEditorTileTag(BarAction.Reload))
+        drag(BarAction.History, Offset(20f, 28f), release = false)
+        hold().assertDoesNotExist()
+        assertEquals(reload, top(barEditorTileTag(BarAction.Reload)), 1f)
+        editor { up() }
+        assertEquals(listOf(BarAction.History), stored().before)
+        assertTrue(top(barEditorTileTag(BarAction.Reload)) < reload)
+
+        tile(BarAction.History).performClick()
+        hold().assertExists()
+        compose.onNodeWithTag(BAR_EDITOR_REMOVE_TAG).performClick()
+        hold().assertDoesNotExist()
+    }
+
+    @Test
+    fun aHoldIsTheButtonsOnEveryLayoutAndOutlivesAReset() {
+        folds = true
+        show()
+        tile(BarAction.Reload).performScrollTo().performClick()
+        tile(BarAction.Reload).performClick()
+        choose(ButtonHold.Off)
+        // The other bar starts without a card.
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Expanded)).performScrollTo().performClick()
+        hold().assertDoesNotExist()
+        compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).performScrollTo().performClick()
+        tile(BarAction.Reload).performScrollTo().performClick()
+        hold().assertTextContains("Off")
+
+        compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).performScrollTo().performClick()
+        compose.onNodeWithTag(BAR_EDITOR_RESET_TAG).performScrollTo().performClick()
+        assertEquals(BarForm.Pill.defaultButtons, stored())
+        assertEquals(ButtonHold.Off, gestures.buttonHold(BarAction.Reload))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp")
+    fun onAShortScreenTheCardComesIntoView() {
+        show()
+        tile(BarAction.Menu).performScrollTo().performClick()
+        hold().assertIsDisplayed()
+        val dock =
+            compose
+                .onNodeWithTag(SETTINGS_DOCK_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val row = hold().fetchSemanticsNode().boundsInRoot
+        assertTrue("$row over $dock", row.bottom <= dock.top)
     }
 
     @Test

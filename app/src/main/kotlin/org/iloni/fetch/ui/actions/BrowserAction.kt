@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.ui.icons.FetchIcons
 
 /**
@@ -49,6 +50,30 @@ val BarAction.title: Int
             BarAction.DarkPage -> R.string.menu_dark_page
             BarAction.SiteSettings -> R.string.menu_site_settings
             BarAction.Settings -> R.string.menu_settings
+        }
+
+/** What holding a button does, as it is offered in Settings and to assistive technology. */
+@get:StringRes
+val ButtonHold.label: Int
+    get() =
+        when (this) {
+            ButtonHold.Off -> R.string.settings_gesture_off
+            ButtonHold.HardReload -> R.string.hold_hard_reload
+            ButtonHold.CopyAddress -> R.string.gesture_copy_address
+            ButtonHold.BookmarkPage -> R.string.menu_bookmark_add
+            ButtonHold.Bookmarks -> R.string.menu_bookmarks
+            ButtonHold.SearchBookmarks -> R.string.hold_search_bookmarks
+            ButtonHold.History -> R.string.menu_history
+            ButtonHold.SearchHistory -> R.string.hold_search_history
+            ButtonHold.NewTab -> R.string.menu_new_tab
+            ButtonHold.NewPrivateTab -> R.string.menu_new_private_tab
+            ButtonHold.SwitchMode -> R.string.settings_hold_tab_count_mode
+            ButtonHold.TabSwitcher -> R.string.bar_show_tabs
+            ButtonHold.DownloadsFolder -> R.string.hold_downloads_folder
+            ButtonHold.SiteSettings -> R.string.menu_site_settings
+            ButtonHold.AllSites -> R.string.hold_all_sites
+            ButtonHold.DarkPages -> R.string.settings_dark_pages
+            ButtonHold.CustomizeToolbar -> R.string.settings_page_toolbar_editor
         }
 
 /** An action's icon at rest. */

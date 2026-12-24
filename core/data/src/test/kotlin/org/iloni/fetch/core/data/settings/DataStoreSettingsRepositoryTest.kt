@@ -192,7 +192,7 @@ class DataStoreSettingsRepositoryTest {
             SwipeUp.entries.map { it.id },
         )
         assertEquals(
-            listOf("new_tab", "new_private_tab", "close_tab", "switch_mode"),
+            listOf("new_tab", "new_private_tab", "close_tab", "switch_mode", "off"),
             TabCountHold.entries.map { it.id },
         )
         assertEquals(
@@ -205,7 +205,84 @@ class DataStoreSettingsRepositoryTest {
         )
         assertEquals(BarShortcut.entries.toList(), MiniPillHold.entries.mapNotNull { it.shortcut })
         assertEquals(listOf("off", "refresh", "tab_switcher"), PullDown.entries.map { it.id })
+        assertEquals(
+            listOf(
+                "off",
+                "hard_reload",
+                "copy_address",
+                "bookmark_page",
+                "bookmarks",
+                "search_bookmarks",
+                "history",
+                "search_history",
+                "new_tab",
+                "new_private_tab",
+                "switch_mode",
+                "tab_switcher",
+                "downloads_folder",
+                "site_settings",
+                "all_sites",
+                "dark_pages",
+                "customize_toolbar",
+            ),
+            ButtonHold.entries.map { it.id },
+        )
     }
+
+    @Test
+    fun everyButtonStartsWithItsFirstHoldAndCanHaveItOff() {
+        assertEquals(
+            mapOf(
+                BarAction.Back to ButtonHold.History,
+                BarAction.Forward to ButtonHold.History,
+                BarAction.Reload to ButtonHold.HardReload,
+                BarAction.Share to ButtonHold.CopyAddress,
+                BarAction.Bookmark to ButtonHold.Bookmarks,
+                BarAction.NewTab to ButtonHold.NewPrivateTab,
+                BarAction.NewPrivateTab to ButtonHold.SwitchMode,
+                BarAction.Bookmarks to ButtonHold.BookmarkPage,
+                BarAction.History to ButtonHold.SearchHistory,
+                BarAction.Downloads to ButtonHold.DownloadsFolder,
+                BarAction.DesktopSite to ButtonHold.SiteSettings,
+                BarAction.DarkPage to ButtonHold.SiteSettings,
+                BarAction.SiteSettings to ButtonHold.AllSites,
+                BarAction.Settings to ButtonHold.CustomizeToolbar,
+            ),
+            BarAction.entries.filter { it.holds.isNotEmpty() }.associateWith(BarGestures()::buttonHold),
+        )
+        for (button in BarAction.entries.filter { it.holds.isNotEmpty() }) {
+            assertEquals("$button", ButtonHold.Off, button.holds.last())
+            assertEquals("$button", button.holds.distinct(), button.holds)
+        }
+        // The tab count and the menu have choices of their own, and Find in page has none.
+        assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.FindInPage))
+    }
+
+    @Test
+    fun aButtonsHoldIsKeptApartFromTheOthers() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            store.edit {
+                it[stringPreferencesKey("gesture_hold_button_share")] = "teleport"
+                // Known, but not to this button.
+                it[stringPreferencesKey("gesture_hold_button_history")] = "hard_reload"
+                it[stringPreferencesKey("gesture_hold_tab_count")] = "close_tab"
+            }
+            assertEquals(
+                BarGestures(holdTabCount = TabCountHold.CloseTab),
+                repository.settings.first().gestures,
+            )
+
+            repository.changeGestures { it.withButtonHold(BarAction.Reload, ButtonHold.Off) }
+            repository.changeGestures { it.withButtonHold(BarAction.Bookmark, ButtonHold.SearchBookmarks) }
+            val gestures = repository.settings.first().gestures
+            assertEquals(ButtonHold.Off, gestures.buttonHold(BarAction.Reload))
+            assertEquals(ButtonHold.SearchBookmarks, gestures.buttonHold(BarAction.Bookmark))
+            assertEquals(ButtonHold.CopyAddress, gestures.buttonHold(BarAction.Share))
+            assertEquals(TabCountHold.CloseTab, gestures.holdTabCount)
+            assertEquals("teleport", store.data.first()[stringPreferencesKey("gesture_hold_button_share")])
+        }
 
     @Test
     fun theSwitchPullingDownOnceHadStillCountsUntilAChoiceIsMade() =

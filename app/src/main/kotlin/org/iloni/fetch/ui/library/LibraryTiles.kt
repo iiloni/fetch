@@ -126,6 +126,8 @@ internal fun LibraryDock(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** Opens with the keyboard up for a search. */
+    searchReady: Boolean = false,
     action: (@Composable () -> Unit)? = null,
 ) {
     val spacing = FetchTheme.spacing
@@ -160,6 +162,7 @@ internal fun LibraryDock(
                 onQueryChange = onQueryChange,
                 hint = stringResource(R.string.library_search_hint),
                 modifier = Modifier.weight(1f),
+                ready = searchReady,
             )
         }
         if (action != null) {

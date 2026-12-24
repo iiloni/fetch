@@ -136,6 +136,7 @@ fun HistorySheet(
     cleaner: BrowsingDataCleaner,
     onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
+    searchReady: Boolean = false,
 ) {
     val query = rememberSaveable { mutableStateOf("") }
     // One flow for the sheet's life, so a new query keeps showing the last results until
@@ -163,6 +164,7 @@ fun HistorySheet(
         onClear = { clearScope -> write { cleaner.clear(clearScope) } },
         nowEpochMs = now,
         modifier = modifier,
+        searchReady = searchReady,
     )
 }
 
@@ -183,6 +185,7 @@ fun HistorySheetContent(
     modifier: Modifier = Modifier,
     zone: ZoneId = ZoneId.systemDefault(),
     answeredQuery: String = query,
+    searchReady: Boolean = false,
 ) {
     var clearDialogOpen by rememberSaveable { mutableStateOf(false) }
     val haptics = FetchTheme.haptics
@@ -198,7 +201,7 @@ fun HistorySheetContent(
                 )
             }
         },
-        dock = { LibraryDock(query = query, onQueryChange = onQueryChange) },
+        dock = { LibraryDock(query = query, onQueryChange = onQueryChange, searchReady = searchReady) },
     ) { padding ->
         if (entries != null) {
             val state = rememberLazyListState()

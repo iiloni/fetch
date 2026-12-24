@@ -86,17 +86,54 @@ these, to be put anywhere on it.
   one place or the other. Back and Forward leave their floating pill the same way, which goes once both
   have. A single icon left at the top of the menu becomes a row **(default)**.
 - A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
-  in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one shows its name.
+  in private tabs) for a bookmarked page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
   the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
   kept as the button is let go; Back, a second finger or a fold calls the drag off. Without dragging, a tap
   on a button in the tray adds it, and a tap on one on the bar offers Move earlier, Move later and
-  Take off the bar, which assistive technology also has as actions. **Reset to default** is for the
-  layout showing **(default)**.
+  Take off the bar, which assistive technology also has as actions, over a card with what holding the button
+  does. **Reset to default** is for the layout showing, and leaves the holds alone **(default)**.
 - **It shows the bar the device has**: the pill on a phone, the unfolded bar on a tablet. Only a foldable that opens
   into the unfolded bar has a Phone / Unfolded switch, starting with the one in use. A flip phone, which opens
   into a phone, has none.
+
+#### Holding a button
+
+Each button does one more thing when held, the first of these unless the user chose another or `Off` **(default)**:
+
+| Button | Held |
+| --- | --- |
+| Back, Forward | `History`, `Search history` |
+| Reload | `Hard reload`, past the cache |
+| Share | `Copy address` |
+| Bookmark | `Bookmarks`, `Search bookmarks` |
+| New tab | `New private tab`, `Show all tabs` |
+| New private tab | `Switch private mode`, `New tab` |
+| Bookmarks | `Bookmark this page`, `Search bookmarks` |
+| History | `Search history` |
+| Downloads | `Downloads folder`, in the device's own app for files |
+| Desktop site | `Site settings` |
+| Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
+| Site settings | `All sites`, the page of Settings |
+| Settings | `Customize toolbar` |
+| Find in page | Nothing more: holding it shows its name |
+
+The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
+
+- **Nothing is closed or lost by a hold** unless the user chose that: no default closes a tab, and `Bookmark this page` only adds,
+  never taking a bookmark away **(default)**.
+- **A choice is the button's**, on every form of the bar and wherever it stands. The floating Back and Forward are not
+  buttons of the bar and have none **(default)**.
+- **It is chosen in Customize toolbar**, on the card that a tap on a button of the bar opens between the bar and the tray. A tap in the tray adds
+  the button instead, so its card is a second tap away. While a button is dragged there is no card.
+- **What the icon is** shows in the tray of Customize toolbar, under a mouse, and when it is held while its hold is `Off`. Where nothing
+  else on the screen shows what a hold did (a hard reload, a bookmark, dark web pages), a label over the button says so.
+- **A hold needs no tap that does something**: the star opens Bookmarks on the new tab page too, though dimmed. With nothing
+  to act on itself, such as bookmarking a page that is bookmarked, it leaves the button to its tap **(default)**.
+- `Search history` and `Search bookmarks` open the sheet with the keyboard up for its search, privately in a private tab.
+- Assistive technology has the button's name as ever, and the hold as an action by its own. A dimmed button that can be held is
+  read as unavailable rather than disabled, which would take the hold away.
 
 ### While something is going on
 
@@ -194,7 +231,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
-  which goes to the private tabs, opening the first one, or back to the regular ones. Close tab closes at once, as
+  which goes to the private tabs, opening the first one, or back to the regular ones, or `Off`. Close tab closes at once, as
   the menu's row does: only the tab switcher has an undo.
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
@@ -202,6 +239,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the menu button**: `Off` **(default)** or any of what holding the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page, leaves the button to its tap.
+- **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
   stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
@@ -555,7 +593,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
   double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
   device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
   small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.
-- **Customize toolbar**: the bar's buttons, for each of its forms, and the Expanded tier's layout, `One row`
+- **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the Expanded tier's layout, `One row`
   **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
@@ -588,7 +626,7 @@ Back and the open page's name, which opens a glass picker of the pages (tap, or 
 in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
 The Browsing data page's site search floats on glass at the bottom of the screen, above the dock in
 Compact, once there are more than ten sites **(default)**.
-Settings opens on its first page **(default)**, or on Updates from the update prompt.
+Settings opens on its first page **(default)**, on Updates from the update prompt, or on the page that holding a button of the bar leads to.
 
 In the Compact tier Settings can also be swiped away, from any of its pages: pull a page **down from its top** or
 **up from its bottom**; one that does not scroll goes either way.

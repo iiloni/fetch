@@ -399,11 +399,10 @@ internal class PillSwipeState(
                     continue
                 }
             }
-            // A move an ancestor takes after the children have seen it cancels the swipe too.
-            if (pass == PointerEventPass.Main) {
-                awaitPointerEvent(PointerEventPass.Final)
-                if (change.isConsumed) return null
-            }
+            // A move an ancestor takes after the children have seen it cancels the swipe too, and on
+            // [PointerEventPass.Initial] one that a child takes: a button that was held keeps the rest of the touch.
+            awaitPointerEvent(PointerEventPass.Final)
+            if (change.isConsumed) return null
         }
     }
 

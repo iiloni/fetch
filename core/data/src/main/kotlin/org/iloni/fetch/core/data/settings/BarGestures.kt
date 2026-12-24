@@ -43,7 +43,112 @@ enum class TabCountHold(
 
     /** From the regular tabs to the private ones, or back. */
     SwitchMode("switch_mode"),
+    Off("off"),
 }
+
+/**
+ * What holding one of the user's own buttons on the bar does, beside what a tap on it does. Which of
+ * these a button offers is [holds]; the tab count and the menu button have choices of their own,
+ * [TabCountHold] and [BarShortcut].
+ */
+enum class ButtonHold(
+    override val id: String,
+) : GestureChoice {
+    /** Holding the button says its name. */
+    Off("off"),
+
+    /** Past the cache. */
+    HardReload("hard_reload"),
+    CopyAddress("copy_address"),
+
+    /** Adds the open page, and never removes it. */
+    BookmarkPage("bookmark_page"),
+    Bookmarks("bookmarks"),
+    SearchBookmarks("search_bookmarks"),
+    History("history"),
+    SearchHistory("search_history"),
+    NewTab("new_tab"),
+    NewPrivateTab("new_private_tab"),
+
+    /** From the regular tabs to the private ones, or back. */
+    SwitchMode("switch_mode"),
+    TabSwitcher("tab_switcher"),
+
+    /** The device's own list of what is in its Downloads folder. */
+    DownloadsFolder("downloads_folder"),
+    SiteSettings("site_settings"),
+
+    /** The settings of every site that has any. */
+    AllSites("all_sites"),
+
+    /** The Dark web pages setting, which is for all sites, on or off. */
+    DarkPages("dark_pages"),
+    CustomizeToolbar("customize_toolbar"),
+}
+
+/**
+ * What holding this button can do, the default first and Off last. Empty for one with nothing to choose
+ * here: the tab count and the menu, and Find in page, which has nothing more to do.
+ */
+val BarAction.holds: List<ButtonHold>
+    get() =
+        when (this) {
+            BarAction.Tabs, BarAction.Menu, BarAction.FindInPage -> {
+                emptyList()
+            }
+
+            BarAction.Back, BarAction.Forward -> {
+                listOf(ButtonHold.History, ButtonHold.SearchHistory, ButtonHold.Off)
+            }
+
+            BarAction.Reload -> {
+                listOf(ButtonHold.HardReload, ButtonHold.Off)
+            }
+
+            BarAction.Share -> {
+                listOf(ButtonHold.CopyAddress, ButtonHold.Off)
+            }
+
+            BarAction.Bookmark -> {
+                listOf(ButtonHold.Bookmarks, ButtonHold.SearchBookmarks, ButtonHold.Off)
+            }
+
+            BarAction.NewTab -> {
+                listOf(ButtonHold.NewPrivateTab, ButtonHold.TabSwitcher, ButtonHold.Off)
+            }
+
+            BarAction.NewPrivateTab -> {
+                listOf(ButtonHold.SwitchMode, ButtonHold.NewTab, ButtonHold.Off)
+            }
+
+            BarAction.Bookmarks -> {
+                listOf(ButtonHold.BookmarkPage, ButtonHold.SearchBookmarks, ButtonHold.Off)
+            }
+
+            BarAction.History -> {
+                listOf(ButtonHold.SearchHistory, ButtonHold.Off)
+            }
+
+            BarAction.Downloads -> {
+                listOf(ButtonHold.DownloadsFolder, ButtonHold.Off)
+            }
+
+            BarAction.DesktopSite -> {
+                listOf(ButtonHold.SiteSettings, ButtonHold.Off)
+            }
+
+            BarAction.DarkPage -> {
+                listOf(ButtonHold.SiteSettings, ButtonHold.DarkPages, ButtonHold.Off)
+            }
+
+            BarAction.SiteSettings -> {
+                listOf(ButtonHold.AllSites, ButtonHold.Off)
+            }
+
+            BarAction.Settings -> {
+                listOf(ButtonHold.CustomizeToolbar, ButtonHold.Off)
+            }
+        }
 
 /** What holding or double-tapping the address on the bar, or holding its menu button, does. */
 enum class BarShortcut(
@@ -109,7 +214,18 @@ data class BarGestures(
     /** Holding what the bar shrinks to as a page scrolls. */
     val holdMiniPill: MiniPillHold = MiniPillHold.Off,
     val pullDown: PullDown = PullDown.Refresh,
+    /** The buttons whose hold the user chose, for every form of the bar; [buttonHold] has the defaults for the others. */
+    val customButtonHolds: Map<BarAction, ButtonHold> = emptyMap(),
 ) {
+    /** What holding [button] does, which is one of its [holds], or Off for one that has none. */
+    fun buttonHold(button: BarAction): ButtonHold =
+        customButtonHolds[button] ?: button.holds.firstOrNull() ?: ButtonHold.Off
+
+    fun withButtonHold(
+        button: BarAction,
+        hold: ButtonHold,
+    ): BarGestures = copy(customButtonHolds = customButtonHolds + (button to hold))
+
     /** What a swipe up does on the bar showing: the [unfolded] one, or the phone's. */
     fun swipeUp(unfolded: Boolean): SwipeUp = unfoldedSwipeUp?.takeIf { unfolded } ?: swipeUp
 
