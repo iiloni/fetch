@@ -22,6 +22,10 @@ Fetch is a browser, not a web-app host:
   follows leave Fetch, never ones they type or another app sends, and following links
   within the site already open stays in Fetch. A private tab asks before a link leaves for
   an app **(default)**.
+- **A link from another app shows its page**, in a new regular tab, whatever Fetch had open: the tab switcher, the
+  menu, a sheet, a held link's menu, a preview, Find in page, an address being typed or Settings. The switcher is gone
+  at once, without its way back into a tab **(default)**. A dialog in which a page, a permission or a download waits for an answer
+  stays unanswered.
 
 The name, icon and accent are Fetch's own. It shares a design language with Catch, Throw and
 Bounce but no code, accounts or data.
@@ -728,15 +732,15 @@ version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
-Settings is split into pages, one topic each, as Catch's and Bounce's are: Search, Toolbar and
-Appearance under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
+Settings is split into pages, one topic each, as Catch's and Bounce's are: Toolbar, Links, Appearance
+and Search under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
 About. It has no top bar: each page's large title settles into a small glass pill in the top
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
 in the Expanded tier the pages are listed in a column beside the open one, under a Back pill.
 The Browsing data page's site search floats on glass at the bottom of the screen, above the dock in
 Compact, once there are more than ten sites **(default)**.
-Settings opens on its first page **(default)**, on Updates from the update prompt, or on the page that holding a button of the bar leads to.
+Settings opens on its first page, Toolbar, on Updates from the update prompt, or on the page that holding a button of the bar leads to.
 
 In the Compact tier Settings can also be swiped away, from any of its pages: pull a page **down from its top** or
 **up from its bottom**; one that does not scroll goes either way.

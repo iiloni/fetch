@@ -209,7 +209,7 @@ browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 bar's pill, the library sheets, Settings, a tab group's name (by the group's mode) and the page prompts (by the
 asking session's). GeckoView does the same for private pages' fields.
 Over `BrowserScreen`, `MainActivity`
-mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page and kept
+mounts Settings (`ui/settings`: `SettingsHost`, opened from the menu on its first page, Toolbar, and kept
 open on the same page across a fold, a tier change or a recreation, and closed by a link another
 app sends; it fades in, closes by its Back button or a predictive Back that the screen follows,
 in Compact a page pulled down from its top or up from its bottom takes it away (`SettingsSwipe`, over the sheets' `SwipeAway` with
@@ -217,8 +217,8 @@ in Compact a page pulled down from its top or up from its bottom takes it away (
 fades over the bar; a page with a `parent` goes back to that one instead),
 and covers the browser (`BrowserScreen`'s `covered`: hidden from accessibility, no keyboard or
 focus, status bar icons by theme, no ad blocker banner) without touching its tab or page.
-`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Search, Links, Toolbar,
-Appearance, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
+`SettingsScreen` is stateless and shows one `SettingsPage` at a time (Toolbar, Links,
+Appearance, Search, Tracking, Ad blocker, Sites, Browsing data, Updates, About, under `SettingsSection` headings), with
 no top bar: the page's large title settles into a glass title pill as it scrolls, under
 `fetchGlassEdge` at the top and bottom, its content at most 640 dp wide. In the Compact tier
 `SettingsDock` stands where the bar's pill does (Back and the page's name, which opens
@@ -308,8 +308,10 @@ tab), closes and switches between them, shows the new tab page that is open alre
 (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`: an unused one, on screen or outside groups and split
 view; `openTab` always adds a tab), opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
-sent it, loads a page's link as one from that page (`TabModel.link`, a `LinkSource`, which says whether the tab it was in still shows its page;
-null for an address of the user's own; never pass a page's address to `loadUrl`), saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
+sent it, tells the screen of a link another app sent (`appArrivals`: `BrowserScreen` closes whatever is over the page,
+the switcher at once by composing another (`switcherVisit`)), loads a page's link as one from that page (`TabModel.link`, a `LinkSource`,
+which says whether the tab it was in still shows its page; null for an address of the user's own; never pass a page's address to `loadUrl`),
+saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
 in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page

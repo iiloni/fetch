@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -149,6 +150,11 @@ class BrowserController(
 
     /** A link the active tab wants opened in another app, until [finishAppLink]. */
     val pendingAppLink: StateFlow<AppLinkRequest?> = mutablePendingAppLink.asStateFlow()
+
+    private val mutableAppArrivals = Channel<Unit>(Channel.CONFLATED)
+
+    /** A link from another app has opened its tab ([openFromApp]), which is to be seen. Kept until a screen takes it. */
+    val appArrivals: Flow<Unit> = mutableAppArrivals.receiveAsFlow()
 
     /** The tabs' pictures, for the tab switcher to show. */
     val tabThumbnails: TabThumbnailStore get() = thumbnails
@@ -385,11 +391,12 @@ class BrowserController(
 
     /**
      * A link another app sent (`ACTION_VIEW`): a new regular tab, shown even if a private one
-     * was. Only web addresses are opened. Returns the tab's id, or null if refused.
+     * was, by a screen that clears the way for it ([appArrivals]). Only web addresses are opened.
+     * Returns the tab's id, or null if refused.
      */
     fun openFromApp(url: String): String? {
         if (LinkKind.of(url) != LinkKind.Web) return null
-        return openTab(url, isPrivate = false, openedByApp = true)
+        return openTab(url, isPrivate = false, openedByApp = true).also { mutableAppArrivals.trySend(Unit) }
     }
 
     fun selectTab(id: String) {
