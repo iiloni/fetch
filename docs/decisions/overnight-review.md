@@ -1139,3 +1139,18 @@ This updates FET-11's *Hero motion* and dock bullets.
   [bookmark files](../bookmark-files.md).
 - **Chrome's and Firefox's JSON are not read**: Firefox's backup and Chrome's profile file are formats of
   their own, and both browsers export HTML.
+
+## FET-104: Memory in the build queue, and the `run e2e` label
+
+- **A run waits for memory before it joins the shared queue**, and looks once more when it has its slot. If
+  the memory is gone by then it gives the slot back and queues again later, which can cost it its place.
+  Waiting in the slot instead would hold up Catch, Throw and Bounce.
+- **10 GB is set aside for every Fetch run that is building**, also for one that ends up taking less. On a
+  30 GB machine with much else open, a second build therefore often waits for the first and then takes over
+  its daemon, where two loops that saw the same free memory used to start together.
+- **An idle daemon that no longer fits is stopped**, as Gradle would keep it for three hours. One that fits
+  never is, nor one that another project has ever used.
+- **After an hour the run fails** rather than building anyway: starting without the memory is what the check
+  is there to prevent.
+- **An `e2e` run needs what a build needs**, up from 8 GB, and waits for it instead of failing.
+- **`run e2e` has no say over `merge on pass`**, and the other way around: end-to-end tests stay optional.

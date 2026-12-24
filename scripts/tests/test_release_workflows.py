@@ -114,6 +114,98 @@ class AllWorkflowsTest(unittest.TestCase):
                         self.assertRegex(line.strip(), r"^[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$")
 
 
+def evaluate(expression, github):
+    """What a workflow expression comes to, for the few operators the label conditions use."""
+    text = re.sub(r"^\$\{\{(.*)\}\}$", r"\1", expression.strip(), flags=re.DOTALL)
+    text = text.replace("github.event.pull_request.labels.*.name", "labels")
+    text = re.sub(r"!(?!=)", " not ", text.replace("&&", " and ").replace("||", " or "))
+
+    def lookup(match):
+        value = github
+        for name in match[0].split(".")[1:]:
+            value = (value or {}).get(name)
+        return repr(value)
+
+    text = re.sub(r"\bgithub(\.\w+)+", lookup, text)
+    labels = [label["name"] for label in github["event"].get("pull_request", {}).get("labels", [])]
+    names = {"labels": labels, "contains": lambda values, wanted: wanted in values, "true": True, "false": False}
+    names["format"] = lambda form, *values: form.format(*values)
+    return eval(" ".join(text.split()), {"__builtins__": {}}, names)  # noqa: S307 - our own workflow
+
+
+def pull_request(action, *labels, changed=None, run_id=7):
+    event = {"action": action, "pull_request": {"number": 5, "labels": [{"name": name} for name in labels]}}
+    if changed:
+        event["label"] = {"name": changed}
+    return {"event_name": "pull_request", "ref": "refs/pull/5/merge", "sha": "abc", "run_id": run_id, "event": event}
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class LabelTest(unittest.TestCase):
+    """What the `run e2e` label starts, and what it and other labels leave alone."""
+
+    def setUp(self):
+        self.e2e, self.ci = load("e2e.yml"), load("ci.yml")
+
+    def runs(self, github):
+        return bool(evaluate(self.e2e["jobs"]["e2e"]["if"], github))
+
+    def group(self, workflow, github):
+        name, expression = re.fullmatch(r"(\w+-)(\$\{\{.*\}\})", workflow["concurrency"]["group"], re.DOTALL).groups()
+        return f"{name}{evaluate(expression, github)}"
+
+    def test_the_label_runs_the_tests_now_and_on_later_pushes(self):
+        self.assertTrue(self.runs(pull_request("labeled", "run e2e", changed="run e2e")))
+        self.assertTrue(self.runs(pull_request("synchronize", "maintenance", "run e2e")))
+        self.assertTrue(self.runs(pull_request("reopened", "run e2e")))
+        groups = {self.group(self.e2e, pull_request(*event, run_id=run)) for run, event in enumerate(
+            (("synchronize", "run e2e"), ("reopened", "run e2e")))}
+        groups.add(self.group(self.e2e, pull_request("labeled", "run e2e", changed="run e2e")))
+        self.assertEqual(groups, {"e2e-refs/pull/5/merge"})
+
+    def test_nothing_else_on_a_pull_request_does(self):
+        self.assertFalse(self.runs(pull_request("synchronize", "maintenance", "merge on pass")))
+        self.assertFalse(self.runs(pull_request("labeled", "merge on pass", changed="merge on pass")))
+        self.assertEqual(self.e2e["on"]["pull_request"], {"branches": ["main"], "types": ["labeled", "synchronize", "reopened"]})
+
+    def test_another_label_neither_repeats_nor_cancels_a_run(self):
+        for label in ("maintenance", "merge on pass"):
+            with self.subTest(label):
+                other = pull_request("labeled", "run e2e", label, changed=label)
+                self.assertFalse(self.runs(other))
+                self.assertEqual(self.group(self.e2e, other), "e2e-7")
+
+    def test_a_push_without_the_label_leaves_a_run_that_has_begun(self):
+        self.assertEqual(self.group(self.e2e, pull_request("synchronize", "maintenance")), "e2e-7")
+
+    def test_main_and_runs_by_hand_stay(self):
+        for name in ("push", "workflow_dispatch"):
+            github = {"event_name": name, "ref": "refs/heads/main", "sha": "abc", "run_id": 7, "event": {}}
+            self.assertTrue(self.runs(github))
+            self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/main")
+
+    def test_a_skipped_job_does_not_have_the_name_of_a_run(self):
+        self.assertEqual(self.e2e["jobs"]["e2e"]["name"], "${{ 'e2e' || 'not asked for' }}")
+
+    def test_a_pull_request_from_a_fork_gets_nothing_to_misuse(self):
+        self.assertNotIn("pull_request_target", self.e2e["on"])
+        self.assertEqual(self.e2e["permissions"], {"contents": "read"})
+        self.assertNotIn("permissions", self.e2e["jobs"]["e2e"])
+        self.assertNotIn("secrets", (WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
+        checkout = next(step for _, step in steps(self.e2e) if step.get("uses", "").startswith("actions/checkout@"))
+        self.assertIs(checkout["with"]["persist-credentials"], False)
+
+    def test_the_label_leaves_ci_alone(self):
+        check = self.ci["jobs"]["check"]["if"]
+        for action in ("labeled", "unlabeled"):
+            with self.subTest(action):
+                github = pull_request(action, "merge on pass", changed="run e2e")
+                self.assertFalse(evaluate(check, github))
+                self.assertEqual(self.group(self.ci, github), "ci-7")
+        self.assertTrue(evaluate(check, pull_request("synchronize", "run e2e")))
+        self.assertEqual(self.group(self.ci, pull_request("synchronize", "run e2e")), "ci-pr-5")
+
+
 @unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
 class ReleaseWorkflowTest(unittest.TestCase):
     def setUp(self):
