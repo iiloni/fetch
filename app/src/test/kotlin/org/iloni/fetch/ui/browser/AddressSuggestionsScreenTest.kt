@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -193,7 +194,9 @@ class AddressSuggestionsScreenTest {
         edit()
         type("exam")
         awaitRows(3)
-        compose.waitUntil { count(FAVICON_TAG) == 1 }
+        // The new tab page behind shows it too, on its shortcut.
+        val icons = hasTestTag(FAVICON_TAG) and hasAnyAncestor(hasTestTag(SUGGESTIONS_TAG))
+        compose.waitUntil { compose.onAllNodes(icons, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
         assertEquals(2, count(SUGGESTION_MONOGRAM_TAG))
     }
 

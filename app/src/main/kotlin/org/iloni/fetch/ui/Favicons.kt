@@ -15,9 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -43,14 +45,22 @@ val LocalFavicons = staticCompositionLocalOf<FaviconStore?> { null }
 internal fun rememberFavicon(
     url: String,
     isPrivate: Boolean,
+): ImageBitmap? = rememberFavicon(remember(url) { listOfNotNull(siteOrigin(url)) }, isPrivate)
+
+/** The icon of the first of [origins] that has one, for a site known by several. */
+@Composable
+internal fun rememberFavicon(
+    origins: List<String>,
+    isPrivate: Boolean,
 ): ImageBitmap? {
     val favicons = LocalFavicons.current ?: return null
-    val origin = remember(url) { siteOrigin(url) } ?: return null
+    if (origins.isEmpty()) return null
     // Another site starts over: the one before never shows for it, even for a frame.
-    return key(favicons, origin, isPrivate) {
+    return key(favicons, origins, isPrivate) {
         val version by favicons.changes.collectAsState()
-        val icon by produceState(favicons.cached(origin, isPrivate)?.asImageBitmap(), version) {
-            value = favicons.load(origin, isPrivate)?.asImageBitmap()
+        val cached = remember { origins.firstNotNullOfOrNull { favicons.cached(it, isPrivate) }?.asImageBitmap() }
+        val icon by produceState(cached, version) {
+            value = origins.firstNotNullOfOrNull { favicons.load(it, isPrivate) }?.asImageBitmap()
         }
         icon
     }
@@ -59,7 +69,7 @@ internal fun rememberFavicon(
 /**
  * A site's [icon] framed on its plate, [size] across: the same light ground in either theme
  * (`FetchColors.iconPlate`), since sites draw their icons for one, so a dark mark stays visible
- * on dark glass. [ring] edges it. Decorative: the title beside it names the site.
+ * on dark glass. [ring] edges it. An [iconShape] softens the corners of icons that fill their square. Decorative: the title beside it names the site.
  */
 @Composable
 internal fun FaviconPlate(
@@ -69,6 +79,8 @@ internal fun FaviconPlate(
     shape: Shape = CircleShape,
     ring: Color = FetchTheme.colors.glassBorder,
     ringWidth: Dp = 1.dp,
+    iconSize: Dp = size * ICON_SHARE,
+    iconShape: Shape = RectangleShape,
 ) {
     Box(
         modifier =
@@ -84,7 +96,7 @@ internal fun FaviconPlate(
             contentDescription = null,
             contentScale = ContentScale.Fit,
             filterQuality = FilterQuality.High,
-            modifier = Modifier.size(size * ICON_SHARE),
+            modifier = Modifier.size(iconSize).clip(iconShape),
         )
     }
 }
