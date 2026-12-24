@@ -1,5 +1,6 @@
 package org.iloni.fetch.browser
 
+import android.content.Intent
 import androidx.compose.ui.geometry.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -8,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -224,11 +226,53 @@ class LinkPeekTest {
             open("one")
             val tabs = state.normalTabs.size
             val session = peek()
+            assertFalse("no window opens for it", session.opensWindows)
             session.openInNewTab("https://popup.example/")
             assertEquals("https://popup.example/", session.loadedUrls.last())
+            assertSame("as one of the page's links", session, session.linkedFrom)
+            assertTrue(session.toldReferrer)
+            session.openInNewTab("https://advert.example/", pageUrl = null)
+            assertEquals("https://advert.example/", session.loadedUrls.last())
+            assertTrue("a frame's is not the user's own either", session.isLink)
+            assertFalse(session.toldReferrer)
             session.longPressLink(PageLink(LINK))
             assertNull(controller.linkMenu.value)
             assertEquals(tabs, state.normalTabs.size)
+        }
+
+    @Test
+    fun aHeldLinkIsPreviewedAsOneOfItsPage() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            controller.peekAt(LINK, pageUrl = "https://one.example/")
+            assertSame(first, engine.session.linkedFrom)
+
+            // The menu can stay up while the page goes on.
+            first.sendTo("https://link.example/home")
+            controller.peekAt(LINK, pageUrl = "https://one.example/")
+            assertTrue(engine.session.isLink)
+            assertNull(engine.session.linkedFrom)
+        }
+
+    @Test
+    fun aHeldLinkBesideThePageIsOneOfItsPage() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            assertTrue(controller.openLinkInSplit(LINK, "https://one.example/"))
+            assertSame(first, engine.session.linkedFrom)
+        }
+
+    @Test
+    fun aPreviewsAppLinkFallsBackAsOneOfItsLinks() =
+        runTest {
+            start()
+            open("one")
+            val session = peek()
+            session.followExternalLink(ExternalLink("intent://x", Intent(), "https://fallback.example/"))
+            assertEquals("https://fallback.example/", session.loadedUrls.last())
+            assertSame(session, session.linkedFrom)
         }
 
     @Test
@@ -333,7 +377,7 @@ class LinkPeekTest {
         runTest {
             start()
             val (_, first) = open("one")
-            controller.followLink(LINK)
+            controller.followLink(LINK, "https://one.example/")
             assertEquals(LINK, first.loadedUrls.last())
             assertSame(first, first.linkedFrom)
             assertNull(controller.peek.value)
