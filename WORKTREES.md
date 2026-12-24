@@ -40,7 +40,7 @@ never count on the same memory or the same daemon. An `e2e` run stops counting o
   `org.gradle.jvmargs`, for three hours. A waiting run ends one with a plain `SIGTERM`, and its
   Kotlin daemon with it, after watching it for 15 seconds: idle by its own log, used by Fetch
   checkouts alone, without any other process of its own, with nothing connected and no CPU time used.
-  It never touches a busy daemon, or an idle one that fits.
+  It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
 - **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 14 GB, and 0 turns the check off. Without
   `/proc/meminfo` or `python3` there is no check.
 
@@ -57,7 +57,7 @@ install nor an `android --watch` session left open keeps other runs waiting.
 beside Gradle's daemons. Only one emulator may run on a host, so before it joins any queue for a
 slot it waits for other Fetch runs with one (`fetch-emulator.lock` in the same directory) and then
 for any other emulator, whoever started it. It needs the same memory as any other run, as it builds
-less than `check` does; an emulator it kept counts towards that. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
+less than `check` does, but at least 8 GB; an emulator it kept counts towards that. An emulator left up with `--keep` holds no slot between runs, but every other `e2e` run
 waits for it: stop it with `./scripts/dev.sh e2e --stop` as soon as you are done, and before
 removing the worktree. An `android` in the same worktree waits until the `e2e` run is over, as
 that holds the build lock throughout. Emulator files are in `~/.cache/fetch-e2e` while a run lasts.
