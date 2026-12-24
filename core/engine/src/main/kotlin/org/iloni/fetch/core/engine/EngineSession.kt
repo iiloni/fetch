@@ -216,6 +216,13 @@ interface EngineSession : AutoCloseable {
     /** Selects nothing. It leaves alone what Android's toolbar has. */
     fun clearSelection()
 
+    /**
+     * Asks for the picture of [image], which was held in this session's page, inside the session's own
+     * browsing mode. It goes on if the session closes meanwhile. Whatever fails is a
+     * [PageImageResult.Failed]; the picture itself is the caller's to read and close.
+     */
+    suspend fun loadImage(image: PageImage): PageImageResult
+
     override fun close()
 
     companion object {
@@ -332,9 +339,9 @@ sealed interface EngineEvent {
         val request: DownloadRequest,
     ) : EngineEvent
 
-    /** The user held a finger on a link (or right-clicked it). What to offer for it is up to the app. */
-    data class LinkLongPressed(
-        val link: PageLink,
+    /** The user held a finger on a link or an image. What to offer for it is up to the app. */
+    data class LongPressed(
+        val hold: PageHold,
     ) : EngineEvent
 }
 

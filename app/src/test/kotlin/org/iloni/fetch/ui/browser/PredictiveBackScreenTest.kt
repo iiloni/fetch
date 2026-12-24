@@ -26,6 +26,7 @@ import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
+import org.iloni.fetch.core.engine.PageHold
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -168,7 +169,7 @@ class PredictiveBackScreenTest {
     private fun holdLink() {
         compose.runOnIdle {
             (controller.session.value as FakeEngineSession)
-                .longPressLink(PageLink("https://link.example/page", "The link", 200f, 400f))
+                .longPress(PageHold(PageLink("https://link.example/page", "The link"), x = 200f, y = 400f))
         }
         compose.waitForIdle()
     }

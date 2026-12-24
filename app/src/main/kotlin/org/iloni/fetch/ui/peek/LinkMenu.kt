@@ -43,6 +43,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.core.design.rememberFetchPopover
+import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.BackStep
@@ -54,8 +55,13 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.settings.SegmentedControl
 import kotlin.math.roundToInt
 
+/**
+ * What the menu can do. It asks for nothing else, so a new row is a callback here and a line in
+ * [linkMenuItems] or [imageMenuItems].
+ */
 internal class LinkMenuActions(
     val onPeek: (PageLink) -> Unit,
     val onOpenTab: (PageLink) -> Unit,
@@ -63,13 +69,29 @@ internal class LinkMenuActions(
     val onOpenSplit: ((PageLink) -> Unit)?,
     val onCopy: (PageLink) -> Unit,
     val onShare: (PageLink) -> Unit,
+    val image: ImageMenuActions,
     val onDismiss: () -> Unit,
 )
 
+internal class ImageMenuActions(
+    val onOpenTab: (PageImage) -> Unit,
+    val onCopy: (PageImage) -> Unit,
+    val onCopyAddress: (PageImage) -> Unit,
+    val onSave: (PageImage) -> Unit,
+    val onShare: (PageImage) -> Unit,
+)
+
+/** The two things one finger can hold at once. */
+private enum class Held { Link, Image }
+
 /**
- * What to do with a link held in the page: a thick glass menu that grows out of the finger, above it
- * where there is room, under the link's own address. A link that is not a web page (`mailto:`) can
- * only be copied or shared.
+ * What to do with a link or an image held in the page: a thick glass menu that grows out of the finger,
+ * above it where there is room, under the held thing's own address. A link that is not a web page
+ * (`mailto:`) can only be copied or shared, and an image that is part of its page (`data:`, `blob:`) has
+ * no address to open or copy.
+ *
+ * An image that is a link shows one of the two at a time, the link first, under a switch between them:
+ * side by side they would fill a phone's screen.
  */
 @Composable
 internal fun LinkMenu(
@@ -85,12 +107,25 @@ internal fun LinkMenu(
     var shown by remember { mutableStateOf(request) }
     if (request != null && shown != request) shown = request
     BackStepHandler(BackStep(back, actions.onDismiss).takeIf { request != null })
-    val link = shown?.link
-    if (link == null || !popover.isPresent) return
+    val hold = shown?.hold
+    if (hold == null || !popover.isPresent) return
+    val link = hold.link
+    val image = hold.image
+    var chosen by remember(shown) { mutableStateOf(if (link != null) Held.Link else Held.Image) }
     val open = popover.isOpen
     BackPreviewSurface(back, open)
     val insets = WindowInsets.safeDrawing
-    val title = stringResource(R.string.link_menu)
+    val title =
+        stringResource(
+            when {
+                link == null -> R.string.image_menu
+                image == null -> R.string.link_menu
+                else -> R.string.link_image_menu
+            },
+        )
+    // Where the menu's top came to rest: the switch stays under the finger that taps it, though the
+    // other half may be a row longer. A fold places it anew.
+    val placed = remember(shown) { PlacedMenu() }
     var origin by remember { mutableStateOf(Offset.Zero) }
     var pivot by remember { mutableStateOf(TransformOrigin.Center) }
     Box(modifier.fillMaxSize().onPlaced { origin = it.positionInWindow() }) {
@@ -110,12 +145,17 @@ internal fun LinkMenu(
                                 maxHeight = (bottom - top).coerceAtLeast(0),
                             ),
                         )
-                    val finger = Offset(link.x, link.y) - origin
+                    val finger = Offset(hold.x, hold.y) - origin
                     val clear = FINGER_CLEARANCE.roundToPx()
                     val x = (finger.x - menu.width / 2).roundToInt().coerceIn(left, maxOf(left, right - menu.width))
                     val above = finger.y.roundToInt() - clear - menu.height
+                    val natural = if (above >= top) above else finger.y.roundToInt() + clear
                     val y =
-                        (if (above >= top) above else finger.y.roundToInt() + clear)
+                        placed
+                            .topFor(
+                                constraints,
+                                finger,
+                            ) { natural }
                             .coerceIn(top, maxOf(top, bottom - menu.height))
                     if (menu.width > 0 && menu.height > 0) {
                         pivot =
@@ -132,10 +172,23 @@ internal fun LinkMenu(
                 .testTag(LINK_MENU_TAG)
                 .then(if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {}),
         ) {
+            if (link != null && image != null) {
+                Box(Modifier.padding(start = spacing.sm, top = spacing.sm, end = spacing.sm)) {
+                    SegmentedControl(
+                        options = Held.entries,
+                        selected = chosen,
+                        label = { stringResource(if (it == Held.Link) R.string.hold_link else R.string.hold_image) },
+                        onSelect = { if (open) chosen = it },
+                        optionTag = { if (it == Held.Link) HOLD_LINK_TAG else HOLD_IMAGE_TAG },
+                    )
+                }
+            }
+            val text = if (chosen == Held.Link) link?.text else image?.text
+            val address = if (chosen == Held.Link) link?.url else image?.url?.takeIf { image.isWeb }
             Column(Modifier.padding(horizontal = spacing.lg, vertical = spacing.md)) {
-                if (link.text.isNotEmpty()) {
+                if (!text.isNullOrEmpty()) {
                     Text(
-                        text = link.text,
+                        text = text,
                         style = FetchTheme.typography.label,
                         color = colors.content,
                         maxLines = 1,
@@ -144,7 +197,7 @@ internal fun LinkMenu(
                 }
                 // The address is the part the page cannot dress up: it always shows, from its host on.
                 Text(
-                    text = displayUrl(link.url),
+                    text = address?.let(::displayUrl) ?: stringResource(R.string.image_in_page),
                     style = FetchTheme.typography.caption,
                     color = colors.contentMuted,
                     maxLines = 2,
@@ -154,9 +207,68 @@ internal fun LinkMenu(
             }
             HorizontalDivider(color = colors.glassBorder)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = spacing.xs)) {
-                linkMenuItems(link, actions).forEach { MenuRow(it, live = open) }
+                val items =
+                    if (chosen == Held.Link) {
+                        link?.let { linkMenuItems(it, actions) }
+                    } else {
+                        image?.let { imageMenuItems(it, actions) }
+                    }
+                items.orEmpty().forEach { MenuRow(it, live = open) }
             }
         }
+    }
+}
+
+/** The top a menu was first given for a finger in a window of some size. Only read and written while laying out. */
+private class PlacedMenu {
+    private var place: Pair<Constraints, Offset>? = null
+    private var top = 0
+
+    fun topFor(
+        window: Constraints,
+        finger: Offset,
+        first: () -> Int,
+    ): Int {
+        val place = window to finger
+        if (this.place != place) {
+            this.place = place
+            top = first()
+        }
+        return top
+    }
+}
+
+@Composable
+private fun imageMenuItems(
+    image: PageImage,
+    actions: LinkMenuActions,
+): List<MenuItem> {
+    fun item(
+        label: String,
+        icon: ImageVector,
+        tag: String,
+        run: (PageImage) -> Unit,
+    ) = MenuItem(
+        label = label,
+        icon = icon,
+        onClick = {
+            actions.onDismiss()
+            run(image)
+        },
+        tag = tag,
+    )
+
+    val newTab = stringResource(R.string.image_open_tab)
+    val copy = stringResource(R.string.image_copy)
+    val copyAddress = stringResource(R.string.image_copy_address)
+    val save = stringResource(R.string.image_save)
+    val share = stringResource(R.string.image_share)
+    return buildList {
+        if (image.isWeb) add(item(newTab, FetchIcons.Plus, IMAGE_NEW_TAB_TAG, actions.image.onOpenTab))
+        add(item(copy, FetchIcons.Copy, IMAGE_COPY_TAG, actions.image.onCopy))
+        if (image.isWeb) add(item(copyAddress, FetchIcons.Site, IMAGE_COPY_ADDRESS_TAG, actions.image.onCopyAddress))
+        add(item(save, FetchIcons.Download, IMAGE_SAVE_TAG, actions.image.onSave))
+        add(item(share, FetchIcons.Share, IMAGE_SHARE_TAG, actions.image.onShare))
     }
 }
 
@@ -228,3 +340,10 @@ const val LINK_NEW_TAB_TAG = "link_new_tab"
 const val LINK_SPLIT_TAG = "link_split"
 const val LINK_COPY_TAG = "link_copy"
 const val LINK_SHARE_TAG = "link_share"
+const val HOLD_LINK_TAG = "hold_link"
+const val HOLD_IMAGE_TAG = "hold_image"
+const val IMAGE_NEW_TAB_TAG = "image_new_tab"
+const val IMAGE_COPY_TAG = "image_copy"
+const val IMAGE_COPY_ADDRESS_TAG = "image_copy_address"
+const val IMAGE_SAVE_TAG = "image_save"
+const val IMAGE_SHARE_TAG = "image_share"
