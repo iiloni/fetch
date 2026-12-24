@@ -75,8 +75,8 @@ claim_slot() {
 # with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
 # head of the shared queue holds up every repo behind it, so a run must not wait there for
 # another Fetch run while slots are free. Every run takes the locks in this order (checkout,
-# Fetch, shared), so none can deadlock. Descriptors 6, 8 and 9 stay open, in Gradle's client
-# too, until the command finishes.
+# Fetch, shared, build), so none can deadlock. Descriptors 4, 6, 8 and 9 stay open, in Gradle's
+# client too, until the command finishes.
 wait_for_turn() {
     if ! command -v flock >/dev/null; then
         echo "flock not found; running $1 without waiting for other worktrees." >&2
@@ -125,6 +125,20 @@ wait_for_turn() {
         exec 6>&9 9>&-
     fi
     claim_slot "$1" "" "$slots" "dev test slot"
+    lock_build
+}
+
+# Waits on descriptor 4 for a build in progress in this checkout: two would write the same
+# outputs. Always the last lock taken, so a run that is still queued for a slot does not hold it.
+lock_build() {
+    command -v flock >/dev/null || return 0
+    local checkout
+    checkout=$(git -C "$repo_root" rev-parse --absolute-git-dir)
+    exec 4>>"$checkout/fetch-build.lock"
+    if ! flock -n 4; then
+        echo "Waiting for the build in progress in $repo_root."
+        flock 4 6>&- 8>&- 9>&-
+    fi
 }
 
 capitalize() {
@@ -153,15 +167,13 @@ android_debounce=0.4
 # What is left to drain then is only bursts that came in during a build.
 android_poll_debounce=0.1
 android_poll_interval=0.25
-# android_build's status when no build ran because the slot pool is misconfigured.
-android_setup_failed=125
 
-# Runs Gradle holding a host slot only while it builds. The subshell closes the lock
-# descriptors wait_for_turn opens as soon as Gradle exits, so neither an install nor
-# the --watch loop sitting in the file watcher keeps other runs waiting.
+# Runs Gradle without queueing for a host slot: someone is waiting to try the app. Only a build
+# in progress in this checkout is waited for. The subshell closes the lock as soon as Gradle
+# exits, so neither an install nor the --watch loop sitting in the file watcher holds it.
 android_build() {
     (
-        wait_for_turn android || exit "$android_setup_failed"
+        lock_build
         gradle "$@"
     )
 }
@@ -347,12 +359,8 @@ android_wait_for_change() {
 
 # One round of the --watch loop. Failures are reported and leave the loop waiting for the next save.
 android_reload() {
-    local apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk" status=0
-    android_build assembleDevDebug "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}" || status=$?
-    if ((status == android_setup_failed)); then
-        echo "No build ran; fix the setting above and start again." >&2
-        exit 2
-    elif ((status != 0)); then
+    local apk="$repo_root/app/build/outputs/apk/dev/debug/app-dev-debug.apk"
+    if ! android_build assembleDevDebug "-Pfetch.abi=$android_abi" "${android_gradle_args[@]}"; then
         echo >&2
         echo "Build failed; fix the error above and save to try again (Ctrl+C stops)." >&2
         return 0
@@ -557,9 +565,9 @@ Usage: ./scripts/dev.sh <command>
 
 ANDROID_HOME defaults to ~/Android/Sdk. JDK 21 or newer is required.
 
-check, test, lint, build and android queue for a host-wide pool of dev test slots shared
-with the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>);
-android holds a slot only while Gradle builds, not while it installs or waits for changes.
+check, test, lint and build queue for a host-wide pool of dev test slots shared with the
+companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>). android never
+queues; it waits only for a build in progress in this checkout.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS
