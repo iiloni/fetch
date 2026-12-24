@@ -2,7 +2,14 @@ name: End-to-end
 
 # Fetch with the real engine on an emulator. Never required for merging and not part of CI's
 # `check` or `validation`: it says that something broke, on main or on a branch it is run for.
+# On a pull request the `run e2e` label asks for it, and for another run with every push while it
+# stays. Taking the label off leaves a run that has begun alone.
 on:
+  # Never pull_request_target: this runs the pull request's own code, which may come from a fork.
+  pull_request:
+    branches: [main]
+    # A pull request opened with the label sends `labeled` too.
+    types: [labeled, synchronize, reopened]
   workflow_dispatch:
     inputs:
       filter:
@@ -19,12 +26,20 @@ permissions:
   contents: read
 
 concurrency:
-  # Only the latest commit is worth an emulator.
-  group: e2e-${{ github.ref }}
+  # Only the latest commit is worth an emulator. An unrelated label gets its own group, so it does
+  # not cancel a run.
+  group: e2e-${{ github.event.label && github.event.label.name != 'run e2e' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
   e2e:
+    # GitHub names a skipped job by this text instead of what it comes to, so that one never stands
+    # in for the result of a run.
+    name: ${{ 'e2e' || 'not asked for' }}
+    if: >-
+      ${{ github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
+      (!github.event.label || github.event.label.name == 'run e2e')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

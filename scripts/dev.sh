@@ -648,7 +648,8 @@ Usage: ./scripts/dev.sh <command>
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
   e2e [--keep] [--repeat <n>] [filter]
-                       End-to-end tests (app/src/androidTest): the real app and engine on a
+                       End-to-end tests (app/src/androidTest); locally only those for what changed,
+                       as the full set runs on GitHub (the run e2e label): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. filter runs only the tests whose Class#name
                        contains it, --repeat runs them n times over. --keep leaves the emulator
@@ -667,6 +668,9 @@ check, test, lint, build and e2e queue for a host-wide pool of dev test slots sh
 the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>). android
 never queues; it waits only for a build in progress in this checkout. e2e holds its slot until
 its emulator is gone, and first waits for any other emulator to stop.
+Before they join the queue they wait, for up to an hour, until there is memory for a build: 14 GB,
+or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
+available. FETCH_BUILD_MEMORY_MB sets another amount, and 0 turns this off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS
