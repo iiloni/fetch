@@ -11,7 +11,9 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeUp
@@ -21,9 +23,9 @@ import org.iloni.fetch.ui.bar.barForm
 
 /**
  * What the gestures on the bar and the page do (spec: Gestures), a line to each. Swiping sideways is
- * only there on a device that [hasPhoneBar], and holding the tab count is muted while no bar the device has
- * ([hasUnfoldedBar] too) shows one. A foldable, with both bars, has a second group below for what a swipe up
- * does unfolded, which starts as the same.
+ * only there on a device that [hasPhoneBar]. Holding the tab count is muted while no bar the device has
+ * ([hasUnfoldedBar] too) shows one, and holding the small bar while the bar hides instead of shrinking. A
+ * foldable, with both bars, has a second group below for what a swipe up does unfolded, which starts as the same.
  */
 @Composable
 internal fun GestureSettings(
@@ -39,6 +41,7 @@ internal fun GestureSettings(
             barForm(LayoutTier.Expanded, settings.expandedBarStyle).takeIf { hasUnfoldedBar },
         )
     val hasTabCount = forms.any { BarAction.Tabs in settings.barButtons(it) }
+    val shrinks = settings.collapseStrategy != CollapseStrategy.Hide
     // On a foldable, only the group of the unfolded bar has its rows to switch between.
     val swipesUp = SwipeUp.entries.filter { it != SwipeUp.ToggleRows || !hasPhoneBar }
     SettingsGroup(title = stringResource(R.string.settings_gestures_title)) {
@@ -104,6 +107,16 @@ internal fun GestureSettings(
             label = { it.label },
             tag = SETTINGS_HOLD_MENU_TAG,
         ) { choice -> onChange { it.copy(holdMenu = choice) } }
+        SettingsDivider()
+        GestureRow(
+            title = R.string.settings_hold_mini_pill,
+            options = MiniPillHold.entries,
+            selected = gestures.holdMiniPill,
+            label = { it.shortcut?.label ?: R.string.settings_swipe_up_edit },
+            tag = SETTINGS_HOLD_MINI_PILL_TAG,
+            detail = if (shrinks) R.string.settings_hold_mini_pill_detail else R.string.settings_hold_mini_pill_none,
+            enabled = shrinks,
+        ) { choice -> onChange { it.copy(holdMiniPill = choice) } }
         SettingsDivider()
         GestureRow(
             title = R.string.settings_pull_down,
@@ -236,6 +249,7 @@ internal const val SETTINGS_HOLD_TAB_COUNT_TAG = "settings_hold_tab_count"
 internal const val SETTINGS_HOLD_ADDRESS_TAG = "settings_hold_address"
 internal const val SETTINGS_DOUBLE_TAP_TAG = "settings_double_tap"
 internal const val SETTINGS_HOLD_MENU_TAG = "settings_hold_menu"
+internal const val SETTINGS_HOLD_MINI_PILL_TAG = "settings_hold_mini_pill"
 internal const val SETTINGS_PULL_DOWN_TAG = "settings_pull_down"
 
 /** One [choice] of the gesture whose row is tagged [row]; null is doing the same as elsewhere. */

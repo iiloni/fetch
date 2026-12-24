@@ -37,8 +37,8 @@ internal class GestureHooks(
 )
 
 /**
- * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address and the menu button do
- * what the menu's rows of the same name do ([actions]), and like them nothing where there is no page.
+ * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address, the menu button and the
+ * mini-pill do what the menu's rows of the same name do ([actions]), and like them nothing where there is no page.
  */
 @Composable
 internal fun barGestureActions(
@@ -78,6 +78,13 @@ internal fun barGestureActions(
         holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
         holdMenu = barShortcut(gestures.holdMenu, actions, controller, hooks),
+        holdMiniPill =
+            when (val shortcut = gestures.holdMiniPill.shortcut) {
+                // Needs no page, as a tap on the full bar's address does not.
+                null -> GestureAction(stringResource(R.string.bar_edit_address), hooks.onEditAddress)
+
+                else -> barShortcut(shortcut, actions, controller, hooks)
+            },
     )
 
 @Composable

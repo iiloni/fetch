@@ -79,6 +79,9 @@
     <string name="settings_unfolded_gestures_title">Unfolded gestures</string>
     <string name="settings_gesture_same">Same as above</string>
     <string name="settings_hold_menu">Hold the menu button</string>
+    <string name="settings_hold_mini_pill">Hold the small bar</string>
+    <string name="settings_hold_mini_pill_detail">What the bar shrinks to as you scroll.</string>
+    <string name="settings_hold_mini_pill_none">Make the bar shrink on scroll to use this.</string>
     <string name="settings_pull_down">Pull down the page</string>
     <string name="settings_pull_down_detail">From the very top of a page.</string>
 

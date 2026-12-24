@@ -63,6 +63,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
+import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.SideSwipe
@@ -268,6 +269,7 @@ class SettingsScreenTest {
             SETTINGS_HOLD_ADDRESS_TAG to "Off",
             SETTINGS_DOUBLE_TAP_TAG to "Off",
             SETTINGS_HOLD_MENU_TAG to "Off",
+            SETTINGS_HOLD_MINI_PILL_TAG to "Off",
             SETTINGS_PULL_DOWN_TAG to "Refresh",
         )) {
             row(tag).assertIsEnabled().assertTextContains(chosen)
@@ -301,10 +303,40 @@ class SettingsScreenTest {
                 assertEquals(choice, current.gestures.holdMenu)
             }
         }
+        for (choice in MiniPillHold.entries.reversed()) {
+            choose(SETTINGS_HOLD_MINI_PILL_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.holdMiniPill) }
+        }
         compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
         for (choice in PullDown.entries.reversed()) {
             choose(SETTINGS_PULL_DOWN_TAG, choice)
             compose.runOnIdle { assertEquals(BarGestures(pullDown = choice), current.gestures) }
+        }
+    }
+
+    @Test
+    fun holdingTheSmallBarStepsAsideForHide() {
+        show()
+        page(SettingsPage.Toolbar)
+        row(SETTINGS_HOLD_MENU_TAG).performClick()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, MiniPillHold.EditAddress)).assertDoesNotExist()
+        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_MENU_TAG, BarShortcut.Off)).performClick()
+        choose(SETTINGS_HOLD_MINI_PILL_TAG, MiniPillHold.EditAddress)
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(SETTINGS_HOLD_MINI_PILL_TAG)
+            .assertIsNotEnabled()
+            .assertTextContains("Make the bar shrink on scroll to use this.")
+        compose.runOnIdle {
+            assertEquals(
+                "the stored choice is kept",
+                MiniPillHold.EditAddress,
+                current.gestures.holdMiniPill,
+            )
+        }
+
+        for (strategy in listOf(CollapseStrategy.Side, CollapseStrategy.Center)) {
+            row(collapseTag(strategy)).performClick()
+            row(SETTINGS_HOLD_MINI_PILL_TAG).assertIsEnabled().assertTextContains("Edit address")
         }
     }
 
