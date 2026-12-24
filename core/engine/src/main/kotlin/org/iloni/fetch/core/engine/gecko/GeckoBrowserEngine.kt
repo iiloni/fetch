@@ -17,6 +17,7 @@ import org.iloni.fetch.core.engine.EngineRequestQueue
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
+import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.SiteDataStore
 import org.iloni.fetch.core.engine.SitePermissions
 import org.iloni.fetch.core.engine.TrackingProtection
@@ -37,8 +38,9 @@ import java.io.File
  * app keeps a single instance of this class (`AppContainer`) and the runtime starts on the
  * first session rather than at launch. Starting it also starts uBlock Origin's check and
  * install ([extensions]) and the built-in favicon helper ([PageIconHelper]); the one that
- * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened, and the one that
- * lists sites' cookies ([SiteDataHelper]) until they are asked for.
+ * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened, the one that
+ * lists sites' cookies ([SiteDataHelper]) until they are asked for, and the one that hands over
+ * tapped links ([LinkPreviewHelper]) until they are to be previewed.
  */
 class GeckoBrowserEngine(
     context: Context,
@@ -71,6 +73,7 @@ class GeckoBrowserEngine(
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
+            linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
@@ -79,6 +82,9 @@ class GeckoBrowserEngine(
     private lateinit var iconHelper: PageIconHelper
     private lateinit var iconLoader: PageIconLoader
     private lateinit var imageLoader: PageImageLoader
+    private var linkPreviewHelper: LinkPreviewHelper? = null
+
+    private var linkPreviews = LinkPreviews.Off
 
     private val activities = ActivityForwarder()
 
@@ -121,6 +127,7 @@ class GeckoBrowserEngine(
             iconHelper,
             iconLoader,
             imageLoader,
+            checkNotNull(linkPreviewHelper),
             // Looked up at each request, so sessions already open follow a change.
             capturePolicy = { url, private ->
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()
@@ -150,6 +157,11 @@ class GeckoBrowserEngine(
 
     override fun setDarkPagesPaused(paused: Boolean) {
         darkPages.update { it.copy(isPaused = paused) }
+    }
+
+    override fun setLinkPreviews(previews: LinkPreviews) {
+        linkPreviews = previews
+        linkPreviewHelper?.set(previews)
     }
 
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {

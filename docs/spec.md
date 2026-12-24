@@ -206,7 +206,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **System back** goes back in the tab's history, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
-  springs back if the gesture is called off: a sheet, the peek preview or Settings draws back, a menu
+  springs back if the gesture is called off: a sheet or Settings draws back, the peek preview leans toward its link, a menu
   goes back toward the control it came from, a selection of tabs lets go of its bar,
   the tab switcher zooms part of the way back into the tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
   finger came from **(default)**. Text selected in the page is let go of first. Leaving the app is Android's own preview. Ending an edit, a search
@@ -281,15 +281,34 @@ only be copied or shared **(default)**.
 
 A **peek preview** shows where a link leads without leaving the page:
 
-- A thick-glass sheet from the bottom, with its site's host and security state, the page's title and
-  a loading line. The page in it is live: it scrolls, and links in it open in it.
-- **Open as tab** keeps the page exactly as it is, scrolled and filled in, without loading it again.
-  **Open in split view** does the same beside the page it came from, in the Expanded tier.
-- Close, a tap outside, Back, a swipe down on the header or a pull on the page at its top dismisses
-  it. A dismissed preview is in no tab and not in History. The site itself has been visited, though:
+- It is a window floating over the page, which stays in sight, dimmed. It grows out of the link and shrinks
+  back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
+  **(default)**.
+- Its controls stand outside it, where a thumb is: close, the site's host with its security state, split
+  view (Expanded tier) and open as a tab. They are a row under the window, or a column beside it on a phone held
+  sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
+- The page in it is live: it scrolls, and every link in it opens in it **(default)**.
+- **Open as tab** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
+  loading it again. **Open in split view** does the same beside the page it came from, in the Expanded tier.
+- Close, a tap outside, Back, a drag on its controls in any direction or a pull on the page at its top dismisses
+  it. The window follows the finger, and springs back if it is let go early. A dismissed preview is in no tab
+  and not in History. The site itself has been visited, though:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
+- With reduced motion it only fades.
 - From a private tab the preview is private too. A link copied from a private tab is marked
   sensitive, so the system's clipboard preview hides it.
+
+**Preview links when tapped** (Settings, off **(default)**) has a tap open the preview too, for **Links to other
+sites** or **All links**. A site is its registrable domain, so `news.example.com` and `example.com` are one.
+While it is on, the held link's menu starts with **Open link**, which follows it in the tab as usual.
+
+- **Counts as a tapped link**: a finger on an ordinary web link, once the page has had its say. That includes
+  links that ask for a new tab, as many sites mark every link that leaves them so **(default)**.
+- **Goes through untouched**: forms, scripts, redirects, a tap the page handles itself, buttons inside a link, links to
+  another place in the same page, downloads the page marks as such, links that belong to an app, and links into a
+  window the page has named or stays in touch with, as sign-ins use. A link that turns out to be a file downloads, and its
+  preview closes.
+- Private tabs do the same, in private browsing.
 
 ### Images
 
@@ -645,6 +664,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
   **(default)** or `Two rows` (see *Buttons on the bar*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
+- **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and
+  peek previews*).
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
 - **Pure black**: off **(default)** or on, drawing the dark theme on true black for OLED screens. Muted
   with the Light theme; with System on a light device it can be set ahead of time.

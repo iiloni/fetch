@@ -69,6 +69,22 @@ class PageStackTest {
     }
 
     @Test
+    fun aPageBroughtInByWhatCoversItWaitsForThatAndIsThereAtOnce() {
+        show()
+        change { stack.isCovered = true }
+        select("b")
+        frames(1)
+        ready("b")
+        compose.mainClock.advanceTimeBy(PageStack.HOLD_MS * 3)
+        assertEquals("however long it takes", "a", shown())
+        assertEquals("it draws meanwhile", listOf("b", "a"), onScreen())
+        change { stack.isCovered = false }
+        frames(3)
+        assertEquals("b", shown())
+        assertEquals("nothing to fade under a cover", 1f, alpha("b"))
+    }
+
+    @Test
     fun tabsPassedOverNeverShow() {
         show()
         select("b")

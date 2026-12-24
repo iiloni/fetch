@@ -28,6 +28,7 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -102,6 +103,10 @@ class FakeSettingsRepository(
 
     override suspend fun setSiteTint(enabled: Boolean) {
         current.update { it.copy(siteTint = enabled) }
+    }
+
+    override suspend fun setLinkPreviews(mode: LinkPreviewMode) {
+        current.update { it.copy(linkPreviews = mode) }
     }
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {

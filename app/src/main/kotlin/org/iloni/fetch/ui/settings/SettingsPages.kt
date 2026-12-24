@@ -23,6 +23,7 @@ enum class SettingsPage(
     val section: SettingsSection,
 ) {
     Search(R.string.settings_page_search, SettingsSection.Browsing),
+    Links(R.string.settings_page_links, SettingsSection.Browsing),
     Toolbar(R.string.settings_page_toolbar, SettingsSection.Browsing),
 
     /** The toolbar's buttons and layout, opened from [Toolbar]. */
@@ -44,6 +45,7 @@ enum class SettingsPage(
         get() =
             when (this) {
                 Search -> FetchIcons.Search
+                Links -> FetchIcons.Peek
                 Toolbar, ToolbarEditor -> FetchIcons.Toolbar
                 Appearance -> FetchIcons.Appearance
                 Tracking -> FetchIcons.Shield

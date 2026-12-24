@@ -1,0 +1,180 @@
+package org.iloni.fetch.e2e
+
+import android.graphics.Color
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+/** What a tap on a page does while links open in a preview, which only the engine's own pages can show. */
+@RunWith(AndroidJUnit4::class)
+class LinkPreviewTest {
+    private val site = FixtureSite()
+    private val fetch = FetchDriver()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
+
+    private val peek get() = fetch.container.browser.peek.value
+
+    /** Without a [body] it draws nothing the engine counts as content, yet it is a page to be seen. */
+    private fun next(
+        path: String = "/next",
+        body: String = "",
+    ) = site.page(path, "Next", body, style = "body { background: #1E8C50 }")
+
+    /** Something as large as the page to tap, whatever it is. */
+    private fun open(body: String) = fetch.open(site.page("/", "First", body, style = STYLE))
+
+    private fun tap() = fetch.tapPage(0.5f, 0.3f)
+
+    @Test
+    fun aTappedLinkOpensInAPreviewAndIsKeptAsATabWithoutLoadingAgain() {
+        val next = next(body = "Kept as it is")
+        open("<a class='all' href='/next'>Next</a>")
+        val first = fetch.session
+        previewsAreOn()
+        tap()
+        fetch.awaitPageShows(GREEN)
+
+        assertSame("the page is still there", first, fetch.session)
+        assertEquals("First", fetch.page.title)
+        assertEquals("as if followed", site.url("/"), site.requestsFor("/next").single().headers["referer"])
+        val session = checkNotNull(peek).session
+        fetch.tap(fetch.described(R.string.peek_promote))
+        fetch.awaitPage(next)
+        assertSame(session, fetch.session)
+        assertEquals("nothing loads again", 1, site.requestsFor("/next").size)
+        fetch.awaitPageShows(GREEN)
+    }
+
+    @Test
+    fun aDismissedPreviewLeavesThePageAsItWas() {
+        next()
+        open("<a class='all' href='/next'>Next</a>")
+        previewsAreOn()
+        tap()
+        fetch.awaitPageShows(GREEN)
+        fetch.goBack()
+        fetch.await("the preview is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
+        assertEquals(site.url("/"), fetch.page.url)
+        assertEquals(
+            1,
+            fetch.container.browser.tabs.value.tabs
+                .count { !it.isBlank },
+        )
+    }
+
+    @Test
+    fun aFormStillSubmitsWhatItHolds() {
+        site.page("/sent", "Sent", "")
+        open(
+            "<a href='/other'></a><form method='post' action='/sent'>" +
+                "<input type='hidden' name='word' value='fetch'><button class='all'>Send</button></form>",
+        )
+        previewsAreOn()
+        tap()
+        fetch.awaitPage(site.url("/sent"))
+        val sent = site.requestsFor("/sent").single()
+        assertEquals("POST", sent.method)
+        assertEquals("word=fetch", sent.body)
+        assertNull(peek)
+    }
+
+    @Test
+    fun aScriptAndARedirectGoWhereTheyWereGoing() {
+        val next = next()
+        site.serve("/moved") { FixtureSite.Response("302 Found", headers = mapOf("Location" to "/next")) }
+        open("<button class='all' onclick=\"location.href = '/moved'\">Go</button>")
+        previewsAreOn()
+        tap()
+        fetch.awaitPage(next)
+        assertNull(peek)
+    }
+
+    /** What a page does with a tap of its own comes first. */
+    @Test
+    fun aLinkThePageHandlesItselfIsLeftToIt() {
+        next()
+        open(
+            "<a class='all' href='/next'>Menu</a><script>document.querySelector('a').addEventListener('click', " +
+                "event => { event.preventDefault(); document.title = 'Handled'; })</script>",
+        )
+        previewsAreOn()
+        tap()
+        fetch.await("the page has had its tap") { fetch.page.title == "Handled" }
+        assertNull(peek)
+        assertTrue(site.requestsFor("/next").isEmpty())
+    }
+
+    /** `localhost` and `127.0.0.1` are the same server and two sites. */
+    @Test
+    fun onlyLinksToOtherSitesArePreviewedWhenThatIsTheChoice() {
+        val elsewhere = next("/elsewhere").replace("localhost", "127.0.0.1")
+        site.page("/within", "Within", "<a class='all' href='$elsewhere'>Elsewhere</a>", style = STYLE)
+        open("<a class='all' href='/within'>Within</a>")
+        previewsAreOn(LinkPreviewMode.OtherSites)
+        tap()
+        fetch.awaitPage(site.url("/within"))
+        assertNull(peek)
+        tap()
+        fetch.await("the other site is previewed") { peek?.url == elsewhere }
+    }
+
+    @Test
+    fun linksOpenAsUsualUntilTheUserSaysOtherwise() {
+        val next = next()
+        open("<a class='all' href='/next'>Next</a>")
+        tap()
+        fetch.awaitPage(next)
+        assertNull(peek)
+    }
+
+    /**
+     * Turns previews on as Settings does, with the test's page open already: it counts for that page too.
+     * Fetch's helper takes a moment to install, in which links still open as usual, so a page of its own is
+     * tried until one is previewed.
+     */
+    private fun previewsAreOn(mode: LinkPreviewMode = LinkPreviewMode.AllLinks) {
+        val browser = fetch.container.browser
+        val own = checkNotNull(browser.tabs.value.activeTabId)
+        val url = fetch.page.url
+        val probe = next("/probe").replace("localhost", "127.0.0.1")
+        val probing = site.page("/probing", "Probing", "<a class='all' href='$probe'>Probe</a>", style = STYLE)
+        runBlocking { fetch.container.settings.setLinkPreviews(mode) }
+        for (attempt in 1..ATTEMPTS) {
+            fetch.open(probing)
+            tap()
+            fetch.await("the link has been followed or previewed") { peek != null || fetch.page.url == probe }
+            if (peek != null) break
+        }
+        assertTrue("tapped links are previewed", peek != null)
+        fetch.tap(fetch.described(R.string.peek_close))
+        fetch.await("the probe is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            browser.closeTabs(
+                browser.tabs.value.tabs
+                    .map { it.id }
+                    .filter { it != own }
+                    .toSet(),
+            )
+        }
+        fetch.awaitPage(url)
+    }
+
+    private companion object {
+        val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
+        const val ATTEMPTS = 5
+        const val STYLE =
+            ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD; font-size: 32px }"
+    }
+}

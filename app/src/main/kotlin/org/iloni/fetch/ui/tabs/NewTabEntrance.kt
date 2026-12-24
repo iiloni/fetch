@@ -16,15 +16,12 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -35,14 +32,13 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.window.BoundsShape
 
 /**
  * A new tab's page growing out of what opened it: the bar's pill, or the tab switcher's New tab
@@ -268,18 +264,6 @@ private class UnderNewTabNode(
         hole.addRoundRect(RoundRect(here, CornerRadius(radius.toPx() * (1f - entrance.fraction))))
         clipPath(hole, ClipOp.Difference) { this@draw.drawContent() }
     }
-}
-
-/** A rounded rect at [bounds] of whatever it shapes. */
-private class BoundsShape(
-    private val bounds: Rect,
-    private val radius: Float,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline = Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
 }
 
 /** The surface is solid by here on its way in. */

@@ -227,6 +227,19 @@ class FetchColorsTest {
     }
 
     @Test
+    fun theScrimDimsAnyPageButNeverHidesIt() {
+        for (colors in schemes) {
+            assertTrue(colors.scrim.alpha in 0.3f..0.7f)
+            val dimmed = colors.scrim.compositeOver(Color.White)
+            assertTrue("a white page gives way", contrastRatio(Color.White, dimmed) > 2f)
+            assertTrue(
+                "and its text still shows",
+                contrastRatio(colors.scrim.compositeOver(Color.Black), dimmed) > 3f,
+            )
+        }
+    }
+
+    @Test
     fun pureBlackIsTrueBlackWithSurfacesThatStillRiseFromIt() {
         val colors = BlackFetchColors
         assertEquals("#000000", colors.background.toHex())

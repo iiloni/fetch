@@ -1,28 +1,36 @@
 package org.iloni.fetch.ui.peek
 
 import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PageHold
 import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageLink
@@ -32,6 +40,7 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -46,7 +55,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /** The menu of a held link and the preview sheet (spec: Link peek), in both tiers. */
 @RunWith(AndroidJUnit4::class)
@@ -148,7 +159,7 @@ class PeekScreenTest {
         compose.onNodeWithTag(LINK_PEEK_TAG).assertIsDisplayed()
         assertFalse(exists(LINK_SPLIT_TAG))
         choose(LINK_PEEK_TAG)
-        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
         assertFalse(exists(PEEK_SPLIT_TAG))
     }
 
@@ -267,19 +278,18 @@ class PeekScreenTest {
         show()
         val (one) = openTabs("One")
         val session = peek()
-        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
         compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).assertTextEquals("link.example")
         assertTrue(exists(PEEK_PROGRESS_TAG))
         compose.runOnIdle { session.finishLoading(title = "A page") }
         compose.waitForIdle()
         assertFalse(exists(PEEK_PROGRESS_TAG))
-        compose.onNodeWithText("A page").assertIsDisplayed()
         assertEquals("still on the page it is over", one, tabs.activeTabId)
         assertEquals(1, tabs.normalTabs.size)
     }
 
     @Test
-    fun closeBackATapOutsideAndASwipeDownAllDismissIt() {
+    fun closeBackATapOutsideAndADragAnyWayAllDismissIt() {
         show()
         openTabs("One")
         val ways =
@@ -287,29 +297,98 @@ class PeekScreenTest {
                 { choose(PEEK_CLOSE_TAG) },
                 { back() },
                 { compose.onNodeWithTag(PEEK_SCRIM_TAG).performTouchInput { click(Offset(10f, 10f)) } },
-                {
-                    compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).performTouchInput {
-                        swipeDown(startY = centerY, endY = centerY + 500f)
-                    }
-                },
+                { dragSite(Offset(0f, 60f), millis = 40) },
+                { dragSite(Offset(0f, -300f)) },
+                { dragSite(Offset(300f, 0f)) },
             )
         for (dismiss in ways) {
             val session = peek()
             dismiss()
             compose.waitForIdle()
             assertNull(controller.peek.value)
+            assertFalse(exists(PEEK_WINDOW_TAG))
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
             assertTrue(session.isClosed)
-            assertFalse(exists(PEEK_SHEET_TAG))
             assertEquals(1, tabs.normalTabs.size)
         }
     }
+
+    private fun dragSite(
+        by: Offset,
+        millis: Long = 200,
+    ) = compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).performTouchInput {
+        swipe(center, center + by, durationMillis = millis)
+    }
+
+    @Test
+    fun theBarMakesWayForThePreviewsControls() {
+        show()
+        openTabs("One")
+        val bar = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().boundsInRoot
+        peek()
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PROMOTE_TAG, PEEK_SPLIT_TAG)) {
+            val control =
+                compose
+                    .onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
+            assertTrue("$tag is a touch target", control.width >= 48f && control.height >= 48f)
+        }
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val hidden = compose.onAllNodesWithTag(ADDRESS_TAG).fetchSemanticsNodes()
+        assertTrue(hidden.all { it.positionInRoot.y >= root.bottom - 1f })
+        choose(PEEK_CLOSE_TAG)
+        assertEquals(bar, compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun aLinksMenuOpensItAsUsualOnlyWhileATapWouldNot() {
+        show()
+        openTabs("One")
+        hold()
+        assertFalse(exists(LINK_OPEN_TAG))
+        back()
+        compose.runOnIdle { runBlocking { settings.setLinkPreviews(LinkPreviewMode.OtherSites) } }
+        compose.waitForIdle()
+        hold()
+        choose(LINK_OPEN_TAG)
+        assertNull(controller.peek.value)
+        assertEquals(LINK, (controller.session.value as FakeEngineSession).loadedUrls.last())
+    }
+
+    @Test
+    fun aTappedLinkOpensThePreviewOutOfItself() {
+        show()
+        openTabs("One")
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            (controller.session.value as FakeEngineSession)
+                .tapLink(LinkTap(LINK, Rect(100f, 300f, 300f, 330f), opensNewTab = false, sendsReferrer = true))
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        val early = compose.onNodeWithTag(PEEK_WINDOW_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("$early", early.width < 500f && early.left > 50f)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(
+            compose
+                .onNodeWithTag(PEEK_WINDOW_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.width > 600f,
+        )
+        assertEquals("link.example", compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).text())
+    }
+
+    private fun SemanticsNodeInteraction.text() =
+        fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 
     @Test
     fun aShortPullOnTheHeaderSpringsBack() {
         show()
         openTabs("One")
         peek()
-        val at = compose.onNodeWithTag(PEEK_SHEET_TAG).fetchSemanticsNode().boundsInRoot
+        val at = compose.onNodeWithTag(PEEK_WINDOW_TAG).fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).performTouchInput {
             down(center)
             repeat(5) { moveBy(Offset(0f, 8f), delayMillis = 60) }
@@ -318,7 +397,7 @@ class PeekScreenTest {
         }
         compose.waitForIdle()
         assertNotNull(controller.peek.value)
-        assertEquals(at, compose.onNodeWithTag(PEEK_SHEET_TAG).fetchSemanticsNode().boundsInRoot)
+        assertEquals(at, compose.onNodeWithTag(PEEK_WINDOW_TAG).fetchSemanticsNode().boundsInRoot)
     }
 
     @Test
@@ -328,10 +407,36 @@ class PeekScreenTest {
         val session = peek()
         compose.runOnIdle { session.finishLoading(title = "Kept") }
         choose(PEEK_PROMOTE_TAG)
-        assertFalse(exists(PEEK_SHEET_TAG))
+        assertFalse(exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG))
         assertEquals("Kept", tabs.activeTab?.title)
         assertSame(session, controller.session.value)
         assertEquals(1, session.loadedUrls.size)
+    }
+
+    @Test
+    fun itsPictureIsUpBeforeThePageIsATabs() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle {
+            session.thumbnail = Bitmap.createBitmap(4, 8, Bitmap.Config.ARGB_8888)
+            session.finishLoading(title = "Kept")
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performClick()
+        var frames = 0
+        while (!exists(PEEK_KEPT_TAG)) {
+            assertNotNull(controller.peek.value)
+            assertTrue(frames++ < 30)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        // The page leaves the window's surface empty as it goes: not before the picture hides that.
+        assertSame(session, controller.peek.value?.session)
+        assertTrue(exists(PEEK_WINDOW_TAG))
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertSame(session, controller.session.value)
     }
 
     @Test
@@ -374,7 +479,7 @@ class PeekScreenTest {
         val session = peek()
         window = PHONE
         compose.waitForIdle()
-        compose.onNodeWithTag(PEEK_SHEET_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
         assertSame(session, controller.peek.value?.session)
         assertEquals(0, session.reloads)
         assertFalse(exists(PEEK_SPLIT_TAG))

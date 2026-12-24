@@ -1,11 +1,14 @@
 package org.iloni.fetch.browser
 
+import androidx.compose.ui.geometry.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -259,6 +262,115 @@ class LinkPeekTest {
             val at = state.normalTabs.indexOfFirst { it.id == one }
             assertEquals(LINK, state.normalTabs[at + 1].url)
             assertNotNull(state.normalTabs[at + 1].parentId)
+        }
+
+    @Test
+    fun aTappedLinkIsPreviewedAsIfFollowedFromItsPage() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            assertTrue(first.offersLinkPreviews)
+            val place = Rect(10f, 20f, 110f, 40f)
+            first.tapLink(LinkTap(LINK, place, opensNewTab = false, sendsReferrer = true))
+            val peek = controller.peek.value!!
+            val session = engine.session
+            assertSame(session, peek.session)
+            assertEquals(LINK, peek.url)
+            assertEquals(place, peek.origin)
+            assertEquals(one, peek.sourceTabId)
+            assertSame(first, session.linkedFrom)
+            assertFalse("a preview's own links open in it", session.offersLinkPreviews)
+            assertEquals("the page stays where it is", 1, first.loadedUrls.size)
+
+            first.tapLink(LinkTap("https://link.example/second", null, opensNewTab = false, sendsReferrer = true))
+            assertSame("a second tap changes nothing", peek, controller.peek.value)
+
+            controller.promotePeek()
+            assertTrue("kept as a tab, its links are previewed as any tab's", session.offersLinkPreviews)
+        }
+
+    @Test
+    fun aLinkThatHidesWhereItWasFollowedDoesSoInAPreviewToo() =
+        runTest {
+            start()
+            open("one").second.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = false))
+            assertEquals(listOf(LINK), engine.session.loadedUrls)
+            assertNull(engine.session.linkedFrom)
+        }
+
+    @Test
+    fun aLinkTappedInATabLeftBehindIsFollowedThere() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            val (two) = open("two")
+            first.tapLink(LinkTap(LINK, null, opensNewTab = false, sendsReferrer = true))
+            assertNull(controller.peek.value)
+            assertEquals(LINK, first.loadedUrls.last())
+            val before = state.normalTabs.map { it.id }
+            first.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = true))
+            assertEquals(one, state.normalTabs.single { it.id !in before }.parentId)
+            assertEquals(two, state.activeTabId)
+        }
+
+    @Test
+    fun aPrivateTabsTappedLinkIsPreviewedPrivately() =
+        runTest {
+            start()
+            open("secret", isPrivate = true).second.tapLink(LinkTap(LINK, null, false, sendsReferrer = true))
+            assertTrue(controller.peek.value!!.isPrivate)
+            assertTrue(engine.session.isPrivate)
+        }
+
+    @Test
+    fun openingALinkInItsTabNeedsNoPreview() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            controller.followLink(LINK)
+            assertEquals(LINK, first.loadedUrls.last())
+            assertSame(first, first.linkedFrom)
+            assertNull(controller.peek.value)
+        }
+
+    @Test
+    fun aDismissedPeeksPageLastsForAsLongAsItTakesToLeave() =
+        runTest {
+            start()
+            open("one")
+            val session = peek()
+            val peek = controller.peek.value!!
+            controller.dismissPeek()
+            assertNull("gone for everything else at once", controller.peek.value)
+            assertEquals(PeekEnd.Dismissed, peek.end)
+            assertFalse(session.isClosed)
+            advanceTimeBy(1_000)
+            assertTrue(session.isClosed)
+
+            // Another one, or its tab closing, does not wait for it.
+            val second = peek()
+            controller.dismissPeek()
+            val third = peek()
+            assertTrue(second.isClosed)
+            controller.dismissPeek()
+            controller.closeTab(state.activeTabId!!)
+            assertTrue(third.isClosed)
+        }
+
+    @Test
+    fun aPeekKnowsWhatBecameOfIt() =
+        runTest {
+            start()
+            val (one) = open("one")
+            peek()
+            val kept = controller.peek.value!!
+            assertNull(kept.end)
+            controller.promotePeek()
+            assertEquals(PeekEnd.Kept, kept.end)
+            peek()
+            val closed = controller.peek.value!!
+            controller.selectTab(one)
+            assertEquals(PeekEnd.Closed, closed.end)
         }
 
     private companion object {

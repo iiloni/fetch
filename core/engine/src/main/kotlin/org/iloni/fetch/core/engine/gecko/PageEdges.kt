@@ -41,6 +41,25 @@ internal suspend fun View.readPageEdges(): PageEdgePixels? {
     }
 }
 
+/** All of what this view shows, at its own size, without asking the engine for it. Null when it has no frame yet. */
+internal suspend fun View.readFrame(): Bitmap? =
+    when (val target = renderTarget()) {
+        is TextureView -> {
+            target.takeIf { it.isAvailable && it.width > 0 && it.height > 0 }?.bitmap
+        }
+
+        is SurfaceView -> {
+            target
+                .takeIf {
+                    it.width > 0 && it.height > 0
+                }?.run { copy(Rect(0, 0, width, height), width, height) }
+        }
+
+        else -> {
+            null
+        }
+    }
+
 /** The `TextureView` or `SurfaceView` GeckoView adds for the backend in use. */
 private fun View.renderTarget(): View? =
     when (this) {
@@ -83,21 +102,28 @@ private suspend fun SurfaceView.readEdges(
     return PageEdgePixels(top, topArea, bottom)
 }
 
-private suspend fun SurfaceView.readStrip(strip: Rect): IntArray? {
+private suspend fun SurfaceView.readStrip(strip: Rect): IntArray? =
+    copy(strip, SAMPLE_WIDTH_PX, SURFACE_ROWS)?.rows(0, SURFACE_ROWS)
+
+private suspend fun SurfaceView.copy(
+    area: Rect,
+    toWidth: Int,
+    toHeight: Int,
+): Bitmap? {
     if (!holder.surface.isValid) return null
     // Not recycled: a cancelled read leaves the copy still writing into it.
-    val edge = Bitmap.createBitmap(SAMPLE_WIDTH_PX, SURFACE_ROWS, Bitmap.Config.ARGB_8888)
+    val pixels = Bitmap.createBitmap(toWidth, toHeight, Bitmap.Config.ARGB_8888)
     val result =
         suspendCancellableCoroutine { done ->
             PixelCopy.request(
                 this,
-                strip,
-                edge,
+                area,
+                pixels,
                 { done.resume(it) },
                 Handler(Looper.getMainLooper()),
             )
         }
-    return if (result == PixelCopy.SUCCESS) edge.rows(0, SURFACE_ROWS) else null
+    return pixels.takeIf { result == PixelCopy.SUCCESS }
 }
 
 private fun Bitmap.rows(

@@ -265,6 +265,22 @@ object FetchIcons {
         }
     }
 
+    /** Two arrows out to opposite corners: open to the whole screen. */
+    val Expand: ImageVector by lazy {
+        icon("Expand") {
+            moveTo(13.75f, 10.25f)
+            lineTo(20f, 4f)
+            moveTo(14f, 4f)
+            lineTo(20f, 4f)
+            lineTo(20f, 10f)
+            moveTo(10.25f, 13.75f)
+            lineTo(4f, 20f)
+            moveTo(10f, 20f)
+            lineTo(4f, 20f)
+            lineTo(4f, 14f)
+        }
+    }
+
     /** One sheet over another: copy. */
     val Copy: ImageVector by lazy {
         icon("Copy") {
