@@ -101,6 +101,10 @@
     <string name="menu_downloads">Downloads</string>
     <string name="menu_find">Find in page</string>
     <string name="menu_settings">Settings</string>
+    <!-- A tile of the menu, beside "New tab" -->
+    <string name="menu_new_private_tab_short">Private tab</string>
+    <!-- Read out for a tile: its name, then where its state comes from -->
+    <string name="menu_tile_detail">%1$s, %2$s</string>
     <string name="menu_desktop">Desktop site</string>
     <string name="menu_desktop_automatic">Follows the screen size</string>
     <string name="menu_desktop_overridden">Chosen for this site</string>

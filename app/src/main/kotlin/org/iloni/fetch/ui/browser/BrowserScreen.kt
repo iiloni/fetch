@@ -1077,7 +1077,7 @@ fun BrowserScreen(
                 anchor = barAnchor,
                 onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
             )
-            // What steps aside on the bar for now is in the menu meanwhile.
+            // What steps aside on the bar for now is on the floating pill or in the menu meanwhile.
             val buttonsForMenu = buttonsOnBar.filter { it !in barAnchor.yielding }
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
@@ -1491,15 +1491,18 @@ fun BrowserScreen(
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(pageActions, onBar = buttonsForMenu, closing),
-                    items =
-                        menuItems(
+                    actions = menuActions(pageActions, closing),
+                    groups =
+                        menuGroups(
                             pageActions,
-                            onBar = buttonsForMenu,
-                            // The strip has them all, and a swipe up on it their switcher, unless that does something else.
+                            // Where the bar has no tab count, unless its strip has them all and a swipe up on it
+                            // their switcher.
                             listsTabs =
-                                tier != LayoutTier.Expanded ||
-                                    !browserSettings.gestures.swipeUp(unfolded = true).showsTabs,
+                                BarAction.Tabs !in buttonsForMenu &&
+                                    (
+                                        tier != LayoutTier.Expanded ||
+                                            !browserSettings.gestures.swipeUp(unfolded = true).showsTabs
+                                    ),
                             tabs,
                             controller,
                             closing,
@@ -1508,6 +1511,7 @@ fun BrowserScreen(
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
+                    startsAtEnd = true,
                 )
             }
             val textApps = rememberTextApps(hasSelection)
@@ -1515,22 +1519,32 @@ fun BrowserScreen(
             if (selectionMenu.isPresent) {
                 BackPreviewSurface(selectionMenuBack, selectionMenuOpen)
                 OverflowMenu(
-                    items =
+                    groups =
                         listOf(
-                            MenuItem(
-                                label = stringResource(R.string.selection_select_all),
-                                icon = FetchIcons.Select,
-                                onClick = {
-                                    selectionMenuOpen = false
-                                    session?.selectAll()
-                                },
-                                enabled = selection?.canSelectAll == true,
-                                tag = SELECTION_ALL_TAG,
+                            MenuGroup(
+                                MenuBlock.Rows(
+                                    listOf(
+                                        MenuItem(
+                                            label = stringResource(R.string.selection_select_all),
+                                            icon = FetchIcons.Select,
+                                            onClick = {
+                                                selectionMenuOpen = false
+                                                session?.selectAll()
+                                            },
+                                            enabled = selection?.canSelectAll == true,
+                                            tag = SELECTION_ALL_TAG,
+                                        ),
+                                    ) +
+                                        textApps.map { app ->
+                                            MenuItem(
+                                                app.label,
+                                                null,
+                                                { withSelection { openTextApp(context, app, it) } },
+                                            )
+                                        },
+                                ),
                             ),
-                        ) +
-                            textApps.map { app ->
-                                MenuItem(app.label, null, { withSelection { openTextApp(context, app, it) } })
-                            },
+                        ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = selectionMenu,
                     onDismiss = { selectionMenuOpen = false },

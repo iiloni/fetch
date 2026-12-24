@@ -2,14 +2,21 @@ package org.iloni.fetch.ui.browser
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -19,6 +26,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -84,18 +93,26 @@ class OverflowMenuScreenTest {
         scope.cancel()
     }
 
-    private fun show(withHooks: Boolean = false) {
+    private fun show(
+        withHooks: Boolean = false,
+        window: WindowGeometry = PHONE,
+        fontScale: Float = 1f,
+    ) {
         compose.setContent {
+            val density = LocalDensity.current
+            val scaled = Density(density.density, fontScale)
             FetchTheme {
-                BrowserScreen(
-                    controller = controller,
-                    settings = FakeSettingsRepository(),
-                    window = PHONE,
-                    shortcuts = FakeShortcutRepository(),
-                    library = library,
-                    downloads = downloads.takeIf { withHooks },
-                    onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
-                )
+                CompositionLocalProvider(LocalDensity provides scaled) {
+                    BrowserScreen(
+                        controller = controller,
+                        settings = FakeSettingsRepository(),
+                        window = window,
+                        shortcuts = FakeShortcutRepository(),
+                        library = library,
+                        downloads = downloads.takeIf { withHooks },
+                        onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
+                    )
+                }
             }
         }
     }
@@ -196,12 +213,18 @@ class OverflowMenuScreenTest {
     }
 
     @Test
-    fun aNewTabHasNothingToShareOrBookmark() {
+    fun aNewTabHasNoPageToActOnAndTheRestStaysInPlace() {
         show()
         openMenu()
-        compose.onNodeWithTag(MENU_SHARE_TAG).assertIsNotEnabled()
-        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertIsNotEnabled()
-        compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsNotEnabled()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertDoesNotExist()
+        val rest = listOf(MENU_BOOKMARKS_TAG, MENU_NEW_TAB_TAG, MENU_REOPEN_TAB_TAG)
+        val places = rest.map { bounds(it) }
+        back()
+
+        load("https://example.com/")
+        openMenu()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertExists()
+        assertEquals(places, rest.map { bounds(it) })
     }
 
     // Sheets
@@ -278,14 +301,16 @@ class OverflowMenuScreenTest {
         val session = load("https://example.com/")
         openMenu()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsOff()
-        compose.onNodeWithText("Follows the screen size").assertIsDisplayed()
+        desktop().assertContentDescriptionEquals("Desktop site, Follows the screen size")
 
         compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()
         compose.runOnIdle { session.finishLoading() }
         openMenu()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsOn()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        desktop().assertContentDescriptionEquals("Desktop site, Chosen for this site")
     }
+
+    private fun desktop() = compose.onNodeWithTag(MENU_DESKTOP_TAG)
 
     // Dark page
 
@@ -295,7 +320,7 @@ class OverflowMenuScreenTest {
         val session = load("https://example.com/page")
         openMenu()
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOff()
-        compose.onNodeWithText("Follows Settings").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Follows Settings")
 
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performClick()
         compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
@@ -305,8 +330,10 @@ class OverflowMenuScreenTest {
         }
         openMenu()
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOn()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Chosen for this site")
     }
+
+    private fun darkPage() = compose.onNodeWithTag(MENU_DARK_PAGE_TAG)
 
     @Test
     fun darkPageIsPausedWhileTheAppIsLight() {
@@ -322,19 +349,104 @@ class OverflowMenuScreenTest {
             .performScrollTo()
             .assertIsOff()
             .assertIsNotEnabled()
-        compose.onNodeWithText("Paused in the light theme").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Paused in the light theme")
 
         // The menu follows the theme while it is open, and the site's choice is still there.
         compose.runOnIdle { isAppDark.value = true }
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).assertIsOn().assertIsEnabled()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Chosen for this site")
+    }
+
+    // Layout
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot()
+
+    private fun assertSideBySide(vararg tags: String) {
+        val tiles = tags.map { bounds(it) }
+        assertEquals("on one line", 1, tiles.map { it.top }.toSet().size)
+        assertEquals("in this order", tiles.sortedBy { it.left }, tiles)
+        for (tag in tags) compose.onNodeWithTag(tag).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
-    fun aNewTabHasNoPageToDarken() {
-        show()
+    fun whatActsOnTheSameThingStandsTogether() {
+        show(withHooks = true)
+        load("https://example.com/")
         openMenu()
-        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsNotEnabled()
+        assertSideBySide(MENU_FORWARD_TAG, MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG)
+        assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG, MENU_SITE_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(MENU_NEW_TAB_TAG, MENU_NEW_PRIVATE_TAB_TAG, MENU_CLOSE_TAB_TAG)
+        val down =
+            listOf(
+                MENU_RELOAD_TAG,
+                MENU_FIND_TAG,
+                MENU_PIN_PAGE_TAG,
+                MENU_SITE_TAG,
+                MENU_HISTORY_TAG,
+                MENU_NEW_TAB_TAG,
+                MENU_REOPEN_TAB_TAG,
+                MENU_SETTINGS_TAG,
+            ).map { bounds(it).top }
+        assertEquals(down.sorted(), down)
+        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).assertContentDescriptionEquals("New private tab")
+    }
+
+    @Test
+    fun privateBrowsingEndsWhereAClosedTabWouldComeBack() {
+        show(withHooks = true)
+        load("https://example.com/")
+        openMenu()
+        val reopen = bounds(MENU_REOPEN_TAB_TAG)
+        val newTab = bounds(MENU_NEW_TAB_TAG)
+        back()
+
+        compose.runOnIdle {
+            controller.openTab("https://example.com/", isPrivate = true)
+            engine.session.finishLoading(title = "Private")
+        }
+        openMenu()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertDoesNotExist()
+        assertEquals(reopen, bounds(MENU_CLOSE_PRIVATE_TABS_TAG))
+        assertEquals(newTab, bounds(MENU_NEW_TAB_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun theNarrowestPhoneStillHasTiles() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
+        load("https://example.com/")
+        openMenu()
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        val menu = bounds(MENU_TAG)
+        assertTrue("clear of both edges: $menu", menu.left >= 16.dp && menu.right <= 304.dp)
+    }
+
+    @Test
+    fun withLargeTextTheTilesAreRowsThatSayItAll() {
+        show(withHooks = true, fontScale = 2f)
+        load("https://example.com/")
+        openMenu()
+        assertTrue(bounds(MENU_BOOKMARKS_TAG).bottom <= bounds(MENU_HISTORY_TAG).top)
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).performScrollTo().assertTextEquals(
+            "Desktop site",
+            "Follows the screen size",
+        )
+        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).performScrollTo().assertTextEquals("New private tab")
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun aShortWindowStartsAtTheEndByTheThumb() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 914f, heightDp = 411f))
+        load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_SETTINGS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_NEW_TAB_TAG).assertIsDisplayed()
+        // The icons never scroll away.
+        compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_FIND_TAG).assertIsNotDisplayed()
+        compose.onNodeWithTag(MENU_FIND_TAG).performScrollTo().assertIsDisplayed()
     }
 
     // Downloads, and the hook for Settings
@@ -454,6 +566,18 @@ class OverflowMenuScreenTest {
     }
 
     private companion object {
+        val PAGE_TAGS =
+            listOf(
+                MENU_FORWARD_TAG,
+                MENU_RELOAD_TAG,
+                MENU_SHARE_TAG,
+                MENU_BOOKMARK_TAG,
+                MENU_FIND_TAG,
+                MENU_PIN_PAGE_TAG,
+                MENU_DESKTOP_TAG,
+                MENU_DARK_PAGE_TAG,
+                MENU_SITE_TAG,
+            )
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
     }
 }

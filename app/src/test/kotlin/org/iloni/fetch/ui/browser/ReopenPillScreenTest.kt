@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
@@ -319,12 +320,13 @@ class ReopenPillScreenTest {
         }
         compose.waitForIdle()
         openMenu()
-        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(MENU_CLOSE_PRIVATE_TABS_TAG).assertIsDisplayed()
         compose.onNode(hasText("Two")).assertDoesNotExist()
     }
 
     @Test
-    fun asAButtonOfTheBarItLeavesTheMenu() {
+    fun asAButtonOfTheBarItIsInTheMenuToo() {
         val buttons = BarButtons(after = listOf(BarAction.ReopenTab, BarAction.Tabs, BarAction.Menu))
         show(settings = BrowserSettings(customBarButtons = mapOf(BarForm.Pill to buttons)))
         open("One", "Two")
@@ -333,7 +335,7 @@ class ReopenPillScreenTest {
         compose.runOnUiThread { controller.closeTab(two!!) }
         compose.waitForIdle()
         openMenu()
-        compose.onNode(hasText("Reopen closed tab")).assertDoesNotExist()
+        compose.onNode(hasText("Reopen closed tab")).assertIsEnabled()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         compose.onNodeWithTag(barButtonTag(BarAction.ReopenTab)).assertIsEnabled().performClick()

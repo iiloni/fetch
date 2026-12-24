@@ -176,7 +176,7 @@ class PinPageScreenTest {
     fun onlyAWebPageCanBePinned() {
         show()
         openMenu()
-        row().assertTextEquals("Pin to new tab page").assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).assertDoesNotExist()
 
         val session = load("about:license", title = "Licenses")
         row().assertIsNotEnabled()
@@ -235,7 +235,7 @@ class PinPageScreenTest {
     }
 
     @Test
-    fun onTheBarTheButtonShowsThePinAndLeavesTheMenu() {
+    fun onTheBarTheButtonShowsThePinAsTheMenuDoes() {
         show(onBar = true)
         load()
         button().assertContentDescriptionEquals("Pin to new tab page").performClick()
@@ -244,7 +244,7 @@ class PinPageScreenTest {
         assertEquals(listOf(HapticFeedbackType.Confirm), played)
 
         openMenu()
-        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).assertDoesNotExist()
+        row().assertTextEquals("Unpin from new tab page")
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         button().performClick()
         assertTrue(pinned().isEmpty())

@@ -69,12 +69,12 @@ strip steps aside while editing (the address field opening in the middle of the 
 the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the Expanded bar is one card,
 `PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, which is that pill again to edit, find and
 collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
-(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
-`NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
+(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which
+`NavigationPill` leaves out, while the menu has every action wherever its button is; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
 (`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
 (spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
 drawn by `StandIns.kt` in the address's place, while `BarActivities` are the small media and download buttons before the address; `BarForm.roomFor` says which of the
-user's own buttons step aside, `BarAnchor.yielding`, which the menu then has, or `NavigationPill` for Back and Forward; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
+user's own buttons step aside, `BarAnchor.yielding`, which are in the menu as ever, and on `NavigationPill` for Back and Forward; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
 `ui/browser` feeds them: `MediaControls` from the media the notification has, `DownloadControls.kt`, whose `DownloadProgress` is read only while drawing the ring, and
 `TextSelection.kt`, with other apps' `ACTION_PROCESS_TEXT` in an `OverflowMenu` over `BarAnchor.moreButton`; `showsPrivate` decides whether a private tab's
 media or file is named), suggestions while typing (`AddressSuggestions`: a thick-glass
@@ -132,10 +132,12 @@ fullscreen and picture-in-picture, and under the tab switcher and Settings), the
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
-its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Reopen closed tab (with that tab's title), Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
-Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
+its way out: a forward, reload or stop, share and bookmark-star row (`menuActions`) over `MenuGroup`s (`menuGroups` in `PageActions.kt`), each of
+`MenuBlock.Rows` and `MenuBlock.Tiles`, the latter three abreast, or rows too with large text (`hasRoomForTiles`): Find in page and Pin to new tab page (`rememberPinToggle`) over the site's
+Desktop site, Dark page (where each state comes from being read out, or shown in a row) and Site settings; Bookmarks, History and Downloads; New tab, New private tab and Close tab over
+Reopen closed tab (with that tab's title) or, in private browsing, Close private tabs; Settings. The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
+Show all tabs) is above what stays, and a menu too tall for the window starts at its end; the
+Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SwipeAway`, in `ui/`), following the finger from its header, or from its list when the gesture starts at

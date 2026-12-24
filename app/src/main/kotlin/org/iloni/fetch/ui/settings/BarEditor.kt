@@ -102,7 +102,7 @@ import kotlin.math.sign
 
 /**
  * The toolbar editor (spec: Buttons on the bar): a live preview of the bar in either tier, the
- * Expanded tier's layout, and the bar's buttons over a tray of the actions still in the menu, moved
+ * Expanded tier's layout, and the bar's buttons over a tray of the other actions, moved
  * between the two by holding and dragging, or by a tap, which on the bar also offers what holding the
  * button does ([HoldCard]). Only a device that [foldsBetweenTiers] has both to
  * choose from, starting with the [tier] the window has; any other has the bar of its own.

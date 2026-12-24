@@ -228,7 +228,7 @@ class FindInPageScreenTest {
     fun aBlankPageHasNothingToFind() {
         show()
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_FIND_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_FIND_TAG).assertDoesNotExist()
     }
 
     @Test

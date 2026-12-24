@@ -110,7 +110,7 @@ class FetchDriver : TestWatcher() {
 
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))
-        tap(labelled(R.string.menu_new_private_tab))
+        tap(described(R.string.menu_new_private_tab))
         awaitShown(labelled(R.string.new_tab_private_title))
     }
 
