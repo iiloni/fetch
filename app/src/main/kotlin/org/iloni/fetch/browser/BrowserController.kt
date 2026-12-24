@@ -88,6 +88,8 @@ data class DesktopSiteState(
  * tabs in memory until private browsing ends (they still read the regular ones). Darkened pages
  * ([DarkSites]) keep to the same.
  *
+ * A regular tab the user closes stays at hand while the process lives, to come back as it was ([reopenTab]).
+ *
  * Methods must be called on the main thread; [scope] runs on it too.
  */
 class BrowserController(
@@ -168,6 +170,22 @@ class BrowserController(
 
     /** The same for suspended private tabs, in the engine's own form, which has no way to disk. */
     private val privateSnapshots = mutableMapOf<String, PrivateSnapshot>()
+
+    /** The regular tabs the user closed last, which can still come back, the latest at the end. See [closeTab]. */
+    private val closedTabs = mutableListOf<ClosedTab>()
+
+    private val mutableReopenable = MutableStateFlow<TabModel?>(null)
+
+    /** The tab [reopenTab] would bring back: the last one the user closed. Never a private tab. */
+    val reopenable: StateFlow<TabModel?> = mutableReopenable.asStateFlow()
+
+    private val mutableReopenOffer = MutableStateFlow<TabModel?>(null)
+
+    /**
+     * The same tab while it is offered over the page, as one just closed with [closeTab] is until
+     * [endReopenOffer]. The screen decides for how long.
+     */
+    val reopenOffer: StateFlow<TabModel?> = mutableReopenOffer.asStateFlow()
 
     /** Tabs in the order they were last shown, the latest at the end. */
     private val shownOrder = LinkedHashSet<String>()
@@ -387,40 +405,138 @@ class BrowserController(
     }
 
     /**
-     * Closes a tab and its session. If it was showing, [selectInstead] or its neighbor takes
-     * its place, or a new tab page if it was the last regular tab. Closing the last private
-     * tab ends private browsing: Gecko discards the private context with its last session,
-     * and the private pictures and icons go with it.
+     * Closes a tab, as the user asked. If it was showing, its neighbor takes its place, or a new tab
+     * page if it was the last regular tab. Closing the last private tab ends private browsing: Gecko
+     * discards the private context with its last session, and the private pictures and icons go with it.
+     *
+     * A regular tab can come back with [reopenTab], and is offered for that ([reopenOffer]). It is closed all
+     * the same: it is no longer among the [tabs] nor saved, and its page is silent and hidden. Its session is
+     * only kept open until [endReopenOffer], so that nothing on the page is lost if it comes back at once;
+     * from then on only its state is. A new tab page nothing was done with is just gone.
      */
-    fun closeTab(
-        id: String,
-        selectInstead: String? = null,
-    ) {
-        close(listOfNotNull(mutableTabs.value.find(id)), selectInstead)
+    fun closeTab(id: String) {
+        val state = mutableTabs.value
+        val tab = state.find(id) ?: return
+        // As it was left: what its page comes back behind.
+        if (canReturn(tab) && state.isOnScreen(id)) captureThumbnail(id)
+        close(listOf(tab), returning = Returning.Offered)
     }
 
     /**
-     * Closes the tabs with [ids] together, as [closeTab] closes one: whatever shows in the end, none of
-     * them opens on the way there. A group left without tabs is gone.
+     * Closes the tabs with [ids] together: whatever shows in the end, none of them opens on the way
+     * there. A group left without tabs is gone. Regular ones can come back with [reopenTab], one by one, but
+     * are not offered for it: whoever closes several has an undo of their own.
      */
     fun closeTabs(ids: Collection<String>) {
         val closing = ids.toSet()
         val state = mutableTabs.value
-        close((state.normalTabs + state.privateTabs).filter { it.id in closing })
+        close((state.normalTabs + state.privateTabs).filter { it.id in closing }, returning = Returning.OnRequest)
     }
+
+    private fun canReturn(tab: TabModel): Boolean = !tab.isPrivate && !isUnused(tab)
 
     private fun close(
         tabs: List<TabModel>,
         selectInstead: String? = null,
+        returning: Returning = Returning.Never,
     ) {
         if (tabs.isEmpty()) return
-        mutableTabs.update { state -> tabs.fold(state) { left, tab -> left.without(tab, selectInstead) } }
+        val closed = mutableListOf<ClosedTab>()
+        // Each as it stood once those before it had closed: they come back in the opposite order.
+        mutableTabs.value =
+            tabs.fold(mutableTabs.value) { left, tab ->
+                if (returning != Returning.Never && canReturn(tab)) {
+                    closed += ClosedTab(left.placeOf(left.find(tab.id) ?: tab), returning == Returning.Offered)
+                }
+                left.without(tab, selectInstead)
+            }
         if (tabs.any { it.isPrivate }) holdPrivateContext()
-        tabs.forEach(::release)
-        keepATab()
+        closed.forEach(::setAside)
+        val kept = closed.mapTo(mutableSetOf()) { it.tab.id }
+        tabs.filter { it.id !in kept }.forEach(::release)
+        val replacement = keepATab()
+        closed.lastOrNull()?.replacement = replacement
         if (mutableTabs.value.privateTabs.isEmpty()) endPrivateBrowsing()
         syncActiveSession()
         if (tabs.any { !it.isPrivate }) stripChanged()
+        if (closed.isEmpty()) return
+        while (closedTabs.size > MAX_CLOSED_TABS) forget(closedTabs.removeAt(0))
+        // The offer is of the tab closed last, and that is now one of these.
+        if (returning == Returning.OnRequest) endReopenOffer() else closedTabsChanged()
+    }
+
+    /**
+     * Brings back the tab the user closed last ([reopenable]) as it was: its page, its place, its group
+     * and split view, and on screen if it was or is to [show]. The one closed before it can then follow. A
+     * new tab page that only took the place of the last tab goes again. False when there is none.
+     */
+    fun reopenTab(show: Boolean = false): Boolean {
+        val closed = closedTabs.removeLastOrNull() ?: return false
+        closed.watch?.cancel()
+        val tab = closed.tab
+        closed.savedState?.let { pendingStates[tab.id] = it }
+        closed.live?.let {
+            live[tab.id] = it
+            it.session.setShelved(false)
+        }
+        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf(::isUnused)
+        captureLeaving {
+            mutableTabs.update { state ->
+                val place = closed.place.copy(wasActive = closed.place.wasActive || show)
+                val back = state.reopening(place, splits = tier == LayoutTier.Expanded)
+                if (blank != null) back.without(blank) else back
+            }
+        }
+        blank?.let(::release)
+        closed.live?.let { catchUp(tab.id, it) }
+        closed.visited?.let { recordVisit(tab.id, it) }
+        syncActiveSession()
+        stripChanged()
+        closedTabsChanged()
+        return true
+    }
+
+    /** What happened to a page set aside is told now that it is a tab again. */
+    private fun catchUp(
+        id: String,
+        liveTab: LiveTab,
+    ) {
+        val page = liveTab.session.state.value
+        // The window may have folded, or the site been given another layout.
+        if (liveTab.choice == null) {
+            liveTab.session.setDesktopMode(desktopModeFor(isPrivate = false, siteOrigin(page.url)))
+        }
+        onPageState(id, isPrivate = false, page)
+    }
+
+    /**
+     * The tabs the user closed are no longer offered ([reopenOffer]). They can still come back with
+     * [reopenTab], but no page stays open for it, nor any picture: each keeps its state, in memory alone.
+     */
+    fun endReopenOffer() {
+        for (closed in closedTabs.toList()) {
+            if (closed.isOffered) {
+                closed.isOffered = false
+                scope.launch { if (closed in closedTabs) thumbnails.remove(closed.tab.id) }
+            }
+            scope.launch { keepStateOnly(closed) }
+        }
+        closedTabsChanged()
+    }
+
+    /** The tabs the user closed are gone for good: none of them can come back from here on. */
+    fun forgetClosedTabs() {
+        val gone = closedTabs.toList()
+        closedTabs.clear()
+        gone.forEach(::forget)
+        closedTabsChanged()
+    }
+
+    private fun forget(closed: ClosedTab) {
+        closed.watch?.cancel()
+        closed.live?.let(::close)
+        visits.remove(closed.tab.id)
+        scope.launch { thumbnails.remove(closed.tab.id) }
     }
 
     /** Closes every private tab and returns to regular browsing. */
@@ -727,7 +843,8 @@ class BrowserController(
         val state = mutableTabs.value
         val tab = state.activeTab ?: return null
         val back = state.backFromFirstPage ?: return null
-        closeTab(tab.id, selectInstead = tab.parentId.takeIf { back == TabBack.ReturnToOpener })
+        // Back is a way through the pages, not a tab closed by mistake: it is not offered again.
+        close(listOf(tab), selectInstead = tab.parentId.takeIf { back == TabBack.ReturnToOpener })
         return back
     }
 
@@ -823,9 +940,11 @@ class BrowserController(
 
     /**
      * The app left the screen, where Android may end its process: saves the tabs now rather
-     * than after the usual delay, then once more for what [onLeaving] asked for.
+     * than after the usual delay, then once more for what [onLeaving] asked for. A closed tab is
+     * no longer offered by the time the user is back, and its page need not stay open meanwhile.
      */
     fun onBackground() {
+        endReopenOffer()
         scope.launch {
             persist()
             delay(LEAVING_GRACE_MS)
@@ -837,11 +956,12 @@ class BrowserController(
      * Android wants memory back, [level] being `onTrimMemory`'s: background tabs close their
      * pages, which is where a browser's memory is, but for as many of the last shown as
      * [MemoryPressure] keeps. Each keeps its history, scroll position, form contents and
-     * picture, and opens again from them when it is next shown.
+     * picture, and opens again from them when it is next shown. So does a closed tab that can come back.
      */
     fun onTrimMemory(level: Int) {
         val pressure = MemoryPressure.of(level) ?: return
         favicons.trimMemory()
+        closedTabs.toList().forEach { closed -> scope.launch { keepStateOnly(closed) } }
         scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }
     }
 
@@ -862,6 +982,32 @@ class BrowserController(
 
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
+    }
+
+    /** Whether closing tabs can come back, and how the user gets to that. */
+    private enum class Returning { Never, OnRequest, Offered }
+
+    /** A regular tab the user closed, with what brings it back. */
+    private class ClosedTab(
+        var place: ClosedPlace,
+        /** Until then its page stays open, and its picture with it. */
+        var isOffered: Boolean,
+    ) {
+        val tab: TabModel get() = place.tab
+
+        /** Its page, still open but shelved, if it had one. */
+        var live: LiveTab? = null
+
+        /** What its page is rebuilt from instead, without an open one. */
+        var savedState: String? = null
+
+        /** The new tab page that took the place of the last tab. */
+        var replacement: String? = null
+
+        /** A page that finished opening after the tab had closed: a visit only if the tab comes back. */
+        var visited: String? = null
+
+        var watch: Job? = null
     }
 
     private class PrivateSnapshot(
@@ -992,7 +1138,12 @@ class BrowserController(
             }
 
             is EngineEvent.PageVisited -> {
-                if (!isPrivate) recordVisit(tabId, event.url)
+                val closed = closedTab(tabId)
+                if (closed != null) {
+                    closed.visited = event.url
+                } else if (!isPrivate) {
+                    recordVisit(tabId, event.url)
+                }
             }
 
             // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
@@ -1061,22 +1212,79 @@ class BrowserController(
 
     /** Closes [tab]'s session and forgets everything kept for it. */
     private fun release(tab: TabModel) {
-        live.remove(tab.id)?.let {
-            it.job.cancel()
-            it.session.close()
-        }
+        live.remove(tab.id)?.let(::close)
         pendingStates.remove(tab.id)
         privateSnapshots.remove(tab.id)
-        shownOrder.remove(tab.id)
         visits.remove(tab.id)
-        changedTabs.remove(tab.id)
-        links.onTabClosed(tab.id)
-        mutablePendingAppLink.update { pending -> pending?.takeUnless { it.tabId == tab.id } }
+        leaveScreen(tab.id)
         if (tab.isPrivate) {
             thumbnails.clearPrivate(listOf(tab.id))
         } else {
             scope.launch { thumbnails.remove(tab.id) }
         }
+    }
+
+    private fun close(liveTab: LiveTab) {
+        liveTab.job.cancel()
+        liveTab.session.close()
+    }
+
+    /** Nothing on screen or waiting to be saved is of the tab with [id] any more. */
+    private fun leaveScreen(id: String) {
+        shownOrder.remove(id)
+        changedTabs.remove(id)
+        links.onTabClosed(id)
+        mutablePendingAppLink.update { pending -> pending?.takeUnless { it.tabId == id } }
+    }
+
+    // Closed tabs that can come back
+
+    private fun closedTab(id: String): ClosedTab? = closedTabs.lastOrNull { it.tab.id == id }
+
+    /** Keeps what [closed] needs to come back, its page silent from now on. */
+    private fun setAside(closed: ClosedTab) {
+        val id = closed.tab.id
+        leaveScreen(id)
+        closed.savedState = pendingStates.remove(id)
+        closed.live = live.remove(id)
+        closedTabs += closed
+        val session = closed.live?.session ?: return
+        session.setShelved(true)
+        closed.watch =
+            scope.launch {
+                // Neither the system's media controls nor a camera may go on for a tab that is closed.
+                session.state.first { it.media.isActive || it.isCapturing }
+                keepStateOnly(closed)
+            }
+    }
+
+    /** [closedTabs] are others now, or say something else. */
+    private fun closedTabsChanged() {
+        val last = closedTabs.lastOrNull()
+        mutableReopenable.value = last?.tab
+        mutableReopenOffer.value = last?.takeIf { it.isOffered }?.tab
+    }
+
+    /** Closes the page of [closed], which then comes back from its state, as a suspended tab does. */
+    private suspend fun keepStateOnly(closed: ClosedTab) {
+        val liveTab = closed.live ?: return
+        // Its latest scroll position and form contents, if the engine is quick to tell.
+        withTimeoutOrNull(LEAVING_GRACE_MS) { liveTab.session.snapshot() }
+        // Brought back, forgotten or done already in the meantime.
+        if (closed !in closedTabs || closed.live !== liveTab) return
+        closed.savedState = liveTab.session.stateToSave()
+        closed.live = null
+        close(liveTab)
+        val page = liveTab.session.state.value
+        // It may have gone on since it closed.
+        if (page.url.isNotEmpty()) {
+            closed.place = closed.place.copy(tab = closed.tab.copy(url = page.url, title = page.title))
+        }
+        // Closed before its first page came: there is nothing to bring back.
+        if (closed.savedState == null && closed.tab.isBlank) closedTabs -= closed
+        closedTabsChanged()
+        // Last, as this may be running in it.
+        closed.watch?.cancel()
     }
 
     /** The last private tab closed: what private browsing kept in memory goes. */
@@ -1173,10 +1381,13 @@ class BrowserController(
         openSessionFor(next)
     }
 
-    /** After saved tabs are back, the set on screen always has a tab: a new tab page if empty. */
-    private fun keepATab() {
+    /**
+     * After saved tabs are back, the set on screen always has a tab: a new tab page if empty, whose id
+     * this returns.
+     */
+    private fun keepATab(): String? {
         val state = mutableTabs.value
-        if (!state.isRestored) return
+        if (!state.isRestored) return null
         if (state.isPrivate && state.privateTabs.isEmpty()) {
             mutableTabs.update { it.copy(mode = BrowsingMode.Normal, activePrivateTabId = null) }
         }
@@ -1184,7 +1395,9 @@ class BrowserController(
             val blank = TabModel(newTabId(), isPrivate = false)
             mutableTabs.update { it.copy(normalTabs = listOf(blank), activeNormalTabId = blank.id) }
             stripChanged()
+            return blank.id
         }
+        return null
     }
 
     // Desktop or mobile sites
@@ -1517,11 +1730,11 @@ class BrowserController(
         // Until the page paints, the picture kept from last time is the better one.
         if (session.state.value.isBlank || !session.state.value.hasPainted) return false
         val picture = withTimeoutOrNull(THUMBNAIL_TIMEOUT_MS) { session.captureThumbnail() } ?: return false
-        // A tab closed while its picture was taken keeps nothing, private ones above all.
-        val tab = mutableTabs.value.find(tabId)
-        if (tab == null || live[tabId]?.session !== session) return false
+        // A tab closed for good while its picture was taken keeps nothing, private ones above all.
+        val tab = mutableTabs.value.find(tabId) ?: closedTab(tabId)?.tab ?: return false
+        if ((live[tabId] ?: closedTab(tabId)?.live)?.session !== session) return false
         thumbnails.save(tabId, tab.isPrivate, picture)
-        if (mutableTabs.value.find(tabId) == null) {
+        if (mutableTabs.value.find(tabId) == null && closedTab(tabId)?.isOffered != true) {
             thumbnails.remove(tabId)
             return false
         }
@@ -1539,6 +1752,9 @@ class BrowserController(
         /** How long after a page stops loading its picture is taken, so it has painted. */
         const val THUMBNAIL_SETTLE_MS = 600L
         const val THUMBNAIL_TIMEOUT_MS = 2_000L
+
+        /** How many closed tabs can come back. Their states take little memory, but not none. */
+        const val MAX_CLOSED_TABS = 25
 
         /** How long restoring tabs waits for the site overrides before opening pages without them. */
         const val OVERRIDES_READ_TIMEOUT_MS = 2_000L

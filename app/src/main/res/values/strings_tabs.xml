@@ -7,6 +7,7 @@
     </plurals>
     <string name="menu_new_tab">New tab</string>
     <string name="menu_new_private_tab">New private tab</string>
+    <string name="menu_reopen_tab">Reopen closed tab</string>
     <string name="menu_close_tab">Close tab</string>
     <string name="menu_close_private_tabs">Close private tabs</string>
     <string name="tabs_title">Tabs</string>

@@ -146,6 +146,7 @@ import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
+import org.iloni.fetch.ui.bar.ReopenChrome
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.SelectionActions
 import org.iloni.fetch.ui.bar.TabStripGroup
@@ -821,18 +822,18 @@ fun BrowserScreen(
             val count = tabs.tabs.count { it.groupId == group.id }
             group.id to TabStripGroup(group.id, group.name, group.color, group.isCollapsed, count)
         }
-    val stripTabs =
-        tabs.tabs.map { tab ->
-            TabStripItem(
-                id = tab.id,
-                title = tab.displayTitle(searchTemplate),
-                isActive = tab.id == tabs.activeTabId,
-                host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
-                url = tab.url,
-                inSplit = split?.contains(tab.id) == true,
-                group = stripGroups[tab.groupId],
-            )
-        }
+
+    fun stripItem(tab: TabModel) =
+        TabStripItem(
+            id = tab.id,
+            title = tab.displayTitle(searchTemplate),
+            isActive = tab.id == tabs.activeTabId,
+            host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
+            url = tab.url,
+            inSplit = split?.contains(tab.id) == true,
+            group = stripGroups[tab.groupId],
+        )
+    val stripTabs = tabs.tabs.map(::stripItem)
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     fun neighbor(delta: Int): PageNeighbor? {
@@ -1097,6 +1098,7 @@ fun BrowserScreen(
                     title = page.title.ifBlank { chrome.tabTitle },
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
+            val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
             val pageActions =
                 pageActions(
                     page = page,
@@ -1105,12 +1107,19 @@ fun BrowserScreen(
                     pinned = pin.isOn,
                     desktopSite = desktopSite,
                     darkSite = darkSite,
+                    // Bringing it back would leave private browsing, and says what was open outside it.
+                    reopenable = lastClosed?.takeIf { !tabs.isPrivate }?.displayTitle(searchTemplate),
                     controller = controller,
                     hooks =
                         ActionHooks(
                             onBack = tabBack,
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
+                            onReopenTab = {
+                                haptics.confirm()
+                                // Asked for by name, wherever it was: it is to be seen.
+                                controller.reopenTab(show = true)
+                            },
                             onShare = { shareLink(context, page.title, page.url) },
                             onToggleBookmark = bookmark.toggle,
                             onTogglePin = pin.toggle,
@@ -1207,6 +1216,10 @@ fun BrowserScreen(
                 // Those stepping aside float too, for so short a while that the page leaves no room for them.
                 NAVIGATION.any { it !in buttonsForMenu } &&
                     navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeClear)
+            // Bringing it back would leave private browsing, and says what is open outside it.
+            val reopenable =
+                rememberReopenableTab(controller)
+                    ?.takeIf { chromeAtRest && mode == BarMode.Browsing && !tabs.isPrivate && !switcherPull.isHeld }
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -1303,11 +1316,20 @@ fun BrowserScreen(
                                     ?.takeIf { mediaControls.isOpen }
                                     ?.let { AddressStandIn.Media(it, mediaControls.actions) },
                         ),
+                    reopen =
+                        ReopenChrome(
+                            tab = reopenable?.let { stripItem(it) },
+                            onReopen = {
+                                haptics.confirm()
+                                controller.reopenTab()
+                            },
+                        ),
                 )
             }
-            // Above Back / Forward while they show, so the two never overlap.
+            // Above Back / Forward and a closed tab's pill while they show, so they never overlap.
+            val pillShown = navigationShown || reopenable != null
             val bannerLift by animateDpAsState(
-                if (navigationShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
+                if (pillShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
                 FetchTheme.motion.bar(),
                 label = "bannerLift",
             )

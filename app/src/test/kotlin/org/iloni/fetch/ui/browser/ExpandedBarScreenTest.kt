@@ -245,7 +245,7 @@ class ExpandedBarScreenTest {
 
         assertEquals(listOf(ids[1], ids[2]), tabs.normalTabs.map { it.id })
         assertEquals(ids[2], tabs.activeTabId)
-        assertTrue(first.isClosed)
+        assertTrue("silent while it can be taken back", first.isShelved)
         chip("One").assertDoesNotExist()
         chip("Three").assertIsSelected()
     }

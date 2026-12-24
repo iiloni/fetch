@@ -158,7 +158,7 @@ data class TabSwitcherActions(
  * Tabs / Private toggle and Done on thick glass, with New tab as an action button between
  * them. Cards close with their close button or by swiping sideways, and all of them with the icon at
  * the top right. Stateless: the set showing, the tabs and the closed ones that can still come back
- * ([undoCount]) are the caller's.
+ * ([undoTabs]) are the caller's.
  *
  * Grouped tabs lie on their group's card, whose header folds them away (ADR 0007). Holding a card or a
  * header, or the button at the top left, starts a [selection]: a drag on from there or taps choose tabs, and
@@ -175,9 +175,8 @@ fun TabSwitcher(
     actions: TabSwitcherActions,
     modifier: Modifier = Modifier,
     pictures: TabPictures? = null,
-    /** How many regular tabs just closed can still be brought back; the title of the one, when it is one. */
-    undoCount: Int = 0,
-    undoTitle: String = "",
+    /** The regular tabs just closed that can still be brought back. */
+    undoTabs: List<TabCard> = emptyList(),
     liveBlur: Boolean = true,
     transition: TabSwitcherTransition? = null,
     /** On its way out: the undo bar and the cards then hold their places as it goes. */
@@ -215,7 +214,7 @@ fun TabSwitcher(
     val privateCover = remember { SwitcherCover() }
     val morph = rememberDockMorph(selection.isActive, selectionBack)
     transition?.dock = morph
-    val undo = rememberUndoRoom(shown = undoCount > 0, leaving = leaving, barHeight = controlHeight)
+    val undo = rememberUndoRoom(shown = undoTabs.isNotEmpty(), leaving = leaving, barHeight = controlHeight)
     if (transition != null) {
         val pageInsets = pageInsets()
         val covered = with(density) { dockHeight.roundToPx() } + if (undo.isPresent) undo.fullPx else 0
@@ -297,19 +296,10 @@ fun TabSwitcher(
             // Before the dock, so the bar slides out from behind it and back.
             if (undo.isPresent) {
                 // Keeps what it said on the bar while it leaves.
-                val last = remember { arrayOf(undoCount to undoTitle) }
-                if (undoCount > 0) last[0] = undoCount to undoTitle
-                val (count, closed) = last[0]
+                val last = remember { arrayOf(undoTabs) }
+                if (undoTabs.isNotEmpty()) last[0] = undoTabs
                 UndoBar(
-                    text =
-                        if (count == 1) {
-                            stringResource(
-                                R.string.tabs_closed,
-                                closed.ifEmpty { stringResource(R.string.tab_untitled) },
-                            )
-                        } else {
-                            pluralStringResource(R.plurals.tabs_closed_count, count, count)
-                        },
+                    closed = last[0],
                     onUndo = actions.onUndo,
                     modifier =
                         Modifier
@@ -731,9 +721,10 @@ internal fun EmptyState(
     }
 }
 
+/** What was just [closed], a single tab by its site's icon and title, and the way to take that back. */
 @Composable
 private fun UndoBar(
-    text: String,
+    closed: List<TabCard>,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -750,8 +741,15 @@ private fun UndoBar(
                 .testTag(TAB_UNDO_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val single = closed.singleOrNull()
+        if (single != null) SiteIcon(single, isPrivate = false, HEADER_ICON_SIZE, Modifier.padding(end = spacing.sm))
         Text(
-            text = text,
+            text =
+                if (single != null) {
+                    stringResource(R.string.tabs_closed, single.title.ifEmpty { stringResource(R.string.tab_untitled) })
+                } else {
+                    pluralStringResource(R.plurals.tabs_closed_count, closed.size, closed.size)
+                },
             style = FetchTheme.typography.label,
             color = colors.content,
             maxLines = 1,

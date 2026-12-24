@@ -286,6 +286,7 @@ class DataStoreSettingsRepositoryTest {
         // The tab count and the menu have choices of their own, and these have none.
         assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.FindInPage))
         assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.PinPage))
+        assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.ReopenTab))
     }
 
     @Test
