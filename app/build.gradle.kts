@@ -243,6 +243,9 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
+    // Dev alone: the page summary prototype (FET-98). It is proprietary and reports to Google when used.
+    "devImplementation"(libs.mlkit.genai.summarization)
+    "devImplementation"(libs.mlkit.genai.prompt)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

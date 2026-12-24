@@ -42,6 +42,7 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageSelection
+import org.iloni.fetch.core.engine.PageText
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageLinkOf
@@ -440,6 +441,9 @@ internal class GeckoEngineSession(
             bottom = pageBackgroundColor(edges.bottom) ?: return null,
         )
     }
+
+    override suspend fun extractText(maxChars: Int): PageText? =
+        if (closed || isPrivate || state.value.isBlank) null else session.readPageText(maxChars)
 
     override fun close() {
         if (closed) return

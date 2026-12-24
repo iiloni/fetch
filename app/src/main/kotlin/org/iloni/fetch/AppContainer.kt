@@ -40,6 +40,8 @@ import org.iloni.fetch.downloads.MediaStoreDownloads
 import org.iloni.fetch.downloads.SystemDownloadManager
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
+import org.iloni.fetch.summary.PageSummaries
+import org.iloni.fetch.summary.onDeviceSummarizers
 import org.iloni.fetch.ui.ThemeChoice
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
@@ -158,6 +160,11 @@ class AppContainer(
 
     /** The system's media controls and audio focus for the tab playing media (spec: Media). */
     val media: MediaSessionBridge by lazy { MediaSessionBridge(appContext, appScope, mediaTracker) }
+
+    /** Page summaries by a model on the phone, a prototype of the dev channel's (FET-98); null on the others. */
+    val summaries: PageSummaries? by lazy {
+        onDeviceSummarizers(appContext)?.let { PageSummaries(appScope, browser.tabs, it) }
+    }
 
     val shortcuts: ShortcutRepository get() = data.shortcuts
     val settings: SettingsRepository get() = data.settings

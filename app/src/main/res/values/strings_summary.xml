@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page summary prototype, which only the dev channel offers (FET-98). -->
+<resources>
+    <string name="menu_summarize">Summarize page</string>
+    <string name="summary_title">Summary</string>
+    <string name="summary_close">Close summary</string>
+    <string name="summary_copy">Copy</string>
+    <string name="summary_copied">Summary copied</string>
+    <string name="summary_clip_label">Summary</string>
+    <string name="summary_continue">Continue</string>
+    <string name="summary_retry">Try again</string>
+    <string name="summary_cancel">Cancel</string>
+    <string name="summary_method_summarization">Summarization API</string>
+    <string name="summary_method_prompt">Prompt API</string>
+
+    <string name="summary_notice">Your phone makes the summary itself, with Google\'s Gemini Nano. The page and its summary stay on this phone.\n\nGoogle\'s ML Kit, which runs it, reports its use to Google: this phone\'s model and Android version, Fetch\'s name and version, how long it took, the length of the text, its language, errors and an identifier for this installation. This cannot be turned off.</string>
+    <string name="summary_download">Your phone has to download the model from Google first. It may be large, so Wi-Fi is best.</string>
+    <string name="summary_download_start">Download</string>
+    <string name="summary_preparing">Reading the page…</string>
+    <string name="summary_downloading">Downloading the model…</string>
+    <string name="summary_downloading_size">Downloading the model: %1$s</string>
+    <string name="summary_downloading_of">Downloading the model: %1$s of %2$s</string>
+
+    <string name="summary_no_text">There is no text to read on this page.</string>
+    <string name="summary_too_short">This page is too short to summarize.</string>
+    <string name="summary_language">This model does not summarize pages in %1$s.</string>
+    <string name="summary_unavailable">This phone cannot run the model, or is still getting it ready. It can take a few hours after an update.</string>
+    <string name="summary_busy">The model is busy. Try again in a moment.</string>
+    <string name="summary_busy_until">The model is busy. Try again at %1$s.</string>
+    <string name="summary_limit">Your phone limits how much an app may use the model, to save the battery. Try again at %1$s.</string>
+    <string name="summary_limit_unknown">Your phone limits how much an app may use the model, to save the battery. Try again later.</string>
+    <string name="summary_too_long">This page is too long for the model.</string>
+    <string name="summary_background">The summary stopped because Fetch was not on screen.</string>
+    <string name="summary_no_space">There is not enough free space on this phone for the model.</string>
+    <string name="summary_needs_update">The model needs an update of this phone or of Android AICore first.</string>
+    <string name="summary_failed">The summary did not work out.</string>
+
+    <string name="summary_cut">Based on the first part of this page.</string>
+    <string name="summary_not_article">This page does not look like an article, so the summary may miss the point.</string>
+    <string name="summary_caution">Made by a model, which can be wrong.</string>
+    <plurals name="summary_words">
+        <item quantity="one">%1$d word read</item>
+        <item quantity="other">%1$d words read</item>
+    </plurals>
+    <string name="summary_whole">whole page</string>
+    <string name="summary_part">cut</string>
+    <string name="summary_first_text">first text %1$s s</string>
+    <string name="summary_total">total %1$s s</string>
+    <string name="summary_model_unknown">model unknown</string>
+</resources>

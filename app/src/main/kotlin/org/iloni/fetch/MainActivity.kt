@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         downloads = container.downloadManager,
                         downloadNotices = downloadNotices,
                         media = container.mediaTracker,
+                        summaries = container.summaries,
                         onOpenSettings = {
                             settingsOpenPage = SettingsPage.First
                             settingsOpen = true

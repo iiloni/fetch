@@ -446,6 +446,18 @@ object FetchIcons {
         }
     }
 
+    /** Lines of text, the last one short. */
+    val Summary: ImageVector by lazy {
+        icon("Summary") {
+            moveTo(5f, 7f)
+            lineTo(19f, 7f)
+            moveTo(5f, 12f)
+            lineTo(19f, 12f)
+            moveTo(5f, 17f)
+            lineTo(12f, 17f)
+        }
+    }
+
     /** A tab with a cross, and another behind it: close them all. */
     val CloseAll: ImageVector by lazy {
         icon("CloseAll") {

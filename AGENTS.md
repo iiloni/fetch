@@ -445,6 +445,12 @@ saved tabs and their groups, each behind a repository interface) and DataStore s
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and
 Settings status card (`AdBlockerStatusCard`, mounted by Settings).
+A prototype on the dev channel alone, not an approved feature, summarizes a page with the phone's own model
+(FET-98; `summary/`: `PageSummaries` has the one open card and what cancels it, over `PageSummarizer`, whose ML Kit
+versions, their proprietary libraries and `onDeviceSummarizers` are in `src/dev`; preview and stable have a stub that offers
+nothing). The menu's Summarize page row (`ui/summary`) only looks for Android's AICore, as ML Kit reports to Google once
+it is used: dev's manifest removes its start with the app, and `MlKitRuntime` starts it after the card's notice. The
+page's text comes from `EngineSession.extractText` (`PageText`, never for private sessions).
 Launcher icons and Fetch's own drawings of them (`ic_brand`) are generated from `branding/`, all three
 channels' into `app/src/main/res` (`_preview` and `_dev` suffixes; stable's have none). CI runs
 `./scripts/dev.sh check` and the `validation` gate. The release workflows (`tag-release.yml`,

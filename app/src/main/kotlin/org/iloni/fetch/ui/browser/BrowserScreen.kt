@@ -117,6 +117,7 @@ import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.media.MediaPlaybackTracker
+import org.iloni.fetch.summary.PageSummaries
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -178,6 +179,9 @@ import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberTabDrag
+import org.iloni.fetch.ui.summary.MENU_SUMMARIZE_TAG
+import org.iloni.fetch.ui.summary.SummarySheet
+import org.iloni.fetch.ui.summary.withSummarize
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
@@ -208,7 +212,8 @@ import kotlin.math.roundToInt
  * (Settings), the browser keeps everything as it is but hides from accessibility services,
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
  * back its ad blocker banner. The bar has controls for the media [media] follows and shows
- * the [downloads]' progress, and [downloadNotices] as they start and end. A cold start's [splash] is told when the first screen is settled,
+ * the [downloads]' progress, and [downloadNotices] as they start and end. [summaries] adds the menu's
+ * Summarize page row, on the pages it is offered for. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark.
  */
 @Composable
@@ -227,6 +232,7 @@ fun BrowserScreen(
     downloads: FetchDownloadManager? = null,
     downloadNotices: DownloadNotices? = null,
     media: MediaPlaybackTracker? = null,
+    summaries: PageSummaries? = null,
     onOpenSettings: (() -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
@@ -1367,6 +1373,7 @@ fun BrowserScreen(
                 backend = renderBackend,
                 takesBack = !covered,
             )
+            summaries?.let { SummarySheet(it, hidden = covered || pictureInPicture) }
             if (menu.isPresent) {
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
@@ -1383,6 +1390,15 @@ fun BrowserScreen(
                             tabs,
                             controller,
                             closing,
+                        ).withSummarize(
+                            session?.takeIf { summaries?.isOfferedFor(it, page) == true }?.let {
+                                MenuItem(
+                                    label = stringResource(R.string.menu_summarize),
+                                    icon = FetchIcons.Summary,
+                                    onClick = closing.closing { summaries?.open(it) },
+                                    tag = MENU_SUMMARIZE_TAG,
+                                )
+                            },
                         ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,

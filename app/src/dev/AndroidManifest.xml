@@ -6,5 +6,13 @@
     <application
         android:icon="@mipmap/ic_launcher_dev"
         android:roundIcon="@mipmap/ic_launcher_dev"
-        tools:replace="android:icon,android:roundIcon" />
+        tools:replace="android:icon,android:roundIcon">
+
+        <!-- ML Kit, dev's alone (FET-98), starts with the app through this. Fetch starts it instead, once
+             the user has asked for a summary and agreed to what it sends. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+    </application>
 </manifest>

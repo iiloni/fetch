@@ -173,6 +173,12 @@ interface EngineSession : AutoCloseable {
     suspend fun samplePageEdgeColors(): PageEdgeColors?
 
     /**
+     * The page's readable text, at most [maxChars] of it; null when there is none to be had, and always
+     * for a private session. It never leaves the device by this.
+     */
+    suspend fun extractText(maxChars: Int = PageText.MAX_CHARS): PageText?
+
+    /**
      * Find in page: what is searched for, which match is selected and how many there are.
      * Results arrive from the page after each call below, so the counts may trail the query
      * for a moment.
