@@ -1,8 +1,8 @@
 """Tests for how end-to-end runs of several checkouts share the one emulator a machine may have.
 
 Each checkout is a copy of the scripts in a throwaway repository, over the fake SDK of test_dev_e2e
-and a private queue, so nothing starts a real emulator or touches the real locks. A run with a gate
-builds until it is let through, with its emulator up.
+and a private queue, so nothing starts a real emulator or touches the real locks. A gated run tests
+until it is let through, with its emulator up, and one gated at its build builds until then.
 """
 
 import hashlib
@@ -18,16 +18,10 @@ import unittest
 from pathlib import Path
 
 import test_dev_e2e as fakes
+from fake_memory import FETCH_SETTINGS
 
 FAKE_JAVA = """#!/usr/bin/env bash
 echo "    java.specification.version = 21" >&2
-"""
-
-GATE = r"""
-if [[ -n ${FAKE_GATE:-} ]]; then
-    touch "$FAKE_GATE.reached"
-    until [[ -e $FAKE_GATE ]]; do sleep 0.02; done
-fi
 """
 
 # Says so if it is not alone.
@@ -51,14 +45,14 @@ SHORT = {"FETCH_E2E_MINUTE": "0.1"}
 
 
 class Run:
-    def __init__(self, checkout: "Checkout", number: int, args: tuple[str, ...], gated: bool, env: dict[str, str]):
+    def __init__(self, checkout: "Checkout", number: int, args: tuple[str, ...], gated: str | None, env: dict[str, str]):
         self.log = checkout.root / f"run-{number}.log"
         self.gate = checkout.root / f"gate-{number}"
         if gated:
-            env = {**env, "FAKE_GATE": str(self.gate)}
+            env = {**env, f"FAKE_{gated}_GATE": str(self.gate)}
         with self.log.open("w") as output:
             self.process = subprocess.Popen(
-                [str(checkout.root / "scripts/dev.sh"), "e2e", *args],
+                [str(checkout.root / "scripts/dev.sh"), *args],
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
@@ -70,7 +64,7 @@ class Run:
     def output(self) -> str:
         return self.log.read_text()
 
-    def is_building(self) -> bool:
+    def is_at_gate(self) -> bool:
         return Path(f"{self.gate}.reached").exists()
 
     def kill(self):
@@ -93,11 +87,18 @@ class Checkout:
         self.runs = 0
         for file in ("dev.sh", "e2e.py", "build-memory.py"):
             fakes.EndToEndTest.executable(self.root / "scripts" / file, (fakes.SCRIPTS / file).read_text())
-        gradlew = fakes.FAKE_GRADLEW.replace("shift 2\n", f"shift 2\n{GATE}", 1)
-        fakes.EndToEndTest.executable(self.root / "gradlew", gradlew)
+        fakes.EndToEndTest.executable(self.root / "gradlew", fakes.FAKE_GRADLEW)
+        (self.root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
 
     def e2e(self, *args: str, gated: bool = False, **env: str) -> Run:
+        return self.run("e2e", *args, gated="TEST" if gated else None, **env)
+
+    def build(self, *args: str, **env: str) -> Run:
+        """Builds until it is let through, `dev.sh test` unless told otherwise."""
+        return self.run(*(args or ("test",)), gated="BUILD", **env)
+
+    def run(self, *args: str, gated: str | None = None, **env: str) -> Run:
         self.runs += 1
         run = Run(self, self.runs, args, gated, {**self.test.env, **env})
         self.test.addCleanup(run.kill_all)
@@ -117,7 +118,12 @@ class EmulatorTurnsTest(unittest.TestCase):
         executable(self.tmp / "bin/java", FAKE_JAVA)
         self.proc = self.tmp / "proc"
         self.proc.mkdir()
-        (self.proc / "meminfo").write_text("MemAvailable:   20000000 kB\n")
+        # Which locks are held is real, as those of the private queue are.
+        if Path("/proc/locks").exists():
+            (self.proc / "locks").symlink_to("/proc/locks")
+            (self.proc / "self").mkdir()
+            (self.proc / "self/mountinfo").symlink_to("/proc/self/mountinfo")
+        self.set_available(60)
         (self.tmp / "kvm").touch()
         self.cache = self.tmp / "cache"
         self.turn = self.tmp / "turn"
@@ -133,10 +139,15 @@ class EmulatorTurnsTest(unittest.TestCase):
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": fakes.PHONE,
         }
-        for name in ("JAVA_HOME", "FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_E2E_MINUTE", "FETCH_BUILD_MEMORY_MB"):
+        for name in ("JAVA_HOME", "FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_E2E_MINUTE", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
             self.env.pop(name, None)
         self.addCleanup(self.end_emulators)
         self.a, self.b, self.c = (Checkout(self, name) for name in "abc")
+
+    def set_available(self, gb: float):
+        new = self.proc / "meminfo.new"
+        new.write_text(f"MemTotal: {32 * 2**20} kB\nMemAvailable: {int(gb * 2**20)} kB\n")
+        new.replace(self.proc / "meminfo")
 
     def end_emulators(self):
         for entry in self.proc.glob("[0-9]*"):
@@ -179,8 +190,11 @@ class EmulatorTurnsTest(unittest.TestCase):
     def says(self, run: Run, text: str):
         self.wait_until(lambda: text in run.output, f"{run.log.parent.name} says {text!r}")
 
+    def reaches_tests(self, run: Run):
+        self.wait_until(run.is_at_gate, f"{run.log.parent.name} tests")
+
     def builds(self, run: Run):
-        self.wait_until(run.is_building, f"{run.log.parent.name} builds")
+        self.wait_until(run.is_at_gate, f"{run.log.parent.name} builds")
 
     def passes(self, run: Run):
         run.gate.touch()
@@ -190,8 +204,15 @@ class EmulatorTurnsTest(unittest.TestCase):
     def assert_nothing_is_left(self):
         self.assertFalse((self.tmp / "two-emulators").exists(), "two emulators were up at once")
         self.assertEqual(self.emulators(), [])
-        for lock in [*self.turn.glob("*.lock"), *self.tmp.glob("?/.git/fetch-*.lock")]:
-            self.assertEqual(subprocess.run(["flock", "-n", str(lock), "true"]).returncode, 0, f"{lock.name} is held")
+        self.assertEqual(self.held(), set())
+        self.assertFalse((self.cache / "fetch-e2e").exists())
+
+    def held(self) -> set[str]:
+        locks = [*self.turn.glob("*.lock"), *self.tmp.glob("?/.git/fetch-*.lock")]
+        return {lock.name for lock in locks if subprocess.run(["flock", "-n", str(lock), "true"]).returncode}
+
+    def apks(self) -> list[Path]:
+        return [*self.cache.glob("fetch-e2e/apks-*/*.apk")]
 
     def by_hand(self, avd: str) -> subprocess.Popen:
         """An emulator that no end-to-end run started."""
@@ -217,6 +238,8 @@ class EmulatorTurnsTest(unittest.TestCase):
         self.assertEqual(self.emulators(), kept)
         self.assertIsNone(waiting.process.poll())
 
+        # Which leaves alone the APKs of the one that waits.
+        self.assertEqual(len(self.apks()), 2)
         self.passes(self.a.e2e("--stop"))
         self.passes(waiting)
         self.assertEqual(self.started(), ["a", "b"])
@@ -226,7 +249,7 @@ class EmulatorTurnsTest(unittest.TestCase):
         self.passes(self.a.e2e("--keep"))
         run = self.b.e2e(**SHORT)
         self.passes(run)
-        self.assertIn("Stopping an emulator that no run is using", run.output)
+        self.assertIn("Stopped an emulator that no run was using", run.output)
         self.assertIn(f"kept in {self.a.root}", run.output)
 
         # Its checkout just starts another.
@@ -238,7 +261,7 @@ class EmulatorTurnsTest(unittest.TestCase):
         self.passes(self.a.e2e("--keep"))
         kept = self.emulators()
         using = self.a.e2e("--keep", gated=True)
-        self.builds(using)
+        self.reaches_tests(using)
         # Its five minutes are long, its fifteen are not.
         waiting = self.b.e2e(**SHORT)
         self.says(waiting, f"Waiting for e2e in {self.a.root} since ")
@@ -253,7 +276,7 @@ class EmulatorTurnsTest(unittest.TestCase):
 
     def test_runs_get_the_emulator_in_the_order_they_came(self):
         first = self.a.e2e(gated=True)
-        self.builds(first)
+        self.reaches_tests(first)
         second = self.b.e2e("--keep", gated=True)
         self.says(second, f"Waiting for e2e in {self.a.root} since ")
         third = self.c.e2e(**SHORT)
@@ -261,7 +284,7 @@ class EmulatorTurnsTest(unittest.TestCase):
         self.assertIn(f"now: e2e in {self.a.root} since ", third.output)
 
         self.passes(first)
-        self.builds(second)
+        self.reaches_tests(second)
         # Behind the one that waits already, though it was here first.
         fourth = self.a.e2e()
         self.says(fourth, f"Queued for an emulator behind e2e in {self.c.root} since ")
@@ -272,7 +295,7 @@ class EmulatorTurnsTest(unittest.TestCase):
 
     def test_a_run_killed_in_line_lets_the_next_one_move_up(self):
         using = self.a.e2e(gated=True)
-        self.builds(using)
+        self.reaches_tests(using)
         first = self.b.e2e()
         self.says(first, "Waiting for e2e in ")
         second = self.c.e2e()
@@ -289,16 +312,14 @@ class EmulatorTurnsTest(unittest.TestCase):
         for args in ((), ("--keep",)):
             with self.subTest(args):
                 killed = self.a.e2e(*args, gated=True)
-                self.builds(killed)
-                # By then it is in the fake /proc, where the real one has it from the start.
-                self.says(killed, "The emulator is up")
+                self.reaches_tests(killed)
                 waiting = self.b.e2e(**SHORT)
                 self.says(waiting, "Waiting for e2e in ")
                 killed.kill()
                 # Only one that is to stay up outlives its run, and then it counts as kept.
                 self.wait_until(lambda: self.bury() or len(self.emulators()) == len(args), "it ends with its run")
                 self.passes(waiting)
-                self.assertEqual("Stopping an emulator that no run is using" in waiting.output, bool(args))
+                self.assertEqual("Stopped an emulator that no run was using" in waiting.output, bool(args))
                 self.assert_nothing_is_left()
 
     def test_emulators_that_are_not_a_kept_one_are_never_ended(self):
@@ -344,6 +365,145 @@ class EmulatorTurnsTest(unittest.TestCase):
         self.passes(again)
         self.assertIn("Stopping the emulator kept by an earlier run", again.output)
         self.assertEqual(old.wait(timeout=20), 0)
+        self.assertEqual(self.started(), ["a", "a"])
+        self.assert_nothing_is_left()
+
+    # --- Building first (FET-115) ---
+
+    def test_a_run_that_waits_to_build_leaves_the_emulator_to_others(self):
+        for name, env, told in (
+            ("for memory", {"FETCH_BUILD_MEMORY_MB": "90000"}, "This e2e would have "),
+            ("in its build", {}, None),
+        ):
+            with self.subTest(name):
+                waiting = self.a.run("e2e", gated="BUILD", FETCH_TEST_SLOTS="2", **env)
+                self.says(waiting, told) if told else self.builds(waiting)
+                self.passes(self.b.e2e(FETCH_TEST_SLOTS="2"))
+                self.assertIsNone(waiting.process.poll())
+                self.assertEqual(self.held() & {"fetch-emulator.lock", "fetch-emulator-queue.lock"}, set())
+                waiting.kill_all()
+
+    def test_others_build_while_a_run_tests_or_queues(self):
+        testing = self.a.e2e(gated=True)
+        self.reaches_tests(testing)
+        # With one slot for all of them.
+        queued = self.b.e2e()
+        self.says(queued, f"Waiting for e2e in {self.a.root} since ")
+        for checkout in (self.a, self.b, self.c):
+            self.passes(checkout.run("test"))
+        self.passes(testing)
+        self.passes(queued)
+        self.assert_nothing_is_left()
+
+    def test_a_run_tests_what_it_built(self):
+        testing = self.a.e2e(gated=True)
+        self.reaches_tests(testing)
+        queued = self.b.e2e(FAKE_BUILD="first")
+        self.says(queued, f"Waiting for e2e in {self.a.root} since ")
+
+        # Another build in that checkout, whose sources and scripts are then another branch's.
+        self.passes(self.b.run("build", FAKE_BUILD="newer"))
+        shutil.rmtree(self.b.root / "app/build/outputs")
+        for script in (self.b.root / "scripts").iterdir():
+            script.write_text("exit 1\n")
+        (self.tmp / "installed.log").unlink()
+        self.passes(testing)
+        self.passes(queued)
+        self.assertEqual((self.tmp / "installed.log").read_text(), "dev/debug first\nandroidTest/dev/debug first\n")
+        self.assert_nothing_is_left()
+
+    def test_a_second_run_of_a_checkout_waits_for_the_first(self):
+        first = self.a.e2e(gated=True)
+        self.reaches_tests(first)
+        second, stop = self.a.e2e(), self.a.e2e("--stop")
+        for run in (second, stop):
+            self.says(run, f"Waiting for another end-to-end run in {self.a.root}.")
+        for run in (first, second, stop):
+            self.passes(run)
+        self.assert_nothing_is_left()
+
+    def test_a_run_killed_in_any_phase_leaves_nothing_behind(self):
+        in_the_way = self.by_hand("by-hand")
+        entry = self.proc / str(in_the_way.pid)
+
+        def for_memory(run: Run):
+            """Has the turn and waits for its emulator's memory."""
+            self.says(run, "Waiting for another emulator to stop")
+            self.set_available(3)
+            entry.rename(self.tmp / "aside")
+            self.says(run, "This emulator would have 3.0 of 7.0 GB:")
+
+        for phase, gated, reach in (
+            ("building", "BUILD", self.builds),
+            ("in line", None, lambda run: self.says(run, "Waiting for another emulator to stop")),
+            ("for memory", None, for_memory),
+            ("testing", "TEST", self.reaches_tests),
+        ):
+            for sent in (signal.SIGTERM, signal.SIGKILL):
+                with self.subTest(phase, sent=sent.name):
+                    if phase == "testing" and entry.exists():
+                        entry.rename(self.tmp / "aside")
+                    run = self.a.run("e2e", gated=gated)
+                    reach(run)
+                    self.assertEqual(len(self.apks()), 0 if phase == "building" else 2)
+                    run.process.send_signal(sent)
+                    run.process.wait(timeout=20)
+                    self.set_available(60)
+                    # The kernel ends what it started, a moment later.
+                    self.wait_until(lambda: not self.held(), "its locks are free")
+                    if (self.tmp / "aside").exists() and phase != "testing":
+                        (self.tmp / "aside").rename(entry)
+                    if sent == signal.SIGKILL:
+                        # Nobody was left to delete the APKs. The next run does, of any checkout.
+                        self.wait_until(lambda: self.bury() or len(self.emulators()) <= 1, "its emulator ends")
+                        self.passes(self.b.e2e("--stop"))
+                    self.assertEqual(self.apks(), [])
+
+    # --- Memory ---
+
+    def test_an_emulator_does_not_start_on_the_memory_of_a_build(self):
+        slots = {"FETCH_TEST_SLOTS": "3"}
+        testing = self.a.e2e(gated=True, **slots)
+        self.reaches_tests(testing)
+        queued = self.b.e2e(**slots)
+        self.says(queued, f"Waiting for e2e in {self.a.root} since ")
+        building = self.c.build(**slots)
+        self.builds(building)
+
+        # Enough for an emulator, but not beside the 10 GB that the build may come to.
+        self.set_available(16)
+        self.passes(testing)
+        self.says(queued, "This emulator would have 6.0 of 7.0 GB:")
+        self.assertIn(f"10.0 GB will go to test in {self.c.root} since ", queued.output)
+        self.assertEqual(self.started(), ["a"])
+        self.passes(building)
+        self.passes(queued)
+        self.assert_nothing_is_left()
+
+    def test_a_build_does_not_start_on_the_memory_of_an_emulator(self):
+        testing = self.a.e2e(gated=True)
+        self.reaches_tests(testing)
+        self.set_available(18)
+        building = self.b.run("test")
+        self.says(building, "This test would have 13.0 of 14.0 GB:")
+        self.assertIn("5.0 GB may yet go to the emulator fetch-e2e-", building.output)
+        self.passes(testing)
+        self.passes(building)
+
+    def test_a_build_that_waits_ends_a_forgotten_emulator(self):
+        self.passes(self.a.e2e("--keep"))
+        self.set_available(18)
+        building = self.b.run("test", **SHORT)
+        self.passes(building)
+        self.assertIn("Stopped an emulator that no run was using", building.output)
+        self.assert_nothing_is_left()
+
+    def test_a_kept_emulator_makes_room_for_its_own_checkouts_build(self):
+        self.passes(self.a.e2e("--keep"))
+        self.set_available(18)
+        run = self.a.e2e()
+        self.passes(run)
+        self.assertIn("Stopped the emulator kept by an earlier run: this build needs its memory.", run.output)
         self.assertEqual(self.started(), ["a", "a"])
         self.assert_nothing_is_left()
 

@@ -1,21 +1,27 @@
-"""Whether this machine has the memory for one more Fetch run, for `./scripts/dev.sh`.
+"""Whether this machine has the memory for one more Fetch build or emulator, for `./scripts/dev.sh`.
 
-    build-memory.py wait <minutes waited before> <command> [its arguments]
+    build-memory.py wait <seconds waited before> <command> [its arguments]
     build-memory.py check <command> [its arguments]
 
 FETCH_TURN_DIR is the shared queue's directory, and FETCH_SLOT_LOCK the slot this run holds, if any.
 `wait` returns once there is enough, and gives up with status 1 after LIMIT. `check` looks once, and
 answers with status 75 if there is not. WORKTREES.md says when dev.sh calls which.
 
-A run needs NEED_MB: what its build grows to (RUN_MB), and a margin. Counted towards that is what is
+A build needs NEED_MB: what it grows to (RUN_MB), and a margin. Counted towards that is what is
 available, and what an idle Gradle daemon and Kotlin daemon hold that the run will take over, since
 its build grows into that memory instead of asking for more. Runs that are already building have
 RUN_MB each set aside, less what their daemons hold by now, so nobody counts on memory that a build
 that has just begun is about to take, nor on a daemon that it will be given.
 
-What Gradle's daemons are doing is read from the logs they keep, what they hold from /proc, and which
-runs are building from the slots of the shared queue. Whatever cannot be read or is not recognized
-counts as taken. Without /proc/meminfo there is no check at all.
+An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
+(wait_for_emulator, for e2e.py), which can take over nothing. The emulators of all checkouts have
+EMULATOR_MB each set aside, less what they hold by now: those that are up, and that of the run whose
+turn it is from when it begins to ask.
+
+What Gradle's daemons are doing is read from the logs they keep, what they hold from /proc, which
+runs are building from the slots of the shared queue, and whose turn it is with the emulator from a
+lock beside those. Whatever cannot be read or is not recognized counts as taken. Without
+/proc/meminfo there is no check at all.
 """
 
 import os
@@ -36,21 +42,24 @@ import e2e  # noqa: E402
 PROC = e2e.PROC
 GRADLE_HOME = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
 
-# What a run needs with nothing to take over, and how much of that its build may come to hold. The
-# rest is a margin for everything else on the machine. An emulator fits in this too: an end-to-end
-# run builds much less than `check` does.
+# What a build needs with nothing to take over, and how much of that it may come to hold. The rest is
+# a margin for everything else on the machine.
 NEED_MB = 14 * 1024
 RUN_MB = 10 * 1024
 # A smaller machine never has that much. Its builds make do with half of it, as they did before.
 MAX_SHARE = 0.5
+# The same for an emulator, on a machine of any size.
+EMULATOR_NEED_MB = 7 * 1024
 EMULATOR_MB = 5 * 1024
-# With an emulator to start, even a small machine needs this much.
-MIN_WITH_EMULATOR_MB = 8_000
 
 # Seconds.
 POLL = 2
 REMIND = 5 * 60
 LIMIT = 60 * 60
+# How long builds leave a waiting emulator its memory. Without that, builds that take over each
+# other's daemons could keep it waiting forever; without an end, a build could wait for an emulator
+# that waits for what only that build would use.
+PRIORITY = 30 * 60
 # How long a daemon must be seen to do nothing before it is stopped, and how much of a CPU nothing is.
 WATCH = 15
 IDLE_CPU = 0.02
@@ -287,8 +296,8 @@ def filesystem(directory: Path) -> str | None:
     return f"{int(major):02x}:{int(minor):02x}"
 
 
-def building() -> dict[Path, str]:
-    """The Fetch runs that hold a slot of the shared queue and will build, or do: their notes by checkout.
+def held_slots() -> list[tuple[Path, str, str, str]]:
+    """The slots held by others: the lock, its note, and the command and checkout in that.
 
     Only looks at the kernel's list of locks. Trying the locks themselves would take a free slot
     from another repo's run for a moment.
@@ -297,11 +306,11 @@ def building() -> dict[Path, str]:
     try:
         locks = (PROC / "locks").read_text()
     except OSError:
-        return {}
+        return []
     device = filesystem(directory)
     listed = re.findall(r"^\d+: FLOCK .*? (\w+:\w+):(\d+) ", locks, re.MULTILINE)
     held = {int(inode) for on, inode in listed if device in (None, on)}
-    found = {}
+    found = []
     for lock in sorted(directory.glob("slot-*.lock")):
         try:
             if str(lock) == own or lock.stat().st_ino not in held:
@@ -310,11 +319,34 @@ def building() -> dict[Path, str]:
         except OSError:
             continue
         match = re.fullmatch(r"(.+?) in (/.*) since \d\d:\d\d", note)
-        root = fetch_root(match[2]) if match else None
-        # An end-to-end run says when its build is done (e2e.py). Its emulator is up by then.
-        if root and not match[1].endswith(e2e.BUILT):
+        found.append((lock, note, *(match.groups() if match else ("", ""))))
+    return found
+
+
+def building() -> dict[Path, str]:
+    """The Fetch runs that hold a slot of the shared queue and will build, or do: their notes by checkout."""
+    found = {}
+    for lock, note, command, directory in held_slots():
+        root = fetch_root(directory) if directory else None
+        # Older versions of e2e.py keep their slot for the emulator, and say when their build is done.
+        if root and lock.name != e2e.EMULATOR_SLOT and not command.endswith(e2e.BUILT):
             found[root] = note
     return found
+
+
+def emulators() -> dict[str, int]:
+    """What the emulators of end-to-end runs may yet take, in MB, each by what to call it."""
+    growing = {}
+    for pid, avd in e2e.running_emulators().items():
+        if avd.startswith(e2e.AVD_PREFIX):
+            held = e2e.memory_mb(f"{pid}/status", "RssAnon") or 0
+            growing[avd] = max(0, EMULATOR_MB - held)
+    named = {f"the emulator {avd}": still for avd, still in growing.items()}
+    for lock, _, _, root in held_slots():
+        # Its emulator may only be about to start.
+        if lock.name == e2e.EMULATOR_SLOT and e2e.avd_name(root) not in growing:
+            named[f"the emulator of e2e in {root or 'another checkout'}"] = EMULATOR_MB
+    return named
 
 
 @dataclass
@@ -337,18 +369,19 @@ def gb(megabytes: float) -> str:
     return f"{megabytes / 1024:.1f}"
 
 
-def needed(command: str) -> int:
+def needed() -> int:
+    """What a build needs."""
     chosen = os.environ.get("FETCH_BUILD_MEMORY_MB")
     if chosen is not None:
         if not re.fullmatch(r"\d+", chosen):
             raise e2e.Failure("FETCH_BUILD_MEMORY_MB must be a number of megabytes; 0 turns the check off.")
         return int(chosen)
     total = e2e.memory_mb("meminfo", "MemTotal")
-    need = NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
-    return max(need, MIN_WITH_EMULATOR_MB) if command == "e2e" else need
+    return NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
 
 
-def count(machine: Machine, settings: Settings, need: int, command: str) -> Count:
+def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = False) -> Count:
+    """What there is for a build that needs [need], or for an emulator where builds need that."""
     run = need * RUN_MB // NEED_MB
     have = machine.available
     lines = [f"  {gb(have)} GB is available"]
@@ -380,6 +413,11 @@ def count(machine: Machine, settings: Settings, need: int, command: str) -> Coun
         still = run - held(idle.pop(0) if idle else None)
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
+    for emulator, still in emulators().items():
+        have -= still
+        lines.append(f"  - {gb(still)} GB may yet go to {emulator}")
+    if for_emulator:
+        return Count(EMULATOR_NEED_MB, have, lines)
     own = idle.pop(0) if idle else None
     # Nor does one that something is connected to now.
     kotlin = [process for process in kotlin if not is_connected(process.pid)]
@@ -387,16 +425,10 @@ def count(machine: Machine, settings: Settings, need: int, command: str) -> Coun
         have += taken
         who = f"Gradle's idle daemon ({own.process.pid})" if own else "Kotlin's idle daemon"
         lines.append(f"  + {gb(taken)} GB is held by {who}, which this run will take over")
-    if command == "e2e":
-        emulator = e2e.Emulator()
-        if emulator.find():
-            taken = min(EMULATOR_MB, e2e.memory_mb(f"{emulator.pid}/status", "RssAnon") or 0)
-            have += taken
-            lines.append(f"  + {gb(taken)} GB is held by the emulator kept for this run")
     return Count(need, have, lines)
 
 
-# --- Stopping daemons nobody is waiting for ------------------------------------------------
+# --- Making room ---------------------------------------------------------------------------
 
 
 class Watch:
@@ -409,20 +441,30 @@ class Watch:
     only if Fetch alone has ever used it, none of whose runs that hold a slot may be about to build
     with it. All of it is looked at once more right before. A build
     that would still connect in the instant between is given another daemon by Gradle's client.
+
+    An emulator can take over no daemon, so [for_emulator] one that fits is stopped too, once every
+    run in a slot has the daemon it builds with. To a build that waits, what it held counts as much
+    once it is free.
     """
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, for_emulator: bool = False):
         self.settings = settings
+        self.for_emulator = for_emulator
         self.since: dict[tuple[int, str], tuple[float, int]] = {}
 
-    def is_quiet(self, daemon: Daemon, kotlin: list[Process]) -> bool:
+    def is_spare(self, daemon: Daemon, machine: Machine) -> bool:
+        """Whether neither this run nor one that holds a slot may be given [daemon]."""
+        if self.for_emulator:
+            return set(building()) <= {other.root for other in machine.daemons if not other.is_idle}
+        return not set(daemon.users()) & set(building()) and not self.settings.fit_gradle(daemon.process)
+
+    def is_quiet(self, daemon: Daemon, machine: Machine) -> bool:
         return (
             daemon.is_idle
             and daemon.users()
             and all(daemon.users())
-            and not set(daemon.users()) & set(building())
-            and not self.settings.fit_gradle(daemon.process)
-            and all(child in kotlin for child in daemon.children)
+            and self.is_spare(daemon, machine)
+            and all(child in machine.kotlin for child in daemon.children)
             and not any(is_connected(process.pid) for process in (daemon.process, *daemon.children))
         )
 
@@ -432,8 +474,8 @@ class Watch:
         if not self.settings.is_usual:
             return None
         now, seen = time.monotonic(), {}
-        for daemon in machine.daemons:
-            if not self.is_quiet(daemon, machine.kotlin):
+        for daemon in sorted(machine.daemons, key=lambda daemon: -daemon.memory):
+            if not self.is_quiet(daemon, machine):
                 continue
             key = (daemon.process.pid, daemon.process.started)
             ticks = sum(process.ticks for process in (daemon.process, *daemon.children))
@@ -448,11 +490,12 @@ class Watch:
             machine.look()
             again = {(daemon.process.pid, daemon.process.started): daemon for daemon in machine.daemons}
             daemon = again.get(key)
-            if daemon is None or not self.is_quiet(daemon, machine.kotlin):
+            if daemon is None or not self.is_quiet(daemon, machine):
                 return None
             # Its Kotlin daemon may be compiling for another one, or be of use to this run.
             spare = [] if any(not other.is_idle for other in machine.daemons) else daemon.children
-            ending = [daemon.process, *(child for child in spare if not self.settings.fit_kotlin(child))]
+            useless = [child for child in spare if self.for_emulator or not self.settings.fit_kotlin(child)]
+            ending = [daemon.process, *useless]
             freed = sum(process.memory for process in ending)
             for process in ending:
                 if process.is_running():
@@ -461,45 +504,116 @@ class Watch:
                     except ProcessLookupError:
                         pass
             del self.since[key]
+            why = (
+                "an emulator needs the memory"
+                if self.for_emulator
+                else "it was started with other settings than this checkout's"
+            )
             return (
                 f"Stopped Gradle's idle daemon {daemon.process.pid}, which held {gb(freed)} GB: only Fetch used it, "
-                "and it was started with other settings than this checkout's."
+                f"and {why}."
             )
         return None
 
 
-# --- What dev.sh calls ---------------------------------------------------------------------
+class Emulators:
+    """Ends emulators left up by `--keep` for a build that waits, as runs in line for one do."""
+
+    def __init__(self, need: int, command: str):
+        self.need = need
+        self.command = command
+        self.unused = e2e.Unused()
+
+    def stop_kept(self, have: int) -> str | None:
+        """Stops at most one, and says so."""
+        own = e2e.Emulator()
+        # The run that builds here would use it, but starts another sooner than it waits for the memory.
+        # No other run of this checkout does: dev.sh has them one after the other.
+        if self.command == "e2e" and own.find():
+            held = e2e.memory_mb(f"{own.pid}/status", "RssAnon") or 0
+            if have + max(EMULATOR_MB, held) >= self.need:
+                own.stop()
+                return "Stopped the emulator kept by an earlier run: this build needs its memory."
+        return self.unused.end_forgotten(Path(os.environ["FETCH_TURN_DIR"]))
 
 
-def wait(settings: Settings, need: int, command: str, waited: float) -> int:
-    machine, watch = Machine(), Watch(settings)
+# --- Waiting -------------------------------------------------------------------------------
+
+
+def wait(who: str, look, make_room, waited: float = 0, is_over=lambda: False) -> bool:
+    """Waits until [look] counts enough, and has [make_room] see to that meanwhile."""
     begun = told = time.monotonic()
-    parent = os.getppid()
     is_waiting = False
-    while not (now := count(machine, settings, need, command)).is_enough:
+    while not (now := look()).is_enough:
         minutes = (waited + time.monotonic() - begun) / 60
         if minutes * 60 >= LIMIT:
-            print(f"Gave up after {minutes:.0f} minutes without enough memory for {command} ({now}):", file=sys.stderr)
+            print(f"Gave up after {minutes:.0f} minutes without enough memory for {who} ({now}):", file=sys.stderr)
             print("\n".join(now.lines), file=sys.stderr)
-            print("Nothing was built. FETCH_BUILD_MEMORY_MB sets how much a run waits for; 0 turns this off.", file=sys.stderr)
-            return 1
+            print("FETCH_BUILD_MEMORY_MB sets how much a build waits for; 0 turns this off.", file=sys.stderr)
+            return False
         if not is_waiting:
-            e2e.say(f"Waiting for memory, for at most {LIMIT // 60} minutes. This {command} would have {now}:")
+            e2e.say(f"Waiting for memory, for at most {LIMIT // 60} minutes. This {who} would have {now}:")
             e2e.say("\n".join(now.lines))
             is_waiting = True
         elif time.monotonic() - told >= REMIND:
             e2e.say(f"Still waiting for memory after {minutes:.0f} minutes, with {now}:")
             e2e.say("\n".join(now.lines))
             told = time.monotonic()
-        if stopped := watch.stop_unusable(machine):
+        if stopped := make_room(now):
             e2e.say(stopped)
         time.sleep(POLL)
-        if os.getppid() != parent:
-            return 1  # dev.sh was killed.
-        machine.look()
+        if is_over():
+            return False
     if is_waiting:
         e2e.say(f"There is enough memory now ({now}).")
-    return 0
+    return True
+
+
+def wait_for_build(settings: Settings, need: int, command: str, waited: float) -> bool:
+    machine, watch, kept = Machine(), Watch(settings), Emulators(need, command)
+    parent = os.getppid()
+
+    def look() -> Count:
+        machine.look()
+        return count(machine, settings, need)
+
+    def make_room(now: Count) -> str | None:
+        return watch.stop_unusable(machine) or kept.stop_kept(now.have)
+
+    # Its parent is dev.sh, which may be killed.
+    return wait(command, look, make_room, waited, is_over=lambda: os.getppid() != parent)
+
+
+def wait_for_emulator(slot: "e2e.EmulatorSlot") -> bool:
+    """Waits for the memory of an emulator, for the run whose turn it is, and marks it as taken in [slot].
+
+    The run holds [slot] already, so builds leave it that memory from now on. It looks, and says that
+    its emulator starts, under the lock that builds take for their last look (dev.sh): those of older
+    scripts go by what it says.
+    """
+    need = needed()
+    if need == 0 or e2e.memory_mb("meminfo", "MemAvailable") is None:
+        slot.note(is_starting=True)
+        return True
+    settings = Settings([])
+    machine, watch = Machine(), Watch(settings, for_emulator=True)
+    begun = time.monotonic()
+
+    def look() -> Count:
+        with slot.looking():
+            machine.look()
+            now = count(machine, settings, need, for_emulator=True)
+            if now.is_enough:
+                slot.take()
+                slot.note(is_starting=True)
+            elif time.monotonic() - begun >= PRIORITY:
+                slot.give_up()
+            return now
+
+    return wait("emulator", look, lambda _: watch.stop_unusable(machine))
+
+
+# --- What dev.sh calls ---------------------------------------------------------------------
 
 
 def main(arguments: list[str]) -> int:
@@ -507,13 +621,13 @@ def main(arguments: list[str]) -> int:
     waited = int(rest.pop(0)) if step == "wait" else 0
     command = rest[0]
     try:
-        need = needed(command)
+        need = needed()
         if need == 0 or e2e.memory_mb("meminfo", "MemAvailable") is None:
             return 0
         settings = Settings(rest[1:])
         if step == "wait":
-            return wait(settings, need, command, waited)
-        now = count(Machine(), settings, need, command)
+            return 0 if wait_for_build(settings, need, command, waited) else 1
+        now = count(Machine(), settings, need)
         if now.is_enough:
             return 0
         e2e.say(f"The memory went to something else meanwhile; giving the slot back. This {command} would have {now}.")

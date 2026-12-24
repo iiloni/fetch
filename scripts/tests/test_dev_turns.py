@@ -26,6 +26,7 @@ HAS_FLOCK = shutil.which("flock") is not None
 FAKE_GRADLEW = r"""#!/usr/bin/env bash
 trap 'exit 130' INT
 root=$(cd "$(dirname "$0")" && pwd)
+printf '%s\n' "${@:3}" >"$root/arguments"
 pwd -P >"$root/started.new"
 mv "$root/started.new" "$root/started"
 until [[ -e $root/finish ]]; do sleep 0.05; done
@@ -164,7 +165,7 @@ class TurnsTest(unittest.TestCase):
 
     def start(self, name: str, *args: str, script: str | None = None, **env: str) -> Run:
         repo = self.tmp / name
-        (repo / "scripts").mkdir(parents=True)
+        (repo / "scripts").mkdir(parents=True, exist_ok=True)
         if script is None:
             for file in ("dev.sh", "build-memory.py", "e2e.py"):
                 shutil.copy2(SCRIPTS / file, repo / "scripts" / file)
@@ -362,6 +363,54 @@ class TurnsTest(unittest.TestCase):
         run = self.start("first")
         self.building(run)
         self.assertEqual((run.repo / "started").read_text().strip(), str(run.repo.resolve()))
+
+    def test_the_tests_of_some_classes_or_modules_queue_like_all_of_them(self):
+        def source(module: str, name: str, body: str = "@Test fun works() {}"):
+            file = self.tmp / "first" / module / "src/test/kotlin" / f"{name}.kt"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(f"class {name} {{ {body} }}\n")
+
+        source("app", "TabGroupsTest")
+        source("app", "TabGroupsFixture", body="")
+        source("core/data", "TabGroupsDaoTest")
+        source("core/design", "FetchColorsTest")
+        source("core/engine", "TabGroupsFake", body="")
+        app, data, design = ":app:testDevDebugUnitTest", ":core:data:testDebugUnitTest", ":core:design:testDebugUnitTest"
+        everything = {"testDevDebugUnitTest": [], "testDebugUnitTest": []}
+        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
+        for number, (arguments, expected) in enumerate((
+            ([], everything),
+            (["--rerun"], {**everything, "--rerun": []}),
+            (["TabGroups"], {app: ["*TabGroups*"], data: ["*TabGroups*"]}),
+            (["*TabGroupsTest.a tab moves*", "FetchColors"], {app: ["*TabGroupsTest.a tab moves*"], design: ["*FetchColors*"]}),
+            (["core/data", "TabGroups"], {app: ["*TabGroups*"], data: []}),
+            (["Nothing"], None),
+            (["org.iloni.fetch.TabGroupsTest"], None),
+        )):
+            with self.subTest(arguments), self.ending_its_runs():
+                repo = self.tmp / "first"
+                shutil.copytree(repo, self.tmp / f"run-{number}")
+                run = self.start(f"run-{number}", "test", *arguments)
+                if expected is None:
+                    self.assertEqual(run.process.wait(timeout=20), 2)
+                    self.assertNotIn("Waiting", run.output)
+                    continue
+                self.says(run, SHARED_WAIT)
+                self.runs[number % 4].finish()
+                self.building(run)
+                tasks, last = {}, None
+                for argument in (run.repo / "arguments").read_text().splitlines():
+                    if last == "--tests":
+                        tasks[task].append(argument)
+                    elif argument != "--tests":
+                        task = argument
+                        tasks[task] = []
+                    last = argument
+                self.assertEqual(tasks, expected)
+                run.finish()
+                (self.runs[number % 4].repo / "finish").unlink()
+                self.runs[number % 4] = self.companion(f"companion-again-{number}")
+                self.building(self.runs[number % 4])
 
     def test_a_run_killed_while_it_waits_for_memory_leaves_nothing_behind(self):
         self.machine.set_available(5)
