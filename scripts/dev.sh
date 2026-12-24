@@ -50,6 +50,7 @@ claim_slot() {
             exec 9>>"$lock"
             if flock -n 9; then
                 echo "$run in $repo_root since $(date +%H:%M)" >"$lock"
+                slot_lock=$lock
                 # Let the next run in line take the head of the queue.
                 exec 7>&-
                 return 0
@@ -68,6 +69,39 @@ claim_slot() {
             announced=true
         fi
         sleep 1
+    done
+}
+
+# Claims a slot of the shared pool with enough memory for the build, whose command line follows the
+# slot count. The wait for memory is over before the run joins the shared queue, as nothing may wait
+# there, or in a slot, for anything else. Queueing can take long, so it looks again once it has the
+# slot, and gives that back if the memory is gone. Only one run at a time does that second look
+# (descriptor 3): each counts the runs that hold a slot, so of two with one build's memory between
+# them exactly one goes on.
+claim_slot_with_memory() {
+    local slots=$1 waited=0 begun status
+    shift
+    if [[ ! -r ${FETCH_PROC:-/proc}/meminfo ]] || ! command -v python3 >/dev/null; then
+        claim_slot "$1" "" "$slots" "dev test slot"
+        return
+    fi
+    while :; do
+        begun=$SECONDS
+        # Should this run be killed here, let it not keep the locks already taken.
+        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK='' \
+            python3 -I "$repo_root/scripts/build-memory.py" wait "$waited" "$@" 5>&- 6>&- 8>&- || return
+        # Time in the queue does not count, but each time around does, or it could go on forever.
+        waited=$((waited + SECONDS - begun + 10))
+        claim_slot "$1" "" "$slots" "dev test slot" || return
+        exec 3>>"$turn_dir/fetch-memory.lock"
+        flock 3 5>&- 6>&- 8>&- 9>&-
+        status=0
+        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK=$slot_lock \
+            python3 -I "$repo_root/scripts/build-memory.py" check "$@" 5>&- 6>&- 8>&- 9>&- || status=$?
+        # The slot first, or the next run would count this one as building.
+        ((status == 0)) || exec 9>&-
+        exec 3>&-
+        ((status == 75)) || return "$status"
     done
 }
 
@@ -90,6 +124,7 @@ lock_checkout() {
 # shared, build), so none can deadlock. Descriptors 4, 5, 6, 8 and 9 stay open, in Gradle's
 # client too, until the command finishes.
 wait_for_turn() {
+    slot_lock=
     if ! command -v flock >/dev/null; then
         echo "flock not found; running $1 without waiting for other worktrees." >&2
         return
@@ -140,7 +175,7 @@ wait_for_turn() {
         claim_slot "$1" fetch- "$fetch_limit" "Fetch build slot (at most $fetch_limit at once)" || return
         exec 6>&9 9>&-
     fi
-    claim_slot "$1" "" "$slots" "dev test slot"
+    claim_slot_with_memory "$slots" "$@" || return
     lock_build
 }
 
@@ -518,10 +553,10 @@ e2e() {
         esac
     done
     require_toolchain
-    wait_for_turn e2e
+    wait_for_turn e2e "$@"
     # In this shell's place, so what is meant to stop the run reaches what has to clean up. It
     # keeps the locks, which nothing it starts inherits.
-    exec python3 -I "$repo_root/scripts/e2e.py" run "$@"
+    FETCH_SLOT_LOCK=$slot_lock exec python3 -I "$repo_root/scripts/e2e.py" run "$@"
 }
 
 command=${1:-help}
@@ -530,19 +565,19 @@ command=${1:-help}
 case "$command" in
     check)
         require_toolchain
-        wait_for_turn check
+        wait_for_turn check "$@"
         static_checks
         gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
             compileDevDebugAndroidTestKotlin "$@"
         ;;
     test)
         require_toolchain
-        wait_for_turn test
+        wait_for_turn test "$@"
         gradle testDevDebugUnitTest testDebugUnitTest "$@"
         ;;
     lint)
         require_toolchain
-        wait_for_turn lint
+        wait_for_turn lint "$@"
         gradle spotlessCheck lintDevDebug "$@"
         ;;
     build)
@@ -561,7 +596,7 @@ case "$command" in
             ;;
         esac
         require_toolchain
-        wait_for_turn build
+        wait_for_turn build "$@"
         gradle "assemble$(capitalize "$channel")$(capitalize "$build_type")" "$@"
         echo "APKs: $repo_root/app/build/outputs/apk/$channel/$build_type/"
         ;;

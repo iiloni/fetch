@@ -1,0 +1,306 @@
+"""Tests for scripts/build-memory.py: what a run may count on, and which daemons it stops.
+
+The machine is made up (fake_memory.py), but for the processes that are stopped, which are `sleep`s
+of these tests. test_dev_turns.py has the same check inside dev.sh's queue.
+"""
+
+import contextlib
+import fcntl
+import importlib.util
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).parent))
+from fake_memory import FETCH_SETTINGS, JAVA, OPTIONS, FakeMachine  # noqa: E402
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("build_memory", SCRIPTS / "build-memory.py")
+memory = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = memory
+spec.loader.exec_module(memory)
+
+NEED = 14 * 1024
+
+
+@unittest.skipUnless(sys.platform == "linux", "only Linux has /proc")
+class BuildMemoryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.here = self.checkout("here")
+        (self.here / "gradle/wrapper").mkdir(parents=True)
+        (self.here / "gradle/wrapper/gradle-wrapper.properties").write_text(
+            "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n"
+        )
+        (self.here / "gradle/libs.versions.toml").write_text('[versions]\nkotlin = "2.4.21"\n')
+        (self.here / "gradle.properties").write_text(f"org.gradle.jvmargs={' '.join(OPTIONS)}\norg.gradle.caching=true\n")
+        self.other = self.checkout("other")
+        self.foreign = self.tmp / "foreign"
+        self.foreign.mkdir()
+        self.turn = self.tmp / "turn"
+        self.turn.mkdir()
+        self.machine = FakeMachine(self.tmp / "machine", available_gb=8)
+        environment = {"JAVA_HOME": "/jdk", "FETCH_TURN_DIR": str(self.turn), "FETCH_SLOT_LOCK": ""}
+        for name in ("GRADLE_OPTS", "FETCH_BUILD_MEMORY_MB"):
+            os.environ.pop(name, None)
+        for patch in (
+            mock.patch.dict(os.environ, environment),
+            mock.patch.object(memory, "PROC", self.machine.proc),
+            mock.patch.object(memory.e2e, "PROC", self.machine.proc),
+            mock.patch.object(memory, "ROOT", self.here),
+            mock.patch.object(memory, "GRADLE_HOME", self.machine.gradle_home),
+            mock.patch.object(memory, "POLL", 0.01),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def checkout(self, name: str) -> Path:
+        root = self.tmp / name
+        root.mkdir()
+        (root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
+        return root
+
+    def have(self, *arguments: str, command: str = "check") -> float:
+        """What a run here would have, in GB."""
+        settings = memory.Settings(list(arguments))
+        return round(memory.count(memory.Machine(), settings, NEED, command).have / 1024, 1)
+
+    def take_slot(self, number: int, note: str):
+        lock = (self.turn / f"slot-{number}.lock").open("w")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock.write(note + "\n")
+        lock.flush()
+        return lock
+
+    def run_main(self, *arguments: str) -> tuple[int, str]:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            status = memory.main(list(arguments))
+        return status, output.getvalue()
+
+    def test_an_idle_daemon_and_its_kotlin_daemon_count_as_available(self):
+        self.assertEqual(self.have(), 8)
+        self.machine.gradle(100, 4, self.other, self.here)
+        self.assertEqual(self.have(), 12)
+        self.machine.kotlin(101, 3)
+        self.assertEqual(self.have(), 15)
+        self.assertEqual(self.run_main("check", "test"), (0, ""))
+
+    def test_no_more_than_a_build_grows_to_is_counted(self):
+        self.machine.gradle(100, 9, self.here)
+        self.machine.kotlin(101, 5)
+        self.assertEqual(self.have(), 18)
+
+    def test_a_busy_daemon_does_not_count(self):
+        self.machine.gradle(100, 6, self.other, state="busy")
+        # Its build may take 4 GB more.
+        self.assertEqual(self.have(), 4)
+        self.machine.log(100, "idle")
+        self.assertEqual(self.have(), 14)
+
+    def test_the_test_workers_of_a_busy_daemon_are_part_of_its_build(self):
+        self.machine.gradle(100, 5, self.other, state="busy")
+        self.machine.process(102, [JAVA, "worker.org.gradle.process.internal.worker.GradleWorkerMain"], 3, parent=100)
+        self.machine.kotlin(101, 1)
+        self.assertEqual(self.have(), 7)
+
+    def test_only_a_daemon_this_checkout_would_be_given_counts(self):
+        for number, misfit in enumerate(
+            (
+                {"options": ("-Xmx4g", *OPTIONS[::2])},
+                {"options": (*OPTIONS, "-XX:MaxMetaspaceSize=1g")},
+                {"version": "8.14.3"},
+            )
+        ):
+            with self.subTest(misfit):
+                self.machine.gradle(100 + number, 4, self.here, **misfit)
+                self.assertEqual(self.have(), 8)
+        for arguments in (["--no-daemon"], ["-Dorg.gradle.jvmargs=-Xmx2g"]):
+            with self.subTest(arguments):
+                self.machine.gradle(200, 4, self.here)
+                self.assertEqual((self.have(), self.have(*arguments)), (12, 8))
+        self.machine.kotlin(300, 2, version="2.4.0")
+        self.machine.kotlin(301, 2, options=("-Xmx4g",))
+        self.assertEqual(self.have(), 12)
+
+    def test_the_users_own_gradle_properties_go_first(self):
+        self.machine.gradle(100, 4, self.here)
+        (self.machine.gradle_home / "gradle.properties").write_text("org.gradle.jvmargs=-Xmx3g\n")
+        self.assertEqual(self.have(), 8)
+
+    def test_a_daemon_another_project_uses_does_not_count(self):
+        self.machine.gradle(100, 4, self.foreign, self.here)
+        self.assertEqual(self.have(), 8)
+
+    def test_a_daemon_whose_worktrees_are_gone_counts(self):
+        self.machine.gradle(100, 4, self.tmp / "merged-and-removed")
+        self.assertEqual(self.have(), 12)
+
+    def test_a_daemon_that_cannot_be_read_does_not_count(self):
+        self.machine.gradle(100, 4)
+        self.assertEqual(self.have(), 8)
+
+    def test_a_kotlin_daemon_in_use_elsewhere_does_not_count(self):
+        self.machine.kotlin(101, 3)
+        self.assertEqual(self.have(), 11)
+        self.machine.connect(101)
+        self.assertEqual(self.have(), 8)
+
+    def test_a_run_about_to_build_is_given_the_idle_daemon_first(self):
+        self.machine.set_available(20)
+        self.machine.gradle(100, 6, self.other)
+        self.take_slot(1, f"check in {self.other} since 00:10")
+        # 26 in all, less the 10 of the other run.
+        self.assertEqual(self.have(), 16)
+        self.machine.gradle(101, 5, self.other)
+        # With a daemon each. The smaller one is the other's, so this counts the same as in the other order.
+        self.assertEqual(self.have(), 21)
+
+    def test_a_building_run_and_its_daemon_are_one(self):
+        self.machine.set_available(20)
+        self.machine.gradle(100, 6, self.other, state="busy")
+        self.take_slot(1, f"check in {self.other} since 00:10")
+        self.assertEqual(self.have(), 16)
+
+    def test_slots_of_others_and_this_runs_own_are_left_out(self):
+        self.take_slot(1, f"test in {self.foreign} since 00:10")
+        self.take_slot(2, f"check in {self.here} since 00:10")
+        self.take_slot(3, f"check in {self.other} since 00:10").close()
+        with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=str(self.turn / "slot-2.lock")):
+            self.assertEqual(self.have(), 8)
+
+    def test_an_end_to_end_run_that_has_built_takes_no_more(self):
+        lock = self.take_slot(1, f"e2e in {self.other} since 00:10")
+        self.assertEqual(self.have(), -2)
+        with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=lock.name):
+            memory.e2e.note_built()
+        self.assertEqual(self.have(), 8)
+
+    def test_an_emulator_kept_for_an_end_to_end_run_counts(self):
+        with mock.patch.object(memory.e2e.Emulator, "find", autospec=True) as find:
+            def found(emulator):
+                emulator.pid = 100
+                return True
+            find.side_effect = found
+            self.machine.process(100, ["qemu"], 4)
+            self.assertEqual((self.have(), self.have(command="e2e")), (8, 12))
+
+    def test_a_small_machine_needs_half_of_its_memory(self):
+        self.machine.total_gb = 16
+        self.machine.set_available(8.1)
+        self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
+        self.machine.set_available(7.9)
+        self.assertEqual(self.run_main("check", "check")[0], memory.NOT_ENOUGH)
+
+    def test_a_machine_that_does_not_tell_its_memory_has_enough(self):
+        (self.machine.proc / "meminfo").unlink()
+        self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
+        self.assertEqual(self.run_main("check", "check"), (0, ""))
+
+    def test_the_need_can_be_set_and_turned_off(self):
+        for chosen, status in (("0", 0), ("8000", 0), ("9000", memory.NOT_ENOUGH), ("8 GB", 1)):
+            with self.subTest(chosen), mock.patch.dict(os.environ, FETCH_BUILD_MEMORY_MB=chosen):
+                self.assertEqual(self.run_main("check", "check")[0], status)
+
+    def test_waiting_reminds_and_gives_up(self):
+        with mock.patch.object(memory, "REMIND", 0):
+            status, output = self.run_main("wait", str(memory.LIMIT - 1), "check")
+        self.assertEqual(status, 1)
+        self.assertIn("This check would have 8.0 of 14.0 GB:\n  8.0 GB is available", output)
+        self.assertIn("Still waiting for memory after 60 minutes", output)
+        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 14.0 GB):", output)
+
+    # --- Stopping daemons ---
+
+    def sleeper(self) -> subprocess.Popen:
+        process = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    def stale(self, **more) -> int:
+        """An idle daemon from before a change of org.gradle.jvmargs."""
+        pid = self.sleeper().pid
+        self.machine.gradle(pid, 5, self.other, options=("-Xmx4g",), **more)
+        return pid
+
+    def stopped(self, prepare=lambda: None, arguments=()) -> list[int]:
+        """The processes stopped by a run that watches for longer than WATCH."""
+        machine, watch = memory.Machine(), memory.Watch(memory.Settings(list(arguments)))
+        ended = []
+        with mock.patch.object(memory.os, "kill", lambda pid, _: ended.append(pid)):
+            with mock.patch.object(memory.time, "monotonic") as clock:
+                clock.return_value = 1000
+                self.assertIsNone(watch.stop_unusable(machine))
+                clock.return_value += memory.WATCH - 1
+                machine.look()
+                self.assertIsNone(watch.stop_unusable(machine))
+                self.assertEqual(ended, [])
+                prepare()
+                clock.return_value += 2
+                machine.look()
+                watch.stop_unusable(machine)
+        return ended
+
+    def test_an_idle_daemon_that_fits_no_more_is_stopped(self):
+        pid = self.stale()
+        kotlin = self.sleeper().pid
+        self.machine.kotlin(kotlin, 3, options=("-Xmx4g",), parent=pid)
+        self.assertEqual(self.stopped(), [pid, kotlin])
+
+    def test_a_daemon_is_really_ended_while_a_run_waits(self):
+        process = self.sleeper()
+        self.machine.gradle(process.pid, 5, self.other, options=("-Xmx4g",))
+        with mock.patch.object(memory, "WATCH", 0), mock.patch.object(memory, "LIMIT", 1):
+            _, output = self.run_main("wait", "0", "check")
+        self.assertIn(f"Stopped Gradle's idle daemon {process.pid}, which held 5.0 GB", output)
+        self.assertEqual(process.wait(timeout=10), -15)
+
+    def test_a_daemon_that_does_anything_is_not_stopped(self):
+        for name, wake in {
+            "builds again": lambda pid: self.machine.log(pid, "busy", self.other),
+            "is connected to": lambda pid: self.machine.connect(pid),
+            "is connected to over IPv4": lambda pid: self.machine.connect(pid, "tcp"),
+            "uses the CPU": lambda pid: self.machine.gradle(pid, 5, options=("-Xmx4g",), ticks=500),
+            "has a worker": lambda pid: self.machine.process(90_000_001, ["java", "worker"], 1, parent=pid),
+            "cannot be read": lambda pid: shutil.rmtree(self.machine.gradle_home / "daemon"),
+            "cannot be told": lambda pid: (self.machine.proc / "net/tcp6").unlink(),
+        }.items():
+            with self.subTest(name):
+                pid = self.stale()
+                self.assertEqual(self.stopped(lambda: wake(pid)), [])
+                self.machine.end(pid)
+                with contextlib.suppress(FileNotFoundError):
+                    self.machine.end(90_000_001)
+
+    def test_only_a_daemon_of_fetch_alone_that_does_not_fit_is_stopped(self):
+        self.machine.gradle(100, 5, self.here)
+        self.machine.gradle(101, 5, self.other, self.foreign, options=("-Xmx4g",))
+        self.machine.gradle(102, 5, self.foreign, self.other, options=("-Xmx4g",))
+        self.machine.gradle(103, 5, self.tmp / "gone", options=("-Xmx4g",))
+        self.machine.gradle(104, 5, options=("-Xmx4g",))
+        self.assertEqual(self.stopped(), [])
+
+    def test_nothing_is_stopped_for_a_run_that_picks_its_daemon_itself(self):
+        self.stale()
+        self.assertEqual(self.stopped(arguments=["-Dorg.gradle.jvmargs=-Xmx1g"]), [])
+
+    def test_a_kotlin_daemon_that_may_be_of_use_is_left(self):
+        pid = self.stale()
+        self.machine.kotlin(101, 3, parent=pid)
+        self.assertEqual(self.stopped(), [pid])
+        self.machine.kotlin(101, 3, options=("-Xmx4g",), parent=pid)
+        self.machine.gradle(102, 5, self.foreign, state="busy", options=("-Xmx4g",))
+        self.assertEqual(self.stopped(), [pid])
+
+
+if __name__ == "__main__":
+    unittest.main()

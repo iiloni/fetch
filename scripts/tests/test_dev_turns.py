@@ -15,6 +15,8 @@ import time
 import unittest
 from pathlib import Path
 
+from fake_memory import FETCH_SETTINGS, FakeMachine
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 HAS_FLOCK = shutil.which("flock") is not None
 
@@ -142,7 +144,10 @@ class TurnsTest(unittest.TestCase):
             "DEV_TURN_DIR": str(self.turn),
             "FAKE_CPUS": "16",
         }
-        for name in ("JAVA_HOME", "ANDROID_SERIAL", "FETCH_TEST_SLOTS", "DEV_TEST_SLOTS"):
+        # Memory for four builds, and nothing of the real machine but its locks.
+        self.machine = FakeMachine(self.tmp / "machine", available_gb=60)
+        self.env |= self.machine.env
+        for name in ("JAVA_HOME", "ANDROID_SERIAL", "FETCH_TEST_SLOTS", "DEV_TEST_SLOTS", "FETCH_BUILD_MEMORY_MB"):
             self.env.pop(name, None)
 
     def again(self, run: Run, *args: str) -> Run:
@@ -155,7 +160,9 @@ class TurnsTest(unittest.TestCase):
         repo = self.tmp / name
         (repo / "scripts").mkdir(parents=True)
         if script is None:
-            shutil.copy2(SCRIPTS / "dev.sh", repo / "scripts/dev.sh")
+            for file in ("dev.sh", "build-memory.py", "e2e.py"):
+                shutil.copy2(SCRIPTS / file, repo / "scripts" / file)
+            (repo / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         else:
             executable(repo / "scripts/dev.sh", script)
         executable(repo / "gradlew", FAKE_GRADLEW)
@@ -280,6 +287,83 @@ class TurnsTest(unittest.TestCase):
         # Only dev.sh itself: the flock it waits in lives on, still queued.
         queued.process.kill()
         self.says(third, SHARED_QUEUED)
+
+    def test_a_run_waits_for_memory_without_holding_up_the_companions(self):
+        self.machine.set_available(7.8)
+        run = self.start("first")
+        self.says(run, "Waiting for memory, for at most 60 minutes. This test would have 7.8 of 14.0 GB:")
+        self.building(*(self.companion(f"companion-{i}") for i in range(4)))
+        self.assertFalse(run.started)
+
+        self.machine.set_available(14.1)
+        self.says(run, SHARED_WAIT)
+        self.assertIn("There is enough memory now (14.1 of 14.0 GB).", run.output)
+
+    def test_two_runs_do_not_count_on_the_same_memory(self):
+        self.machine.set_available(23)
+        runs = [self.start("first"), self.start("second")]
+        self.wait_until(lambda: any(run.started for run in runs), "one builds")
+        first, second = sorted(runs, key=lambda run: not run.started)
+        # Whether it saw the other in time, or gave its slot back.
+        self.says(second, "Waiting for memory")
+        self.says(second, f"10.0 GB will go to test in {first.repo} since ")
+        self.assertFalse(second.started)
+
+        self.assertEqual(first.finish(), 0)
+        self.building(second)
+        self.assertEqual(second.finish(), 0)
+        self.assert_all_free()
+
+    def test_a_run_from_before_the_memory_check_is_counted_too(self):
+        self.machine.set_available(23)
+        old = self.companion("old")
+        self.building(old)
+        (old.repo / "settings.gradle.kts").write_text(FETCH_SETTINGS)
+        run = self.start("first")
+        self.says(run, f"10.0 GB will go to test in {old.repo} since 00:00")
+        self.assertEqual(old.finish(), 0)
+        self.building(run)
+
+    def test_memory_gone_by_the_time_of_the_slot_gives_the_slot_back(self):
+        companions = [self.companion(f"companion-{i}") for i in range(4)]
+        self.building(*companions)
+        run = self.start("first")
+        self.says(run, SHARED_WAIT)
+
+        self.machine.set_available(9)
+        companions[0].finish()
+        self.says(run, "The memory went to something else meanwhile; giving the slot back.")
+        self.says(run, "Waiting for memory")
+        self.building(self.companion("another"))
+        self.assertFalse(run.started)
+
+        companions[1].finish()
+        self.machine.set_available(20)
+        self.building(run)
+
+    def test_a_run_killed_while_it_waits_for_memory_leaves_nothing_behind(self):
+        self.machine.set_available(5)
+        run = self.start("first")
+        self.says(run, "Waiting for memory")
+        # Only dev.sh itself. What it waits in notices, and holds no lock until then.
+        run.process.kill()
+        run.process.wait()
+        self.assert_all_free()
+        waiting = lambda: subprocess.run(["pgrep", "-f", f"{run.repo}/scripts/build-memory.py"], capture_output=True).stdout
+        self.wait_until(lambda: not waiting(), "the wait ends too")
+
+    def test_a_machine_that_does_not_tell_its_memory_builds_at_once(self):
+        (self.machine.proc / "meminfo").unlink()
+        run = self.start("first")
+        self.building(run)
+        self.assertNotIn("memory", run.output)
+
+    def test_android_never_waits_for_memory(self):
+        self.machine.set_available(1)
+        run = self.start("first", "android")
+        self.building(run)
+        self.assertEqual(run.finish(), 0, run.output)
+        self.assertNotIn("memory", run.output)
 
     def test_android_builds_while_every_slot_is_taken(self):
         self.building(*(self.companion(f"companion-{i}") for i in range(4)))
