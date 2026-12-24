@@ -450,20 +450,23 @@ class ButtonHoldScreenTest {
         for (style in ExpandedBarStyle.entries) {
             compose.runOnIdle { use(BarAction.Reload, style = style) }
             compose.waitForIdle()
-            button(BarAction.Reload).performTouchInput {
-                down(center)
-                advanceEventTime(1_000)
-                move()
+            // A finger that stirs as it holds, and one so still that its first move is a swipe already.
+            for (stirs in listOf(true, false)) {
+                button(BarAction.Reload).performTouchInput { down(center) }
+                compose.mainClock.advanceTimeBy(1_000)
+                node(BAR_TAG).performTouchInput {
+                    advanceEventTime(1_000)
+                    if (stirs) move()
+                    repeat(8) { moveBy(Offset(0f, -30.dp.toPx())) }
+                    up()
+                }
+                compose.waitForIdle()
+                node(TAB_SWITCHER_TAG).assertDoesNotExist()
+                compose.runOnIdle { session.finishLoading(title = "A page") }
+                compose.waitForIdle()
             }
-            node(BAR_TAG).performTouchInput {
-                repeat(8) { moveBy(Offset(0f, -30.dp.toPx())) }
-                up()
-            }
-            compose.waitForIdle()
-            node(TAB_SWITCHER_TAG).assertDoesNotExist()
-            compose.runOnIdle { session.finishLoading(title = "A page") }
         }
-        compose.runOnIdle { assertEquals(2, session.hardReloads) }
+        compose.runOnIdle { assertEquals(4, session.hardReloads) }
     }
 
     private companion object {

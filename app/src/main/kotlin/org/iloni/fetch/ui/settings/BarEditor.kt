@@ -587,7 +587,7 @@ private fun HoldCardPlace(
         if (button == null) return@AnimatedContent
         val view = remember { BringIntoViewRequester() }
         val isShown = button == state.selected
-        val clearance = with(LocalDensity.current) { SCROLL_ZONE_BOTTOM.toPx() }
+        val clearance = with(LocalDensity.current) { CARD_CLEARANCE.toPx() }
         Box(
             Modifier
                 .bringIntoViewRequester(view)
@@ -595,7 +595,7 @@ private fun HoldCardPlace(
                 .onSizeChanged { if (isShown) state.cardHeight = it.height.toFloat() }
                 .padding(bottom = spacing.lg),
         ) { card(button) }
-        // Clear of the dock too, where a short screen has room for that.
+        // Clear of the dock too, and no further: a short screen still shows the bar above it.
         LaunchedEffect(view, isShown) {
             if (isShown) {
                 withFrameNanos {}
@@ -778,6 +778,9 @@ private const val WRITE_WAIT_MS = 1_000L
 /** Near the top is the title's pill, and near the bottom the dock, which take their part of these. */
 private val SCROLL_ZONE_TOP = 120.dp
 private val SCROLL_ZONE_BOTTOM = 160.dp
+
+/** What the dock takes of the screen's end, with a little air. */
+private val CARD_CLEARANCE = 112.dp
 private val SCROLL_SLOP = 24.dp
 private val SCROLL_SPEED = 720.dp
 private const val NANOS_PER_SECOND = 1_000_000_000f

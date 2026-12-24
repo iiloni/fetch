@@ -388,6 +388,13 @@ internal class PillSwipeState(
                         PillDragAxis.None -> PillDragUse.Left
                     }
                 if (use == PillDragUse.Swipes) {
+                    // Long enough down for a button below to have done its hold, and so still that this is the
+                    // first it hears of the drag: the button has its say before the swipe takes it.
+                    val wasHeld = change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    if (firstWayOnly && wasHeld) {
+                        awaitPointerEvent(PointerEventPass.Final)
+                        if (change.isConsumed) return null
+                    }
                     change.consume()
                     return SwipeStart(change, way, total)
                 }
