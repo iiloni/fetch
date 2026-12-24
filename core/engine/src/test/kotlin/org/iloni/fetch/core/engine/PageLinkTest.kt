@@ -11,12 +11,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PageLinkTest {
     @Test
-    fun aWebLinkKeepsItsAddressTextAndPlace() {
-        val link = pageLinkOf(" https://example.com/a ", "  Read\n   more ", 12f, 34f)!!
+    fun aWebLinkKeepsItsAddressAndText() {
+        val link = pageLinkOf(" https://example.com/a ", "  Read\n   more ")!!
         assertEquals("https://example.com/a", link.url)
         assertEquals("Read more", link.text)
-        assertEquals(12f, link.x)
-        assertEquals(34f, link.y)
         assertTrue(link.isWeb)
     }
 

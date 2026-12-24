@@ -28,9 +28,13 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.ImageProblem
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
 import org.iloni.fetch.core.engine.PageEdgeColors
+import org.iloni.fetch.core.engine.PageHold
+import org.iloni.fetch.core.engine.PageImage
+import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.TrackingProtection
@@ -558,8 +562,26 @@ class FakeEngineSession(
     /** The user follows a `target="_blank"` link to [url]. */
     fun openInNewTab(url: String) = emit(EngineEvent.OpenInNewTab(url))
 
+    /** The user holds a finger on a link, an image or both. */
+    fun longPress(hold: PageHold) = emit(EngineEvent.LongPressed(hold))
+
     /** The user holds a finger on a link. */
-    fun longPressLink(link: PageLink) = emit(EngineEvent.LinkLongPressed(link))
+    fun longPressLink(link: PageLink) = longPress(PageHold(link = link))
+
+    /** What [loadImage] answers, by address; anything else is unreachable. */
+    val images = mutableMapOf<String, PageImageResult>()
+
+    /** Every image [loadImage] was asked for, in order. */
+    val loadedImages = mutableListOf<PageImage>()
+
+    /** When set, [loadImage] answers only once this completes. */
+    var imageGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun loadImage(image: PageImage): PageImageResult {
+        loadedImages += image
+        imageGate?.await()
+        return images[image.url] ?: PageImageResult.Failed(ImageProblem.Unreachable)
+    }
 
     /** The user follows a link that belongs to another app. */
     fun followExternalLink(link: ExternalLink) = emit(EngineEvent.ExternalAppLink(link))

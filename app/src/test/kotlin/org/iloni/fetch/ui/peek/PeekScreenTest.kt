@@ -23,6 +23,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.PageHold
+import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -104,9 +106,8 @@ class PeekScreenTest {
         compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun hold(url: String = LINK) {
-        compose.runOnIdle {
-            (controller.session.value as FakeEngineSession).longPressLink(PageLink(url, "The link", 600f, 400f))
-        }
+        val hold = PageHold(PageLink(url, "The link"), x = 600f, y = 400f)
+        compose.runOnIdle { (controller.session.value as FakeEngineSession).longPress(hold) }
         compose.waitForIdle()
     }
 
@@ -170,6 +171,95 @@ class PeekScreenTest {
         choose(LINK_COPY_TAG)
         val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
         assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+    }
+
+    private fun holdImage(
+        url: String = IMAGE,
+        link: String? = null,
+    ) {
+        compose.runOnIdle {
+            val hold = PageHold(link?.let { PageLink(it, "The link") }, PageImage(url, "A cat"), x = 200f, y = 600f)
+            (controller.session.value as FakeEngineSession).longPress(hold)
+        }
+        compose.waitForIdle()
+    }
+
+    private val linkRows = listOf(LINK_PEEK_TAG, LINK_NEW_TAB_TAG, LINK_COPY_TAG, LINK_SHARE_TAG)
+    private val imageRows =
+        listOf(IMAGE_NEW_TAB_TAG, IMAGE_COPY_TAG, IMAGE_COPY_ADDRESS_TAG, IMAGE_SAVE_TAG, IMAGE_SHARE_TAG)
+
+    @Test
+    fun aHeldImageOffersItsOwnActions() {
+        show()
+        openTabs("One")
+        holdImage()
+        compose.onNodeWithTag(LINK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("img.example/cat.png")
+        for (tag in imageRows) compose.onNodeWithTag(tag).assertIsDisplayed()
+        assertFalse(linkRows.any(::exists) || exists(HOLD_LINK_TAG))
+        choose(IMAGE_COPY_ADDRESS_TAG)
+        val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+        assertEquals(IMAGE, clipboard.primaryClip?.getItemAt(0)?.text)
+        assertFalse(exists(LINK_MENU_TAG))
+
+        holdImage()
+        choose(IMAGE_NEW_TAB_TAG)
+        assertEquals(listOf("https://one.example/", IMAGE), tabs.normalTabs.map { it.url })
+    }
+
+    @Test
+    fun anImageInsideItsPageHasNoAddressToOpenOrCopy() {
+        show()
+        openTabs("One")
+        holdImage("data:image/png;base64,AAAA")
+        assertFalse(exists(IMAGE_NEW_TAB_TAG) || exists(IMAGE_COPY_ADDRESS_TAG))
+        for (tag in listOf(IMAGE_COPY_TAG, IMAGE_SAVE_TAG, IMAGE_SHARE_TAG)) {
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        compose.onNodeWithTag(LINK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("Part of this page")
+    }
+
+    @Test
+    fun aLinkedImageSwitchesBetweenTheTwoInPlace() {
+        window = PHONE
+        show()
+        openTabs("One")
+        holdImage(link = LINK)
+        assertTrue(linkRows.all(::exists))
+        assertFalse(imageRows.any(::exists))
+        compose.onNodeWithTag(LINK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("link.example/page")
+        val top =
+            compose
+                .onNodeWithTag(HOLD_IMAGE_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+
+        choose(HOLD_IMAGE_TAG)
+        assertTrue(imageRows.all(::exists))
+        assertFalse(linkRows.any(::exists))
+        compose.onNodeWithTag(LINK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("img.example/cat.png")
+        assertEquals(
+            top,
+            compose
+                .onNodeWithTag(HOLD_IMAGE_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.top,
+        )
+
+        back()
+        compose.waitForIdle()
+        holdImage(link = LINK)
+        assertTrue("each hold starts with the link", linkRows.all(::exists))
+    }
+
+    @Test
+    fun savingAnImageAsksTheTabItIsIn() {
+        show()
+        openTabs("Secret", isPrivate = true)
+        holdImage()
+        choose(IMAGE_SAVE_TAG)
+        val session = controller.session.value as FakeEngineSession
+        assertTrue(session.isPrivate)
+        assertEquals(listOf(IMAGE), session.loadedImages.map { it.url })
     }
 
     @Test
@@ -292,6 +382,7 @@ class PeekScreenTest {
 
     private companion object {
         const val LINK = "https://link.example/page"
+        const val IMAGE = "https://img.example/cat.png"
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
     }

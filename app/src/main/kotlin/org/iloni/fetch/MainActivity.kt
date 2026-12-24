@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                         downloads = container.downloadManager,
                         downloadNotices = downloadNotices,
                         media = container.mediaTracker,
+                        images = container.images,
                         onOpenSettings = { page ->
                             settingsOpenPage = page
                             settingsOpen = true

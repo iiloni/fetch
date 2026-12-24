@@ -69,6 +69,7 @@ class GeckoBrowserEngine(
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
             iconHelper = PageIconHelper(runtime.webExtensionController)
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime))
+            imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
@@ -77,6 +78,7 @@ class GeckoBrowserEngine(
     // Set as the runtime starts, which every session waits for.
     private lateinit var iconHelper: PageIconHelper
     private lateinit var iconLoader: PageIconLoader
+    private lateinit var imageLoader: PageImageLoader
 
     private val activities = ActivityForwarder()
 
@@ -107,7 +109,7 @@ class GeckoBrowserEngine(
         isPrivate: Boolean,
         desktopMode: Boolean,
     ): EngineSession {
-        // Read first: starting the runtime sets the icon helper and loader.
+        // Read first: starting the runtime sets the icon helper and the loaders.
         val runtime = runtime
         return GeckoEngineSession(
             appContext,
@@ -118,6 +120,7 @@ class GeckoBrowserEngine(
             appPermissions,
             iconHelper,
             iconLoader,
+            imageLoader,
             // Looked up at each request, so sessions already open follow a change.
             capturePolicy = { url, private ->
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()

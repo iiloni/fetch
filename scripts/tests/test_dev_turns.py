@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 from fake_memory import FETCH_SETTINGS, FakeMachine
@@ -20,7 +21,10 @@ from fake_memory import FETCH_SETTINGS, FakeMachine
 SCRIPTS = Path(__file__).resolve().parents[1]
 HAS_FLOCK = shutil.which("flock") is not None
 
+# Exits on Ctrl+C with 130, as Gradle does. Without the trap, bash carries on with the loop when a
+# SIGINT comes just as a `sleep` ends by itself.
 FAKE_GRADLEW = r"""#!/usr/bin/env bash
+trap 'exit 130' INT
 root=$(cd "$(dirname "$0")" && pwd)
 pwd -P >"$root/started.new"
 mv "$root/started.new" "$root/started"
@@ -148,6 +152,7 @@ class TurnsTest(unittest.TestCase):
         # Memory for four builds, and nothing of the real machine but its locks.
         self.machine = FakeMachine(self.tmp / "machine", available_gb=60)
         self.env |= self.machine.env
+        self.runs: list[Run] = []
         for name in ("JAVA_HOME", "ANDROID_SERIAL", "FETCH_TEST_SLOTS", "DEV_TEST_SLOTS", "FETCH_BUILD_MEMORY_MB"):
             self.env.pop(name, None)
 
@@ -170,10 +175,21 @@ class TurnsTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         run = Run(repo, list(args) or ["test"], {**self.env, **env})
         self.addCleanup(run.kill_all)
+        self.runs.append(run)
         return run
 
     def companion(self, name: str) -> Run:
         return self.start(name, script=COMPANION)
+
+    @contextmanager
+    def ending_its_runs(self):
+        """Ends the runs started inside, however it goes, so that they hold no slot after it."""
+        before = len(self.runs)
+        try:
+            yield
+        finally:
+            for run in self.runs[before:]:
+                run.kill_all()
 
     def wait_until(self, condition, what: str):
         deadline = time.monotonic() + 20
@@ -264,7 +280,7 @@ class TurnsTest(unittest.TestCase):
 
     def test_a_killed_build_releases_its_slot(self):
         for sent in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
-            with self.subTest(sent.name):
+            with self.subTest(sent.name), self.ending_its_runs():
                 first, second = self.start(f"{sent.name}-1"), self.start(f"{sent.name}-2")
                 self.building(first, second)
                 third = self.start(f"{sent.name}-3")

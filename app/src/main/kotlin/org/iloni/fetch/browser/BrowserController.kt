@@ -135,7 +135,7 @@ class BrowserController(
             onDownload = ::requestDownload,
         )
 
-    /** A link the user holds in the active tab, waiting for the screen to offer what to do with it. */
+    /** A link or an image the user holds in the active tab, waiting for the screen to offer what to do with it. */
     val linkMenu: StateFlow<LinkMenuRequest?> get() = links.menu
 
     /** The link being previewed over the page, if any. */
@@ -956,8 +956,8 @@ class BrowserController(
                 if (onScreen) requestDownload(event.request, isPrivate) else event.request.close()
             }
 
-            is EngineEvent.LinkLongPressed -> {
-                if (active) links.offer(tabId, isPrivate, event.link)
+            is EngineEvent.LongPressed -> {
+                if (active) links.offer(tabId, isPrivate, event.hold)
             }
 
             EngineEvent.ShowToolbarRequested -> {
