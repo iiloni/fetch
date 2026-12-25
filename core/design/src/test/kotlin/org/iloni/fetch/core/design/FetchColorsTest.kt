@@ -98,7 +98,7 @@ class FetchColorsTest {
         }
     }
 
-    /** The address's field on a phone's bar of two rows: an address and buttons, some of them in the accent. */
+    /** The address's field on a bar of two rows: an address and buttons, some of them in the accent. */
     @Test
     fun aFieldInTheGlassIsSeenAndKeepsWhatIsOnItLegibleOverAnyPage() {
         for (colors in schemes) {

@@ -16,12 +16,12 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.design.FetchTheme
 
 /**
- * The glass of a phone's bar on its way between one row and two: as round as the [pill] at [pillHeight], and as
+ * The bar's glass on its way between one row and two: as round as the [pill] at [pillHeight], and as
  * the [card], concentric with the address's field in it, at [cardHeight]. Going by the height alone it keeps pace
  * with whatever morphs it, the bar or the tab switcher, without a state to read on every frame.
  */
 @Immutable
-internal data class PhoneCardShape(
+internal data class BarCardShape(
     private val pill: Dp,
     private val card: Dp,
     private val pillHeight: Dp,
@@ -41,8 +41,9 @@ internal data class PhoneCardShape(
 }
 
 @Composable
-internal fun phoneCardShape(): PhoneCardShape {
+internal fun barCardShape(): BarCardShape {
     val spacing = FetchTheme.spacing
     val radii = FetchTheme.shapes.radii
-    return PhoneCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, spacing.barHeight(BarForm.PhoneCard))
+    // Either card: they are equally tall.
+    return BarCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, spacing.barHeight(BarForm.TwoRows))
 }

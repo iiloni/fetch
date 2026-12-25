@@ -521,9 +521,10 @@ fun BrowserBar(
             }
         val glass = FetchTheme.glass
         val contents = updateTransition(content, label = "pill")
-        // Rounder while it is, or was, the phone's card. Unfolding, the other card has its own corners at once.
         val isPhoneCard = PillContent.PhoneCard == contents.currentState || content == PillContent.PhoneCard
-        val shape = if (isPhoneCard && !expanded) phoneCardShape() else FetchTheme.shapes.pill
+        // Rounder while it is, or was, a card of two rows.
+        val isCard = isPhoneCard || PillContent.Card == contents.currentState || content == PillContent.Card
+        val shape = if (isCard) barCardShape() else FetchTheme.shapes.pill
         val face = rememberGraphicsLayer()
         // Lent to the tab switcher, the pill still draws, into a layer nothing shows, so its
         // face stays current (a tab picked in the switcher shows its address as the pill returns).
@@ -796,7 +797,9 @@ fun BrowserBar(
                                         onCard = true,
                                     )
                                 },
-                                modifier = Modifier.width(browsingWidth),
+                                // On its way out as wide as it was, rather than squeezed to what comes in.
+                                modifier =
+                                    Modifier.width(rememberLast(browsingWidth.takeIf { resting }) ?: browsingWidth),
                             ) {
                                 BrowsingRow(
                                     page,
@@ -817,7 +820,6 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
-                                    outlined = true,
                                 )
                             }
                         }
@@ -1053,22 +1055,36 @@ private fun BrowsingCard(
     address: @Composable () -> Unit,
 ) {
     val spacing = FetchTheme.spacing
+    val inset = spacing.barInset(BarForm.TwoRows)
     Box(modifier.height(spacing.barHeight(BarForm.TwoRows))) {
         strip()
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = spacing.pillInset, end = spacing.pillInset, bottom = spacing.pillInset)
-                .height(spacing.touchTarget),
-        ) { address() }
+        AddressField(
+            Modifier.align(Alignment.BottomCenter).padding(start = inset, end = inset, bottom = inset),
+            address,
+        )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
 }
 
 /**
+ * The [address]'s row on a card of two rows: all of it one field, sunk into the glass by its fill alone. The
+ * buttons beside the address are in it too.
+ */
+@Composable
+private fun AddressField(
+    modifier: Modifier = Modifier,
+    address: @Composable () -> Unit,
+) = Box(
+    modifier
+        .height(FetchTheme.spacing.touchTarget)
+        .clip(FetchTheme.shapes.pill)
+        .background(FetchTheme.colors.glassField)
+        .testTag(ADDRESS_ROW_TAG),
+) { address() }
+
+/**
  * The Compact tier's bar as one card (spec: Responsive tiers): the [address] row, at the top where the pill's
- * address goes from there, over a row of [buttons], each in the middle of an equal share of it. The whole address
- * row is one field, sunk into the glass by its fill alone: the buttons beside the address are in it too.
+ * address goes from there, over a row of [buttons], each in the middle of an equal share of it.
  */
 @Composable
 private fun PhoneCard(
@@ -1085,13 +1101,7 @@ private fun PhoneCard(
             Modifier.fillMaxSize().padding(start = inset, top = inset, end = inset, bottom = spacing.pillInset),
             Arrangement.SpaceBetween,
         ) {
-            Box(
-                Modifier
-                    .height(spacing.touchTarget)
-                    .clip(FetchTheme.shapes.pill)
-                    .background(FetchTheme.colors.glassField)
-                    .testTag(ADDRESS_ROW_TAG),
-            ) { address() }
+            AddressField(address = address)
             Row(Modifier.fillMaxWidth().testTag(LOWER_ROW_TAG)) {
                 for (id in buttons) {
                     key(id) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { button(id) } }
@@ -1130,8 +1140,6 @@ private fun BrowsingRow(
     /** Likewise the button for more to do with the selected text. */
     onMorePlace: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
-    /** Draws the address as a field of its own, where the row is too wide for it to read as one. */
-    outlined: Boolean = false,
 ) {
     val motion = FetchTheme.motion
 
@@ -1162,19 +1170,7 @@ private fun BrowsingRow(
             // Its own changes, a title or a button of it, are no change of what stands here.
             contentKey = { it?.key },
             transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null },
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(
-                        if (outlined) {
-                            Modifier
-                                .padding(start = if (buttons.before.isEmpty()) 0.dp else FetchTheme.spacing.xs)
-                                .border(1.dp, FetchTheme.colors.glassBorder, FetchTheme.shapes.pillInner)
-                        } else {
-                            Modifier
-                        },
-                    ),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             label = "address",
         ) { shown ->
             // On its way out it takes no more taps.

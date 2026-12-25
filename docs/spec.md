@@ -547,7 +547,8 @@ from Jetpack WindowManager's `FoldingFeature`
     buttons, as two rows would take too much of the page **(default)**.
   - With reduced motion it changes size at once, as the pill does.
 - **Two rows unfolded** (the same *Layout*, chosen apart from the phone's) puts the tab strip and a full-width address
-  row on one card of glass, with room for more buttons beside the address. While editing, finding or
+  row on one card of glass, with room for more buttons beside the address. That row is the same outline-free field as on
+  the phone's card, in line with the tabs over it. While editing, finding or
   collapsed it is the same pill as otherwise, in the middle of the row, and it morphs into the tab
   switcher's dock as a whole. A swipe up anywhere on the card opens the switcher, and a tab held and
   dragged out of it opens in split view. The page is told of all of its height.

@@ -12,6 +12,8 @@ internal data class BarEditorSizes(
     val button: Float,
     /** Between the edge of the bar and what is on it. */
     val inset: Float,
+    /** Whether the address's row is a field of its own. */
+    val hasField: Boolean,
     /** Between the address's row and one under it, and between that and the edge. */
     val lowerInset: Float,
     /** The least room the address is shown with. */
@@ -118,7 +120,7 @@ internal fun barEditorPlan(
             } + lowerCenters,
         address = address,
         field =
-            Rect(sizes.inset, sizes.inset, sizes.inset + room, addressBottom).takeIf { buttons.below != null },
+            Rect(sizes.inset, sizes.inset, sizes.inset + room, addressBottom).takeIf { sizes.hasField },
         lowerTop = lowerTop.takeIf { buttons.below != null },
         barHeight = barHeight,
         inTray =

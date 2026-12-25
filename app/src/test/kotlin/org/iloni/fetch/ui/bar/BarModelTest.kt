@@ -281,12 +281,15 @@ class BarModelTest {
     }
 
     @Test
-    fun aPhonesTwoRowsAreRounderAndConcentricWithTheAddresssField() {
+    fun aCardIsRounderAndConcentricWithTheAddresssField() {
         val spacing = FetchSpacing()
         val radii = FetchRadii()
         val card = spacing.barHeight(BarForm.PhoneCard)
-        val shape = PhoneCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, card)
-        assertEquals(radii.pill, FetchRadii.concentric(shape.radiusAt(card), spacing.barInset(BarForm.PhoneCard)))
+        assertEquals("one shape does for both", card, spacing.barHeight(BarForm.TwoRows))
+        val shape = BarCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, card)
+        for (form in listOf(BarForm.PhoneCard, BarForm.TwoRows)) {
+            assertEquals(radii.pill, FetchRadii.concentric(shape.radiusAt(card), spacing.barInset(form)))
+        }
         // With the morph there and back, and past either end of a spring.
         val heights = listOf(36.dp, spacing.pillHeight, (spacing.pillHeight + card) / 2, card, 120.dp)
         assertEquals(listOf(22.dp, 22.dp, 26.dp, 30.dp, 30.dp), heights.map(shape::radiusAt))

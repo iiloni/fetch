@@ -215,7 +215,7 @@ class BarEditorScreenTest {
     @Test
     fun onABoardOfAnotherSizeATileStartsAtItsPlace() {
         val state = BarEditorState(BarForm.Pill)
-        val sizes = BarEditorSizes(380f, 48f, 4f, 4f, 112f, 80f, 84f, 90f)
+        val sizes = BarEditorSizes(380f, 48f, 4f, false, 4f, 112f, 80f, 84f, 90f)
         state.sizes = sizes
         state.tile(BarAction.Share, Offset(300f, 28f))
         state.sizes = sizes.copy()

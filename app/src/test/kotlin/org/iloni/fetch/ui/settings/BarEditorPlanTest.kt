@@ -17,6 +17,7 @@ class BarEditorPlanTest {
             width = 380f,
             button = 48f,
             inset = 4f,
+            hasField = false,
             lowerInset = 4f,
             addressMin = 112f,
             between = 80f,
@@ -153,7 +154,7 @@ class BarEditorPlanTest {
 
     @Test
     fun allOfTheAddresssRowIsOneFieldSetOffFromTheCardsEdge() {
-        val plan = barEditorPlan(card, sizes.copy(inset = 8f))
+        val plan = barEditorPlan(card, sizes.copy(inset = 8f, hasField = true))
         // As tall as the bar itself.
         assertEquals(112f, plan.barHeight, 0f)
         assertEquals(Rect(8f, 8f, 372f, 56f), plan.field)
@@ -162,6 +163,11 @@ class BarEditorPlanTest {
             assertTrue(plan.field!!.contains(center))
         }
         assertNull(barEditorPlan(bar, sizes).field)
+        // An unfolded card's too, whose tabs are not there to arrange.
+        val unfolded = barEditorPlan(bar, sizes.copy(inset = 8f, hasField = true))
+        assertEquals(Rect(8f, 8f, 372f, 56f), unfolded.field)
+        assertEquals(64f, unfolded.barHeight, 0f)
+        assertTrue(bar.before.plus(bar.after).all { unfolded.field!!.contains(unfolded.onBar.getValue(it)) })
     }
 
     @Test

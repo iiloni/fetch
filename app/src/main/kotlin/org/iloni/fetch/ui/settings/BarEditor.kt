@@ -97,6 +97,7 @@ import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barInset
+import org.iloni.fetch.ui.bar.isCard
 import org.iloni.fetch.ui.bar.roomForButtons
 import org.iloni.fetch.ui.bar.roomForLowerButtons
 import org.iloni.fetch.ui.icons.FetchIcons
@@ -273,6 +274,7 @@ private fun BarBoard(
                     width = maxWidth.toPx(),
                     button = spacing.touchTarget.toPx(),
                     inset = spacing.barInset(state.form).toPx(),
+                    hasField = state.form.isCard,
                     lowerInset = spacing.pillInset.toPx(),
                     addressMin = ADDRESS_MIN.toPx(),
                     between = (hintHeight + headingHeight).toPx(),
@@ -314,7 +316,7 @@ private fun BarBoardContent(
     val cardRoom by animateFloatAsState(state.cardRoom, motion.bar(), label = "editorCard")
     val address by animateRectAsState(plan.address, motion.bar(), label = "editorAddress")
 
-    // As on the bar: a phone's card is rounder, around a field with all of the address's row in it.
+    // As on the bar: a card is rounder, around a field with all of the address's row in it.
     val shape = if (plan.field == null) FetchTheme.shapes.pill else FetchTheme.shapes.dockedSheet
 
     Box(

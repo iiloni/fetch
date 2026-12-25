@@ -447,7 +447,7 @@ class PhoneCardScreenTest {
                     compose.waitForIdle()
                     node(TAB_STRIP_TAG).assertIsDisplayed()
                     node(LOWER_ROW_TAG).assertDoesNotExist()
-                    val height = if (unfolded == ExpandedBarStyle.TwoRows) 108.dp else 56.dp
+                    val height = if (unfolded == ExpandedBarStyle.TwoRows) 112.dp else 56.dp
                     assertEquals("$folded $unfolded", height.px(), bounds(BAR_TAG).height, 1f)
                 }
             }

@@ -39,6 +39,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_ROW_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
@@ -139,7 +140,7 @@ class TwoRowBarScreenTest {
         openTabs("One", "Two")
         val card = bounds(BAR_TAG)
         assertEquals(root.width - 32.dp.px(), card.width, 1f)
-        assertEquals(108.dp.px(), card.height, 1f)
+        assertEquals(112.dp.px(), card.height, 1f)
 
         val strip = bounds(TAB_STRIP_TAG)
         val address = bounds(ADDRESS_TAG)
@@ -156,10 +157,28 @@ class TwoRowBarScreenTest {
     }
 
     @Test
+    fun theAddresssRowIsOneFieldWellInsideTheCardAndInLineWithTheTabs() {
+        show()
+        openTabs("One", "Two")
+        val card = bounds(BAR_TAG)
+        val field = bounds(ADDRESS_ROW_TAG)
+        for (gap in listOf(field.left - card.left, card.right - field.right, card.bottom - field.bottom)) {
+            assertEquals(8.dp.px(), gap, 1f)
+        }
+        // Its buttons are in it, at both ends.
+        assertEquals(field.left, bounds(barButtonTag(BarAction.Back)).left, 1f)
+        assertEquals(field.right, bounds(MENU_BUTTON_TAG).right, 1f)
+        val tab = chip("One").fetchSemanticsNode().boundsInRoot
+        assertEquals(field.left, tab.left, 1f)
+        assertEquals(field.right, bounds(TAB_STRIP_NEW_TAG).right, 1f)
+        assertTrue("$tab over $field", tab.bottom < field.top)
+    }
+
+    @Test
     fun theEngineIsToldOfAllOfTheCardsHeight() {
         show()
         openTabs("One")
-        val room = 108.dp.px() + 24.dp.px()
+        val room = 112.dp.px() + 24.dp.px()
         compose.runOnIdle {
             assertEquals(room, session("One").dynamicToolbarMaxHeight.toFloat(), 1f)
             assertEquals(room, session("One").visibleToolbarHeight.toFloat(), 1f)
@@ -195,7 +214,7 @@ class TwoRowBarScreenTest {
         assertEquals(56.dp.px(), bounds(BAR_TAG).height, 1f)
         assertEquals(root.center.x, bounds(BAR_TAG).center.x, 1f)
         back()
-        assertEquals(108.dp.px(), bounds(BAR_TAG).height, 1f)
+        assertEquals(112.dp.px(), bounds(BAR_TAG).height, 1f)
 
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         val menu = bounds(MENU_TAG)
@@ -242,7 +261,7 @@ class TwoRowBarScreenTest {
             compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         }
         assertEquals(0, session("Two").reloads)
-        assertEquals(108.dp.px(), bounds(BAR_TAG).height, 1f)
+        assertEquals(112.dp.px(), bounds(BAR_TAG).height, 1f)
     }
 
     @Test
@@ -278,7 +297,7 @@ class TwoRowBarScreenTest {
 
         compose.runOnIdle { window = TABLET }
         compose.waitForIdle()
-        assertEquals(108.dp.px(), bounds(BAR_TAG).height, 1f)
+        assertEquals(112.dp.px(), bounds(BAR_TAG).height, 1f)
         assertEquals(root.width - 32.dp.px(), bounds(BAR_TAG).width, 1f)
         chip("Two").assertIsSelected()
     }

@@ -267,16 +267,18 @@ private const val TWO_ROWS_MIN_HEIGHT_DP = 480f
 /** How tall the full bar of this [form] is: a pill, or a card with a second row over or under the address. */
 fun FetchSpacing.barHeight(form: BarForm): Dp =
     when (form) {
-        BarForm.TwoRows -> pillHeight + touchTarget + pillInset
-        BarForm.PhoneCard -> barInset(form) + touchTarget + xs + touchTarget + pillInset
+        BarForm.TwoRows, BarForm.PhoneCard -> barInset(form) + touchTarget + xs + touchTarget + pillInset
         BarForm.Pill, BarForm.OneRow -> pillHeight
     }
 
+/** Whether the bar is a card of two rows, on which the address's row is a field of its own. */
+internal val BarForm.isCard: Boolean get() = this == BarForm.TwoRows || this == BarForm.PhoneCard
+
 /**
- * Between the sides of the full bar of this [form], or its top, and what is on it. A phone's card stands further off
- * the address's field, whose fill would otherwise run along the glass's edge.
+ * Between the sides of the full bar of this [form], and its edge along the address, and what is on it. A card stands
+ * further off the address's field, whose fill would otherwise run along the glass's edge.
  */
-internal fun FetchSpacing.barInset(form: BarForm): Dp = if (form == BarForm.PhoneCard) sm else pillInset
+internal fun FetchSpacing.barInset(form: BarForm): Dp = if (form.isCard) sm else pillInset
 
 /**
  * How many buttons fit beside the address on a bar of this form [width] wide, its own controls among them, leaving

@@ -54,7 +54,7 @@ beside it, to the page's bottom 52 dp, so `ExpandedBarStyle` offers the tab stri
 It is one more content of the same morphing pill (`PillContent.Card`), not a second bar: editing, find
 and collapse, the switcher's dock (`BarAnchor` holds the whole card) and the menu work as they did, and the
 strip is laid bare on the card's glass. The swipe up is claimed on the card ahead of the strip's list, and yields to a
-tab lifted out of it. What depends on the bar's height (the engine's toolbar height, the
+tab lifted out of it. The address's row is the field that the phone's card has (below), and the card is as tall and as round. What depends on the bar's height (the engine's toolbar height, the
 Back / Forward pill, the ad blocker banner, the new tab page) takes it from `barHeight(form)`.
 
 **The Compact bar can be a card of two rows too, and that is another choice.** On a phone the second row is for buttons, not tabs,
@@ -66,7 +66,7 @@ window, and everything downstream takes that form rather than a tier and a style
   row it covers 136 dp of the page, less than the pill with its floating pill (140 dp).
 - The address and the buttons beside it are one field, told from the glass by its fill (`FetchColors.glassField`) and not by a line:
   an outline ran along the card's own edge. It keeps the pill's corners, 8 dp inside a card that is as much rounder (30 dp), and
-  `PhoneCardShape` rounds the glass by its height, so it keeps pace with every morph. The fill is darker than the glass in the dark theme too, where
+  `BarCardShape` rounds the glass by its height, so it keeps pace with every morph. The fill is darker than the glass in the dark theme too, where
   a lighter one would leave an accent less than 3:1 over a white page.
 - Only the full bar has two rows. Editing, find, the mini-pill and what a collapsed bar comes back for are the one pill, so nothing
   that uses the address's place has a second version.
