@@ -79,8 +79,9 @@ leave a phone's pill no room for the host, so the pill, the row and the two card
 ordered list on either side of the address, and folding changes from one to the other. Only a list that
 differs from the form's default is stored, by stable ids, and ids this version does not know are dropped as it is
 read, so an action can be added or removed later. How many show is decided from the width at hand
-(`buttonsThatFit`), keeping room for the lock and a host; the menu asks the bar what it really shows
-(`BarAnchor.buttons`), so an action is never in neither. The tab count and the menu button are entries of the
+(`buttonsThatFit`), keeping room for the lock and a host; the menu has every action whatever the bar shows, but Back and Forward, which float when off it
+(ADR 0002), so none is ever in neither, and only the floating pill asks the bar what it
+has (`BarAnchor.buttons`). The tab count and the menu button are entries of the
 same list (`BarAction.isControl`), kept when room runs out; the menu cannot be removed, so a stored list
 without it is an older or damaged one and gets its form's controls back, while one with it but without the
 count is the user's choice. Bar and menu draw from one catalog

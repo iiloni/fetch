@@ -2,23 +2,33 @@ package org.iloni.fetch.ui.browser
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -43,12 +53,14 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
 import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,18 +96,26 @@ class OverflowMenuScreenTest {
         scope.cancel()
     }
 
-    private fun show(withHooks: Boolean = false) {
+    private fun show(
+        withHooks: Boolean = false,
+        window: WindowGeometry = PHONE,
+        fontScale: Float = 1f,
+    ) {
         compose.setContent {
+            val density = LocalDensity.current
+            val scaled = Density(density.density, fontScale)
             FetchTheme {
-                BrowserScreen(
-                    controller = controller,
-                    settings = FakeSettingsRepository(),
-                    window = PHONE,
-                    shortcuts = FakeShortcutRepository(),
-                    library = library,
-                    downloads = downloads.takeIf { withHooks },
-                    onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
-                )
+                CompositionLocalProvider(LocalDensity provides scaled) {
+                    BrowserScreen(
+                        controller = controller,
+                        settings = FakeSettingsRepository(),
+                        window = window,
+                        shortcuts = FakeShortcutRepository(),
+                        library = library,
+                        downloads = downloads.takeIf { withHooks },
+                        onOpenSettings = if (withHooks) ({ settingsOpened++ }) else null,
+                    )
+                }
             }
         }
     }
@@ -125,6 +145,7 @@ class OverflowMenuScreenTest {
         show()
         val session = load("https://example.com/", finish = false)
         openMenu()
+        compose.onNodeWithTag(MENU_RELOAD_TAG).assertTextEquals("Stop")
         compose.onNodeWithTag(MENU_RELOAD_TAG).assertContentDescriptionEquals("Stop").performClick()
         compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, session.stops) }
@@ -132,14 +153,6 @@ class OverflowMenuScreenTest {
         openMenu()
         compose.onNodeWithTag(MENU_RELOAD_TAG).assertContentDescriptionEquals("Reload").performClick()
         compose.runOnIdle { assertEquals(1, session.reloads) }
-    }
-
-    @Test
-    fun forwardIsOnlyThereWhenThePageCanGoForward() {
-        show()
-        load("https://one.example/")
-        openMenu()
-        compose.onNodeWithTag(MENU_FORWARD_TAG).assertIsNotEnabled()
     }
 
     @Test
@@ -196,12 +209,20 @@ class OverflowMenuScreenTest {
     }
 
     @Test
-    fun aNewTabHasNothingToShareOrBookmark() {
+    fun aNewTabHasNoPageToActOnAndTheRestStaysInPlace() {
         show()
         openMenu()
-        compose.onNodeWithTag(MENU_SHARE_TAG).assertIsNotEnabled()
-        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertIsNotEnabled()
-        compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsNotEnabled()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertDoesNotExist()
+        // It shares a row with Settings, which would be alone there.
+        compose.onNodeWithTag(MENU_SITE_TAG).assertIsNotEnabled()
+        val rest = listOf(MENU_SITE_TAG, MENU_BOOKMARKS_TAG, MENU_NEW_TAB_TAG, MENU_REOPEN_TAB_TAG)
+        val places = rest.map { bounds(it) }
+        back()
+
+        load("https://example.com/")
+        openMenu()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertExists()
+        assertEquals(places, rest.map { bounds(it) })
     }
 
     // Sheets
@@ -278,14 +299,16 @@ class OverflowMenuScreenTest {
         val session = load("https://example.com/")
         openMenu()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsOff()
-        compose.onNodeWithText("Follows the screen size").assertIsDisplayed()
+        desktop().assertContentDescriptionEquals("Desktop site, Follows the screen size")
 
         compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()
         compose.runOnIdle { session.finishLoading() }
         openMenu()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsOn()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        desktop().assertContentDescriptionEquals("Desktop site, Chosen for this site")
     }
+
+    private fun desktop() = compose.onNodeWithTag(MENU_DESKTOP_TAG)
 
     // Dark page
 
@@ -295,7 +318,7 @@ class OverflowMenuScreenTest {
         val session = load("https://example.com/page")
         openMenu()
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOff()
-        compose.onNodeWithText("Follows Settings").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Follows Settings")
 
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performClick()
         compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
@@ -305,8 +328,10 @@ class OverflowMenuScreenTest {
         }
         openMenu()
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsOn()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Chosen for this site")
     }
+
+    private fun darkPage() = compose.onNodeWithTag(MENU_DARK_PAGE_TAG)
 
     @Test
     fun darkPageIsPausedWhileTheAppIsLight() {
@@ -322,19 +347,166 @@ class OverflowMenuScreenTest {
             .performScrollTo()
             .assertIsOff()
             .assertIsNotEnabled()
-        compose.onNodeWithText("Paused in the light theme").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Paused in the light theme")
 
         // The menu follows the theme while it is open, and the site's choice is still there.
         compose.runOnIdle { isAppDark.value = true }
         compose.onNodeWithTag(MENU_DARK_PAGE_TAG).assertIsOn().assertIsEnabled()
-        compose.onNodeWithText("Chosen for this site").assertIsDisplayed()
+        darkPage().assertContentDescriptionEquals("Dark page, Chosen for this site")
+    }
+
+    // Layout
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot()
+
+    private fun assertSideBySide(vararg tags: String) {
+        val tiles = tags.map { bounds(it) }
+        assertEquals("on one line", 1, tiles.map { it.top }.toSet().size)
+        assertEquals("in this order", tiles.sortedBy { it.left }, tiles)
+        for (tag in tags) compose.onNodeWithTag(tag).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
     @Test
-    fun aNewTabHasNoPageToDarken() {
-        show()
+    fun whatActsOnTheSameThingStandsTogether() {
+        show(withHooks = true)
+        load("https://example.com/")
         openMenu()
-        compose.onNodeWithTag(MENU_DARK_PAGE_TAG).performScrollTo().assertIsNotEnabled()
+        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
+        val down =
+            listOf(MENU_RELOAD_TAG, MENU_DESKTOP_TAG, MENU_SITE_TAG, MENU_HISTORY_TAG, MENU_NEW_TAB_TAG)
+                .map { bounds(it).top }
+        assertEquals(down.sorted(), down)
+    }
+
+    @Test
+    fun theTabIconsNameThemselvesWhileHeldAndDoNothingMore() {
+        show()
+        load("https://example.com/")
+        openMenu()
+        val tabs = controller.tabs.value
+        // Reopen closed tab has nothing to bring back, and still says what it is.
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsNotEnabled()
+        val names =
+            mapOf(
+                MENU_NEW_TAB_TAG to "New tab",
+                MENU_NEW_PRIVATE_TAB_TAG to "New private tab",
+                MENU_REOPEN_TAB_TAG to "Reopen closed tab",
+                MENU_CLOSE_TAB_TAG to "Close tab",
+                MENU_TABS_TAG to "Show all tabs",
+            )
+        for ((tag, name) in names) {
+            compose.onNodeWithTag(tag).assertContentDescriptionEquals(name).performTouchInput { longClick() }
+            compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals(name)
+        }
+        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(tabs, controller.tabs.value) }
+    }
+
+    @Test
+    fun theLastTabIconOpensTheSwitcher() {
+        show()
+        load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_TABS_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
+    }
+
+    @Test
+    fun aSwitchSaysMoreThanItsNameOnlyWhereThereIsMoreToSay() {
+        show()
+        val session = load("https://example.com/")
+        openMenu()
+        desktop().assertTextEquals("Desktop site").performClick()
+        compose.runOnIdle { session.finishLoading() }
+        openMenu()
+        desktop().assertTextEquals("Desktop site", "On for this site")
+        darkPage().assertTextEquals("Dark page")
+        compose.runOnIdle { isAppDark.value = false }
+        darkPage().assertTextEquals("Dark page", "Paused")
+    }
+
+    @Test
+    fun privateBrowsingEndsWhereAClosedTabWouldComeBack() {
+        show(withHooks = true)
+        load("https://example.com/")
+        openMenu()
+        val reopen = bounds(MENU_REOPEN_TAB_TAG)
+        val newTab = bounds(MENU_NEW_TAB_TAG)
+        back()
+
+        compose.runOnIdle {
+            controller.openTab("https://example.com/", isPrivate = true)
+            engine.session.finishLoading(title = "Private")
+        }
+        openMenu()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertDoesNotExist()
+        assertEquals(reopen, bounds(MENU_CLOSE_PRIVATE_TABS_TAG))
+        assertEquals(newTab, bounds(MENU_NEW_TAB_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun theNarrowestPhoneStillHasTiles() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
+        load("https://example.com/")
+        openMenu()
+        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
+        val menu = bounds(MENU_TAG)
+        assertTrue("clear of both edges: $menu", menu.left >= 16.dp && menu.right <= 304.dp)
+    }
+
+    @Test
+    fun withLargeTextTheTilesAreRowsThatSayItAll() {
+        show(withHooks = true, fontScale = 2f)
+        load("https://example.com/")
+        openMenu()
+        assertTrue(bounds(MENU_BOOKMARKS_TAG).bottom <= bounds(MENU_HISTORY_TAG).top)
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).performScrollTo().assertTextEquals(
+            "Desktop site",
+            "Follows the screen size",
+        )
+        assertSideBySide(*TAB_TAGS)
+        // Without a word under them, the page's icons name themselves too.
+        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).performTouchInput { longClick() }
+        compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals("Pin to new tab page")
+    }
+
+    @Test
+    // A 411 dp window, less what the system's bars take of it.
+    @Config(qualifiers = "w914dp-h363dp")
+    fun onAPhoneOnItsSideAllOfItFits() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 914f, heightDp = 363f))
+        load("https://example.com/")
+        openMenu()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
+        assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_SITE_TAG).left)
+        assertTrue(bounds(MENU_SITE_TAG).top < bounds(MENU_DARK_PAGE_TAG).bottom)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
+        assertTrue("none of it scrolled off", bounds(MENU_DESKTOP_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h320dp")
+    fun aShortWindowStartsAtTheEndByTheThumb() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 411f, heightDp = 320f))
+        load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_BOOKMARKS_TAG).assertIsDisplayed()
+        // The icons at either end never scroll away.
+        compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsDisplayed()
+        for (tag in TAB_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsNotDisplayed()
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).performScrollTo().assertIsDisplayed()
     }
 
     // Downloads, and the hook for Settings
@@ -454,6 +626,24 @@ class OverflowMenuScreenTest {
     }
 
     private companion object {
+        val PAGE_TAGS =
+            listOf(
+                MENU_RELOAD_TAG,
+                MENU_SHARE_TAG,
+                MENU_BOOKMARK_TAG,
+                MENU_FIND_TAG,
+                MENU_PIN_PAGE_TAG,
+                MENU_DESKTOP_TAG,
+                MENU_DARK_PAGE_TAG,
+            )
+        val TAB_TAGS =
+            arrayOf(
+                MENU_NEW_TAB_TAG,
+                MENU_NEW_PRIVATE_TAB_TAG,
+                MENU_REOPEN_TAB_TAG,
+                MENU_CLOSE_TAB_TAG,
+                MENU_TABS_TAG,
+            )
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
     }
 }
