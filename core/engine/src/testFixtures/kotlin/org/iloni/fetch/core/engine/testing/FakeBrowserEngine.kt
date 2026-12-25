@@ -638,6 +638,11 @@ class FakeEngineSession(
         emit(EngineEvent.OpenInNewTab(url, pageUrl, window))
     }
 
+    /** The page closes itself, as far as the engine lets it (`window.close()`). */
+    fun requestClose() {
+        mutableState.update { it.copy(isCloseRequested = true) }
+    }
+
     /** The user holds a finger on a link, an image or both. */
     fun longPress(hold: PageHold) = emit(EngineEvent.LongPressed(hold))
 

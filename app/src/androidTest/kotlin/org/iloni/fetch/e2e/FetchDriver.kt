@@ -1,5 +1,7 @@
 package org.iloni.fetch.e2e
 
+import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -174,6 +176,14 @@ class FetchDriver : TestWatcher() {
         context.startActivity(launch)
         await("Fetch is on screen") { device.hasObject(By.pkg(context.packageName)) }
     }
+
+    /** Android asks for memory back, as it may while Fetch is out of sight. The shell cannot ask for it under test. */
+    fun askForMemory() =
+        instrumentation.runOnMainSync {
+            context.applicationContext
+                .let { it as Application }
+                .onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        }
 
     /** Android's own Back, for whatever is in front. */
     fun goBack() {

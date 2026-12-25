@@ -409,13 +409,19 @@ internal fun rememberSwipeAway(
 }
 
 /**
- * Lets [swipe] move the sheet: by its lists through nested scroll, and by the rest of it directly.
- * Goes after the sheet's size and before its glass.
+ * Draws what is in it where [swipe] has it: the sheet, and what goes with it. Goes after its size.
  */
-internal fun Modifier.swipeToDismiss(swipe: SwipeAway): Modifier =
+internal fun Modifier.movedBy(swipe: SwipeAway): Modifier =
     this
         .onPlaced { swipe.place = it }
         .offset { IntOffset(0, swipe.offset.roundToInt()) }
+
+/**
+ * Lets [swipe] move the sheet it has [movedBy]: by its lists through nested scroll, and by the rest of it directly.
+ * Goes before the sheet's glass.
+ */
+internal fun Modifier.swipeToDismiss(swipe: SwipeAway): Modifier =
+    this
         .contentSwipes(swipe)
         .draggable(swipe.draggableState, Orientation.Vertical)
 

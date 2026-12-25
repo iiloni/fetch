@@ -149,8 +149,11 @@ the end it pulls against, and leaving the way it was swiped in place of the host
 with search, Back and Add, behind which the list dissolves (`dissolvingEdges`)) and the motion in `LibraryMotion.kt` (`LibraryPlaces`, which slides
 between a folder and the one around it and fades between a list, results and `LibraryEmptyState`, what leaves being out of reach at once;
 `rowMotion`; `StartsAtTop` for a new search; `RowFocus`, which hands keyboard and TalkBack focus on from a deleted row), all of it fading only with
-reduced motion; Bookmarks shows one folder at a
-time over its path (`FolderPathRow`), its folders two abreast on a wide sheet, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
+reduced motion; in the Expanded tier the host has them at a `side` instead, the URL pill's or, with two rows, the menu button's
+(`sideWindowSide`), as a phone-wide window (`sideWindowSize`, both in `ui/window/SideWindow.kt`) between the
+status bar and the bar, that a push out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`), parks (`EdgePark`, in `ui/window` too):
+only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`); a fold only changes the layout; Bookmarks shows one folder at a
+time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
 name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along; the menu also imports and exports
 them through Android's document picker (`BookmarkTransfer`: off the main thread, with a dialog from its progress to
 its result)) and, in the same host, the
@@ -402,7 +405,10 @@ Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, an
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). A link that asks for a new tab
 gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked, from a session that
-`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it. Sessions save and
+`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it.
+One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
+`EngineSessionState.isCloseRequested` is a page's `window.close()`, which `BrowserController` heeds only from such a window (`LiveTab.isPagesWindow`,
+until the user types an address in it), going back to its opener; an opener is not suspended while its window is kept open. Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:
