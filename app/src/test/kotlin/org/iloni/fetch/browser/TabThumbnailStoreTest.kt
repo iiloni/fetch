@@ -88,6 +88,7 @@ class TabThumbnailStoreTest {
 
             assertEquals(0, store.decodedBytes)
             assertSame(shown, store.cached("shown"))
+            assertEquals("kept again, as it is in use", shown.allocationByteCount, store.decodedBytes)
             assertNotNull("a private picture has nowhere to come back from", store.cached("private"))
         }
 

@@ -64,7 +64,8 @@ class TabSwitcherPicturesTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val files = HeldFiles()
-    private val store = TabThumbnailStore(temporaryDirectory(), io = files)
+    private val pictureFiles = temporaryDirectory()
+    private var store = TabThumbnailStore(pictureFiles, io = files)
     private val faviconFiles = temporaryDirectory()
     private val favicons = FaviconStore(faviconFiles, io = files)
     private var open by mutableStateOf(true)
@@ -127,6 +128,16 @@ class TabSwitcherPicturesTest {
     fun theOthersKeepTheirPicturesAsAButtonClosesATab() {
         show(4)
         compose.onNodeWithContentDescription("Close Tab 1").performClick()
+        assertPicturesStay()
+    }
+
+    @Test
+    fun aClosingCardKeepsItsPictureThoughTheStoreForgetsIt() {
+        show(4)
+        compose.onNodeWithContentDescription("Close Tab 1").performClick()
+        frames(1)
+        files.held = false
+        runBlocking { store.remove("tab-1") }
         assertPicturesStay()
     }
 
@@ -236,12 +247,13 @@ class TabSwitcherPicturesTest {
 
     @Test
     fun aPictureStillBeingReadShowsNoStandIn() {
-        tabs = state(3)
-        tabs.normalTabs.forEach { picture(it.id) }
-        store.trimMemory()
-        System.gc()
+        // The app's next run: the files are there, and nothing is decoded.
+        state(3).normalTabs.forEach { picture(it.id) }
+        store = TabThumbnailStore(pictureFiles, io = files)
+        runBlocking { store.retainOnly(state(3).normalTabs.map { it.id }.toSet()) }
         files.held = true
         show(3, withPictures = false)
+        assertEquals("no picture can be there yet", 0, shownPictures())
         assertPicturesStay(visible = false)
         files.held = false
         frames(3)

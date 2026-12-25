@@ -65,7 +65,11 @@ class TabThumbnailStore(
     fun has(tabId: String): Boolean = memory.containsKey(tabId) || saved.containsKey(tabId)
 
     /** A tab's picture if it is in memory: at once, for a first frame without a stand-in. */
-    fun cached(tabId: String): Bitmap? = memory[tabId] ?: decoded.get(tabId) ?: shown[tabId]?.get()
+    fun cached(tabId: String): Bitmap? =
+        memory[tabId]
+            ?: decoded.get(tabId)
+            // In use again after [trimMemory], so kept again once nothing shows it.
+            ?: shown[tabId]?.get()?.also { decoded.put(tabId, it) }
 
     suspend fun save(
         tabId: String,

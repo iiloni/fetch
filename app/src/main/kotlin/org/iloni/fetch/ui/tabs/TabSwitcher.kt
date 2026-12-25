@@ -632,7 +632,9 @@ private fun rememberTabPicture(
         val loaded = pictures?.load(tabId)
         // The one shown already comes in a new wrapper, which is no reason to compose the card again.
         val isSame = loaded != null && loaded.asAndroidBitmap() === value.image?.asAndroidBitmap()
-        if (!isSame) value = CardPicture(loaded, isAwaited = false)
+        // A closed tab's picture is gone at once, while its card still fades out with it.
+        val isLeaving = loaded == null && value.image != null
+        if (!isSame && !isLeaving) value = CardPicture(loaded, isAwaited = false)
     }
 }
 
