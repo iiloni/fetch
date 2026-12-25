@@ -188,6 +188,31 @@ class FaviconStoreTest {
         }
 
     @Test
+    fun anIconToBeReadBackIsAwaitedUntilItIsThereOrFoundGone() =
+        runTest {
+            val store = store()
+            store.save(PAGE, isPrivate = false, solidIcon(Color.RED))
+            store.save(OTHER, isPrivate = true, solidIcon(Color.RED))
+            assertFalse("in memory", store.isAwaited(PAGE, isPrivate = false))
+            store.trimMemory()
+            assertTrue(store.isAwaited(PAGE, isPrivate = false))
+            assertFalse("private browsing is not told", store.isAwaited(PAGE, isPrivate = true))
+            assertFalse("nor tells", store.isAwaited(OTHER, isPrivate = false))
+            store.load(PAGE, isPrivate = false)
+            assertFalse(store.isAwaited(PAGE, isPrivate = false))
+
+            store.trimMemory()
+            files().forEach { it.delete() }
+            assertNull(store.load(PAGE, isPrivate = false))
+            assertFalse("gone", store.isAwaited(PAGE, isPrivate = false))
+
+            store.save(PAGE, isPrivate = false, solidIcon(Color.RED))
+            store.trimMemory()
+            store.clear()
+            assertFalse("cleared", store.isAwaited(PAGE, isPrivate = false))
+        }
+
+    @Test
     fun trimmingMemoryDropsOnlyWhatCanBeReadBack() =
         runTest {
             val store = store()

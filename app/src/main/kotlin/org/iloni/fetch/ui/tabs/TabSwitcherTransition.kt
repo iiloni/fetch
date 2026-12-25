@@ -108,6 +108,9 @@ class TabSwitcherTransition internal constructor() {
     /** The pictures cards have loaded, so the hero shows the same one at once. */
     internal val pictures = mutableStateMapOf<String, ImageBitmap>()
 
+    /** The cards whose picture is still being read, which show no stand-in meanwhile, nor does the hero. */
+    internal val awaited = mutableStateMapOf<String, Unit>()
+
     /**
      * The switcher's root, placed anew each time it comes back. Snapshot state, so what was laid
      * out against the last one, which has since left, is laid out again against this one.
@@ -535,6 +538,7 @@ class TabSwitcherTransition internal constructor() {
     internal fun forget(tabId: String) {
         cardBounds.remove(tabId)
         pictures.remove(tabId)
+        awaited.remove(tabId)
     }
 
     /** Whether [tabId]'s card shows its whole picture, clear of the screen's top and the dock. */
@@ -755,6 +759,7 @@ internal fun SwitcherHero(
         card = card,
         isPrivate = isPrivate,
         picture = transition.pictures[card.id],
+        awaited = card.id in transition.awaited,
         modifier =
             modifier
                 .layout { measurable, constraints ->

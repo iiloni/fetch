@@ -1132,6 +1132,7 @@ class BrowserController(
     fun onTrimMemory(level: Int) {
         val pressure = MemoryPressure.of(level) ?: return
         favicons.trimMemory()
+        thumbnails.trimMemory()
         closedTabs.toList().forEach { closed -> scope.launch { keepStateOnly(closed) } }
         live.values.mapNotNull { it.before }.forEach { before -> scope.launch { keepStateOnly(before) } }
         scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }

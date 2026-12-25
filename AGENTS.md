@@ -318,7 +318,8 @@ the switcher at once by composing another (`switcherVisit`)), loads a page's lin
 which says whether the tab it was in still shows its page; null for an address of the user's own; never pass a page's address to `loadUrl`),
 saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
-in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
+in `TabThumbnailStore` (cache files for regular tabs, those used last also decoded in at most 32 MB, so that a card
+composed anew has its picture at once (`cached`), memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
 keeps a regular tab closed with `closeTab` at hand, out of the tabs and never saved, for `reopenTab` to put back (`reopenable`,
@@ -351,7 +352,8 @@ lists and clears what sites keep, joining the engine's `SiteDataStore` with the 
 settings, and reloads the page a clear was asked from. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
-bounded memory cache over them, and memory only for private tabs until the last one closes;
+bounded memory cache over them (`isAwaited`: one that only has to be read back, for which the switcher's cards leave the plate empty
+rather than show the initial), and memory only for private tabs until the last one closes;
 clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
