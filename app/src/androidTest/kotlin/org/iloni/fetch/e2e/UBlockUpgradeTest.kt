@@ -42,7 +42,6 @@ class UBlockUpgradeTest {
 
     /** What the installer went through in this process, and when. */
     private val statuses = CopyOnWriteArrayList<Pair<AdBlockerStatus, Long>>()
-    private val startedAt = System.currentTimeMillis()
     private var visits = 0
 
     @Before
@@ -85,7 +84,10 @@ class UBlockUpgradeTest {
         start()
         val version = awaitInstalled().version
         assertTrue("Fetch did not look for the upgrade: $statuses", wasSeen(AdBlockerStatus.Downloading))
-        assertTrue("${pinned.version} could not be downloaded. $NOT_THE_BLOCKER", wasSeen(AdBlockerStatus.Installing))
+        assertTrue(
+            "${pinned.version} was not downloaded, or its SHA-256 is not the pin's. $NOT_THE_BLOCKER",
+            wasSeen(AdBlockerStatus.Installing),
+        )
         if (version == pinned.version) {
             say("The upgrade took effect at once, which GeckoView did not do before.")
         } else {
@@ -188,16 +190,20 @@ class UBlockUpgradeTest {
 
     private fun explain(status: AdBlockerStatus): String {
         val problem = (status as? AdBlockerStatus.OfflineRetry)?.reason ?: (status as? AdBlockerStatus.Failed)?.reason
-        val isElsewhere = problem?.isTemporary == true || problem == AdBlockerProblem.BadResponse
-        return if (isElsewhere) "$problem: $NOT_THE_BLOCKER" else "The installer says $status."
+        return when {
+            problem?.isTemporary == true -> "$problem: $NOT_THE_BLOCKER"
+            problem == AdBlockerProblem.BadResponse -> "addons.mozilla.org gave no file. Does it still have it?"
+            else -> "The installer says $status."
+        }
     }
 
     /**
      * Leaves Fetch once the engine has written down which add-ons it has, which it does a little after each
-     * change. The process is killed next, and the following step starts from those files.
+     * change. The process is killed next, and the following step starts from those files. A start that
+     * installed nothing may have nothing to write.
      */
     private fun leaveOnceSaved() {
-        val since = statuses.firstOrNull { it.first == AdBlockerStatus.Installing }?.second ?: startedAt
+        val since = statuses.firstOrNull { it.first == AdBlockerStatus.Installing }?.second ?: 0L
         val profiles = File(instrumentation.targetContext.filesDir, "mozilla")
         fetch.leave()
         fetch.await("the engine has saved its add-ons") {
@@ -207,7 +213,7 @@ class UBlockUpgradeTest {
                     .maxDepth(2)
                     .filter { it.name == "addonStartup.json.lz4" }
                     .maxOfOrNull { it.lastModified() } ?: 0L
-            saved >= since && System.currentTimeMillis() > saved + QUIET_MS
+            saved > 0 && saved >= since && System.currentTimeMillis() > saved + QUIET_MS
         }
     }
 

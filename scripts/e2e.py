@@ -741,7 +741,10 @@ def previous_release():
         except (Failure, bump.BumpError):
             return None  # No such branch, or from before the pin was written like this.
 
-    current = bump.pinned_release((ROOT / PIN).read_text())
+    try:
+        current = bump.pinned_release((ROOT / PIN).read_text())
+    except bump.BumpError as error:
+        raise Failure(str(error)) from error
     for commit in ["origin/main", *git("log", "--first-parent", "--format=%H", "--", PIN).split()]:
         pin = pin_at(commit)
         if pin and bump.version_key(pin.version) < bump.version_key(current.version):
@@ -980,15 +983,12 @@ def give_up_build_slot():
 def bring_emulator(emulator: Emulator, keep: bool, slot: "EmulatorSlot | None" = None, memory=None):
     """Takes up the emulator this checkout kept, or starts one."""
     if emulator.find():
-        if emulator.is_online:
-            say("The emulator kept by an earlier run is offline. Starting a new one.")
-        elif not emulator.is_bloated():
+        if not emulator.is_bloated():
             say(f"Using the emulator kept by an earlier run ({emulator.serial}).")
             emulator.user = [os.getpid(), started_at(os.getpid())]
             emulator.note()
             return
-        else:
-            say("The emulator kept by an earlier run has grown too large. Starting a new one.")
+        say("The emulator kept by an earlier run has grown too large. Starting a new one.")
         emulator.stop()
     if slot and not memory.wait_for_emulator(slot):
         raise Failure("Nothing was tested.")
@@ -1002,6 +1002,10 @@ def run(options: argparse.Namespace) -> int:
     begun = time.monotonic()
     emulator = Emulator()
     emulator.is_online = options.ublock_upgrade
+    if emulator.is_online and emulator.find():
+        # Before queueing, so that it gives this run no place ahead of the line.
+        say("Stopping the emulator kept by an earlier run, which is offline.")
+        emulator.stop()
     queue = Path(os.environ["FETCH_TURN_DIR"]) if os.environ.get("FETCH_TURN_DIR") else None
     # Before anything else: the checkout may have other scripts by the time of its turn.
     memory = memory_check() if queue else None

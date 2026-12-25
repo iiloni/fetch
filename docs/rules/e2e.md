@@ -33,7 +33,8 @@ it, and an offline one that names it fails at once. Run it for every update of t
 `gh workflow run e2e.yml --ref <branch> -f ublock_upgrade=true`
 
 - **It takes about 12 minutes**, and `-f repeat=3` about 25. It upgrades from the release `main` had before to the branch's, both read from
-  the history of `UBlockOrigin.kt`, so there is nothing to edit.
+  the history of `UBlockOrigin.kt`, so there is nothing to edit. More rounds than five do not fit in the job's 45 minutes. It and
+  a run with a `filter` on the same branch cancel each other, so start one after the other.
 - **Its steps**, each a new start of Fetch that looks at a page in a regular and a private tab: a file with another hash is refused and ads
   show; the previous release blocks; it still does while the upgrade waits; the upgrade blocks after a restart, and after another; a
   fresh install blocks. The log of "Run the tests" has the releases, what each step saw, and `6 of 6 passed.`

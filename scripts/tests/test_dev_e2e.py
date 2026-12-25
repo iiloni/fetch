@@ -587,13 +587,22 @@ class EndToEndTest(unittest.TestCase):
         self.assertFalse(self.turn.exists())
         self.assertEqual((self.log("gradle.log"), self.log("emulator.log")), ([], []))
 
+    def test_a_pin_that_cannot_be_read_is_told_without_a_traceback(self):
+        self.pin("1.78.2")
+        path = self.repo / load_script().PIN
+        path.write_text(path.read_text().replace("ublock_origin-1.78.2", "ublock_origin-1.77.4"))
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("pins 1.78.2 with the file of another version", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_the_upgrade_does_not_take_up_a_kept_emulator(self):
         self.pin("1.77.4")
         self.pin("1.78.2")
         self.assertEqual(self.e2e("--keep").returncode, 0)
         result = self.upgrade()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("kept by an earlier run is offline", result.stdout)
+        self.assertIn("Stopping the emulator kept by an earlier run, which is offline.", result.stdout)
         self.assertEqual(len(self.log("emulator.log")), 2)
         self.assert_nothing_is_left()
 

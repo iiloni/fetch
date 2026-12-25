@@ -245,8 +245,10 @@ jobs:
             echo '## Review notes'
             echo
             echo "Opened by the weekly uBlock Origin bump workflow (\`.github/workflows/ublock-bump.yml\`)."
-            echo 'No automated test installs uBlock Origin. Before approving, check on an emulator or a device that it'
-            echo 'upgrades from the pinned release and blocks ads, in a private tab too.'
+            echo '`check` does not install uBlock Origin. Before approving, run the test of its upgrade'
+            echo '(`docs/rules/e2e.md`), which also looks at a private tab:'
+            echo "\`gh workflow run e2e.yml --ref $BRANCH -f ublock_upgrade=true\`."
+            echo
             echo 'Closing this PR unmerged declines this version; a newer uBlock Origin opens a new PR.'
           } >> "$body"
           # By owner as well as branch, so a fork's PR never gets this title and validation.
