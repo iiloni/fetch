@@ -164,7 +164,7 @@ hidden, the three background tabs shown last stay open; in the background (or on
 levels older versions send), none do. A suspended tab keeps its engine state and picture and
 reopens when shown. A page and the window it opened can only reach each other while both sessions live, and a sign-in
 often sends the user to another app for a password or a code. So a tab's opener stays open for as long as the tab does,
-on screen or as one of those three: at most one more session each, but for windows that opened windows. That holds for what
+whatever keeps it: at most one more session each, but for windows that opened windows. That holds for what
 Fetch does; if Android ends the page's process or all of Fetch, the page comes back from its state and the sign-in
 starts over. One private session always stays open while private tabs remain, because
 Gecko discards the private context, and its sign-ins, with the last one.

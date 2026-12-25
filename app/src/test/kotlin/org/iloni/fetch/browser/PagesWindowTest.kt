@@ -2,6 +2,7 @@ package org.iloni.fetch.browser
 
 import android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -11,6 +12,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.tabs.TabGroupColor
+import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.temporaryDirectory
@@ -281,5 +283,55 @@ class PagesWindowTest {
             trim(TRIM_MEMORY_BACKGROUND)
             assertTrue(window.session.isClosed)
             assertTrue(opener.session.isClosed)
+        }
+
+    @Test
+    fun aPageStaysOpenWhateverKeepsItsWindow() =
+        runTest {
+            start()
+            val privatePage = open("claude", isPrivate = true)
+            windowOf(privatePage)
+            controller.switchPrivateMode(false)
+            val page = open("news")
+            val window = windowOf(page)
+            window.session.sendTo("https://accounts.example/slow")
+            open("other")
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertFalse("the window keeps private browsing's sign-ins", privatePage.session.isClosed)
+            assertFalse("the window is loading", page.session.isClosed)
+
+            window.session.finishLoading(title = "Sign in")
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertTrue(page.session.isClosed)
+        }
+
+    @Test
+    fun aWindowThatOpensAnAppClosesOnceItHas() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            window.session.followExternalLink(ExternalLink("zoommtg://join", Intent(), fallbackUrl = null))
+            closeItself(window)
+            val request = checkNotNull(controller.pendingAppLink.value) { "the app is still to open" }
+            assertNotNull(state.find(window.id))
+
+            controller.finishAppLink(request, opened = true)
+            runCurrent()
+            assertNull(state.find(window.id))
+            assertEquals(opener.id, state.activeTabId)
+        }
+
+    @Test
+    fun aWindowWhoseAppIsNotThereStaysForWhatItShowsInstead() =
+        runTest {
+            start()
+            val window = windowOf(open("claude"))
+            window.session.followExternalLink(ExternalLink("intent://x", Intent(), "https://fallback.example/"))
+            closeItself(window)
+            controller.finishAppLink(controller.pendingAppLink.value!!, opened = false)
+            runCurrent()
+            assertEquals(window.id, state.activeTabId)
+            assertEquals("https://fallback.example/", window.session.loadedUrls.last())
         }
 }

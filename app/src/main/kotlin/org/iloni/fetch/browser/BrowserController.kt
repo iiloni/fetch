@@ -915,9 +915,15 @@ class BrowserController(
         request: AppLinkRequest,
         opened: Boolean,
     ) {
+        val fallback =
+            request.link.fallbackUrl
+                ?.takeIf { !opened && LinkKind.of(it) == LinkKind.Web }
+        // A window that asked to be closed has something to show after all.
+        if (fallback != null) {
+            live[request.tabId]?.let { if (it.session.state.value.isCloseRequested) it.isPagesWindow = false }
+        }
         if (mutablePendingAppLink.value == request) mutablePendingAppLink.value = null
-        if (opened) return
-        val fallback = request.link.fallbackUrl?.takeIf { LinkKind.of(it) == LinkKind.Web } ?: return
+        if (fallback == null) return
         val from = LinkSource(request.tabId, request.pageUrl).sessionFor(fallback)
         live[request.tabId]?.session?.loadInSiteMode(request.isPrivate, fallback) { loadLink(fallback, from) }
     }
@@ -1141,6 +1147,8 @@ class BrowserController(
         }
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.state.first { it.isCloseRequested }
+            // A window may be there just to open an app, which is not to be cut short.
+            mutablePendingAppLink.first { it?.tabId != tabId }
             onCloseRequested(tabId)
         }
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -1412,6 +1420,7 @@ class BrowserController(
                 .asReversed()
                 .filter { it in live && !mutableTabs.value.isOnScreen(it) }
                 .take(kept)
+        // Of the tabs that stay for other reasons, maySuspend knows.
         val openers = recent.flatMapTo(mutableSetOf(), ::openersOf)
         val candidates = live.filterKeys { it !in recent && it !in openers && maySuspend(it) }
         if (candidates.isEmpty()) return
@@ -1452,22 +1461,22 @@ class BrowserController(
 
     /**
      * Whether [id]'s session can close without the user losing anything: never a tab on
-     * screen or one whose window is, one with media the system's controls hold or a call, one still loading (a form
-     * may be on its way), one waiting for an answer, or the one that [keepsPrivateContext].
+     * screen, one with media the system's controls hold or a call, one still loading (a form
+     * may be on its way), one waiting for an answer, the one that [keepsPrivateContext], or one that opened
+     * a window any of this is true of.
      */
     private fun maySuspend(id: String): Boolean {
         val session = live[id]?.session ?: return false
         val page = session.state.value
-        val state = mutableTabs.value
-        return !state.isOnScreen(id) &&
-            listOfNotNull(state.activeTabId, state.pairedTab?.id).none { id in openersOf(it) } &&
+        return !mutableTabs.value.isOnScreen(id) &&
             !page.isLoading &&
             !page.media.isActive &&
             !page.isCapturing &&
             session.prompt.value == null &&
             session.permissionRequest.value == null &&
             mutablePendingAppLink.value?.tabId != id &&
-            id != keepsPrivateContext()
+            id != keepsPrivateContext() &&
+            live.keys.none { it != id && openersOf(it).firstOrNull() == id && !maySuspend(it) }
     }
 
     /** The page that opened the window in tab [id], the one that opened that, and so on. */

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -199,6 +200,9 @@ internal class GeckoEngineSession(
     private var heldBy: GeckoEngineSession? = null
 
     private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
+
+    /** Refuses what this window asks while it is out of sight. */
+    private var refusing: Job? = null
 
     /** Whether the current document gave a title, rather than keeping the one it had before. */
     private var titleReported = false
@@ -651,6 +655,7 @@ internal class GeckoEngineSession(
         if (closed || !window.isOpen) return window.close()
         emptyWindow = window
         window.heldBy = this
+        window.refuseRequests()
         main.postDelayed(giveUpEmptyWindow, EMPTY_WINDOW_MS)
     }
 
@@ -659,7 +664,18 @@ internal class GeckoEngineSession(
         main.removeCallbacks(giveUpEmptyWindow)
         emptyWindow = null
         window.heldBy = null
+        window.refusing?.cancel()
         return window
+    }
+
+    /** Nobody sees what an empty window asks, such as an alert, for which its page would wait. */
+    private fun refuseRequests() {
+        refusing =
+            scope.launch {
+                combine(prompts.current, permissions.current) { prompt, permission -> prompt ?: permission }
+                    .filterNotNull()
+                    .collect { dismissRequests() }
+            }
     }
 
     private fun closeEmptyWindow() {
@@ -747,7 +763,11 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsLocation(url.orEmpty())) return
             mutableState.update { it.locationChanged(url.orEmpty()) }
             // A touch on the page before this one says nothing of this one.
-            if (committing) placing = true
+            if (committing) {
+                placing = true
+                // The page that opened it is gone. Not before: a load can turn out a download, and the page stays.
+                closeEmptyWindow()
+            }
             committing = false
         }
 
@@ -850,8 +870,6 @@ internal class GeckoEngineSession(
             url: String,
         ) {
             if (!firstPage.admitsStart(url)) return
-            // The page that opened it is gone.
-            closeEmptyWindow()
             mutableState.update { it.pageStarted(url, requestedDesktopMode) }
             titleReported = false
             selections.forget()

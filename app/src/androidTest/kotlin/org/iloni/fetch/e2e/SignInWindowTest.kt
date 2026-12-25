@@ -60,6 +60,25 @@ class SignInWindowTest {
         }
     }
 
+    /** Nobody would see it, and the page waits for the answer. */
+    @Test
+    fun anAlertInAnEmptyWindowKeepsNobodyWaiting() {
+        fetch.open(page("const w = window.open(''); w.alert('One moment'); w.location = '$start'"))
+        signIn()
+        assertReturned()
+    }
+
+    /** As a download does, or an answer without content. */
+    @Test
+    fun aLoadThatLeavesThePageLeavesItsEmptyWindow() {
+        site.serve("/nothing") { FixtureSite.Response(status = "204 No Content") }
+        fetch.open(
+            page("const w = window.open(''); location = '/nothing'; setTimeout(() => w.location = '$start', 1000)"),
+        )
+        signIn()
+        assertReturned()
+    }
+
     @Test
     fun aWindowThatGoesNowhereIsNoTab() {
         val left = "const told = setInterval(() => { if (w.closed) { clearInterval(told); fetch('/closed') } }, 100)"
@@ -86,6 +105,7 @@ class SignInWindowTest {
         fetch.open(site.page("/other", "Other", "Other"))
         val other = browser.tabs.value.activeTabId!!
         fetch.open(page("window.open('$start')"))
+        opener = browser.tabs.value.activeTabId
         fetch.tapPage(0.5f, 0.3f)
         fetch.awaitPage(account)
         fetch.leave()
@@ -116,6 +136,9 @@ class SignInWindowTest {
         assertStays()
     }
 
+    /** The tab of the page that [signIn] began in. */
+    private var opener: String? = null
+
     private val here get() = site.url("/")
     private val start get() = there("/start")
     private val account get() = there("/account")
@@ -142,6 +165,7 @@ class SignInWindowTest {
         site.page("/closing", "Closing", "Words<script>setTimeout(() => window.close(), 1000)</script>")
 
     private fun signIn() {
+        opener = browser.tabs.value.activeTabId
         val before = tabs.size
         fetch.tapPage(0.5f, 0.3f)
         fetch.awaitPage(account)
@@ -150,7 +174,7 @@ class SignInWindowTest {
     }
 
     private fun assertReturned() {
-        fetch.awaitPage(here)
+        fetch.await("the page is back") { browser.tabs.value.activeTabId == opener }
         fetch.await("the page has heard who it is") { fetch.page.title == "Hello ada" }
         fetch.awaitPageShows(GREEN)
         assertTrue("$tabs", tabs.none { it.url.startsWith(there("/")) })
