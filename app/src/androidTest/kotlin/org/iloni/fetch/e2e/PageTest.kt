@@ -70,8 +70,9 @@ class PageTest {
             site.page(
                 "/end",
                 "End",
-                "<p>Top</p><script>onload = () => scrollTo(0, 1e6)</script>",
-                style = "body { height: 3000px; background: #1E8C50 }",
+                // Text where the page ends up: without any in view, the engine never says that it has painted.
+                "<p>End</p><script>onload = () => scrollTo(0, 1e6)</script>",
+                style = "body { height: 3000px; background: #1E8C50 } p { position: absolute; top: 2600px }",
             ),
         )
         fetch.await("the page is at its end") { fetch.scrollY > 0 }
