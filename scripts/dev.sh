@@ -30,7 +30,7 @@ require_toolchain() {
 }
 
 # At most this many Fetch runs hold a slot at once by default, whatever the host's slot count:
-# one can take 10 GB with its Gradle and Kotlin daemons.
+# one can take 7 GB with its Gradle and Kotlin daemons.
 fetch_limit=2
 
 # Claims the first free slot of a pool on descriptor 9, waiting for one if need be. Waiters
@@ -753,9 +753,9 @@ never queues; it waits only for a build in progress in this checkout. e2e gives 
 it has built, and only then waits its turn for the emulator and for any other one to stop. It
 tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
 nobody queues, its emulator is installed and boots while the app builds.
-Before they join the queue they wait, for up to an hour, until there is memory for a build: 14 GB,
+Before they join the queue they wait, for up to an hour, until there is memory for a build: 11 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
-available. An emulator waits for 7 GB of its own. FETCH_BUILD_MEMORY_MB sets another amount for
+available. An emulator waits for 9 GB of its own. FETCH_BUILD_MEMORY_MB sets another amount for
 builds, and 0 turns both off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
