@@ -70,7 +70,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 ### Buttons on the bar
 
-Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
+The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
@@ -86,9 +86,9 @@ these, to be put anywhere on it.
   stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
   address. Unfolded, where the tab strip shows the tabs, the count can be added, and the menu has Show all tabs
   once a swipe up does something else (see *Gestures*). So the switcher is always a visible tap or two away **(default)**.
-- **A button on the bar is in the menu too**, in its usual place (see *The menu*), so every action can always be found
-  there, whatever the bar has room for. Only Back is not in the menu: it is on the bar or on the floating pill. Back
-  and Forward each leave that pill for the bar, and it goes once both have **(default)**.
+- **A button on the bar is in the menu too**, in its usual place (see *The menu*), so an action can always be found
+  there, whatever the bar has room for. Only Back and Forward are not in the menu: each is on the bar or on the floating
+  pill, which goes once both are on the bar **(default)**.
 - A button looks and reads as it does in the menu: dimmed where it does nothing, in the accent (the private accent
   in private tabs) for a bookmarked or pinned page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
@@ -170,24 +170,27 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 
 ### The menu
 
-The menu button opens every action on thick glass just over the bar, in groups by what they act on:
+The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone. They
+stand on tiles, in groups by what they act on:
 
 | Group | Holds |
 | --- | --- |
-| **The open page** | Forward, Reload (or Stop), Share and Bookmark as icons, then Find in page and Pin to new tab page as rows, then its site's Desktop site, Dark page and Site settings side by side |
-| **Library** | Bookmarks, History and Downloads side by side |
-| **Tabs** | New tab, Private tab and Close tab side by side, then Reopen closed tab, or Close private tabs in private browsing. Show all tabs comes first where the bar has no tab count (see *Buttons on the bar*) |
-| **Fetch** | Settings |
+| **The open page** | Reload (or Stop), Share, Bookmark and Pin on one card, each an icon over a word, then a short tile each for Find in page, Site settings, Desktop site and Dark page, two abreast |
+| **Library** | Bookmarks, History and Downloads, each a taller tile in a color of its own |
+| **New tabs** | New tab and Private tab, a short tile each. Show all tabs is over them where the bar has no tab count (see *Buttons on the bar*) |
+| **The foot** | Reopen tab (Close private tabs in private browsing), Close tab and Settings, small and quiet under a line |
 
-- **Everything is one tap away**: there is no second level. What stands side by side is an icon over its name; a switch
-  that is on is filled with the accent. Where its state comes from (the screen, Settings, a choice for the site) is read
-  out, and shown by Site settings beside it **(default)**.
+- **Everything is one tap away**: there is no second level.
+- **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
+- **A switch shows its state** under its name: On or Off, "for this site" where that is a choice for the site alone, or
+  Paused. One that is on has its icon on the accent. The full reason (the screen, Settings) is read out **(default)**.
+- **Color is for finding things**: only the library's tiles and what is on have any **(default)**.
 - **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
-  comes and goes is above what stays, and the tabs and Settings are always the nearest to the thumb **(default)**.
+  comes and goes is above what stays **(default)**.
 - **A new tab page has no page to act on**, so that group is left out, and the others are where they were **(default)**.
-- **In a short window** the menu scrolls, starting at its end, with the icons always in sight, and dissolves into the glass where there is more. With text larger than
-  1.3 times, or in a window narrower than 320 dp, what is side by side becomes rows **(default)**.
-- The bookmark star leaves the menu open, to show the change. Everything else closes it.
+- **In a short window** the menu scrolls, starting at its end, with the page's icons always in sight, and dissolves into the
+  glass where there is more. Where the text is too large for tiles they become cards of rows **(default)**.
+- The star and the pin leave the menu open, to show the change. Everything else closes it.
 
 ### Reopening a closed tab
 
@@ -199,13 +202,13 @@ rising out of the bar and sinking back into it by itself **(default)**. With red
   view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
   again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
   anew, as a suspended tab does **(default)**.
-- **The menu always has Reopen closed tab**, with the title of the one it would bring back, for the last 25 regular tabs
+- **The menu always has Reopen tab**, which reads out the title of the one it would bring back, for the last 25 regular tabs
   that the user closed, in the tab switcher too, once its undo is over. It brings them back one by one, the last one
   first, each on screen, and is dimmed when there is none. Once the pill is gone, they come back from their saved state **(default)**.
 - **A closed tab is closed** meanwhile: it is silent, not among the tabs and not saved. What brings it back is only in
   memory, so it is gone once Android or the user ends Fetch, and with Clear browsing data. Tabs that Back closed and new tab
   pages nothing was done with cannot be reopened **(default)**.
-- **Private tabs never come back**, and in private browsing the menu has Close private tabs in the row's place.
+- **Private tabs never come back**, and in private browsing the menu has Close private tabs in its place.
 - **Several closed in a row** come back one by one, the last one first, each with its own five seconds. The icon tells them apart.
 - **Where Back and Forward are not floating**, as on the new tab page or with both on the bar, it stands in their place. A new
   tab page that only took the place of the last tab goes again as that tab comes back.

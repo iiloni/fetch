@@ -101,6 +101,16 @@
     <string name="menu_downloads">Downloads</string>
     <string name="menu_find">Find in page</string>
     <string name="menu_settings">Settings</string>
+    <!-- Under the icons along the top of the menu -->
+    <string name="menu_bookmarked_short">Bookmarked</string>
+    <string name="menu_pin_short">Pin</string>
+    <string name="menu_pinned_short">Pinned</string>
+    <!-- A switch's state, under its name on a tile of the menu -->
+    <string name="menu_state_on">On</string>
+    <string name="menu_state_off">Off</string>
+    <string name="menu_state_on_site">On for this site</string>
+    <string name="menu_state_off_site">Off for this site</string>
+    <string name="menu_state_paused">Paused</string>
     <!-- A tile of the menu, beside "New tab" -->
     <string name="menu_new_private_tab_short">Private tab</string>
     <!-- Read out for a tile: its name, then where its state comes from -->

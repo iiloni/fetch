@@ -336,6 +336,11 @@ class FetchDriver : TestWatcher() {
 
     fun described(description: String): BySelector = By.pkg(context.packageName).desc(description)
 
+    /** Fetch's control whose description starts with [id], such as a tab's name after what a tap does with it. */
+    fun describedFrom(
+        @StringRes id: Int,
+    ): BySelector = By.pkg(context.packageName).descStartsWith(string(id))
+
     fun labelled(
         @StringRes id: Int,
     ): BySelector = labelled(string(id))

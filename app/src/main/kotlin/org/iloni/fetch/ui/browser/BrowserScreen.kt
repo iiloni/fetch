@@ -1532,7 +1532,7 @@ fun BrowserScreen(
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
-                    startsAtEnd = true,
+                    arrangement = MenuLayout.Tiles,
                 )
             }
             val textApps = rememberTextApps(hasSelection)

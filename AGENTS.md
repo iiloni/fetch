@@ -70,7 +70,7 @@ the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the E
 `PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, which is that pill again to edit, find and
 collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
 (`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which
-`NavigationPill` leaves out, while the menu has every action wherever its button is; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
+`NavigationPill` leaves out, while the menu has every action but those two wherever its button is; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
 (`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
 (spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
 drawn by `StandIns.kt` in the address's place, while `BarActivities` are the small media and download buttons before the address; `BarForm.roomFor` says which of the
@@ -132,10 +132,10 @@ fullscreen and picture-in-picture, and under the tab switcher and Settings), the
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
-its way out: a forward, reload or stop, share and bookmark-star row (`menuActions`) over `MenuGroup`s (`menuGroups` in `PageActions.kt`), each of
-`MenuBlock.Rows` and `MenuBlock.Tiles`, the latter three abreast, or rows too with large text (`hasRoomForTiles`): Find in page and Pin to new tab page (`rememberPinToggle`) over the site's
-Desktop site, Dark page (where each state comes from being read out, or shown in a row) and Site settings; Bookmarks, History and Downloads; New tab, New private tab and Close tab over
-Reopen closed tab (with that tab's title) or, in private browsing, Close private tabs; Settings. The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
+its way out: a card of captioned icons, reload or stop, share, bookmark and pin (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) laid out by
+`MenuLayout.Tiles`: `MenuBlock.Pairs` for Find in page, Site settings, Desktop site and Dark page, with their state (`BrowserAction.state`), `MenuBlock.Tiles` in a `hue` each for Bookmarks, History and
+Downloads, `Pairs` again for New tab and New private tab, and a `MenuBlock.Foot` of Reopen closed tab (with that tab's title read out) or, in private browsing, Close private tabs, then
+Close tab and Settings; with large text all are cards of rows (`roomForTiles`). The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
 Show all tabs) is above what stays, and a menu too tall for the window starts at its end; the
 Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets

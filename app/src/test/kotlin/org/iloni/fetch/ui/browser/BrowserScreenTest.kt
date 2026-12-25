@@ -785,15 +785,9 @@ class BrowserScreenTest {
     // Menu
 
     @Test
-    fun theMenuNavigatesAndSwitchesToTheDesktopSite() {
+    fun theMenuSwitchesToTheDesktopSite() {
         show()
-        load("https://one.example/")
         load("https://two.example/")
-        compose.runOnIdle { controller.goBack() }
-        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_FORWARD_TAG).performClick()
-        assertEquals("https://two.example/", session.state.value.url)
-
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         compose.onNodeWithTag(MENU_DESKTOP_TAG).performClick()
         assertTrue(session.state.value.desktopMode)

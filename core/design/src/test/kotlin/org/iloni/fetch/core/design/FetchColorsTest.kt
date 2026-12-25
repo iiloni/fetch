@@ -194,6 +194,31 @@ class FetchColorsTest {
         }
     }
 
+    /** The menu's tiles: plain, a switch that is on, and the library's, each in a group's color. */
+    @Test
+    fun tilesOnThickGlassKeepTheirTextAndIconsLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (glass in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    val ground = glass.compositeOver(page)
+                    for ((name, fill) in listOf("plain" to colors.glassFill, "on" to colors.accentSubtle)) {
+                        val tile = fill.compositeOver(ground)
+                        colors.assertPair(7f, colors.content, tile, "a name on a tile that is $name")
+                        val state = colors.onGlassFillMuted.compositeOver(tile)
+                        colors.assertPair(4.5f, state, tile, "a state on a tile that is $name")
+                        colors.assertPair(3f, colors.accent, tile, "an accent icon on a tile that is $name")
+                    }
+                    for (fill in colors.groups.fills) {
+                        val tile = colors.groups.tint(fill).compositeOver(ground)
+                        colors.assertPair(7f, colors.content, tile, "a name on a tinted tile")
+                        val chip = colors.groups.tint(fill).compositeOver(tile)
+                        colors.assertPair(3f, fill, chip, "an icon on a tinted tile")
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun privateSurfaceKeepsEveryTextRoleLegible() {
         for (colors in schemes) {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import org.iloni.fetch.browser.DesktopSiteState
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
+import org.iloni.fetch.core.design.FetchGroupColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
@@ -188,20 +190,23 @@ internal fun pageActions(
             label = stringResource(if (bookmarked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add),
             icon = if (bookmarked) FetchIcons.StarFilled else FetchIcons.Star,
             active = bookmarked,
+            shortLabel = stringResource(if (bookmarked) R.string.menu_bookmarked_short else R.string.action_bookmark),
         ),
         action(BarAction.PinPage, onClick = hooks.onTogglePin, enabled = onWeb).copy(
             label = stringResource(if (pinned) R.string.menu_unpin_page else R.string.menu_pin_page),
             icon = if (pinned) FetchIcons.PinFilled else FetchIcons.Pin,
             active = pinned,
+            shortLabel = stringResource(if (pinned) R.string.menu_pinned_short else R.string.menu_pin_short),
         ),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
-        action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
+        action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) })
+            .copy(shortLabel = stringResource(R.string.menu_new_private_tab_short)),
         action(
             BarAction.ReopenTab,
             onClick = hooks.onReopenTab,
             enabled = reopenable != null,
             detail = reopenable?.ifBlank { null },
-        ),
+        ).copy(shortLabel = stringResource(R.string.bar_reopen_tab)),
         action(BarAction.Bookmarks, onClick = { hooks.onOpenSheet(LibrarySheet.Bookmarks) }),
         action(BarAction.History, onClick = { hooks.onOpenSheet(LibrarySheet.History) }),
         hooks.onOpenDownloads?.let { action(BarAction.Downloads, onClick = it) },
@@ -217,7 +222,7 @@ internal fun pageActions(
                     desktopSite.isOverridden -> stringResource(R.string.menu_desktop_overridden)
                     else -> stringResource(R.string.menu_desktop_automatic)
                 },
-        ),
+        ).copy(state = switchState(page.desktopMode, desktopSite.isOverridden)),
         action(
             BarAction.DarkPage,
             onClick = controller::toggleDarkPage,
@@ -230,7 +235,7 @@ internal fun pageActions(
                     darkSite.isOverridden -> stringResource(R.string.menu_dark_page_overridden)
                     else -> stringResource(R.string.menu_dark_page_automatic)
                 },
-        ),
+        ).copy(state = switchState(darkSite.isDarkened, darkSite.isOverridden, darkSite.isPaused)),
         action(
             BarAction.SiteSettings,
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
@@ -239,6 +244,23 @@ internal fun pageActions(
         hooks.onOpenSettings?.let { open -> action(BarAction.Settings, onClick = { open(SettingsPage.First) }) },
     ).associateBy { it.id }
 }
+
+/** A site's switch in a few words: whether it is on, and whether that is a choice for this site alone. */
+@Composable
+private fun switchState(
+    isOn: Boolean,
+    isOverridden: Boolean,
+    isPaused: Boolean = false,
+): String =
+    stringResource(
+        when {
+            isPaused -> R.string.menu_state_paused
+            isOverridden && isOn -> R.string.menu_state_on_site
+            isOverridden -> R.string.menu_state_off_site
+            isOn -> R.string.menu_state_on
+            else -> R.string.menu_state_off
+        },
+    )
 
 /**
  * The menu being open, for its rows: each closes it first, and acts only once, since a second tap can
@@ -257,7 +279,7 @@ internal class MenuClosing(
     fun whileOpen(run: () -> Unit): () -> Unit = { if (isOpen()) run() }
 }
 
-/** The icon row along the top of the menu, about the open page; empty where there is none ([hasPageActions]). */
+/** The icons along the top of the menu, about the open page; empty where there is none ([hasPageActions]). */
 internal fun menuActions(
     actions: Map<BarAction, BrowserAction>,
     menu: MenuClosing,
@@ -266,10 +288,11 @@ internal fun menuActions(
     return MENU_ICONS.mapNotNull { actions[it] }.map { action ->
         MenuAction(
             label = action.label,
+            shortLabel = action.shortLabel,
             icon = action.icon,
-            // The star stays open, so the change shows on it.
+            // The star and the pin stay open, so the change shows on them.
             onClick =
-                if (action.id == BarAction.Bookmark) {
+                if (action.id == BarAction.Bookmark || action.id == BarAction.PinPage) {
                     menu.whileOpen(action.onClick)
                 } else {
                     menu.closing(action.onClick)
@@ -282,13 +305,14 @@ internal fun menuActions(
 }
 
 /**
- * The rest of the menu, grouped by what it acts on: the page and its site, the library, the tabs, then
- * Fetch itself. The menu stands on the bar, so a group's place depends only on what is below it: what
- * comes and goes is above what stays. An action is here whether or not it has a button on the bar, which
- * changes with the window and with what goes on beside the page, so nothing moves for that.
+ * The rest of the menu, grouped by what it acts on: the page and its site, the library, new tabs, then a
+ * foot with what is left. The menu stands on the bar, so a group's place depends only on what is below
+ * it: what comes and goes is above what stays. An action is here whether or not it has a button on the
+ * bar, which changes with the window and with what goes on beside the page, so nothing moves for that.
+ * Only Back and Forward are not: they float beside the bar whenever they are not on it.
  *
- * On a new tab page there is no page to act on, and its group is left out. The tab switcher is among
- * the tabs only where it [listsTabs]: a visible way there, should the bar have no tab count.
+ * On a new tab page there is no page to act on, and its group is left out. The tab switcher is over
+ * the new tabs only where the menu [listsTabs]: a visible way there, should the bar have no tab count.
  */
 @Composable
 internal fun menuGroups(
@@ -302,16 +326,18 @@ internal fun menuGroups(
         ids.mapNotNull { actions[it] }.map { action ->
             MenuItem(
                 label = action.label,
+                shortLabel = action.shortLabel,
                 icon = action.icon,
                 onClick = menu.closing(action.onClick),
                 enabled = action.enabled,
                 checked = action.checked,
                 tag = MENU_TAGS[action.id],
                 detail = action.detail,
+                state = action.state,
+                hue = MENU_HUES[action.id],
             )
         }
 
-    val privateTab = stringResource(R.string.menu_new_private_tab_short)
     val closeTab =
         MenuItem(
             label = stringResource(R.string.menu_close_tab),
@@ -321,7 +347,7 @@ internal fun menuGroups(
             tag = MENU_CLOSE_TAB_TAG,
         )
     // Private tabs never come back, so in private browsing the place is free for ending it.
-    val afterTabs =
+    val reopenOrEnd =
         if (tabs.isPrivate) {
             listOf(
                 MenuItem(
@@ -336,20 +362,16 @@ internal fun menuGroups(
         }
     return listOfNotNull(
         MenuGroup(
-            MenuBlock.Rows(items(BarAction.FindInPage, BarAction.PinPage)),
-            MenuBlock.Tiles(items(BarAction.DesktopSite, BarAction.DarkPage, BarAction.SiteSettings)),
+            MenuBlock.Pairs(
+                items(BarAction.FindInPage, BarAction.SiteSettings, BarAction.DesktopSite, BarAction.DarkPage),
+            ),
         ).takeIf { hasPageActions(actions) },
         MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
         MenuGroup(
-            MenuBlock.Rows(if (listsTabs) items(BarAction.Tabs) else emptyList()),
-            MenuBlock.Tiles(
-                items(BarAction.NewTab) +
-                    items(BarAction.NewPrivateTab).map { it.copy(shortLabel = privateTab) } +
-                    closeTab,
-            ),
-            MenuBlock.Rows(afterTabs),
+            MenuBlock.Pairs(if (listsTabs) items(BarAction.Tabs) else emptyList()),
+            MenuBlock.Pairs(items(BarAction.NewTab, BarAction.NewPrivateTab)),
         ),
-        items(BarAction.Settings).takeIf { it.isNotEmpty() }?.let { MenuGroup(MenuBlock.Rows(it)) },
+        MenuGroup(MenuBlock.Foot(reopenOrEnd + closeTab + items(BarAction.Settings))),
     )
 }
 
@@ -357,21 +379,27 @@ internal fun menuGroups(
 private fun hasPageActions(actions: Map<BarAction, BrowserAction>): Boolean =
     PAGE_ACTIONS.any { actions[it]?.enabled == true }
 
-private val MENU_ICONS = listOf(BarAction.Forward, BarAction.Reload, BarAction.Share, BarAction.Bookmark)
+private val MENU_ICONS = listOf(BarAction.Reload, BarAction.Share, BarAction.Bookmark, BarAction.PinPage)
 
 private val PAGE_ACTIONS =
     MENU_ICONS +
         listOf(
             BarAction.FindInPage,
-            BarAction.PinPage,
             BarAction.DesktopSite,
             BarAction.DarkPage,
             BarAction.SiteSettings,
         )
 
+/** The library's own colors, the only ones in the menu but the accent, so that it is found without reading. */
+private val MENU_HUES =
+    mapOf<BarAction, (FetchGroupColors) -> Color>(
+        BarAction.Bookmarks to { it.amber },
+        BarAction.History to { it.blue },
+        BarAction.Downloads to { it.green },
+    )
+
 private val MENU_TAGS =
     mapOf(
-        BarAction.Forward to MENU_FORWARD_TAG,
         BarAction.Reload to MENU_RELOAD_TAG,
         BarAction.Share to MENU_SHARE_TAG,
         BarAction.Bookmark to MENU_BOOKMARK_TAG,

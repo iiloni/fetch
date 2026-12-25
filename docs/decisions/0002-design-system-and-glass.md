@@ -258,13 +258,17 @@ scroll or a tap, is silent.
 **The overflow menu is one level, read from the bar up.** It had grown to thirteen rows of equal weight. Three ways
 to shorten it were weighed. Moving the per-site switches behind an entry of their own saves two rows, but makes each a tap
 longer. Taking out what has a button on the bar made every setup, and either side of a fold, a menu of its own to learn. So
-nothing is hidden and nothing leaves: `MenuGroup`s hold what acts on the same thing, and what comes in threes stands in
-`MenuBlock.Tiles`, an icon over a word, less than half the height of three rows. Rows remain for names too
-long for a tile and for a second line. The menu hangs from its bottom edge, on the bar, so a group's place depends
-only on those under it: what varies (the page's group, Show all tabs) goes above what does not, and a menu too
-tall for the window starts at its end. A tile has no fill of its own, so three of them read as one line, and only a switch that is on has one: the
-accent, under `onAccent`. **Revisit trigger:** a group of more than three, or a
-fifth group; then let the user hide or reorder entries rather than add a level.
+nothing is hidden and nothing leaves for being on the bar: `MenuGroup`s hold what acts on the same thing, and the menu
+hangs from its bottom edge, on the bar, so a group's place depends only on those under it. What varies (the page's group,
+Show all tabs) goes above what does not, and a menu too tall for the window starts at its end.
+
+Its look is that of Throw's navigation drawer. A first version, icons over words straight on the glass between
+lines, was as short, but everything in it weighed the same. Here a tile's size, fill and color say how much it matters:
+`MenuBlock.Tiles` are tall and washed in a group color (the library), `Pairs` short and a shade off the glass
+(`glassFill`), and `Foot` has no fill and muted words. Room takes the place of lines, the icon of every tile stands on a small square, and
+corners are concentric with the menu's. Muted text on a fill would fall under 4.5:1 over a black page, so a switch's
+state is in `onGlassFillMuted`. The menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a
+fifth group, or a fifth thing in the page's; then let the user hide or reorder entries rather than add a level.
 
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
 out as down (`SwipeAway`). A sheet follows the finger one to one, fading with the distance, and is

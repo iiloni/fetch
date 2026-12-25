@@ -143,6 +143,10 @@ data class FetchColors(
     val glassThickTint: Color,
     /** Either glass when nothing is blurred behind it: crisp and nearly opaque. */
     val glassFallbackTint: Color,
+    /** What stands on thick glass as a tile of its own, a shade off it. */
+    val glassFill: Color,
+    /** Secondary text on [glassFill], where [contentMuted] would be too faint over some pages. */
+    val onGlassFillMuted: Color,
     /** The hairline around glass. */
     val glassBorder: Color,
     /** The 1 dp specular line along glass's top inside edge. */
@@ -181,6 +185,8 @@ val LightFetchColors =
         glassTint = FetchPalette.SurfaceLight.copy(alpha = 0.72f),
         glassThickTint = FetchPalette.SurfaceLight.copy(alpha = 0.88f),
         glassFallbackTint = FetchPalette.SurfaceLight.copy(alpha = 0.94f),
+        glassFill = FetchPalette.InkLight.copy(alpha = 0.05f),
+        onGlassFillMuted = FetchPalette.InkLight.copy(alpha = 0.78f),
         glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassHighlight = Color.White.copy(alpha = 0.9f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
@@ -220,6 +226,8 @@ val DarkFetchColors =
         glassTint = FetchPalette.SurfaceDark.copy(alpha = 0.78f),
         glassThickTint = FetchPalette.SurfaceDark.copy(alpha = 0.90f),
         glassFallbackTint = FetchPalette.SurfaceDark.copy(alpha = 0.94f),
+        glassFill = FetchPalette.InkDark.copy(alpha = 0.07f),
+        onGlassFillMuted = FetchPalette.InkDark.copy(alpha = 0.78f),
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.10f),
         glassHighlight = Color.White.copy(alpha = 0.08f),
         glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),

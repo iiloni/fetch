@@ -285,7 +285,7 @@ class ReopenPillScreenTest {
         open("One", "Two", "Three")
         val two = tabs.tabs[1].id
         openMenu()
-        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).performScrollTo().assertIsNotEnabled()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         compose.runOnUiThread {
@@ -298,15 +298,15 @@ class ReopenPillScreenTest {
 
         openMenu()
         compose
-            .onNode(hasText("Reopen closed tab"))
+            .onNodeWithTag(MENU_REOPEN_TAB_TAG)
             .performScrollTo()
             .assertIsEnabled()
-            .assert(hasText("Two"))
+            .assertContentDescriptionEquals("Reopen closed tab, Two")
             .performClick()
         compose.waitForIdle()
         assertEquals("on screen, though it closed behind another", two, tabs.activeTabId)
         openMenu()
-        compose.onNode(hasText("Reopen closed tab")).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).performScrollTo().assertIsNotEnabled()
     }
 
     @Test
@@ -335,7 +335,7 @@ class ReopenPillScreenTest {
         compose.runOnUiThread { controller.closeTab(two!!) }
         compose.waitForIdle()
         openMenu()
-        compose.onNode(hasText("Reopen closed tab")).assertIsEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsEnabled()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         compose.onNodeWithTag(barButtonTag(BarAction.ReopenTab)).assertIsEnabled().performClick()
