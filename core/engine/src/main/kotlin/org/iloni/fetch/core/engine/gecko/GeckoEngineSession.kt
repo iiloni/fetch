@@ -575,9 +575,12 @@ internal class GeckoEngineSession(
                 // The surface went away while its pixels were read.
                 null
             } ?: return null
+        val background = pageSideColor(edges.topArea, SAMPLE_WIDTH_PX) ?: return null
+        // What shows beside the page until it is laid out again, should it come back in a larger window.
+        session.compositorController.clearColor = background
         return PageEdgeColors(
             top = pageBackgroundColor(edges.top) ?: return null,
-            background = pageSideColor(edges.topArea, SAMPLE_WIDTH_PX) ?: return null,
+            background = background,
             bottom = pageBackgroundColor(edges.bottom) ?: return null,
         )
     }

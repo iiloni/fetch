@@ -43,6 +43,9 @@ pages).
   frames, passing over the engine's flat blank ones.
 - `TextureSurface` takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s. It keeps GeckoView
   from taking it up again on every frame, which left pages black after coming back.
+- `FetchGeckoView.clearToPageColor` reads the page's background off the `TextureView` just before its surface grows, and has the engine
+  clear to it. GeckoView's own clear color is white, which showed beside a dark page after a fold until it was laid out again. For a
+  fold while the window is hidden, when there is no frame to read, `samplePageEdgeColors` sets it as well.
 - `EngineScroll.placements` tell a page put at a position from one scrolled there. They leave the bar expanded.
 - Pictures: a session captures thumbnails, and with `captureFrame` the frame on screen, without having the engine draw.
 - `samplePageEdgeColors` reads the colors behind the top and bottom of the page, from strips read back from the render view. `pageBackgroundColor` takes each one's most

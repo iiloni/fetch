@@ -42,6 +42,9 @@ import org.junit.runner.Description
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
@@ -405,6 +408,35 @@ class FetchDriver : TestWatcher() {
         return PAGE_POINTS.all { (x, y) ->
             screen.getPixel((screen.width * x).toInt(), (screen.height * y).toInt()).isCloseTo(color)
         }
+    }
+
+    /**
+     * Fails if any of the places [pageShows] looks at was plain white at any time during [action], as
+     * far as screenshots taken one after the other tell.
+     */
+    fun neverShowsWhite(action: () -> Unit) {
+        val whites = AtomicInteger()
+        val isOver = AtomicBoolean()
+        val camera =
+            thread(name = "camera") {
+                while (!isOver.get()) {
+                    // None can be taken at the moment the display changes.
+                    val shot = instrumentation.uiAutomation.takeScreenshot() ?: continue
+                    val screen = shot.copy(Bitmap.Config.ARGB_8888, false)
+                    val isWhite =
+                        PAGE_POINTS.any { (x, y) ->
+                            screen.getPixel((screen.width * x).toInt(), (screen.height * y).toInt()) == Color.WHITE
+                        }
+                    if (isWhite) whites.incrementAndGet()
+                }
+            }
+        try {
+            action()
+        } finally {
+            isOver.set(true)
+            camera.join()
+        }
+        if (whites.get() > 0) throw AssertionError("The page showed white in ${whites.get()} screenshots. $page")
     }
 
     fun awaitPageShows(color: Int) = await("the page is drawn in #%06X".format(color and 0xFFFFFF)) { pageShows(color) }

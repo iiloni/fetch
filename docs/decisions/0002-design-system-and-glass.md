@@ -78,6 +78,12 @@ paint, by the tab's last picture when it was taken in the same layout and by the
 background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
 color, and a `TextureView` ignores part of it.
 
+**A page given more room shows its own background there, not a cover.** After a fold, a turn or in a
+split screen the engine first draws the page as it was laid out before, and clears the rest of its
+surface, to white by default (FET-128). A cover would hide a page that is there and make every fold
+blink, so the engine is told to clear to the page's background, read back just before the surface
+grows.
+
 **A tab switch hands one live page over to the next.** Each session is shown by a view of its
 own, whose surface is empty until the engine's first frame in it, for a loaded tab too, which
 flashed the background on every switch. So the last tab's view stays up, untouchable, until the

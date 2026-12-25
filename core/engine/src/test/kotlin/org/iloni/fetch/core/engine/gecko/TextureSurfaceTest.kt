@@ -73,6 +73,30 @@ class TextureSurfaceTest {
     }
 
     @Test
+    fun theEngineIsReadiedOnlyForASurfaceThatGrowsUnderThePage() {
+        val surface =
+            TextureSurface(gecko, onFrame = {}, onLost = {}, onGrowing = { gecko.calls += "growing" })
+        surface.onSurfaceTextureAvailable(texture, 100, 200)
+        surface.onSurfaceTextureSizeChanged(texture, 150, 200)
+        surface.onSurfaceTextureSizeChanged(texture, 140, 200)
+        surface.onSurfaceTextureSizeChanged(texture, 90, 210)
+        surface.onHidden()
+        surface.onSurfaceTextureSizeChanged(texture, 300, 300)
+        assertEquals(
+            listOf(
+                "available 100x200",
+                "growing",
+                "size 150x200",
+                "size 140x200",
+                "growing",
+                "size 90x210",
+                "destroyed",
+            ),
+            gecko.calls,
+        )
+    }
+
+    @Test
     fun aFrameLeftFromBeforeTheWindowWasHiddenDoesNotCount() {
         surface.onSurfaceTextureAvailable(texture, 100, 200)
         surface.onHidden()
