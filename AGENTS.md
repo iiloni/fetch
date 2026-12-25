@@ -402,7 +402,10 @@ Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, an
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). A link that asks for a new tab
 gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked, from a session that
-`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it. Sessions save and
+`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it.
+One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
+`EngineSessionState.isCloseRequested` is a page's `window.close()`, which `BrowserController` heeds only from such a window (`LiveTab.isPagesWindow`,
+until the user types an address in it), going back to its opener; an opener is not suspended while its window is kept open. Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:

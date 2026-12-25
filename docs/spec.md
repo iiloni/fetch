@@ -381,6 +381,16 @@ searches for, and links other apps send, are the user's own.
 
 - **A link that asks for a new tab** loads in it exactly as the page asked, a form's contents and `noreferrer` included. A
   window a page opens can answer the page, as sign-ins use.
+- **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
+  back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
+  another app sent, a kept preview, or a tab that came back after a restart or being suspended. Typing an address in a
+  window a page opened makes it theirs too.
+- **A window opened empty**, as sites do while they work out where to send it, is a tab once it has an address. One that has
+  none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
+  the web or to an app, and what a page writes into it itself is not shown.
+- **In a preview** a page's window opens in the preview itself, in place of the page, so a sign-in there cannot report back: **Open as
+  tab** first **(default)**.
 - **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
   the other site may learn the page's site, though never its address unless the page allows it **(default)**. The same goes for a
   link for a new tab inside a preview.
@@ -664,7 +674,8 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   promise it **(default)**.
 - **Background tabs** are suspended when Android asks for memory back or Fetch leaves the
   screen, and reopen where they were when next shown. The active tab and tabs with media never
-  are **(default)**.
+  are **(default)**. A page that opened a window stays open as long as the window does, so that a sign-in finds it again
+  after a trip to a password manager.
 - **Passwords and passkeys** go through Android Autofill and Credential Manager, so the
   user's own manager (Bitwarden, Google Password Manager) fills logins and passkeys. Fetch
   keeps no password store of its own. A manager that only trusts known browsers with

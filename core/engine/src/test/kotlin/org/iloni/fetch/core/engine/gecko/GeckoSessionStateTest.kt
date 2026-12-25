@@ -144,6 +144,39 @@ class GeckoSessionStateTest {
     }
 
     @Test
+    fun anEmptyWindowNeedsTheUsersTouch() {
+        for (uri in listOf("", "about:blank")) {
+            fun decide(gesture: Boolean) =
+                loadDecision(
+                    LinkRequest(uri, target = NavigationDelegate.TARGET_WINDOW_NEW, hasUserGesture = gesture),
+                    ExternalApps.None,
+                )
+            assertEquals(uri, LoadDecision.OpenEmptyWindow, decide(gesture = true))
+            assertEquals("a pop-up", LoadDecision.Deny, decide(gesture = false))
+        }
+    }
+
+    @Test
+    fun anEmptyWindowGoesToTheWebAlone() {
+        for (gesture in listOf(true, false)) {
+            fun decide(uri: String) = emptyWindowDecision(LinkRequest(uri, hasUserGesture = gesture), ExternalApps.None)
+            // The answer may take longer than the user's touch counts.
+            assertEquals(LoadDecision.OpenInNewTab("https://example.com/"), decide("https://example.com/"))
+            assertEquals("still empty", LoadDecision.Allow, decide("about:blank"))
+            val documents =
+                listOf(
+                    "file:///sdcard/x.html",
+                    "data:text/html,<h1>hi",
+                    "javascript:alert(1)",
+                    "about:config",
+                    "blob:https://example.com/1",
+                )
+            for (uri in documents) assertEquals(uri, LoadDecision.Deny, decide(uri))
+            assertEquals("no app takes it", LoadDecision.Deny, decide("mailto:me@example.com"))
+        }
+    }
+
+    @Test
     fun onlyTopLevelPagesOfRegularSessionsAreVisits() {
         val top = HistoryDelegate.VISIT_TOP_LEVEL
         val url = "https://example.com/"
