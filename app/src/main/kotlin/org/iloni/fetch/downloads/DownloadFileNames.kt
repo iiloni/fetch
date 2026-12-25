@@ -31,27 +31,68 @@ fun sanitizeFileName(
     types: FileTypes = FileTypes.Android,
 ): String {
     val lastSegment = raw.substringAfterLast('/').substringAfterLast('\\')
-    val cleaned =
-        buildString {
-            for (char in lastSegment) {
-                when {
-                    char.code < 0x20 || char.code == 0x7f -> Unit
-
-                    // Bidirectional overrides and other invisible marks could disguise the extension.
-                    Character.getType(char) == Character.FORMAT.toInt() -> Unit
-
-                    char in RESERVED -> append('_')
-
-                    else -> append(char)
-                }
-            }
-        }.trim { it.isWhitespace() || it == '.' }
-    var name = cleaned.ifEmpty { DownloadRequest.FALLBACK_FILE_NAME }
+    var name = cleaned(lastSegment).ifEmpty { DownloadRequest.FALLBACK_FILE_NAME }
     if (extensionOf(name) == null && mimeType != DownloadRequest.DEFAULT_MIME_TYPE) {
         types.extensionFor(mimeType)?.let { name = "$name.$it" }
     }
     return truncate(name)
 }
+
+/**
+ * The name a file called [current] gets when the user types [typed] for it, made as safe as [sanitizeFileName]
+ * does, or null if nothing is left to call it. It keeps its extension unless the user typed another: a number or
+ * several words after a dot ("Report 1.2", "Dr. No") are more of the name.
+ */
+fun renamedFileName(
+    typed: String,
+    current: String,
+): String? {
+    val extension = typeOf(current)
+    val name = cleaned(typed.replace('/', '_').replace('\\', '_'))
+    // ".pdf" is what is left of a name that was taken out.
+    val isOnlyExtension = typed.trim().startsWith('.') && name.equals(extension, ignoreCase = true)
+    if (name.isEmpty() || isOnlyExtension) return null
+    val chosen = extensionOf(name)
+    val isNumbered = extension?.all(Char::isDigit) == true
+    val isMeant =
+        chosen != null &&
+            (
+                chosen.equals(extension, ignoreCase = true) ||
+                    (chosen.none(Char::isWhitespace) && (isNumbered || !chosen.all(Char::isDigit)))
+            )
+    return truncate(if (extension == null || isMeant) name else "$name.$extension")
+}
+
+/**
+ * The extension of [name] if it is one, and not more of the name ("Dr. No", "Report 1.2"). The parts of a split
+ * archive are numbered in three digits: "backup.001".
+ */
+private fun typeOf(name: String): String? =
+    extensionOf(name)?.takeUnless { it.any(Char::isWhitespace) || (it.length != 3 && it.all(Char::isDigit)) }
+
+/** How much of [name] comes before what tells its type: the part to type over in a new name. */
+internal fun baseLengthOf(name: String): Int {
+    val extension = typeOf(name) ?: return name.length
+    // "backup.tar.gz" is one type in two parts.
+    return name.dropLast(extension.length + 1).let { if (it.length > TAR.length) it.removeSuffix(TAR) else it }.length
+}
+
+/** [text] without what cannot or should not be in a file's name. May be empty. */
+private fun cleaned(text: String): String =
+    buildString {
+        for (char in text) {
+            when {
+                char.code < 0x20 || char.code == 0x7f -> Unit
+
+                // Bidirectional overrides and other invisible marks could disguise the extension.
+                Character.getType(char) == Character.FORMAT.toInt() -> Unit
+
+                char in RESERVED -> append('_')
+
+                else -> append(char)
+            }
+        }
+    }.trim { it.isWhitespace() || it == '.' }
 
 /**
  * The type to record for a file: the response's, unless it only said "binary", in which case
@@ -99,4 +140,5 @@ private fun truncate(name: String): String {
 /** Leaves room under the common 255-byte limit for the system's " (1)" on a duplicate. */
 const val MAX_FILE_NAME_BYTES = 200
 private const val MAX_EXTENSION_BYTES = 16
+private const val TAR = ".tar"
 private val RESERVED = setOf('"', '*', ':', '<', '>', '?', '|')

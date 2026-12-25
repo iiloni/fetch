@@ -13,6 +13,10 @@
     <string name="library_pull_out">Pull out</string>
     <string name="library_close">Close</string>
 
+    <!-- Groups in a list by time, along with history_today, history_yesterday and history_earlier. -->
+    <string name="library_last_7_days">Last 7 days</string>
+    <string name="library_last_30_days">Last 30 days</string>
+
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_add">Add bookmark</string>
     <string name="bookmarks_edit">Edit bookmark</string>

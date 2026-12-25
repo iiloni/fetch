@@ -7,6 +7,8 @@ import android.provider.MediaStore
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
@@ -14,6 +16,8 @@ import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.downloads.DownloadItem
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -26,6 +30,7 @@ class DownloadTest {
     private val site = FixtureSite()
     private val fetch = FetchDriver()
     private val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
@@ -53,6 +58,90 @@ class DownloadTest {
     /** The engine ends this one like a whole file, so it is for Fetch to notice. */
     @Test
     fun aDownloadCutOffWithoutTheEngineNoticingFailsToo() = isCutOff(protocol = "HTTP/1.0")
+
+    /** What only the real MediaStore shows: which file changes its name, what it does about one that is taken, and what goes. */
+    @Test
+    fun renamingAndDeletingChangeTheFileAndNoOtherApps() {
+        val base = name.removeSuffix(".bin")
+        val theirs = "$base-theirs.bin"
+        val similar = "$base-new-2.bin"
+        // As another app would, without Fetch owning them.
+        listOf(theirs, similar).forEach { device.executeShellCommand("cp /system/etc/hosts $FOLDER/$it") }
+        assertEquals(setOf(theirs, similar), listed().toSet())
+        download(announcedLength = contents.size)
+        openList()
+
+        rename(name, "$base-new")
+        assertEquals("the extension stays", "$base-new.bin", items().single().fileName)
+        assertHasContents("$base-new.bin")
+        assertEquals("under one name", emptyList<String>(), listed().filter { it == name })
+
+        // Taken by a file Fetch cannot see: it gets a number, and theirs is left as it was.
+        rename("$base-new.bin", theirs)
+        val numbered = items().single().fileName
+        assertNotEquals(theirs, numbered)
+        assertTrue("$numbered is numbered", numbered.startsWith("$base-theirs") && numbered.endsWith(".bin"))
+        assertHasContents(numbered)
+
+        rename(numbered, "$base-new.txt")
+        assertEquals("another extension, as typed", "$base-new.txt", items().single().fileName)
+        assertHasContents("$base-new.txt")
+
+        rename("$base-new.txt", "$base-NEW.txt")
+        assertEquals("in capitals, with itself in the way", "$base-NEW.txt", items().single().fileName)
+        assertHasContents("$base-NEW.txt")
+        rename("$base-NEW.txt", "$base-new.txt")
+
+        // Renamed in another app: still the file Fetch saved, by its size and when it was made.
+        device.executeShellCommand("mv $FOLDER/$base-new.txt $FOLDER/$base-moved.txt")
+        assertTrue("$base-moved.txt" in listed())
+        fetch.tap(fetch.described("More options for $base-new.txt"))
+        fetch.tap(fetch.labelled(R.string.downloads_delete))
+        fetch.awaitShown(fetch.labelled("Delete $base-new.txt?"))
+        assertTrue("still there while the user is asked", "$base-moved.txt" in listed())
+        fetch.tap(fetch.labelled(R.string.downloads_delete))
+        fetch.await("the entry is gone") { items().isEmpty() }
+
+        assertEquals("only theirs are left", setOf(theirs, similar), listed().toSet())
+        for (file in listOf(theirs, similar)) {
+            assertEquals("$file is as it was", size("/system/etc/hosts"), size("$FOLDER/$file"))
+            device.executeShellCommand("rm $FOLDER/$file")
+        }
+    }
+
+    private fun openList() {
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.downloads_title))
+        fetch.awaitShown(fetch.described("More options for $name"))
+    }
+
+    private fun rename(
+        from: String,
+        typed: String,
+    ) {
+        fetch.tap(fetch.described("More options for $from"))
+        fetch.tap(fetch.labelled(R.string.downloads_rename))
+        fetch.awaitShown(fetch.labelled(R.string.downloads_rename_title))
+        val field = By.clazz("android.widget.EditText").focused(true)
+        fetch.await("the field has the cursor") { device.hasObject(field) }
+        fetch.await("the field takes the name") { device.findObject(field)?.let { it.text = typed } != null }
+        // The dialog moves up for it, and a tap where it was would close it.
+        fetch.awaitKeyboard()
+        fetch.tap(fetch.labelled(R.string.downloads_rename))
+        fetch.await("$from is renamed") { items().single().fileName != from }
+    }
+
+    /** The files in the folder that this test has to do with, as the shell sees them, whoever's they are. */
+    private fun listed(): List<String> =
+        device.executeShellCommand("ls -1 $FOLDER").lines().filter { it.startsWith(name.removeSuffix(".bin")) }
+
+    private fun size(path: String): Long = device.executeShellCommand("stat -c %s $path").trim().toLong()
+
+    private fun assertHasContents(name: String) {
+        assertTrue("$name is in ${listed()}", name in listed())
+        val uri = checkNotNull(items().single().destinationUri).toUri()
+        assertArrayEquals(contents, resolver.openInputStream(uri)?.use { it.readBytes() })
+    }
 
     private fun isCutOff(protocol: String) {
         val item = download(announcedLength = contents.size * 2, protocol = protocol)
@@ -103,5 +192,9 @@ class DownloadTest {
             .query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(column), query, null)
             ?.use { rows -> generateSequence { if (rows.moveToNext()) rows.getString(0) else null }.toList() }
             .orEmpty()
+    }
+
+    private companion object {
+        const val FOLDER = "/sdcard/Download"
     }
 }

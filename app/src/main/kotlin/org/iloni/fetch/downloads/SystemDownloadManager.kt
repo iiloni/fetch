@@ -4,6 +4,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import java.io.FileNotFoundException
 
 /** Where a system download stands. [Missing] means the system no longer knows it. */
 enum class SystemDownloadState { Pending, Running, Paused, Successful, Failed, Missing }
@@ -19,7 +20,7 @@ data class SystemDownloadInfo(
 
 /**
  * Android's `DownloadManager`, for the downloads earlier versions of Fetch handed to it: they
- * finish, cancel and open as they did. Fetch saves new ones itself ([DownloadStorage]). An
+ * finish, cancel and open as they did, and can be deleted. Fetch saves new ones itself ([DownloadStorage]). An
  * interface so the bookkeeping around it ([FetchDownloadManager]) is tested without the system
  * service. Every call is a blocking IPC to the downloads provider: call it off the main thread.
  */
@@ -27,8 +28,13 @@ interface SystemDownloadManager {
     /** Where each of [ids] stands; an id the system forgot is [SystemDownloadState.Missing]. */
     fun query(ids: Collection<Long>): Map<Long, SystemDownloadInfo>
 
-    /** Cancels a download, deleting what it saved. Never call it for a finished download. */
-    fun remove(id: Long)
+    /**
+     * Has the system forget a download and deletes what it saved, a finished file too. False if it knew none.
+     */
+    fun remove(id: Long): Boolean
+
+    /** Whether the finished download's file is still there. */
+    fun hasFile(id: Long): Boolean
 
     /** A `content://` address another app can be granted to read the finished file, or null. */
     fun fileUri(id: Long): Uri?
@@ -54,9 +60,15 @@ class AndroidSystemDownloadManager(
         return ids.associateWith { found[it] ?: SystemDownloadInfo(SystemDownloadState.Missing) }
     }
 
-    override fun remove(id: Long) {
-        manager.remove(id)
-    }
+    override fun remove(id: Long): Boolean = manager.remove(id) > 0
+
+    override fun hasFile(id: Long): Boolean =
+        try {
+            manager.openDownloadedFile(id).close()
+            true
+        } catch (_: FileNotFoundException) {
+            false
+        }
 
     override fun fileUri(id: Long): Uri? = manager.getUriForDownloadedFile(id)
 

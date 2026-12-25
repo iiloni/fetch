@@ -49,8 +49,9 @@ internal data class PageCoverState(
 /**
  * The cover for the page of [tabId], shown until [page] has painted and is in the surface that
  * shows it ([surfacePainted]), or while it is still [opening] (on its way, but without an
- * address yet). A page that finishes loading without ever painting is uncovered soon after. Without
- * [pictures] the cover is Fetch's background alone.
+ * address yet). A page that finishes loading without ever painting is uncovered soon after; if it never
+ * came, only the picture goes, as what the session shows then is not that page. Without [pictures] the cover is
+ * Fetch's background alone.
  */
 @Composable
 internal fun rememberPageCover(
@@ -75,7 +76,7 @@ internal fun rememberPageCover(
         }
         gaveUp = true
     }
-    val visible = unpainted && !gaveUp
+    val visible = unpainted && (!gaveUp || page.isAwaited)
     var picture by remember(tabId) { mutableStateOf<ImageBitmap?>(null) }
     var looked by remember(tabId) { mutableStateOf(false) }
     LaunchedEffect(tabId, visible) {
@@ -83,7 +84,7 @@ internal fun rememberPageCover(
         picture = tabId?.let { pictures?.load(it) }
         looked = true
     }
-    return PageCoverState(tabId, visible, picture, isSettled = looked || !visible)
+    return PageCoverState(tabId, visible, picture.takeUnless { gaveUp }, isSettled = looked || !visible)
 }
 
 @Composable

@@ -15,7 +15,55 @@
     <string name="downloads_subtitle">%1$s · %2$s</string>
     <string name="downloads_private">Private</string>
     <string name="downloads_cancel_one">Cancel downloading %1$s</string>
+    <!-- Only for one that came to nothing, and so has no file to delete. -->
+    <string name="downloads_remove">Remove from the list</string>
     <string name="downloads_remove_one">Remove %1$s from the list</string>
+    <string name="downloads_more_one">More options for %1$s</string>
+    <string name="downloads_select">Select downloads</string>
+    <string name="downloads_share">Share</string>
+    <string name="downloads_share_selected">Share selected files</string>
+    <!-- The title of Android's share sheet, which shows the files themselves. -->
+    <string name="downloads_share_chooser">Share</string>
+    <string name="downloads_share_none">No app can take this</string>
+    <string name="downloads_share_limit">Only the first %1$d files can be shared at once</string>
+    <plurals name="downloads_share_missing">
+        <item quantity="one">%1$d file is no longer in Downloads</item>
+        <item quantity="other">%1$d files are no longer in Downloads</item>
+    </plurals>
+    <string name="downloads_rename">Rename</string>
+    <string name="downloads_rename_title">Rename file</string>
+    <!-- Under the field, when the name is not quite what was typed: %1$s is the file's name to be. -->
+    <string name="downloads_rename_result">The file will be called %1$s</string>
+    <string name="downloads_rename_taken">Another file has this name</string>
+    <string name="downloads_rename_failed">Could not rename this file</string>
+    <!-- The name was taken, and got a number. -->
+    <string name="downloads_renamed_as">That name was taken, so the file is called %1$s</string>
+    <string name="downloads_delete">Delete</string>
+    <string name="downloads_delete_selected">Delete selected downloads</string>
+    <string name="downloads_delete_title_one">Delete %1$s?</string>
+    <plurals name="downloads_delete_title">
+        <item quantity="one">Delete %1$d file?</item>
+        <item quantity="other">Delete %1$d files?</item>
+    </plurals>
+    <plurals name="downloads_delete_body">
+        <item quantity="one">The file is deleted from this device, not only from the list. This cannot be undone.</item>
+        <item quantity="other">The files are deleted from this device, not only from the list. This cannot be undone.</item>
+    </plurals>
+    <!-- Selected along with files: failed and cancelled downloads. -->
+    <plurals name="downloads_delete_others">
+        <item quantity="one">%1$d download without a file leaves the list too.</item>
+        <item quantity="other">%1$d downloads without a file leave the list too.</item>
+    </plurals>
+    <string name="downloads_delete_failed_one">Could not delete %1$s</string>
+    <plurals name="downloads_delete_failed">
+        <item quantity="one">Could not delete %1$d file</item>
+        <item quantity="other">Could not delete %1$d files</item>
+    </plurals>
+    <string name="downloads_delete_missing_one">Fetch could not find %1$s, and only took it off the list</string>
+    <plurals name="downloads_delete_missing">
+        <item quantity="one">Fetch could not find %1$d file, and only took it off the list</item>
+        <item quantity="other">Fetch could not find %1$d files, and only took them off the list</item>
+    </plurals>
     <string name="downloads_open_failed">No app can open this file</string>
     <string name="downloads_file_missing">This file is no longer in Downloads</string>
 

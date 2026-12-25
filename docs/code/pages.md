@@ -10,6 +10,8 @@ status bar and bottom edge).
 - `BrowserScreen` shows the active tab's page through `EngineSurface`.
 - `PageCover` lies over it until its session has painted and its surface shows it: the tab's last picture, if taken in the same
   layout, or Fetch's background. So the engine's blank colors never show.
+- It stays, without the picture, over a session whose page never came (`EngineSessionState.isAwaited`). The controller drops the tab's
+  picture once the tab is at another address without a page.
 - A page given more room (a fold, a turn, a split screen) stays in sight without the cover. Until it is laid out again, the room it
   does not reach yet is in its own background color ([engine.md](engine.md), `clearToPageColor`).
 

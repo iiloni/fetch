@@ -17,6 +17,8 @@ dock) and 0003 (sheets at the side).
     of reach at once.
   - `rowMotion` moves rows, and `StartsAtTop` is for a new search.
   - `RowFocus` hands keyboard and TalkBack focus on from a deleted row.
+- `LibraryPeriods.kt` groups rows by how long ago they were (`groupByPeriod`), anew as a day begins. Each list names the periods it uses.
+- `SwipeRow` lets a row be swiped to either side for a `SwipeAction`. `SwipeReveal`, the tile that grows behind it, is History's too.
 
 ## At the side in the Expanded tier
 
@@ -40,6 +42,13 @@ dock) and 0003 (sheets at the side).
 
 ## Downloads
 
-`DownloadsSheet` lists downloads with size, status and progress. Progress is read by the row it is for, so the list is not composed again
-as bytes arrive. It checks off one that finishes in sight, opens finished files and cancels or removes entries. What saves them is in
-[downloads.md](downloads.md).
+In `ui/downloads`:
+
+- `DownloadsSheet` lists downloads with size, status and progress. Progress is read by the row it is for (`DownloadRowActions.live`), so the list is not
+  composed again as bytes arrive. It checks off one that finishes in sight. It also keeps which rows are swiped out and which dialog is open, by id: each is
+  shown for what is in the list by then.
+- `ManageDownloads.kt` has what can be done to them (`DownloadActions`), the share sheet's intent and what is said when something goes wrong.
+- `DownloadDialogs.kt` asks before deleting and for a new name. `DownloadSelection.kt` has the header and the bar while several are being selected, over
+  `ItemSelection` (`ui/`), which the tab switcher shares.
+
+What saves, deletes and renames the files is in [downloads.md](downloads.md).

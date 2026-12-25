@@ -5,11 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,153 +13,46 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
+import org.iloni.fetch.ui.BulkAction
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.ItemSelection
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 
-/**
- * The tab switcher's selection mode: [isActive] from [start] to [end], with the tabs chosen meanwhile,
- * which may be none. It may still name a tab that has closed since.
- */
-@Stable
-class TabSelection {
-    private var chosen by mutableStateOf<Set<String>?>(null)
-    private var drag by mutableStateOf<Drag?>(null)
-
-    val isActive: Boolean get() = chosen != null
-
-    /** A finger still holds what it chose, and chooses more as it moves. */
-    val isDragging: Boolean get() = drag != null
-
-    operator fun contains(tabId: String): Boolean = chosen?.contains(tabId) == true
-
-    fun start(tabIds: Collection<String> = emptyList()) {
-        chosen = tabIds.toSet()
-    }
-
-    /**
-     * Held: chooses [tabIds] on top of what is chosen, starting the selection if need be. Until [drop], a
-     * drag carries the choice on from them ([dragTo]).
-     */
-    fun hold(tabIds: List<String>) {
-        val before = chosen.orEmpty()
-        chosen = before + tabIds
-        drag = Drag(before, tabIds)
-    }
-
-    /**
-     * The finger holding is over [tabIds] now: chooses everything from what was held to them in [order], and
-     * lets go of what it only passed over before. Says whether that changed anything.
-     */
-    fun dragTo(
-        tabIds: List<String>,
-        order: List<String>,
-    ): Boolean {
-        val drag = drag ?: return false
-        val spots = (drag.held + tabIds).map(order::indexOf).filter { it >= 0 }
-        if (chosen == null || spots.isEmpty()) return false
-        val now = drag.before + order.subList(spots.min(), spots.max() + 1)
-        if (now == chosen) return false
-        chosen = now
-        return true
-    }
-
-    fun drop() {
-        drag = null
-    }
-
-    /** Chooses all of [tabIds], or lets go of them when they all are already. */
-    fun toggle(tabIds: Collection<String>) {
-        val now = chosen ?: return
-        chosen = if (now.containsAll(tabIds)) now - tabIds.toSet() else now + tabIds
-    }
-
-    fun end() {
-        chosen = null
-        drag = null
-    }
-
-    /** What was chosen [before] the hold, and what is [held]. */
-    private class Drag(
-        val before: Set<String>,
-        val held: List<String>,
-    )
-}
+/** The tab switcher's selection mode, with the ids of the tabs chosen. It may still name a tab that has closed since. */
+typealias TabSelection = ItemSelection<String>
 
 @Composable
 internal fun rememberTabSelection(): TabSelection = remember { TabSelection() }
-
-/** Whether a tab or a whole group is chosen: a disc in the set's accent with a check, or an empty ring. */
-@Composable
-internal fun SelectionMark(
-    selected: Boolean,
-    isPrivate: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = FetchTheme.colors
-    Box(
-        modifier
-            .size(MARK_SIZE)
-            .clip(CircleShape)
-            .then(
-                if (selected) {
-                    Modifier.background(if (isPrivate) colors.privateAccent else colors.accent)
-                } else {
-                    Modifier.border(2.dp, colors.contentMuted, CircleShape)
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Icon(
-                imageVector = FetchIcons.Check,
-                contentDescription = null,
-                tint = if (isPrivate) colors.onPrivateAccent else colors.onAccent,
-                modifier = Modifier.size(MARK_SIZE * 2 / 3),
-            )
-        }
-    }
-}
 
 /**
  * The switcher's top corners: Select and, alone in the far one, Close all; or while selecting, the way
@@ -352,44 +241,6 @@ internal fun BulkBar(
         )
     }
 }
-
-@Composable
-private fun BulkAction(
-    icon: ImageVector,
-    label: String,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tint: Color = FetchTheme.colors.content,
-) {
-    val spacing = FetchTheme.spacing
-    Column(
-        modifier
-            .heightIn(min = spacing.touchTarget)
-            .clip(FetchTheme.shapes.pillInner)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
-            // Inactive controls dim; WCAG exempts them from the contrast minimums.
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .padding(horizontal = spacing.xxs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(spacing.xxs, Alignment.CenterVertically),
-    ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(BULK_ICON_SIZE))
-        Text(
-            text = label,
-            style = FetchTheme.typography.caption,
-            color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private val MARK_SIZE = 24.dp
-private val BULK_ICON_SIZE = 22.dp
-private const val DISABLED_ALPHA = 0.38f
 
 const val TAB_TOP_GLASS_TAG = "tab_top_glass"
 const val TAB_SELECT_TAG = "tab_select"
