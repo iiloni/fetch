@@ -13,9 +13,17 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.core.net.toUri
+import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -28,6 +36,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.ui.browser.LEAVING_PAGE_TAG
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
@@ -107,12 +116,34 @@ class FetchDriver : TestWatcher() {
         awaitPage(url)
     }
 
-    /** Waits until [url] has loaded in the active tab, has its title and its surface shows it. */
+    /**
+     * Waits until [url] has loaded in the active tab, has its title and its surface shows it, with no other
+     * page over it: the last tab's stays up a moment longer than that, and takes the touches meanwhile.
+     */
     fun awaitPage(url: String) =
         await("$url is loaded and drawn") {
             val page = page
-            page.url == url && !page.isLoading && page.title.isNotEmpty() && session?.surfacePainted?.value == true
+            page.url == url && !page.isLoading && page.title.isNotEmpty() &&
+                session?.surfacePainted?.value == true && !isLastPageUp()
         }
+
+    /** Whether a page is still on its way off the screen, which assistive technology is not told. */
+    private fun isLastPageUp(): Boolean {
+        var isUp = false
+        instrumentation.runOnMainSync {
+            isUp =
+                WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }.any { root ->
+                    root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == LEAVING_PAGE_TAG
+                    }
+                }
+        }
+        return isUp
+    }
+
+    private fun View.composeRoots(): List<RootForTest> =
+        listOfNotNull(this as? RootForTest) +
+            (this as? ViewGroup)?.children.orEmpty().flatMap { it.composeRoots() }
 
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))

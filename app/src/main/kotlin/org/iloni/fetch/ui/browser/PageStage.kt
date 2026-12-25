@@ -13,13 +13,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
@@ -121,6 +125,7 @@ internal fun PageStage(
                 }
                 // Over the pane beside it while it has the whole screen for a video.
                 val isOver = isActive && split.isMaximized
+                val letsTouchesThrough = stack.isFadingOverActive(layer)
                 val blur = Modifier.fillMaxSize().paneBlur(split, pane, side, isActive, layer.isClosing)
                 Box(
                     Modifier
@@ -137,7 +142,7 @@ internal fun PageStage(
                             isActive = isActive,
                             title = page.title,
                             onFocus = { layer.content.tabId?.let(onFocusPane) },
-                        ).leaving(!isLive),
+                        ).leaving(!isLive, letsTouchesThrough = letsTouchesThrough),
                 ) {
                     if (session != null && !(newTabArriving && content.showsNewTabPage)) {
                         // The page stays clear of the status bar, which shows the page's top edge
@@ -169,6 +174,8 @@ internal fun PageStage(
                             newTabPage(content, isActive)
                         }
                     }
+                    // Over all of it: what is let through is not for the page on its way out as well.
+                    if (letsTouchesThrough) Box(Modifier.fillMaxSize().pointerInput(Unit) {})
                 }
             }
         }
@@ -196,11 +203,15 @@ private class KeptCover(
     var cover: PageCoverState,
 )
 
-/** For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. */
+/**
+ * For a page on its way out, once [isLeaving]: it is a picture of the tab, nothing more. It keeps touches from
+ * what is under it, unless it [letsTouchesThrough].
+ */
 @Composable
 internal fun Modifier.leaving(
     isLeaving: Boolean,
     tag: String = LEAVING_PAGE_TAG,
+    letsTouchesThrough: Boolean = false,
 ): Modifier {
     val focus = LocalFocusManager.current
     var hasFocus by remember { mutableStateOf(false) }
@@ -208,13 +219,35 @@ internal fun Modifier.leaving(
     LaunchedEffect(isLeaving) { if (isLeaving && hasFocus) focus.clearFocus(force = true) }
     val followed = onFocusChanged { hasFocus = it.hasFocus }
     if (!isLeaving) return followed
-    return followed
-        .clearAndSetSemantics { testTag = tag }
+    val picture = followed.clearAndSetSemantics { testTag = tag }
+    if (letsTouchesThrough) return picture.then(SharedTouchesElement)
+    return picture
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
             }
         }
+}
+
+/** Has the pages under this one, its siblings, take part in the touches on it. Compose otherwise stops at the first. */
+private data object SharedTouchesElement : ModifierNodeElement<SharedTouchesNode>() {
+    override fun create() = SharedTouchesNode()
+
+    override fun update(node: SharedTouchesNode) = Unit
+}
+
+private class SharedTouchesNode :
+    Modifier.Node(),
+    PointerInputModifierNode {
+    override fun sharePointerInputWithSiblings() = true
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize,
+    ) = Unit
+
+    override fun onCancelPointerInput() = Unit
 }
 
 // Keyed by the session: the state would otherwise start as the last session's and show it, under
