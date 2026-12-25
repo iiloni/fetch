@@ -125,6 +125,8 @@ class DownloadTest {
         val field = By.clazz("android.widget.EditText").focused(true)
         fetch.await("the field has the cursor") { device.hasObject(field) }
         fetch.await("the field takes the name") { device.findObject(field)?.let { it.text = typed } != null }
+        // The dialog moves up for it, and a tap where it was would close it.
+        fetch.awaitKeyboard()
         fetch.tap(fetch.labelled(R.string.downloads_rename))
         fetch.await("$from is renamed") { items().single().fileName != from }
     }
