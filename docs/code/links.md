@@ -1,0 +1,51 @@
+# Links and images: where the code is
+
+[The index](README.md) says how paths are shortened.
+
+Behavior: `docs/spec.md`, "Links and peek previews" and "Images". Decision: ADR 0001, whose sections on links, windows and
+images also say what GeckoView cannot tell.
+
+## Held links and images
+
+- The engine reports a hold as `EngineEvent.LongPressed` and a tap to preview as `EngineEvent.LinkTapped`. `LinkPeeks` (`browser/LinkPeek.kt`) holds what
+  they lead to: `linkMenu` and `peek`.
+- `LinkMenu` (`ui/peek`) is thick glass at the finger. For a link: peek (after Open link while a tap would preview it), new tab, split view
+  in Expanded, copy and share, with only the last two for a link that is no web page. For an image: new tab, copy, copy
+  address, save and share, without the addresses for a `data:` or `blob:` one. An image that is a link has both sets under a
+  switch, one at a time, the menu's top staying where it is.
+- `ImageHandoverHost` has the toasts and opens the share sheet.
+
+## The picture itself
+
+`ImageActions` (`images/`, one in `AppContainer`) saves a held image through `FetchDownloadManager.request`, and copies or shares it through
+`ImageHandover`, at most 32 MB:
+
+- **A regular tab's** is a file under `cacheDir/shared_images` behind `ImageFileProvider`. It is deleted at the first launch a day or more later
+  (`tidy`) or with the browsing data.
+- **A private tab's** is in memory alone (`PrivateImages`), given out by `PrivateImageProvider` through a proxy file descriptor until
+  private browsing ends.
+
+## The link preview
+
+- `PeekWindow` (`ui/peek`) is a live page in a window that floats over the dimmed page and under the bar, which steps aside. Its
+  controls are outside it.
+- `ui/window` has what is not the preview's own. `floatingWindowPlan` lays window and controls out. `FloatingWindow` moves it: out of the
+  link's place (`LinkPeek.origin`), under a finger or a Back gesture, back into the link, or on to `fill` the page's. `drawFloating` draws content laid
+  out once at rest.
+- `peek` is a session that is no tab's, in the mode of the tab it is over, and closes with that tab. Dismissed
+  (`LinkPeeks.dismiss`), it lasts until the window has left.
+- `promotePeek` adopts it as a tab or a split pane, so nothing reloads. A picture of the page grows to the page's size over
+  the last tab's page (`PageStack.isCovered`) until the tab has drawn it.
+- `followLink` opens a tapped link past the preview.
+
+## Where a page's link loads
+
+- `BrowserController` loads a page's link as one from that page. `TabModel.link` is its `LinkSource`, which says whether the tab
+  it was in still shows its page. It is null for an address of the user's own.
+- A link that asks for a new tab comes with a session of the engine's (`EngineEvent.OpenInNewTab.session`), which the controller makes
+  a tab's or closes. See [tabs.md](tabs.md) for windows that close themselves, and [engine.md](engine.md) for how they open.
+
+## Links to apps
+
+`AndroidExternalApps` (`:core:engine`) finds the app for a followed link. `AppLinkDialog` (`ui/browser/ExternalAppLinks.kt`) asks before one leaves a private
+tab.

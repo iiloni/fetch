@@ -1,0 +1,51 @@
+# Showing a page: where the code is
+
+What happens between an engine session and the screen, in `ui/browser`. [The index](README.md) says how paths are shortened.
+
+Behavior: `docs/spec.md`, "The bar" and "Gestures". Decisions: ADR 0001 (`TextureView`), 0002 (covers, tab switches, slides,
+status bar and bottom edge).
+
+## The page and its cover
+
+- `BrowserScreen` shows the active tab's page through `EngineSurface`.
+- `PageCover` lies over it until its session has painted and its surface shows it: the tab's last picture, if taken in the same
+  layout, or Fetch's background. So the engine's blank colors never show.
+
+## Switching tabs
+
+- `PageStage` over `PageStack` keeps the last tab's live page up until the new one has drawn, for at most 300 ms. The new page
+  then fades in on the quick spring, or replaces it at once with reduced motion.
+- Tabs picked in quick succession never wait for each other's fades.
+- These cut instead, under the cover: the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView`.
+- A new tab's page brings itself in over the last one (`NewTabEntrance`, see [tabs.md](tabs.md)).
+- The status bar goes with the page in sight.
+
+## Sliding between tabs
+
+A sideways swipe on the pill slides the pages with the finger: `PageSwipes` over `PageSlide`, except with reduced motion or a
+`SurfaceView`.
+
+- Each page has a slot on one strip. The page leaving is live. The one coming in is behind its `PageFace` (the tab's picture, a
+  stand-in or the new tab page) until it is in place and drawn.
+- `Modifier.slidingPage` draws both back a little into round-cornered cards on the way.
+
+## Where the page sits
+
+- `FetchTopSafeArea` keeps the page clear of the status bar and, in landscape, of a side navigation bar or cutout, except in
+  fullscreen and picture-in-picture.
+- `FetchStatusBarEdge` fills the status bar, but not over the new tab page. It takes the page's color at its very top, read once the page settles and a few
+  times a second as it scrolls, and kept per tab. Once content scrolls under it, the page's top edge shows live, blurred
+  under a veil of the page's background.
+- `SystemBarIcons` suits the system bars' icons to the page's colors at any scroll position.
+- `BarEdge` (`ui/bar`, over `fetchPageBottomEdge`) blurs the bottom of the page in its own colors, from below the full bar to
+  halfway up it, between the page and the bar. `barEdgeVisible` has the rule: only while the bar is browsing a loaded page.
+- `rememberSiteTint` (`SiteTint.kt`, over `rememberFetchSiteWash`) washes all glass over a regular tab's page in a hint of the color at the
+  page's top, with Site tint on. It fades out for private tabs, the new tab page and the switcher.
+
+## Pulling down
+
+- `rememberPullToRefresh` (`PullToRefresh.kt`) works over the plain `PullRefreshState`. Held armed for 600 ms, counted by a ring around the
+  glass disc, the pull becomes a hard refresh, `reload(bypassCache = true)`. Its own haptic and a "Hard refresh" pill of accent-washed
+  glass say so before the finger lifts, and pulling back drops it.
+- By the user's choice (`PullDown`) the pull takes the page into the tab switcher instead (`PullToTabs`, in [tabs.md](tabs.md)).
+- The pull itself is reported by the engine's view as `PagePull` ([engine.md](engine.md)).

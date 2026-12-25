@@ -4,8 +4,8 @@
 .github/workflows/geckoview-bump.yml runs it weekly. It reads the version catalog, picks the
 newest release of org.mozilla.geckoview:geckoview newer than the pinned one, reads that
 release's POM (the kotlin-stdlib it is compiled against) and AAR metadata (minCompileSdk), and
-writes the pull request body's Change section with what else the bump needs (AGENTS.md,
-"Gotchas").
+writes the pull request body's Change section with what else the bump needs
+(docs/rules/builds.md).
 
     geckoview-bump.py --toml gradle/libs.versions.toml [--write] [--body FILE]
     geckoview-bump.py --toml gradle/libs.versions.toml --set VERSION
