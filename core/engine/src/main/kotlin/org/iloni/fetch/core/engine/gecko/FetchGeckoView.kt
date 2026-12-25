@@ -13,6 +13,7 @@ import android.view.ViewConfiguration
 import androidx.annotation.OptIn
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.pageSideColor
 import org.mozilla.geckoview.BasicSelectionActionDelegate
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoSession
@@ -104,13 +105,17 @@ internal class FetchGeckoView(
      * read at once, so its frames are taken to hold the page.
      */
     fun surfaceContent(): SurfaceContent {
-        val texture = texture ?: return SurfaceContent.Page
-        if (!texture.isAvailable) return SurfaceContent.Empty
-        val frame = texture.getBitmap(SAMPLE_PX, SAMPLE_PX) ?: return SurfaceContent.Empty
+        if (texture == null) return SurfaceContent.Page
+        return readSmall()?.let(::surfaceContentOf) ?: SurfaceContent.Empty
+    }
+
+    /** The `TextureView`'s frame as [SAMPLE_PX] rows of as many pixels (ARGB), or null without one. */
+    private fun readSmall(): IntArray? {
+        val frame = texture?.takeIf { it.isAvailable }?.getBitmap(SAMPLE_PX, SAMPLE_PX) ?: return null
         val pixels = IntArray(SAMPLE_PX * SAMPLE_PX)
         frame.getPixels(pixels, 0, SAMPLE_PX, 0, 0, SAMPLE_PX, SAMPLE_PX)
         frame.recycle()
-        return surfaceContentOf(pixels)
+        return pixels
     }
 
     /** Listens in on [texture] ahead of GeckoView (see [TextureSurface]). */
@@ -120,6 +125,7 @@ internal class FetchGeckoView(
             gecko,
             onFrame = { onFrame?.invoke() },
             onLost = { onSurfaceLost?.invoke() },
+            onGrowing = ::clearToPageColor,
         ).also { texture.surfaceTextureListener = it }
     }
 
@@ -128,6 +134,19 @@ internal class FetchGeckoView(
         // Null while the constructor of a superclass runs.
         val surface = textureSurface ?: return
         if (visibility == VISIBLE) surface.onShown() else keepingActive(surface::onHidden)
+    }
+
+    /**
+     * Has the engine clear its surface to the page's own background. On a surface that has grown (a
+     * fold, a turn, a split screen) it first draws the page as it was laid out before, and clears the
+     * rest, to white unless told otherwise. Hidden, the view has no frame left to read: a page shown
+     * again in another size has the color from when its edges were last read
+     * ([GeckoEngineSession.samplePageEdgeColors]).
+     */
+    private fun clearToPageColor() {
+        val session = session ?: return
+        val color = readSmall()?.let { pageSideColor(it, SAMPLE_PX) } ?: return
+        session.compositorController.clearColor = color
     }
 
     /**

@@ -86,6 +86,29 @@ class PageTest {
     }
 
     @Test
+    fun aPageGivenMoreRoomNeverShowsWhiteInIt() {
+        fetch.open(
+            site.page(
+                "/",
+                "Folded",
+                "<p>Text</p><script>onresize = () => requestAnimationFrame(() => requestAnimationFrame(() => {" +
+                    "document.title = innerWidth + 'x' + innerHeight }))</script>",
+                style = "body { height: 12000px; background: #1E8C50 }",
+            ),
+        )
+        fetch.awaitPageShows(GREEN)
+
+        fetch.neverShowsWhite {
+            for ((width, height) in listOf(1840 to 2208, 2208 to 1840)) {
+                val before = fetch.page.title
+                fetch.resizeDisplay(width, height, density = 420)
+                fetch.await("the page is laid out in ${width}x$height") { fetch.page.title != before }
+                fetch.awaitPageShows(GREEN)
+            }
+        }
+    }
+
+    @Test
     fun pullingDownAtTheTopRefreshesThePage() {
         var visits = 0
         site.serve("/") {

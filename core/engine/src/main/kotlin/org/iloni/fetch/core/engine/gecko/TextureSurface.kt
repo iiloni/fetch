@@ -23,6 +23,8 @@ internal class TextureSurface(
     private val onFrame: () -> Unit,
     /** The engine lost the surface, which stays without its page until it draws in it again. */
     private val onLost: () -> Unit,
+    /** The engine is about to get a surface wider or taller than the page it has drawn. */
+    private val onGrowing: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     private var surface: SurfaceTexture? = null
     private var width = 0
@@ -50,6 +52,7 @@ internal class TextureSurface(
         width: Int,
         height: Int,
     ) {
+        if (isGiven && (width > this.width || height > this.height)) onGrowing()
         this.width = width
         this.height = height
         // Hidden, the engine gets the new size with the surface.
