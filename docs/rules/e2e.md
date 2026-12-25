@@ -13,7 +13,8 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
 
 - **Where.** Targeted runs go to GitHub, of the branch as pushed:
   `gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTest`. Name everything in one run, as a second one on
-  the same branch cancels the first. The emulator here is for writing or debugging a test and for recording clips.
+  the same branch cancels the first. The emulator here is for writing or debugging a test, and for recordings
+  the owner asks for.
 - **Which to run.** Run the tests for what changed before a PR that touches the engine adapter, a page's surface or cover,
   tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these tests but does not run
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).

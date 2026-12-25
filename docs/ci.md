@@ -107,7 +107,8 @@ Do not watch `main`'s CI afterwards, and do not fix a failure that comes from `m
 [`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on pushes to `main` (documentation and `branding/` aside), on pull requests with
 the `run e2e` label, and by hand for any branch. It is not a required check.
 
-Targeted runs go here too, once the branch is pushed; the local emulator is for writing or debugging a test and for recording clips:
+Targeted runs go here too, once the branch is pushed; the local emulator is for writing or debugging a test, and for recordings the
+owner asks for:
 
 ```bash
 gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTest

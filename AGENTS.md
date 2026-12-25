@@ -79,7 +79,7 @@ timeout or run them in the background.
   GitHub, of the branch as pushed. Run those for what changed before a PR that touches the engine
   adapter, a page's surface or cover, tabs and sessions, downloads, folding or `MainActivity`, or that
   moves GeckoView (`docs/rules/e2e.md`). `./scripts/dev.sh e2e <filter>` runs them on an emulator
-  here, only for writing or debugging a test and for recording clips.
+  here, only for writing or debugging a test, and for recordings the owner asks for.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
 What must never happen, as others build and test on the same machine and devices:

@@ -725,8 +725,8 @@ Usage: ./scripts/dev.sh <command>
   e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]
                        End-to-end tests (app/src/androidTest): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
-                       device is ever touched. Run them here to write or debug a test or to record
-                       a clip, and otherwise on GitHub: those for what changed with
+                       device is ever touched. Run them here to write or debug a test or for
+                       a recording the owner asks for, and otherwise on GitHub: those for what changed with
                        gh workflow run e2e.yml --ref <branch> -f filter=<filter>, and the full set
                        with the run e2e label. filter runs only the tests whose Class#name
                        contains it, or any of several names separated by commas, each of which
