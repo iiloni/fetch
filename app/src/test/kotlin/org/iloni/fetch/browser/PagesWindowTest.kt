@@ -409,4 +409,48 @@ class PagesWindowTest {
             runCurrent()
             assertSame("live, as it was", window.session, controller.session.value)
         }
+
+    @Test
+    fun aSecondPreviewInItsPlaceLeavesTheWindowsPageOpenToo() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            controller.selectTab(opener.id)
+            replacePage()
+            replacePage()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(opener.session.isClosed)
+
+            controller.selectTab(window.id)
+            replacePage()
+            replacePage()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(window.session.isClosed)
+            repeat(2) { controller.backFromFirstPage() }
+            runCurrent()
+            assertSame(window.session, controller.session.value)
+            closeItself(window)
+            assertNull("and it is still the page's window", state.find(window.id))
+        }
+
+    @Test
+    fun outOfSightItMayHaveMediaButNotRecord() =
+        runTest {
+            start()
+            val opener = open("claude")
+            windowOf(opener)
+            controller.selectTab(opener.id)
+            replacePage()
+            opener.session.updateMedia { it.copy(isActive = true) }
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(opener.session.isClosed)
+            opener.session.update { it.copy(isCapturing = true) }
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertTrue(opener.session.isClosed)
+        }
 }

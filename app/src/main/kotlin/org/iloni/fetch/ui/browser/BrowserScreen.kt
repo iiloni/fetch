@@ -374,15 +374,17 @@ fun BrowserScreen(
         onDispose { searched?.clearFind() }
     }
 
-    // The pages on screen as of the last change of page: one, or split view's two.
-    val inSight = remember { mutableSetOf<EngineSession?>() }
+    // The pages on screen as of the last change of page: one, or split view's two. A new tab page, which has no
+    // session, goes by its tab.
+    val inSight = remember { mutableSetOf<Any>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
         val scrollY = current?.scroll?.value?.scrollY ?: 0
         // Moving between two panes is no new page: the bar stays as the user left it.
-        if (current in inSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
+        val wasInSight = (current ?: tabs.activeTabId) in inSight
+        if (wasInSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -424,9 +426,9 @@ fun BrowserScreen(
     }
 
     // After the effect above, which asks what was in sight before the change.
-    LaunchedEffect(session, pairedSession, tabs.split) {
+    LaunchedEffect(session, pairedSession, tabs.activeTabId, tabs.split) {
         inSight.clear()
-        inSight += listOfNotNull(session, pairedSession)
+        inSight.addAll(listOfNotNull(session ?: tabs.activeTabId, pairedSession ?: tabs.pairedTab?.id))
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the

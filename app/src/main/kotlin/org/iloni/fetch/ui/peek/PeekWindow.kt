@@ -217,7 +217,6 @@ private fun PeekContent(
     val motion = FetchTheme.motion
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val haptics = FetchTheme.haptics
     val window = remember { FloatingWindow(scope, back = { back.progress }, startsOpen = startsOpen) }
     val morph = remember(bar) { PeekBarMorph(window, bar) }
     val page by peek.session.collectState()
@@ -309,7 +308,14 @@ private fun PeekContent(
                     watching.cancel()
                 }
                 latestHandover.onGrowing(false)
-                window.fadeOut()
+                coroutineScope {
+                    // The user may have gone on before the address was there: it still goes all the way.
+                    launch {
+                        window.finishFilling()
+                        land()
+                    }
+                    window.fadeOut()
+                }
             }
         }
         missing.cancel()

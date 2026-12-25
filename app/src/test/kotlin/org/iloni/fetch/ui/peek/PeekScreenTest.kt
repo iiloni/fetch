@@ -746,4 +746,20 @@ class PeekScreenTest {
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
     }
+
+    @Test
+    fun goingOnMeanwhileItsAddressStillGoesAllTheWay() {
+        window = PHONE
+        show()
+        val (one) = openTabs("One")
+        peek()
+        val way = mutableListOf<Rect>()
+        expand {
+            if (way.size == 3) compose.runOnUiThread { controller.selectTab(one) }
+            way += bounds(PEEK_BAR_TAG)
+        }
+        val rest = bounds(BAR_TAG)
+        assertTrue("$rest ${way.last()}", (way.last().topLeft - rest.topLeft).getDistance() < 2f)
+        assertEquals(one, tabs.activeTabId)
+    }
 }

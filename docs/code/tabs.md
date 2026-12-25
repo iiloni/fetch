@@ -27,7 +27,7 @@ window is kept open.
 
 **A page replaced by a preview.** The tab changes sessions, since a session's history cannot take in another's while its page is live. The last one
 stays open, `setShelved`, as `LiveTab.before`, at most one to a tab, for `backFromFirstPage` to return to (`TabModel.hasPageBefore`). Only its state is kept once it has media, records
-or memory is short, unless it is a page's window or has one. `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one (`joinHistories`), so a tab
+or memory is short, unless it is a page's window or may have one (`mayBeInTouch`) and does not record. `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one (`joinHistories`), so a tab
 that was suspended or restored goes back in its own history.
 
 ## Groups

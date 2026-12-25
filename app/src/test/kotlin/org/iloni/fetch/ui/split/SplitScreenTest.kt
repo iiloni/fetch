@@ -40,6 +40,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_EXIT_SPLIT_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
@@ -587,5 +588,24 @@ class SplitScreenTest {
         const val STEPS = 12
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+    }
+
+    @Test
+    fun theBarStaysSmallAsTheFocusMovesToANewTabPage() {
+        show()
+        val (one) = openTabs("One")
+        compose.runOnIdle {
+            val blank = controller.openTab()
+            controller.openInSplit(blank, SplitSide.Right)
+            controller.selectTab(one)
+        }
+        compose.waitForIdle()
+        val session = controller.session.value as FakeEngineSession
+        listOf(200, 400, 800).forEach { y -> compose.runOnIdle { session.scrollTo(y) } }
+        compose.waitForIdle()
+        assertTrue(exists(MINI_PILL_TAG))
+        compose.runOnIdle { controller.selectTab(tabs.pairedTab!!.id) }
+        compose.waitForIdle()
+        assertTrue(exists(MINI_PILL_TAG))
     }
 }

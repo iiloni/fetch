@@ -159,7 +159,8 @@ interface EngineSession : AutoCloseable {
 
     /**
      * The page here took the place of [session]'s, as a kept link preview does: [saveState] and [snapshot] have
-     * that one's history before this one's, so a session rebuilt from them goes Back into it. The two stay two
+     * that one's history before this one's, so a session rebuilt from them goes Back into it, and that one's alone
+     * until this one has a page. The two stay two
      * sessions as long as both are open, and [state] says nothing of it. What [session] last had counts, closed too.
      */
     fun setHistoryBefore(session: EngineSession)

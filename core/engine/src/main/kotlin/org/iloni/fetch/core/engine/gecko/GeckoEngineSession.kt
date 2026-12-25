@@ -460,10 +460,10 @@ internal class GeckoEngineSession(
         before = session as? GeckoEngineSession
     }
 
-    /** [savedState], after the history of the session [before]. */
+    /** [savedState], after the history of the session [before], or that one's alone until this one has a page. */
     private fun wholeState(): GeckoSession.SessionState? {
-        val own = savedState ?: return null
-        val earlier = before?.wholeState() ?: return own
+        val earlier = before?.wholeState() ?: return savedState
+        val own = savedState?.takeUnless { state.value.isBlank } ?: return earlier
         return joinHistories(earlier.toString(), own.toString())?.let(GeckoSession.SessionState::fromString) ?: own
     }
 

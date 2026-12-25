@@ -856,7 +856,7 @@ class BrowserController(
         forgetPicture(tab)
         if (left != null) {
             session.setHistoryBefore(left.session)
-            live.getValue(tab.id).before = PageBefore(tab, left).also { putAside(tab.id, it) }
+            live.getValue(tab.id).before = PageBefore(tab, left, visits[tab.id]).also { putAside(tab.id, it) }
         }
         mutableTabs.update { state ->
             state.updating(tab.id) {
@@ -875,7 +875,10 @@ class BrowserController(
         if (tab.isPrivate) thumbnails.clearPrivate(listOf(tab.id)) else scope.launch { thumbnails.remove(tab.id) }
     }
 
-    /** The page [before] is silent and hidden from now on, though still open: a tab has one of those at most. */
+    /**
+     * The page [before] is silent and hidden from now on, though still open: a tab has one of those at most, but for
+     * those [mayBeInTouch].
+     */
     private fun putAside(
         tabId: String,
         before: PageBefore,
@@ -883,7 +886,7 @@ class BrowserController(
         val left = before.live ?: return
         left.job.cancel()
         left.session.setShelved(true)
-        left.before?.let { scope.launch { keepStateOnly(it) } }
+        left.before?.takeUnless { mayBeInTouch(tabId, it) }?.let { scope.launch { keepStateOnly(it) } }
         left.job =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 // What it still asks for is nobody's to answer.
@@ -892,17 +895,27 @@ class BrowserController(
                         when (event) {
                             is EngineEvent.OpenInNewTab -> event.session?.close()
                             is EngineEvent.DownloadRequested -> event.request.close()
+                            is EngineEvent.PageVisited -> before.visited = event.url
                             else -> Unit
                         }
                     }
                 }
                 // Up to date from here on, for the tab to be saved with.
                 left.session.snapshot()
-                left.session.state.first { it.media.isActive || it.isCapturing }
+                // What it plays is paused as it is, but nothing records out of sight.
+                left.session.state.first { it.isCapturing || (it.media.isActive && !mayBeInTouch(tabId, before)) }
                 scope.launch { keepStateOnly(before) }
             }
         if (!before.tab.isPrivate) tabChanged(tabId)
     }
+
+    /** Whether the page [before] in the tab [tabId] is a window that a page opened, or may have opened one that is there. */
+    private fun mayBeInTouch(
+        tabId: String,
+        before: PageBefore,
+    ): Boolean =
+        before.live?.hasPagesWindow == true ||
+            live.any { (id, liveTab) -> liveTab.hasPagesWindow && mutableTabs.value.find(id)?.parentId == tabId }
 
     /** Closes the page [before], which then comes back from its state, those before it included. */
     private suspend fun keepStateOnly(before: PageBefore) {
@@ -945,8 +958,13 @@ class BrowserController(
                 )
             }
         }
+        // The last visit is the page's own again, whose title may still change.
+        before.visit?.let { visits[tab.id] = it } ?: visits.remove(tab.id)
         open?.let { catchUp(tab.id, tab.isPrivate, it) }
-        if (!tab.isPrivate) tabChanged(tab.id)
+        if (!tab.isPrivate) {
+            before.visited?.let { recordVisit(tab.id, it) }
+            tabChanged(tab.id)
+        }
         syncActiveSession()
         // Last: private browsing would end with its last session.
         close(left)
@@ -1148,10 +1166,8 @@ class BrowserController(
         favicons.trimMemory()
         thumbnails.trimMemory()
         closedTabs.toList().forEach { closed -> scope.launch { keepStateOnly(closed) } }
-        // But for one that is a page's window, or has one: the two may be in touch.
-        val opened = live.filterValues { it.hasPagesWindow }.keys.mapNotNull { mutableTabs.value.find(it)?.parentId }
         for ((id, liveTab) in live) {
-            val before = liveTab.before?.takeIf { id !in opened && it.live?.hasPagesWindow != true } ?: continue
+            val before = liveTab.before?.takeUnless { mayBeInTouch(id, it) } ?: continue
             scope.launch { keepStateOnly(before) }
         }
         scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }
@@ -1186,6 +1202,9 @@ class BrowserController(
 
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
+
+        /** What brings the tab back later: nothing for a new tab page that was never used, which has none before it. */
+        fun stateToSave(): String? = if (before == null && session.state.value.isUnused) null else session.saveState()
     }
 
     /** A page that another took the place of in its tab ([replacePage]). */
@@ -1194,8 +1213,13 @@ class BrowserController(
         val tab: TabModel,
         /** The page, still open but shelved; null once only its [state] is kept, or it is back. */
         var live: LiveTab?,
+        /** Its last visit in history. */
+        val visit: Visit?,
     ) {
         var state: EngineSessionSnapshot? = null
+
+        /** A page that finished opening here out of sight: a visit only if the user comes back to it. */
+        var visited: String? = null
     }
 
     /** Whether closing tabs can come back, and how the user gets to that. */
@@ -1535,7 +1559,7 @@ class BrowserController(
         withTimeoutOrNull(LEAVING_GRACE_MS) { liveTab.session.snapshot() }
         // Brought back, forgotten or done already in the meantime.
         if (closed !in closedTabs || closed.live !== liveTab) return
-        closed.savedState = liveTab.session.stateToSave()
+        closed.savedState = liveTab.stateToSave()
         closed.live = null
         close(liveTab)
         // The page before it is in that state, if there was one.
@@ -1600,7 +1624,7 @@ class BrowserController(
             if (snapshot == null && !tab.isBlank) return
             if (snapshot != null) privateSnapshots[id] = PrivateSnapshot(snapshot, isUnused)
         } else {
-            val saved = session.stateToSave()
+            val saved = liveTab.stateToSave()
             if (saved == null && !tab.isBlank) return
             if (saved != null) pendingStates[id] = saved
             changedTabs += id
@@ -1985,7 +2009,7 @@ class BrowserController(
             title = title,
             position = position,
             isActive = isActive,
-            sessionStateJson = live[id]?.session?.stateToSave() ?: pendingStates[id],
+            sessionStateJson = live[id]?.stateToSave() ?: pendingStates[id],
             thumbnailPath = thumbnails.savedPath(id),
             updatedAtEpochMs = now,
             groupId = groupId,
@@ -2052,9 +2076,6 @@ class BrowserController(
 
 /** A blank page with none before or after it. */
 private val EngineSessionState.isUnused: Boolean get() = isBlank && !canGoBack && !canGoForward
-
-/** The state to restore the tab from. The engine has one even for a session that never showed a page. */
-private fun EngineSession.stateToSave(): String? = if (state.value.isUnused) null else saveState()
 
 // State transitions, pure.
 

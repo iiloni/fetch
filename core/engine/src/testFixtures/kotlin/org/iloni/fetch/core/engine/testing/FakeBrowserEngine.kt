@@ -58,7 +58,14 @@ class FakeBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): FakeEngineSession = FakeEngineSession(isPrivate, desktopMode).also(sessions::add)
+    ): FakeEngineSession {
+        val session = FakeEngineSession(isPrivate, desktopMode)
+        session.reportsLoads = reportsLoads
+        return session.also(sessions::add)
+    }
+
+    /** What new sessions have as [FakeEngineSession.reportsLoads]. */
+    var reportsLoads = true
 
     /** The level [setTrackingProtection] last applied. */
     var trackingProtection: TrackingProtection = TrackingProtection.Standard
@@ -430,8 +437,8 @@ class FakeEngineSession(
     private fun historyToHere(): List<String> = historyBefore?.historyToHere().orEmpty() + history.take(index + 1)
 
     override fun saveState(): String? {
-        if (isPrivate || history.isEmpty()) return null
         val here = historyToHere()
+        if (isPrivate || here.isEmpty()) return null
         return (listOf(STATE_HEADER, here.lastIndex.toString()) + here + history.drop(index + 1)).joinToString("\n")
     }
 
@@ -470,8 +477,8 @@ class FakeEngineSession(
     override suspend fun snapshot(): EngineSessionSnapshot? {
         stateFlushes++
         snapshotGate?.await()
-        if (history.isEmpty()) return null
         val here = historyToHere()
+        if (here.isEmpty()) return null
         return Snapshot(here + history.drop(index + 1), here.lastIndex)
     }
 

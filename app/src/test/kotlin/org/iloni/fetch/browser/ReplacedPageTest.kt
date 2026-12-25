@@ -271,4 +271,71 @@ class ReplacedPageTest {
             assertTrue(first.isClosed)
             assertEquals(TabBack.ReturnToPage, state.backFromFirstPage)
         }
+
+    /** Puts a preview that has nothing to show yet in the place of the page on screen. */
+    private fun TestScope.replaceBeforeItLoads() {
+        engine.reportsLoads = false
+        controller.peekAt("https://slow.example/")
+        controller.promotePeek(PeekPlace.ThisTab)
+        engine.reportsLoads = true
+        runCurrent()
+    }
+
+    @Test
+    fun untilTheNewPageIsThereTheTabIsSavedWithTheOneBefore() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            settle()
+            replaceBeforeItLoads()
+            settle()
+            val saved = savedTabs.state.value.single { it.id == one }
+            val restored = engine.createSession(isPrivate = false, desktopMode = false)
+            assertTrue(restored.restoreState(checkNotNull(saved.sessionStateJson)))
+            assertEquals("https://one.example/", restored.state.value.url)
+        }
+
+    @Test
+    fun soIsATabClosedByThen() =
+        runTest {
+            start()
+            open("two")
+            val (one, _) = open("one")
+            replaceBeforeItLoads()
+            controller.closeTab(one)
+            controller.endReopenOffer()
+            settle()
+            assertTrue(controller.reopenTab(show = true))
+            runCurrent()
+            assertEquals(
+                "https://one.example/",
+                controller.session.value
+                    ?.state
+                    ?.value
+                    ?.url,
+            )
+        }
+
+    @Test
+    fun aPageGoneBackToIsInHistoryAsItIsThen() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            replace()
+            controller.backFromFirstPage()
+            first.finishLoading(title = "Another title")
+            settle()
+            assertEquals("Another title", history.titleOf("https://one.example/"))
+
+            replace()
+            first.loadUrl("https://one.example/late")
+            first.finishLoading(title = "Late")
+            settle()
+            assertNull("nobody has seen it yet", history.titleOf("https://one.example/late"))
+            controller.backFromFirstPage()
+            settle()
+            assertEquals("Late", history.titleOf("https://one.example/late"))
+        }
+
+    private fun FakeHistoryRepository.titleOf(url: String) = state.value.firstOrNull { it.url == url }?.title
 }
