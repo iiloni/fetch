@@ -240,19 +240,33 @@ android_build() {
 }
 
 android_install() {
-    local apk=$1 output status=0
-    # Fast deploy pushes only what changed in the APK. adb 37.0.1 cannot read an Android 17
-    # device's API level for it and falls back to streaming the whole APK. devDebug compresses its native
-    # libraries and dex to keep that to about 120 MB for one ABI; devRelease is about 205 MB.
-    output=$(adb install -r --fastdeploy "$apk" 2>&1) || status=$?
-    printf '%s\n' "$output"
-    ((status != 0)) || return 0
-    # The package manager refused the APK itself (another signing key, no space, ...); a
-    # full install would fail the same way after pushing the whole APK again.
-    if [[ $output == *INSTALL_FAILED_* || $output == *INSTALL_PARSE_FAILED_* ]]; then
-        return "$status"
+    local apk=$1 help fast='' output status=0
+    # Fast deploy pushes only what changed in the APK. platform-tools 37.0.3 refuses --fastdeploy,
+    # which its help still lists, and takes it under a new name that a later version will drop.
+    help=$(adb help 2>&1) || true
+    if [[ $help == *" --deprecated-fastdeploy:"* ]]; then
+        fast=--deprecated-fastdeploy
+    elif [[ $help == *" --fastdeploy:"* ]]; then
+        fast=--fastdeploy
     fi
-    echo "adb install --fastdeploy failed; retrying with a full install." >&2
+    if [[ -n $fast ]]; then
+        output=$(adb install -r "$fast" "$apk" 2>&1) || status=$?
+        printf '%s\n' "$output"
+        if ((status == 0)); then
+            # platform-tools 37.0.1 cannot read the API level of Android 16 and 17, so it streams the
+            # whole APK. devDebug compresses its native libraries and dex to keep that to about
+            # 120 MB for one ABI; devRelease is about 205 MB.
+            [[ $output != *"Fast Deploy is only compatible"* ]] ||
+                echo "This version of adb sent the whole APK. Update platform-tools to send only what changed."
+            return 0
+        fi
+        # The package manager refused the APK itself (another signing key, no space, ...); a
+        # full install would fail the same way after pushing the whole APK again.
+        if [[ $output == *INSTALL_FAILED_* || $output == *INSTALL_PARSE_FAILED_* ]]; then
+            return "$status"
+        fi
+        echo "adb install $fast failed; retrying with a full install." >&2
+    fi
     adb install -r "$apk"
 }
 
@@ -711,8 +725,8 @@ Usage: ./scripts/dev.sh <command>
                        release APKs are unsigned outside the release workflow; dev release
                        APKs are signed with the debug key
   android [--static | --watch] [--target <serial>] [gradle args]
-                       Build Fetch Dev for the connected device's ABI only, install it (adb
-                       install -r --fastdeploy) and open it, once. Builds devDebug by default;
+                       Build Fetch Dev for the connected device's ABI only, install it (sending
+                       only what changed, if adb can) and open it, once. Builds devDebug by default;
                        --static builds an R8-optimized devRelease, signed with the debug key so
                        it replaces devDebug and keeps its data. --watch keeps running as a
                        live-reload loop: devDebug is rebuilt, reinstalled and reopened on every
