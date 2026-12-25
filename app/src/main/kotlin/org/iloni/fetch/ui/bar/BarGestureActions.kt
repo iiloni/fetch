@@ -42,6 +42,8 @@ class BarGestureActions(
     val upFollower: SwipeUpFollower? = null,
     /** The same swipe with the finger kept there. */
     val upHold: GestureAction? = null,
+    /** Down on the pill or the tab strip; null as well once the bar is collapsed. */
+    val down: GestureAction? = null,
     val holdTabCount: GestureAction? = null,
     /** Holding the address on the full bar. */
     val holdAddress: GestureAction? = null,

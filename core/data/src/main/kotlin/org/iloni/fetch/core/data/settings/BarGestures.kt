@@ -42,6 +42,16 @@ enum class SwipeUp(
     val showsTabs: Boolean get() = this == TabSwitcher || this == DragToTabs
 }
 
+/** What a swipe down on the bar does, on any form of it. */
+enum class SwipeDown(
+    override val id: String,
+) : GestureChoice {
+    Off("off"),
+
+    /** Out of the page's way at once, as [CollapseStrategy] has it when the page scrolls down. */
+    CollapseBar("collapse_bar"),
+}
+
 /** What holding the tab count does. */
 enum class TabCountHold(
     override val id: String,
@@ -240,6 +250,7 @@ data class BarGestures(
     val swipeUpHold: SwipeUp = SwipeUp.Off,
     val unfoldedSwipeUp: SwipeUp? = null,
     val unfoldedSwipeUpHold: SwipeUp? = null,
+    val swipeDown: SwipeDown = SwipeDown.Off,
     val holdTabCount: TabCountHold = TabCountHold.NewTab,
     val holdAddress: BarShortcut = BarShortcut.Off,
     val doubleTapAddress: BarShortcut = BarShortcut.Off,

@@ -34,6 +34,12 @@ class BarCollapse(
         policy: ScrollCollapsePolicy,
     ) = apply(machine.movedTo(scrollY, policy))
 
+    /** The page was put at [scrollY], a new one or not: see [ScrollCollapse.placedAt]. */
+    fun placedAt(scrollY: Int) = apply(machine.placedAt(scrollY))
+
+    /** The user put the bar away, without scrolling. */
+    fun collapse() = apply(machine.collapsedByHand())
+
     /** Shown again by a tap, a new page or the page's request; the scroll position is kept. */
     fun expand() = apply(machine.expanded())
 

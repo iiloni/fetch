@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,8 +28,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -283,6 +286,22 @@ class TwoRowBarScreenTest {
         }
         assertEquals(0, session("Two").reloads)
         assertEquals(112.dp.px(), bounds(BAR_TAG).height, 1f)
+    }
+
+    @Test
+    fun aSwipeDownAnywhereOnTheCardCollapsesIt() {
+        show()
+        settings.current.value = TWO_ROWS.copy(gestures = BarGestures(swipeDown = SwipeDown.CollapseBar))
+        openTabs("One", "Two")
+        for (tag in listOf(ADDRESS_TAG, TAB_STRIP_TAG, barButtonTag(BarAction.Reload))) {
+            compose.onNodeWithTag(tag).performTouchInput { swipeDown(startY = top + 1f, endY = bottom + 100f) }
+            compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag(TAB_STRIP_TAG).assertDoesNotExist()
+            assertEquals("Two", tabs.activeTab?.title)
+            compose.onNodeWithTag(BAR_TAG, useUnmergedTree = true).performClick()
+            compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
+        }
+        assertEquals(0, session("Two").reloads)
     }
 
     @Test

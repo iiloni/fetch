@@ -255,6 +255,7 @@ internal class DataStoreSettingsRepository(
             prefs.store(SWIPE_UP_HOLD) { it.swipeUpHold }
             prefs.store(UNFOLDED_SWIPE_UP) { it.unfoldedSwipeUp }
             prefs.store(UNFOLDED_SWIPE_UP_HOLD) { it.unfoldedSwipeUpHold }
+            prefs.store(SWIPE_DOWN) { it.swipeDown }
             prefs.store(HOLD_TAB_COUNT) { it.holdTabCount }
             prefs.store(HOLD_ADDRESS) { it.holdAddress }
             prefs.store(DOUBLE_TAP_ADDRESS) { it.doubleTapAddress }
@@ -285,6 +286,7 @@ internal class DataStoreSettingsRepository(
         val SWIPE_UP_HOLD = stringPreferencesKey("gesture_swipe_up_hold")
         val UNFOLDED_SWIPE_UP = stringPreferencesKey("gesture_unfolded_swipe_up")
         val UNFOLDED_SWIPE_UP_HOLD = stringPreferencesKey("gesture_unfolded_swipe_up_hold")
+        val SWIPE_DOWN = stringPreferencesKey("gesture_swipe_down")
         val HOLD_TAB_COUNT = stringPreferencesKey("gesture_hold_tab_count")
         val HOLD_ADDRESS = stringPreferencesKey("gesture_hold_address")
         val DOUBLE_TAP_ADDRESS = stringPreferencesKey("gesture_double_tap_address")
@@ -325,6 +327,7 @@ internal class DataStoreSettingsRepository(
                 swipeUpHold = this[SWIPE_UP_HOLD].toChoice(defaults.swipeUpHold),
                 unfoldedSwipeUp = this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>(),
                 unfoldedSwipeUpHold = this[UNFOLDED_SWIPE_UP_HOLD].toChoice<SwipeUp>(),
+                swipeDown = this[SWIPE_DOWN].toChoice(defaults.swipeDown),
                 holdTabCount = this[HOLD_TAB_COUNT].toChoice(defaults.holdTabCount),
                 holdAddress = this[HOLD_ADDRESS].toChoice(defaults.holdAddress),
                 doubleTapAddress = this[DOUBLE_TAP_ADDRESS].toChoice(defaults.doubleTapAddress),

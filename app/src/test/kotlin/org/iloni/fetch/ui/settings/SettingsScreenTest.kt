@@ -70,6 +70,7 @@ import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.SideSwipe
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -294,6 +295,7 @@ class SettingsScreenTest {
             SETTINGS_SIDE_SWIPE_TAG to "Switch tabs",
             SETTINGS_SWIPE_UP_TAG to "Show all tabs",
             SETTINGS_SWIPE_UP_HOLD_TAG to "Off",
+            SETTINGS_SWIPE_DOWN_TAG to "Off",
             SETTINGS_HOLD_TAB_COUNT_TAG to "New tab",
             SETTINGS_HOLD_ADDRESS_TAG to "Off",
             SETTINGS_DOUBLE_TAP_TAG to "Off",
@@ -316,6 +318,10 @@ class SettingsScreenTest {
         for (choice in SwipeUp.entries - SwipeUp.DragToTabs) {
             choose(SETTINGS_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUpHold) }
+        }
+        for (choice in SwipeDown.entries.reversed()) {
+            choose(SETTINGS_SWIPE_DOWN_TAG, choice)
+            compose.runOnIdle { assertEquals(choice, current.gestures.swipeDown) }
         }
         compose.onNodeWithTag(SETTINGS_UNFOLDED_SWIPE_UP_TAG).assertDoesNotExist()
         for (choice in TabCountHold.entries.reversed()) {

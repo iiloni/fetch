@@ -44,7 +44,7 @@ import kotlin.math.sign
  * or Back and Forward. [UpHold] is a swipe up that rests where letting go would commit; it counts while the
  * finger is still down.
  */
-enum class PillSwipe { None, Previous, Next, Up, UpHold }
+enum class PillSwipe { None, Previous, Next, Up, UpHold, Down }
 
 /** What becomes of a drag that goes one way or the other. */
 internal enum class PillDragUse {
@@ -62,9 +62,7 @@ internal enum class PillDragUse {
 enum class PillDragAxis {
     Horizontal,
     Up,
-
-    /** Downward: nothing on the pill, so the drag is left alone. */
-    None,
+    Down,
     ;
 
     companion object {
@@ -73,7 +71,7 @@ enum class PillDragAxis {
             when {
                 abs(drag.x) > abs(drag.y) -> Horizontal
                 drag.y < 0f -> Up
-                else -> None
+                else -> Down
             }
     }
 }
@@ -84,11 +82,13 @@ data class PillSwipePolicy(
     val sideDistance: Float,
     /** Upward distance that commits on release. */
     val upDistance: Float,
+    /** Downward distance that commits on release: less, as the screen soon ends below the bar. */
+    val downDistance: Float,
     /** A flick this fast commits a shorter swipe... */
     val flingVelocity: Float,
     /** ...as long as it travelled at least this far, so a jittery tap is never a swipe. */
     val flingMinDistance: Float,
-    /** How far the pill may follow a drag that leads nowhere (the end of the tabs or the history, or up). */
+    /** How far the pill may follow a drag that leads nowhere (the end of the tabs or the history, up or down). */
     val stretch: Float,
     /**
      * How far a finger holding a swipe up may stray while it rests. More than the touch slop: a thumb
@@ -102,6 +102,7 @@ data class PillSwipePolicy(
                 PillSwipePolicy(
                     sideDistance = 72.dp.toPx(),
                     upDistance = 48.dp.toPx(),
+                    downDistance = 32.dp.toPx(),
                     flingVelocity = 900.dp.toPx(),
                     flingMinDistance = 16.dp.toPx(),
                     stretch = 28.dp.toPx(),
@@ -155,14 +156,15 @@ fun resolvePillSwipe(
             if (lift >= policy.upDistance || flung) PillSwipe.Up else PillSwipe.None
         }
 
-        PillDragAxis.None -> {
-            PillSwipe.None
+        PillDragAxis.Down -> {
+            val flung = drag.y >= policy.flingMinDistance && velocity.y >= policy.flingVelocity
+            if (drag.y >= policy.downDistance || flung) PillSwipe.Down else PillSwipe.None
         }
     }
 
 /**
- * How far a drag of [drag] pixels on [axis] pulls: the pill upward, the pages and addresses
- * sideways. Toward a tab (or a page of the history) they follow the finger; where there is none, and upward, they
+ * How far a drag of [drag] pixels on [axis] pulls: the pill up or down, the pages and addresses
+ * sideways. Toward a tab (or a page of the history) they follow the finger; where there is none, and up or down, they
  * stretch with resistance and never further than [PillSwipePolicy.stretch], so they feel held rather than stuck.
  */
 fun pillDragOffset(
@@ -184,8 +186,8 @@ fun pillDragOffset(
             Offset(0f, rubberBand(drag.y.coerceAtMost(0f), policy.stretch))
         }
 
-        PillDragAxis.None -> {
-            Offset.Zero
+        PillDragAxis.Down -> {
+            Offset(0f, rubberBand(drag.y.coerceAtLeast(0f), policy.stretch))
         }
     }
 
@@ -247,8 +249,8 @@ internal fun rubberBand(
 private const val RUBBER_BAND = 0.55f
 
 /**
- * Swipes on the pill, sideways and up; the Expanded tier's tab strip takes the same swipe up. Swiped up, it follows the finger
- * ([offsetY]) and settles on the bar spring, unless the [upFollower] takes the swipe; swiped sideways, it stays put and has its [follower]
+ * Swipes on the pill, sideways, up and down; the Expanded tier's tab strip takes the same ones up and down. With those it follows the finger
+ * ([offsetY]) and settles on the bar spring, unless the [upFollower] takes the swipe up; swiped sideways, it stays put and has its [follower]
  * move. It ticks once as the swipe passes the point where releasing commits. Only a drag past the touch slop is taken, and it then
  * consumes its moves, so the address, the tab count and the menu still get their taps, and a
  * swipe that starts on one of them cancels its tap instead of firing it.
@@ -264,6 +266,7 @@ internal class PillSwipeState(
     private val hasNext: State<Boolean>,
     private val sideways: State<PillDragUse>,
     private val upward: State<PillDragUse>,
+    private val downward: State<PillDragUse>,
     /** Whether letting go of a swipe up does anything, and whether holding it does. */
     private val hasUp: State<Boolean>,
     private val hasUpHold: State<Boolean>,
@@ -471,7 +474,7 @@ internal class PillSwipeState(
                     when (way) {
                         PillDragAxis.Horizontal -> sideways.value
                         PillDragAxis.Up -> upward.value
-                        PillDragAxis.None -> PillDragUse.Left
+                        PillDragAxis.Down -> downward.value
                     }
                 if (use == PillDragUse.Swipes) {
                     // A finger so still until now that this is the first the button hears of the drag: it has
@@ -543,8 +546,7 @@ internal class PillSwipeState(
     private fun tick(axis: PillDragAxis) {
         when (axis) {
             PillDragAxis.Horizontal -> haptics.tabSwitch()
-            PillDragAxis.Up -> haptics.pillSnap()
-            PillDragAxis.None -> Unit
+            PillDragAxis.Up, PillDragAxis.Down -> haptics.pillSnap()
         }
     }
 }
@@ -590,8 +592,8 @@ internal class DragRest(
 }
 
 /**
- * [PillSwipeState] for the pill, reading the latest neighbors, what becomes of [sideways] and [upward]
- * drags (and whether one upward does something let go, [hasUp], or held, [hasUpHold]), the callback at each swipe, the [follower] that moves with sideways ones
+ * [PillSwipeState] for the pill, reading the latest neighbors, what becomes of [sideways], [upward]
+ * and [downward] drags (and whether one upward does something let go, [hasUp], or held, [hasUpHold]), the callback at each swipe, the [follower] that moves with sideways ones
  * and the [upFollower] that may take those up. A touch that
  * something else on the element took meanwhile ([yields]) is never a swipe.
  */
@@ -599,6 +601,7 @@ internal class DragRest(
 internal fun rememberPillSwipeState(
     sideways: PillDragUse,
     upward: PillDragUse,
+    downward: PillDragUse,
     hasPrevious: Boolean = false,
     hasNext: Boolean = false,
     hasUp: Boolean = true,
@@ -617,6 +620,7 @@ internal fun rememberPillSwipeState(
     val next = rememberUpdatedState(hasNext)
     val horizontal = rememberUpdatedState(sideways)
     val vertical = rememberUpdatedState(upward)
+    val falling = rememberUpdatedState(downward)
     val up = rememberUpdatedState(hasUp)
     val upHold = rememberUpdatedState(hasUpHold)
     val swipe = rememberUpdatedState(onSwipe)
@@ -634,6 +638,7 @@ internal fun rememberPillSwipeState(
             next,
             horizontal,
             vertical,
+            falling,
             up,
             upHold,
             swipe,

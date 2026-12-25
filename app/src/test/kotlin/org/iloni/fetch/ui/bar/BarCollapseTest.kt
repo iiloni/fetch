@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.runtime.snapshots.Snapshot
+import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,5 +59,47 @@ class BarCollapseTest {
         collapse.scrolledTo(1_040, policy)
         assertFalse("counts from the reset position", collapse.collapsed)
         assertEquals(0, writesDuring { collapse.expand() })
+    }
+
+    @Test
+    fun putAwayByHandAtTheTopItStaysUntilThePageScrollsBackUp() {
+        for (strategy in CollapseStrategy.entries) {
+            val policy = ScrollCollapsePolicy.of(strategy, expandOnlyOnTap = false)
+            val collapse = BarCollapse()
+            collapse.collapse()
+            for (y in listOf(0, 0, 5, 12, 100, 300)) {
+                collapse.scrolledTo(y, policy)
+                assertTrue("$strategy at $y", collapse.collapsed)
+            }
+            collapse.scrolledTo(270, policy)
+            assertFalse(collapse.collapsed)
+        }
+    }
+
+    @Test
+    fun putAwayByHandExpandOnlyOnTapIsRespected() {
+        val policy = ScrollCollapsePolicy.of(CollapseStrategy.Center, expandOnlyOnTap = true)
+        val collapse = BarCollapse(scrollY = 500)
+        collapse.collapse()
+        collapse.scrolledTo(300, policy)
+        assertTrue(collapse.collapsed)
+        collapse.scrolledTo(0, policy)
+        assertFalse("the top of the page brings it back", collapse.collapsed)
+    }
+
+    @Test
+    fun aPageThatIsPutInPlaceLateLeavesABarPutAwayByHand() {
+        val collapse = BarCollapse()
+        collapse.collapse()
+        collapse.placedAt(3_000)
+        assertTrue(collapse.collapsed)
+        // A new page has its bar.
+        collapse.placedAt(0)
+        assertFalse(collapse.collapsed)
+
+        collapse.scrolledTo(200, policy)
+        assertTrue(collapse.collapsed)
+        collapse.placedAt(3_000)
+        assertFalse("collapsed by scrolling, it comes back", collapse.collapsed)
     }
 }

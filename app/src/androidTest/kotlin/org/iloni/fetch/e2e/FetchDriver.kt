@@ -330,6 +330,12 @@ class FetchDriver : TestWatcher() {
         }
     }
 
+    /** Drags a finger from the middle of [selector] down by a share of the screen, and lifts it. */
+    fun dragDownFrom(
+        selector: BySelector,
+        by: Float,
+    ) = dragUpFrom(selector, -by) {}
+
     /** Drags a finger down the middle of the page, from and to shares of the screen's height. */
     fun dragPage(
         from: Float,

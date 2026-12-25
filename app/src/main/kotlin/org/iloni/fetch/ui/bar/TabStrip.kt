@@ -242,6 +242,8 @@ internal data class TabStripActions(
     val onSwipeUp: (() -> Unit)?,
     /** The same swipe with the finger kept there; null while that is off. */
     val onSwipeUpHold: (() -> Unit)? = null,
+    /** A swipe down anywhere on the strip; null while that is off. */
+    val onSwipeDown: (() -> Unit)? = null,
     /** Goes with a swipe up instead, whenever it can. */
     val upFollower: SwipeUpFollower? = null,
     /** Ends the split view on screen; both of its tabs stay open. */
@@ -270,6 +272,7 @@ internal data class TabStripActions(
  * A swipe up anywhere on the strip opens the tab switcher, or what the user chose, as on the URL pill, and so does one that is held: the strip
  * follows the finger with resistance and ticks where releasing commits. A drag that starts
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
+ * A swipe down is taken the same way while the user has a use for it.
  *
  * Press and hold lifts a tab out of the strip, to be dragged to a side of the screen ([lift]); its chip
  * leaves an empty place until it is let go over a side, or is back.
@@ -304,6 +307,7 @@ internal fun TabStrip(
                 } else {
                     PillDragUse.Left
                 },
+            downward = if (actions.onSwipeDown != null) PillDragUse.Swipes else PillDragUse.Left,
             hasUp = actions.onSwipeUp != null,
             hasUpHold = actions.onSwipeUpHold != null,
             upFollower = actions.upFollower,
@@ -311,6 +315,7 @@ internal fun TabStrip(
             when (swipe) {
                 PillSwipe.Up -> actions.onSwipeUp?.invoke()
                 PillSwipe.UpHold -> actions.onSwipeUpHold?.invoke()
+                PillSwipe.Down -> actions.onSwipeDown?.invoke()
                 else -> Unit
             }
         }
