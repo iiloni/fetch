@@ -528,6 +528,37 @@ class LibrarySheetSwipeTest {
     }
 
     @Test
+    fun theHandleStaysOnTheWindowsEdgeAsItIsPulled() {
+        for (side in UrlPillSide.entries) {
+            if (sheet == null) show(LibrarySheet.History, side = side)
+            this.side = side
+            parked = true
+            compose.waitForIdle()
+            val inward = if (side == UrlPillSide.Right) -1 else 1
+            assertJoined(side)
+            handle.performTouchInput { down(center) }
+            repeat(4) {
+                handle.performTouchInput { moveBy(Offset(inward * 40.dp.toPx(), 0f)) }
+                compose.waitForIdle()
+                assertJoined(side)
+            }
+            compose.onRoot().performTouchInput { up() }
+            compose.waitForIdle()
+        }
+    }
+
+    /** That there is no gap between the handle and the window. */
+    private fun assertJoined(side: UrlPillSide) {
+        val window = compose.onNodeWithTag(HISTORY_SHEET_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val tab = handle.fetchSemanticsNode()
+        if (side == UrlPillSide.Right) {
+            assertEquals(window.positionInRoot.x, tab.positionInRoot.x + tab.size.width, 1.5f)
+        } else {
+            assertEquals(window.positionInRoot.x + window.size.width, tab.positionInRoot.x, 1.5f)
+        }
+    }
+
+    @Test
     fun onTheLeftItIsParkedAtTheLeft() {
         show(LibrarySheet.Site, side = UrlPillSide.Left)
         val rest = left(LibrarySheet.Site)
@@ -663,8 +694,39 @@ class LibrarySheetSwipeTest {
     fun aSwipeOnARowNeverMovesTheWindow() {
         show(LibrarySheet.History, entries = 20, side = UrlPillSide.Right)
         val rest = left()
-        sheetNode().performTouchInput { sideways(Offset(60.dp.toPx(), 200.dp.toPx()), 220f) }
-        assertStaysOpen(rest)
+        for (row in 0..4) {
+            compose.onNodeWithText("Entry $row").performTouchInput { sideways(center, 220f) }
+            assertStaysOpen(rest)
+        }
+    }
+
+    @Test
+    fun aWindowIsPushedFromAnywhereAroundItsRows() {
+        show(LibrarySheet.History, entries = 2, side = UrlPillSide.Right)
+        // The day's heading, and the empty room under the rows.
+        for (from in listOf<TouchInjectionScope.() -> Offset>({ Offset(60.dp.toPx(), 12.dp.toPx()) }, { center })) {
+            list().performTouchInput { sideways(from(), 200f) }
+            assertParked()
+            handle.performClick()
+            compose.waitForIdle()
+        }
+        // An empty list has nothing but background.
+        history.state.value = emptyList()
+        compose.waitForIdle()
+        sheetNode().performTouchInput { sideways(center, 200f) }
+        assertParked()
+    }
+
+    @Test
+    fun anEmptyWindowGoesUpAndDownFromItsBackground() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        sheetNode().performTouchInput { dragFrom(center, 220f) }
+        assertDismissed()
+        dismissals = 0
+        sheet = LibrarySheet.History
+        compose.waitForIdle()
+        sheetNode().performTouchInput { dragFrom(center, -220f) }
+        assertDismissed()
     }
 
     @Test

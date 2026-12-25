@@ -79,10 +79,7 @@ internal fun LibraryListSheet(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             val foot = if (dock != null) DOCK_RESERVE else spacing.sm
             CompositionLocalProvider(LocalBringIntoViewSpec provides rememberClearOf(foot)) {
-                // Rows are swiped too, whatever the list is on.
-                Box(Modifier.fillMaxSize().keepsSidewaysDrags()) {
-                    body(PaddingValues(start = spacing.sm, end = spacing.sm, bottom = foot))
-                }
+                body(PaddingValues(start = spacing.sm, end = spacing.sm, bottom = foot))
             }
             if (dock != null) {
                 Box(
@@ -234,7 +231,8 @@ internal data class TileCorners(
 
 /**
  * The ground of one row in a group of them: the app's background, let into the sheet's glass. A tile that
- * comes to stand at an end of its group, as another goes, rounds off there.
+ * comes to stand at an end of its group, as another goes, rounds off there. Rows are swiped sideways themselves, so
+ * a window is pushed to the side from around them.
  */
 @Composable
 internal fun Modifier.libraryTile(corners: TileCorners): Modifier {
@@ -249,7 +247,7 @@ internal fun Modifier.libraryTile(corners: TileCorners): Modifier {
     return graphicsLayer {
         this.shape = shape.outline(outer.toPx(), TILE_INNER_RADIUS.toPx())
         clip = true
-    }.background(color)
+    }.background(color).keepsSidewaysDrags()
 }
 
 @Stable

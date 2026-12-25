@@ -264,10 +264,11 @@ the page, while the sheet finishes its way out on `sheet` from the finger's spee
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
 springs back on the same spring. A window at the side (ADR 0003) can also be pushed out over its side, which parks it (`EdgePark`)
 rather than dismissing it. It goes and comes on `pane`, as an overshoot would pull its handle off the screen's edge, and
-how far out it is is a share of the way, which holds across a fold. The handle rides on the window's edge and comes out from
-under it, so one motion takes both. It keeps the system's Back gesture off its own height of the edge, where a pull starts;
-Android allows 200 dp of that, one reason it is short. The window's lists keep sideways drags from it
-(`keepsSidewaysDrags`), whether or not a row has a use for one: a swipe that deletes in one list must not move another. It
+how far out it is is a share of the way, which holds across a fold. The handle comes out from under the window as a push begins,
+and is joined to its edge from there on, so one motion takes both and no gap opens between them. The window is parked right
+at the screen's edge, where it fades with its shadow over the last 8 dp. It keeps the system's Back gesture off its own height of the edge, where a pull starts;
+Android allows 200 dp of that, one reason it is short. The lists' rows keep sideways drags from it
+(`keepsSidewaysDrags`, in `libraryTile`), whether or not one has a use for them: a swipe that deletes in one list must not move another. It
 comes in over 160 dp from its side as it fades in, and only fades with reduced motion.
 
 **Settings goes back into the bar.** Its dock stands where the bar does, so a swipe that closes it (`SettingsSwipe`, on the

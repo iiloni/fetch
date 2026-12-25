@@ -97,6 +97,17 @@ internal class EdgePark(
     /** How far right of its place it is drawn, in pixels. */
     val offset: Float get() = out * travel * outward
 
+    /** Fades the window in and out right at the screen's edge, where its shadow would otherwise tell of it. */
+    val alpha: Float
+        get() =
+            if (travel <=
+                0f
+            ) {
+                1f - out
+            } else {
+                ((1f - out) * travel / with(density) { EDGE_FADE.toPx() }).coerceIn(0f, 1f)
+            }
+
     fun onRoom(coordinates: LayoutCoordinates) {
         room = coordinates
     }
@@ -105,7 +116,7 @@ internal class EdgePark(
     fun onPlace(place: LayoutCoordinates) {
         val room = room?.takeIf { it.isAttached } ?: return
         val at = room.localPositionOf(place, Offset.Zero).x
-        travel = with(density) { CLEARANCE.toPx() } + if (outward > 0f) room.size.width - at else at + place.size.width
+        travel = if (outward > 0f) room.size.width - at else at + place.size.width
     }
 
     fun hold() {
@@ -204,8 +215,8 @@ internal class EdgePark(
     }
 
     companion object {
-        /** How far past the screen's edge a window is parked, which takes its shadow along. */
-        val CLEARANCE = 32.dp
+        /** How much of a window is on the screen by the time it is all there. */
+        val EDGE_FADE = 8.dp
 
         /** The share of its way a window is moved to be let go on it, up to a thumb's easy reach. */
         private const val PARK_FRACTION = 0.25f
@@ -266,7 +277,7 @@ internal fun Modifier.parksSideways(park: EdgePark): Modifier = pointerInput(par
  */
 private suspend fun PointerInputScope.dragSideways(park: EdgePark) =
     awaitEachGesture {
-        // On its way in, so that a list under the finger has the last word (KeepsSidewaysDragsNode).
+        // On its way in, so that a row under the finger has the last word (KeepsSidewaysDragsNode).
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         park.hold()
         var released = false
@@ -304,8 +315,8 @@ private suspend fun PointerInputScope.dragSideways(park: EdgePark) =
     }
 
 /**
- * Leaves sideways drags in here to the rows, whether or not one has a use for them: none moves the window around it
- * ([parksSideways]).
+ * Leaves sideways drags in here to the row this is, whether or not it has a use for them: none moves the window around
+ * it ([parksSideways]).
  */
 internal fun Modifier.keepsSidewaysDrags(): Modifier = this then KeepsSidewaysDragsElement
 

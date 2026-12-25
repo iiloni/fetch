@@ -491,7 +491,8 @@ page in sight beside them, undimmed. Compact keeps them at the bottom, across th
   closes it, as in Compact. The tap that closes it does nothing in the page or the bar **(default)**.
 - **Parking**: pushed out over its side, it stays at the edge as a short handle with its icon, and the page and the bar are
   in use again. Pulling the handle, or a tap on it, brings it back with the same folder, search and place in the list. The push
-  starts anywhere but on a list's rows, which have sideways swipes of their own **(default)**.
+  starts anywhere on the window's background, its headings and the empty room in a list among it, but not on the rows, which
+  have sideways swipes of their own.
   - A swipe up or down on the handle closes it. Back is the page's while it is parked **(default)**.
   - One is parked at a time: opening a sheet from the menu takes the place of a parked one, or pulls out the same one.
     Site settings follows the open tab's site, and closes on a page that has none **(default)**.

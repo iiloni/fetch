@@ -40,6 +40,7 @@ import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
@@ -206,7 +207,7 @@ fun LibrarySheetHost(
                             swipeModifier = Modifier.swipeToDismiss(swipe),
                         )
                     }
-                    Box(Modifier.parkedAway(parked && sheet != null)) {
+                    Box(Modifier.parkedAway(parked && sheet != null).fetchGlassFade { park.alpha }) {
                         KeyboardPrivacy(isPrivate) {
                             when (shown.sheet) {
                                 LibrarySheet.Bookmarks -> {

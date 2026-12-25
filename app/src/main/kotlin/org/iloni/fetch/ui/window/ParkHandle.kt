@@ -87,8 +87,8 @@ internal fun ParkHandle(
     Box(
         modifier
             .offset {
-                // All of it past the window's edge once parked, which is past the screen's by the clearance.
-                val way = (TOUCH_WIDTH + inset + EdgePark.CLEARANCE).toPx() * park.out
+                // Joined to the window's edge all the way, but for the last of it, where it goes in under the window.
+                val way = (TOUCH_WIDTH + inset).toPx() * park.handleOut
                 IntOffset((-way * side.outward).roundToInt(), 0)
             }.size(TOUCH_WIDTH + inset, HEIGHT)
             .then(if (usable) Modifier.systemGestureExclusion() else Modifier)
@@ -131,11 +131,11 @@ internal fun ParkHandle(
             }
         Box(
             Modifier
-                // Its border along the edge is out of sight.
+                // On under the window, which is still fading in as the first of it comes over the screen's edge.
                 .absoluteOffset(x = if (isAtLeft) -BLEED else BLEED)
                 .width(WIDTH + inset + BLEED)
                 .fillMaxHeight()
-                .fetchGlassFade { sight * park.out }
+                .fetchGlassFade { sight * park.handleOut }
                 .fetchGlassThick(FetchTheme.glass, shape)
                 .absolutePadding(
                     left = if (isAtLeft) inset + BLEED else 0.dp,
@@ -162,4 +162,9 @@ private val TOUCH_WIDTH = 48.dp
 private val WIDTH = 32.dp
 private val HEIGHT = 88.dp
 private val ICON = 20.dp
-private val BLEED = 4.dp
+private val BLEED = EdgePark.EDGE_FADE
+
+/** How far out a window is, of its way, as all of its handle has come out from under it. */
+private const val HANDLE_OUT = 0.25f
+
+private val EdgePark.handleOut: Float get() = (out / HANDLE_OUT).coerceAtMost(1f)
