@@ -86,7 +86,8 @@ class LinkPreviewTest {
         replace()
         assertEquals("the same tab", tabs, openTabs())
         fetch.goBack()
-        fetch.await("the page is back") { fetch.page.title == "First" }
+        // Also until the page that took its place has left the glass, which the next tap is not for.
+        fetch.awaitPage(first)
         assertSame("the very same", page, fetch.session)
         assertEquals(at, fetch.scrollY)
         assertEquals("it never loaded again", asked, site.requestsFor("/").size)
