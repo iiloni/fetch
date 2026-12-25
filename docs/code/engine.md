@@ -108,6 +108,10 @@ unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not
 2. installs it through `GeckoExtensionHost`, which denies every other add-on prompt, and allows it in private tabs;
 3. reports `AdBlockerStatus`, and `isRunning` while a run is under way.
 
+An upgrade that GeckoView postpones to its next start (`InstallPostponedException`) is no failure: the older copy stays `Installed`,
+and the process doesn't download that release again. The `.xpi` stays until the next start, as GeckoView installs from it if
+uBlock Origin restarts itself first.
+
 Once a day it asks AMO's v5 API for newer releases without installing them. `scripts/ublock-bump.py` moves the pin, in a weekly PR.
 
 ## Fakes for other modules' tests

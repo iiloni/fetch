@@ -45,6 +45,8 @@ class UBlockOriginInstallerTest {
     private var now = 1_000_000_000_000L
     private val downloadDir by lazy { tmp.newFolder("extensions") }
 
+    private val logged = mutableListOf<String>()
+
     private fun TestScope.installer(
         release: UBlockOriginRelease = pin,
         policy: UpdatePolicy = UpdatePolicy.Pinned,
@@ -58,7 +60,7 @@ class UBlockOriginInstallerTest {
         clock = { now },
         pin = release,
         policy = policy,
-        log = { _, _ -> },
+        log = { message, _ -> logged += message },
     )
 
     private fun TestScope.statesOf(installer: UBlockOriginInstaller): List<AdBlockerStatus> {
@@ -159,6 +161,117 @@ class UBlockOriginInstallerTest {
             advanceUntilIdle()
 
             assertEquals(Installed("1.70.0", enabledInPrivate = true), installer.adBlocker.value)
+            assertEquals(listOf("Installing uBlock Origin 1.77.4 failed: Network"), logged)
+        }
+
+    @Test
+    fun aRefusedUpgradeIsLoggedAndTriedAgain() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = IllegalStateException("ERROR_CORRUPT_FILE")
+            val installer = installer()
+
+            installer.attach(host)
+            advanceUntilIdle()
+            assertEquals(Installed("1.70.0", enabledInPrivate = true), installer.adBlocker.value)
+            assertEquals(listOf("Installing uBlock Origin 1.77.4 failed: InstallRejected"), logged)
+
+            installer.checkForUpdates(force = true)
+            advanceUntilIdle()
+            assertEquals(2, amo.downloads.size)
+        }
+
+    @Test
+    fun aPostponedUpgradeKeepsTheOlderCopyAndIsNoFailure() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            val installer = installer()
+
+            installer.attach(host)
+            advanceUntilIdle()
+
+            assertEquals(Installed("1.70.0", enabledInPrivate = true), installer.adBlocker.value)
+            assertEquals(listOf("uBlock Origin 1.77.4 replaces 1.70.0 at the next start"), logged)
+        }
+
+    @Test
+    fun aPostponedUpgradeKeepsItsDownloadUntilTheNextStart() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            installer().attach(host)
+            advanceUntilIdle()
+            assertEquals(listOf(xpi.toList()), downloadDir.listFiles().orEmpty().map { it.readBytes().toList() })
+
+            // The next process: GeckoView has applied the upgrade.
+            host.extensions[0] = host.extensions[0].copy(version = "1.77.4")
+            val next = installer()
+            next.attach(host)
+            advanceUntilIdle()
+
+            assertEquals(Installed("1.77.4", enabledInPrivate = true), next.adBlocker.value)
+            assertEquals(listOf(pin.fileUrl), amo.downloads)
+            assertTrue(downloadDir.listFiles().orEmpty().isEmpty())
+        }
+
+    @Test
+    fun aWaitingUpgradeIsNotReplacedByAnOlderRelease() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            amo.current =
+                UBlockOriginRelease("1.78.0", "https://addons.mozilla.org/firefox/downloads/file/2/u.xpi", sha256(xpi))
+            val installer = installer(policy = UpdatePolicy.FollowAmo)
+            installer.attach(host)
+            advanceUntilIdle()
+
+            amo.currentError = IOException("offline")
+            installer.checkForUpdates(force = true)
+            advanceUntilIdle()
+
+            assertEquals(listOf(amo.current.fileUrl), amo.downloads)
+        }
+
+    @Test
+    fun aWaitingUpgradeIsNotDownloadedAgain() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            val installer = installer()
+            installer.attach(host)
+            advanceUntilIdle()
+            val states = statesOf(installer)
+
+            installer.retryInstall()
+            installer.checkForUpdates(force = true)
+            advanceUntilIdle()
+
+            assertEquals(listOf(pin.fileUrl), amo.downloads)
+            assertEquals("AMO is still asked for newer releases", 2, amo.currentCalls)
+            assertEquals(listOf(Installed("1.70.0", enabledInPrivate = true)), states)
+        }
+
+    @Test
+    fun aPostponedInstallWithoutAnOlderCopyFailsAndCanBeRetried() =
+        runTest {
+            host.installError = InstallPostponedException(Exception("-101"))
+            val installer = installer()
+
+            installer.attach(host)
+            advanceUntilIdle()
+            assertEquals(Failed(AdBlockerProblem.InstallRejected, attempt = 1), installer.adBlocker.value)
+            assertEquals(listOf("Installing uBlock Origin 1.77.4 was postponed without an older copy"), logged)
+
+            host.installError = null
+            installer.retryInstall()
+            advanceUntilIdle()
+            assertEquals(Installed("1.77.4", enabledInPrivate = true), installer.adBlocker.value)
         }
 
     @Test

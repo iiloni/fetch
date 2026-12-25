@@ -30,7 +30,10 @@ internal data class InstalledExtension(
 internal interface ExtensionHost {
     suspend fun list(): List<InstalledExtension>
 
-    /** Installs the signed add-on in [xpi]. Only installs started here pass the permission prompt. */
+    /**
+     * Installs the signed add-on in [xpi]. Only installs started here pass the permission prompt.
+     * Throws [InstallPostponedException] when the engine keeps it for its next start.
+     */
     suspend fun install(xpi: File): InstalledExtension
 
     suspend fun enable(id: String): InstalledExtension
@@ -40,6 +43,14 @@ internal interface ExtensionHost {
         allowed: Boolean,
     ): InstalledExtension
 }
+
+/**
+ * The engine accepted an upgrade but applies it at its next start, since the running copy asked to
+ * be told of upgrades first (`runtime.onUpdateAvailable`), as uBlock Origin does.
+ */
+internal class InstallPostponedException(
+    cause: Throwable,
+) : Exception("The install waits for the engine's next start", cause)
 
 /** What the installer remembers between launches. Accessed off the main thread. */
 internal interface InstallerStore {
@@ -67,7 +78,9 @@ internal enum class UpdatePolicy {
  * runs once the engine's runtime exists ([attach]): it lists the installed add-ons, and only
  * if uBlock Origin is missing or older than the pin downloads the `.xpi` from
  * addons.mozilla.org into [downloadDir], checks its SHA-256, installs it and deletes the
- * download. It then makes sure the add-on is enabled and allowed in private tabs.
+ * download. It then makes sure the add-on is enabled and allowed in private tabs. An upgrade
+ * usually waits for the engine's next start: the older copy stays in use and the download is
+ * kept until then.
  *
  * At most one run is active at a time; [scope] runs on the main thread (GeckoView's
  * controller calls), and network and file work moves to [ioDispatcher].
@@ -94,6 +107,9 @@ internal class UBlockOriginInstaller(
 
     /** Runs so far, so a repeated failure is a new [AdBlockerStatus] value. Touched only by runs. */
     private var attempts = 0
+
+    /** The upgrade that waits for the engine's next start, so this process doesn't download it again. */
+    private var waitingVersion: String? = null
 
     /** When this process last started a run; launches always run, so it lives in memory. */
     private var lastRunMs: Long? = null
@@ -146,7 +162,10 @@ internal class UBlockOriginInstaller(
                 }
 
                 Trigger.Launch -> {
-                    withContext(ioDispatcher) { isUpstreamCheckDue() }
+                    withContext(ioDispatcher) {
+                        clearDownloads()
+                        isUpstreamCheckDue()
+                    }
                 }
 
                 // Also a day after this process's last run: a failed install never reaches AMO's
@@ -183,12 +202,24 @@ internal class UBlockOriginInstaller(
                 ?: pin
 
         var current = installed
-        if (current == null || compareVersions(current.version, target.version) < 0) {
+        val isWaiting = waitingVersion?.let { compareVersions(it, target.version) >= 0 } == true
+        if (current == null || (compareVersions(current.version, target.version) < 0 && !isWaiting)) {
             current =
                 try {
                     install(host, target)
                 } catch (error: CancellationException) {
                     throw error
+                } catch (error: InstallPostponedException) {
+                    if (current == null) {
+                        // Only a running copy can postpone its upgrade, so this is not expected.
+                        // Nothing blocks ads now, so it must not count as installed.
+                        log("Installing uBlock Origin ${target.version} was postponed without an older copy", error)
+                        status.value = AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected, attempt)
+                        return
+                    }
+                    waitingVersion = target.version
+                    log("uBlock Origin ${target.version} replaces ${current.version} at the next start", null)
+                    current
                 } catch (error: Exception) {
                     val problem = problemOf(error)
                     log("Installing uBlock Origin ${target.version} failed: $problem", error)
@@ -254,6 +285,7 @@ internal class UBlockOriginInstaller(
     ): InstalledExtension {
         status.value = AdBlockerStatus.Downloading
         val xpi = withContext(ioDispatcher) { download(release) }
+        var keepDownload = false
         try {
             status.value = AdBlockerStatus.Installing
             val extension = host.install(xpi)
@@ -264,9 +296,20 @@ internal class UBlockOriginInstaller(
                 )
             }
             return extension
+        } catch (error: InstallPostponedException) {
+            // If uBlock Origin restarts itself before then, GeckoView installs the upgrade at once,
+            // from this file: without it that fails and the waiting upgrade is lost. The next start
+            // deletes it.
+            keepDownload = true
+            throw error
         } finally {
-            withContext(NonCancellable + ioDispatcher) { xpi.delete() }
+            if (!keepDownload) withContext(NonCancellable + ioDispatcher) { xpi.delete() }
         }
+    }
+
+    /** Deletes what a postponed upgrade, or a run the process did not live to finish, left behind. */
+    private fun clearDownloads() {
+        downloadDir.listFiles()?.forEach(File::delete)
     }
 
     /** Downloads [release] and checks its SHA-256; the file is deleted unless it is returned. */
@@ -275,8 +318,7 @@ internal class UBlockOriginInstaller(
             throw AdBlockerException(AdBlockerProblem.BadResponse, "Refusing a download outside ${AmoUrls.HOST}")
         }
         downloadDir.mkdirs()
-        // Leftovers of a run the process did not live to finish.
-        downloadDir.listFiles()?.forEach(File::delete)
+        clearDownloads()
         val file = File(downloadDir, DOWNLOAD_NAME)
         try {
             amo.download(release.fileUrl, file, MAX_XPI_BYTES)

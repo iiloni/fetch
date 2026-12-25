@@ -35,8 +35,11 @@ if it is safe; new permissions go to the owner ([ADR 0005](0005-release-pipeline
 
 **How it is built (FET-15).** The pin is `UBlockOrigin.Pinned` in `:core:engine`. The
 install starts with the engine's runtime (the first session), not at launch; an installed
-copy at or above the pin is used as is, an older one is upgraded, and a failed upgrade keeps
-the older copy. GeckoView has no add-on updater of its own and Fetch never calls
+copy at or above the pin is used as is, and a failed upgrade of an older one keeps the older
+copy. An upgrade usually takes two starts: uBlock Origin listens to `runtime.onUpdateAvailable`,
+so GeckoView keeps the new version ready (`ERROR_POSTPONED`) and applies it at its next start.
+Until then the older copy blocks, its version is the one reported, and the same release is not
+downloaded again (FET-138). GeckoView has no add-on updater of its own and Fetch never calls
 `WebExtensionController.update`, so nothing replaces the pinned copy behind the review.
 Once a day Fetch asks AMO's v5 API (`/api/v5/addons/addon/ublock-origin/`) for uBlock
 Origin's current release and reports a newer one as `AdBlockerStatus.Installed.newerOnAmo`,
