@@ -64,7 +64,7 @@ timeout or run them in the background.
   commit before you finish**, which runs it on every push. Do not run it here as a routine: use it
   only for a failure there that targeted tests do not reproduce. (On trial since December 2026.)
 - **Before you push:** run the unit tests for what you changed (next), then
-  `./scripts/dev.sh format`.
+  `./scripts/dev.sh format`. Only taking in `main` needs neither ("Pull requests and CI").
 - `./scripts/dev.sh test <class or module>...`: some unit tests, as in `test TabGroups
   AddressResolverTest` or `test core/data`. A class goes by any part of its name, without the package
   and in whatever module it is, and `.method` picks one test. Without names it runs every module's.
@@ -147,9 +147,9 @@ What must never happen, as others build and test on the same machine and devices
 - Once approved: mark the PR ready, add the label, and watch the latest commit's checks. Fix
   failures with the label left on. If a fix changes the approved functionality or design, return
   the PR to draft, remove the label and ask again.
-- When `validation` passes, look at what reached `main` since you last took it in. If none of it
-  touches your files or behavior, squash-merge as it is; otherwise merge `main` in, reconcile, run
-  the tests of what both changed and push.
+- When `validation` passes, squash-merge if nothing new on `main` touches your files or behavior.
+  Otherwise merge `main` in and push without testing here, except code you wrote for a conflict.
+  Start any end-to-end tests it needs on GitHub (`docs/ci.md`); `validation` must pass again.
 - The task ends when the PR is merged, the primary checkout's `main` is updated and the worktree is
   removed. Do not watch `main` afterwards. Report a failure that comes from `main`; do not fix it in
   an unrelated PR.
