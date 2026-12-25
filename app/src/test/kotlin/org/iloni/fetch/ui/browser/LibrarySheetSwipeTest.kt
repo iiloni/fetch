@@ -5,12 +5,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -48,8 +51,10 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.HISTORY_LIST_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.sites.ActiveSite
+import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +75,9 @@ class LibrarySheetSwipeTest {
     private val bookmarks = FakeBookmarkRepository()
     private var sheet by mutableStateOf<LibrarySheet?>(null)
     private var side by mutableStateOf<UrlPillSide?>(null)
+    private var parked by mutableStateOf(false)
+    private var handleShown by mutableStateOf(true)
+    private val parks = mutableListOf<Boolean>()
     private var dismissals = 0
     private var opened = 0
     private val played = mutableListOf<HapticFeedbackType>()
@@ -126,7 +134,15 @@ class LibrarySheetSwipeTest {
                         },
                         downloads = downloads,
                         site = site,
-                        side = this@LibrarySheetSwipeTest.side,
+                        side = this@LibrarySheetSwipeTest.side ?: UrlPillSide.Right,
+                        floats = this@LibrarySheetSwipeTest.side != null,
+                        barRoom = BAR_ROOM,
+                        parked = parked,
+                        onPark = {
+                            parks += it
+                            parked = it
+                        },
+                        handleShown = handleShown,
                     )
                 }
             }
@@ -477,35 +493,170 @@ class LibrarySheetSwipeTest {
         assertEquals(0, dismissals)
     }
 
-    @Test
-    fun aWindowGoesOutOverItsOwnSide() {
-        show(LibrarySheet.History, side = UrlPillSide.Right)
-        sheetNode().performTouchInput { sideways(header, 200f) }
-        assertDismissed()
+    private val handle get() = compose.onNodeWithTag(PARK_HANDLE_TAG)
+
+    private fun assertParked(label: String = "History, parked") {
+        compose.waitForIdle()
+        handle.assertIsDisplayed().assertContentDescriptionEquals(label)
+        assertEquals("the window is still there, not closed", 0, dismissals)
+        assertTrue(parked)
+        compose.onNodeWithTag(LIBRARY_SCRIM_TAG).assertDoesNotExist()
+    }
+
+    /** Pushes the window at the right out by its header. */
+    private fun park(shown: LibrarySheet = LibrarySheet.History) {
+        sheetNode(shown).performTouchInput { sideways(header, 200f) }
+        compose.waitForIdle()
     }
 
     @Test
-    fun aWindowOnTheLeftGoesOutOverTheLeft() {
+    fun aWindowPushedOutOverItsSideIsParkedAndPulledBack() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        val rest = left()
+        park()
+        assertParked()
+        assertEquals("one tick, at the threshold", listOf(HapticFeedbackType.GestureThresholdActivate), played)
+        sheetNode().assertDoesNotExist()
+        val bounds = handle.fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals("at the edge", root.right, bounds.right, 1f)
+        assertTrue("a handle, not a strip: $bounds", bounds.height < root.height / 4)
+
+        handle.performTouchInput { sideways(center, -200f) }
+        assertStaysOpen(rest)
+        assertEquals(listOf(true, false), parks)
+    }
+
+    @Test
+    fun onTheLeftItIsParkedAtTheLeft() {
         show(LibrarySheet.Site, side = UrlPillSide.Left)
+        val rest = left(LibrarySheet.Site)
         sheetNode(LibrarySheet.Site).performTouchInput { sideways(Offset(200.dp.toPx(), 36.dp.toPx()), -200f) }
-        assertDismissed(LibrarySheet.Site)
+        assertParked("Site settings, parked")
+        assertEquals(0f, handle.fetchSemanticsNode().positionInRoot.x, 1f)
+        handle.performTouchInput { sideways(center, 200f) }
+        compose.waitForIdle()
+        assertEquals(rest, left(LibrarySheet.Site), 1f)
+        assertEquals(listOf(true, false), parks)
     }
 
     @Test
-    fun aFlickSidewaysIsEnough() {
+    fun aFlickOrATapIsEnough() {
         show(LibrarySheet.History, side = UrlPillSide.Right)
+        val rest = left()
         sheetNode().performTouchInput { sideways(header, 100f, fling = true) }
-        assertDismissed()
+        assertParked()
+        handle.performTouchInput { sideways(center, -100f, fling = true) }
+        assertStaysOpen(rest)
+        park()
+        handle.performClick()
+        assertStaysOpen(rest)
+        assertEquals(listOf(true, false, true, false), parks)
     }
 
     @Test
-    fun aWindowDoesNotGoTowardThePageNorFromAShortPull() {
+    fun aShortPullLeavesAParkedWindowParked() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        park()
+        handle.performTouchInput { sideways(center, -50f) }
+        assertParked()
+        assertEquals(listOf(true), parks)
+    }
+
+    @Test
+    fun aParkedWindowIsAsItWasLeft() {
+        show(LibrarySheet.History, entries = 60, side = UrlPillSide.Right)
+        list().performScrollToIndex(40)
+        park()
+        handle.performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Entry 40").assertIsDisplayed()
+    }
+
+    @Test
+    fun aParkedWindowIsStillSwipedAway() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        park()
+        handle.performTouchInput { dragFrom(center, -220f) }
+        compose.waitForIdle()
+        handle.assertDoesNotExist()
+        assertEquals(1, dismissals)
+        parked = false
+        sheet = LibrarySheet.History
+        compose.waitForIdle()
+        sheetNode().assertIsDisplayed()
+    }
+
+    @Test
+    fun theHandleStepsAsideAndComesBack() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        park()
+        handleShown = false
+        compose.waitForIdle()
+        handle.assertDoesNotExist()
+        handleShown = true
+        assertParked()
+    }
+
+    @Test
+    fun assistiveTechnologyParksItPullsItOutAndClosesIt() {
+        fun SemanticsNodeInteraction.act(label: String) {
+            val action =
+                fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
+            compose.runOnIdle { action.action() }
+            compose.waitForIdle()
+        }
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        compose.onNodeWithText("History").act("Park at the edge")
+        assertParked()
+        handle.act("Close")
+        assertEquals(1, dismissals)
+        handle.assertDoesNotExist()
+    }
+
+    @Test
+    fun aSheetAtTheBottomOffersNoParking() {
+        show(LibrarySheet.History)
+        assertFalse(SemanticsActions.CustomActions in compose.onNodeWithText("History").fetchSemanticsNode().config)
+    }
+
+    @Test
+    fun withReducedMotionAParkedWindowIsBackAtOnce() {
+        show(LibrarySheet.History, reducedMotion = true, side = UrlPillSide.Right)
+        val rest = left()
+        park()
+        compose.mainClock.autoAdvance = false
+        // As from the menu, or by a tap on the handle.
+        compose.runOnUiThread {
+            parked = false
+            Snapshot.sendApplyNotifications()
+        }
+        // Long before a spring would be there.
+        repeat(8) { compose.mainClock.advanceTimeByFrame() }
+        val window = compose.onNodeWithTag(HISTORY_SHEET_TAG, useUnmergedTree = true)
+        assertEquals(rest, window.fetchSemanticsNode().positionInRoot.x, 1f)
+    }
+
+    @Test
+    fun aWindowStandsBetweenTheStatusBarAndTheBar() {
+        show(LibrarySheet.History, side = UrlPillSide.Right)
+        val window = sheetNode().fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        with(compose.density) {
+            assertEquals(12.dp.toPx(), window.top, 1f)
+            assertEquals(root.bottom - BAR_ROOM.toPx(), window.bottom, 1f)
+        }
+    }
+
+    @Test
+    fun aWindowDoesNotGoTowardThePageNorFromAShortPush() {
         show(LibrarySheet.History, side = UrlPillSide.Right)
         val rest = left()
         sheetNode().performTouchInput { sideways(Offset(250.dp.toPx(), 36.dp.toPx()), -200f) }
         assertStaysOpen(rest)
         sheetNode().performTouchInput { sideways(header, 40f) }
         assertStaysOpen(rest)
+        assertTrue(parks.isEmpty())
     }
 
     @Test
@@ -580,21 +731,20 @@ class LibrarySheetSwipeTest {
     }
 
     @Test
-    fun foldedOnItsWayOutAWindowStillGoesAndTheNextOneOpensInPlace() {
+    fun aParkedWindowStaysParkedAcrossAFold() {
         show(LibrarySheet.History, side = UrlPillSide.Right)
-        compose.mainClock.autoAdvance = false
-        sheetNode().performTouchInput { sideways(header, 200f) }
+        park()
         side = null
-        compose.mainClock.autoAdvance = true
-        assertDismissed()
-        side = UrlPillSide.Left
-        sheet = LibrarySheet.History
+        assertParked()
+        handle.performTouchInput { sideways(center, -200f) }
         compose.waitForIdle()
-        assertEquals(12f * compose.density.density, left(), 1f)
+        sheetNode().assertIsDisplayed()
+        assertEquals(8f * compose.density.density, left(), 1f)
     }
 
     private companion object {
         const val STEPS = 20
+        val BAR_ROOM = 80.dp
         const val FOLDERS = 12
         const val FLING_STEPS = 5
     }

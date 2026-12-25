@@ -58,7 +58,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.icons.FetchIcons
-import org.iloni.fetch.ui.keepsSidewaysDrags
+import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 /**
  * A library sheet around a list: its [header], then the [body], which runs on behind the [dock] at the

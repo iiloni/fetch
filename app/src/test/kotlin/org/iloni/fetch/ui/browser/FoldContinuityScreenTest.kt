@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -23,6 +24,8 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,6 +69,7 @@ import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
+import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -337,19 +341,69 @@ class FoldContinuityScreenTest {
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         compose.onNodeWithTag(MENU_HISTORY_TAG).performClick()
         val open = bounds(HISTORY_SHEET_TAG)
-        // Past the bar by as much below as beside, or the bar's corner shows behind the window's rounder one.
-        assertNear(bounds(BAR_TAG).right + 4.dp, open.right)
-        assertNear(bounds(BAR_TAG).bottom + 4.dp, open.bottom)
+        // In line with the bar, and clear of it.
+        assertNear(bounds(BAR_TAG).right, open.right)
+        assertNear(bounds(BAR_TAG).top - 12.dp, open.bottom)
         assertTrue("the page has more room than it: $open", open.left > open.right - open.left)
 
         compose.runOnIdle { settings.current.update { it.copy(urlPillSide = UrlPillSide.Left) } }
         compose.waitForIdle()
-        assertNear(bounds(BAR_TAG).left - 4.dp, bounds(HISTORY_SHEET_TAG).left)
+        assertNear(bounds(BAR_TAG).left, bounds(HISTORY_SHEET_TAG).left)
 
         fold()
         val folded = bounds(HISTORY_SHEET_TAG)
         assertNear(750.dp - folded.right, folded.left)
         assertTrue("$folded", folded.right - folded.left > open.right - open.left)
+    }
+
+    private fun parkHistory(): SemanticsNodeInteraction {
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_HISTORY_TAG).performClick()
+        compose.onNodeWithTag(HISTORY_SHEET_TAG).performTouchInput {
+            swipe(Offset(60.dp.toPx(), 36.dp.toPx()), Offset(300.dp.toPx(), 36.dp.toPx()))
+        }
+        return compose.onNodeWithTag(PARK_HANDLE_TAG)
+    }
+
+    @Test
+    fun aParkedSheetLeavesTheBrowserInUse() {
+        window = INNER
+        show()
+        val session = load()
+        compose.runOnIdle {
+            session.loadUrl("https://example.com/next")
+            session.finishLoading(title = "Next")
+        }
+        val handle = parkHistory()
+        handle.assertIsDisplayed()
+
+        // Back is the page's again.
+        back()
+        compose.waitForIdle()
+        assertEquals("https://example.com/article", session.state.value.url)
+        handle.assertIsDisplayed()
+
+        // The bar's layers have the screen to themselves, and leave it parked.
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        handle.assertDoesNotExist()
+        compose.onNodeWithTag(MENU_DOWNLOADS_TAG).performClick()
+        compose.onNodeWithTag(DOWNLOADS_SHEET_TAG).assertIsDisplayed()
+        handle.assertDoesNotExist()
+        compose.onNodeWithTag(HISTORY_SHEET_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun editingTheAddressLeavesASheetParked() {
+        window = INNER
+        show()
+        load()
+        val handle = parkHistory()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        handle.assertDoesNotExist()
+        back()
+        handle.assertIsDisplayed()
+        handle.performClick()
+        compose.onNodeWithTag(HISTORY_SHEET_TAG).assertIsDisplayed()
     }
 
     @Test

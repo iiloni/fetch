@@ -11,20 +11,21 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 
 /**
  * How large a window at the side of a wide screen is, in the [room] it can float in: about as wide as a phone,
- * so what is made for one fits as it is, and the page keeps the larger part of the screen. It is no
- * taller than a hand reaches on a tablet stood upright.
+ * so what is made for one fits as it is, and the page keeps the larger part of the screen.
  */
 internal fun sideWindowSize(room: DpSize): DpSize =
     DpSize(
         width = (room.width * WIDTH_SHARE).coerceIn(MIN_WIDTH, MAX_WIDTH).coerceAtMost(room.width),
-        height = room.height.coerceAtMost(MAX_HEIGHT),
+        height = room.height,
     )
 
-/** Gives what follows the size of a side window in the room there is. */
-internal fun Modifier.sideWindowSize(): Modifier =
+/** Gives what follows the size of a side window in the room there is, or, if it [wraps] its content, at most that height. */
+internal fun Modifier.sideWindowSize(wraps: Boolean = false): Modifier =
     layout { measurable, constraints ->
         val size = sideWindowSize(DpSize(constraints.maxWidth.toDp(), constraints.maxHeight.toDp()))
-        val window = measurable.measure(Constraints.fixed(size.width.roundToPx(), size.height.roundToPx()))
+        val width = size.width.roundToPx()
+        val height = size.height.roundToPx()
+        val window = measurable.measure(Constraints(width, width, if (wraps) 0 else height, height))
         layout(window.width, window.height) { window.place(0, 0) }
     }
 
@@ -48,4 +49,3 @@ internal fun sideWindowSide(
 private const val WIDTH_SHARE = 0.46f
 private val MIN_WIDTH = 360.dp
 private val MAX_WIDTH = 420.dp
-private val MAX_HEIGHT = 720.dp

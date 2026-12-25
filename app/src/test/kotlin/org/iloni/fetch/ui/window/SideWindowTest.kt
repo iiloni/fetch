@@ -26,9 +26,9 @@ class SideWindowTest {
     }
 
     @Test
-    fun aTabletGetsNoWiderThanAPhoneNorTallerThanAHandReaches() {
-        assertEquals(DpSize(420.dp, 720.dp), size(1248, 728))
-        assertEquals(720.dp, size(768, 1208).height)
+    fun aTabletGetsNoWiderThanAPhone() {
+        assertEquals(DpSize(420.dp, 728.dp), size(1248, 728))
+        assertEquals("all the height there is", 1208.dp, size(768, 1208).height)
     }
 
     @Test

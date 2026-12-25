@@ -474,12 +474,22 @@ page in sight beside them, undimmed. Compact keeps them at the bottom, across th
 
 - **Side**: the URL pill's, so within reach of the thumb that opened it. With the bar in two rows, the half of the screen
   the menu button is in **(default)**. All of them open there, from a button or a gesture elsewhere too.
-- **Size**: 46% of the width, but 360 to 420 dp, about a phone's, and as tall as there is room for, up to 720 dp; Site
-  settings only as tall as its content. The window stands at the bottom, over the bar's end, clear of every edge **(default)**.
-- **Coming and going**: it slides in from its side, and back there with Back, a tap on the page or a swipe out over that
-  side. Such a swipe starts anywhere but on a list's rows, which have sideways swipes of their own. Up and down work
-  as in Compact. The tap that closes it does nothing in the page **(default)**.
-- **Folding and unfolding** turn one into the other with the same folder, search and place in the list.
+- **Size**: 46% of the width, but 360 to 420 dp, about a phone's **(default)**. It fills the height between the status bar
+  and the browser's bar, which stays in sight, clear of both; Site settings is only as tall as its content, just above the
+  bar. While the keyboard is up it stands on that instead.
+- **Coming and going**: it slides in from its side, and back there with Back or a tap outside it. A swipe up or down
+  closes it, as in Compact. The tap that closes it does nothing in the page or the bar **(default)**.
+- **Parking**: pushed out over its side, it stays at the edge as a short handle with its icon, and the page and the bar are
+  in use again. Pulling the handle, or a tap on it, brings it back with the same folder, search and place in the list. The push
+  starts anywhere but on a list's rows, which have sideways swipes of their own **(default)**.
+  - A swipe up or down on the handle closes it. Back is the page's while it is parked **(default)**.
+  - One is parked at a time: opening a sheet from the menu takes the place of a parked one, or pulls out the same one.
+    Site settings follows the open tab's site, and closes on a page that has none **(default)**.
+  - The handle steps aside for the menu, typing an address, Find in page, the tab switcher, a link's preview, fullscreen
+    and the page's keyboard, and is back after **(default)**.
+  - Assistive technology can park it from its title, and pull it out or close it from the handle.
+- **Folding and unfolding** turn one into the other with the same folder, search and place in the list. A parked one stays
+  parked; in Compact it comes out as the sheet there, which cannot be parked again **(default)**.
 - Over a split view it covers the pane on its side, whichever has the focus **(default)**.
 
 These and Downloads share one layout **(default)**: rows on groups of tiles, let into the sheet's thick glass;

@@ -6,6 +6,12 @@
     <string name="library_search_clear">Clear search</string>
     <string name="library_cancel">Cancel</string>
     <string name="library_back">Back</string>
+    <!-- A window at the side of a wide screen, pushed to the edge until only a handle is left. -->
+    <string name="library_park">Park at the edge</string>
+    <!-- The handle: %1$s is what the window shows, such as Bookmarks. -->
+    <string name="library_parked">%1$s, parked</string>
+    <string name="library_pull_out">Pull out</string>
+    <string name="library_close">Close</string>
 
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_add">Add bookmark</string>

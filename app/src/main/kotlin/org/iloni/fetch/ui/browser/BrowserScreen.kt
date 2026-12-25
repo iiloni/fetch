@@ -290,6 +290,9 @@ fun BrowserScreen(
     var editedGroup by remember { mutableStateOf<String?>(null) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // Pushed to the screen's edge, where only its handle is left: the page and the bar are in use again.
+    var sheetParked by rememberSaveable { mutableStateOf(false) }
+    val sheetOpen = librarySheet != null && !sheetParked
     // Whether it opened for a search, and by a hold, whose haptic is enough. Not saved: it is open by then.
     var sheetSearches by remember { mutableStateOf(false) }
     var sheetHeld by remember { mutableStateOf(false) }
@@ -323,7 +326,7 @@ fun BrowserScreen(
     // The bar has the actions for text selected in the page, for as long as it is there to show them:
     // otherwise Android's own toolbar has. The user turning to something else ends the selection.
     val turnedAway =
-        mode == BarMode.Editing || mode == BarMode.FindInPage || switcherOpen || librarySheet != null || covered ||
+        mode == BarMode.Editing || mode == BarMode.FindInPage || switcherOpen || sheetOpen || covered ||
             peek != null
     val offersSelection = !barHidden && !turnedAway
     DisposableEffect(session, turnedAway, offersSelection) {
@@ -446,7 +449,7 @@ fun BrowserScreen(
         imeFromBar = true
         menuOpen = false
         switcherOpen = false
-        librarySheet = null
+        if (!sheetParked) librarySheet = null
     }
 
     // An address belongs to the tab it was typed in: another one showing (a link from another
@@ -470,6 +473,7 @@ fun BrowserScreen(
         sheetSearches = search
         sheetHeld = byHold
         librarySheet = sheet
+        sheetParked = false
     }
 
     fun openSwitcher() {
@@ -549,7 +553,7 @@ fun BrowserScreen(
             enabled =
                 (!page.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
-                    !menuOpen && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null,
+                    !menuOpen && !switcherOpen && !sheetOpen && !covered && linkMenu == null && peek == null,
             onStart = {
                 switcherShowsPrivate = tabs.isPrivate
                 // The page itself is what the finger holds, but where only its picture can be drawn.
@@ -693,7 +697,7 @@ fun BrowserScreen(
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
         overNavigationBar =
             bottomColor.takeIf {
-                pageBehindBars && (librarySheet == null || tier == LayoutTier.Expanded) && peek == null
+                pageBehindBars && (!sheetOpen || tier == LayoutTier.Expanded) && peek == null
             },
     )
 
@@ -739,7 +743,7 @@ fun BrowserScreen(
                 BackStep(menuBack) { menuOpen = false }
             }
 
-            librarySheet != null -> {
+            sheetOpen -> {
                 BackStep(sheetBack) { librarySheet = null }
             }
 
@@ -800,7 +804,7 @@ fun BrowserScreen(
             if (editing) stopEditing() else releaseKeyboard()
             stopFinding()
             menuOpen = false
-            librarySheet = null
+            if (!sheetParked) librarySheet = null
             editedGroup = null
             switcherOpen = false
             tabSelection.end()
@@ -824,7 +828,7 @@ fun BrowserScreen(
     // The menu leaves the bar in view; everything else over it leaves the telling to a toast.
     val canTell =
         (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-            !barHidden && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null &&
+            !barHidden && !switcherOpen && !sheetOpen && !covered && linkMenu == null && peek == null &&
             !hasSelection
     downloadNotices?.let {
         RunDownloadNotices(it, canTell, showsPrivate = tabs.isPrivate, hasPrivateTabs = tabs.privateTabs.isNotEmpty())
@@ -1029,7 +1033,7 @@ fun BrowserScreen(
             SplitDivider(
                 view = splitView,
                 visible =
-                    split != null && !splitView.isMaximized && !switcherOpen && !covered && librarySheet == null &&
+                    split != null && !splitView.isMaximized && !switcherOpen && !covered && !sheetOpen &&
                         !tabDrag.isLanding,
                 focused = split?.sideOf(tabs.activeTabId.orEmpty()) ?: SplitSide.Left,
                 actions =
@@ -1234,7 +1238,7 @@ fun BrowserScreen(
             // chrome's other layers.
             val chromeClear =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && librarySheet == null && !covered &&
+                    !barHidden && !menuOpen && !sheetOpen && !covered &&
                     linkMenu == null && peek == null
             val chromeAtRest = chromeClear && !switcherOpen
             val navigationShown =
@@ -1472,7 +1476,16 @@ fun BrowserScreen(
                 takesBack = !covered,
                 searchReady = sheetSearches,
                 quiet = sheetHeld,
-                side = sheetSide.takeIf { tier == LayoutTier.Expanded },
+                side = sheetSide,
+                floats = tier == LayoutTier.Expanded,
+                barRoom = barHeight + FetchTheme.spacing.pillMargin * 2,
+                parked = sheetParked,
+                onPark = { parked ->
+                    // Its search, out of sight, has no more use for the keyboard.
+                    if (parked) releaseKeyboard()
+                    sheetParked = parked
+                },
+                handleShown = chromeAtRest,
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
