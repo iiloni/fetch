@@ -437,6 +437,7 @@ internal class GeckoEngineSession(
             if (enabled) session.settings.userAgentOverride = null
             session.settings.userAgentMode = userAgentMode(enabled)
             session.settings.viewportMode = viewportMode(enabled)
+            android.util.Log.i("FET134", "settings desktop=$enabled")
         }
         // Nothing is laid out yet, so the new mode is already the page's.
         if (!state.value.hasPage) mutableState.update { it.copy(desktopMode = enabled) }
@@ -833,6 +834,7 @@ internal class GeckoEngineSession(
             perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
+            android.util.Log.i("FET134", "location $url gesture=$hasUserGesture")
             if (!firstPage.admitsLocation(url.orEmpty())) return
             mutableState.update { pageLoad.moved(it, url.orEmpty()) }
         }
@@ -855,6 +857,10 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             request: LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
+            android.util.Log.i(
+                "FET134",
+                "request ${request.uri} direct=${request.isDirectNavigation} redirect=${request.isRedirect} gesture=${request.hasUserGesture}",
+            )
             val link =
                 LinkRequest(
                     uri = request.uri,
@@ -944,6 +950,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             url: String,
         ) {
+            android.util.Log.i("FET134", "start $url")
             if (!firstPage.admitsStart(url)) return
             mutableState.update { pageLoad.started(it, url, requestedDesktopMode) }
             selections.forget()
@@ -955,6 +962,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             success: Boolean,
         ) {
+            android.util.Log.i("FET134", "stop $success")
             if (!firstPage.admitsStop()) return
             stoppedAt = SystemClock.elapsedRealtime()
             mutableState.update { pageLoad.stopped(it, success) }
@@ -980,6 +988,17 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             sessionState: GeckoSession.SessionState,
         ) {
+            android.util.Log.i(
+                "FET134",
+                "state " +
+                    (0 until sessionState.size).map {
+                        sessionState[it].uri
+                    } + " at " + sessionState.currentIndex +
+                    " ids " +
+                    Regex(
+                        "\"docIdentifier\":(\\d+)",
+                    ).findAll(sessionState.toString()).map { it.groupValues[1] }.toList(),
+            )
             savedState = sessionState
             stateUpdates.update { it + 1 }
             if (!isPrivate) mutableSavedStateVersion.update { it + 1 }
