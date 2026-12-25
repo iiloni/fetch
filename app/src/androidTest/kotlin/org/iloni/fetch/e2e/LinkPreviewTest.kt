@@ -259,41 +259,10 @@ class LinkPreviewTest {
         assertNull(peek)
     }
 
-    /**
-     * Turns previews on as Settings does, with the test's page open already: it counts for that page too.
-     * Fetch's helper takes a moment to install, in which links still open as usual, so a page of its own is
-     * tried until one is previewed.
-     */
-    private fun previewsAreOn(mode: LinkPreviewMode = LinkPreviewMode.AllLinks) {
-        val browser = fetch.container.browser
-        val own = checkNotNull(browser.tabs.value.activeTabId)
-        val url = fetch.page.url
-        val probe = next("/probe").replace("localhost", "127.0.0.1")
-        val probing = site.page("/probing", "Probing", "<a class='all' href='$probe'>Probe</a>", style = STYLE)
-        runBlocking { fetch.container.settings.setLinkPreviews(mode) }
-        for (attempt in 1..ATTEMPTS) {
-            fetch.open(probing)
-            tap()
-            fetch.await("the link has been followed or previewed") { peek != null || fetch.page.url == probe }
-            if (peek != null) break
-        }
-        assertTrue("tapped links are previewed", peek != null)
-        fetch.tap(fetch.described(R.string.peek_close))
-        fetch.await("the probe is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            browser.closeTabs(
-                browser.tabs.value.tabs
-                    .map { it.id }
-                    .filter { it != own }
-                    .toSet(),
-            )
-        }
-        fetch.awaitPage(url)
-    }
+    private fun previewsAreOn(mode: LinkPreviewMode = LinkPreviewMode.AllLinks) = fetch.previewLinks(site, mode)
 
     private companion object {
         val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
-        const val ATTEMPTS = 5
         const val STYLE =
             ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD; font-size: 32px }"
     }
