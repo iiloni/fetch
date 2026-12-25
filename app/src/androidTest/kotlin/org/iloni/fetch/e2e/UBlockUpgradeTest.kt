@@ -231,6 +231,8 @@ class UBlockUpgradeTest {
     private fun inRegularTab(): String {
         val url = probe()
         fetch.open(url)
+        // It may be opened dozens of times, and the emulator has no memory for that many tabs.
+        fetch.closeOtherTabs()
         return whatShows()
     }
 
