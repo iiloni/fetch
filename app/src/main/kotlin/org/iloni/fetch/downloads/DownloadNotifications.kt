@@ -52,6 +52,10 @@ class DownloadNotifications(
             scope.launch {
                 // One start for each, so that one arriving as the service stops is not left without it.
                 launch { downloads.begun.collect { if (downloads.isSaving.value) startService() } }
+                // Its file is gone, and a tap would open nothing.
+                launch {
+                    downloads.deleted.collect { notifications.cancel(tagOf("done:${it.id}", it.isPrivate), ENDED_ID) }
+                }
                 downloads.notices.collect { notice ->
                     when (notice) {
                         is DownloadNotice.Started -> Unit

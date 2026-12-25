@@ -58,7 +58,42 @@ data class DownloadItem(
     internal val destinationUri: String? = null,
     /** Set on a download an earlier version left to Android's `DownloadManager`. */
     internal val systemDownloadId: Long? = null,
+) {
+    /** Only a finished download has a file. The user may have deleted it since. */
+    val hasFile: Boolean get() = status == DownloadStatus.Completed
+
+    /** Android has no way to rename what its `DownloadManager` saved. */
+    val canBeRenamed: Boolean get() = hasFile && systemDownloadId == null
+}
+
+/** A finished file another app can be let read. */
+data class SharedFile(
+    val uri: Uri,
+    val mimeType: String,
 )
+
+/** What did not go as asked in deleting downloads. All others are off the list, and their files deleted. */
+data class DeletionResult(
+    /** Off the list, but there was no file of theirs any more to delete. */
+    val missing: List<DownloadItem> = emptyList(),
+    /** Still in the list, as their files could not be deleted. */
+    val kept: List<DownloadItem> = emptyList(),
+)
+
+/** What came of renaming a download. */
+sealed interface RenameResult {
+    /** Its file has this name now: a number is added to one that was taken. */
+    data class Renamed(
+        val fileName: String,
+    ) : RenameResult
+
+    data object NameTaken : RenameResult
+
+    /** The file is not there any more. */
+    data object Missing : RenameResult
+
+    data object Failed : RenameResult
+}
 
 /** What the screen tells the user after a download was asked for. */
 sealed interface DownloadNotice {
@@ -124,6 +159,12 @@ class FetchDownloadManager(
 
     private val mutableNotices =
         MutableSharedFlow<DownloadNotice>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private val mutableDeleted =
+        MutableSharedFlow<DownloadItem>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Finished downloads whose files the user has just deleted. */
+    val deleted: SharedFlow<DownloadItem> = mutableDeleted.asSharedFlow()
 
     /** Short confirmations for the screen to show, such as a download starting. */
     val notices: SharedFlow<DownloadNotice> = mutableNotices.asSharedFlow()
@@ -298,52 +339,172 @@ class FetchDownloadManager(
     }
 
     /**
-     * Removes [item] from the list. An unfinished download is cancelled first; a finished
-     * file stays in the Downloads folder, since it is the user's.
+     * Deletes the files of those of [items] that have one, and takes them all off the list. Files cannot be brought
+     * back: ask the user first. It goes on to its end even if whoever asked is gone meanwhile.
      */
-    fun remove(item: DownloadItem) {
-        scope.launch {
-            if (!item.status.isFinished) stop(item)
-            if (item.isPrivate) {
-                privateItems.update { items -> items.filterNot { it.id == item.id } }
-            } else {
-                // Under the refresh's lock, so a refresh already running cannot write to it after.
-                refreshLock.withLock { write { repository.delete(item.id) } }
+    suspend fun delete(items: List<DownloadItem>): DeletionResult =
+        scope
+            .async {
+                val missing = mutableListOf<DownloadItem>()
+                val kept = mutableListOf<DownloadItem>()
+                for (item in items) {
+                    // Under the refresh's lock, so a refresh already running cannot write to it after.
+                    refreshLock.withLock {
+                        // Off the list already, and whatever became of its file with it.
+                        val now = current(item) ?: return@withLock
+                        // An unfinished one is for [cancel], and one that has a file since was not what the user saw.
+                        val deletion =
+                            when {
+                                now.status != item.status || !now.status.isFinished -> FileDeletion.Refused
+                                now.hasFile -> deleteFile(now)
+                                else -> FileDeletion.Deleted
+                            }
+                        when (deletion) {
+                            FileDeletion.Deleted -> Unit
+                            FileDeletion.Missing -> missing += now
+                            FileDeletion.Refused -> kept += now
+                        }
+                        if (deletion != FileDeletion.Refused) {
+                            forget(now)
+                            if (now.hasFile) mutableDeleted.tryEmit(now)
+                        }
+                    }
+                }
+                DeletionResult(missing, kept)
+            }.await()
+
+    private enum class FileDeletion { Deleted, Missing, Refused }
+
+    private suspend fun deleteFile(item: DownloadItem): FileDeletion =
+        try {
+            withContext(io) {
+                val systemId = item.systemDownloadId
+                val isDeleted =
+                    if (systemId != null && isFinishedInSystem(systemId)) {
+                        val hadFile = system.hasFile(systemId)
+                        if (!system.remove(systemId)) throw IOException("The system did not delete the file")
+                        hadFile
+                    } else {
+                        item.listedFile()?.let(storage::deleteFinished) ?: false
+                    }
+                if (isDeleted) FileDeletion.Deleted else FileDeletion.Missing
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not delete a downloaded file", e)
+            FileDeletion.Refused
+        }
+
+    private fun isFinishedInSystem(id: Long): Boolean =
+        system.query(listOf(id))[id]?.state == SystemDownloadState.Successful
+
+    /** [item] as it is now, or null once it is off the list. */
+    private suspend fun current(item: DownloadItem): DownloadItem? =
+        if (item.isPrivate) {
+            privateItems.value.firstOrNull { it.id == item.id }
+        } else {
+            try {
+                repository.get(item.id)?.toItem()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError("Could not read a download", e)
+                item
             }
         }
+
+    private suspend fun forget(item: DownloadItem) {
+        if (item.isPrivate) {
+            privateItems.update { items -> items.filterNot { it.id == item.id } }
+        } else {
+            write { repository.delete(item.id) }
+        }
     }
+
+    /**
+     * Gives [item]'s file the name the user [typed], made safe and with its extension kept ([renamedFileName]), and
+     * the entry with it. Like [delete], it goes on to its end.
+     */
+    suspend fun rename(
+        item: DownloadItem,
+        typed: String,
+    ): RenameResult =
+        scope
+            .async {
+                val now = current(item) ?: return@async RenameResult.Missing
+                val newName = renamedFileName(typed, now.fileName)
+                if (newName == null || !now.canBeRenamed) return@async RenameResult.Failed
+                val file = now.listedFile() ?: return@async RenameResult.Missing
+                val name =
+                    try {
+                        withContext(io) { storage.rename(file, newName) } ?: return@async RenameResult.Missing
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: NameTakenException) {
+                        return@async RenameResult.NameTaken
+                    } catch (e: Exception) {
+                        onError("Could not rename a downloaded file", e)
+                        return@async RenameResult.Failed
+                    }
+                val isSameType = extensionOf(name).equals(extensionOf(now.fileName), ignoreCase = true)
+                val type =
+                    if (isSameType) now.mimeType else resolveMimeType(DownloadRequest.DEFAULT_MIME_TYPE, name, types)
+                if (now.isPrivate) {
+                    privateItems.update { items ->
+                        items.map { if (it.id == now.id) it.copy(fileName = name, mimeType = type) else it }
+                    }
+                } else {
+                    write {
+                        repository.get(now.id)?.let { repository.update(it.copy(fileName = name, mimeType = type)) }
+                    }
+                }
+                RenameResult.Renamed(name)
+            }.await()
+
+    /** The files of [items] another app can be granted to read, without those that are not there any more. */
+    suspend fun files(items: List<DownloadItem>): List<SharedFile> = items.mapNotNull { fileOf(it) }
 
     /**
      * An intent that opens [item]'s finished file in the app the user picks for its type, or
      * null when the file is not there any more.
      */
     suspend fun openIntent(item: DownloadItem): Intent? {
-        if (item.status != DownloadStatus.Completed) return null
-        val (uri, type) =
-            try {
-                withContext(io) { systemFile(item) ?: savedFile(item) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                onError("Could not find a downloaded file", e)
-                null
-            } ?: return null
+        val (uri, type) = fileOf(item) ?: return null
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, type)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private fun systemFile(item: DownloadItem): Pair<Uri, String>? {
+    private suspend fun fileOf(item: DownloadItem): SharedFile? {
+        if (!item.hasFile) return null
+        return try {
+            withContext(io) { systemFile(item) ?: savedFile(item) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not find a downloaded file", e)
+            null
+        }
+    }
+
+    private fun systemFile(item: DownloadItem): SharedFile? {
         val id = item.systemDownloadId ?: return null
         val uri = system.fileUri(id) ?: return null
-        return uri to (system.fileMimeType(id) ?: item.mimeType)
+        return SharedFile(uri, system.fileMimeType(id) ?: item.mimeType)
     }
 
     /** Only a `content://` address can be shared; the system's own records may hold a `file://` one. */
-    private fun savedFile(item: DownloadItem): Pair<Uri, String>? {
-        val uri = item.destinationUri?.toUri()?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT } ?: return null
-        return if (storage.sizeOf(uri) == null) null else uri to item.mimeType
+    private fun savedFile(item: DownloadItem): SharedFile? {
+        val uri = item.listedFile()?.uri ?: return null
+        return if (storage.sizeOf(uri) == null) null else SharedFile(uri, item.mimeType)
     }
+
+    private fun DownloadItem.listedFile(): ListedFile? =
+        destinationUri
+            ?.toUri()
+            ?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+            ?.let { ListedFile(it, fileName, totalBytes) }
 
     /** [this] with a name safe to save and the best type for it. */
     private fun DownloadRequest.cleaned(): DownloadRequest {
@@ -627,7 +788,7 @@ class FetchDownloadManager(
     private suspend fun stopSystemDownload(id: Long): DownloadStatus =
         try {
             withContext(io) {
-                if (system.query(listOf(id))[id]?.state == SystemDownloadState.Successful) {
+                if (isFinishedInSystem(id)) {
                     DownloadStatus.Completed
                 } else {
                     system.remove(id)

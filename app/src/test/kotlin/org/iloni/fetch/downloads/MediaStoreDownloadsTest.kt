@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -112,6 +113,90 @@ class MediaStoreDownloadsTest {
         assertNull(downloads.sizeOf(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, 99)))
     }
 
+    private fun saved(
+        name: String,
+        content: String = "hello",
+    ): ListedFile {
+        val uri = downloads.create(name)
+        downloads.open(uri).use { it.write(content.toByteArray()) }
+        downloads.publish(uri)
+        return ListedFile(uri, name, content.length.toLong())
+    }
+
+    private fun row(file: ListedFile) = provider.rows.getValue(ContentUris.parseId(file.uri))
+
+    @Test
+    fun aFinishedFileIsDeletedOnce() {
+        val file = saved("a.txt")
+        val other = saved("a (1).txt")
+
+        assertTrue(downloads.deleteFinished(file))
+        assertFalse("there is nothing left to delete", downloads.deleteFinished(file))
+
+        assertEquals(setOf(ContentUris.parseId(other.uri)), provider.rows.keys)
+    }
+
+    @Test
+    fun anotherFileAtTheSameAddressIsLeftAlone() {
+        val notFetchs =
+            saved(
+                "a.txt",
+            ).also { row(it).put(MediaStore.Downloads.OWNER_PACKAGE_NAME, "com.example.other") }
+        val nobodys = saved("b.txt").also { row(it).putNull(MediaStore.Downloads.OWNER_PACKAGE_NAME) }
+        val trashed = saved("c.txt").also { row(it).put(MediaStore.Downloads.IS_TRASHED, 1) }
+        val unfinished = saved("d.txt").also { row(it).put(MediaStore.Downloads.IS_PENDING, 1) }
+        val another = saved("e.txt").copy(name = "report.pdf", size = 3)
+        val gone = saved("f.txt").also { provider.fileOf(it.uri).delete() }
+        val elsewhere =
+            saved("g.txt").let {
+                it.copy(
+                    uri =
+                        it.uri
+                            .buildUpon()
+                            .authority("downloads")
+                            .build(),
+                )
+            }
+
+        for (file in listOf(notFetchs, nobodys, trashed, unfinished, another, gone, elsewhere)) {
+            assertFalse(file.name, downloads.deleteFinished(file))
+            assertNull(file.name, downloads.rename(file, "new.txt"))
+        }
+        assertEquals(7, provider.rows.size)
+        assertTrue(provider.rows.values.none { it.getAsString(MediaStore.Downloads.DISPLAY_NAME) == "new.txt" })
+    }
+
+    @Test
+    fun aFileRenamedOrEditedInAnotherAppIsStillTheSame() {
+        val renamed = saved("a.txt").copy(name = "before.txt")
+        val edited = saved("b.txt").copy(size = 1)
+
+        assertTrue(downloads.deleteFinished(renamed))
+        assertTrue(downloads.deleteFinished(edited))
+    }
+
+    @Test
+    fun aFileThatIsThereButStaysThrows() {
+        val file = saved("a.txt")
+        provider.refuses = true
+
+        assertThrows(IOException::class.java) { downloads.deleteFinished(file) }
+        assertEquals(1, provider.rows.size)
+    }
+
+    @Test
+    fun aRenamedFileHasItsNewNamesType() {
+        val file = saved("a.pdf")
+
+        assertEquals("b.txt", downloads.rename(file, "b.txt"))
+
+        assertEquals("b.txt", row(file).getAsString(MediaStore.Downloads.DISPLAY_NAME))
+        assertEquals("text/plain", row(file).getAsString(MediaStore.Downloads.MIME_TYPE))
+        assertEquals(0, row(file).getAsInteger(MediaStore.Downloads.IS_PENDING))
+        provider.exhausted = "c.txt"
+        assertThrows(NameTakenException::class.java) { downloads.rename(file.copy(name = "b.txt"), "c.txt") }
+    }
+
     @Test
     fun onlyFetchsOwnPendingFilesAreSweptAway() {
         downloads.deleteUnfinished()
@@ -148,7 +233,8 @@ class MediaStoreDownloadsTest {
             if (refuses) return null
             insertedInto = uri
             val id = rows.size + 1L
-            rows[id] = ContentValues(values)
+            rows[id] =
+                ContentValues(values).apply { put(MediaStore.Downloads.OWNER_PACKAGE_NAME, context?.packageName) }
             return ContentUris.withAppendedId(uri, id)
         }
 
@@ -171,7 +257,7 @@ class MediaStoreDownloadsTest {
             uri: Uri,
             selection: String?,
             selectionArgs: Array<out String>?,
-        ): Int = if (rows.remove(ContentUris.parseId(uri)) == null) 0 else 1
+        ): Int = if (refuses || rows.remove(ContentUris.parseId(uri)) == null) 0 else 1
 
         override fun delete(
             uri: Uri,
@@ -194,12 +280,14 @@ class MediaStoreDownloadsTest {
                 rows[ContentUris.parseId(uri)]?.let { row ->
                     addRow(
                         columns.map {
-                            if (it == MediaStore.Downloads.DISPLAY_NAME) {
-                                row.getAsString(
-                                    it,
-                                )
-                            } else {
-                                row.getAsInteger(it) ?: 0
+                            when (it) {
+                                MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.OWNER_PACKAGE_NAME -> {
+                                    row.getAsString(it)
+                                }
+
+                                else -> {
+                                    row.getAsInteger(it) ?: 0
+                                }
                             }
                         },
                     )

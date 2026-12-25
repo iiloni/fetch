@@ -236,6 +236,7 @@ fun LibrarySheetHost(
                                         DownloadsSheet(
                                             downloads = downloads,
                                             modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
+                                            takesBack = takesBack && !parked && sheet == LibrarySheet.Downloads,
                                         )
                                     }
                                 }

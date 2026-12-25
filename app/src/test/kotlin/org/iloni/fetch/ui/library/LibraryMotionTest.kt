@@ -33,6 +33,7 @@ import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.downloads.DownloadItem
+import org.iloni.fetch.ui.downloads.DownloadActions
 import org.iloni.fetch.ui.downloads.DownloadsSheetContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -377,7 +378,7 @@ class LibraryMotionTest {
     private fun showDownloads(reducedMotion: Boolean = false) =
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
-                DownloadsSheetContent(items = items, onOpen = {}, onCancel = {}, onRemove = {})
+                DownloadsSheetContent(items = items, actions = DownloadActions())
             }
         }
 
@@ -414,7 +415,7 @@ class LibraryMotionTest {
                 .fetchSemanticsNode()
                 .size.height < tall,
         )
-        compose.onNode(hasContentDescription("Remove slides.pdf from the list")).assertExists()
+        compose.onNode(hasContentDescription("More options for slides.pdf")).assertExists()
 
         frames(100)
         assertTrue("and then the type is back", exists("PDF"))

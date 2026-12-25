@@ -66,7 +66,7 @@ In `ui/tabs`:
   (`ui/HoldTooltip.kt`, shared with split view's handle).
 - `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
-- `TabSelection` is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
+- `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
   (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Close).
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is

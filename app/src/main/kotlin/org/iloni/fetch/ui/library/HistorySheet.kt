@@ -1,10 +1,7 @@
 package org.iloni.fetch.ui.library
 
 import android.text.format.DateFormat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -22,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxState
@@ -33,7 +28,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,17 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,12 +53,10 @@ import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.icons.FetchIcons
-import java.time.Instant
 import java.time.ZoneId
 import java.util.Date
 import java.util.TimeZone
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** What "Clear browsing data" removes. */
 enum class ClearBrowsingDataScope {
@@ -153,14 +139,7 @@ fun HistorySheet(
     }.collectAsStateWithLifecycle(initialValue = null)
     val entries = results?.second
     val write = rememberLibraryWriter()
-    // "Today" is worked out again whenever the entries change or the app comes back, so a
-    // sheet left open overnight regroups on return.
-    var resumes by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        resumes++
-        onPauseOrDispose {}
-    }
-    val now = remember(entries, resumes) { System.currentTimeMillis() }
+    val now = rememberPeriodsNow(entries)
     HistorySheetContent(
         entries = entries,
         query = query.value,
@@ -266,41 +245,22 @@ fun HistorySheetContent(
     }
 }
 
-/** Which day group a history entry falls in, relative to now. */
-enum class HistoryDay { Today, Yesterday, Earlier }
-
-/**
- * Splits [entries] into day groups, most recent first. Visits stamped in the future (a clock
- * that moved back) count as today.
- */
+/** Splits [entries] into Today, Yesterday and Earlier, most recent first. */
 internal fun groupHistory(
     entries: List<HistoryEntry>,
     nowEpochMs: Long,
     zone: ZoneId,
-): List<Pair<HistoryDay, List<HistoryEntry>>> {
-    val today = Instant.ofEpochMilli(nowEpochMs).atZone(zone).toLocalDate()
-    // Where the days begin, worked out once rather than a date for each of thousands of entries.
-    val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
-    val yesterdayStart =
-        today
-            .minusDays(1)
-            .atStartOfDay(zone)
-            .toInstant()
-            .toEpochMilli()
-    return entries
-        .sortedWith(compareByDescending<HistoryEntry> { it.visitedAtEpochMs }.thenByDescending { it.id })
-        .groupBy { entry ->
-            when {
-                entry.visitedAtEpochMs >= todayStart -> HistoryDay.Today
-                entry.visitedAtEpochMs >= yesterdayStart -> HistoryDay.Yesterday
-                else -> HistoryDay.Earlier
-            }
-        }.toList()
-}
+): List<Pair<LibraryPeriod, List<HistoryEntry>>> =
+    groupByPeriod(
+        rows = entries.sortedWith(compareByDescending<HistoryEntry> { it.visitedAtEpochMs }.thenByDescending { it.id }),
+        periods = LibraryPeriod.Days,
+        nowEpochMs = nowEpochMs,
+        zone = zone,
+    ) { it.visitedAtEpochMs }
 
 @Composable
 private fun HistoryList(
-    groups: List<Pair<HistoryDay, List<HistoryEntry>>>,
+    groups: List<Pair<LibraryPeriod, List<HistoryEntry>>>,
     zone: ZoneId,
     state: LazyListState,
     contentPadding: PaddingValues,
@@ -355,7 +315,7 @@ private fun HistoryList(
                 val time =
                     remember(entry.visitedAtEpochMs, day, dateFormat, timeFormat) {
                         val visited = Date(entry.visitedAtEpochMs)
-                        if (day == HistoryDay.Earlier) dateFormat.format(visited) else timeFormat.format(visited)
+                        if (day == LibraryPeriod.Earlier) dateFormat.format(visited) else timeFormat.format(visited)
                     }
                 HistoryRow(
                     entry = entry,
@@ -414,46 +374,21 @@ private fun HistoryRow(
     }
 }
 
-/** The red tile in the room a swiped row leaves, as wide as that room. */
+/** The red tile in the room a swiped row leaves. */
 @Composable
 private fun DeleteReveal(state: SwipeToDismissBoxState) {
     val colors = FetchTheme.colors
-    val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val armed = state.targetValue == SwipeToDismissBoxValue.EndToStart
     LaunchedEffect(armed) { if (armed) haptics.pillSnap() }
-    val size by animateFloatAsState(
-        targetValue = if (armed || motion.reducedMotion) 1f else UNARMED_SCALE,
-        animationSpec = motion.menu(),
-        label = "deleteIcon",
+    SwipeReveal(
+        icon = FetchIcons.Delete,
+        color = colors.destructive,
+        tint = colors.onDestructive,
+        armed = armed,
+        atStart = false,
+        room = { abs(state.requireOffset()) },
     )
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        Box(
-            modifier =
-                Modifier
-                    .layout { measurable, constraints ->
-                        val room = (abs(state.requireOffset()) - TILE_GAP.toPx()).roundToInt()
-                        val width = room.coerceIn(0, constraints.maxWidth)
-                        val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
-                        layout(width, constraints.maxHeight) { placeable.place(0, 0) }
-                    }.clip(FetchTheme.shapes.card)
-                    .background(colors.destructive),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = FetchIcons.Delete,
-                contentDescription = null,
-                tint = colors.onDestructive,
-                modifier =
-                    Modifier
-                        .requiredSize(DELETE_ICON_SIZE)
-                        .graphicsLayer {
-                            scaleX = size
-                            scaleY = size
-                        },
-            )
-        }
-    }
 }
 
 /** Asks what to clear (history alone, or everything); History and Settings both show it. */
@@ -524,17 +459,6 @@ internal fun ClearOption(
         }
     }
 }
-
-private val HistoryDay.label: Int
-    get() =
-        when (this) {
-            HistoryDay.Today -> R.string.history_today
-            HistoryDay.Yesterday -> R.string.history_yesterday
-            HistoryDay.Earlier -> R.string.history_earlier
-        }
-
-private const val UNARMED_SCALE = 0.7f
-private val DELETE_ICON_SIZE = 22.dp
 
 internal const val HISTORY_LIST_TAG = "history_list"
 

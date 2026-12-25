@@ -57,6 +57,52 @@ class DownloadFileNamesTest {
     }
 
     @Test
+    fun aNewNameKeepsTheExtensionUnlessAnotherWasTyped() {
+        val typed =
+            mapOf(
+                "invoice" to "invoice.pdf",
+                "invoice.pdf" to "invoice.pdf",
+                "invoice.PDF" to "invoice.PDF",
+                "invoice.txt" to "invoice.txt",
+                "setup.unknown" to "setup.unknown",
+                // More of the name than an extension.
+                "Report 1.2" to "Report 1.2.pdf",
+                "Dr. No" to "Dr. No.pdf",
+                // As safe as any.
+                "AC/DC: live?" to "AC_DC_ live_.pdf",
+                " .hidden. " to "hidden.pdf",
+                "photo\u202Egpj" to "photogpj.pdf",
+            )
+        for ((text, name) in typed) assertEquals(text, name, renamedFileName(text, "old.pdf"))
+        assertEquals("backup.002", renamedFileName("backup.002", "backup.001"))
+        assertEquals("LICENCE", renamedFileName("LICENCE", "LICENSE"))
+        val long = renamedFileName("é".repeat(300), "old.pdf")!!
+        assertTrue(long.endsWith("é.pdf") && long.toByteArray().size <= MAX_FILE_NAME_BYTES)
+    }
+
+    @Test
+    fun aNameWithNothingLeftIsNone() {
+        for (text in listOf(
+            "",
+            "  ",
+            "..",
+            ".pdf",
+            " .PDF",
+            "\u200B",
+        )) {
+            assertNull(text, renamedFileName(text, "old.pdf"))
+        }
+    }
+
+    @Test
+    fun theTypeIsLeftOutOfWhatIsTypedOver() {
+        assertEquals("report".length, baseLengthOf("report.pdf"))
+        assertEquals("backup".length, baseLengthOf("backup.tar.gz"))
+        assertEquals("LICENSE".length, baseLengthOf("LICENSE"))
+        assertEquals("a.b".length, baseLengthOf("a.b.txt"))
+    }
+
+    @Test
     fun aLongNameIsCutToTheLimitKeepingItsExtension() {
         val name = sanitize("é".repeat(300) + ".pdf", "application/pdf")
 

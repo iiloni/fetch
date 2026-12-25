@@ -24,6 +24,15 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
 - On launch it settles what the last run left unfinished. It still follows the downloads that earlier versions handed to Android's
   `DownloadManager` (`SystemDownloadManager`): on launch, and while `DownloadsSheet` is shown and one is unfinished.
 
+## Deleting, renaming and sharing
+
+- `delete`, `rename` and `files` of `FetchDownloadManager` do what the list asks, and go by the entry as it is by then. A deletion or new name, once begun, ends even if
+  the sheet closes.
+- Before either, `MediaStoreDownloads` checks that the entry's address still leads to its file (`isThere`): a finished one, owned by Fetch, with the name or
+  size it had. Android can give an address to another file when it rebuilds its MediaStore.
+- An old download of Android's `DownloadManager` is deleted through that, and cannot be renamed.
+- `deleted` tells `DownloadNotifications` to take a deleted file's notification away.
+
 ## Notifications
 
 - `DownloadNotifications` shows one notification with the progress of all downloads being saved and a Cancel, and one for each that finished,
