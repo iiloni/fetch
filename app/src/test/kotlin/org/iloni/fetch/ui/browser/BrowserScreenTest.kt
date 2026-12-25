@@ -268,6 +268,40 @@ class BrowserScreenTest {
     }
 
     @Test
+    fun aPageSettingOffByItselfKeepsItsAddressAndLock() {
+        show()
+        load()
+        compose.runOnIdle { session.startLoad() }
+
+        compose.onNodeWithTag(PROGRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Secure connection").assertIsDisplayed()
+    }
+
+    @Test
+    fun whereTheUserIsGoingShowsWithoutThePagesLock() {
+        show()
+        load()
+        compose.runOnIdle { session.startLoad("https://other.example/") }
+
+        compose.onNodeWithText("other.example").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Secure connection").assertDoesNotExist()
+        compose.onNodeWithTag(ADDRESS_TAG).performClick()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertEditableText("https://other.example/")
+    }
+
+    @Test
+    fun aStoppedLoadBringsThePagesAddressBack() {
+        show()
+        load()
+        compose.runOnIdle { session.startLoad("https://other.example/") }
+        compose.runOnIdle { controller.stop() }
+
+        compose.onNodeWithText("example.com").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Secure connection").assertIsDisplayed()
+    }
+
+    @Test
     fun theEngineKnowsHowMuchOfThePageTheBarCovers() {
         show()
         load()
@@ -331,6 +365,19 @@ class BrowserScreenTest {
         compose.runOnIdle { session.update { it.copy(isLoading = false) } }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithTag(PAGE_COVER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun whatIsInATabWhosePageNeverCameStaysCovered() {
+        show()
+        load()
+        compose.runOnIdle { session.awaitPage("https://other.example/") }
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+
+        compose.runOnIdle { session.stop() }
+        compose.mainClock.advanceTimeBy(10_000)
+        compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+        compose.onNodeWithText("other.example").assertIsDisplayed()
     }
 
     @Test

@@ -72,4 +72,12 @@ class FirstPageGateTest {
         const val BLANK = "about:blank"
         const val PAGE = "https://example.com/"
     }
+
+    @Test
+    fun aPageWhoseLoadHasStartedReportsItsEnd() {
+        val gate = FirstPageGate()
+        gate.expect("https://example.com/", hasStarted = true)
+        assertTrue(gate.admitsDocument)
+        assertTrue(gate.admitsStop())
+    }
 }

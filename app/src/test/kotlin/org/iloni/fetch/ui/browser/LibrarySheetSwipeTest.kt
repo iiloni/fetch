@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -34,14 +35,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.data.history.HistoryEntry
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.downloads.InMemoryDownloadRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
+import org.iloni.fetch.ui.downloads.DOWNLOAD_ROW_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_FOLDER_ROW_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_LIST_TAG
 import org.iloni.fetch.ui.library.BOOKMARK_PATH_TAG
@@ -70,7 +75,8 @@ class LibrarySheetSwipeTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller = testBrowserController(FakeBrowserEngine(), scope)
-    private val downloads = testDownloadManager(scope)
+    private val downloadRecords = InMemoryDownloadRepository()
+    private val downloads = testDownloadManager(scope, repository = downloadRecords)
     private val history = FakeHistoryRepository()
     private val bookmarks = FakeBookmarkRepository()
     private var sheet by mutableStateOf<LibrarySheet?>(null)
@@ -698,6 +704,72 @@ class LibrarySheetSwipeTest {
             compose.onNodeWithText("Entry $row").performTouchInput { sideways(center, 220f) }
             assertStaysOpen(rest)
         }
+    }
+
+    private fun showDownloads(side: UrlPillSide?) {
+        runBlocking {
+            repeat(30) {
+                val status = if (it % 2 == 0) DownloadStatus.Completed else DownloadStatus.Running
+                // Left to Android, so that this run does not take it for one it has lost.
+                downloadRecords.add("https://example.com/", "file$it.pdf", "application/pdf", 1, it + 1L, null, status)
+            }
+        }
+        show(LibrarySheet.Downloads, side = side)
+    }
+
+    private fun download(number: Int) = compose.onNode(hasText("file$number.pdf") and hasTestTag(DOWNLOAD_ROW_TAG))
+
+    @Test
+    fun aSwipeOnADownloadIsTheRowsAndNeverTheWindows() {
+        showDownloads(UrlPillSide.Right)
+        val rest = left(LibrarySheet.Downloads)
+        // One that can be swiped, and one that is still arriving.
+        for (row in listOf(28, 29)) {
+            for (dx in listOf(220f, 60f)) {
+                download(row).performTouchInput { sideways(center, dx) }
+                compose.waitForIdle()
+                assertEquals(rest, left(LibrarySheet.Downloads), 1f)
+            }
+        }
+        download(28).performTouchInput { sideways(center, -220f) }
+        compose.onNodeWithText("Delete file28.pdf?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals(rest, left(LibrarySheet.Downloads), 1f)
+        assertTrue(parks.isEmpty())
+        assertEquals(0, dismissals)
+    }
+
+    @Test
+    fun aSwipeUpOrDownFromADownloadIsStillTheSheets() {
+        for (side in listOf(null, UrlPillSide.Right)) {
+            if (side == null) showDownloads(null) else this.side = side
+            dismissals = 0
+            sheet = LibrarySheet.Downloads
+            compose.waitForIdle()
+            // At its top the list has nothing to scroll that way.
+            download(28).performTouchInput { dragFrom(center, 220f) }
+            assertDismissed(LibrarySheet.Downloads)
+        }
+    }
+
+    @Test
+    fun backEndsSelectingDownloadsUnlessTheyAreParked() {
+        showDownloads(UrlPillSide.Right)
+        download(28).performTouchInput { longClick() }
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        parked = true
+        compose.waitForIdle()
+        assertFalse("Back is the page's", compose.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        parked = false
+        compose.waitForIdle()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("1 selected").assertDoesNotExist()
+        sheetNode(LibrarySheet.Downloads).assertIsDisplayed()
     }
 
     @Test

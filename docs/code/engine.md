@@ -33,6 +33,10 @@ pages).
 
 ## State and painting
 
+- `EngineSessionState.url` is the page on screen. `loadingUrl` is what the user asked for while that page is still up, and `address` the one of them to
+  show. `isAwaited` says that nothing has come of `url` yet, and `hasPage` that its page is there. Whatever goes by the page's site reads `url`; only the bar and the preview
+  read `address`.
+- `PageLoad` works them out from GeckoView's callbacks.
 - Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
   passing for the page asked for.
 - `hasPainted` says whether a session has painted, and `surfacePainted` whether the surface showing it has its page yet. `SurfacePaintGate` tells by the `TextureView`'s
@@ -99,9 +103,9 @@ unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not
 2. installs it through `GeckoExtensionHost`, which denies every other add-on prompt, and allows it in private tabs;
 3. reports `AdBlockerStatus`, and `isRunning` while a run is under way.
 
-Once a day it asks AMO's v5 API for newer releases without installing them.
+Once a day it asks AMO's v5 API for newer releases without installing them. `scripts/ublock-bump.py` moves the pin, in a weekly PR.
 
 ## Fakes for other modules' tests
 
-`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions` and
+`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `startLoad` and `awaitPage` for a load whose page is still to come, `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions` and
 `FakeExtensionManager`. `EngineSurface` shows an empty tagged box for a fake session.

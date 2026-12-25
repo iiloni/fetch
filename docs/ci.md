@@ -123,5 +123,5 @@ to a quarter as many, repeats included, so for most classes. Each runner install
 
 ## Other workflows
 
-Releases are in [releases.md](releases.md). The weekly GeckoView and Dark Reader bumps, and the rules for changing any workflow, are in
+Releases are in [releases.md](releases.md). The weekly GeckoView, Dark Reader and uBlock Origin bumps, and the rules for changing any workflow, are in
 [rules/ci-releases.md](rules/ci-releases.md).

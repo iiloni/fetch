@@ -134,8 +134,8 @@ nothing through chat.
 5. Recommended: a tag ruleset that keeps `v*` tags from being moved or deleted while letting the
    release workflows create them. Release checks that its tag still names the commit it built
    before each publishing step, but only a ruleset covers the moments in between.
-6. For the [GeckoView bump](#geckoview-security-updates): allow GitHub Actions to create pull
-   requests (*Settings › Actions › General › Workflow permissions*). Without it the workflow
+6. For the weekly bumps ([GeckoView](#geckoview-security-updates), Dark Reader and uBlock Origin): allow GitHub Actions to create pull
+   requests (*Settings › Actions › General › Workflow permissions*). Without it a workflow
    pushes its branch and fails at opening the PR.
 
 ## Workflows and recovery
@@ -230,5 +230,6 @@ commits only the version line to the `chore/geckoview-bump` branch and opens, or
 PR `chore(engine): bump GeckoView to <version>` with the `maintenance` label and the check's
 result. It opens the PR when the check fails too, so a security update that needs work is
 seen. It never overwrites commits someone else added to that branch. A PR opened with
-`GITHUB_TOKEN` starts no CI of its own; PR CI runs once the owner updates it or adds
-`merge on pass`, which merging needs.
+`GITHUB_TOKEN` starts no CI of its own; PR CI runs once someone updates it or adds
+`merge on pass`, which merging needs. Who reviews and merges the weekly PRs is in
+[rules/ci-releases.md](rules/ci-releases.md).

@@ -130,7 +130,7 @@ class RequirementsTest(unittest.TestCase):
         self.assertIn("Raise `kotlin`", actions[0])
         self.assertIn("2.5.0", actions[0])
         self.assertIn("`platforms;android-37.3`", actions[1])
-        for workflow in ("ci.yml", "release.yml", "geckoview-bump.yml", "darkreader-bump.yml"):
+        for workflow in ("ci.yml", "e2e.yml", "release.yml", "geckoview-bump.yml", "darkreader-bump.yml", "ublock-bump.yml"):
             self.assertIn(f"`{workflow}`", actions[1])
         actions, _ = bump.compatibility(self.catalog, bump.Requirements("2.4.21", (38, 0), []))
         self.assertIn("minCompileSdk` 38.0", actions[0])

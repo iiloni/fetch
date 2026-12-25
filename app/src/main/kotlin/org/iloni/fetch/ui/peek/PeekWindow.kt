@@ -677,7 +677,7 @@ private fun SiteLabel(
 ) {
     val colors = FetchTheme.colors
     val scale = siteScale()
-    val url = page.url.takeUnless { page.isBlank } ?: peek.url
+    val url = page.address.takeUnless { page.isBlank } ?: peek.url
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -696,7 +696,7 @@ private fun SiteLabel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm * scale),
         ) {
-            if (!page.isBlank) {
+            if (page.hasPage && page.loadingUrl == null) {
                 Icon(
                     imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
                     contentDescription =
