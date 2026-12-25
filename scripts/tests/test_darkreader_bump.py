@@ -286,7 +286,9 @@ class PortsTest(CheckoutTest):
                 tree.write()
                 status, body = self.ports(Upstream(lists="4.9.138").changed(path))
                 self.assertEqual(status, "changed")
-                self.assertIn("> [!WARNING]\n> **`detector.js` and `sites.js` need a person's review", body)
+                self.assertIn("> [!WARNING]\n> **`detector.js` and `sites.js` must be reviewed", body)
+                self.assertIn("An agent may do it, ", body)
+                self.assertIn("any change to how pages look or behave goes to the owner before merging", body)
                 self.assertIn(f"- [ ] `{path}` changed ([diff]({bump.WEB}/compare/v4.9.137...v4.9.138#diff-", body)
                 self.assertIn(f": review and update `{port}`", body)
                 for other in set(bump.PORTED) - {path}:

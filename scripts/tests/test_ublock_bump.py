@@ -308,6 +308,7 @@ class BodyTest(CheckoutTest):
     def test_says_what_it_is_and_links_the_release_notes(self):
         body = self.body_for()
         self.assertIn(f"from {OLD} to **{NEW}**, published on addons.mozilla.org on 2026-12-23", body)
+        self.assertIn("an installed copy usually stays in use until the start after that.\n", body)
         self.assertIn(f"https://github.com/gorhill/uBlock/releases/tag/{NEW}", body)
         self.assertIn(f"None added or removed since {OLD}", body)
         self.assertIn("Needs Gecko `115.0` or newer, as before. Fetch ships GeckoView 162.0.", body)

@@ -432,7 +432,8 @@ def render_body(bump: Bump) -> str:
         "## Change",
         "",
         f"Moves the uBlock Origin release that Fetch installs from {old.version} to **{new.version}**, "
-        f"published on addons.mozilla.org on {new.date}. A Fetch with this upgrades installed copies when its engine starts.",
+        f"published on addons.mozilla.org on {new.date}. "
+        "A Fetch with this downloads it when its engine starts; an installed copy usually stays in use until the start after that.",
         "",
         f"- Release notes: {notes(new)}",
     ]
