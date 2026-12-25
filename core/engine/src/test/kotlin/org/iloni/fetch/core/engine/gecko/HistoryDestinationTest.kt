@@ -29,11 +29,19 @@ class HistoryDestinationTest {
     }
 
     @Test
-    fun useIsReadFromTheSerializedHistory() {
+    fun theSerializedHistorySaysWhichPagesWereUsedAndWhichAreOne() {
         val state =
-            """{"history":{"index":2,"entries":[{"url":"a","hasUserInteraction":true},""" +
-                """{"url":"b","hasUserInteraction":false},{"url":"c"}]}}"""
-        assertEquals(listOf(true, false, true), historyUse(state))
-        assertEquals(emptyList<Boolean>(), historyUse("{}"))
+            """{"history":{"index":2,"entries":[{"url":"a","hasUserInteraction":true,"docIdentifier":2},""" +
+                """{"url":"b","hasUserInteraction":false,"docIdentifier":3},{"url":"b#c","docIdentifier":3},{"url":"d"}]}}"""
+        assertEquals(
+            listOf(
+                HistoryEntry(wasUsed = true, document = 2),
+                HistoryEntry(wasUsed = false, document = 3),
+                HistoryEntry(wasUsed = true, document = 3),
+                HistoryEntry(wasUsed = true, document = null),
+            ),
+            historyEntries(state),
+        )
+        assertEquals(emptyList<HistoryEntry>(), historyEntries("{}"))
     }
 }
