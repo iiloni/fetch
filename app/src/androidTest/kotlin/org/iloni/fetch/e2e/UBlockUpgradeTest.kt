@@ -9,8 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -42,6 +44,9 @@ class UBlockUpgradeTest {
 
     /** What the installer went through in this process, and when. */
     private val statuses = CopyOnWriteArrayList<Pair<AdBlockerStatus, Long>>()
+
+    /** The release the engine had when this process started, by its own files. */
+    private var foundAtStart: String? = null
     private var visits = 0
 
     @Before
@@ -76,12 +81,14 @@ class UBlockUpgradeTest {
     }
 
     /**
-     * GeckoView does not replace an add-on that is running: it fails the install (-101), keeps the file and
-     * applies it at the next start. So this start is expected to still have the previous release.
+     * uBlock Origin asks to hear of upgrades first, so GeckoView keeps this one for its next start (-101), and
+     * this start is expected to still have the previous release. Only if the upgrade comes before uBlock Origin
+     * is up does it take effect at once.
      */
     @Test
     fun thePreviousReleaseBlocksWhileTheUpgradeWaitsForARestart() {
         start()
+        assertEquals("The previous release was lost between two starts", previous().version, foundAtStart)
         val version = awaitInstalled().version
         assertTrue("Fetch did not look for the upgrade: $statuses", wasSeen(AdBlockerStatus.Downloading))
         assertTrue(
@@ -89,7 +96,7 @@ class UBlockUpgradeTest {
             wasSeen(AdBlockerStatus.Installing),
         )
         if (version == pinned.version) {
-            say("The upgrade took effect at once, which GeckoView did not do before.")
+            say("The upgrade took effect at once: uBlock Origin was not up yet.")
         } else {
             assertEquals(previous().version, version)
         }
@@ -110,7 +117,7 @@ class UBlockUpgradeTest {
     fun aFreshInstallBlocks() {
         start()
         assertEquals(pinned.version, awaitInstalled().version)
-        assertTrue("It was not a fresh install: $statuses", wasSeen(AdBlockerStatus.Downloading))
+        assertNull("It was not a fresh install", foundAtStart)
         assertBlocks()
     }
 
@@ -144,6 +151,8 @@ class UBlockUpgradeTest {
      * no build of Fetch has a way to install another release: the names are UBlockOriginInstaller's.
      */
     private fun start(choose: (Release) -> Release = { it }) {
+        foundAtStart = savedVersion()
+        say("found at start: $foundAtStart")
         instrumentation.runOnMainSync {
             val installer = fetch.container.engine.read("installer")
             val pin = installer.read("pin")
@@ -204,18 +213,25 @@ class UBlockUpgradeTest {
      */
     private fun leaveOnceSaved() {
         val since = statuses.firstOrNull { it.first == AdBlockerStatus.Installing }?.second ?: 0L
-        val profiles = File(instrumentation.targetContext.filesDir, "mozilla")
+        val version = (fetch.container.extensions.adBlocker.value as AdBlockerStatus.Installed).version
         fetch.leave()
         fetch.await("the engine has saved its add-ons") {
-            val saved =
-                profiles
-                    .walk()
-                    .maxDepth(2)
-                    .filter { it.name == "addonStartup.json.lz4" }
-                    .maxOfOrNull { it.lastModified() } ?: 0L
-            saved > 0 && saved >= since && System.currentTimeMillis() > saved + QUIET_MS
+            val saved = engineFile("addonStartup.json.lz4")?.lastModified() ?: 0L
+            saved > 0 && saved >= since && System.currentTimeMillis() > saved + QUIET_MS && savedVersion() == version
         }
     }
+
+    /** The version of uBlock Origin in the engine's list of add-ons on disk. */
+    private fun savedVersion(): String? {
+        val addons = JSONObject(engineFile("extensions.json")?.readText() ?: return null).getJSONArray("addons")
+        return (0 until addons.length())
+            .map(addons::getJSONObject)
+            .find { it.getString("id") == "uBlock0@raymondhill.net" }
+            ?.getString("version")
+    }
+
+    private fun engineFile(name: String): File? =
+        File(instrumentation.targetContext.filesDir, "mozilla").walk().maxDepth(2).find { it.name == name }
 
     // The page
 
