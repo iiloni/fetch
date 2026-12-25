@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
@@ -314,11 +315,13 @@ internal fun TabStrip(
             }
         }
     val endZone = spacing.touchTarget + NEW_TAB_FEATHER
+    // In line with the address's field under it, on a card.
+    val side = if (onCard) spacing.barInset(BarForm.TwoRows) else spacing.pillInset
     Box(
         modifier =
             modifier
                 // First of all: once a tab is lifted, nothing else in the strip follows the finger.
-                .tabLifting(lift, list, tabs, spacing.pillInset, endZone, spacing.xs, enabled = swipeable)
+                .tabLifting(lift, list, tabs, side, spacing.pillInset, endZone, spacing.xs, enabled = swipeable)
                 // Ahead of the list, which would otherwise scroll on a drag that drifts sideways.
                 .pillSwipes(swipes, enabled = swipeable && !onCard, pass = PointerEventPass.Initial)
                 .graphicsLayer { translationY = swipes.offsetY }
@@ -330,7 +333,7 @@ internal fun TabStrip(
         val chips = rememberGraphicsLayer()
         val tints = rememberGraphicsLayer()
         val hasGroups = tabs.any { it.group != null }
-        BoxWithConstraints(Modifier.fillMaxSize().padding(spacing.pillInset)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = side, vertical = spacing.pillInset)) {
             val gap = spacing.xs
             // The list runs under the new tab button to the strip's end; chips are sized for,
             // and kept in view within, the part of it clear of the button and its feather.
@@ -424,12 +427,13 @@ internal fun TabStrip(
             BlurredEnd(
                 layers = if (hasGroups) listOf(tints, chips) else listOf(chips),
                 list = list,
-                inset = spacing.pillInset,
+                side = side,
+                top = spacing.pillInset,
                 bottomCorner = if (onCard) 0.dp else FetchTheme.shapes.radii.pill,
-                modifier = Modifier.align(Alignment.CenterEnd).width(endZone + spacing.pillInset).fillMaxHeight(),
+                modifier = Modifier.align(Alignment.CenterEnd).width(endZone + side).fillMaxHeight(),
             )
         }
-        NewTabButton(actions.onNewTab, Modifier.align(Alignment.CenterEnd).padding(end = spacing.pillInset))
+        NewTabButton(actions.onNewTab, Modifier.align(Alignment.CenterEnd).padding(end = side))
     }
 }
 
@@ -752,13 +756,14 @@ private fun Modifier.fadeUnder(
  * The chips under the strip's end, blurred and feathering in where [fadeUnder] fades them out:
  * a chip scrolling toward the new tab button softens into the glass and passes under it. It
  * spans the strip's end to its outer edges, clipped to the strip's end corners, and its [layers]
- * (recorded [inset] inside the strip) are drawn where the chips really are.
+ * (recorded [side] and [top] inside the strip) are drawn where the chips really are.
  */
 @Composable
 private fun BlurredEnd(
     layers: List<GraphicsLayer>,
     list: LazyListState,
-    inset: Dp,
+    side: Dp,
+    top: Dp,
     bottomCorner: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -787,12 +792,12 @@ private fun BlurredEnd(
                     // Read so a scroll redraws the blur along with the chips it copies.
                     list.firstVisibleItemIndex
                     list.firstVisibleItemScrollOffset
-                    // The recording spans the whole list, which ends [inset] before this box does.
-                    val pad = inset.toPx()
+                    // The recording spans the whole list, which ends [side] before this box does.
+                    val pad = side.toPx()
                     for (layer in layers) {
                         val ltr = layoutDirection == LayoutDirection.Ltr
                         val shift = if (ltr) size.width - pad - layer.size.width else pad
-                        translate(left = shift, top = pad) { drawLayer(layer) }
+                        translate(left = shift, top = top.toPx()) { drawLayer(layer) }
                     }
                 },
         )

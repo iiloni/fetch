@@ -42,7 +42,6 @@
     <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
 
     <string name="settings_toolbar_editor_detail">Choose its buttons, what holding them does, and its layout</string>
-    <string name="settings_toolbar_editor_detail_phone">Choose its buttons and what holding them does</string>
     <string name="bar_editor_phone">Phone</string>
     <string name="bar_editor_unfolded">Unfolded</string>
     <string name="bar_editor_layout">Layout</string>
@@ -50,12 +49,17 @@
     <string name="bar_editor_layout_two">Two rows</string>
     <string name="bar_editor_layout_one_detail">The address beside the tabs</string>
     <string name="bar_editor_layout_two_detail">The tabs above a wide address bar</string>
+    <!-- The same two for a phone's bar, which has no tabs on it. -->
+    <string name="bar_editor_phone_one_detail">The address with a few buttons beside it</string>
+    <string name="bar_editor_phone_two_detail">The address above a row of buttons. With the phone on its side, the bar has one row.</string>
     <string name="bar_editor_preview">Preview of the toolbar</string>
     <string name="bar_editor_on_bar">On the bar</string>
     <string name="bar_editor_count">%1$d of %2$d</string>
     <string name="bar_editor_tray">More buttons</string>
     <string name="bar_editor_hint">Hold and drag to arrange, or tap a button to add it or change its hold.</string>
     <string name="bar_editor_full">The bar is full. Take a button off first.</string>
+    <string name="bar_editor_row_full">This row is full. Take a button off it first.</string>
+    <string name="bar_editor_row_stays">The lower row keeps at least one button.</string>
     <string name="bar_editor_menu_stays">The menu always stays on the bar.</string>
     <string name="bar_editor_address">Address</string>
     <string name="bar_editor_add">Add to the bar</string>
@@ -64,6 +68,8 @@
     <string name="bar_editor_later">Move later</string>
     <string name="bar_editor_more">Show what it can do</string>
     <string name="bar_editor_place">On the bar, %1$d of %2$d</string>
+    <string name="bar_editor_place_beside">Beside the address, %1$d of %2$d</string>
+    <string name="bar_editor_place_lower">In the lower row, %1$d of %2$d</string>
     <!-- What holding the button that was tapped does, with the choices beside it. -->
     <string name="bar_editor_hold">Hold</string>
     <string name="bar_editor_hold_off">Holding it shows its name.</string>

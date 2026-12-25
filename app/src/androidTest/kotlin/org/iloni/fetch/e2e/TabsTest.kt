@@ -2,6 +2,7 @@ package org.iloni.fetch.e2e
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.BySelector
 import org.iloni.fetch.R
@@ -77,6 +78,8 @@ class TabsTest {
         // Settings opens on Toolbar, which has the gestures.
         fetch.tap(fetch.labelled(R.string.settings_swipe_up))
         fetch.tap(fetch.labelled(R.string.settings_drag_to_tabs))
+        // Its options are a window of their own, which takes Back for as long as it has the focus.
+        fetch.await("the dropdown is gone") { WindowInspector.getGlobalWindowViews().size == 1 }
         fetch.goBack()
         fetch.openPrivateTab()
         // A new tab waits for an address. The page itself is what ends that.

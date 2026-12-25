@@ -73,7 +73,7 @@ internal fun SettingsPageBody(
                 state.settings,
                 actions,
                 hasPhoneBar = foldsBetweenTiers || tier == LayoutTier.Compact,
-                hasLayouts = foldsBetweenTiers || tier == LayoutTier.Expanded,
+                hasUnfoldedBar = foldsBetweenTiers || tier == LayoutTier.Expanded,
                 onOpenEditor = { onOpenPage(SettingsPage.ToolbarEditor) },
             )
         }
@@ -187,25 +187,18 @@ private fun ToolbarPage(
     actions: SettingsActions,
     /** This device has the phone's bar, and the unfolded one; a foldable that opens into the latter has both. */
     hasPhoneBar: Boolean,
-    hasLayouts: Boolean,
+    hasUnfoldedBar: Boolean,
     onOpenEditor: () -> Unit,
 ) {
     SettingsGroup {
         SettingsPageRow(
             title = stringResource(R.string.settings_page_toolbar_editor),
-            detail =
-                stringResource(
-                    if (hasLayouts) {
-                        R.string.settings_toolbar_editor_detail
-                    } else {
-                        R.string.settings_toolbar_editor_detail_phone
-                    },
-                ),
+            detail = stringResource(R.string.settings_toolbar_editor_detail),
             onClick = onOpenEditor,
             modifier = Modifier.testTag(SETTINGS_TOOLBAR_EDITOR_TAG),
         )
     }
-    GestureSettings(settings, actions.onGestures, hasPhoneBar, hasLayouts)
+    GestureSettings(settings, actions.onGestures, hasPhoneBar, hasUnfoldedBar)
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->

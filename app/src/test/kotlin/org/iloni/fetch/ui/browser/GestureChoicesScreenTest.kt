@@ -21,6 +21,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -44,6 +45,7 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
@@ -60,12 +62,14 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.LOWER_ROW_TAG
 import org.iloni.fetch.ui.bar.MEDIA_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.SELECTION_COPY_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
@@ -462,10 +466,10 @@ class GestureChoicesScreenTest {
     }
 
     @Test
-    fun onThePhonesBarTheUnfoldedChoicesAndTheRowsDoNotCount() {
+    fun onThePhonesBarTheUnfoldedChoicesDoNotCount() {
         show(
             BarGestures(
-                swipeUp = SwipeUp.ToggleRows,
+                swipeUp = SwipeUp.Off,
                 unfoldedSwipeUp = SwipeUp.NewTab,
                 unfoldedSwipeUpHold = SwipeUp.NewTab,
             ),
@@ -474,7 +478,54 @@ class GestureChoicesScreenTest {
         swipeUp()
         swipeUpAndHold()
         assertNothingHappened(session)
-        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+    }
+
+    @Test
+    fun aSwipeUpSwitchesThePhonesRowsAndNotTheUnfoldedOnes() {
+        show(BarGestures(swipeUp = SwipeUp.ToggleRows))
+        val session = pageWithHistory()
+        val style = { settings.current.value.compactBarStyle }
+        assertEquals(listOf("Previous tab", "Switch to two rows"), offered())
+        swipeUp()
+        compose.runOnIdle { assertEquals(CompactBarStyle.TwoRows, style()) }
+        assertEquals(listOf("Previous tab", "Switch to one row"), offered())
+        // From either row.
+        swipeUp(barButtonTag(BarAction.Share))
+        compose.runOnIdle { assertEquals(CompactBarStyle.OneRow, style()) }
+        swipeUp()
+        swipeUp(ADDRESS_TAG)
+        compose.runOnIdle {
+            assertEquals(CompactBarStyle.OneRow, style())
+            assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        }
+        assertNothingHappened(session)
+    }
+
+    @Test
+    fun swipingUpOnTheSmallBarBringsItBackInTheOtherLayout() {
+        show(BarGestures(swipeUp = SwipeUp.ToggleRows))
+        val session = pageWithHistory()
+        for (y in listOf(200, 400)) compose.runOnIdle { session.scrollTo(y) }
+        compose.waitForIdle()
+        node(LOWER_ROW_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(BAR_TAG, useUnmergedTree = true).performTouchInput {
+            swipeUp(startY = bottom, endY = top - 200f)
+        }
+        node(LOWER_ROW_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun onItsSideAPhoneHasNoRowsToSwitch() {
+        show(BarGestures(swipeUp = SwipeUp.ToggleRows), window = WindowGeometry(widthDp = 914f, heightDp = 411f)) {
+            it.copy(compactBarStyle = CompactBarStyle.TwoRows)
+        }
+        val session = pageWithHistory()
+        node(LOWER_ROW_TAG).assertDoesNotExist()
+        assertEquals(listOf("Previous tab"), offered())
+        swipeUp()
+        assertNothingHappened(session)
+        assertEquals(CompactBarStyle.TwoRows, settings.current.value.compactBarStyle)
     }
 
     @Test
@@ -789,7 +840,7 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksOnTheMenuButtonWithoutOpeningTheMenu() {
         show()
         val session = pageWithHistory()
-        for (hold in MenuHold.entries - MenuHold.Off - MenuHold.NewTab) {
+        for (hold in MenuHold.entries - MenuHold.Off - MenuHold.NewTab - MenuHold.ToggleRows) {
             val shortcut = hold.shortcut!!
             use(BarGestures(holdMenu = hold))
             assertEquals(LABELS.getValue(shortcut), holdLabel(MENU_BUTTON_TAG))
@@ -822,6 +873,57 @@ class GestureChoicesScreenTest {
             assertEquals(2, tabs.privateTabs.size)
             assertEquals(before + 1, tabs.normalTabs.size)
         }
+    }
+
+    @Test
+    fun holdingTheMenuButtonSwitchesThePhonesRowsUnderTheFinger() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows))
+        val session = pageWithHistory()
+        for ((label, style) in listOf(
+            "Switch to two rows" to CompactBarStyle.TwoRows,
+            "Switch to one row" to CompactBarStyle.OneRow,
+        )) {
+            assertEquals(label, holdLabel(MENU_BUTTON_TAG))
+            // The button goes to its place in the other layout before the finger lifts, which is no tap on it.
+            val at = node(MENU_BUTTON_TAG).fetchSemanticsNode().boundsInRoot.center
+            compose.onRoot().performTouchInput {
+                down(at)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                move()
+            }
+            compose.waitForIdle()
+            assertEquals(style, settings.current.value.compactBarStyle)
+            compose.onRoot().performTouchInput { up() }
+            compose.waitForIdle()
+            node(MENU_TAG).assertDoesNotExist()
+        }
+        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        assertNothingHappened(session)
+        assertATapStillOpensTheMenu()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun holdingTheMenuButtonSwitchesTheUnfoldedRows() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows), window = TABLET)
+        pageWithHistory()
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        compose.runOnIdle {
+            assertEquals(ExpandedBarStyle.TwoRows, settings.current.value.expandedBarStyle)
+            assertEquals(CompactBarStyle.OneRow, settings.current.value.compactBarStyle)
+        }
+        node(MENU_BUTTON_TAG).performTouchInput { longClick() }
+        assertEquals(ExpandedBarStyle.OneRow, settings.current.value.expandedBarStyle)
+        node(MENU_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun onItsSideTheMenuButtonHasNoRowsToSwitch() {
+        show(BarGestures(holdMenu = MenuHold.ToggleRows), window = WindowGeometry(widthDp = 914f, heightDp = 411f))
+        pageWithHistory()
+        assertNull(holdLabel(MENU_BUTTON_TAG))
+        assertATapStillOpensTheMenu()
     }
 
     @Test

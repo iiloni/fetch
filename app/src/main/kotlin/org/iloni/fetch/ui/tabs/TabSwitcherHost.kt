@@ -514,6 +514,10 @@ fun TabThumbnailStore.asTabPictures(): TabPictures =
     object : TabPictures {
         override val changes: StateFlow<Long> get() = this@asTabPictures.changes
 
+        override fun has(tabId: String): Boolean = this@asTabPictures.has(tabId)
+
+        override fun cached(tabId: String): ImageBitmap? = this@asTabPictures.cached(tabId)?.asImageBitmap()
+
         override suspend fun load(tabId: String): ImageBitmap? = this@asTabPictures.load(tabId)?.asImageBitmap()
     }
 

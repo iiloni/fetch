@@ -67,9 +67,11 @@ its chips, on one tint of its color drawn as one shape under the active backing 
 on it opens the switcher, while a sideways drag scrolls it); the
 strip steps aside while editing (the address field opening in the middle of the row), finding or collapsed, and a tier change morphs the pill on
 the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the Expanded bar is one card,
-`PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, which is that pill again to edit, find and
-collapse, `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
-(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
+`PillContent.Card`, the `TabStrip` laid bare (`onCard`) over a full-width address row, a field of its own fill (`glassField`), and with `CompactBarStyle.TwoRows` the phone's is
+`PillContent.PhoneCard`, the address, in that same field, over a row of buttons (`BarButtons.below`, `LOWER_ROW_TAG`), the glass of both a `BarCardShape`, except in a window too short for it
+(`isRoomForTwoRows`); either is that pill again to edit, find and
+collapse, `BrowserSettings.barForm` picking the `BarForm` and `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
+(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
 `NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
 (`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
 (spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
@@ -96,7 +98,7 @@ one on the strip is `Left` to it; a swipe up goes to a `SwipeUpFollower` instead
 Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`), which
 `holdButtons` has as a `GestureAction` for each button on the bar, null with nothing to act on and absent when Off, for `Modifier.holdToName` (`ui/HoldTooltip.kt`) to do it, say what it did (`GestureAction.done`) or only name the button;
 `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own choices for its unfolded bar, where
-`SwipeUp.ToggleRows` switches the `ExpandedBarStyle` (`SettingsWriter`, shared with Settings), and a bar whose swipe up is `DragToTabs` has no hold. As they start: in
+`SwipeUp.ToggleRows` switches the `CompactBarStyle` or `ExpandedBarStyle` of the bar it is used on (`SettingsWriter`, shared with Settings), and a bar whose swipe up is `DragToTabs` has no hold. As they start: in
 Compact, swipe sideways to the adjacent tab with rubber-band ends, the pill staying put while a
 `PillSwipeFollower` moves the pages with the finger and the tabs' addresses slide through the pill
 (`AddressSlide`, off the pages' own strip), with
@@ -241,7 +243,7 @@ license and the source link, which opens in a tab); `SettingsHost`'s `openPage` 
 other than the first; `BarPosition` is not offered. The Toolbar page opens `SettingsPage.ToolbarEditor`, a page with a `parent`, which Back goes to
 and the lists of pages leave out (`BarEditorPage`: `BarPreview`, the real `BrowserBar` over a sketch of a page at the
 tier's width, scaled by its density; `BarBoard`, the bar's buttons over a tray, laid out by the pure `barEditorPlan` and
-dragged by `BarEditorState`, which `dropAt` tells where a held button lands, with a `HoldCard` between them for the button tapped, the tab count's and the menu's being the rows of `GestureSettings`; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
+dragged by `BarEditorState`, which `dropAt` tells where a held button lands, in the row it is held over and within its `BarCapacity`, with a `HoldCard` between them for the button tapped, the tab count's and the menu's being the rows of `GestureSettings`; both tiers' bars only where `rememberFoldsBetweenTiers`). Every change goes to `SettingsRepository` at
 once), then `EnginePromptHost` (`ui/prompts`) for the session that asks, the preview's first, then the active
 tab's, then the other pane's (`rememberAskingSession`): glass dialogs for page
 prompts (alert, confirm, text, HTTP sign-in, `<select>` lists, leaving a page, resending a
@@ -313,7 +315,8 @@ the switcher at once by composing another (`switcherVisit`)), loads a page's lin
 which says whether the tab it was in still shows its page; null for an address of the user's own; never pass a page's address to `loadUrl`),
 saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
-in `TabThumbnailStore` (cache files for regular tabs, memory only for private ones; taken once a
+in `TabThumbnailStore` (cache files for regular tabs, those used last also decoded in at most 32 MB, so that a card
+composed anew has its picture at once (`cached`), memory only for private ones; taken once a
 page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page
 still has a surface),
 keeps a regular tab closed with `closeTab` at hand, out of the tabs and never saved, for `reopenTab` to put back (`reopenable`,
@@ -344,7 +347,8 @@ lists and clears what sites keep, joining the engine's `SiteDataStore` with the 
 settings, and reloads the page a clear was asked from. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
-bounded memory cache over them, and memory only for private tabs until the last one closes;
+bounded memory cache over them (`isAwaited`: one that only has to be read back, for which the switcher's cards leave the plate empty
+rather than show the initial), and memory only for private tabs until the last one closes;
 clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.
@@ -475,7 +479,7 @@ versioned JSON, treating a file as untrusted: bounded in size, count and depth, 
 and `import` merges it in one transaction, `docs/bookmark-files.md`), history, site overrides (layout, dark pages,
 camera and microphone), downloads,
 saved tabs and their groups, each behind a repository interface) and DataStore settings
-(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, `BarGestures`, the fixed `BarPosition`, the
+(`SettingsRepository`: `CollapseStrategy`, `expandOnlyOnTap`, `UrlPillSide`, `CompactBarStyle`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, `BarGestures`, the fixed `BarPosition`, the
 `SearchEngines` catalog, `ThemeMode`, `TrackingProtectionLevel`, pure black, dark web pages, live blur and site tint), built by
 `DataModule`. `ui/library` holds the Bookmarks and History sheets, and
 `ui/extensions` the ad blocker banner (`AdBlockerBanner`, mounted by `BrowserScreen`) and

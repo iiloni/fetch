@@ -17,6 +17,7 @@ import org.iloni.fetch.core.data.sites.siteOrigin
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Sites' icons, one per origin, for the tab strip, the tab switcher, Bookmarks and History.
@@ -42,6 +43,9 @@ class FaviconStore(
     private val regular = LruCache<String, Bitmap>(MAX_IN_MEMORY)
     private val private = LruCache<String, Bitmap>(MAX_IN_MEMORY)
 
+    /** The origins whose regular icon was in memory in this run, and is a file still as far as is known. */
+    private val known = ConcurrentHashMap.newKeySet<String>()
+
     /** Keeps reading, writing and clearing files apart, so a cleared icon cannot come back. */
     private val files = Mutex()
 
@@ -56,6 +60,15 @@ class FaviconStore(
         isPrivate: Boolean,
     ): Bitmap? = siteOrigin(url)?.let { memory(isPrivate).get(it) }
 
+    /**
+     * Whether [url]'s site has an icon that only has to be read back ([trimMemory]), so that nothing need stand
+     * in for it meanwhile. Always false when [isPrivate]: those are in memory or nowhere.
+     */
+    fun isAwaited(
+        url: String,
+        isPrivate: Boolean,
+    ): Boolean = !isPrivate && siteOrigin(url)?.let { it in known && regular.get(it) == null } == true
+
     /** The icon of [url]'s site, or null if there is none. */
     suspend fun load(
         url: String,
@@ -65,7 +78,15 @@ class FaviconStore(
         memory(isPrivate).get(origin)?.let { return it }
         if (isPrivate) return null
         return files.withLock {
-            regular.get(origin) ?: read(origin)?.also { regular.put(origin, it) }
+            regular.get(origin)?.let { return@withLock it }
+            val icon = read(origin)
+            if (icon == null) {
+                known.remove(origin)
+            } else {
+                regular.put(origin, icon)
+                known.add(origin)
+            }
+            icon
         }
     }
 
@@ -83,9 +104,10 @@ class FaviconStore(
             return
         }
         files.withLock {
-            val known = regular.get(origin)
+            val before = regular.get(origin)
             regular.put(origin, icon)
-            if (known == null || !known.sameAs(icon)) {
+            known.add(origin)
+            if (before == null || !before.sameAs(icon)) {
                 changed()
                 write(origin, icon)
             } else if (!touch(origin)) {
@@ -102,6 +124,7 @@ class FaviconStore(
     suspend fun clear(keepFor: Collection<String> = emptyList()) {
         val kept = keepFor.mapNotNull(::siteOrigin).toSet() + pinned()
         files.withLock {
+            known.retainAll(kept)
             regular.snapshot().keys.forEach { if (it !in kept) regular.remove(it) }
             val names = kept.map(::fileName).toSet()
             withContext(io) { directory.listFiles()?.forEach { if (it.name !in names) it.delete() } }

@@ -95,8 +95,10 @@ import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PullDown
@@ -158,6 +160,7 @@ import org.iloni.fetch.ui.bar.barEdgeVisible
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
+import org.iloni.fetch.ui.bar.isRoomForTwoRows
 import org.iloni.fetch.ui.bar.navigationPillVisible
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.RunDownloadNotices
@@ -245,7 +248,8 @@ fun BrowserScreen(
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
-    val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
+    val storedSettings by settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val browserSettings = storedSettings ?: DEFAULT_SETTINGS
     val settingsWriter = rememberSettingsWriter(settings)
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
@@ -560,8 +564,12 @@ fun BrowserScreen(
         derivedStateOf { switcherPull.pageAway > PULLED_FROM_TOP }
     }
 
-    val barForm = barForm(tier, browserSettings.expandedBarStyle)
+    val barForm = browserSettings.barForm(tier, window.isRoomForTwoRows)
     val barHeight = FetchTheme.spacing.barHeight(barForm)
+    // For the new tab page and the page's blurred foot, which go with the bar as it grows and shrinks. Read there
+    // alone, as it changes each frame. Starting over once the settings are read, it is there at once at launch.
+    val barRoom =
+        key(storedSettings != null) { animateDpAsState(barHeight, FetchTheme.motion.bar(), label = "barRoom") }
     // Back and Forward leave their own pill for the bar.
     // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
     val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
@@ -964,7 +972,7 @@ fun BrowserScreen(
                             onBackgroundTap = { if (editing) stopEditing() },
                             splash = splash.takeIf { isActive },
                             entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
-                            barHeight = barHeight,
+                            barHeight = barRoom.value.coerceAtLeast(0.dp),
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -1006,6 +1014,7 @@ fun BrowserScreen(
                                 (!framed || glass.mode == FetchGlassMode.Blur),
                     ),
                 anchor = barAnchor,
+                barHeight = { barRoom.value.coerceAtLeast(0.dp) },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
@@ -1156,11 +1165,16 @@ fun BrowserScreen(
                     go()
                     collapse.expand()
                 }
-            val twoRows = browserSettings.expandedBarStyle == ExpandedBarStyle.TwoRows
+            val twoRows = barForm == BarForm.TwoRows || barForm == BarForm.PhoneCard
             val toggleRows =
                 GestureAction(stringResource(if (twoRows) R.string.gesture_one_row else R.string.gesture_two_rows)) {
-                    val style = if (twoRows) ExpandedBarStyle.OneRow else ExpandedBarStyle.TwoRows
-                    settingsWriter.write { setExpandedBarStyle(style) }
+                    settingsWriter.write {
+                        if (tier == LayoutTier.Expanded) {
+                            setExpandedBarStyle(if (twoRows) ExpandedBarStyle.OneRow else ExpandedBarStyle.TwoRows)
+                        } else {
+                            setCompactBarStyle(if (twoRows) CompactBarStyle.OneRow else CompactBarStyle.TwoRows)
+                        }
+                    }
                     // Shrunk, both look the same.
                     collapse.expand()
                 }
@@ -1208,7 +1222,7 @@ fun BrowserScreen(
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
                             onEditAddress = editAddress,
-                            rows = toggleRows.takeIf { tier == LayoutTier.Expanded },
+                            rows = toggleRows.takeIf { tier == LayoutTier.Expanded || window.isRoomForTwoRows },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
                             onHardReload = { controller.reload(bypassCache = true) }.takeIf { !page.isBlank },
                             onOpenSheet = { sheet, search -> openSheet(sheet, search, byHold = true) },
@@ -1311,7 +1325,7 @@ fun BrowserScreen(
                             canGoForward = page.canGoForward,
                             behindSwitcher = switcherOpen,
                         ),
-                    style = browserSettings.expandedBarStyle,
+                    form = barForm,
                     pinned = pinned,
                     pageActions = pageActions,
                     tooltips = tooltips,
@@ -1853,6 +1867,9 @@ private const val PAGE_SETTLE_MS = 150L
 
 /** How often its colors are read while it scrolls. */
 private const val PAGE_SCROLL_SAMPLE_MS = 150L
+
+/** Until the stored ones are read. */
+private val DEFAULT_SETTINGS = BrowserSettings()
 
 /** When to read them again, for what a page paints after it loads or stops. */
 private const val PAGE_REPAINT_MS = 1_000L
