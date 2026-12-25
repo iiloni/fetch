@@ -41,6 +41,14 @@ license; `scripts/tests/test_dark_pages.py` pins their hashes. The published eng
 Dark Reader's detector of dark sites and its site matching, so `detector.js` and `sites.js` are
 ports of them. The detector follows 4.9.137, which stopped Firefox from painting pages unstyled.
 
+**Newer color formats are converted, not painted** (FET-141), the one place where the detector
+differs from Dark Reader's on purpose: keep it when taking in a newer one. Gecko computes `oklch()`,
+`oklab()`, `lch()`, `lab()`, `color()` and most of `color-mix()` to themselves rather than to `rgb()`.
+Dark Reader paints such a color on a canvas and reads the pixel back. Protection from fingerprinting
+may alter that pixel, and Node, where the port is tested, has no canvas. So `parse()` in `detector.js`
+does the arithmetic. `rgb()` is read as before. A color it cannot read, such as one in `rec2020`,
+`a98-rgb` or `prophoto-rgb`, leaves the page darkened.
+
 **Only while Fetch is dark** (FET-69). A darkened page inside a light app is the glare the feature
 is there to avoid, turned around, so it follows the resolved theme: Dark, or System on a device in
 dark mode. In light, the setting and every site's choice are paused. The engine adapter holds the

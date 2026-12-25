@@ -20,7 +20,7 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
 - **Options.** `filter` picks tests by part of their `Class#name`, or by any of several such names separated by commas. A name that matches no
   test fails the run before it builds. `--repeat <n>` runs them n times. `--shard 2/4` runs the second of four parts
-  of all that, as GitHub's runners do; without it everything runs.
+  of all that, as GitHub's runners do for the full set (fewer share a small run, see `docs/ci.md`); without it everything runs.
 - **It builds first and then queues for the emulator**, and tests what it built: you can go on changing and building the
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.
@@ -35,6 +35,9 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
   fails without the change.
 - `--keep` leaves the emulator up for the next run (4 to 6 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
   it once it has been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
+
+- `:linkapps` builds the other apps that tests need, which `scripts/e2e.py` installs beside Fetch. Android hides those from Fetch as it
+  does real ones, but never a package that instruments it, so do not put a stand-in for another app in `src/androidTest`.
 
 ## Devices
 

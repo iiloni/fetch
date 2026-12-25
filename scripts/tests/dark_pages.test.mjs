@@ -350,3 +350,93 @@ test("nothing on the device or its network is read for a page from elsewhere", a
     await assert.rejects(led.load("https://cdn.example/a.css"), leadsTo);
   }
 });
+
+// Whether detector.js finds a page of one element dark, given what Gecko computes for its colors.
+function looksDark({ root = {}, body = {}, element = {} } = {}) {
+  const NOTHING = { filter: "none", colorScheme: "normal", backgroundColor: "rgba(0, 0, 0, 0)", color: "rgb(0, 0, 0)" };
+  const node = (localName, style) => ({
+    localName,
+    style: { ...NOTHING, ...style },
+    classList: { contains: () => false },
+    dataset: {},
+  });
+  const document = {
+    readyState: "complete",
+    styleSheets: [],
+    querySelector: () => null,
+    documentElement: node("html", root),
+    body: node("body", body),
+  };
+  const shown = node("main", element);
+  document.elementFromPoint = () => shown;
+  const context = vm.createContext({
+    document,
+    innerWidth: 400,
+    innerHeight: 800,
+    getComputedStyle: of => of.style,
+  });
+  vm.runInContext(read("detector.js"), context);
+  let answer;
+  context.fetchDarkTheme.detect(isDark => (answer = isDark));
+  return answer;
+}
+
+// #0f5132 and #f4f1ea, in each format as GeckoView's getComputedStyle writes it.
+const FORMATS = {
+  "rgb()": ["rgb(15, 81, 50)", "rgb(244, 241, 234)"],
+  "oklch()": ["oklch(0.3864 0.0832 157.54)", "oklch(0.9585 0.0098 87.47)"],
+  "oklab()": ["oklab(0.3864 -0.0769 0.0318)", "oklab(0.9585 0.0004 0.0098)"],
+  "lch()": ["lch(29.9075 29.8701 155.71)", "lch(95.2345 3.7657 87.89)"],
+  "lab()": ["lab(29.9075 -27.2259 12.287)", "lab(95.2345 0.1385 3.7632)"],
+  "color(srgb)": ["color(srgb 0.0588 0.3176 0.1961)", "color(srgb 0.9569 0.9451 0.9176)"],
+  "color(srgb-linear)": ["color(srgb-linear 0.0048 0.0823 0.0319)", "color(srgb-linear 0.9047 0.8796 0.8228)"],
+  "color(display-p3)": ["color(display-p3 0.1453 0.3127 0.2062)", "color(display-p3 0.9548 0.9455 0.9204)"],
+  "color(xyz-d65)": ["color(xyz-d65 0.0372 0.0622 0.0402)", "color(xyz-d65 0.8361 0.8808 0.9044)"],
+  "color(xyz-d50)": ["color(xyz-d50 0.0383 0.062 0.0308)", "color(xyz-d50 0.851 0.8817 0.6855)"],
+};
+const withAlpha = (color, alpha) =>
+  color.startsWith("rgb(") ? color.replace("rgb(", "rgba(").replace(")", `, ${alpha})`) : color.replace(")", ` / ${alpha})`);
+
+for (const [format, [dark, light]] of Object.entries(FORMATS)) {
+  test(`dark and light are told apart in ${format}`, () => {
+    const page = (background, color) => looksDark({ root: { color }, body: { backgroundColor: background, color }, element: { color } });
+    assert.equal(page(dark, light), true, "light on dark");
+    assert.equal(page(light, dark), false, "dark on light");
+    assert.equal(looksDark({ root: { color: light }, element: { color: light } }), true, "light text alone");
+    assert.equal(looksDark({ root: { color: dark }, element: { color: dark } }), false, "dark text alone");
+
+    const box = backgroundColor =>
+      looksDark({ root: { color: light }, body: { backgroundColor: dark }, element: { backgroundColor, color: light } });
+    assert.equal(box(dark), true, "a dark box");
+    assert.equal(box(light), false, "a light box");
+    assert.equal(box(withAlpha(light, 0.1)), true, "a see-through box counts by its text");
+    // Over white, three quarters of it is dark and a quarter is not.
+    assert.equal(page(withAlpha(dark, 0.75), light), true, "mostly dark");
+    assert.equal(page(withAlpha(dark, 0.25), light), false, "mostly white behind it");
+  });
+}
+
+test("a color's missing parts count as nothing, and tiny ones are read", () => {
+  const page = backgroundColor => looksDark({ body: { backgroundColor }, element: { color: "rgb(255, 255, 255)" } });
+  for (const dark of ["oklch(none none none)", "lab(20 none none)", "color(srgb none 0.2 none)", "oklab(0.2 1e-7 -1e-7)"]) {
+    assert.equal(page(dark), true, dark);
+  }
+  for (const light of ["oklch(1 none none)", "oklch(0.2 0 0 / none)", "color(display-p3 none 1 none)"]) {
+    assert.equal(page(light), false, light);
+  }
+});
+
+test("a color that cannot be read leaves the page darkened", () => {
+  const text = { color: "rgb(255, 255, 255)" };
+  for (const color of ["color(rec2020 0 0 0)", "oklch(0.2 0.1)", "oklch(0.2 0.1 infinity)", "constructor(0 0 0)", "rgb(0, 0, zero)", ""]) {
+    assert.equal(looksDark({ body: { backgroundColor: color }, element: text }), false, color);
+    assert.equal(looksDark({ body: { backgroundColor: "rgb(0, 0, 0)" }, element: { ...text, backgroundColor: color } }), false, color);
+  }
+});
+
+test("Dark Reader's own darkened white is not taken for a dark theme", () => {
+  const over = backgroundColor =>
+    looksDark({ body: { backgroundColor: "rgb(0, 0, 0)" }, element: { backgroundColor, color: "rgb(255, 255, 255)" } });
+  assert.equal(over("rgb(24, 26, 27)"), false);
+  assert.equal(over("rgb(24, 26, 28)"), true);
+});

@@ -124,13 +124,21 @@ if [[ -n ${FAKE_BUILD_GATE:-} ]]; then
 fi
 [[ -z ${FAKE_BUILD_FAILS:-} ]] || exit 1
 root=$(cd "$(dirname "$0")" && pwd)
-for kind in dev/debug androidTest/dev/debug; do
-    out=$root/app/build/outputs/apk/$kind
+for kind in app/dev app/androidTest/dev linkapps/owner linkapps/browser; do
+    out=$root/${kind%%/*}/build/outputs/apk/${kind#*/}/debug
     mkdir -p "$out"
     id=${FAKE_APPLICATION_ID:-org.iloni.fetch.dev}
     echo "{\"applicationId\": \"$id\", \"elements\": [{\"outputFile\": \"app.apk\"}]}" >"$out/output-metadata.json"
     echo "$kind ${FAKE_BUILD:-}" >"$out/app.apk"
 done
+"""
+
+FAKE_SDKMANAGER = r"""#!/usr/bin/env bash
+echo "$*" >>"$FAKE_LOG/sdkmanager.log"
+until [[ -e $FAKE_INSTALL_GATE ]]; do sleep 0.02; done
+[[ -z ${FAKE_INSTALL_FAILS:-} ]] || { printf '[==  ] 10%%\rWarning: no such package\n'; exit "$FAKE_INSTALL_FAILS"; }
+mv "$FAKE_LOG/new-emulator" "$ANDROID_HOME/emulator"
+mkdir -p "$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
 """
 
 FAILED_TEST = """INSTRUMENTATION_STATUS: test=two
@@ -185,6 +193,23 @@ class ShardTest(unittest.TestCase):
 
     def test_without_a_shard_the_order_stays(self):
         self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
+
+    def test_a_run_has_as_few_runners_as_have_no_more_each_than_in_the_full_set(self):
+        for runs, tests, expected in (
+            (51, 51, 4),
+            (1, 51, 1),
+            (13, 51, 1),
+            (14, 51, 2),
+            (39, 51, 3),
+            (40, 51, 4),
+            (1000, 51, 4),
+            (1, 1, 1),
+            # Sources in which no test was found leave it to the build's own list.
+            (0, 0, 4),
+        ):
+            with self.subTest(runs=runs, tests=tests):
+                self.assertEqual(self.script.runners_for(runs, tests), expected)
+        self.assertEqual(self.script.RUNNERS, 4)
 
     def test_a_filter_has_one_name_or_several(self):
         tests = ["A#one", "A#two", "B#one", "C#three"]
@@ -294,7 +319,8 @@ class EndToEndTest(unittest.TestCase):
             serial, *arguments = line.split(" ")
             self.assertEqual(serial, "emulator-none")
             tasks = [argument for argument in arguments if not argument.startswith("-")]
-            self.assertTrue(tasks and all(task.startswith(":app:assembleDevDebug") for task in tasks), tasks)
+            assembles = (":app:assembleDevDebug", ":linkapps:assembleDebug")
+            self.assertTrue(tasks and all(task.startswith(assembles) for task in tasks), tasks)
         # The next run may well get another port.
         for name in ("adb.log", "gradle.log"):
             (self.tmp / name).unlink(missing_ok=True)
@@ -310,7 +336,7 @@ class EndToEndTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 of 2 passed.", result.stdout)
-        self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 2)
+        self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 4)
         self.assertEqual(sum("pm clear org.iloni.fetch.dev" in line for line in self.log("adb.log")), 2)
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()
@@ -542,6 +568,72 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(process.wait(timeout=30), 0, (self.tmp / "output.log").read_text())
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()
+
+    def on_a_new_runner(self) -> dict[str, str]:
+        """As on GitHub, without the emulator, which a fake sdkmanager installs once told to."""
+        sdk = self.tmp / "sdk"
+        (sdk / "emulator").rename(self.tmp / "new-emulator")
+        shutil.rmtree(sdk / "system-images")
+        self.executable(sdk / "cmdline-tools/latest/bin/sdkmanager", FAKE_SDKMANAGER)
+        return {"GITHUB_ACTIONS": "true", "FAKE_INSTALL_GATE": str(self.tmp / "install")}
+
+    def test_on_github_the_emulator_is_installed_while_the_app_builds(self):
+        process = self.start(**self.on_a_new_runner())
+        self.wait_until(lambda: self.log("installed.log") == [] and self.log("gradle.log"), "it builds")
+        self.wait_until(lambda: self.log("sdkmanager.log"), "it installs")
+        self.assertEqual(self.log("emulator.log"), [])
+        (self.tmp / "install").touch()
+        self.assertEqual(process.wait(timeout=30), 0, (self.tmp / "output.log").read_text())
+        # Also what was there, which may be out of date.
+        self.assertEqual(
+            self.log("sdkmanager.log"), ["emulator platform-tools system-images;android-36;google_apis;x86_64"]
+        )
+        self.assertIn("2 of 2 passed.", (self.tmp / "output.log").read_text())
+        self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_an_installation_that_fails_ends_the_run_and_says_why(self):
+        env = self.on_a_new_runner()
+        (self.tmp / "install").touch()
+        # sdkmanager may leave a package out without failing.
+        for status in ("1", "0"):
+            with self.subTest(status):
+                result = self.e2e(**env, FAKE_INSTALL_FAILS=status)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Could not install the emulator.", result.stderr)
+                self.assertIn("\nWarning: no such package", result.stderr)
+                self.assertEqual(self.log("emulator.log"), [])
+                self.assert_nothing_is_left()
+
+    def test_a_build_that_fails_does_not_wait_for_the_installation(self):
+        result = self.e2e(**self.on_a_new_runner(), FAKE_BUILD_FAILS="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The build failed.", result.stderr)
+        self.assert_nothing_is_left()
+
+    def test_elsewhere_a_missing_emulator_is_only_told_of(self):
+        self.on_a_new_runner()
+        result = self.e2e()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64'", result.stderr)
+        self.assertEqual((self.log("sdkmanager.log"), self.log("gradle.log")), ([], []))
+
+    def test_the_plan_says_which_shards_there_are(self):
+        self.sources(*(f"t{number}" for number in range(10, 30)))
+
+        def plan(*args: str) -> subprocess.CompletedProcess:
+            command = ["python3", "-I", str(self.repo / "scripts/e2e.py"), "plan", *args]
+            return subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=30)
+
+        for args, shards in (((), "1, 2, 3, 4"), (("--", "t10"), "1"), (("--repeat", "6", "--", "t10"), "1, 2")):
+            with self.subTest(args):
+                self.assertEqual(plan(*args).stdout, f"shards=[{shards}]\n")
+        for args, told in ((("--", "nope"), "No test matches 'nope'"), (("--repeat", "x", "--"), "not a positive number")):
+            with self.subTest(args):
+                result = plan(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(told, result.stderr)
 
     def test_elsewhere_no_emulator_starts_before_the_app_is_built(self):
         gate = self.tmp / "gate"

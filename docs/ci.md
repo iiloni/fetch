@@ -95,8 +95,13 @@ the PR through a CLI or API. Remove the template's comments and omit empty revie
    gh pr merge <number> --squash --subject "<PR title with its key>"
    ```
 
-   If none of it touches your files or behavior, merge as it is. Otherwise merge `main` into the branch, reconcile, run the
-   tests of what both changed and push.
+   If none of it touches your files or behavior, merge as it is. Otherwise merge `main` into the branch and push straight
+   away, without running tests here first: GitHub runs them.
+
+   - `check` starts there by itself, and `validation` must pass on the new commit before you merge.
+   - Where [the agent guide](../AGENTS.md#commands) asks for targeted end-to-end tests, start those of what both sides changed
+     [on GitHub](#end-to-end-tests-on-github) after the push. They must pass too, and `validation` does not include them.
+   - The exception: if resolving a conflict meant writing new code, run the tests for that code here before you push.
 5. **Verify that the PR is merged**, fast-forward the primary checkout's `main` and remove the worktree
    (`./scripts/worktree.sh self-remove -y`). Opening a PR alone does not complete the task.
 
@@ -117,7 +122,9 @@ gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTes
 `filter` takes one or more names separated by commas and runs each test whose `Class#name` contains any of them; a name that matches
 no test fails the run. `-f repeat=<n>` runs them n times. Name everything in one run, as a second one on the same branch cancels the first.
 
-Four runners share the tests, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
+Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
+A run by hand begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
+to a quarter as many, repeats included, so for most classes. Each runner installs the emulator while it builds the app.
 
 ## Other workflows
 

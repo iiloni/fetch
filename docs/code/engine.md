@@ -92,6 +92,8 @@ GeckoView has no API for four things, so each has a small extension of Fetch's o
 **Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
 color scheme while every page is darkened. Its `background.js` registers the content scripts only while needed, apart for regular and
 private tabs. `content.js` darkens a page from its start and lets go of one that is dark by itself (`detector.js`, `sites.js`).
+Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and the like by arithmetic, not on a canvas (ADR 0006).
+`scripts/tests/dark_pages.test.mjs` and the end-to-end `DarkPagesTest` test it.
 
 **Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
 unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
