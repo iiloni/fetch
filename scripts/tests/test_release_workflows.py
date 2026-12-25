@@ -150,8 +150,11 @@ class LabelTest(unittest.TestCase):
     def setUp(self):
         self.e2e, self.ci = load("e2e.yml"), load("ci.yml")
 
-    def runs(self, github):
-        return bool(evaluate(self.e2e["jobs"]["shard"]["if"], github))
+    def runs(self, github, plan=None, cancelled=False):
+        """Whether the shards do. [plan] is what that job came to, where its own condition lets it run."""
+        planned = evaluate(self.e2e["jobs"]["plan"]["if"], github)
+        needs = {"plan": {"result": (plan or "success") if planned else "skipped"}}
+        return bool(evaluate(self.e2e["jobs"]["shard"]["if"], github, needs, cancelled))
 
     def group(self, workflow, github):
         name, expression = re.fullmatch(r"(\w+-)(\$\{\{.*\}\})", workflow["concurrency"]["group"], re.DOTALL).groups()
@@ -187,19 +190,58 @@ class LabelTest(unittest.TestCase):
             self.assertTrue(self.runs(github))
             self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/main")
 
+    def test_only_a_run_by_hand_is_planned_and_none_goes_on_without_its_plan(self):
+        by_hand = {"event_name": "workflow_dispatch", "ref": "refs/heads/x", "sha": "abc", "run_id": 7, "event": {}}
+        condition = self.e2e["jobs"]["plan"]["if"]
+        self.assertTrue(evaluate(condition, by_hand))
+        self.assertFalse(evaluate(condition, {**by_hand, "event_name": "push"}))
+        self.assertFalse(evaluate(condition, pull_request("labeled", "run e2e", changed="run e2e")))
+        for result in ("failure", "cancelled"):
+            self.assertFalse(self.runs(by_hand, plan=result))
+        self.assertFalse(self.runs(by_hand, cancelled=True))
+
+    def test_the_plan_is_what_the_shards_run(self):
+        plan, shard = self.e2e["jobs"]["plan"], self.e2e["jobs"]["shard"]
+        step = next(step for step in plan["steps"] if step.get("id") == "plan")
+        self.assertEqual(plan["outputs"], {"shards": "${{ steps.plan.outputs.shards }}"})
+        self.assertIn("e2e.py plan ", step["run"])
+        self.assertTrue(step["run"].endswith('>> "$GITHUB_OUTPUT"'))
+        run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
+        self.assertEqual(step["env"]["FILTER"], run["env"]["FILTER"])
+        for each in (step, run):
+            self.assertIn('--repeat "$REPEAT" -- ${FILTER:+"$FILTER"}', each["run"])
+
     def test_a_skipped_job_does_not_have_the_name_of_a_run(self):
         # GitHub shows the text of the expression. Should it evaluate it one day, it is no result either.
-        self.assertEqual(
-            self.e2e["jobs"]["e2e"]["name"], "${{ needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}"
-        )
+        name = self.e2e["jobs"]["e2e"]["name"]
+        for plan, shard, expected in (
+            ("skipped", "skipped", "not asked for"),
+            ("skipped", "success", "e2e"),
+            ("success", "failure", "e2e"),
+            ("failure", "skipped", "e2e"),
+        ):
+            with self.subTest(plan=plan, shard=shard):
+                needs = {"plan": {"result": plan}, "shard": {"result": shard}}
+                self.assertEqual(evaluate(name, pull_request("synchronize"), needs), expected)
         self.assertIn("${{", self.e2e["jobs"]["shard"]["name"])
 
     def test_the_result_is_that_of_all_shards(self):
         shard, result = self.e2e["jobs"]["shard"], self.e2e["jobs"]["e2e"]
-        self.assertEqual(shard["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}})
-        self.assertEqual(result["needs"], "shard")
-        # Reported whatever the shards came to, unless nobody asked for them or the run was replaced.
-        self.assertEqual(result["if"], "${{ !cancelled() && needs.shard.result != 'skipped' }}")
+        shards = "${{ fromJSON(needs.plan.outputs.shards || '[1, 2, 3, 4]') }}"
+        self.assertEqual(shard["strategy"], {"fail-fast": False, "matrix": {"shard": shards}})
+        self.assertEqual(result["needs"], ["plan", "shard"])
+
+        def reports(plan, shard, cancelled=False):
+            needs = {"plan": {"result": plan}, "shard": {"result": shard}}
+            return bool(evaluate(result["if"], pull_request("synchronize"), needs, cancelled))
+
+        # Reported whatever the plan and the shards came to, unless nobody asked for them or the run was replaced.
+        for came_to in ("success", "failure", "cancelled"):
+            self.assertTrue(reports("skipped", came_to))
+            self.assertTrue(reports("success", came_to))
+        self.assertTrue(reports("failure", "skipped"))
+        self.assertFalse(reports("skipped", "skipped"))
+        self.assertFalse(reports("success", "cancelled", cancelled=True))
         (step,) = result["steps"]
         self.assertEqual(step["env"], {"RESULT": "${{ needs.shard.result }}"})
         self.assertEqual(step["run"], 'test "$RESULT" = success')

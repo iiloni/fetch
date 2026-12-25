@@ -35,19 +35,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # How many runners a run by hand is worth, by what it names. Its misspelled names end it here.
+  # Everything else runs the full set, on all of them, and need not wait for this.
+  plan:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          FILTER: ${{ inputs.filter }}
+          REPEAT: ${{ inputs.repeat }}
+        run: python3 -I scripts/e2e.py plan --repeat "$REPEAT" -- ${FILTER:+"$FILTER"} >> "$GITHUB_OUTPUT"
+
   # Each shard has its own runner and emulator. One can be run again alone.
   shard:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: plan
     if: >-
-      ${{ github.event_name != 'pull_request' ||
+      ${{ !cancelled() && (needs.plan.result == 'success' || (needs.plan.result == 'skipped' &&
+      (github.event_name != 'pull_request' ||
       (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
-      (!github.event.label || github.event.label.name == 'run e2e')) }}
+      (!github.event.label || github.event.label.name == 'run e2e'))))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(needs.plan.outputs.shards || '[1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,10 +85,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Those the build needs. e2e.py installs the emulator's while it builds.
       - name: Install Android SDK packages
-        run: >-
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"
-          platform-tools emulator "system-images;android-36;google_apis;x86_64"
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
       - name: Run the tests
         env:
           FILTER: ${{ inputs.filter }}
@@ -84,12 +103,13 @@ jobs:
 
   # The one result to look at, however many runners the tests are split over.
   e2e:
-    # A run that nobody asked for has no result, so its skipped job must not go by that name.
-    name: ${{ needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}
-    needs: shard
+    # A run that nobody asked for has no result, so its skipped job must not go by that name. One whose
+    # plan failed has: its shards are skipped too, and that fails this.
+    name: ${{ needs.plan.result == 'skipped' && needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}
+    needs: [plan, shard]
     # Nor has one that a newer run replaced. A shard that is cancelled alone, or by its time limit,
     # leaves the run going and fails this.
-    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
+    if: ${{ !cancelled() && (needs.plan.result != 'skipped' || needs.shard.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -8,7 +8,8 @@ With FETCH_TURN_DIR, the shared queue's directory, it takes turns with other che
 puts the APKs aside, gives up its place among the builds (the descriptors FETCH_BUILD_LOCKS) and only
 then queues for the emulator, so that nobody waits for an emulator that waits for a build, nor for a
 build slot that waits for tests. Without it nobody else is there, as on GitHub, and the emulator boots
-while the app builds.
+while the app builds. On GitHub the emulator and its system image are not there yet either, and are
+installed beside the build first.
 
 It only ever talks to the emulator it started. A phone may well be connected at the same time,
 and the tests clear Fetch Dev's data, so every adb command goes through Emulator.adb, which names
@@ -24,6 +25,7 @@ import hashlib
 import importlib.util
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -60,6 +62,9 @@ PORTS = range(5554, 5586, 2)
 # Its software graphics never give back what an app that was stopped had: a round of the tests adds
 # 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
 MAX_EMULATOR_MB = 5_000
+
+# How many runners GitHub splits the full set over (e2e.yml).
+RUNNERS = 4
 
 # The lock beside those of the shared queue that the run whose turn it is with the emulator holds, for
 # builds to leave its emulator the memory (build-memory.py). The companion repos only use numbered ones.
@@ -480,6 +485,35 @@ class Build:
         remove(self.directory)
 
 
+class Installation:
+    """sdkmanager, installing the packages of the emulator that this machine does not have."""
+
+    def __init__(self, packages: list[str]):
+        # Its progress is hundreds of lines, of interest only if it fails.
+        self.log = REPORTS / "sdkmanager.log"
+        with self.log.open("wb") as log:
+            self.process = subprocess.Popen(
+                [str(tool("cmdline-tools", "latest", "bin", "sdkmanager")), *packages],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                preexec_fn=dies_with_parent,
+            )
+
+    def is_done(self) -> bool:
+        status = self.process.poll()
+        if status:
+            told = re.split(r"[\r\n]+", self.log.read_text(errors="replace").strip())
+            raise Failure("Could not install the emulator.\n" + "\n".join(told[-15:]))
+        return status == 0
+
+    def stop(self):
+        if self.process.poll() is None:
+            os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait()
+
+
 def delete_leftovers(has_turn: bool = False):
     """Deletes the files of runs that were killed, from any checkout.
 
@@ -609,6 +643,24 @@ def matching_in_sources(names: list[str]) -> list[str]:
     """As [matching], before there is a build. Sources without any test leave it to the build's own list."""
     tests = tests_in_sources()
     return matching(tests, names, "The sources have") if tests else []
+
+
+def runners_for(runs: int, tests: int) -> int:
+    """How many of GitHub's runners share [runs], of the [tests] there are.
+
+    Each spends minutes on its setup, so there are only as many as keep a run from taking longer than
+    the full set does.
+    """
+    each = math.ceil(tests / RUNNERS)
+    return min(RUNNERS, math.ceil(runs / each)) if each else RUNNERS
+
+
+def plan(options: argparse.Namespace):
+    """Prints the shards that [options] are worth, as an output of a step in e2e.yml."""
+    runs = len(matching_in_sources(options.filter)) * options.repeat
+    count = runners_for(runs, len(tests_in_sources()))
+    print(f"{runs} to run, on {count} of {RUNNERS} runners.", file=sys.stderr)
+    print(f"shards={list(range(1, count + 1))}")
 
 
 def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[tuple[int, str]]:
@@ -827,7 +879,7 @@ def run(options: argparse.Namespace) -> int:
     if options.shard and 0 < expected < options.shard[0]:
         say(f"Nothing to do for shard {options.shard[0]} of {options.shard[1]}: there are fewer tests to run than shards.")
         return 0
-    build = slot = None
+    build = slot = installation = None
     # Since when the emulator is this run's to use, and to stop.
     turn = None if queue else begun
     finished = False
@@ -843,8 +895,15 @@ def run(options: argparse.Namespace) -> int:
             slot = EmulatorSlot(queue)
             bring_emulator(emulator, options.keep, slot, memory)
         else:
-            bring_emulator(emulator, options.keep)
             build = Build()
+            if missing := missing_packages():
+                say(f"Installing {', '.join(missing)}.")
+                installation = Installation(missing)
+                while not installation.is_done():
+                    build.is_done()  # Which ends the run if the build has failed.
+                    time.sleep(POLL)
+                say(f"Installed the emulator after {time.monotonic() - begun:.0f} s.")
+            bring_emulator(emulator, options.keep)
         bring_up(emulator, build)
         if slot:
             slot.note(is_starting=False)
@@ -853,6 +912,8 @@ def run(options: argparse.Namespace) -> int:
         return 0 if passed else 1
     finally:
         ignore_signals()
+        if installation:
+            installation.stop()
         if build:
             build.stop()
         if turn is None:
@@ -1095,15 +1156,22 @@ def reach_for_turn(turn: int, begun: float):
 # --- What dev.sh calls ---------------------------------------------------------------------
 
 
+def missing_packages() -> list[str]:
+    """What the emulator needs of the SDK and this machine does not have."""
+    needed = {
+        "emulator": tool("emulator", "emulator"),
+        "platform-tools": tool("platform-tools", "adb"),
+        IMAGE: image_directory(),
+    }
+    return [package for package, path in needed.items() if not path.exists()]
+
+
 def check_host():
     """Fails before any waiting if this machine cannot run the emulator at all."""
-    for path, package in (
-        (tool("emulator", "emulator"), "emulator"),
-        (tool("platform-tools", "adb"), "platform-tools"),
-        (image_directory(), IMAGE),
-    ):
-        if not path.exists():
-            raise Failure(f"{path} is missing. Install it with: sdkmanager '{package}'")
+    # A runner on GitHub is new each time, and `run` installs them.
+    if os.environ.get("GITHUB_ACTIONS") != "true" and (missing := missing_packages()):
+        packages = " ".join(f"'{package}'" for package in missing)
+        raise Failure(f"The emulator is not all there. Install the rest with: sdkmanager {packages}")
     if sys.platform == "linux" and not os.access(KVM, os.R_OK | os.W_OK):
         raise Failure(f"The emulator needs KVM: {KVM} is missing or not yours to use.")
 
@@ -1169,7 +1237,9 @@ def main() -> int:
     signal.signal(signal.SIGTERM, terminated)
     signal.signal(signal.SIGHUP, terminated)
     try:
-        if step == "check":
+        if step == "plan":
+            plan(options)
+        elif step == "check":
             if not options.stop:
                 check_host()
                 matching_in_sources(options.filter)
