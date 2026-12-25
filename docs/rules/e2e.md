@@ -33,7 +33,7 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
   display's own pixels. `FixtureSite` is the website they browse, a server inside the test process.
 - Wait with `await`, never a fixed sleep. Check what is on the glass or what the site received, and show that the test
   fails without the change.
-- `--keep` leaves the emulator up for the next run (4 to 6 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
+- `--keep` leaves the emulator up for the next run (4 to 7 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
   it once it has been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
 
 - `:linkapps` builds the other apps that tests need, which `scripts/e2e.py` installs beside Fetch. Android hides those from Fetch as it

@@ -44,13 +44,13 @@ GRADLE_HOME = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle"
 
 # What a build needs with nothing to take over, and how much of that it may come to hold. The rest is
 # a margin for everything else on the machine.
-NEED_MB = 14 * 1024
-RUN_MB = 10 * 1024
-# A smaller machine never has that much. Its builds make do with half of it, as they did before.
+NEED_MB = 11 * 1024
+RUN_MB = 7 * 1024
+# The same for an emulator, which grows for as long as its run tests.
+EMULATOR_NEED_MB = 9 * 1024
+EMULATOR_MB = 7 * 1024
+# A smaller machine never has that much. Its builds and emulators make do with half of it.
 MAX_SHARE = 0.5
-# The same for an emulator, on a machine of any size.
-EMULATOR_NEED_MB = 7 * 1024
-EMULATOR_MB = 5 * 1024
 
 # Seconds.
 POLL = 2 * e2e.LOOK
@@ -165,11 +165,16 @@ class Settings:
         self.gradle = text_in("gradle/wrapper/gradle-wrapper.properties", r"^distributionUrl=.*/gradle-([\d.]+)-")
         self.kotlin = text_in("gradle/libs.versions.toml", r'^kotlin = "(.+)"')
         self.options = set(shlex.split(gradle_property("org.gradle.jvmargs") or ""))
+        # Kotlin's daemon is started with Gradle's options if it has none of its own.
+        kotlin = gradle_property("kotlin.daemon.jvmargs")
+        self.kotlin_options = {
+            option for option in (self.options if kotlin is None else shlex.split(kotlin)) if option.startswith("-X")
+        }
         home = gradle_property("org.gradle.java.home") or os.environ.get("JAVA_HOME")
         self.java = os.path.realpath(f"{home}/bin/java" if home else shutil.which("java") or "")
         # Anything that picks a daemon some other way. Then none is counted on.
         given = arguments + shlex.split(os.environ.get("GRADLE_OPTS", ""))
-        special = r"--(no-)?daemon$|-D(org\.gradle\.(jvmargs|java\.home|daemon)|kotlin\.daemon)\b"
+        special = r"--(no-)?daemon$|-D(org\.gradle\.(jvmargs|java\.home|daemon))\b|-[DP]kotlin\.daemon\b"
         self.is_usual = not any(re.match(special, argument) for argument in given)
 
     def fit_gradle(self, process: Process) -> bool:
@@ -181,16 +186,13 @@ class Settings:
         return {option for option in options if not option.startswith(added)} == self.options
 
     def fit_kotlin(self, process: Process) -> bool:
-        """Kotlin's daemon is started with the options of Gradle's, and stays for the next one."""
+        """Kotlin's daemon may stay for the next build after the Gradle daemon that started it."""
         return (
             self.is_usual
             and os.path.realpath(process.args[0]) == self.java
-            and self.share_options(process)
+            and self.kotlin_options <= set(process.args)
             and any(f"kotlin-compiler-embeddable-{self.kotlin}.jar" in argument for argument in process.args)
         )
-
-    def share_options(self, process: Process) -> bool:
-        return {option for option in self.options if option.startswith("-X")} <= set(process.args)
 
 
 # --- Gradle's daemons ----------------------------------------------------------------------
@@ -369,6 +371,11 @@ def gb(megabytes: float) -> str:
     return f"{megabytes / 1024:.1f}"
 
 
+def at_most_a_share(need: int) -> int:
+    total = e2e.memory_mb("meminfo", "MemTotal")
+    return need if total is None else min(need, int(total * MAX_SHARE))
+
+
 def needed() -> int:
     """What a build needs."""
     chosen = os.environ.get("FETCH_BUILD_MEMORY_MB")
@@ -376,8 +383,7 @@ def needed() -> int:
         if not re.fullmatch(r"\d+", chosen):
             raise e2e.Failure("FETCH_BUILD_MEMORY_MB must be a number of megabytes; 0 turns the check off.")
         return int(chosen)
-    total = e2e.memory_mb("meminfo", "MemTotal")
-    return NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
+    return at_most_a_share(NEED_MB)
 
 
 def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = False) -> Count:
@@ -388,8 +394,8 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
     # One Kotlin daemon to a build, those that build first.
     kotlin = sorted((process for process in machine.kotlin if settings.fit_kotlin(process)), key=lambda p: p.memory)
     # Between two compilations nothing tells whose a Kotlin daemon is, so none counts while another
-    # project builds that could be using them.
-    if any(not d.is_idle and d.root is None and settings.share_options(d.process) for d in machine.daemons):
+    # project builds: Kotlin gives a build any daemon with at least the memory it asks for.
+    if any(not d.is_idle and d.root is None for d in machine.daemons):
         kotlin = []
 
     def held(daemon: Daemon | None) -> int:
@@ -417,7 +423,7 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         have -= still
         lines.append(f"  - {gb(still)} GB may yet go to {emulator}")
     if for_emulator:
-        return Count(EMULATOR_NEED_MB, have, lines)
+        return Count(at_most_a_share(EMULATOR_NEED_MB), have, lines)
     own = idle.pop(0) if idle else None
     # Nor does one that something is connected to now.
     kotlin = [process for process in kotlin if not is_connected(process.pid)]
@@ -435,12 +441,13 @@ class Watch:
     """Finds idle daemons of Fetch that this run cannot take over, and stops them.
 
     Gradle keeps a daemon that no longer fits, as after a change of org.gradle.jvmargs or of the
-    wrapper, for three hours. (It ends what is left over of several that do fit by itself.) One is
-    stopped only after WATCH seconds in which it was idle by its own log, with no process of its
-    own but Kotlin's daemon, nothing connected to either and next to no CPU time used by either, and
-    only if Fetch alone has ever used it, none of whose runs that hold a slot may be about to build
-    with it. All of it is looked at once more right before. A build
-    that would still connect in the instant between is given another daemon by Gradle's client.
+    wrapper, until its idle limit, 20 minutes (gradle.properties) or 3 hours. (It ends what is left
+    over of several that do fit by itself.) One is stopped only after WATCH seconds in which it was
+    idle by its own log, with no process of its own but Kotlin's daemon, nothing connected to either
+    and next to no CPU time used by either, and only if Fetch alone has ever used it, none of whose
+    runs that hold a slot may be about to build with it. All of it is looked at once more right
+    before. A build that would still connect in the instant between is given another daemon by
+    Gradle's client.
 
     An emulator can take over no daemon, so [for_emulator] one that fits is stopped too, once every
     run in a slot has the daemon it builds with. To a build that waits, what it held counts as much

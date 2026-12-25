@@ -17,22 +17,22 @@ are admitted in the kernel's lock order, which is usually, but not strictly, fir
 first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
 Without `flock`, these commands run immediately.
 
-At most two Fetch runs hold a slot at once, as one can take 10 GB of memory with its Gradle
+At most two Fetch runs hold a slot at once, as one can take 7 GB of memory with its Gradle
 and Kotlin daemons. A third waits for one of them before it joins the shared queue, in a
 queue of Fetch's own (`fetch-queue.lock` and `fetch-slot-<n>.lock` in the same directory),
 so the companion repos can still take the other slots. It says that it is waiting for a Fetch
 build slot and lists the runs that hold them, which may themselves still be waiting for a
 host slot.
 
-A run also waits until there is memory for its build (`scripts/build-memory.py`): 14 GB, the 10 GB a
+A run also waits until there is memory for its build (`scripts/build-memory.py`): 11 GB, the 7 GB a
 build can come to and a margin, or half of the memory on a smaller machine. Counted towards that is
 what is available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them:
 ones started with this checkout's settings that no other project uses. So that no two runs count on the
 same memory or the same daemon, it leaves alone:
 
-- 10 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
+- 7 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
   by now, and
-- 5 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
+- 7 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
 
 The wait for a build:
 
@@ -41,17 +41,30 @@ The wait for a build:
   (`fetch-memory.lock`), and if the memory is gone it gives the slot back and waits outside once more.
 - **What it says:** what it has, what it needs and which runs take the rest, at once and every five
   minutes. After an hour of waiting for memory it gives up with an error.
-- **What it stops:** Gradle keeps an idle daemon that no longer fits, as after a change of
-  `org.gradle.jvmargs`, for three hours. A waiting run ends one with a plain `SIGTERM`, and its
+- **What it stops:** an idle daemon that no longer fits, as after a change of `org.gradle.jvmargs`,
+  would stay until its idle limit. A waiting run ends one with a plain `SIGTERM`, and its
   Kotlin daemon with it, after watching it for 15 seconds: idle by its own log, used by Fetch
   checkouts alone, without any other process of its own, with nothing connected and no CPU time used.
   It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
-- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 14 GB, and 0 turns the check off, also for emulators. Without
+- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 11 GB, and 0 turns the check off, also for emulators. Without
   `/proc/meminfo` or `python3` there is no check.
 
 Runs of checkouts from before this check take the same locks and are counted by their slots.
+
+An idle daemon goes 20 minutes after its last build (`org.gradle.daemon.idletimeout`), and Kotlin's a few
+seconds after Gradle's. The next build then starts cold, which takes about 10 to 25 seconds more.
+
+**Worktrees with other settings**, as those from before a change of `org.gradle.jvmargs` or
+`kotlin.daemon.jvmargs`, get along, but cannot share Gradle's daemons:
+
+- Runs that wait for memory end the others' idle daemons in turn, so builds start cold more often. That
+  is over once every worktree has taken in `main`.
+- Each counts builds and emulators at its own numbers. Builds of worktrees with `-Xmx6g` come to 10 GB
+  where newer ones count 7, which uses up most of the margin.
+- Kotlin gives a build any daemon with at least the memory it asks for, so a newer worktree may be given
+  the 6 GB one of an older worktree, but not the other way round.
 
 `android` takes no slot and joins no queue, as in the companion repos: whoever runs it is waiting
 to try the app. It does not wait for memory either, only for a build in progress in the same
@@ -68,20 +81,22 @@ install nor an `android --watch` session left open keeps other runs waiting.
 2. **Let others build.** It puts its two APKs aside in `~/.cache/fetch-e2e` and gives up the slot and
    the checkout. From here on it tests those APKs, whatever is changed or built in the checkout.
    Only another `e2e` in the same checkout waits until this one is over.
-3. **Emulator.** It waits for its turn with the one emulator a host may run (below), then for 7 GB: the
-   5 GB an emulator comes to, and a margin. It holds the turn to boot, install and test.
+3. **Emulator.** It waits for its turn with the one emulator a host may run (below), then for 9 GB: the
+   7 GB an emulator comes to in a long run, and a margin, or half of the memory on a smaller machine.
+   It holds the turn to boot, install and test.
 
 An emulator cannot take over a daemon's memory. One that waits therefore also has idle daemons of
 Fetch stopped that fit, the largest first and with the same care as above, once every run in a slot
-has the daemon it builds with. Waiting builds leave it its 5 GB for the first 30 minutes, or they
+has the daemon it builds with. Waiting builds leave it its 7 GB for the first 30 minutes, or they
 could keep it waiting by handing each other a daemon.
 
 A run deletes its APKs and emulator however it ends, and those of killed runs are deleted by the next
 run of any checkout. The run ends by saying how long it had the emulator.
 
 On GitHub (`GITHUB_ACTIONS` is `true`), and without `flock`, nobody queues, so there the emulator boots
-while the app builds. Each of the 4 runners of `e2e.yml` has an emulator of its own and runs its part of
-the tests (`--shard 2/4`).
+while the app builds. `e2e.yml` uses 4 runners for the full set, and 1 to 4 for a run by hand, depending on
+its `filter` and `repeat`. Each installs the emulator while it builds, and runs its part of the tests
+(`--shard 2/4`).
 
 ### Turns with the emulator
 

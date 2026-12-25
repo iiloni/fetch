@@ -26,7 +26,7 @@ memory = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = memory
 spec.loader.exec_module(memory)
 
-NEED = 14 * 1024
+NEED = 11 * 1024
 
 
 @unittest.skipUnless(sys.platform == "linux", "only Linux has /proc")
@@ -101,18 +101,18 @@ class BuildMemoryTest(unittest.TestCase):
     def test_no_more_than_a_build_grows_to_is_counted(self):
         self.machine.gradle(100, 9, self.here)
         self.machine.kotlin(101, 5)
-        self.assertEqual(self.have(), 18)
+        self.assertEqual(self.have(), 15)
 
     def test_a_busy_daemon_does_not_count(self):
         self.machine.gradle(100, 6, self.other, state="busy")
-        # Its build may take 4 GB more.
-        self.assertEqual(self.have(), 4)
+        # Its build may take 1 GB more.
+        self.assertEqual(self.have(), 7)
         self.machine.log(100, "idle")
         self.assertEqual(self.have(), 14)
 
     def test_the_test_workers_of_a_busy_daemon_are_part_of_its_build(self):
-        self.machine.gradle(100, 5, self.other, state="busy")
-        self.machine.process(102, [JAVA, "worker.org.gradle.process.internal.worker.GradleWorkerMain"], 3, parent=100)
+        self.machine.gradle(100, 3, self.other, state="busy")
+        self.machine.process(102, [JAVA, "worker.org.gradle.process.internal.worker.GradleWorkerMain"], 2, parent=100)
         self.machine.kotlin(101, 1)
         self.assertEqual(self.have(), 7)
 
@@ -134,6 +134,18 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.kotlin(300, 2, version="2.4.0")
         self.machine.kotlin(301, 2, options=("-Xmx4g",))
         self.assertEqual(self.have(), 12)
+
+    def test_a_kotlin_daemon_with_options_of_its_own(self):
+        with (self.here / "gradle.properties").open("a") as file:
+            file.write("kotlin.daemon.jvmargs=-Xmx2g -Dany=thing\n")
+        self.machine.gradle(100, 1, self.here)
+        # One that has Gradle's options, as in checkouts from before.
+        self.machine.kotlin(101, 3)
+        self.assertEqual(self.have(), 9)
+        self.machine.kotlin(102, 2, options=("-Xmx2g", "-XX:+UseParallelGC"))
+        self.assertEqual(self.have(), 11)
+        for argument in ("-Dkotlin.daemon.jvmargs=-Xmx1g", "-Pkotlin.daemon.jvmargs=-Xmx1g"):
+            self.assertEqual(self.have(argument), 8)
 
     def test_the_users_own_gradle_properties_go_first(self):
         self.machine.gradle(100, 4, self.here)
@@ -160,9 +172,9 @@ class BuildMemoryTest(unittest.TestCase):
 
     def test_no_kotlin_daemon_counts_while_another_project_may_use_it(self):
         self.machine.kotlin(101, 3)
-        self.machine.gradle(100, 4, self.foreign, state="busy", options=("-Xmx1g",))
+        self.machine.gradle(100, 4, self.foreign, options=("-Xmx1g",))
         self.assertEqual(self.have(), 11)
-        self.machine.gradle(102, 4, self.foreign, state="busy")
+        self.machine.log(100, "busy", self.foreign)
         self.assertEqual(self.have(), 8)
 
     def test_a_checkout_reached_through_a_link_is_one_run(self):
@@ -171,7 +183,7 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.set_available(20)
         self.machine.gradle(100, 6, self.other, state="busy")
         self.take_slot(1, f"check in {link} since 00:10")
-        self.assertEqual(self.have(), 16)
+        self.assertEqual(self.have(), 19)
 
     def test_a_lock_of_the_same_number_elsewhere_is_no_slot(self):
         lock = self.turn / "slot-1.lock"
@@ -188,17 +200,17 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.set_available(20)
         self.machine.gradle(100, 6, self.other)
         self.take_slot(1, f"check in {self.other} since 00:10")
-        # 26 in all, less the 10 of the other run.
-        self.assertEqual(self.have(), 16)
+        # 26 in all, less the 7 of the other run.
+        self.assertEqual(self.have(), 19)
         self.machine.gradle(101, 5, self.other)
         # With a daemon each. The smaller one is the other's, so this counts the same as in the other order.
-        self.assertEqual(self.have(), 21)
+        self.assertEqual(self.have(), 24)
 
     def test_a_building_run_and_its_daemon_are_one(self):
         self.machine.set_available(20)
         self.machine.gradle(100, 6, self.other, state="busy")
         self.take_slot(1, f"check in {self.other} since 00:10")
-        self.assertEqual(self.have(), 16)
+        self.assertEqual(self.have(), 19)
 
     def test_slots_of_others_and_this_runs_own_are_left_out(self):
         self.take_slot(1, f"test in {self.foreign} since 00:10")
@@ -209,42 +221,42 @@ class BuildMemoryTest(unittest.TestCase):
 
     def test_an_end_to_end_run_of_older_scripts_that_has_built_takes_no_more(self):
         lock = self.take_slot(1, f"e2e in {self.other} since 00:10")
-        self.assertEqual(self.have(), -2)
+        self.assertEqual(self.have(), 1)
         Path(lock.name).write_text(f"e2e (built) in {self.other} since 00:10\n")
         self.assertEqual(self.have(), 8)
 
     def test_an_emulator_that_is_up_has_what_it_will_grow_to(self):
         self.machine.set_available(20)
         self.emulator(100, 3, self.other)
-        self.assertEqual(self.have(), 18)
+        self.assertEqual(self.have(), 16)
         # Whoever's turn it is, that is the same one.
         self.take_slot("emulator", f"e2e (built) in {self.other} since 00:10")
-        self.assertEqual(self.have(), 18)
-        self.emulator(100, 6, self.other)
+        self.assertEqual(self.have(), 16)
+        self.emulator(100, 8, self.other)
         self.assertEqual(self.have(), 20)
 
     def test_an_emulator_about_to_start_is_counted_in_full(self):
         self.machine.set_available(20)
         lock = self.take_slot("emulator", f"e2e (built) in {self.other} since 00:10")
-        self.assertEqual(self.have(), 15)
+        self.assertEqual(self.have(), 13)
         # Not as a build besides, which is what older scripts take it for.
         Path(lock.name).write_text(f"e2e in {self.other} since 00:10\n")
-        self.assertEqual(self.have(), 15)
+        self.assertEqual(self.have(), 13)
         # Another one may be left from before.
         self.emulator(100, 4, self.here)
-        self.assertEqual(self.have(), 14)
+        self.assertEqual(self.have(), 10)
         lock.close()
-        self.assertEqual(self.have(), 19)
+        self.assertEqual(self.have(), 17)
 
     def test_an_emulator_leaves_a_build_its_memory_and_takes_over_no_daemon(self):
         self.machine.set_available(20)
-        self.machine.gradle(100, 6, self.other)
-        self.machine.kotlin(101, 3)
-        self.assertEqual((self.have(), self.have(for_emulator=True)), (29, 20))
-        # It has 9 GB of its 10 at hand in those daemons.
+        self.machine.gradle(100, 4, self.other)
+        self.machine.kotlin(101, 2)
+        self.assertEqual((self.have(), self.have(for_emulator=True)), (26, 20))
+        # It has 6 GB of its 7 at hand in those daemons.
         self.take_slot(1, f"check in {self.other} since 00:10")
         self.assertEqual(self.have(for_emulator=True), 19)
-        self.machine.gradle(100, 5, self.other, state="busy")
+        self.machine.gradle(100, 3, self.other, state="busy")
         self.assertEqual(self.have(for_emulator=True), 18)
 
     def slot(self) -> memory.e2e.EmulatorSlot:
@@ -259,20 +271,21 @@ class BuildMemoryTest(unittest.TestCase):
             return memory.wait_for_emulator(slot), output.getvalue()
 
     def test_an_emulator_waits_for_less_than_a_build(self):
+        self.machine.set_available(9)
         slot = self.slot()
         note = self.turn / "slot-emulator.lock"
         self.assertRegex(note.read_text(), rf"^e2e \(built\) in .* since \d\d:\d\d$")
         self.assertEqual(self.wait_for_emulator(slot), (True, ""))
         # For older scripts, which go by a slot's note.
         self.assertRegex(note.read_text(), r"^e2e in .* since \d\d:\d\d$")
-        self.machine.set_available(6.9)
+        self.machine.set_available(8.9)
         with mock.patch.object(memory, "LIMIT", 0.05):
             enough, output = self.wait_for_emulator(slot)
         self.assertFalse(enough)
-        self.assertIn("This emulator would have 6.9 of 7.0 GB:", output)
+        self.assertIn("This emulator would have 8.9 of 9.0 GB:", output)
 
     def test_builds_leave_a_waiting_emulator_its_memory_for_a_while(self):
-        self.machine.set_available(6)
+        self.machine.set_available(8)
         slot = self.slot()
         os.environ["FETCH_SLOT_LOCK"] = ""
         self.assertEqual(self.have(), 1)
@@ -280,11 +293,11 @@ class BuildMemoryTest(unittest.TestCase):
         with mock.patch.object(memory, "PRIORITY", 0), mock.patch.object(memory, "LIMIT", 0.05):
             self.assertFalse(self.wait_for_emulator(slot)[0])
         os.environ["FETCH_SLOT_LOCK"] = ""
-        self.assertEqual(self.have(), 6)
+        self.assertEqual(self.have(), 8)
         # And again once it starts.
         self.machine.set_available(12)
         self.assertTrue(self.wait_for_emulator(slot)[0])
-        self.assertEqual(self.have(), 7)
+        self.assertEqual(self.have(), 5)
 
     def test_a_small_machine_needs_half_of_its_memory(self):
         self.machine.total_gb = 16
@@ -292,6 +305,9 @@ class BuildMemoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
         self.machine.set_available(7.9)
         self.assertEqual(self.run_main("check", "check")[0], memory.NOT_ENOUGH)
+        # Nor does an emulator wait for more.
+        self.machine.set_available(8.1)
+        self.assertEqual(self.wait_for_emulator(self.slot()), (True, ""))
 
     def test_a_machine_that_does_not_tell_its_memory_has_enough(self):
         (self.machine.proc / "meminfo").unlink()
@@ -307,9 +323,9 @@ class BuildMemoryTest(unittest.TestCase):
         with mock.patch.object(memory, "REMIND", 0):
             status, output = self.run_main("wait", str(memory.LIMIT - 1), "check")
         self.assertEqual(status, 1)
-        self.assertIn("This check would have 8.0 of 14.0 GB:\n  8.0 GB is available", output)
+        self.assertIn("This check would have 8.0 of 11.0 GB:\n  8.0 GB is available", output)
         self.assertIn("Still waiting for memory after 60 minutes", output)
-        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 14.0 GB):", output)
+        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 11.0 GB):", output)
 
     # --- Stopping daemons ---
 
