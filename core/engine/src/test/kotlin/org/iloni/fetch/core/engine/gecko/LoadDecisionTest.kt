@@ -125,6 +125,20 @@ class LoadDecisionTest {
     }
 
     @Test
+    fun aSignInAtASiteAnAppOwnsStaysInFetch() {
+        val uri = "https://video.example/authorize?client_id=1&response_type=code"
+        val signingIn = null.following(LinkRequest(uri, triggerUri = "https://news.example/"))
+        for (target in listOf(NavigationDelegate.TARGET_WINDOW_CURRENT, NavigationDelegate.TARGET_WINDOW_NEW)) {
+            val request = LinkRequest(uri, "https://news.example/", target, hasUserGesture = true)
+            assertFalse(loadDecision(request, apps, signingIn) is LoadDecision.OpenApp)
+            assertEquals(LoadDecision.OpenInNewTab(uri), emptyWindowDecision(request, apps, signingIn))
+        }
+        assertTrue(apps.asked.isEmpty())
+        val mail = LinkRequest("mailto:help@video.example", hasUserGesture = true)
+        assertTrue("only apps open these", loadDecision(mail, apps, signingIn) is LoadDecision.OpenApp)
+    }
+
+    @Test
     fun engineAddressesAreNeverOfferedToApps() {
         for (uri in listOf("about:blank", "javascript:void(0)", "data:text/html,x", "file:///sdcard/x")) {
             assertEquals(uri, LoadDecision.Allow, decide(uri))

@@ -36,6 +36,9 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
 - `--keep` leaves the emulator up for the next run (4 to 6 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
   it once it has been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
 
+- `:linkapps` builds the other apps that tests need, which `scripts/e2e.py` installs beside Fetch. Android hides those from Fetch as it
+  does real ones, but never a package that instruments it, so do not put a stand-in for another app in `src/androidTest`.
+
 ## Devices
 
 - Never run Gradle's `connected*` or `install*` tasks: they act on every attached device, and connected tests uninstall Fetch Dev

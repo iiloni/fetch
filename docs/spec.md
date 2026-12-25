@@ -21,7 +21,8 @@ Fetch is a browser, not a web-app host:
   Fetch handles the rest, and can be chosen as the default browser. Only links the user
   follows leave Fetch, never ones they type or another app sends, and following links
   within the site already open stays in Fetch. A private tab asks before a link leaves for
-  an app **(default)**.
+  an app **(default)**. Signing in at one site for another ("Continue with …") stays in Fetch until it is
+  done, also where an app owns one of the sites, as the app could not answer the page that asked **(default)**.
 - **A link from another app shows its page**, in a new regular tab, whatever Fetch had open: the tab switcher, the
   menu, a sheet, a held link's menu, a preview, Find in page, an address being typed or Settings. The switcher is gone
   at once, without its way back into a tab **(default)**. A dialog in which a page, a permission or a download waits for an answer

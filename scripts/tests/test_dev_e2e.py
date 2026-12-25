@@ -124,8 +124,8 @@ if [[ -n ${FAKE_BUILD_GATE:-} ]]; then
 fi
 [[ -z ${FAKE_BUILD_FAILS:-} ]] || exit 1
 root=$(cd "$(dirname "$0")" && pwd)
-for kind in dev/debug androidTest/dev/debug; do
-    out=$root/app/build/outputs/apk/$kind
+for kind in app/dev app/androidTest/dev linkapps/owner linkapps/browser; do
+    out=$root/${kind%%/*}/build/outputs/apk/${kind#*/}/debug
     mkdir -p "$out"
     id=${FAKE_APPLICATION_ID:-org.iloni.fetch.dev}
     echo "{\"applicationId\": \"$id\", \"elements\": [{\"outputFile\": \"app.apk\"}]}" >"$out/output-metadata.json"
@@ -319,7 +319,8 @@ class EndToEndTest(unittest.TestCase):
             serial, *arguments = line.split(" ")
             self.assertEqual(serial, "emulator-none")
             tasks = [argument for argument in arguments if not argument.startswith("-")]
-            self.assertTrue(tasks and all(task.startswith(":app:assembleDevDebug") for task in tasks), tasks)
+            assembles = (":app:assembleDevDebug", ":linkapps:assembleDebug")
+            self.assertTrue(tasks and all(task.startswith(assembles) for task in tasks), tasks)
         # The next run may well get another port.
         for name in ("adb.log", "gradle.log"):
             (self.tmp / name).unlink(missing_ok=True)
@@ -335,7 +336,7 @@ class EndToEndTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("2 of 2 passed.", result.stdout)
-        self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 2)
+        self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 4)
         self.assertEqual(sum("pm clear org.iloni.fetch.dev" in line for line in self.log("adb.log")), 2)
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()

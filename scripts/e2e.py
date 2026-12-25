@@ -48,8 +48,15 @@ APP = "org.iloni.fetch.dev"
 TESTS = f"{APP}.test"
 RUNNER = f"{TESTS}/androidx.test.runner.AndroidJUnitRunner"
 ABI = "x86_64"
-GRADLE_TASKS = [":app:assembleDevDebug", ":app:assembleDevDebugAndroidTest"]
-APKS = [ROOT / "app/build/outputs/apk/dev/debug", ROOT / "app/build/outputs/apk/androidTest/dev/debug"]
+# Other apps for Fetch to find, which only the tests have.
+LINK_APPS = ["org.iloni.fetch.linkapps.owner", "org.iloni.fetch.linkapps.browser"]
+GRADLE_TASKS = [":app:assembleDevDebug", ":app:assembleDevDebugAndroidTest", ":linkapps:assembleDebug"]
+APKS = [
+    ROOT / "app/build/outputs/apk/dev/debug",
+    ROOT / "app/build/outputs/apk/androidTest/dev/debug",
+    ROOT / "linkapps/build/outputs/apk/owner/debug",
+    ROOT / "linkapps/build/outputs/apk/browser/debug",
+]
 REPORTS = ROOT / "app/build/reports/e2e"
 
 IMAGE = os.environ.get("FETCH_E2E_IMAGE") or f"system-images;android-36;google_apis;{ABI}"
@@ -544,9 +551,9 @@ class Result:
 
 
 def built_apk(directory: Path) -> Path:
-    """The APK Gradle wrote to [directory], if it is Fetch Dev's or its tests'."""
+    """The APK Gradle wrote to [directory], if it is Fetch Dev's, its tests' or one of theirs."""
     metadata = json.loads((directory / "output-metadata.json").read_text())
-    if metadata["applicationId"] not in (APP, TESTS):
+    if metadata["applicationId"] not in (APP, TESTS, *LINK_APPS):
         raise Failure(f"Refusing to install {metadata['applicationId']}: only {APP} is for testing.")
     return directory / metadata["elements"][0]["outputFile"]
 
@@ -787,7 +794,7 @@ def write_report(results: list[Result]):
 
 
 def bring_up(emulator: Emulator, build: Build):
-    """Waits for the emulator and the build, if that still runs, and installs Fetch and its tests."""
+    """Waits for the emulator and the build, if that still runs, and installs Fetch, its tests and their apps."""
     begun = time.monotonic()
     booted = built = False
     while not (booted and built):

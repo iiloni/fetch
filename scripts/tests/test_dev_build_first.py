@@ -47,7 +47,8 @@ class BuildFirstTest(CheckoutsTest):
         (self.tmp / "installed.log").unlink()
         self.passes(testing)
         self.passes(queued)
-        self.assertEqual((self.tmp / "installed.log").read_text(), "dev/debug first\nandroidTest/dev/debug first\n")
+        apks = ("app/dev", "app/androidTest/dev", "linkapps/owner", "linkapps/browser")
+        self.assertEqual((self.tmp / "installed.log").read_text(), "".join(f"{apk} first\n" for apk in apks))
         self.assert_nothing_is_left()
 
     def test_a_second_run_of_a_checkout_waits_for_the_first(self):
@@ -83,7 +84,7 @@ class BuildFirstTest(CheckoutsTest):
                         entry.rename(self.tmp / "aside")
                     run = self.a.run("e2e", gated=gated)
                     reach(run)
-                    self.assertEqual(len(self.apks()), 0 if phase == "building" else 2)
+                    self.assertEqual(len(self.apks()), 0 if phase == "building" else 4)
                     run.process.send_signal(sent)
                     run.process.wait(timeout=20)
                     self.set_available(60)

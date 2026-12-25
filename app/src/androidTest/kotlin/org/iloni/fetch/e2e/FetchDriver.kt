@@ -30,10 +30,12 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.AppContainer
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.ui.browser.LEAVING_PAGE_TAG
@@ -164,6 +166,42 @@ class FetchDriver : TestWatcher() {
         type(described(R.string.address_field), url)
         tap(described(R.string.address_go))
         await("$url is asked for") { site.requests.size > visits }
+        awaitPage(url)
+    }
+
+    /**
+     * Turns previews on as Settings does, with the test's page open already: it counts for that page too.
+     * Fetch's helper takes a moment to install, in which links still open as usual, so a page of its own is
+     * tried until one is previewed.
+     */
+    fun previewLinks(
+        site: FixtureSite,
+        mode: LinkPreviewMode,
+    ) {
+        val browser = container.browser
+        val own = checkNotNull(browser.tabs.value.activeTabId)
+        val url = page.url
+        val probe = site.page("/probe", "Probe", "").replace("localhost", "127.0.0.1")
+        val link = "<a style='position: fixed; inset: 0; height: 60%' href='$probe'>Probe</a>"
+        val probing = site.page("/probing", "Probing", link)
+        runBlocking { container.settings.setLinkPreviews(mode) }
+        for (attempt in 1..PREVIEW_ATTEMPTS) {
+            open(probing)
+            tapPage(0.5f, 0.3f)
+            await("the link has been followed or previewed") { browser.peek.value != null || page.url == probe }
+            if (browser.peek.value != null) break
+        }
+        check(browser.peek.value != null) { "Tapped links are not previewed" }
+        tap(described(R.string.peek_close))
+        await("the probe is gone") { browser.peek.value == null && !shows(described(R.string.peek_close)) }
+        instrumentation.runOnMainSync {
+            browser.closeTabs(
+                browser.tabs.value.tabs
+                    .map { it.id }
+                    .filter { it != own }
+                    .toSet(),
+            )
+        }
         awaitPage(url)
     }
 
@@ -360,6 +398,9 @@ class FetchDriver : TestWatcher() {
         awaitShown(By.pkg(keyboard.substringBefore('/')))
     }
 
+    /** What Android's shell answers to [command]. */
+    fun shell(command: String): String = device.executeShellCommand(command)
+
     fun shows(selector: BySelector): Boolean = device.hasObject(selector)
 
     fun awaitShown(selector: BySelector) = await("$selector is on screen") { shows(selector) }
@@ -494,6 +535,7 @@ class FetchDriver : TestWatcher() {
         /** Less than the five seconds after which Android calls an app that takes no input stuck. */
         const val HANDOVER_MS = 4_000L
         const val DRAG_STEPS = 20
+        const val PREVIEW_ATTEMPTS = 5
         const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
 
