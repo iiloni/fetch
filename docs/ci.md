@@ -95,8 +95,13 @@ the PR through a CLI or API. Remove the template's comments and omit empty revie
    gh pr merge <number> --squash --subject "<PR title with its key>"
    ```
 
-   If none of it touches your files or behavior, merge as it is. Otherwise merge `main` into the branch, reconcile, run the
-   tests of what both changed and push.
+   If none of it touches your files or behavior, merge as it is. Otherwise merge `main` into the branch and push straight
+   away, without running tests here first: GitHub runs them.
+
+   - `check` starts there by itself, and `validation` must pass on the new commit before you merge.
+   - Where [the agent guide](../AGENTS.md#commands) asks for targeted end-to-end tests, start those of what both sides changed
+     [on GitHub](#end-to-end-tests-on-github) after the push. They must pass too, and `validation` does not include them.
+   - The exception: if resolving a conflict meant writing new code, run the tests for that code here before you push.
 5. **Verify that the PR is merged**, fast-forward the primary checkout's `main` and remove the worktree
    (`./scripts/worktree.sh self-remove -y`). Opening a PR alone does not complete the task.
 
