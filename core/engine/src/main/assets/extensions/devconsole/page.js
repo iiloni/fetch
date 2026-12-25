@@ -31,6 +31,7 @@
     table: "log",
     assert: "error",
     count: "log",
+    countReset: null,
     time: null,
     timeLog: "log",
     timeEnd: "log",
@@ -90,23 +91,36 @@
     dropped = 0;
   }
 
+  /** What a count or timer is called; an object's own text would run the page's code. */
+  const labelOf = ([label]) => (label === undefined ? "default" : FetchDescribe.one(label).text);
+
   function onCall(method, values) {
-    const label = values.length && values[0] !== undefined ? String(values[0]) : "default";
     switch (method) {
       case "assert":
         if (!values[0]) {
           add("error", () => FetchDescribe.all(["Assertion failed", ...values.slice(1)]));
         }
         return;
-      case "count":
+      case "count": {
+        const label = labelOf(values);
         counts.set(label, (counts.get(label) || 0) + 1);
         add("log", () => FetchDescribe.all([`${label}: ${counts.get(label)}`]));
         return;
-      case "time":
-        timers.set(label, performance.now());
+      }
+      case "countReset":
+        counts.delete(labelOf(values));
         return;
+      case "time": {
+        // One that is running goes on, as the engine's does.
+        const label = labelOf(values);
+        if (!timers.has(label)) {
+          timers.set(label, performance.now());
+        }
+        return;
+      }
       case "timeLog":
-      case "timeEnd":
+      case "timeEnd": {
+        const label = labelOf(values);
         if (timers.has(label)) {
           const took = `${label}: ${(performance.now() - timers.get(label)).toFixed(1)} ms`;
           add("log", () => FetchDescribe.all([took, ...values.slice(1)]));
@@ -115,6 +129,7 @@
           timers.delete(label);
         }
         return;
+      }
       case "trace": {
         const stack = (new Error().stack || "").split("\n").filter(line => !line.includes("moz-extension:"));
         add("log", () => FetchDescribe.all([...values, `console.trace\n${stack.join("\n").trimEnd()}`]));
@@ -168,7 +183,9 @@
     wrapped = [];
   }
 
-  const onError = event => {
+  // What a page dispatches itself is none of the engine's word, and could switch this off.
+  const trusted = listener => event => event.isTrusted && listener(event);
+  const onError = trusted(event => {
     // An image or script that failed to load is told by its request.
     if (event.target instanceof Node) {
       return;
@@ -176,23 +193,25 @@
     const at = event.filename ? `${event.filename}:${event.lineno}:${event.colno}` : "";
     const { error } = event;
     add("error", () => FetchDescribe.all(["Uncaught", error ?? event.message]), { from: at });
-  };
-  const onRejection = event =>
-    add("error", () => FetchDescribe.all(["Uncaught (in promise)", event.reason]), { from: "" });
-  const onViolation = event =>
+  });
+  const onRejection = trusted(event =>
+    add("error", () => FetchDescribe.all(["Uncaught (in promise)", event.reason]), { from: "" }),
+  );
+  const onViolation = trusted(event =>
     add(
       event.disposition === "report" ? "warning" : "error",
       () => [
         FetchDescribe.one(`Content Security Policy (${event.effectiveDirective}) blocked ${event.blockedURI || "inline"}`),
       ],
       { from: event.sourceFile ? `${event.sourceFile}:${event.lineNumber}:${event.columnNumber}` : "" },
-    );
+    ),
+  );
   // A page kept for Back may be shown again long after, when nothing could still take the traps out.
-  const onHide = () => {
+  const onHide = trusted(() => {
     flush();
     stop();
-  };
-  const onShow = event => event.persisted && start("new");
+  });
+  const onShow = trusted(event => event.persisted && start("back"));
 
   function listen(isListening) {
     const change = isListening ? "addEventListener" : "removeEventListener";
@@ -202,7 +221,7 @@
     window[change]("pagehide", onHide, true);
   }
 
-  /** `kind` says whether this is a "new" document to the tab, or one that was "open" before it was inspected. */
+  /** `kind`: a "new" document, one come "back" from the history, or one that was "open" before the tab was inspected. */
   function start(kind) {
     if (port) {
       return;

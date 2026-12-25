@@ -55,24 +55,26 @@ class Inspection {
     }
     this.tabId = tabId;
     this.network = new FetchNetwork(tabId, request => this.onRequest(request));
-    await browser.scripting.registerContentScripts([
-      {
-        id: "page",
-        js: SCRIPTS,
-        matches: PAGES,
-        allFrames: true,
-        matchOriginAsFallback: true,
-        runAt: "document_start",
-        persistAcrossSessions: false,
-      },
-    ]);
-    try {
-      const into = { target: { tabId, allFrames: true }, injectImmediately: true };
-      await browser.scripting.executeScript({ ...into, func: () => (globalThis.fetchDevConsoleIsLate = true) });
-      await browser.scripting.executeScript({ ...into, files: SCRIPTS });
-    } catch {
-      // No web page yet; the next one starts with the scripts.
-    }
+    await inTime(
+      browser.scripting.registerContentScripts([
+        {
+          id: "page",
+          js: SCRIPTS,
+          matches: PAGES,
+          allFrames: true,
+          matchOriginAsFallback: true,
+          runAt: "document_start",
+          persistAcrossSessions: false,
+        },
+      ]),
+    );
+    const into = { target: { tabId, allFrames: true }, injectImmediately: true };
+    // Without a web page yet this fails, and the next one starts with the scripts.
+    await inTime(
+      browser.scripting
+        .executeScript({ ...into, func: () => (globalThis.fetchDevConsoleIsLate = true) })
+        .then(() => browser.scripting.executeScript({ ...into, files: SCRIPTS })),
+    );
     this.tell({ type: "attached" });
   }
 
@@ -83,20 +85,21 @@ class Inspection {
     this.timer = clearTimeout(this.timer) || 0;
     this.entries = [];
     this.requests.clear();
-    await browser.scripting.unregisterContentScripts();
+    const unregistered = browser.scripting.unregisterContentScripts();
     for (const port of documents.keys()) {
       port.postMessage({ type: "stop" });
     }
     // Each closes its port once the page has its own console back, which must come before the extension goes.
-    await Promise.race([Promise.all(Array.from(documents.values())), patience()]);
+    await inTime(Promise.all([unregistered, ...documents.values()]));
     documents.clear();
   }
 
   onDocument(port) {
     port.postMessage({ type: "inspected" });
-    if (port.sender.frameId === 0 && port.name === "new") {
+    if (port.sender.frameId === 0 && port.name !== "open") {
       this.flush();
-      this.tell({ type: "navigated", url: port.sender.url, request: this.network.document });
+      const request = port.name === "new" ? this.network.takeDocument() : null;
+      this.tell({ type: "navigated", url: port.sender.url, request });
     }
   }
 
@@ -143,7 +146,8 @@ class Inspection {
   /**
    * Runs what the user typed in the page's own world, where the page's policy has no say. As an expression
    * first, which page.js gets to look at where it is; what is none, such as `let x = 1`, runs
-   * as a script, whose value comes back as a copy.
+   * as a script, whose value comes back as a copy. Never in another document than the one it was typed for, and only
+   * code that could not even begin is tried again: what it does must not be done twice.
    */
   async evaluate(code) {
     const port = Array.from(documents.keys()).find(({ sender }) => sender.tab.id === this.tabId && sender.frameId === 0);
@@ -162,25 +166,32 @@ class Inspection {
         // Told to wait only for what the code itself awaits, not for a promise that it comes to.
         const isAsync = /\bawait\b/.test(code);
         const ran = await this.run(
+          port,
           isAsync ? `window.${name}(async () => [(\n${code}\n)], true)` : `window.${name}(() => (\n${code}\n), false)`,
         );
-        // Whatever the code throws is caught there, so an error here means that it is no expression.
-        if (!ran?.error) {
+        if (!ran) {
+          return null;
+        }
+        // Whatever the code throws is caught there, so this is about its syntax.
+        if (!ran.error) {
           return await evaluated.promise;
         }
-        await this.run(`delete window.${name}`);
+        if (ran.error.name !== "SyntaxError") {
+          return { isError: true, value: FetchDescribe.one(ran.error) };
+        }
+        await this.run(port, `delete window.${name}`);
       } finally {
         this.answers.delete(name);
       }
     }
-    const ran = await this.run(code);
-    if (UNCOPIED.test(ran?.error?.message)) {
-      // It ran, but a function or a part of the page as its value stays there.
-      return { isError: false, value: { kind: "object", text: "Object" } };
+    const ran = await this.run(port, code);
+    if (!ran || ran.isUncopied) {
+      // One that ran has a function or a part of the page as its value, which stays there.
+      return ran && { isError: false, value: { kind: "object", text: "Object" } };
     }
-    return ran?.error
+    return ran.error
       ? { isError: true, value: FetchDescribe.one(ran.error) }
-      : { isError: false, value: FetchDescribe.one(ran?.result) };
+      : { isError: false, value: FetchDescribe.one(ran.result) };
   }
 
   onAnswer(port, { planted, evaluated, isError, value }) {
@@ -205,14 +216,14 @@ class Inspection {
     }
   }
 
-  /** What the top document made of `code`: a `result` or an `error`. */
-  async run(code) {
-    const target = { tabId: this.tabId, frameIds: [0] };
+  /** What the document at `port` made of `code`: a `result` or an `error`. Null when it is gone. */
+  async run({ sender }, code) {
+    const target = { tabId: sender.tab.id, documentIds: [sender.documentId] };
     try {
       const [ran] = await browser.userScripts.execute({ target, world: "MAIN", injectImmediately: true, js: [{ code }] });
-      return ran;
+      return ran ?? null;
     } catch (error) {
-      return { error };
+      return UNCOPIED.test(error?.message) ? { isUncopied: true } : null;
     }
   }
 }
@@ -228,6 +239,9 @@ async function tabOfApp() {
 }
 
 const patience = () => new Promise(resolve => setTimeout(resolve, PATIENCE_MS, null));
+
+/** Waits for `step`, whatever comes of it, but not for good: a page that hangs must not hold up the next one. */
+const inTime = step => Promise.race([step.catch(() => null), patience()]);
 
 /** One after the other, however fast the app changes its mind. */
 const next = step => (work = work.then(step).catch(() => {}));
@@ -253,7 +267,7 @@ app.onMessage.addListener(async message => {
     case "detach":
       next(async () => {
         await detach();
-        app.postMessage({ type: "detached" });
+        app.postMessage({ type: "detached", id: message.id });
       });
       break;
     case "evaluate": {

@@ -72,7 +72,10 @@ sealed interface DevConsoleEvent {
         val dropped: Int = 0,
     ) : DevConsoleEvent
 
-    /** Requests that began or changed, each as it is now: replace the one with the same [NetworkEntry.id]. */
+    /**
+     * Requests that began or changed, each as it is now: replace the one with the same [NetworkEntry.id]. With more than
+     * 300 under way the oldest are not followed to their end, so keep no more than the newest 300.
+     */
     data class Requested(
         val entries: List<NetworkEntry>,
     ) : DevConsoleEvent

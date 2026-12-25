@@ -26,6 +26,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 
 /**
  * [DevConsoleBridge] through Fetch's built-in helper (`assets/extensions/devconsole`), as GeckoView tells an app nothing
@@ -39,11 +40,8 @@ import org.mozilla.geckoview.WebExtension
  * Methods run on the main thread.
  */
 internal class DevConsoleHelper(
-    private val extension: Extension,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : DevConsoleBridge {
-    constructor(runtime: () -> GeckoRuntime) : this(BuiltIn(runtime))
-
     /** The packaged extension, as far as the helper needs it. */
     interface Extension {
         /** Removes it, also one that an earlier run of the app has left installed. */
@@ -79,7 +77,9 @@ internal class DevConsoleHelper(
     }
 
     private var isEnabled = false
-    private var isStarted = false
+
+    /** Null until the engine has started. */
+    private var extension: Extension? = null
 
     /** Null until known: Gecko keeps extensions, so one can be left by a run that ended before removing it. */
     private var isInstalled: Boolean? = null
@@ -89,12 +89,22 @@ internal class DevConsoleHelper(
     private var lastId = 0
     private val waiting = mutableMapOf<Int, CompletableDeferred<JSONObject?>>()
 
-    /** Completed when the extension says that no page has anything of it any more. */
-    private var released: CompletableDeferred<Unit>? = null
+    /** The extension on its way out, until it says that no page has anything of it any more. */
+    private var leaving: Leaving? = null
+
+    private class Leaving(
+        val id: Int,
+        val send: (JSONObject) -> Unit,
+    ) {
+        val isDone = CompletableDeferred<Unit>()
+    }
 
     /** The runtime is there: what was set before counts from now on. */
-    fun start() {
-        isStarted = true
+    fun start(runtime: GeckoRuntime) = start(BuiltIn(runtime.webExtensionController))
+
+    fun start(extension: Extension) {
+        this.extension = extension
+        current?.let { extension.claim(it.session, true) }
         settle()
     }
 
@@ -106,12 +116,11 @@ internal class DevConsoleHelper(
 
     /** Installs the extension or removes it, one after the other however quickly the setting changes. */
     private fun settle() {
-        if (!isStarted) return
+        val extension = extension ?: return
         scope.launch {
             turns.withLock {
                 if (isEnabled == isInstalled) return@withLock
-                if (send != null) release()
-                send = null
+                release()
                 extension.remove()
                 isInstalled = false
                 if (!isEnabled) return@withLock
@@ -121,13 +130,20 @@ internal class DevConsoleHelper(
         }
     }
 
-    /** Waits until pages have their own consoles back, which they could not have once the extension is gone. */
+    /**
+     * Waits until pages have their own consoles back, which they could not have once the extension is gone. It is told
+     * nothing more from here on, so whoever attaches meanwhile waits for the next one.
+     */
     private suspend fun release() {
-        val done = CompletableDeferred<Unit>().also { released = it }
-        send?.invoke(JSONObject().put("type", "detach"))
-        withTimeoutOrNull(RELEASE_MS) { done.await() }
-        released = null
+        val send = send ?: return
+        this.send = null
+        val leaving = Leaving(++lastId, send).also { leaving = it }
+        send(detach(leaving.id))
+        withTimeoutOrNull(RELEASE_MS) { leaving.isDone.await() }
+        this.leaving = null
     }
+
+    private fun detach(id: Int) = JSONObject().put("type", "detach").put("id", id)
 
     override fun attach(session: EngineSession): Flow<DevConsoleEvent> = attach(session.gecko)
 
@@ -145,7 +161,7 @@ internal class DevConsoleHelper(
     private fun begin(attachment: Attachment) {
         current?.let(::close)
         current = attachment
-        extension.claim(attachment.session, true)
+        extension?.claim(attachment.session, true)
         // One whose process ended while nothing was attached is installed only now that it is needed.
         settle()
         ask(attachment)
@@ -159,8 +175,8 @@ internal class DevConsoleHelper(
         if (current !== attachment) return
         current = null
         forgetQuestions()
-        extension.claim(attachment.session, false)
-        send?.invoke(JSONObject().put("type", "detach"))
+        extension?.claim(attachment.session, false)
+        send?.invoke(detach(attachment.id))
     }
 
     /** Has the flow end, which its collector did not ask for. */
@@ -211,16 +227,9 @@ internal class DevConsoleHelper(
     }
 
     private fun hear(message: JSONObject) {
-        when (message.optString("type")) {
-            "detached" -> {
-                released?.complete(Unit)
-                return
-            }
-
-            "answer" -> {
-                waiting.remove(message.optInt("ask"))?.complete(message.optJSONObject("answer"))
-                return
-            }
+        if (message.optString("type") == "answer") {
+            waiting.remove(message.optInt("ask"))?.complete(message.optJSONObject("answer"))
+            return
         }
         // What was still on its way from the session before is nobody's.
         val attachment = current?.takeIf { it.id == message.optInt("id") } ?: return
@@ -265,16 +274,26 @@ internal class DevConsoleHelper(
         }
 
         override fun onMessage(message: Any) {
-            if (mine === send && message is JSONObject) hear(message)
+            if (mine == null || message !is JSONObject) return
+            val leaving = leaving
+            if (mine === leaving?.send) {
+                if (message.optString("type") == "detached" &&
+                    message.optInt("id") == leaving?.id
+                ) {
+                    leaving.isDone.complete(Unit)
+                }
+            } else if (mine === send) {
+                hear(message)
+            }
         }
 
         override fun onDisconnect() {
+            if (mine != null && mine === leaving?.send) leaving?.isDone?.complete(Unit)
             // Also the end of one that was removed or has been replaced.
             if (mine == null || mine !== send) return
             send = null
             isInstalled = null
             forgetQuestions()
-            released?.complete(Unit)
             val attachment = current ?: return
             if (attachment.isAttached) {
                 interrupt(attachment)
@@ -291,12 +310,10 @@ internal class DevConsoleHelper(
     private class TimedOutException : Exception("The page has not answered")
 
     private class BuiltIn(
-        private val runtime: () -> GeckoRuntime,
+        private val controller: WebExtensionController,
     ) : Extension {
         private var installed: WebExtension? = null
         private val claims = mutableSetOf<GeckoSession>()
-
-        private val controller get() = runtime().webExtensionController
 
         override suspend fun remove() {
             installed = null

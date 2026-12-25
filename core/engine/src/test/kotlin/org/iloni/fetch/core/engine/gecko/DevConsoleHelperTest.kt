@@ -85,7 +85,7 @@ class DevConsoleHelperTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun test(body: suspend TestScope.(DevConsoleHelper) -> Unit) =
-        runTest(dispatcher) { body(DevConsoleHelper(extension, backgroundScope)) }
+        runTest(dispatcher) { body(DevConsoleHelper(backgroundScope)) }
 
     private fun TestScope.attach(
         helper: DevConsoleHelper,
@@ -110,7 +110,7 @@ class DevConsoleHelperTest {
         test { helper ->
             helper.setEnabled(false)
             assertTrue("the engine has not started", extension.asked.isEmpty())
-            helper.start()
+            helper.start(extension)
             helper.setEnabled(false)
             assertEquals("looked for once", listOf("remove"), extension.asked)
 
@@ -124,7 +124,7 @@ class DevConsoleHelperTest {
         test { helper ->
             helper.setEnabled(true)
             assertTrue(extension.asked.isEmpty())
-            helper.start()
+            helper.start(extension)
             assertEquals("a fresh one, in place of any left", listOf("remove", "install"), extension.asked)
             assertTrue("and nothing is asked of it", extension.told.isEmpty())
         }
@@ -133,7 +133,7 @@ class DevConsoleHelperTest {
     fun aSessionIsLookedAtOnlyWhileItIsCollected() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             val job = attach(helper)
             assertEquals(setOf(session), extension.claimed)
             val id = attached()
@@ -153,7 +153,7 @@ class DevConsoleHelperTest {
     fun anotherSessionTakesOver() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             val first = attach(helper)
             val before = attached()
             val other = GeckoSession()
@@ -171,7 +171,7 @@ class DevConsoleHelperTest {
     fun turningItOffWaitsForPagesToBeLetGoAndThenRemovesIt() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             val job = attach(helper)
             attached()
             helper.setEnabled(false)
@@ -179,16 +179,39 @@ class DevConsoleHelperTest {
             assertTrue(job.isCompleted)
             assertEquals("detach", extension.told.last().getString("type"))
             assertEquals("not before pages have their own console", listOf("remove", "install"), extension.asked)
-            extension.say("detached")
+            extension.say(
+                "detached",
+            ) { put("id", extension.told.first { it.getString("type") == "detach" }.getInt("id")) }
+            runCurrent()
+            assertEquals("only the last word counts", listOf("remove", "install"), extension.asked)
+            extension.say("detached") { put("id", extension.last("detach").getInt("id")) }
             runCurrent()
             assertEquals(listOf("remove", "install", "remove"), extension.asked)
+        }
+
+    /** The one on its way out would change the page's console again, and take its functions with it. */
+    @Test
+    fun whoeverAttachesWhileItIsBeingRemovedWaitsForTheNext() =
+        test { helper ->
+            helper.setEnabled(true)
+            helper.start(extension)
+            helper.setEnabled(false)
+            helper.setEnabled(true)
+            val job = attach(helper)
+            assertTrue("nothing is asked of the old one", extension.told.none { it.getString("type") == "attach" })
+            extension.say("detached") { put("id", extension.last("detach").getInt("id")) }
+            runCurrent()
+            assertEquals(listOf("remove", "install", "remove", "install"), extension.asked)
+            attached()
+            assertFalse(job.isCompleted)
+            assertEquals(listOf<DevConsoleEvent>(DevConsoleEvent.Attached), seen)
         }
 
     @Test
     fun aHelperThatNeverAnswersIsRemovedAllTheSame() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             helper.setEnabled(false)
             advanceTimeBy(DevConsoleHelper.RELEASE_MS + 1)
             assertEquals(listOf("remove", "install", "remove"), extension.asked)
@@ -198,7 +221,7 @@ class DevConsoleHelperTest {
     fun quickChangesEndWithTheLastOne() =
         test { helper ->
             val gate = CompletableDeferred<Unit>().also { extension.gate = it }
-            helper.start()
+            helper.start(extension)
             helper.setEnabled(true)
             helper.setEnabled(false)
             helper.setEnabled(true)
@@ -212,7 +235,7 @@ class DevConsoleHelperTest {
     fun aHelperWhoseProcessEndedIsInstalledAgainAndAttaches() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             attach(helper)
             attached()
             val evaluating = async { helper.evaluate(session, "1") }
@@ -231,7 +254,7 @@ class DevConsoleHelperTest {
     fun aHelperThatEndsBeforeItAttachesIsNotTriedForever() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             val job = attach(helper)
             extension.connection.onDisconnect()
             runCurrent()
@@ -248,7 +271,7 @@ class DevConsoleHelperTest {
             helper.setEnabled(true)
             val job = attach(helper)
             assertFalse("it waits for the engine", job.isCompleted)
-            helper.start()
+            helper.start(extension)
             runCurrent()
             assertTrue(job.isCompleted)
         }
@@ -257,7 +280,7 @@ class DevConsoleHelperTest {
     fun onlyTheOneAskedForAnswers() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             attach(helper)
             assertEquals("not attached yet", EvalResult.Unavailable, helper.evaluate(session, "1 + 1"))
             attached()
@@ -281,7 +304,7 @@ class DevConsoleHelperTest {
     fun codeThatNeverEndsIsNotWaitedFor() =
         test { helper ->
             helper.setEnabled(true)
-            helper.start()
+            helper.start(extension)
             attach(helper)
             attached()
             assertEquals(EvalResult.TimedOut, helper.evaluate(session, "await new Promise(() => {})"))

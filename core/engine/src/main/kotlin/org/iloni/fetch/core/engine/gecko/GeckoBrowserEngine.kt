@@ -76,7 +76,7 @@ class GeckoBrowserEngine(
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
-            devConsoleHelper.start()
+            devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
@@ -110,7 +110,7 @@ class GeckoBrowserEngine(
             runtime.storageController.clearDataFromBaseDomain(site, flags).await()
         }
 
-    private val devConsoleHelper = DevConsoleHelper(runtime = { runtime })
+    private val devConsoleHelper = DevConsoleHelper()
 
     override val devConsole: DevConsoleBridge get() = devConsoleHelper
 

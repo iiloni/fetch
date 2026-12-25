@@ -21,12 +21,28 @@ globalThis.FetchDescribe = (() => {
   /** `value` as its page has it. */
   const own = value => (isInPage ? XPCNativeWrapper.unwrap(value) : value);
 
+  function methodStillNative(page) {
+    for (const [type, name] of [["Map", "get"], ["Set", "has"], ["WeakMap", "get"], ["Date", "getTime"]]) {
+      try {
+        const method = page[type].prototype[name];
+        // A Proxy or a bound function shows no name there.
+        if (new RegExp(`^function ${name}\\(\\)\\s*\\{\\s*\\[native code\\]\\s*\\}$`).test(Function.prototype.toString.call(method))) {
+          return method;
+        }
+      } catch {
+        // The page has taken it away.
+      }
+    }
+    return null;
+  }
+
   const classOf = value => Object.prototype.toString.call(value).slice(8, -1);
   /**
-   * A method of the page's own, taken before any of its scripts could have changed it. To one of this script's, or one seen
-   * through the engine's view of the page, everything of the page's would be a Proxy (`isProxy`).
+   * A method of the page's own that is still the engine's (`isProxy`): in a document that was open before, the page can
+   * have replaced some. To one of this script's, or one seen through the engine's view of the page, everything of the
+   * page's would be a Proxy.
    */
-  const methodOfPage = isInPage ? window.wrappedJSObject.Map.prototype.get : null;
+  const methodOfPage = isInPage ? methodStillNative(window.wrappedJSObject) : null;
   /** `call`, for the page to call back; its own realm may not call into this one otherwise. */
   const callback = call => (isInPage ? exportFunction(call, window) : call);
   const isObject = value => (typeof value === "object" && value !== null) || typeof value === "function";
@@ -178,6 +194,10 @@ globalThis.FetchDescribe = (() => {
   function isProxy(value) {
     if (!isInPage || !["Object", "Array", "Function"].includes(classOf(native(value)))) {
       return false;
+    }
+    if (!methodOfPage) {
+      // Nothing to tell by, so everything stays closed.
+      return true;
     }
     try {
       Reflect.apply(methodOfPage, own(value), []);

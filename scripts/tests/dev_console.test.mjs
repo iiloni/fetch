@@ -60,6 +60,17 @@ const XPCNativeWrapper = Object.assign(
   value => (!types.isProxy(value) ? value : typeof value === "function" ? function () {} : Array.isArray(value) ? [] : {}),
   { unwrap: value => value },
 );
+/** Has the script see `pageMap.prototype.get` as the engine's own. */
+const seeNative = context => {
+  context.nativeGet = pageMap.prototype.get;
+  vm.runInContext(
+    `{ const { toString } = Function.prototype;
+       Function.prototype.toString = function () {
+         return this === nativeGet ? "function get() {\\n    [native code]\\n}" : toString.call(this);
+       }; }`,
+    context,
+  );
+};
 const pageMap = {
   prototype: {
     get() {
@@ -70,6 +81,7 @@ const pageMap = {
 
 function describer() {
   const context = vm.createContext({ XPCNativeWrapper, window: { wrappedJSObject: { Map: pageMap } }, exportFunction: call => call });
+  seeNative(context);
   vm.runInContext(read("describe.js"), context);
   return { all: values => plain(context.FetchDescribe.all(values)), run: code => vm.runInContext(code, context) };
 }
@@ -114,6 +126,16 @@ test("a Proxy stays closed, as its traps are the page's", () => {
     ["object", true],
   ]);
   assert.equal(around.properties[0].value.text, "Proxy");
+});
+
+test("with nothing left to tell a Proxy by, every object stays closed", () => {
+  const page = { Map: { prototype: { get: () => undefined } } };
+  const context = vm.createContext({ XPCNativeWrapper, window: { wrappedJSObject: page }, exportFunction: call => call });
+  vm.runInContext(read("describe.js"), context);
+  assert.deepEqual(plain(context.FetchDescribe.all([{ a: 1 }, "text"])), [
+    { kind: "object", text: "Proxy" },
+    { kind: "string", text: "text" },
+  ]);
 });
 
 test("maps, sets, dates, expressions and errors say what they are", () => {
@@ -167,7 +189,7 @@ function openDocument({ isInspected = true, isLate = false } = {}) {
   page.heard = heard;
   vm.runInContext(
     `globalThis.console = {};
-     for (const name of ["log","info","warn","error","debug","trace","dir","dirxml","table","assert","count","time",
+     for (const name of ["log","info","warn","error","debug","trace","dir","dirxml","table","assert","count","countReset","time",
        "timeLog","timeEnd","group","groupCollapsed","groupEnd","clear"]) {
        console[name] = function (...values) { heard.push([name, ...values]); return this === console; };
      }`,
@@ -212,6 +234,7 @@ function openDocument({ isInspected = true, isLate = false } = {}) {
       },
     },
   });
+  seeNative(context);
   if (isLate) {
     vm.runInContext("globalThis.fetchDevConsoleIsLate = true", context);
   }
@@ -222,7 +245,7 @@ function openDocument({ isInspected = true, isLate = false } = {}) {
     heard,
     inject,
     run: code => vm.runInContext(code, page),
-    fire: (type, event = {}) => listeners.get(type)?.(event),
+    fire: (type, event = {}) => listeners.get(type)?.({ isTrusted: true, ...event }),
     listeners,
     end: () => (isGone = true),
   };
@@ -294,7 +317,39 @@ test("a page kept for Back is let go while it is away, and inspected again when 
   document.fire("pageshow", { persisted: false });
   assert.equal(document.ports.length, 1);
   document.fire("pageshow", { persisted: true });
-  assert.equal(document.ports[1].name, "new");
+  assert.equal(document.ports[1].name, "back");
+});
+
+test("a page cannot switch it off, or play the engine", async () => {
+  const document = openDocument();
+  const all = record(document);
+  document.fire("pagehide", { isTrusted: false });
+  document.fire("error", { isTrusted: false, error: "made up" });
+  document.run("console.log('still told')");
+  await pause(80);
+  assert.equal(document.ports[0].isClosed, false);
+  assert.deepEqual(all.flatMap(({ entries }) => entries).map(({ values }) => values[0].text), ["still told"]);
+});
+
+test("whatever is logged is told, and its own text is never asked for", async () => {
+  const document = openDocument();
+  const all = record(document);
+  document.run(`globalThis.ran = 0;
+    console.log(Object.create(null));
+    console.log({ toString() { ran++; return "x" } });
+    console.count({ toString() { ran++; return "x" } });`);
+  await pause(80);
+  assert.equal(all.flatMap(({ entries }) => entries).length, 3);
+  assert.equal(document.run("ran"), 0);
+});
+
+test("counts and timers go as the engine's do", async () => {
+  const document = openDocument();
+  const all = record(document);
+  document.run("console.count('a'); console.count('a'); console.countReset('a'); console.count('a')");
+  await pause(80);
+  const texts = all.flatMap(({ entries }) => entries).map(({ values }) => values[0].text);
+  assert.deepEqual(texts, ["a: 1", "a: 2", "a: 1"]);
 });
 
 test("it says whether the document is new or was open already", () => {
@@ -431,7 +486,7 @@ async function openBackground({ tabs = [1, 2], mine = 2 } = {}) {
       await settled();
     },
     connect({ tab = mine, frameId = 0, name = "new", url = "https://example.com/", origin = "https://example.com" } = {}) {
-      const [document, port] = portPair(name, { tab: { id: tab }, frameId, url, origin });
+      const [document, port] = portPair(name, { tab: { id: tab }, frameId, url, origin, documentId: "d1" });
       const got = [];
       document.onMessage.addListener(message => got.push(message));
       browser.runtime.onConnect.fire(port);
@@ -513,6 +568,8 @@ test("frames are told apart, and only the page itself is a navigation", async ()
   assert.deepEqual(background.of("navigated"), [
     { type: "navigated", id: 1, url: "https://example.com/next", request: "1.0" },
   ]);
+  background.connect({ name: "back" });
+  assert.equal(background.of("navigated")[1].request, null, "none was asked for");
   page.postMessage({ entries: [{ level: "log", values: [] }], dropped: 0 });
   frame.postMessage({ entries: [{ level: "log", values: [], frame: "https://example.com" }], dropped: 3 });
   await pause(80);
@@ -610,7 +667,7 @@ test("typed code is tried as an expression, then as a script", async () => {
   document.onMessage.addListener(({ type, name }) => type === "evaluate" && document.postMessage({ planted: name }));
   const ran = [];
   background.state.execute = ({ js, world, target }) => {
-    assert.deepEqual([world, plain(target)], ["MAIN", { tabId: 2, frameIds: [0] }]);
+    assert.deepEqual([world, plain(target)], ["MAIN", { tabId: 2, documentIds: ["d1"] }]);
     const [{ code }] = js;
     ran.push(code);
     const name = /^window\.(fetch\w+)\(/.exec(code)?.[1];
@@ -618,7 +675,7 @@ test("typed code is tried as an expression, then as a script", async () => {
       document.postMessage({ evaluated: name, isError: false, value: { kind: "number", text: "2" } });
       return [{ result: undefined }];
     }
-    return name ? [{ error: { message: "SyntaxError" } }] : [{ result: 6 }];
+    return name ? [{ error: new SyntaxError("no expression") }] : [{ result: 6 }];
   };
   background.app.postMessage({ type: "evaluate", code: "1 + 1", ask: 1 });
   await settled();
@@ -634,6 +691,34 @@ test("typed code is tried as an expression, then as a script", async () => {
   // The way in that no expression used is gone before the script runs.
   const [, name] = /^window\.(fetch\w+)\(/.exec(ran[1]);
   assert.deepEqual(ran.slice(2), [`delete window.${name}`, "let z = 5; z + 1", "function f() {}"]);
+});
+
+test("typed code never runs a second time once it could have begun", async () => {
+  const background = await openBackground();
+  await background.attach();
+  const document = background.connect({ name: "open" });
+  document.onMessage.addListener(({ type, name }) => type === "evaluate" && document.postMessage({ planted: name }));
+  let ran = 0;
+  background.state.execute = () => {
+    ran++;
+    throw new Error("Invalid document");
+  };
+  background.app.postMessage({ type: "evaluate", code: "send()", ask: 1 });
+  await settled();
+  background.state.execute = () => [{ error: new TypeError("no function"), result: ran++ }];
+  background.app.postMessage({ type: "evaluate", code: "send()", ask: 2 });
+  await settled();
+  assert.deepEqual(background.of("answer").map(({ answer }) => answer?.isError ?? null), [null, true]);
+  assert.equal(ran, 2);
+});
+
+test("a page that hangs does not hold up the next one", async () => {
+  const background = await openBackground();
+  background.browser.scripting.executeScript = () => new Promise(() => {});
+  background.app.postMessage({ type: "attach", id: 1 });
+  background.app.postMessage({ type: "attach", id: 2 });
+  await pause(2200);
+  assert.deepEqual(background.of("attached").at(-1), { type: "attached", id: 2 });
 });
 
 test("a script whose value cannot leave the page has still run", async () => {

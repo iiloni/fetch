@@ -127,6 +127,13 @@ globalThis.FetchNetwork = (() => {
       this.onChange(request);
     }
 
+    /** The request that a new document came by, told once: the next may come without one. */
+    takeDocument() {
+      const request = this.document;
+      this.document = null;
+      return request;
+    }
+
     /** Nothing for a request that began before this did. */
     change(details, change) {
       const request = this.requests.get(details.requestId);
