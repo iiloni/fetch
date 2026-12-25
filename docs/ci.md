@@ -117,7 +117,9 @@ gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTes
 `filter` takes one or more names separated by commas and runs each test whose `Class#name` contains any of them; a name that matches
 no test fails the run. `-f repeat=<n>` runs them n times. Name everything in one run, as a second one on the same branch cancels the first.
 
-Four runners share the tests, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
+Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
+A run by hand begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
+to a quarter as many, repeats included, so for most classes. Each runner installs the emulator while it builds the app.
 
 ## Other workflows
 

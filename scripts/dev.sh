@@ -548,7 +548,7 @@ android() {
 # --- e2e -----------------------------------------------------------------------------------
 # Builds in a slot like any other run. Then e2e.py puts the APKs aside, gives the slot up and queues
 # for the emulator. On GitHub nobody else is there to queue, so without the queue's directory the
-# emulator boots while the app builds.
+# emulator is installed and boots while the app builds.
 e2e() {
     local argument
     python3 -I "$repo_root/scripts/e2e.py" check "$@"
@@ -731,7 +731,7 @@ Usage: ./scripts/dev.sh <command>
                        with the run e2e label. filter runs only the tests whose Class#name
                        contains it, or any of several names separated by commas, each of which
                        must match a test. --repeat runs them n times over, and --shard 2/4 only the
-                       second quarter of all that, as each of GitHub's 4 runners does. --keep
+                       second quarter of all that, as GitHub's runners share the full set. --keep
                        leaves the emulator up for the next run while you write tests, and e2e
                        --stop stops it. While another checkout waits for an emulator, that ends
                        it once it has been unused for 5 minutes, or after a run once the other
@@ -752,7 +752,7 @@ the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid
 never queues; it waits only for a build in progress in this checkout. e2e gives its slot up once
 it has built, and only then waits its turn for the emulator and for any other one to stop. It
 tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
-nobody queues, its emulator boots while the app builds.
+nobody queues, its emulator is installed and boots while the app builds.
 Before they join the queue they wait, for up to an hour, until there is memory for a build: 14 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
 available. An emulator waits for 7 GB of its own. FETCH_BUILD_MEMORY_MB sets another amount for

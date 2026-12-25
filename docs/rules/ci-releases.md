@@ -12,6 +12,7 @@ paths:
   `python3 -I -m unittest discover -s scripts/tests -p <file>`.
 - **CI**: `ci.yml` runs `./scripts/dev.sh check` and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
 - **SDK packages** are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml`, `darkreader-bump.yml` and `ublock-bump.yml`; move all six with `compileSdk` or the build tools.
+  The emulator and its system image are `e2e.py`'s, which installs them on GitHub's runners.
 - **Releases are on.** `tag-release.yml`, `promote-release.yml` and `release.yml`, over `scripts/release.py`, tag, build, verify and publish signed stable and preview APKs. All are gated on
   `RELEASES_ENABLED` and the four `ANDROID_KEY*` secrets. Running the tag or promote workflow, or pushing a tag, publishes and needs the owner's
   specific approval.

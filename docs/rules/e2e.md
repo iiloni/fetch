@@ -20,7 +20,7 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
 - **Options.** `filter` picks tests by part of their `Class#name`, or by any of several such names separated by commas. A name that matches no
   test fails the run before it builds. `--repeat <n>` runs them n times. `--shard 2/4` runs the second of four parts
-  of all that, as GitHub's runners do; without it everything runs.
+  of all that, as GitHub's runners do for the full set (fewer share a small run, see `docs/ci.md`); without it everything runs.
 - **It builds first and then queues for the emulator**, and tests what it built: you can go on changing and building the
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.
