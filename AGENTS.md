@@ -149,8 +149,11 @@ the end it pulls against, and leaving the way it was swiped in place of the host
 with search, Back and Add, behind which the list dissolves (`dissolvingEdges`)) and the motion in `LibraryMotion.kt` (`LibraryPlaces`, which slides
 between a folder and the one around it and fades between a list, results and `LibraryEmptyState`, what leaves being out of reach at once;
 `rowMotion`; `StartsAtTop` for a new search; `RowFocus`, which hands keyboard and TalkBack focus on from a deleted row), all of it fading only with
-reduced motion; Bookmarks shows one folder at a
-time over its path (`FolderPathRow`), its folders two abreast on a wide sheet, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
+reduced motion; in the Expanded tier the host has them at a `side` instead, the URL pill's or, with two rows, the menu button's
+(`sideWindowSide`), as a phone-wide window (`sideWindowSize`, both in `ui/window/SideWindow.kt`) between the
+status bar and the bar, that a push out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`), parks (`EdgePark`, in `ui/window` too):
+only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`); a fold only changes the layout; Bookmarks shows one folder at a
+time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
 name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along; the menu also imports and exports
 them through Android's document picker (`BookmarkTransfer`: off the main thread, with a dialog from its progress to
 its result)) and, in the same host, the

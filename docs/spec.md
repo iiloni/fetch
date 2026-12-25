@@ -516,6 +516,30 @@ strip or the tab switcher, shows the one that is there instead of adding another
 Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or
 from its content once that is at the end being pulled against **(default)**.
 
+**In the Expanded tier these sheets are windows at the side** (Bookmarks, History, Downloads and Site settings), the
+page in sight beside them, undimmed. Compact keeps them at the bottom, across the screen.
+
+- **Side**: the URL pill's, so within reach of the thumb that opened it. With the bar in two rows, the half of the screen
+  the menu button is in **(default)**. All of them open there, from a button or a gesture elsewhere too.
+- **Size**: 46% of the width, but 360 to 420 dp, about a phone's **(default)**. It fills the height between the status bar
+  and the browser's bar, which stays in sight, clear of both; Site settings is only as tall as its content, just above the
+  bar. While the keyboard is up it stands on that instead.
+- **Coming and going**: it slides in from its side, and back there with Back or a tap outside it. A swipe up or down
+  closes it, as in Compact. The tap that closes it does nothing in the page or the bar **(default)**.
+- **Parking**: pushed out over its side, it stays at the edge as a short handle with its icon, and the page and the bar are
+  in use again. Pulling the handle, or a tap on it, brings it back with the same folder, search and place in the list. The push
+  starts anywhere on the window's background, its headings and the empty room in a list among it, but not on the rows, which
+  have sideways swipes of their own.
+  - A swipe up or down on the handle closes it. Back is the page's while it is parked **(default)**.
+  - One is parked at a time: opening a sheet from the menu takes the place of a parked one, or pulls out the same one.
+    Site settings follows the open tab's site, and closes on a page that has none **(default)**.
+  - The handle steps aside for the menu, typing an address, Find in page, the tab switcher, a link's preview, fullscreen
+    and the page's keyboard, and is back after **(default)**.
+  - Assistive technology can park it from its title, and pull it out or close it from the handle.
+- **Folding and unfolding** turn one into the other with the same folder, search and place in the list. A parked one stays
+  parked; in Compact it comes out as the sheet there, which cannot be parked again **(default)**.
+- Over a split view it covers the pane on its side, whichever has the focus **(default)**.
+
 These and Downloads share one layout **(default)**: rows on groups of tiles, let into the sheet's thick glass;
 what is used every day in a dock at the sheet's foot, within the thumb's reach (search, the way back out of a
 folder, Add); and what is not at the top (a menu, Clear browsing data). A list dissolves into the glass at its
@@ -523,7 +547,7 @@ ends. Rows make room and close up as others come and go. With reduced motion thi
 
 Two sheets opened from the menu:
 
-- **Bookmarks**: search, the open folder's folders (two beside each other on a wide sheet) and then its
+- **Bookmarks**: search, the open folder's folders (two beside each other where the sheet is wide enough) and then its
   bookmarks, each by name, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
@@ -693,7 +717,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   microphone are asked for each call, unless Site settings allows or blocks them **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
-- **Site settings**, opened from the menu on a glass sheet over the page, holds everything of the
+- **Site settings**, opened from the menu on a glass sheet over the page (at its side in the Expanded tier), holds everything of the
   open site: its layout (Automatic, Mobile, Desktop), dark pages (Automatic, Off, On) and its
   permissions (Ask, Allow, Block), with a reset of them all. Camera and microphone are always
   listed, other permissions once the site has asked for them. A new layout reloads the page; a page
