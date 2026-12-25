@@ -14,7 +14,7 @@ and at most one `SplitPair`, and the mode showing. The controller:
   restored tabs only when shown;
 - shows the new tab page that is open already when a new tab is asked for (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`):
   an unused one, on screen or outside groups and split view. `openTab` always adds a tab;
-- routes Back from a tab's first page to its opener or the app that sent it;
+- routes Back from a tab's first page to the page a preview replaced, its opener or the app that sent it;
 - tells the screen of a link another app sent (`appArrivals`). `BrowserScreen` closes whatever is over the page, the switcher at once by
   composing another (`switcherVisit`);
 - records regular visits in `HistoryRepository`.
@@ -24,6 +24,11 @@ What it does with sites' choices is in [sites.md](sites.md), and with links in [
 **Windows that close themselves.** `EngineSessionState.isCloseRequested` is a page's `window.close()`. The controller heeds it only from a window the engine opened for a page
 (`LiveTab.isPagesWindow`), until the user types an address in it, and goes back to its opener. An opener is not suspended while its
 window is kept open.
+
+**A page replaced by a preview.** The tab changes sessions, since a session's history cannot take in another's while its page is live. The last one
+stays open, `setShelved`, as `LiveTab.before`, at most one to a tab, for `backFromFirstPage` to return to (`TabModel.hasPageBefore`). Only its state is kept once it has media, records
+or memory is short, unless it is a page's window or may have one (`mayBeInTouch`) and does not record. `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one (`joinHistories`), so a tab
+that was suspended or restored goes back in its own history.
 
 ## Groups
 

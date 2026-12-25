@@ -54,12 +54,16 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,8 +83,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -88,6 +92,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekEnd
+import org.iloni.fetch.browser.PeekPlace
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -101,7 +107,11 @@ import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.bar.BarAnchor
+import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.PillIconButton
+import org.iloni.fetch.ui.bar.lentWhile
+import org.iloni.fetch.ui.bar.recordingInto
 import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.browser.collectState
 import org.iloni.fetch.ui.browser.collectSurfacePainted
@@ -118,10 +128,12 @@ import kotlin.math.roundToInt
 internal class PeekActions(
     /** The user is done with it. */
     val onClose: () -> Unit,
-    /** Keeps the page as a tab. */
-    val onPromote: () -> Unit,
-    /** Keeps it as a tab beside the page it is over; null outside the Expanded tier. */
-    val onSplit: (() -> Unit)?,
+    /** Keeps the page, live, in a tab of its own, in the place of the page it is over or beside that. */
+    val onKeep: (PeekPlace) -> Unit,
+    /** Which of the first two the expand button does. Held, it does the other. */
+    val expansion: PreviewExpansion = PreviewExpansion.NewTab,
+    /** Whether there is room for it beside the page: only in the Expanded tier. */
+    val canSplit: Boolean = false,
 )
 
 /** What the screen knows of a preview that its page becomes a tab of. */
@@ -134,16 +146,21 @@ internal class PeekHandover(
     val awaitLeft: suspend (LinkPeek) -> Unit,
     /** Told while the window opens to the page's size, over the page it leaves. */
     val onGrowing: (Boolean) -> Unit,
+    /** Told once the page has its size, and the bar is in its place. */
+    val onLanded: () -> Unit = {},
+    /** The split view's pane that has the page it is over, if there is one, and how round its corners are. */
+    val pane: () -> Pair<Rect, Float>? = { null },
 )
 
 /**
  * A link's page in a window that floats over the page it is in (spec: Link peek), with its controls outside
- * it: close, the site, which is also what it is dragged by, split view and open as a tab. It grows out of the
+ * it: close, the site, which is also what it is dragged by, split view and expand. It grows out of the
  * link, and the page under it dims. The page is live: it scrolls, and its links open in the window.
  *
  * Close, a tap outside, [Back][back], a drag on the controls or a pull on a page at its top takes the window back
- * into its link, leaving nothing in the tabs or history. Open as tab has it grow to the page's own size
- * instead, a picture of it standing in until the tab's page, which is the same one, has drawn under it.
+ * into its link, leaving nothing in the tabs or history. Expand has it grow to the page's own size
+ * instead, a picture of it standing in until the tab's page, which is the same one, has drawn under it, while the site
+ * turns into the [bar] ([PeekBar]).
  *
  * It lies under the bar, which comes back over the growing page. Its Back step is the caller's to handle.
  */
@@ -155,6 +172,7 @@ internal fun PeekWindow(
     handover: PeekHandover,
     tooltips: HoldTooltipState,
     modifier: Modifier = Modifier,
+    bar: BarAnchor = remember { BarAnchor() },
     backend: RenderBackend = RenderBackend.Default,
 ) {
     val haptics = FetchTheme.haptics
@@ -174,6 +192,7 @@ internal fun PeekWindow(
             back = back,
             handover = handover,
             tooltips = tooltips,
+            bar = bar,
             backend = backend,
             onLeave = { if (last === shown) last = null },
             modifier = modifier,
@@ -190,6 +209,7 @@ private fun PeekContent(
     back: BackPreview,
     handover: PeekHandover,
     tooltips: HoldTooltipState,
+    bar: BarAnchor,
     backend: RenderBackend,
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -198,6 +218,7 @@ private fun PeekContent(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val window = remember { FloatingWindow(scope, back = { back.progress }, startsOpen = startsOpen) }
+    val morph = remember(bar) { PeekBarMorph(window, bar) }
     val page by peek.session.collectState()
     val surfacePainted by peek.session.collectSurfacePainted()
     // As a tab's page: the engine's blank colors never show, but one that draws nothing it counts as content does.
@@ -213,22 +234,54 @@ private fun PeekContent(
     // One function for good: a new one would have a drag under way start over.
     val dismiss = remember { { latestActions.onClose() } }
     var inPlace by remember { mutableStateOf(false) }
+    var replaces by remember { mutableStateOf(false) }
+    // The pane it opens to, rather than the whole page's area, and that one's corners.
+    var corner by remember { mutableStateOf<Float?>(null) }
+
+    /** Where a page kept in the place of the one under it goes, and any other. */
+    fun placeOf(replaces: Boolean): Rect {
+        val pane = if (replaces) latestHandover.pane() else null
+        corner = pane?.second
+        return pane?.first ?: pageArea(screen.size, density)
+    }
+
+    fun land() {
+        morph.end()
+        latestHandover.onLanded()
+    }
 
     BackPreviewSurface(back, isOpen)
-    DisposableEffect(Unit) { onDispose { latestHandover.onGrowing(false) } }
+    DisposableEffect(Unit) {
+        onDispose {
+            latestHandover.onGrowing(false)
+            land()
+        }
+    }
     LaunchedEffect(isOpen) {
         if (isOpen) {
             window.open()
             return@LaunchedEffect
         }
+        // A bar that stays away, as while the page's keyboard is up, comes in its own way later.
+        val missing =
+            launch {
+                awaitDrawn()
+                if (bar.bounds == Rect.Zero) morph.end()
+                morph.awaitPassed()
+            }
         when {
             peek.end == PeekEnd.Dismissed -> {
                 window.leave()
             }
 
             peek.end == PeekEnd.Kept && inPlace -> {
-                launch { window.finishFilling() }
-                window.fadeOut()
+                coroutineScope {
+                    launch {
+                        window.finishFilling()
+                        land()
+                    }
+                    window.fadeOut()
+                }
             }
 
             peek.end == PeekEnd.Kept && window.isFilling -> {
@@ -236,6 +289,7 @@ private fun PeekContent(
                     val handingOver =
                         launch {
                             window.finishFilling()
+                            land()
                             // Drawn before it is let in, the tab's page needs no cover, which would show through the fade.
                             withTimeoutOrNull(HANDOVER_TIMEOUT_MS) {
                                 snapshotFlow { latestHandover.isDrawn(peek) }.first { it }
@@ -254,18 +308,24 @@ private fun PeekContent(
                     watching.cancel()
                 }
                 latestHandover.onGrowing(false)
-                window.fadeOut()
+                coroutineScope {
+                    // The user may have gone on before the address was there: it still goes all the way.
+                    launch {
+                        window.finishFilling()
+                        land()
+                    }
+                    window.fadeOut()
+                }
             }
         }
+        missing.cancel()
         latestHandover.onGrowing(false)
         latestOnLeave()
     }
 
-    /** Has the window open to the page's size, then its page be a tab's. One that [staysInPlace] only makes way. */
-    fun keep(
-        staysInPlace: Boolean,
-        then: () -> Unit,
-    ) {
+    /** Has the window open to the page's size, then its page be a tab's. One that goes beside the page only makes way. */
+    fun keep(place: PeekPlace) {
+        val staysInPlace = place == PeekPlace.Beside
         if (!open || window.isLeaving) return
         scope.launch {
             val pixels =
@@ -275,25 +335,27 @@ private fun PeekContent(
                     null
                 }
             if (!open || window.isLeaving) return@launch
-            val place = if (staysInPlace) null else pageArea(screen.size, density)
+            replaces = place == PeekPlace.ThisTab
+            val bounds = if (staysInPlace) null else placeOf(replaces)
             picture =
                 PagePicture(
                     image = pixels?.asImageBitmap(),
                     below = pixels?.bottomColor(),
-                    keepsSize = pixels != null && place != null && place.width <= pixels.width * NEAR_WIDTH,
+                    keepsSize = pixels != null && bounds != null && bounds.width <= pixels.width * NEAR_WIDTH,
                 )
             inPlace = staysInPlace
             // A SurfaceView cannot wait under the page before it: this covers the change.
-            window.fill(
-                place = place,
-                atOnce = !staysInPlace && !backend.supportsBackdropBlur,
-            )
+            val atOnce = !staysInPlace && !backend.supportsBackdropBlur
+            window.fill(bounds, atOnce)
             // The page leaves this window's surface empty the moment it is a tab's, and that can be drawn before the
             // tab has it on screen. So the picture has to be there first.
             awaitDrawn()
             if (!open) return@launch
             latestHandover.onGrowing(!staysInPlace)
-            then()
+            // There is no way for the site to go along with a window that is there at once.
+            if (!atOnce) morph.begin()
+            latestActions.onKeep(place)
+            if (peek.end != PeekEnd.Kept) morph.end()
         }
     }
 
@@ -303,7 +365,11 @@ private fun PeekContent(
         modifier
             .fillMaxSize()
             .onPlaced { place ->
+                val before = screen.size
                 screen.settle(place.size, density)
+                morph.origin = place.positionInRoot()
+                // Folded or turned on its way.
+                if (window.isFilling && !inPlace && before != place.size) window.refill(placeOf(replaces))
                 // After a fold or a turn the link is no longer where it was.
                 window.origin =
                     peek.origin
@@ -348,16 +414,26 @@ private fun PeekContent(
                 PeekPage(peek, page, isDrawn, window, ground, backend, isOpen, dismiss, density)
             }
         }
-        if (window.isFilling) KeptPage(window, picture, ground, Modifier.fetchGlassSource(FetchTheme.glass))
+        if (window.isFilling) {
+            KeptPage(
+                window,
+                picture,
+                ground,
+                corner ?: 0f,
+                Modifier.fetchGlassSource(FetchTheme.glass),
+            )
+        }
         PeekControls(
             peek = peek,
             page = page,
             isOpen = isOpen,
             beside = plan.controlsBeside,
             tooltips = tooltips,
+            morph = morph,
             onClose = dismiss,
-            onPromote = { keep(staysInPlace = false, actions.onPromote) },
-            onSplit = actions.onSplit?.let { onSplit -> { keep(staysInPlace = true, onSplit) } },
+            expansion = actions.expansion,
+            onKeep = ::keep,
+            canSplit = actions.canSplit,
             modifier =
                 Modifier
                     .placedAt(plan.controls)
@@ -369,6 +445,7 @@ private fun PeekContent(
                         translationY = shift.y
                     }.fetchGlassFade { window.pose.controlsAlpha },
         )
+        if (window.isFilling) PeekBar(morph)
     }
 }
 
@@ -464,9 +541,11 @@ private fun PeekControls(
     isOpen: Boolean,
     beside: Boolean,
     tooltips: HoldTooltipState,
+    morph: PeekBarMorph,
     onClose: () -> Unit,
-    onPromote: () -> Unit,
-    onSplit: (() -> Unit)?,
+    expansion: PreviewExpansion,
+    onKeep: (PeekPlace) -> Unit,
+    canSplit: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
@@ -474,19 +553,41 @@ private fun PeekControls(
     val close: @Composable () -> Unit = {
         PeekButton(FetchIcons.Close, stringResource(R.string.peek_close), onClose, isOpen, tooltips, PEEK_CLOSE_TAG)
     }
+    val haptics = FetchTheme.haptics
+
+    fun keepTapped(place: PeekPlace) {
+        haptics.confirm()
+        onKeep(place)
+    }
     val split: @Composable () -> Unit = {
-        onSplit?.let {
-            PeekButton(FetchIcons.SplitView, stringResource(R.string.peek_split), it, isOpen, tooltips, PEEK_SPLIT_TAG)
+        if (canSplit) {
+            PeekButton(
+                icon = FetchIcons.SplitView,
+                label = stringResource(R.string.peek_split),
+                onClick = { keepTapped(PeekPlace.Beside) },
+                enabled = isOpen,
+                tooltips = tooltips,
+                tag = PEEK_SPLIT_TAG,
+            )
         }
     }
+    val other = expansion.other
+    // What holding does has a haptic of its own.
+    val hold =
+        GestureAction(
+            label = stringResource(other.labelRes),
+            done = stringResource(other.doneRes),
+            onPerform = { onKeep(other.place) },
+        )
     val promote: @Composable () -> Unit = {
         PeekButton(
             icon = FetchIcons.Expand,
-            label = stringResource(R.string.peek_promote),
-            onClick = onPromote,
+            label = stringResource(expansion.labelRes),
+            onClick = { keepTapped(expansion.place) },
             enabled = isOpen,
             tooltips = tooltips,
             tag = PEEK_PROMOTE_TAG,
+            hold = hold.takeIf { isOpen },
             fill = if (peek.isPrivate) colors.privateAccent else colors.accent,
             ink = if (peek.isPrivate) colors.onPrivateAccent else colors.onAccent,
         )
@@ -497,7 +598,7 @@ private fun PeekControls(
             modifier.then(quiet),
             verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.Bottom),
         ) {
-            PeekSite(peek, page, Modifier.fillMaxWidth())
+            PeekSite(peek, page, morph, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 close()
                 split()
@@ -507,30 +608,80 @@ private fun PeekControls(
     } else {
         Row(modifier.then(quiet), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
             close()
-            PeekSite(peek, page, Modifier.weight(1f))
+            PeekSite(peek, page, morph, Modifier.weight(1f))
             split()
             promote()
         }
     }
 }
 
+private val PreviewExpansion.place: PeekPlace
+    get() =
+        when (this) {
+            PreviewExpansion.NewTab -> PeekPlace.NewTab
+            PreviewExpansion.CurrentTab -> PeekPlace.ThisTab
+        }
+
+private val PreviewExpansion.labelRes: Int
+    get() =
+        when (this) {
+            PreviewExpansion.NewTab -> R.string.peek_new_tab
+            PreviewExpansion.CurrentTab -> R.string.peek_current_tab
+        }
+
+/** What to say once holding the button has done it. */
+private val PreviewExpansion.doneRes: Int
+    get() =
+        when (this) {
+            PreviewExpansion.NewTab -> R.string.peek_new_tab_done
+            PreviewExpansion.CurrentTab -> R.string.peek_current_tab_done
+        }
+
 /** Where the preview is, read from the address alone, and whether the connection is private. */
 @Composable
 private fun PeekSite(
     peek: LinkPeek,
     page: EngineSessionState,
+    morph: PeekBarMorph,
+    modifier: Modifier = Modifier,
+) {
+    val face = rememberGraphicsLayer()
+    val unseen = rememberGraphicsLayer()
+    SideEffect { morph.siteFace = face }
+    val spacing = FetchTheme.spacing
+    Box(
+        modifier
+            .height(spacing.touchTarget)
+            .lentWhile(unseen) { morph.hasSite }
+            .onGloballyPositioned { morph.siteBounds = it.boundsInRoot() }
+            .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.pill)
+            .padding(horizontal = spacing.lg),
+        contentAlignment = Alignment.Center,
+    ) {
+        SiteLabel(
+            peek,
+            page,
+            onPlace = { morph.labelBounds = it },
+            Modifier.onGloballyPositioned { morph.markedBounds = it.boundsInRoot() }.recordingInto(face),
+        )
+    }
+}
+
+@Composable
+private fun SiteLabel(
+    peek: LinkPeek,
+    page: EngineSessionState,
+    /** Told where the site itself is, in the root's pixels. */
+    onPlace: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
-    val spacing = FetchTheme.spacing
+    val scale = siteScale()
     val url = page.url.takeUnless { page.isBlank } ?: peek.url
     Row(
-        modifier
-            .height(spacing.touchTarget)
-            .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.pill)
-            .padding(horizontal = spacing.lg),
+        modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
     ) {
         if (peek.isPrivate) {
             Icon(
@@ -540,26 +691,32 @@ private fun PeekSite(
                 modifier = Modifier.size(18.dp),
             )
         }
-        if (!page.isBlank) {
-            Icon(
-                imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
-                contentDescription =
-                    stringResource(
-                        if (page.isSecure) R.string.bar_secure else R.string.bar_not_secure,
-                    ),
-                tint = colors.content,
-                modifier = Modifier.size(14.dp),
+        Row(
+            Modifier.onGloballyPositioned { onPlace(it.boundsInRoot()) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm * scale),
+        ) {
+            if (!page.isBlank) {
+                Icon(
+                    imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
+                    contentDescription =
+                        stringResource(
+                            if (page.isSecure) R.string.bar_secure else R.string.bar_not_secure,
+                        ),
+                    tint = colors.content,
+                    modifier = Modifier.size(18.dp * scale),
+                )
+            }
+            Text(
+                text = webHost(url)?.removePrefix("www.") ?: displayUrl(url),
+                style = FetchTheme.typography.label,
+                color = colors.content,
+                maxLines = 1,
+                // The end of a host says whose it is.
+                overflow = TextOverflow.StartEllipsis,
+                modifier = Modifier.testTag(PEEK_HOST_TAG),
             )
         }
-        Text(
-            text = webHost(url)?.removePrefix("www.") ?: displayUrl(url),
-            style = FetchTheme.typography.label,
-            color = colors.content,
-            maxLines = 1,
-            // The end of a host says whose it is.
-            overflow = TextOverflow.StartEllipsis,
-            modifier = Modifier.testTag(PEEK_HOST_TAG),
-        )
     }
 }
 
@@ -571,6 +728,7 @@ private fun PeekButton(
     enabled: Boolean,
     tooltips: HoldTooltipState,
     tag: String,
+    hold: GestureAction? = null,
     fill: Color? = null,
     ink: Color = FetchTheme.colors.content,
 ) {
@@ -587,6 +745,7 @@ private fun PeekButton(
             shape = CircleShape,
             tint = ink,
             tooltips = tooltips,
+            hold = hold,
             modifier = Modifier.testTag(tag),
         )
     }
@@ -614,13 +773,15 @@ private fun KeptPage(
     window: FloatingWindow,
     picture: PagePicture?,
     ground: Color,
+    /** How round the place it goes to is. */
+    corner: Float,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier
             .fillMaxSize()
             .graphicsLayer {
-                val radius = lerp(WINDOW_RADIUS, 0.dp, window.fillFraction).toPx()
+                val radius = lerp(WINDOW_RADIUS.toPx(), corner, window.fillFraction)
                 alpha = window.pose.alpha
                 clip = true
                 shape = BoundsShape(window.pose.bounds, radius)

@@ -554,6 +554,8 @@ e2e() {
     python3 -I "$repo_root/scripts/e2e.py" check "$@"
     for argument; do
         case $argument in
+            # What follows is a filter, whatever it looks like.
+            --) break ;;
             -h | --help) return ;;
             --stop)
                 # Light, but not while a run in this checkout is using the emulator.
@@ -720,16 +722,21 @@ Usage: ./scripts/dev.sh <command>
                        --target (or ANDROID_SERIAL) picks another: a serial, or an unambiguous
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
-  e2e [--keep] [--repeat <n>] [filter]
-                       End-to-end tests (app/src/androidTest); locally only those for what changed,
-                       as the full set runs on GitHub (the run e2e label): the real app and engine on a
+  e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]
+                       End-to-end tests (app/src/androidTest): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
-                       device is ever touched. filter runs only the tests whose Class#name
-                       contains it, --repeat runs them n times over. --keep leaves the emulator
-                       up for the next run while you write tests, and e2e --stop stops it. While
-                       another checkout waits for an emulator, that ends it once it has been unused
-                       for 5 minutes, or after a run once the other has waited 15. A
-                       failure's screenshot, logs and results are in app/build/reports/e2e.
+                       device is ever touched. Run them here to write or debug a test or for
+                       a recording the owner asks for, and otherwise on GitHub: those for what changed with
+                       gh workflow run e2e.yml --ref <branch> -f filter=<filter>, and the full set
+                       with the run e2e label. filter runs only the tests whose Class#name
+                       contains it, or any of several names separated by commas, each of which
+                       must match a test. --repeat runs them n times over, and --shard 2/4 only the
+                       second quarter of all that, as each of GitHub's 4 runners does. --keep
+                       leaves the emulator up for the next run while you write tests, and e2e
+                       --stop stops it. While another checkout waits for an emulator, that ends
+                       it once it has been unused for 5 minutes, or after a run once the other
+                       has waited 15. A failure's screenshot, logs and results are in
+                       app/build/reports/e2e.
                        FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
                        image
   format               Apply ktlint formatting (spotlessApply)

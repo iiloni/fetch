@@ -11,10 +11,16 @@ paths:
 `./scripts/dev.sh e2e <filter>` (`scripts/e2e.py`) runs each in a new process of a cleared Fetch Dev, on an offline, headless emulator that the run
 creates, starts and removes, whatever way it ends. It needs KVM and the `android-36` `google_apis` `x86_64` system image.
 
+- **Where.** Targeted runs go to GitHub, of the branch as pushed:
+  `gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTest`. Name everything in one run, as a second one on
+  the same branch cancels the first. The emulator here is for writing or debugging a test, and for recordings
+  the owner asks for.
 - **Which to run.** Run the tests for what changed before a PR that touches the engine adapter, a page's surface or cover,
   tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these tests but does not run
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
-- **Options.** `filter` picks tests by part of their `Class#name`, and `--repeat <n>` runs them n times.
+- **Options.** `filter` picks tests by part of their `Class#name`, or by any of several such names separated by commas. A name that matches no
+  test fails the run before it builds. `--repeat <n>` runs them n times. `--shard 2/4` runs the second of four parts
+  of all that, as GitHub's runners do; without it everything runs.
 - **It builds first and then queues for the emulator**, and tests what it built: you can go on changing and building the
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.

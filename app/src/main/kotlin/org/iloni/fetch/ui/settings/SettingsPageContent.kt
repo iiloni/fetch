@@ -21,6 +21,7 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -163,7 +164,39 @@ private fun LinksPage(
             }
         }
     }
+    // Whatever the choice above: a held link can always be previewed.
+    SettingsGroup(
+        title = stringResource(R.string.settings_preview_expansion_title),
+        footer = stringResource(R.string.settings_preview_expansion_footer),
+    ) {
+        SettingsChoices {
+            PreviewExpansion.entries.forEachIndexed { index, expansion ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(expansion.titleRes),
+                    detail = stringResource(expansion.detailRes),
+                    selected = settings.previewExpansion == expansion,
+                    onSelect = { actions.onPreviewExpansion(expansion) },
+                    modifier = Modifier.testTag(previewExpansionTag(expansion)),
+                )
+            }
+        }
+    }
 }
+
+private val PreviewExpansion.titleRes: Int
+    get() =
+        when (this) {
+            PreviewExpansion.NewTab -> R.string.settings_preview_expansion_new
+            PreviewExpansion.CurrentTab -> R.string.settings_preview_expansion_current
+        }
+
+private val PreviewExpansion.detailRes: Int
+    get() =
+        when (this) {
+            PreviewExpansion.NewTab -> R.string.settings_preview_expansion_new_detail
+            PreviewExpansion.CurrentTab -> R.string.settings_preview_expansion_current_detail
+        }
 
 private val LinkPreviewMode.titleRes: Int
     get() =

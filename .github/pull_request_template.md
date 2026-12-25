@@ -17,4 +17,4 @@ checks clearly. Include manual verification where it helps assess the change. --
 ## Review notes
 
 <!-- Optional: material risks, limitations, compatibility or migration considerations,
-and screenshots/recordings for visual changes. Remove this section when it adds nothing. -->
+and screenshots/recordings only if the owner asked for them. Remove this section when it adds nothing. -->

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -74,6 +75,7 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -240,6 +242,24 @@ class BarAnchor {
     /** Read while drawing, so the bar and its stand-in trade places on the same frame. */
     var lent: Boolean by mutableStateOf(false)
 
+    /**
+     * True while something else turns into the pill, such as the address of a link preview that is kept: that shows
+     * [face] and [addressFace] on glass of its own meanwhile, as the switcher does while the pill is [lent] to it. The bar
+     * is in its place at once then, rather than sliding in.
+     */
+    var carried: Boolean by mutableStateOf(false)
+
+    /** True for as long as that is on its way across the tab strip's place, which waits for it to have passed. */
+    internal var crossing: Boolean by mutableStateOf(false)
+
+    /** The address, which [face] is without while the pill is [carried]. */
+    internal var addressFace: GraphicsLayer? = null
+
+    /** Where it is, in the root's pixels, or [Rect.Zero] while something else is in its place. */
+    internal var addressBounds: Rect by mutableStateOf(Rect.Zero)
+
+    internal val showsAddressApart: Boolean get() = carried && !lent
+
     /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
@@ -304,6 +324,16 @@ private fun Modifier.lentTo(
     anchor: BarAnchor,
     unseen: GraphicsLayer,
 ): Modifier = lentWhile(unseen) { anchor.lent }
+
+/** Has [anchor] follow the address this is on, and what stands in for the bar draw it on its own ([BarAnchor.addressFace]). */
+@Composable
+private fun Modifier.carriedApart(anchor: BarAnchor): Modifier {
+    val face = rememberGraphicsLayer()
+    SideEffect { anchor.addressFace = face }
+    DisposableEffect(anchor) { onDispose { anchor.addressBounds = Rect.Zero } }
+    return onGloballyPositioned { anchor.addressBounds = Rect(it.positionInRoot(), it.size.toSize()) }
+        .lentWhile(face) { anchor.showsAddressApart }
+}
 
 /** What this draws goes into [unseen], a layer nothing shows, while it is [lent], which is read while drawing. */
 internal fun Modifier.lentWhile(
@@ -393,7 +423,7 @@ fun BrowserBar(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hideOffset by animateDpAsState(
         if (offScreen) barHeight + spacing.pillMargin * 2 + bottomInset else 0.dp,
-        motion.pane(),
+        if (anchor?.carried == true) snap() else motion.pane(),
         label = "pillHide",
     )
     BoxWithConstraints(
@@ -482,7 +512,7 @@ fun BrowserBar(
         val stripFace = rememberGraphicsLayer()
         val stripUnseen = rememberGraphicsLayer()
         AnimatedVisibility(
-            visible = form == BarForm.OneRow && mode == BarMode.Browsing && !offScreen,
+            visible = form == BarForm.OneRow && mode == BarMode.Browsing && !offScreen && anchor?.crossing != true,
             modifier = Modifier.align(stripSide).width(strip.width),
             enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
             exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },
@@ -535,7 +565,7 @@ fun BrowserBar(
                     it.face = face
                     it.shape = shape
                 }
-                Modifier.lentTo(it, unseen)
+                Modifier.lentWhile(unseen) { it.lent || it.carried }
             } ?: Modifier
         val recordingFace = Modifier.recordingInto(face)
         // Off screen, the pill anchors nothing: a menu open over it keeps to the window's edge
@@ -734,6 +764,7 @@ fun BrowserBar(
                     } else {
                         null
                     }
+                val carries = anchor.takeIf { resting }
                 // On its way out it keeps the buttons it had: what comes in may have others.
                 val (inRow, yielding) =
                     rememberLast((rowButtons to room.yielding).takeIf { resting }) ?: (rowButtons to room.yielding)
@@ -781,6 +812,7 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
+                                    anchor = carries,
                                 )
                             }
                         }
@@ -820,6 +852,7 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
+                                    anchor = carries,
                                 )
                             }
                         }
@@ -845,6 +878,7 @@ fun BrowserBar(
                                 enabled = resting,
                                 onMenuPlace = onMenuPlace,
                                 onMorePlace = onMorePlace,
+                                anchor = carries,
                                 modifier =
                                     Modifier.width(
                                         if (target ==
@@ -1018,6 +1052,8 @@ private fun BrowsingPill(
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     /** Likewise the button for more to do with the selected text. */
     onMorePlace: ((LayoutCoordinates) -> Unit)?,
+    /** Follows the page's address; null on its way out. */
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(FetchTheme.spacing.pillHeight)) {
@@ -1040,6 +1076,7 @@ private fun BrowsingPill(
             enabled,
             onMenuPlace,
             onMorePlace,
+            anchor,
             Modifier.fillMaxSize().padding(FetchTheme.spacing.pillInset),
         )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
@@ -1139,6 +1176,8 @@ private fun BrowsingRow(
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     /** Likewise the button for more to do with the selected text. */
     onMorePlace: ((LayoutCoordinates) -> Unit)?,
+    /** Follows the page's address; null on its way out. */
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     val motion = FetchTheme.motion
@@ -1186,6 +1225,7 @@ private fun BrowsingRow(
                             hold = gestures.holdAddress.takeIf { live },
                             doubleTap = gestures.doubleTapAddress.takeIf { live },
                             tabActions = tabActions,
+                            anchor = anchor,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -1354,6 +1394,7 @@ private fun AddressButton(
     hold: GestureAction?,
     doubleTap: GestureAction?,
     tabActions: List<CustomAccessibilityAction>,
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     val inset = FetchTheme.spacing.md
@@ -1382,7 +1423,10 @@ private fun AddressButton(
                         },
                     onClick = onClick,
                 ).testTag(ADDRESS_TAG),
-    ) { Address(it, Modifier.padding(horizontal = inset)) }
+    ) {
+        val place = Modifier.padding(horizontal = inset)
+        Address(it, if (anchor != null && it === page) place.carriedApart(anchor) else place)
+    }
 }
 
 @Composable
@@ -1770,12 +1814,32 @@ internal fun TabCountBadge(
                 ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = count.toString(),
-            style = FetchTheme.typography.caption,
-            color = if (isPrivate) colors.onPrivateAccent else colors.content,
-            modifier = countModifier,
-        )
+        val motion = FetchTheme.motion
+        // A tab more is seen to arrive: its number comes up from below, as the last one goes.
+        AnimatedContent(
+            // The other mode's tabs are other tabs, not more or fewer.
+            targetState = count to isPrivate,
+            modifier = Modifier.clipToBounds(),
+            transitionSpec = {
+                val toward = if (targetState.first > initialState.first) 1 else -1
+                if (motion.reducedMotion || targetState.second != initialState.second) {
+                    fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null
+                } else {
+                    (slideInVertically(motion.bar()) { it * toward } + fadeIn(motion.quick())) togetherWith
+                        (slideOutVertically(motion.bar()) { -it * toward } + fadeOut(motion.quick())) using null
+                }
+            },
+            contentAlignment = Alignment.Center,
+            label = "tabCount",
+        ) { (shown, inPrivate) ->
+            val isStaying = transition.targetState == EnterExitState.Visible
+            Text(
+                text = shown.toString(),
+                style = FetchTheme.typography.caption,
+                color = if (inPrivate) colors.onPrivateAccent else colors.content,
+                modifier = if (isStaying) countModifier else Modifier.clearAndSetSemantics {},
+            )
+        }
     }
 }
 

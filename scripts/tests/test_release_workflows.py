@@ -151,7 +151,7 @@ class LabelTest(unittest.TestCase):
         self.e2e, self.ci = load("e2e.yml"), load("ci.yml")
 
     def runs(self, github):
-        return bool(evaluate(self.e2e["jobs"]["e2e"]["if"], github))
+        return bool(evaluate(self.e2e["jobs"]["shard"]["if"], github))
 
     def group(self, workflow, github):
         name, expression = re.fullmatch(r"(\w+-)(\$\{\{.*\}\})", workflow["concurrency"]["group"], re.DOTALL).groups()
@@ -188,12 +188,39 @@ class LabelTest(unittest.TestCase):
             self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/main")
 
     def test_a_skipped_job_does_not_have_the_name_of_a_run(self):
-        self.assertEqual(self.e2e["jobs"]["e2e"]["name"], "${{ 'e2e' || 'not asked for' }}")
+        # GitHub shows the text of the expression. Should it evaluate it one day, it is no result either.
+        self.assertEqual(
+            self.e2e["jobs"]["e2e"]["name"], "${{ needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}"
+        )
+        self.assertIn("${{", self.e2e["jobs"]["shard"]["name"])
+
+    def test_the_result_is_that_of_all_shards(self):
+        shard, result = self.e2e["jobs"]["shard"], self.e2e["jobs"]["e2e"]
+        self.assertEqual(shard["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}})
+        self.assertEqual(result["needs"], "shard")
+        # Reported whatever the shards came to, unless nobody asked for them or the run was replaced.
+        self.assertEqual(result["if"], "${{ !cancelled() && needs.shard.result != 'skipped' }}")
+        (step,) = result["steps"]
+        self.assertEqual(step["env"], {"RESULT": "${{ needs.shard.result }}"})
+        self.assertEqual(step["run"], 'test "$RESULT" = success')
+
+    def test_every_shard_runs_its_own_part_and_keeps_its_own_reports(self):
+        steps = self.e2e["jobs"]["shard"]["steps"]
+        run = next(step for step in steps if step.get("name") == "Run the tests")
+        self.assertEqual(run["env"]["SHARD"], "${{ matrix.shard }}/${{ strategy.job-total }}")
+        self.assertIn('--shard "$SHARD"', run["run"])
+        # What is typed into the form is a value, never part of the script nor an option.
+        self.assertEqual(run["env"]["FILTER"], "${{ inputs.filter }}")
+        self.assertIn(' -- ${FILTER:+"$FILTER"}', run["run"])
+        self.assertNotIn("${{", run["run"])
+        upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
+        self.assertIn("${{ matrix.shard }}", upload["with"]["name"])
 
     def test_a_pull_request_from_a_fork_gets_nothing_to_misuse(self):
         self.assertNotIn("pull_request_target", self.e2e["on"])
         self.assertEqual(self.e2e["permissions"], {"contents": "read"})
-        self.assertNotIn("permissions", self.e2e["jobs"]["e2e"])
+        for job in self.e2e["jobs"].values():
+            self.assertNotIn("permissions", job)
         self.assertNotIn("secrets", (WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
         checkout = next(step for _, step in steps(self.e2e) if step.get("uses", "").startswith("actions/checkout@"))
         self.assertIs(checkout["with"]["persist-credentials"], False)

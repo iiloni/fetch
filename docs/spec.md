@@ -265,7 +265,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
   finger lifts. Pulling back up drops it. The pull can show all tabs instead, or do nothing (see *Choices*).
-- **System back** goes back in the tab's history, then closes a tab that was opened by
+- **System back** goes back in the tab's history, then returns to the page a preview replaced, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
   springs back if the gesture is called off: a sheet or Settings draws back, the peek preview leans toward its link, a menu
@@ -349,11 +349,22 @@ A **peek preview** shows where a link leads without leaving the page:
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
 - Its controls stand outside it, where a thumb is: close, the site's host with its security state, split
-  view (Expanded tier) and open as a tab. They are a row under the window, or a column beside it on a phone held
+  view (Expanded tier) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
 - The page in it is live: it scrolls, and every link in it opens in it **(default)**.
-- **Open as tab** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
-  loading it again. **Open in split view** does the same beside the page it came from, in the Expanded tier.
+- **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
+  loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
+  view** (Expanded tier) keeps the page beside the one it came from: the window makes way for it, and the bar stays with the page
+  the link was in.
+- Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
+  does the other one, and the button and its hold are named after what each does.
+  - **A new tab** joins the others once the bar is in place: the tab count goes up, or its chip comes in, in sight
+    **(default)**.
+  - **Replacing** keeps the tab, with its place, group and pane. Back returns to the page the link was in, as it was, and
+    Forward does not lead to the preview's page again **(default)**. That page stays open out of sight, as a tab behind would, one to a
+    tab; when memory is short, it plays or records something, or the tab is closed for good, only its history is kept, and it loads again when gone back to. A
+    sign-in window and its page stay open for each other, unless one records. Both pages
+    are in the tab's own history once it has been suspended or restored, and that page then comes back at its top.
 - Close, a tap outside, Back, a drag on its controls in any direction or a pull on the page at its top dismisses
   it. The window follows the finger, and springs back if it is let go early. A dismissed preview is in no tab
   and not in History. The site itself has been visited, though:
@@ -383,14 +394,16 @@ searches for, and links other apps send, are the user's own.
   window a page opens can answer the page, as sign-ins use.
 - **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
   back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A preview that replaces such a window** is the user's own page. Back returns to the window, or, if it was done meanwhile,
+  to the page that opened it.
 - **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
   another app sent, a kept preview, or a tab that came back after a restart or being suspended. Typing an address in a
   window a page opened makes it theirs too.
 - **A window opened empty**, as sites do while they work out where to send it, is a tab once it has an address. One that has
   none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
   the web or to an app, and what a page writes into it itself is not shown.
-- **In a preview** a page's window opens in the preview itself, in place of the page, so a sign-in there cannot report back: **Open as
-  tab** first **(default)**.
+- **In a preview** a page's window opens in the preview itself, in place of the page, so a sign-in there cannot report back: **expand**
+  it first **(default)**.
 - **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
   the other site may learn the page's site, though never its address unless the page allows it **(default)**. The same goes for a
   link for a new tab inside a preview.
@@ -814,6 +827,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and
   peek previews*).
+- **When you expand a preview**: `Open in new tab` **(default)** or `Replace current tab`. Holding the expand button does
+  the other one.
 - **Theme**: `System` **(default)**, `Light` or `Dark`.
 - **Pure black**: off **(default)** or on, drawing the dark theme on true black for OLED screens. Muted
   with the Light theme; with System on a light device it can be set ahead of time.

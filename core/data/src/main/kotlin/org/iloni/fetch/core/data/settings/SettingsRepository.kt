@@ -42,6 +42,15 @@ enum class TrackingProtectionLevel { Standard, Strict }
 /** Which links open in a preview when tapped, rather than in the tab (spec: Links and peek previews). */
 enum class LinkPreviewMode { Off, OtherSites, AllLinks }
 
+/** Where a preview's page goes when it is expanded. Holding the button does the other one. */
+enum class PreviewExpansion {
+    NewTab,
+    CurrentTab,
+    ;
+
+    val other: PreviewExpansion get() = if (this == NewTab) CurrentTab else NewTab
+}
+
 data class BrowserSettings(
     val collapseStrategy: CollapseStrategy = CollapseStrategy.Center,
     val urlPillSide: UrlPillSide = UrlPillSide.Right,
@@ -67,6 +76,7 @@ data class BrowserSettings(
     /** Whether glass over a page takes a hint of the site's color; never in private tabs. */
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
+    val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
     val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     val compactBarStyle: CompactBarStyle = CompactBarStyle.OneRow,
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
@@ -106,6 +116,8 @@ interface SettingsRepository {
 
     suspend fun setLinkPreviews(mode: LinkPreviewMode)
 
+    suspend fun setPreviewExpansion(expansion: PreviewExpansion)
+
     suspend fun setExpandedBarStyle(style: ExpandedBarStyle)
 
     suspend fun setCompactBarStyle(style: CompactBarStyle)
@@ -144,6 +156,7 @@ internal class DataStoreSettingsRepository(
                     pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
+                    previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
                     compactBarStyle = prefs[COMPACT_BAR_STYLE].toEnum(defaults.compactBarStyle),
                     customBarButtons =
@@ -197,6 +210,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setLinkPreviews(mode: LinkPreviewMode) {
         store.edit { it[LINK_PREVIEWS] = mode.name }
+    }
+
+    override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
+        store.edit { it[PREVIEW_EXPANSION] = expansion.name }
     }
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
@@ -260,6 +277,7 @@ internal class DataStoreSettingsRepository(
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
+        val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
         val COMPACT_BAR_STYLE = stringPreferencesKey("compact_bar_style")
         val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")

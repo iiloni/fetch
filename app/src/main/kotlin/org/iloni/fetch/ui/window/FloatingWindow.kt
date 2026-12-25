@@ -74,13 +74,15 @@ internal class FloatingWindow(
 
     private class Exit(
         val from: FloatingPose,
-        val to: Rect,
+        to: Rect,
         /** It fills [to] rather than going back there. */
         val fills: Boolean,
         /** It goes into something the user sees, solid until it is nearly there. */
         val lands: Boolean,
         val progress: Animatable<Float, AnimationVector1D> = Animatable(0f),
-    )
+    ) {
+        var to by mutableStateOf(to)
+    }
 
     private var exit by mutableStateOf<Exit?>(null)
 
@@ -95,6 +97,9 @@ internal class FloatingWindow(
     /** How far it is from its place at rest to the one it [fills][fill]. */
     val fillFraction: Float
         get() = exit?.takeIf { it.fills && it.to != it.from.bounds && !motion.reducedMotion }?.progress?.value ?: 0f
+
+    /** Likewise, as time goes: also for one that stays where it is and only fades. For what comes in along with it. */
+    val fillProgress: Float get() = exit?.takeIf { it.fills }?.progress?.value ?: 0f
 
     /** Whether it is in its place, with nothing moving it. */
     val isAtRest: Boolean
@@ -234,6 +239,11 @@ internal class FloatingWindow(
     ) {
         val from = pose
         start(Exit(from, place ?: from.bounds, true, lands = true, Animatable(if (atOnce) 1f else 0f)))
+    }
+
+    /** The place it opens to has become [place], as in a fold: it goes on to that from where it is. */
+    fun refill(place: Rect) {
+        exit?.takeIf { it.fills && it.to != it.from.bounds }?.to = place
     }
 
     /** With reduced motion it stays where it is: it goes by fading alone. */

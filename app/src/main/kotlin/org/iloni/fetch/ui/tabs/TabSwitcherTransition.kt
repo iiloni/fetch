@@ -954,10 +954,10 @@ internal fun NavigationStandIn(
 }
 
 /**
- * Fills the switcher, with what is inside at [bounds], or nowhere without any: placed at no size, a picture that is
+ * Fills what holds it, with what is inside at [bounds], or nowhere without any: placed at no size, a picture that is
  * drawn unclipped would still show in the corner.
  */
-private fun Modifier.standsAt(bounds: () -> Rect?): Modifier =
+internal fun Modifier.standsAt(bounds: () -> Rect?): Modifier =
     layout { measurable, constraints ->
         val shown = bounds()
         val at = shown ?: Rect.Zero
