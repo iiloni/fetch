@@ -1,0 +1,114 @@
+# Pull requests and CI
+
+How a change gets from a branch into `main`. [The agent guide](../AGENTS.md) has the short version, and what the owner's words
+mean.
+
+## Checks
+
+Fetch's [CI workflow](../.github/workflows/ci.yml) runs `./scripts/dev.sh check` on every push to a pull request and to `main`: brand
+validation, launcher icon drift, the scripts' tests (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit
+tests and `assembleDevDebug`. It also compiles the end-to-end tests, and downloads what only release builds need, so that `main`'s CI
+caches it for them.
+
+Its gate job ([`scripts/ci-validation.sh`](../scripts/ci-validation.sh)) reports the result under one of two names:
+
+| Check | When | What it means |
+| --- | --- | --- |
+| `checks before approval` | The PR has no `merge on pass` | The result of `check`. Red means that something failed |
+| `validation` | `merge on pass` is on, and on `main` | Merging needs it. It passes when `check` did and the approval still holds for the tested commit |
+
+Removing `merge on pass` fails `validation` until the next push or approval. A documentation-only change runs the same checks
+and needs the same approval.
+
+`main` has a **PR Checks** ruleset without any bypass: changes reach it only through a pull request, squash is the only merge
+method, `validation` is required, and `main` can be neither force-pushed nor deleted. No approving review is required, and a branch need not be up
+to date. Auto-merge is off, so whoever finishes the PR merges it.
+
+## Labels
+
+Add a small set of existing descriptive labels while opening the draft. Do not create labels.
+
+| Label | Use for |
+| --- | --- |
+| `enhancement` | New features or improvements |
+| `bug` | Fixing defects |
+| `documentation` | Documentation changes |
+| `accessibility` | Accessibility improvements or fixes |
+| `maintenance` | CI, build tooling, dependencies, refactoring, test infrastructure |
+
+Label edits neither restart CI nor authorize merging. Only three labels start anything:
+
+| Label | What it does | Who adds it |
+| --- | --- | --- |
+| `run e2e` | Runs the full end-to-end set on GitHub. Tests only; it never permits merging | Agents may, without merge approval |
+| `merge on pass` | Records the owner's approval of functionality and design, and authorizes merging once `validation` passes | Only after that approval |
+| `ai review` | Requests a repo-level AI review ([AI code review](ai-reviews.md)) | Only when the owner asks |
+
+## The pull request
+
+- New features and code fixes use a draft PR targeting `main` unless the user explicitly requests a different workflow. Read-only questions need none.
+- Work in the assigned checkout; if it is on `main`, create a feature branch there. Rename a worktree placeholder branch
+  (`t3/<id>`) to `<type>/<short-description>`, with the Conventional Commit type as prefix, before opening the PR, so that CI runs once
+  against the final name.
+- Commit and push reviewable changes, open the draft and include its link in progress updates. Reuse an existing PR for the
+  branch rather than creating a duplicate. Assign it to its creator (`gh pr create --assignee @me`).
+- The title is a Conventional Commit with the issue key as a suffix: `feat(bar): floating pill states (FET-12)`.
+
+Write the body in [the template](../.github/pull_request_template.md)'s sections, for a reviewer who has not seen the conversation, also when creating
+the PR through a CLI or API. Remove the template's comments and omit empty review notes.
+
+- **Change** leads with what the change enables.
+- **Try it** has at most five things to check, where to find each, and what the owner has to decide. With nothing to see, it
+  says "Nothing to see; approve on the checks."
+- **Validation** has what you actually ran and its results.
+- **Review notes** has material risks.
+
+## From draft to merge
+
+1. **Iterate on the draft** without `merge on pass`. Run the unit tests for what changed, and
+   [targeted end-to-end tests](rules/e2e.md) where the change calls for them.
+2. **Ask for the full end-to-end set** only when targeted tests cannot give enough coverage (a GeckoView bump, or changes to the
+   engine adapter, page surfaces or the test infrastructure that reach every page), or when the user asks for it:
+
+   ```bash
+   gh pr edit <number> --add-label 'run e2e'
+   gh pr edit <number> --remove-label 'run e2e'
+   ```
+
+   It runs at once and on every later push while the label stays. When it has finished, inspect the results and remove the
+   label, unless upcoming commits need another full run. It is not required for merging, `merge on pass` does not start it, and the
+   PR stays a draft until it is approved.
+3. **Once functionality and design are approved**, mark the PR ready, add the label and watch CI:
+
+   ```bash
+   gh pr ready <number>
+   gh pr edit <number> --add-label 'merge on pass'
+   ```
+
+   Fix failures with the label left in place. If a fix changes the approved functionality or design, return the PR to draft,
+   remove the label and obtain renewed approval.
+4. **When `validation` passes**, look at what reached `main` since the branch last included it, then merge:
+
+   ```bash
+   git fetch origin main
+   git diff --stat HEAD...origin/main
+   gh pr merge <number> --squash --subject "<PR title with its key>"
+   ```
+
+   If none of it touches your files or behavior, merge as it is. Otherwise merge `main` into the branch, reconcile, run the
+   tests of what both changed and push.
+5. **Verify that the PR is merged**, fast-forward the primary checkout's `main` and remove the worktree
+   (`./scripts/worktree.sh self-remove -y`). Opening a PR alone does not complete the task.
+
+Do not watch `main`'s CI afterwards, and do not fix a failure that comes from `main` inside an unrelated PR; report it instead.
+
+## End-to-end tests on GitHub
+
+[`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on pushes to `main` (documentation and `branding/` aside), on pull requests with
+the `run e2e` label, and by hand for any branch (`gh workflow run e2e.yml --ref <branch>`). It is not a required check.
+Four runners share the tests, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
+
+## Other workflows
+
+Releases are in [releases.md](releases.md). The weekly GeckoView and Dark Reader bumps, and the rules for changing any workflow, are in
+[rules/ci-releases.md](rules/ci-releases.md).

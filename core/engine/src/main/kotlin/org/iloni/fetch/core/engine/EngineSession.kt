@@ -83,7 +83,8 @@ interface EngineSession : AutoCloseable {
 
     /**
      * Whether a link that asks for a new window gets one while the page is on screen, which the engine loads
-     * itself ([EngineEvent.OpenInNewTab.session]); not at first. Otherwise the engine only tells of the link.
+     * itself ([EngineEvent.OpenInNewTab.session]); not at first. Otherwise the engine only tells of the link,
+     * and refuses a window without an address.
      */
     fun setOpensWindows(opens: Boolean)
 
@@ -302,6 +303,12 @@ data class EngineSessionState(
      * it. It stays true from page to page: the engine keeps the old one up until the next paints.
      */
     val hasPainted: Boolean = false,
+    /**
+     * The page has asked to be closed (`window.close()`), and stays asked. The engine allows that to a window a
+     * page opened, but also to any session with nothing before the page in its history, whoever opened it: the
+     * app has to know which it is.
+     */
+    val isCloseRequested: Boolean = false,
 ) {
     /** Nothing has been loaded, or only `about:blank`: the app shows its own new tab content. */
     val isBlank: Boolean get() = url.isEmpty() || url == ABOUT_BLANK
@@ -346,7 +353,8 @@ sealed interface EngineEvent {
 
     /**
      * The user followed a link meant for a new window (`target="_blank"`), or a script opened one as they
-     * touched the page. It belongs in a new tab beside this one, in the same browsing mode.
+     * touched the page. It belongs in a new tab beside this one, in the same browsing mode. A window that was
+     * opened empty is told of once its page has sent it somewhere.
      */
     data class OpenInNewTab(
         val url: String,

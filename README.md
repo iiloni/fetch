@@ -61,7 +61,8 @@ and Credential Manager. Bitwarden needs a one-time step to trust Fetch with pass
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) for conventions and the pull request workflow. Commits follow
+Read [AGENTS.md](AGENTS.md) for conventions, [the code maps](docs/code/README.md) for where each feature
+lives, and [Pull requests and CI](docs/ci.md) for how changes get merged. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org/).
 
 ## License

@@ -279,7 +279,14 @@ gesture that has scrolled a list never goes on to move the sheet, so reaching th
 not close it, and only pulling again from there does. Letting go tells the host at once, which frees
 the page, while the sheet finishes its way out on `sheet` from the finger's speed. The host's own
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
-springs back on the same spring.
+springs back on the same spring. A window at the side (ADR 0003) can also be pushed out over its side, which parks it (`EdgePark`)
+rather than dismissing it. It goes and comes on `pane`, as an overshoot would pull its handle off the screen's edge, and
+how far out it is is a share of the way, which holds across a fold. The handle comes out from under the window as a push begins,
+and is joined to its edge from there on, so one motion takes both and no gap opens between them. The window is parked right
+at the screen's edge, where it fades with its shadow over the last 8 dp. It keeps the system's Back gesture off its own height of the edge, where a pull starts;
+Android allows 200 dp of that, one reason it is short. The lists' rows keep sideways drags from it
+(`keepsSidewaysDrags`, in `libraryTile`), whether or not one has a use for them: a swipe that deletes in one list must not move another. It
+comes in over 160 dp from its side as it fades in, and only fades with reduced motion.
 
 **Settings goes back into the bar.** Its dock stands where the bar does, so a swipe that closes it (`SettingsSwipe`, on the
 sheets' `SwipeAway`) leaves the dock there and takes only the page: off the browser as a rounded card with a new tab page's
@@ -309,7 +316,7 @@ has got, on Material's decelerating curve: surfaces answer the first move and th
 gesture called off springs back on `quick`. One that goes through leaves the preview where it is, so
 the surface's own exit goes on from there rather than starting over; and one whose surface has gone
 meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown. Sheets shrink to
-92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
+92% toward the bottom edge, or their side's, and menus go back to where they grew from (`rememberFetchPopover`'s
 `back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
 switcher takes 40% of its zoom, which shows where it leads with the grid still in sight, and settles
 on `pane` when called off; its selection's bar goes 40% of the way back into the dock. A page shifts by up to 24 dp and draws back into the card a swipe between
