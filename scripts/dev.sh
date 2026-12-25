@@ -720,16 +720,18 @@ Usage: ./scripts/dev.sh <command>
                        --target (or ANDROID_SERIAL) picks another: a serial, or an unambiguous
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
-  e2e [--keep] [--repeat <n>] [filter]
+  e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]
                        End-to-end tests (app/src/androidTest); locally only those for what changed,
                        as the full set runs on GitHub (the run e2e label): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. filter runs only the tests whose Class#name
-                       contains it, --repeat runs them n times over. --keep leaves the emulator
-                       up for the next run while you write tests, and e2e --stop stops it. While
-                       another checkout waits for an emulator, that ends it once it has been unused
-                       for 5 minutes, or after a run once the other has waited 15. A
-                       failure's screenshot, logs and results are in app/build/reports/e2e.
+                       contains it, --repeat runs them n times over, and --shard 2/4 only the
+                       second quarter of all that, as each of GitHub's 4 runners does. --keep
+                       leaves the emulator up for the next run while you write tests, and e2e
+                       --stop stops it. While another checkout waits for an emulator, that ends
+                       it once it has been unused for 5 minutes, or after a run once the other
+                       has waited 15. A failure's screenshot, logs and results are in
+                       app/build/reports/e2e.
                        FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
                        image
   format               Apply ktlint formatting (spotlessApply)
