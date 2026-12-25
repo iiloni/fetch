@@ -47,8 +47,14 @@ class SignInWindowTest {
     /** Sites open the window at the tap, while they may, and ask their server where to send it. */
     @Test
     fun aWindowThatIsOpenedEmptyDoesTheSame() {
-        for (address in listOf("", "about:blank")) {
-            fetch.open(page("const w = window.open('$address'); setTimeout(() => w.location = '$start', 1000)"))
+        val ways =
+            listOf(
+                "window.open('').location = '$start'",
+                "const w = window.open(''); setTimeout(() => w.location = '$start', 1000)",
+                "const w = window.open('about:blank'); setTimeout(() => w.location = '$start', 1000)",
+            )
+        for (way in ways) {
+            fetch.open(page(way))
             signIn()
             assertReturned()
         }
