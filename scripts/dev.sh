@@ -554,6 +554,8 @@ e2e() {
     python3 -I "$repo_root/scripts/e2e.py" check "$@"
     for argument; do
         case $argument in
+            # What follows is a filter, whatever it looks like.
+            --) break ;;
             -h | --help) return ;;
             --stop)
                 # Light, but not while a run in this checkout is using the emulator.

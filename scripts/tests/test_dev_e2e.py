@@ -364,9 +364,19 @@ class EndToEndTest(unittest.TestCase):
             with self.subTest(arguments):
                 result = self.e2e(*arguments)
                 self.assertEqual(result.returncode, 1)
-                self.assertIn("No test matches 'tow'. There are:", result.stderr)
+                self.assertIn("No test matches 'tow'. The sources have:", result.stderr)
                 self.assertFalse(self.turn.exists())
                 self.assertEqual((self.log("gradle.log"), self.log("emulator.log")), ([], []))
+
+    def test_a_filter_that_looks_like_an_option_is_no_quiet_pass(self):
+        self.sources("one", "two")
+        for name in ("--help", "-h", "--stop"):
+            with self.subTest(name):
+                result = self.e2e("--shard", "1/4", "--", name)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"No test matches '{name}'", result.stderr)
+        self.assertIn("1 of 1 passed.", self.e2e("--", "one").stdout)
+        self.assertIn("2 of 2 passed.", self.e2e("--").stdout)
 
     def sources(self, *tests: str):
         """Has the checkout's sources name these tests of PageTest."""

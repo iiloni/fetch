@@ -596,19 +596,19 @@ def tests_in_sources() -> list[str]:
     return tests
 
 
-def matching(tests: list[str], names: list[str]) -> list[str]:
+def matching(tests: list[str], names: list[str], origin: str = "There are") -> list[str]:
     """Those of [tests] that any of [names] is part of, or all without names. Each name has to match one."""
     unknown = [name for name in names if not any(name.lower() in test.lower() for test in tests)]
     if unknown:
         listed = "\n".join(f"  {test}" for test in tests)
-        raise Failure(f"No test matches {' or '.join(map(repr, unknown))}. There are:\n{listed}")
+        raise Failure(f"No test matches {' or '.join(map(repr, unknown))}. {origin}:\n{listed}")
     return [test for test in tests if not names or any(name.lower() in test.lower() for name in names)]
 
 
 def matching_in_sources(names: list[str]) -> list[str]:
     """As [matching], before there is a build. Sources without any test leave it to the build's own list."""
     tests = tests_in_sources()
-    return matching(tests, names) if tests else []
+    return matching(tests, names, "The sources have") if tests else []
 
 
 def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[tuple[int, str]]:
