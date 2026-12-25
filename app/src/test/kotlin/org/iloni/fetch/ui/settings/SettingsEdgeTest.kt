@@ -135,6 +135,7 @@ class SettingsEdgeTest {
                                 {},
                                 {},
                                 {},
+                                {},
                                 { _, _ -> },
                                 {},
                                 {},

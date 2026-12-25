@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchPageBottomEdge
 
@@ -28,7 +29,7 @@ import org.iloni.fetch.core.design.fetchPageBottomEdge
  * The glass the page scrolls under at the bottom of the screen, behind the full bar in either
  * tier: solid along the edge, easing out to clear halfway up the bar, so none of the page above
  * the bar is under it, in the page's own colors ([fetchPageBottomEdge], where [pageColor] is the
- * color at the bottom of the page once known). It is as wide as the window and fades with [visible],
+ * color at the bottom of the page once known). [barHeight] is the full bar's, one row or two. It is as wide as the window and fades with [visible],
  * which the screen turns off for every other form of the bar and whatever covers the page.
  *
  * It also waits while the tab switcher has the bar's pill ([BarAnchor.lent]), so it fades in once
@@ -41,6 +42,7 @@ import org.iloni.fetch.core.design.fetchPageBottomEdge
 internal fun BarEdge(
     visible: Boolean,
     anchor: BarAnchor,
+    barHeight: () -> Dp,
     modifier: Modifier = Modifier,
     pageColor: Color? = null,
 ) {
@@ -65,7 +67,7 @@ internal fun BarEdge(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(inset + spacing.pillMargin + spacing.pillHeight / 2)
+                .height(inset + spacing.pillMargin + barHeight() / 2)
                 .fetchPageBottomEdge(FetchTheme.glass) { color.value }
                 .testTag(BAR_EDGE_TAG),
         )

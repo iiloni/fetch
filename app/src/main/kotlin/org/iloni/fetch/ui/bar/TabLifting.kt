@@ -66,7 +66,7 @@ interface TabLift {
 /**
  * Press and hold on a chip of the strip lifts its tab out ([TabLift]). It watches ahead of everything
  * else in the strip and takes the touch over only once the hold is up, so taps, the list's scroll
- * and the swipe up stay as they are, and none of them answers a touch that lifted a tab. [inset] is
+ * and the swipe up stay as they are, and none of them answers a touch that lifted a tab. [side] and [top] are
  * around the list in the strip, [gap] is the end of every entry's room in it, and chips under the New tab button, in the last [endZone], do not count.
  */
 @Composable
@@ -74,7 +74,8 @@ internal fun Modifier.tabLifting(
     lift: TabLift?,
     list: LazyListState,
     tabs: List<TabStripItem>,
-    inset: Dp,
+    side: Dp,
+    top: Dp,
     endZone: Dp,
     gap: Dp,
     enabled: Boolean,
@@ -84,10 +85,10 @@ internal fun Modifier.tabLifting(
     val direction = LocalLayoutDirection.current
     if (lift == null || !enabled) return this
     return onPlaced { place.coordinates = it }
-        .pointerInput(lift, list, inset, endZone, gap, direction) {
+        .pointerInput(lift, list, side, top, endZone, gap, direction) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val chips = StripChips(list, inset.toPx(), endZone.toPx(), gap.toPx(), direction)
+                val chips = StripChips(list, side.toPx(), top.toPx(), endZone.toPx(), gap.toPx(), direction)
                 val held = chips.at(down.position, size) ?: return@awaitEachGesture
                 val slop = viewConfiguration.touchSlop
                 // Null once the hold is up; anything else is a tap, a scroll or a swipe.
@@ -136,7 +137,8 @@ internal fun Modifier.tabLifting(
 /** Where the chips of the strip are in it. */
 private class StripChips(
     private val list: LazyListState,
-    private val inset: Float,
+    private val side: Float,
+    private val top: Float,
     private val endZone: Float,
     private val gap: Float,
     private val direction: LayoutDirection,
@@ -146,7 +148,7 @@ private class StripChips(
         position: Offset,
         size: IntSize,
     ): String? {
-        val fromStart = (if (direction == LayoutDirection.Ltr) position.x else size.width - position.x) - inset
+        val fromStart = (if (direction == LayoutDirection.Ltr) position.x else size.width - position.x) - side
         if (fromStart < 0f || fromStart > room(size)) return null
         val item =
             list.layoutInfo.visibleItemsInfo.firstOrNull {
@@ -162,8 +164,8 @@ private class StripChips(
         val item = item(id) ?: return null
         val width = (item.size - gap).coerceAtLeast(0f)
         val left =
-            if (direction == LayoutDirection.Ltr) inset + item.offset else size.width - inset - item.offset - width
-        return Rect(left, inset, left + width, size.height - inset)
+            if (direction == LayoutDirection.Ltr) side + item.offset else size.width - side - item.offset - width
+        return Rect(left, top, left + width, size.height - top)
     }
 
     /** Up to a [gap] short of whole, as rounding leaves some, is whole: the strip's feather only starts there. */
@@ -178,7 +180,7 @@ private class StripChips(
     private fun item(id: String) = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
 
     /** How much of the strip is clear of the New tab button. */
-    private fun room(size: IntSize) = size.width - inset * 2 - endZone
+    private fun room(size: IntSize) = size.width - side * 2 - endZone
 }
 
 private class StripLiftedChip(

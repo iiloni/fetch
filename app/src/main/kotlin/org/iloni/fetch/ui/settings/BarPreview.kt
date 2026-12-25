@@ -43,6 +43,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassState
@@ -59,6 +60,7 @@ import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.bar.barForm
 
 /**
  * The browser's own bar in [tier], over a sketch of a page, as [settings] and the [buttons] being
@@ -129,16 +131,20 @@ internal fun BarPreview(
     }
 }
 
-/** The width [tier]'s bar is previewed at: the window's if it is of that tier, or else a usual one. */
+/**
+ * The width a bar of this [form] is previewed at in [tier]: the window's if it is of that tier, or else a usual one.
+ * A phone's two rows are never seen on its side, so there it is the width of the phone upright.
+ */
 @Composable
 internal fun barPreviewWidth(
     tier: LayoutTier,
+    form: BarForm,
     isWindowTier: Boolean,
 ): Dp {
+    val size = LocalWindowInfo.current.containerSize
     val window =
         with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
+            (if (form == BarForm.PhoneCard) minOf(size.width, size.height) else size.width).toDp()
         }
     return when {
         isWindowTier && window > 0.dp -> window
@@ -165,7 +171,7 @@ private fun SampleBar(
         mode = BarMode.Browsing,
         strategy = settings.collapseStrategy,
         side = settings.urlPillSide,
-        style = settings.expandedBarStyle,
+        form = settings.barForm(tier),
         page =
             PageChrome(
                 label = AddressLabel.Host(SAMPLE_HOST),
