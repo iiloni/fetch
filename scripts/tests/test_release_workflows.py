@@ -212,6 +212,19 @@ class LabelTest(unittest.TestCase):
         for each in (step, run):
             self.assertIn('--repeat "$REPEAT" -- ${FILTER:+"$FILTER"}', each["run"])
 
+    def test_the_upgrade_test_runs_only_when_asked_for_by_hand(self):
+        asked = self.e2e["on"]["workflow_dispatch"]["inputs"]["ublock_upgrade"]
+        self.assertEqual((asked["type"], asked["default"]), ("boolean", False))
+        given = []
+        for name, job in self.e2e["jobs"].items():
+            for step in job["steps"]:
+                if "--ublock-upgrade" in step.get("run", ""):
+                    given.append(name)
+                    # Empty without the input, which only a run by hand has.
+                    self.assertEqual(step["env"]["UPGRADE"], "${{ inputs.ublock_upgrade && 'yes' || '' }}")
+                    self.assertIn(" ${UPGRADE:+--ublock-upgrade} ", step["run"])
+        self.assertEqual(given, ["plan", "shard"])
+
     def test_a_skipped_job_does_not_have_the_name_of_a_run(self):
         # GitHub shows the text of the expression. Should it evaluate it one day, it is no result either.
         name = self.e2e["jobs"]["e2e"]["name"]
