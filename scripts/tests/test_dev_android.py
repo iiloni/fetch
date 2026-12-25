@@ -486,7 +486,9 @@ class OneShotTests:
                 result = self.h.run("android", *self.flags, FAKE_INSTALL_REFUSED="1", FAKE_ADB_HELP=text)
 
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", result.stdout + result.stderr)
+                # A plain install's output is not captured, so it stays on stderr.
+                output = result.stderr if version == "later" else result.stdout
+                self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", output)
                 self.assertEqual(len(self.adb_calls(" install ")), 1)
                 self.assertEqual(self.adb_calls("am start"), [])
 
