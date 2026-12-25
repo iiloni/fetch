@@ -1,36 +1,46 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
@@ -43,19 +53,38 @@ import org.iloni.fetch.ui.drawSheetBack
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
+import org.iloni.fetch.ui.movedBy
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSwipeAway
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
 import org.iloni.fetch.ui.swipeToDismiss
+import org.iloni.fetch.ui.window.ParkHandle
+import org.iloni.fetch.ui.window.inner
+import org.iloni.fetch.ui.window.movedBy
+import org.iloni.fetch.ui.window.outward
+import org.iloni.fetch.ui.window.parkedAway
+import org.iloni.fetch.ui.window.parkingRoom
+import org.iloni.fetch.ui.window.parksSideways
+import org.iloni.fetch.ui.window.rememberEdgePark
+import org.iloni.fetch.ui.window.sideWindowSize
+import kotlin.math.roundToInt
 
 /** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings). */
 enum class LibrarySheet { Bookmarks, History, Downloads, Site }
 
 /**
- * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, on
- * the sheet spring, a tap outside or a swipe up or down ([SwipeAway]) dismissing it, and drawn back
- * by a Back gesture ([back]), which its owner handles. Opening a
+ * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, or, where it [floats],
+ * as a window at a [side] between the status bar and the [barRoom] the browser's bar takes, with the page in sight
+ * beside it. It comes on the sheet spring, and a tap outside or a swipe up or down ([SwipeAway]) dismisses it,
+ * while a Back gesture ([back]), which its owner handles, draws it back.
+ *
+ * A window pushed out over its side is [parked] ([EdgePark]): it stays as it is out there, a handle at the edge
+ * pulls it back in, and what is under it is in use meanwhile. [onPark] is told of either. The handle keeps out of the
+ * way while it is not [handleShown].
+ *
+ * Going from one layout to the other, as a fold
+ * does, only lays it out anew: what it shows stays, and so does its being parked. Opening a
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site], and closes when that tab no longer shows one. [isPrivate] is
@@ -78,9 +107,14 @@ fun LibrarySheetHost(
     takesBack: Boolean = true,
     searchReady: Boolean = false,
     quiet: Boolean = false,
+    side: UrlPillSide = UrlPillSide.Right,
+    floats: Boolean = false,
+    barRoom: Dp = 0.dp,
+    parked: Boolean = false,
+    onPark: (Boolean) -> Unit = {},
+    handleShown: Boolean = true,
 ) {
     val motion = FetchTheme.motion
-    val spacing = FetchTheme.spacing
     val haptics = FetchTheme.haptics
     // The sheet that was open, so it keeps its content while it slides away.
     val shown = remember { LastSheet() }
@@ -90,97 +124,135 @@ fun LibrarySheetHost(
     val siteGone = sheet == LibrarySheet.Site && site == null
     LaunchedEffect(siteGone) { if (siteGone) dismiss() }
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
+    val park = rememberEdgePark(parked, open = sheet != null, side = side, floats = floats, onPark = onPark)
+    // A finger that has it across a fold no longer has the sheet it took.
+    LaunchedEffect(floats) { swipe.drop() }
     LaunchedEffect(sheet) {
         if (sheet != null) {
-            if (!quiet) haptics.sheetOpen()
+            if (!quiet && !parked) haptics.sheetOpen()
             swipe.reopen()
         }
     }
 
+    val sideTravel = with(LocalDensity.current) { (SIDE_TRAVEL * side.outward).roundToPx() }
     Box(modifier.fillMaxSize()) {
-        if (sheet != null) DismissScrim(onDismiss, Modifier.testTag(LIBRARY_SCRIM_TAG))
+        if (sheet != null && !parked) DismissScrim(onDismiss, Modifier.testTag(LIBRARY_SCRIM_TAG))
         AnimatedVisibility(
             visible = sheet != null || swipe.isLeaving,
             modifier = Modifier.fillMaxSize(),
-            enter = fadeIn(motion.quick()) + slideInVertically(motion.sheet()) { it / 3 },
+            enter =
+                fadeIn(motion.quick()) +
+                    when {
+                        !floats -> slideInVertically(motion.sheet()) { it / 3 }
+                        motion.reducedMotion -> EnterTransition.None
+                        else -> slideInHorizontally(motion.sheet()) { sideTravel }
+                    },
             exit =
-                if (swipe.ownsExit) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(motion.quick()) + slideOutVertically(motion.sheet()) { it / 3 }
+                when {
+                    swipe.ownsExit -> {
+                        ExitTransition.None
+                    }
+
+                    else -> {
+                        fadeOut(motion.quick()) +
+                            when {
+                                !floats -> slideOutVertically(motion.sheet()) { it / 3 }
+                                motion.reducedMotion -> ExitTransition.None
+                                else -> slideOutHorizontally(motion.sheet()) { sideTravel }
+                            }
+                    }
                 },
         ) {
-            DisposableEffect(swipe) { onDispose { swipe.reset() } }
+            DisposableEffect(swipe, park) {
+                onDispose {
+                    swipe.reset()
+                    park.reset()
+                }
+            }
             BackPreviewSurface(back, open = sheet != null)
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         // As large as the screen, so the fading layer never cuts the glass's shadow.
-                        .graphicsLayer { drawSheetBack(back, motion, alpha = swipe.alpha) }
-                        .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-                        .padding(horizontal = spacing.sm, vertical = spacing.pillMargin),
-                contentAlignment = Alignment.BottomCenter,
+                        .graphicsLayer { drawSheetBack(back, motion, swipe.alpha, if (floats) side.outward else 0f) }
+                        .parkingRoom(park)
+                        .then(if (floats) Modifier.windowRoom(barRoom) else Modifier.sheetRoom()),
+                contentAlignment =
+                    when {
+                        !floats -> Alignment.BottomCenter
+                        side == UrlPillSide.Left -> AbsoluteAlignment.BottomLeft
+                        else -> AbsoluteAlignment.BottomRight
+                    },
             ) {
+                // The site's is as tall as its controls, unlike the lists: the page stays in sight.
+                val wraps = shown.sheet == LibrarySheet.Site
+                val size = if (floats) Modifier.sideWindowSize(wraps) else Modifier.sheetSize(wraps)
                 val sheetModifier =
-                    Modifier
-                        .widthIn(max = SHEET_MAX_WIDTH)
-                        .fillMaxWidth()
-                        .fillMaxHeight(SHEET_HEIGHT_FRACTION)
+                    size
                         .swipeToDismiss(swipe)
+                        .parksSideways(park)
                         .consumeTaps()
-                KeyboardPrivacy(isPrivate) {
-                    when (shown.sheet) {
-                        LibrarySheet.Bookmarks -> {
-                            BookmarksSheet(
-                                bookmarks = library.bookmarks,
-                                shortcuts = shortcuts,
-                                onOpen = onOpen,
-                                modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
-                                takesBack = takesBack && sheet == LibrarySheet.Bookmarks,
-                                searchReady = searchReady && sheet == LibrarySheet.Bookmarks,
-                            )
-                        }
+                // Around the sheet, so the handle rides on its edge.
+                Box(Modifier.movedBy(swipe).movedBy(park)) {
+                    shown.sheet?.let {
+                        ParkHandle(
+                            action = it.action,
+                            park = park,
+                            side = side,
+                            shown = handleShown && sheet != null,
+                            onPull = { onPark(false) },
+                            onClose = onDismiss,
+                            modifier = Modifier.align(side.inner),
+                            swipeModifier = Modifier.swipeToDismiss(swipe),
+                        )
+                    }
+                    Box(Modifier.parkedAway(parked && sheet != null).fetchGlassFade { park.alpha }) {
+                        KeyboardPrivacy(isPrivate) {
+                            when (shown.sheet) {
+                                LibrarySheet.Bookmarks -> {
+                                    BookmarksSheet(
+                                        bookmarks = library.bookmarks,
+                                        shortcuts = shortcuts,
+                                        onOpen = onOpen,
+                                        modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
+                                        takesBack = takesBack && !parked && sheet == LibrarySheet.Bookmarks,
+                                        searchReady = searchReady && sheet == LibrarySheet.Bookmarks,
+                                    )
+                                }
 
-                        LibrarySheet.History -> {
-                            HistorySheet(
-                                history = library.history,
-                                cleaner = library.cleaner,
-                                onOpen = onOpen,
-                                modifier = sheetModifier.testTag(HISTORY_SHEET_TAG),
-                                searchReady = searchReady && sheet == LibrarySheet.History,
-                            )
-                        }
+                                LibrarySheet.History -> {
+                                    HistorySheet(
+                                        history = library.history,
+                                        cleaner = library.cleaner,
+                                        onOpen = onOpen,
+                                        modifier = sheetModifier.testTag(HISTORY_SHEET_TAG),
+                                        searchReady = searchReady && sheet == LibrarySheet.History,
+                                    )
+                                }
 
-                        LibrarySheet.Downloads -> {
-                            if (downloads != null) {
-                                DownloadsSheet(
-                                    downloads = downloads,
-                                    modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
-                                )
+                                LibrarySheet.Downloads -> {
+                                    if (downloads != null) {
+                                        DownloadsSheet(
+                                            downloads = downloads,
+                                            modifier = sheetModifier.testTag(DOWNLOADS_SHEET_TAG),
+                                        )
+                                    }
+                                }
+
+                                LibrarySheet.Site -> {
+                                    shown.site?.let {
+                                        SiteSheet(
+                                            site = it,
+                                            modifier = sheetModifier.testTag(SITE_SHEET_TAG),
+                                        )
+                                    }
+                                }
+
+                                null -> {
+                                    Unit
+                                }
                             }
-                        }
-
-                        LibrarySheet.Site -> {
-                            shown.site?.let {
-                                SiteSheet(
-                                    site = it,
-                                    // As tall as its controls, unlike the lists: the page stays in sight.
-                                    modifier =
-                                        Modifier
-                                            .widthIn(max = SHEET_MAX_WIDTH)
-                                            .fillMaxWidth()
-                                            .fillMaxHeight(SHEET_HEIGHT_FRACTION)
-                                            .wrapContentHeight(Alignment.Bottom)
-                                            .swipeToDismiss(swipe)
-                                            .consumeTaps()
-                                            .testTag(SITE_SHEET_TAG),
-                                )
-                            }
-                        }
-
-                        null -> {
-                            Unit
                         }
                     }
                 }
@@ -188,6 +260,45 @@ fun LibrarySheetHost(
         }
     }
 }
+
+/** The room a window at the side has: under the status bar and above the browser's bar, or above the keyboard. */
+@Composable
+private fun Modifier.windowRoom(barRoom: Dp): Modifier {
+    val margin = FetchTheme.spacing.pillMargin
+    val gutter = FetchTheme.spacing.gutter
+    return windowInsetsPadding(
+        WindowInsets.systemBars
+            .union(WindowInsets.displayCutout)
+            .add(WindowInsets(bottom = barRoom))
+            .union(WindowInsets.ime.add(WindowInsets(bottom = margin))),
+        // In line with the bar.
+    ).padding(start = gutter, top = margin, end = gutter)
+}
+
+/** The room a sheet at the bottom has, over the bar. */
+@Composable
+private fun Modifier.sheetRoom(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
+        .padding(horizontal = FetchTheme.spacing.sm, vertical = FetchTheme.spacing.pillMargin)
+
+/** The size of a sheet at the bottom, or, if it [wraps] its content, the most of it. */
+private fun Modifier.sheetSize(wraps: Boolean): Modifier =
+    layout { measurable, constraints ->
+        val width = constraints.maxWidth.coerceAtMost(SHEET_MAX_WIDTH.roundToPx())
+        val height = (constraints.maxHeight * SHEET_HEIGHT_FRACTION).roundToInt()
+        val sheet = measurable.measure(Constraints(width, width, if (wraps) 0 else height, height))
+        layout(sheet.width, sheet.height) { sheet.place(0, 0) }
+    }
+
+/** The menu's row that opens it, whose name and icon it goes by. */
+private val LibrarySheet.action: BarAction
+    get() =
+        when (this) {
+            LibrarySheet.Bookmarks -> BarAction.Bookmarks
+            LibrarySheet.History -> BarAction.History
+            LibrarySheet.Downloads -> BarAction.Downloads
+            LibrarySheet.Site -> BarAction.SiteSettings
+        }
 
 /** A plain holder, not state: it only follows the sheet passed in. */
 private class LastSheet {
@@ -197,6 +308,9 @@ private class LastSheet {
 
 private val SHEET_MAX_WIDTH = 640.dp
 private const val SHEET_HEIGHT_FRACTION = 0.85f
+
+/** How far from its place a side window comes in as it fades in, and goes. */
+private val SIDE_TRAVEL = 160.dp
 
 const val BOOKMARKS_SHEET_TAG = "bookmarks_sheet"
 const val HISTORY_SHEET_TAG = "history_sheet"

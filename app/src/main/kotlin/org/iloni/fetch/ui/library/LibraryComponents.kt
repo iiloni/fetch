@@ -67,6 +67,7 @@ import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
+import org.iloni.fetch.ui.window.offersParking
 
 /**
  * The body of a library sheet: thick glass, since lists of titles sit over a busy page
@@ -133,7 +134,7 @@ internal fun LibraryTitle(
             color = FetchTheme.colors.content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.semantics { heading() }.offersParking(stringResource(R.string.library_park)),
         )
     }
 }

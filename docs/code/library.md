@@ -2,8 +2,8 @@
 
 Bookmarks, History and Downloads, in `ui/library` and `ui/downloads`. [The index](README.md) says how paths are shortened.
 
-Behavior: `docs/spec.md`, "Bookmarks and History" and "Downloads" under "Engine and privacy". Decision: ADR 0002 (how sheets leave, tiles over a
-dock).
+Behavior: `docs/spec.md`, "Bookmarks and History" and "Downloads" under "Engine and privacy". Decisions: ADR 0002 (how sheets leave, tiles over a
+dock) and 0003 (sheets at the side).
 
 ## What the sheets share
 
@@ -18,9 +18,16 @@ dock).
   - `rowMotion` moves rows, and `StartsAtTop` is for a new search.
   - `RowFocus` hands keyboard and TalkBack focus on from a deleted row.
 
+## At the side in the Expanded tier
+
+- The host gives the sheets a `side` there: the URL pill's or, with two rows, the menu button's (`sideWindowSide`). They are a
+  phone-wide window (`sideWindowSize`, both in `ui/window/SideWindow.kt`) between the status bar and the bar. A fold only changes the layout.
+- `EdgePark` (`ui/window`) parks the window when it is pushed out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`).
+  Only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`).
+
 ## Bookmarks
 
-- `BookmarksSheet` shows one folder at a time over its path (`FolderPathRow`), its folders two abreast on a wide sheet, with a More menu
+- `BookmarksSheet` shows one folder at a time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu
   (`LibraryMenuButton`).
 - `BookmarkFolders.kt` has the dialogs: a folder's name and place, the folder picker, which leaves out a folder being moved, and what
   deleting one takes along.
