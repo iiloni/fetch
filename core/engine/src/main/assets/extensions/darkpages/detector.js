@@ -13,14 +13,64 @@ globalThis.fetchDarkTheme ??= (() => {
 
   let stopWaiting = () => {};
 
-  // Computed colors are always rgb() or rgba(), but for the newer color spaces.
+  // Linear light in each space to linear sRGB, by rows. Lab and LCH are relative to D50.
+  const FROM_P3 = [1.2249402, -0.2249402, 0, -0.0420570, 1.0420570, 0, -0.0196376, -0.0786361, 1.0982736];
+  const FROM_D65 = [3.2409699, -1.5373832, -0.4986108, -0.9692436, 1.8759675, 0.0415551, 0.0556301, -0.2039770, 1.0569715];
+  const FROM_D50 = [3.1341359, -1.6173864, -0.4906620, -0.9787955, 1.9162544, 0.0334427, 0.0719554, -0.2289768, 1.4053860];
+  const FROM_LMS = [4.0767416, -3.3077116, 0.2309699, -1.2684380, 2.6097574, -0.3413194, -0.0041961, -0.7034186, 1.7076147];
+
+  const times = (m, [x, y, z]) => [0, 3, 6].map(row => m[row] * x + m[row + 1] * y + m[row + 2] * z);
+  const toLinear = v => (Math.abs(v) <= 0.04045 ? v / 12.92 : Math.sign(v) * ((Math.abs(v) + 0.055) / 1.055) ** 2.4);
+  const fromLinear = v => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
+  function fromLab([l, a, b]) {
+    const y = (l + 16) / 116;
+    const [fx, fy, fz] = [y + a / 500, y, y - b / 200].map(f => (f > 6 / 29 ? f ** 3 : (f - 4 / 29) * (108 / 841)));
+    return times(FROM_D50, [fx * 0.9642957, fy, fz * 0.8251046]);
+  }
+
+  const fromOklab = ([l, a, b]) =>
+    times(FROM_LMS, [
+      (l + 0.3963378 * a + 0.2158038 * b) ** 3,
+      (l - 0.1055613 * a - 0.0638542 * b) ** 3,
+      (l - 0.0894842 * a - 1.2914855 * b) ** 3,
+    ]);
+
+  const fromPolar = ([l, chroma, hue]) => {
+    const angle = (hue * Math.PI) / 180;
+    return [l, chroma * Math.cos(angle), chroma * Math.sin(angle)];
+  };
+
+  // Each takes a color's three numbers, as Gecko computes them, to linear sRGB.
+  const SPACES = new Map([
+    ["oklab", fromOklab],
+    ["oklch", color => fromOklab(fromPolar(color))],
+    ["lab", fromLab],
+    ["lch", color => fromLab(fromPolar(color))],
+    ["srgb", color => color.map(toLinear)],
+    ["srgb-linear", color => color],
+    ["display-p3", color => times(FROM_P3, color.map(toLinear))],
+    ["xyz-d65", color => times(FROM_D65, color)],
+    ["xyz-d50", color => times(FROM_D50, color)],
+  ]);
+
+  // Gecko computes the older formats to rgb() or rgba() and keeps the newer ones as they are, as
+  // in oklch(0.2 0.01 70 / 0.5) or color(srgb 0.1 none 0.1). Dark Reader paints those on a canvas and
+  // reads the pixel back, which protection from fingerprinting may alter: here they are converted.
+  // null for anything else, such as rec2020 or an hsl() with a part missing, which themes hardly use.
   function parse(color) {
-    const parts = /^rgba?\(([^)]+)\)$/.exec(color)?.[1].split(/[\s,/]+/).map(Number);
-    if (!parts || parts.length < 3 || parts.some(Number.isNaN)) {
+    const legacy = /^rgba?\(([^)]+)\)$/.exec(color)?.[1].split(/[\s,/]+/).map(Number);
+    if (legacy) {
+      const [r, g, b, a = 1] = legacy;
+      return legacy.length < 3 || legacy.some(Number.isNaN) ? null : { r, g, b, a };
+    }
+    const [, space, rest] = /^(?:color\()?([\w-]+)[\s(]([^()]+)\)$/.exec(color) ?? [];
+    const parts = rest?.trim().split(/[\s/]+/).map(part => (part === "none" ? 0 : Number(part)));
+    if (!SPACES.has(space) || parts.length < 3 || !parts.every(Number.isFinite)) {
       return null;
     }
-    const [r, g, b, a = 1] = parts;
-    return { r, g, b, a };
+    const [r, g, b] = SPACES.get(space)(parts.slice(0, 3)).map(v => 255 * fromLinear(Math.min(1, Math.max(0, v))));
+    return { r, g, b, a: parts[3] ?? 1 };
   }
 
   const lightness = ({ r, g, b }) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
