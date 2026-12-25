@@ -1,0 +1,107 @@
+# The engine adapter: where the code is
+
+`:core:engine`, the only module that depends on GeckoView. Interfaces are at its root, their GeckoView implementations in `gecko/`,
+uBlock Origin in `extensions/`.
+
+Decisions: ADR 0001 (why each of these works as it does, and what GeckoView 162 cannot tell), 0004 (uBlock Origin) and 0006 (dark
+pages).
+
+## Interfaces and implementations
+
+- `BrowserEngine` (`GeckoBrowserEngine`) opens sessions and holds what is for all of them.
+- `EngineSession` (`GeckoEngineSession`) is one page: state, scroll and events as flows, and navigation, desktop mode and dynamic toolbar calls.
+- `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
+- `FetchGeckoView` is the view in it. It reports a finger pulling the page down (`PagePull`) and keeps the rest of the gesture from the page for
+  whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
+- `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.
+
+## Addresses and apps
+
+- `AddressResolver` turns typed input into a URL or a search. A bare dotted name loads only with a suffix `PublicSuffixes` knows: the Public
+  Suffix List's top-level domains, generated into `PublicSuffixData.kt` by `scripts/update-public-suffixes.py`, and local names.
+- `ExternalApps` has `LinkKind`, and `AndroidExternalApps`, which hands followed links to the app that Android's domain verification says owns them, or to the app for a
+  non-web scheme, with intents that never reach a browser.
+
+## Links and windows
+
+- `EngineSession.loadUrl` is the user's own address. `EngineSession.loadLink` follows a link as if from its page, referrer and all, or from no website when there is no page to
+  name.
+- A link that asks for a new tab gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked. It comes from a session
+  that `setOpensWindows`, as tabs' do and a preview's does not, while it is on screen. Whoever hears of it makes it a tab's or closes it.
+- One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
+- `EngineSessionState.isCloseRequested` is a page's `window.close()`. Who heeds it is in [tabs.md](tabs.md).
+
+## State and painting
+
+- Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
+  passing for the page asked for.
+- `hasPainted` says whether a session has painted, and `surfacePainted` whether the surface showing it has its page yet. `SurfacePaintGate` tells by the `TextureView`'s
+  frames, passing over the engine's flat blank ones.
+- `TextureSurface` takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s. It keeps GeckoView
+  from taking it up again on every frame, which left pages black after coming back.
+- `EngineScroll.placements` tell a page put at a position from one scrolled there. They leave the bar expanded.
+- Pictures: a session captures thumbnails, and with `captureFrame` the frame on screen, without having the engine draw.
+- `samplePageEdgeColors` reads the colors behind the top and bottom of the page, from strips read back from the render view. `pageBackgroundColor` takes each one's most
+  common shade, and `pageSideColor` the page's background from its sides, which buttons and pictures keep clear of.
+
+## What a session offers
+
+| What | Where |
+| --- | --- |
+| Find in page | `findState`, `findInPage`, `findNext`, `findPrevious`, `clearFind`; `PageFinder` over GeckoView's `SessionFinder`, keeping only the latest answer |
+| Held links and images | `EngineEvent.LongPressed` with a `PageHold`: a `PageLink`, a `PageImage` or both |
+| A held image's picture | `loadImage`, by `PageImageLoader` over `GeckoWebExecutor` in the session's browsing mode: cookies only to the page's own host or one above or below it, the page's origin as referrer, every redirect checked by `isLoadableImage`. It becomes a `DownloadRequest` named and typed by its first bytes, `ImageFormat` |
+| Selected text | `selection`, a `PageSelection`, while `setOffersSelectionActions`. `GeckoSelectionDelegate` leaves fields, and everything otherwise, to GeckoView's own floating toolbar, `FetchGeckoView.selectionToolbar` |
+| Visits | Reported as they happen, never for private sessions |
+| Downloads | `EngineEvent.DownloadRequested`, for a response the engine will not display. `downloadRequestOf` builds the `DownloadRequest`: file name from `Content-Disposition` or the URL, type, length, the page it came from and Gecko's own response `body` |
+| Media | `EngineSessionState.media` (`MediaPlaybackState`), from GeckoView's media session, with `playMedia`, `pauseMedia` and `stopMedia` |
+
+## What a page waits on
+
+- Each session queues one-shot requests (`EngineRequest`, `EngineRequestQueue`): `prompt` (`EnginePromptRequest`) and `permissionRequest` (`EnginePermissionRequest`), filled by `GeckoPromptDelegate` and
+  `GeckoPermissionDelegate`.
+- They are dismissed when the session closes or its content process dies, so no `GeckoResult` is left pending.
+- Android runtime permission requests go to one queue the engine shares, which every session's `permissionRequest` shows first.
+- `GeckoPermissionDelegate` looks a stored answer up before asking, as Gecko asks about location whatever it has stored.
+
+## Site permissions and data
+
+- `BrowserEngine.sitePermissions` (`GeckoSitePermissions`, over GeckoView's `StorageController`) lists and changes the site permissions Gecko stores.
+- `BrowserEngine.siteData` (`GeckoSiteDataStore`) counts each site's regular cookies and clears a whole site with `clearDataFromBaseDomain`.
+- `BrowserEngine.clearBrowsingData` clears the engine's cookies, site data, caches and site permissions for History's "Clear browsing data".
+- `BrowserEngine.setTrackingProtection` changes the running engine's content blocking live, and is remembered until the runtime starts.
+
+## Built-in extensions
+
+GeckoView has no API for four things, so each has a small extension of Fetch's own in `assets/extensions`:
+
+| Extension | Installed by | What it does |
+| --- | --- | --- |
+| `favicons` | `PageIconHelper` | Reports each page's `<link rel=icon>`s. `iconChoices` picks from them with `/favicon.ico` last. `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for private tabs, checking every address and redirect (`isLoadableIcon`). The result is `EngineSession.favicon` (`EngineFavicon`) |
+| `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
+| `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
+| `linkpreviews` | `LinkPreviewHelper`, only while previews are on | Hands tapped links over rather than have them followed |
+
+**Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
+color scheme while every page is darkened. Its `background.js` registers the content scripts only while needed, apart for regular and
+private tabs. `content.js` darkens a page from its start and lets go of one that is dark by itself (`detector.js`, `sites.js`).
+
+**Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
+unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
+`scripts/tests/link_previews.test.mjs` tests it.
+
+## uBlock Origin
+
+`BrowserEngine.extensions` is the `ExtensionManager`. When the runtime starts, `UBlockOriginInstaller`:
+
+1. lists GeckoView's add-ons and, if uBlock Origin is missing or older than the release pinned in `UBlockOrigin`, downloads it from
+   addons.mozilla.org (`HttpAmoClient`) and checks the pinned SHA-256;
+2. installs it through `GeckoExtensionHost`, which denies every other add-on prompt, and allows it in private tabs;
+3. reports `AdBlockerStatus`, and `isRunning` while a run is under way.
+
+Once a day it asks AMO's v5 API for newer releases without installing them.
+
+## Fakes for other modules' tests
+
+`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions` and
+`FakeExtensionManager`. `EngineSurface` shows an empty tagged box for a fake session.

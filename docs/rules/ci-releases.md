@@ -1,0 +1,28 @@
+---
+paths:
+  - ".github/workflows/**"
+  - "scripts/**"
+  - "docs/releases.md"
+  - "app/src/main/kotlin/org/iloni/fetch/updates/**"
+---
+
+# CI, scripts and releases
+
+- **Scripts**: `check` runs shellcheck and the tests in `scripts/tests`. Run a changed script's own tests directly:
+  `python3 -I -m unittest discover -s scripts/tests -p <file>`.
+- **CI**: `ci.yml` runs `./scripts/dev.sh check` and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
+- **SDK packages** are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml` and `darkreader-bump.yml`; move all five with `compileSdk` or the build tools.
+- **Releases are on.** `tag-release.yml`, `promote-release.yml` and `release.yml`, over `scripts/release.py`, tag, build, verify and publish signed stable and preview APKs. All are gated on
+  `RELEASES_ENABLED` and the four `ANDROID_KEY*` secrets. Running the tag or promote workflow, or pushing a tag, publishes and needs the owner's
+  specific approval.
+- **Asset names and `fetch-release.json`** are a contract that installed apps read: `fetch-<version>-arm64-v8a.apk` and `fetch-<version>-universal.apk`, each with a `.sha256`. `docs/releases.md` fixes them.
+  The updater's own checks are in ADR 0005 and `docs/code/updates.md`.
+- **The updater** downloads only from Fetch's release assets and hands nothing to the installer that it has not verified.
+- **Signing keys** are never committed. `./scripts/release.sh` only tags locally and prints changelogs; pushing a tag publishes.
+
+The weekly bumps open a tested PR each, and merging stays the owner's:
+
+- `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org and opens `chore(engine): bump GeckoView to <version>`, which changes only the version and names any Kotlin or
+  compileSdk raise it needs.
+- `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version. It flags upstream
+  changes to the files `detector.js` and `sites.js` are ported from.
