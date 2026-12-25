@@ -34,7 +34,7 @@ class ShownAddressTest {
             mapOf(
                 HANG to "location = '${other(HANG)}'",
                 // Stopped by the page itself.
-                "$HANG/stopped" to "location = '${other("$HANG/stopped")}'; setTimeout(() => stop(), 500)",
+                "$HANG/stopped" to "location = '${other("$HANG/stopped")}'; fetch('$ASKED').then(() => stop())",
                 NOTHING to "location = '${other(NOTHING)}'",
             )
         for ((path, way) in ways) {
@@ -83,7 +83,7 @@ class ShownAddressTest {
             mapOf(
                 HANG to "const w = window.open('${other(HANG)}'); $fill",
                 "$HANG/stopped" to
-                    "const w = window.open('${other("$HANG/stopped")}'); $fill; setTimeout(() => w.stop(), 500)",
+                    "const w = window.open('${other("$HANG/stopped")}'); $fill; fetch('$ASKED').then(() => w.stop())",
                 NOTHING to "const w = window.open('${other(NOTHING)}'); $fill",
                 "$HANG/later" to
                     "const w = window.open(''); $fill; setTimeout(() => w.location = '${other("$HANG/later")}', 500)",
@@ -174,11 +174,21 @@ class ShownAddressTest {
 
     /** A page that does [way] once it is tapped. */
     private fun page(way: String): String {
-        for (path in listOf(HANG, "$HANG/stopped", "$HANG/later")) {
+        for (path in listOf(HANG, "$HANG/later")) {
             site.serve(path) {
                 never.await()
                 FixtureSite.Response()
             }
+        }
+        // The page stops it no sooner than that, however slow the device.
+        site.serve("$HANG/stopped") {
+            asked.countDown()
+            never.await()
+            FixtureSite.Response()
+        }
+        site.serve(ASKED) {
+            asked.await()
+            FixtureSite.Response()
         }
         site.serve(NOTHING) { FixtureSite.Response(status = "204 No Content") }
         return site.page(
@@ -191,8 +201,12 @@ class ShownAddressTest {
 
     private val never = CountDownLatch(1)
 
+    /** Down once the load that is to be stopped has reached the site. */
+    private val asked = CountDownLatch(1)
+
     private companion object {
         const val HANG = "/hang"
+        const val ASKED = "/asked"
         const val NOTHING = "/nothing"
         const val SOON_MS = 2_000L
         val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
