@@ -27,7 +27,7 @@ pages).
 - `EngineSession.loadUrl` is the user's own address. `EngineSession.loadLink` follows a link as if from its page, referrer and all, or from no website when there is no page to
   name.
 - A link that asks for a new tab gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked. It comes from a session
-  that `setOpensWindows`, as tabs' do and a preview's does not, while it is on screen. Whoever hears of it makes it a tab's or closes it.
+  that `setOpensWindows`, as tabs' and a preview's do, while it is on screen. Whoever hears of it makes it a tab's or closes it.
 - One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
 - `EngineSessionState.isCloseRequested` is a page's `window.close()`. Who heeds it is in [tabs.md](tabs.md).
 
@@ -87,7 +87,7 @@ GeckoView has no API for four things, so each has a small extension of Fetch's o
 | `favicons` | `PageIconHelper` | Reports each page's `<link rel=icon>`s. `iconChoices` picks from them with `/favicon.ico` last. `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for private tabs, checking every address and redirect (`isLoadableIcon`). The result is `EngineSession.favicon` (`EngineFavicon`) |
 | `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
 | `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
-| `linkpreviews` | `LinkPreviewHelper`, only while previews are on | Hands tapped links over rather than have them followed |
+| `linkpreviews` | `LinkPreviewHelper`, while previews are on, or from the first preview on | Hands tapped links over rather than have them followed |
 
 **Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
 color scheme while every page is darkened. Its `background.js` registers the content scripts only while needed, apart for regular and
@@ -96,7 +96,8 @@ Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and t
 `scripts/tests/dark_pages.test.mjs` and the end-to-end `DarkPagesTest` test it.
 
 **Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
-unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
+unless its session `setOffersLinkPreviews`, as tabs' do. A preview's `setKeepsTabLinks` instead: whatever the setting, its pages and their frames
+report only links for a new tab. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
 `scripts/tests/link_previews.test.mjs` tests it.
 
 ## uBlock Origin

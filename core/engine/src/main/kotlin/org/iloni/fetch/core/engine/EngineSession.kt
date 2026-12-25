@@ -95,6 +95,14 @@ interface EngineSession : AutoCloseable {
     fun setOffersLinkPreviews(offers: Boolean)
 
     /**
+     * Whether links the user taps here that only ask for a new tab are handed over ([EngineEvent.LinkTapped]),
+     * whichever are previewed; not at first. That tells them from the windows a page may stay in touch with, which
+     * it opens as ever ([setOpensWindows]). A page's doubtful ones count as those, and so does a link tapped before the
+     * engine is ready to tell.
+     */
+    fun setKeepsTabLinks(keeps: Boolean)
+
+    /**
      * Loads the page again. With [bypassCache] (a hard refresh) everything on it comes from the
      * network, past the engine's caches and any proxy's.
      */
@@ -424,8 +432,8 @@ sealed interface EngineEvent {
     ) : EngineEvent
 
     /**
-     * The user tapped a link that is to be previewed ([BrowserEngine.setLinkPreviews]). The engine has not
-     * followed it, and will not.
+     * The user tapped a link that is to be previewed ([BrowserEngine.setLinkPreviews]) or kept
+     * ([EngineSession.setKeepsTabLinks]). The engine has not followed it, and will not.
      */
     data class LinkTapped(
         val tap: LinkTap,

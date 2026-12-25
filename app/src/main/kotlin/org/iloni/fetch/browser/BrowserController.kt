@@ -138,6 +138,7 @@ class BrowserController(
                 }
             },
             onDownload = ::requestDownload,
+            onWindow = ::openWindowOfPeek,
         )
 
     /** A link or an image the user holds in the active tab, waiting for the screen to offer what to do with it. */
@@ -814,31 +815,60 @@ class BrowserController(
      */
     fun promotePeek(place: PeekPlace = PeekPlace.NewTab): String? {
         val taken = links.take() ?: return null
-        val page = taken.session.state.value
-        val url = page.url.takeUnless { page.isBlank } ?: taken.url
         val source = mutableTabs.value.find(taken.sourceTabId)
         if (place == PeekPlace.ThisTab && source != null) {
-            replacePage(source, taken.session, url, page.title)
+            replacePage(source, taken.session, taken.pageUrl, taken.session.state.value.title)
             return source.id
         }
+        val inSplit = place == PeekPlace.Beside && tier == LayoutTier.Expanded
+        val tab = addTabOf(taken, select = !inSplit)
+        if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
+        syncActiveSession()
+        if (!tab.isPrivate) stripChanged()
+        return tab.id
+    }
+
+    private val LinkPeek.pageUrl: String
+        get() = session.state.value.let { page -> page.url.takeUnless { page.isBlank } ?: url }
+
+    /** Adds a tab for the page of [taken], after the one its link is in. */
+    private fun addTabOf(
+        taken: LinkPeek,
+        select: Boolean,
+    ): TabModel {
+        val url = taken.pageUrl
         val tab =
             TabModel(
                 newTabId(),
                 taken.isPrivate,
                 url = url,
-                title = page.title,
-                parentId = source?.id,
+                title = taken.session.state.value.title,
+                parentId = mutableTabs.value.find(taken.sourceTabId)?.id,
                 link = LinkSource.Unknown,
             )
-        val inSplit = place == PeekPlace.Beside && tier == LayoutTier.Expanded
         adopt(tab, taken.session)
-        captureLeaving { add(tab, select = !inSplit) }
+        captureLeaving { add(tab, select) }
         // A peek leaves no trace in history; a page that is kept is a visit like any other.
         if (!tab.isPrivate) recordVisit(tab.id, url)
-        if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
-        syncActiveSession()
-        if (!tab.isPrivate) stripChanged()
-        return tab.id
+        return tab
+    }
+
+    /**
+     * The peek's page has opened [window], through which a sign-in reports back to it. For that the page has to stay, so
+     * it becomes a tab of its own, whatever the user has chosen for keeping one: the page under the peek stays too. The
+     * window opens from there as from any tab, both at once, so that nothing it does goes unheard.
+     */
+    private fun openWindowOfPeek(
+        event: EngineEvent.OpenInNewTab,
+        window: EngineSession,
+    ) {
+        // Done before it could be shown.
+        if (window.state.value.isCloseRequested) return window.close()
+        val taken = links.take() ?: return window.close()
+        // Never shown itself: the peek has its surface until the window is there (PeekWindow).
+        val opener = addTabOf(taken, select = false)
+        taken.opened = PeekOpened(opener.id, window)
+        openWindow(event.url, window, parentId = opener.id, select = true, LinkSource(opener.id, event.pageUrl))
     }
 
     // A page in the place of another. A session's history cannot take in another's while its page stays live, so
@@ -1295,6 +1325,7 @@ class BrowserController(
         val liveTab = LiveTab(session, followed(tab, session))
         live[tab.id] = liveTab
         session.setDesktopModePolicy { navigation -> wantsDesktop(liveTab, tab.isPrivate, navigation) }
+        session.setKeepsTabLinks(false)
         session.setOffersLinkPreviews(true)
         session.setOpensWindows(true)
         return liveTab

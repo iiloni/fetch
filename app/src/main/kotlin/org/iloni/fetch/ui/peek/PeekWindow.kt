@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -136,13 +137,35 @@ internal class PeekActions(
     val canSplit: Boolean = false,
 )
 
+/**
+ * The preview as the screen has it. One that ends because its page opened a window stays as it was until [letGo],
+ * while the window it is in gets ready to open to the page's size, as it does before the user keeps one.
+ */
+@Stable
+internal class PeekInSight {
+    private var last by mutableStateOf<LinkPeek?>(null)
+
+    /** The preview to show, given the one that is [open]. None is made to wait unless it [mayStay]. */
+    fun of(
+        open: LinkPeek?,
+        mayStay: Boolean,
+    ): LinkPeek? {
+        if (open != null || !mayStay || last?.opened == null) last = open
+        return last
+    }
+
+    fun letGo() {
+        last = null
+    }
+}
+
 /** What the screen knows of a preview that its page becomes a tab of. */
 internal class PeekHandover(
     /** Whether the tab that has the kept page is the active one and has drawn it. Snapshot state. */
     val isDrawn: (LinkPeek) -> Boolean,
-    /** Whether that tab is in its place on screen. Snapshot state. */
+    /** Whether that tab, or the window its page opened, is in its place on screen. Snapshot state. */
     val isShown: (LinkPeek) -> Boolean,
-    /** Returns once another page than the kept one is the active tab's. */
+    /** Returns once another page than those is the active tab's. */
     val awaitLeft: suspend (LinkPeek) -> Unit,
     /** Told while the window opens to the page's size, over the page it leaves. */
     val onGrowing: (Boolean) -> Unit,
@@ -160,7 +183,8 @@ internal class PeekHandover(
  * Close, a tap outside, [Back][back], a drag on the controls or a pull on a page at its top takes the window back
  * into its link, leaving nothing in the tabs or history. Expand has it grow to the page's own size
  * instead, a picture of it standing in until the tab's page, which is the same one, has drawn under it, while the site
- * turns into the [bar] ([PeekBar]).
+ * turns into the [bar] ([PeekBar]). It does the same by itself when the page has [opened a window][LinkPeek.opened],
+ * which is then what comes up under it.
  *
  * It lies under the bar, which comes back over the growing page. Its Back step is the caller's to handle.
  */
@@ -292,7 +316,8 @@ private fun PeekContent(
                             land()
                             // Drawn before it is let in, the tab's page needs no cover, which would show through the fade.
                             withTimeoutOrNull(HANDOVER_TIMEOUT_MS) {
-                                snapshotFlow { latestHandover.isDrawn(peek) }.first { it }
+                                // A window opens as from any tab: the page before it waits no longer than usual.
+                                if (peek.opened == null) snapshotFlow { latestHandover.isDrawn(peek) }.first { it }
                                 latestHandover.onGrowing(false)
                                 snapshotFlow { latestHandover.isShown(peek) }.first { it }
                                 awaitDrawn()
@@ -358,6 +383,9 @@ private fun PeekContent(
             if (peek.end != PeekEnd.Kept) morph.end()
         }
     }
+
+    val hasOpened = isOpen && peek.opened != null
+    LaunchedEffect(hasOpened) { if (hasOpened) keep(PeekPlace.NewTab) }
 
     val colors = FetchTheme.colors
     val ground = if (peek.isPrivate) colors.privateSurface else colors.background

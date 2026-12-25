@@ -649,6 +649,87 @@ class PeekScreenTest {
         assertEquals(2, tabs.tabs.size)
     }
 
+    /** Has the preview's page open a window, frame by frame until the bar is itself again. */
+    private fun openWindow(onFrame: (frame: Int) -> Unit = {}): FakeEngineSession {
+        val session = engine.session
+        val window = FakeEngineSession(isPrivate = session.isPrivate)
+        compose.runOnIdle { session.finishLoading(title = "Kept") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { session.openInNewTab("https://accounts.example/", window = window) }
+        var frames = 0
+        var hasGrown = false
+        while (!hasGrown || exists(PEEK_KEPT_TAG)) {
+            compose.mainClock.advanceTimeByFrame()
+            hasGrown = hasGrown || exists(PEEK_KEPT_TAG)
+            onFrame(frames++)
+            assertTrue("it ends", frames < 300)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG) || exists(PEEK_BAR_TAG))
+        return window
+    }
+
+    @Test
+    fun aPageThatOpensAWindowGrowsIntoItsTabFirst() {
+        window = PHONE
+        show()
+        val (one) = openTabs("One")
+        peek()
+
+        fun count() =
+            compose
+                .onNodeWithTag(TAB_COUNT_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription]
+                .single()
+        val seen = mutableListOf<String>()
+        val way = mutableListOf<Rect>()
+        val opened =
+            openWindow {
+                assertTrue("it never leaves the page bare", exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG))
+                if (!exists(PEEK_KEPT_TAG)) assertFalse("no bar before that", exists(BAR_TAG))
+                if (exists(PEEK_KEPT_TAG) && exists(TAB_COUNT_TAG)) seen += count()
+                if (exists(PEEK_BAR_TAG)) way += bounds(PEEK_BAR_TAG)
+            }
+        assertTrue("${way.distinct().size}", way.distinct().size > 5)
+        assertEquals("1 open tab", seen.first())
+        assertEquals("3 open tabs", count())
+        assertSame(opened, controller.session.value)
+        assertEquals(one, tabs.find(tabs.activeTab!!.parentId!!)?.parentId)
+    }
+
+    @Test
+    fun aWindowGoneBeforeThePageHasGrownLeavesThePage() {
+        window = PHONE
+        show()
+        openTabs("One")
+        val session = peek()
+        val back = mutableListOf<Boolean>()
+        openWindow { frame ->
+            if (frame == 0) compose.runOnUiThread { (controller.session.value as FakeEngineSession).requestClose() }
+            back += controller.session.value === session
+        }
+        assertTrue(back.last())
+        assertEquals(2, tabs.tabs.size)
+        compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
+    }
+
+    /** That choice is for what the user does: the page under the preview is not to be lost to a window. */
+    @Test
+    fun aWindowNeverHasThePreviewReplaceThePage() {
+        show(reducedMotion = true)
+        chooses(PreviewExpansion.CurrentTab)
+        val (one) = openTabs("One")
+        val under = controller.session.value
+        peek()
+        openWindow()
+        assertEquals(3, tabs.tabs.size)
+        compose.runOnIdle { controller.selectTab(one) }
+        assertSame(under, controller.session.value)
+    }
+
     @Test
     fun theTabStripWaitsForTheAddressToHavePassed() {
         show()

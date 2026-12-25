@@ -376,6 +376,8 @@ internal class GeckoEngineSession(
 
     override fun setOffersLinkPreviews(offers: Boolean) = linkPreviews.setOffered(session, offers)
 
+    override fun setKeepsTabLinks(keeps: Boolean) = linkPreviews.setKeepsTabLinks(session, keeps)
+
     override fun reload(bypassCache: Boolean) {
         // The user's way to ask again for an icon that failed or changed.
         iconLookup = null
