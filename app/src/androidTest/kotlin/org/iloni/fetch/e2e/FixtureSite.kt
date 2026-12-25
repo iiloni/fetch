@@ -126,6 +126,10 @@ class FixtureSite : ExternalResource() {
         write("\r\n".toByteArray())
         write(response.body)
         flush()
+        response.rest?.let {
+            write(it())
+            flush()
+        }
     }
 
     data class Request(
@@ -144,6 +148,8 @@ class FixtureSite : ExternalResource() {
         /** A length other than the body's: the connection closes before it is reached. */
         val announcedLength: Int? = null,
         val protocol: String = "HTTP/1.1",
+        /** Sent after [body], once it returns: how a slow server holds the end back. Needs an [announcedLength]. */
+        val rest: (() -> ByteArray)? = null,
     )
 
     private companion object {

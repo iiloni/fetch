@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +34,7 @@ class FetchTypographyTest {
             "bodySmall" to type.bodySmall,
             "label" to type.label,
             "caption" to type.caption,
+            "code" to type.code,
         )
 
     @Test
@@ -58,16 +60,17 @@ class FetchTypographyTest {
         for (name in listOf("displayLarge", "display", "title")) {
             assertEquals(name, FetchFonts.BricolageGrotesque, styles.getValue(name).fontFamily)
         }
-        for (name in styles.keys - setOf("displayLarge", "display", "title")) {
+        for (name in styles.keys - setOf("displayLarge", "display", "title", "code")) {
             assertEquals(name, FetchFonts.Figtree, styles.getValue(name).fontFamily)
         }
+        assertEquals("the device's own", FontFamily.Monospace, type.code.fontFamily)
     }
 
     @Test
     fun everyWeightInUseIsBundled() {
         val figtree = setOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
         val bricolage = setOf(FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold)
-        for ((name, style) in styles) {
+        for ((name, style) in styles - "code") {
             val bundled = if (style.fontFamily == FetchFonts.Figtree) figtree else bricolage
             assertTrue("$name uses ${style.fontWeight}", style.fontWeight in bundled)
         }
