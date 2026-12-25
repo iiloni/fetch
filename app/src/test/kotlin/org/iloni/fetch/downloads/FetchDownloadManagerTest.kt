@@ -594,6 +594,20 @@ class FetchDownloadManagerTest {
         }
 
     @Test
+    fun anEntryThatCannotBeTakenOffTheListIsSaidToStay() =
+        runTest {
+            val manager = manager()
+            val items = saved(manager, "a.pdf")
+            repository.refuseToDelete = IOException("No space left on device")
+
+            val result = manager.delete(items)
+
+            assertEquals(DeletionResult(stillListed = items), result.copy(stillListed = items))
+            assertEquals(items.map { it.id }, result.stillListed.map { it.id })
+            assertTrue("its file is gone all the same", storage.files.isEmpty())
+        }
+
+    @Test
     fun deletingGoesOnThoughWhoeverAskedIsGone() =
         runTest {
             val manager = manager()
@@ -696,6 +710,9 @@ class FetchDownloadManagerTest {
             val files = manager.files(manager.items.first())
 
             assertEquals(listOf(SharedFile(Uri.parse(b.destinationUri), "application/pdf")), files)
+            storage.replaced += Uri.parse(b.destinationUri)
+            assertTrue("another file at its address is not shared", manager.files(listOf(b)).isEmpty())
+            assertNull("nor opened", manager.openIntent(b))
         }
 
     // Private browsing

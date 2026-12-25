@@ -193,7 +193,11 @@ fun DownloadsSheetContent(
         val order = latest.value.orEmpty().map { it.id }
         order.lastOrNull { it in ids }?.let { last -> rowFocus.leaves(last, order.filter { it == last || it !in ids }) }
         selection.end()
-        scope.launch { swipedOut -= latestActions.onDelete(items) }
+        scope.launch {
+            // Others may be swiped away meanwhile.
+            val stay = latestActions.onDelete(items)
+            swipedOut -= stay
+        }
     }
 
     /** Only a file is asked about: an entry without one says nothing that is worth keeping. */

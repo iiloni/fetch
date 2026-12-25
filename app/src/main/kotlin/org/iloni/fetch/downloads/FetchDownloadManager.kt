@@ -78,6 +78,8 @@ data class DeletionResult(
     val missing: List<DownloadItem> = emptyList(),
     /** Still in the list, as their files could not be deleted. */
     val kept: List<DownloadItem> = emptyList(),
+    /** Their files are gone, but the list could not be written, so they are still in it. */
+    val stillListed: List<DownloadItem> = emptyList(),
 )
 
 /** What came of renaming a download. */
@@ -165,6 +167,12 @@ class FetchDownloadManager(
 
     /** Finished downloads whose files the user has just deleted. */
     val deleted: SharedFlow<DownloadItem> = mutableDeleted.asSharedFlow()
+
+    private val mutableRenamed =
+        MutableSharedFlow<DownloadItem>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Downloads the user has just renamed, as they are now. */
+    val renamed: SharedFlow<DownloadItem> = mutableRenamed.asSharedFlow()
 
     /** Short confirmations for the screen to show, such as a download starting. */
     val notices: SharedFlow<DownloadNotice> = mutableNotices.asSharedFlow()
@@ -347,6 +355,7 @@ class FetchDownloadManager(
             .async {
                 val missing = mutableListOf<DownloadItem>()
                 val kept = mutableListOf<DownloadItem>()
+                val stillListed = mutableListOf<DownloadItem>()
                 for (item in items) {
                     // Under the refresh's lock, so a refresh already running cannot write to it after.
                     refreshLock.withLock {
@@ -365,12 +374,12 @@ class FetchDownloadManager(
                             FileDeletion.Refused -> kept += now
                         }
                         if (deletion != FileDeletion.Refused) {
-                            forget(now)
+                            if (!forget(now)) stillListed += now
                             if (now.hasFile) mutableDeleted.tryEmit(now)
                         }
                     }
                 }
-                DeletionResult(missing, kept)
+                DeletionResult(missing, kept, stillListed)
             }.await()
 
     private enum class FileDeletion { Deleted, Missing, Refused }
@@ -414,12 +423,11 @@ class FetchDownloadManager(
             }
         }
 
-    private suspend fun forget(item: DownloadItem) {
-        if (item.isPrivate) {
-            privateItems.update { items -> items.filterNot { it.id == item.id } }
-        } else {
-            write { repository.delete(item.id) }
-        }
+    /** Takes [item] off the list. False if that could not be written down. */
+    private suspend fun forget(item: DownloadItem): Boolean {
+        if (!item.isPrivate) return write { repository.delete(item.id) }
+        privateItems.update { items -> items.filterNot { it.id == item.id } }
+        return true
     }
 
     /**
@@ -459,6 +467,7 @@ class FetchDownloadManager(
                         repository.get(now.id)?.let { repository.update(it.copy(fileName = name, mimeType = type)) }
                     }
                 }
+                mutableRenamed.tryEmit(now.copy(fileName = name, mimeType = type))
                 RenameResult.Renamed(name)
             }.await()
 
@@ -496,15 +505,15 @@ class FetchDownloadManager(
 
     /** Only a `content://` address can be shared; the system's own records may hold a `file://` one. */
     private fun savedFile(item: DownloadItem): SharedFile? {
-        val uri = item.listedFile()?.uri ?: return null
-        return if (storage.sizeOf(uri) == null) null else SharedFile(uri, item.mimeType)
+        val file = item.listedFile() ?: return null
+        return if (storage.isThere(file)) SharedFile(file.uri, item.mimeType) else null
     }
 
     private fun DownloadItem.listedFile(): ListedFile? =
         destinationUri
             ?.toUri()
             ?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
-            ?.let { ListedFile(it, fileName, totalBytes) }
+            ?.let { ListedFile(it, fileName, totalBytes, createdAtEpochMs) }
 
     /** [this] with a name safe to save and the best type for it. */
     private fun DownloadRequest.cleaned(): DownloadRequest {
@@ -741,7 +750,7 @@ class FetchDownloadManager(
     }
 
     /** Corrects [record], which nothing is saving: done if its file was finished after all, or failed. */
-    private suspend fun reconcile(record: DownloadRecord) =
+    private suspend fun reconcile(record: DownloadRecord) {
         write {
             val size = record.destinationUri?.let { withContext(io) { finishedSize(it.toUri()) } }
             repository.update(
@@ -752,6 +761,7 @@ class FetchDownloadManager(
                 },
             )
         }
+    }
 
     /** A file Fetch may not look at is as good as gone. */
     private fun finishedSize(uri: Uri): Long? =
@@ -812,15 +822,17 @@ class FetchDownloadManager(
             emptyList()
         }
 
-    private suspend fun write(block: suspend () -> Unit) {
+    /** Whether [block] could write to the list. */
+    private suspend fun write(block: suspend () -> Unit): Boolean =
         try {
             block()
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             onError("Could not save the downloads list", e)
+            false
         }
-    }
 
     private fun publish() {
         mutablePending.value = waiting.firstOrNull()

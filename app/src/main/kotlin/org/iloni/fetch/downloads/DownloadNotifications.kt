@@ -54,12 +54,18 @@ class DownloadNotifications(
                 launch { downloads.begun.collect { if (downloads.isSaving.value) startService() } }
                 // Its file is gone, and a tap would open nothing.
                 launch {
-                    downloads.deleted.collect { notifications.cancel(tagOf("done:${it.id}", it.isPrivate), ENDED_ID) }
+                    downloads.deleted.collect { notifications.cancel(doneTag(it), ENDED_ID) }
+                }
+                launch {
+                    downloads.renamed.collect { item -> postDone(item) { isShown(doneTag(item)) } }
                 }
                 downloads.notices.collect { notice ->
                     when (notice) {
                         is DownloadNotice.Started -> Unit
-                        is DownloadNotice.Completed -> postCompleted(notice)
+
+                        // Private browsing may end while its file is looked up, and [forgetPrivate] with it.
+                        is DownloadNotice.Completed -> postDone(notice.item) { !downloads.isOver(notice) }
+
                         is DownloadNotice.Failed -> postFailed(notice)
                     }
                 }
@@ -124,11 +130,13 @@ class DownloadNotifications(
             .build()
     }
 
-    private suspend fun postCompleted(notice: DownloadNotice.Completed) {
-        val item = notice.item
+    /** Says that [item] is done, if that [isWanted] still once its file is found. */
+    private suspend fun postDone(
+        item: DownloadItem,
+        isWanted: () -> Boolean,
+    ) {
         val open = downloads.openIntent(item) ?: return
-        // Private browsing may have ended meanwhile, and [forgetPrivate] with it.
-        if (downloads.isOver(notice)) return
+        if (!isWanted()) return
         val pending =
             PendingIntent.getActivity(
                 context,
@@ -137,7 +145,7 @@ class DownloadNotifications(
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         post(
-            tag = tagOf("done:${item.id}", item.isPrivate),
+            tag = doneTag(item),
             builder(android.R.drawable.stat_sys_download_done, nameOf(item.fileName, item.isPrivate))
                 .setContentText(context.getString(R.string.downloads_notification_done, sizeOf(item.totalBytes)))
                 .setContentIntent(pending),
@@ -210,6 +218,10 @@ class DownloadNotifications(
         fileName: String,
         isPrivate: Boolean,
     ) = if (isPrivate) context.getString(R.string.downloads_notification_private) else fileName
+
+    private fun doneTag(item: DownloadItem) = tagOf("done:${item.id}", item.isPrivate)
+
+    private fun isShown(tag: String): Boolean = notifications.activeNotifications.any { it.tag == tag }
 
     /** A tag would name the file too, so a private one says only which it is. */
     private fun tagOf(

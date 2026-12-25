@@ -11,7 +11,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
 import org.iloni.fetch.downloads.DeletionResult
 import org.iloni.fetch.downloads.DownloadItem
@@ -43,15 +45,20 @@ internal fun rememberDownloadActions(downloads: FetchDownloadManager): DownloadA
             onOpen = open,
             onCancel = downloads::cancel,
             onShare = { items -> scope.launch { context.share(items.size, downloads.files(items.take(MAX_SHARED))) } },
+            // Both go on to their end once begun, and so does saying what came of them, though the sheet has closed.
             onDelete = { items ->
-                val result = downloads.delete(items)
-                deletionTexts(context, result).forEach(context::toast)
-                result.kept.mapTo(mutableSetOf()) { it.id }
+                withContext(NonCancellable) {
+                    val result = downloads.delete(items)
+                    deletionTexts(context, result).forEach(context::toast)
+                    (result.kept + result.stillListed).mapTo(mutableSetOf()) { it.id }
+                }
             },
             onRename = { item, typed ->
-                val result = downloads.rename(item, typed)
-                renameText(context, result, asked = renamedFileName(typed, item.fileName))?.let(context::toast)
-                result
+                withContext(NonCancellable) {
+                    val result = downloads.rename(item, typed)
+                    renameText(context, result, asked = renamedFileName(typed, item.fileName))?.let(context::toast)
+                    result
+                }
             },
         )
     }
@@ -165,7 +172,7 @@ internal fun commonType(types: List<String>): String {
     return "$family/*"
 }
 
-private fun Context.toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+private fun Context.toast(text: String) = Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
 
 /** Every file is an address in one message to the share sheet, and Android has a limit to those. */
 internal const val MAX_SHARED = 500

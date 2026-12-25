@@ -122,9 +122,14 @@ class FakeDownloadStorage : DownloadStorage {
         files.remove(uri)
     }
 
+    /** Files whose address leads to another by now. */
+    val replaced = mutableSetOf<Uri>()
+
+    override fun isThere(file: ListedFile): Boolean = sizeOf(file.uri) != null && file.uri !in replaced
+
     override fun deleteFinished(file: ListedFile): Boolean {
         refuseToDelete?.let { throw it }
-        val isThere = files[file.uri]?.isPending == false
+        val isThere = files[file.uri]?.isPending == false && file.uri !in replaced
         if (isThere) files.remove(file.uri)
         return isThere
     }
@@ -229,6 +234,7 @@ class InMemoryDownloadRepository(
 ) : DownloadRepository {
     val records = MutableStateFlow<List<DownloadRecord>>(emptyList())
     private var nextId = 1L
+    var refuseToDelete: Exception? = null
 
     override fun downloads(): Flow<List<DownloadRecord>> =
         records.map { list ->
@@ -272,6 +278,7 @@ class InMemoryDownloadRepository(
     }
 
     override suspend fun delete(id: Long) {
+        refuseToDelete?.let { throw it }
         records.update { list -> list.filterNot { it.id == id } }
     }
 

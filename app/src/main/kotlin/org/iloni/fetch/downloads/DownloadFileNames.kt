@@ -47,13 +47,12 @@ fun renamedFileName(
     typed: String,
     current: String,
 ): String? {
-    val extension = extensionOf(current)
+    val extension = typeOf(current)
     val name = cleaned(typed.replace('/', '_').replace('\\', '_'))
     // ".pdf" is what is left of a name that was taken out.
     val isOnlyExtension = typed.trim().startsWith('.') && name.equals(extension, ignoreCase = true)
     if (name.isEmpty() || isOnlyExtension) return null
     val chosen = extensionOf(name)
-    // The parts of a split archive are numbered: "backup.001".
     val isNumbered = extension?.all(Char::isDigit) == true
     val isMeant =
         chosen != null &&
@@ -64,9 +63,16 @@ fun renamedFileName(
     return truncate(if (extension == null || isMeant) name else "$name.$extension")
 }
 
+/**
+ * The extension of [name] if it is one, and not more of the name ("Dr. No", "Report 1.2"). The parts of a split
+ * archive are numbered in three digits: "backup.001".
+ */
+private fun typeOf(name: String): String? =
+    extensionOf(name)?.takeUnless { it.any(Char::isWhitespace) || (it.length != 3 && it.all(Char::isDigit)) }
+
 /** How much of [name] comes before what tells its type: the part to type over in a new name. */
 internal fun baseLengthOf(name: String): Int {
-    val extension = extensionOf(name) ?: return name.length
+    val extension = typeOf(name) ?: return name.length
     // "backup.tar.gz" is one type in two parts.
     return name.dropLast(extension.length + 1).let { if (it.length > TAR.length) it.removeSuffix(TAR) else it }.length
 }

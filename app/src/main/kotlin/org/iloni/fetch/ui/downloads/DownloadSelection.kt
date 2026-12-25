@@ -87,6 +87,11 @@ internal fun DownloadsBulkBar(
     if (active) last[0] = items to items.filter { it.id in selection }
     val (listed, chosen) = last[0]
     val all = chosen.size == listed.size
+
+    // On its way out it can still be tapped, as by the second of two quick taps.
+    fun ifActive(action: () -> Unit) {
+        if (selection.isActive) action()
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -111,7 +116,7 @@ internal fun DownloadsBulkBar(
             icon = FetchIcons.Share,
             label = stringResource(R.string.downloads_share),
             description = stringResource(R.string.downloads_share_selected),
-            onClick = { onShare(chosen.filter { it.hasFile }) },
+            onClick = { ifActive { onShare(chosen.filter { it.hasFile }) } },
             enabled = chosen.any { it.hasFile },
             modifier = Modifier.weight(1f).testTag(DOWNLOAD_BULK_SHARE_TAG),
         )
@@ -119,7 +124,7 @@ internal fun DownloadsBulkBar(
             icon = FetchIcons.Delete,
             label = stringResource(R.string.downloads_delete),
             description = stringResource(R.string.downloads_delete_selected),
-            onClick = { onDelete(chosen) },
+            onClick = { ifActive { onDelete(chosen) } },
             enabled = chosen.isNotEmpty(),
             tint = FetchTheme.colors.destructive,
             modifier = Modifier.weight(1f).testTag(DOWNLOAD_BULK_DELETE_TAG),

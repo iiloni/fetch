@@ -14,12 +14,18 @@ import java.io.OutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
-/** A finished file as the Downloads list has it: where it is, and its name and size (-1 if unknown) when last seen. */
+/**
+ * A finished file as the Downloads list has it: where it is, its name and size (-1 if unknown) when last seen, and
+ * when Fetch began to save it.
+ */
 data class ListedFile(
     val uri: Uri,
     val name: String,
     val size: Long,
+    val savedAtEpochMs: Long,
 )
 
 /** The Downloads folder has other files under a name and every number that could tell it apart. */
@@ -52,6 +58,9 @@ interface DownloadStorage {
 
     /** The size of the finished file at [uri], or null if there is none any more. */
     fun sizeOf(uri: Uri): Long?
+
+    /** Whether [file] is still there and the file Fetch saved, not another that has its address now. */
+    fun isThere(file: ListedFile): Boolean
 
     /**
      * Deletes the finished [file] for good. False if it is not there any more, or what is there is not the file
@@ -177,37 +186,63 @@ class MediaStoreDownloads(
         newName: String,
     ): String? {
         if (!isThere(file)) return null
-        val values =
-            ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, newName)
-                put(MediaStore.Downloads.MIME_TYPE, typeOf(newName))
-            }
+        val oldName = nameOf(file.uri) ?: return null
+        val isSameButForCase = newName != oldName && newName.equals(oldName, ignoreCase = true)
+        // To MediaStore these are one name, and it would change nothing: the file goes by another in between.
+        if (isSameButForCase && !call(file.uri, "~$newName")) return null
         try {
-            if (resolver.update(file.uri, values, null, null) == 0) return null
-        } catch (e: IllegalStateException) {
-            throw NameTakenException().apply { initCause(e) }
+            if (!call(file.uri, newName)) return null
+        } catch (e: Exception) {
+            if (isSameButForCase) call(file.uri, oldName)
+            throw e
         }
         return nameOf(file.uri) ?: newName
     }
 
+    /** Gives the file at [uri] the name [name], or that with a number. False if it is gone. */
+    private fun call(
+        uri: Uri,
+        name: String,
+    ): Boolean {
+        val values =
+            ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, typeOf(name))
+            }
+        return try {
+            resolver.update(uri, values, null, null) != 0
+        } catch (e: IllegalStateException) {
+            throw NameTakenException().apply { initCause(e) }
+        }
+    }
+
     /**
-     * Whether [file]'s address still leads to it. Addresses begin anew when Android has to rebuild its MediaStore, so
-     * one from before can lead to another file: it must be a finished one of Fetch's own, with either the name or the
-     * size it had. The user may have changed one of them in another app.
+     * Addresses begin anew when Android has to rebuild its MediaStore, so one from before can lead to another file: it
+     * must be a finished one of Fetch's own with the name it had. One the user renamed in another app is known by its
+     * size and when it was made, as its size alone may be another's too.
      */
-    private fun isThere(file: ListedFile): Boolean {
+    override fun isThere(file: ListedFile): Boolean {
         val uri = file.uri
         if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority != MediaStore.AUTHORITY) return false
-        val columns = arrayOf(MediaStore.Downloads.OWNER_PACKAGE_NAME, MediaStore.Downloads.DISPLAY_NAME)
-        val name =
+        val columns =
+            arrayOf(
+                MediaStore.Downloads.OWNER_PACKAGE_NAME,
+                MediaStore.Downloads.DISPLAY_NAME,
+                MediaStore.Downloads.DATE_ADDED,
+            )
+        val (name, addedAtEpochMs) =
             resolver.query(uri, columns, null, null)?.use { row ->
-                if (row.moveToFirst() && row.getString(0) == packageName) row.getString(1) else null
+                if (!row.moveToFirst() || row.getString(0) != packageName) return@use null
+                row.getString(1) to TimeUnit.SECONDS.toMillis(row.getLong(2))
             } ?: return false
         val size = sizeOf(uri) ?: return false
-        return name == file.name || size == file.size
+        return name == file.name ||
+            (size == file.size && abs(addedAtEpochMs - file.savedAtEpochMs) <= MADE_WITHIN_MS)
     }
 
     private companion object {
+        /** A file is made just before its entry in the list. */
+        const val MADE_WITHIN_MS = 60_000L
         val NAME_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmmss", Locale.ROOT)
     }
 }

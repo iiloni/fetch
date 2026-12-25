@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.DownloadRequest
@@ -63,6 +66,7 @@ class DownloadsSheetTest {
 
     /** What deleting and renaming come to. */
     private var kept = emptySet<Long>()
+    private var deleting: CompletableDeferred<Unit>? = null
     private var renaming: RenameResult = RenameResult.Renamed("")
     private var items by mutableStateOf<List<DownloadItem>?>(null)
 
@@ -84,6 +88,7 @@ class DownloadsSheetTest {
                                 onShare = { files -> shared += files.map { it.fileName } },
                                 onDelete = { gone ->
                                     deleted += gone.map { it.fileName }
+                                    deleting?.await()
                                     this.items = this.items?.filter { it !in gone || it.id in kept }
                                     kept
                                 },
@@ -343,6 +348,26 @@ class DownloadsSheetTest {
     }
 
     @Test
+    fun rowsSwipedAwayWhileOthersAreDeletedKeepTheirPlaces() {
+        val another = completed.copy(id = 4, fileName = "notes.txt")
+        show(listOf(another, completed))
+        val rest = left("photo.jpg")
+        kept = setOf(another.id, completed.id)
+        deleting = CompletableDeferred()
+        for (name in listOf("notes.txt", "photo.jpg")) {
+            drag(name, -160f)
+            tap(DOWNLOAD_DELETE_CONFIRM_TAG)
+            compose.waitForIdle()
+        }
+
+        deleting?.complete(Unit)
+        compose.waitForIdle()
+
+        assertEquals(2, deleted.size)
+        for (name in listOf("notes.txt", "photo.jpg")) assertEquals("$name is back", rest, left(name), 1f)
+    }
+
+    @Test
     fun rowsDoNotMoveToASideWithNothingToDo() {
         show(listOf(running, failed))
 
@@ -457,6 +482,28 @@ class DownloadsSheetTest {
         assertEquals(listOf(listOf("photo.jpg")), shared)
         compose.onNodeWithText("Downloads").assertIsDisplayed()
         compose.onNodeWithTag(DOWNLOAD_BULK_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSecondTapOnTheBarAsItLeavesDoesNothing() {
+        show(listOf(completed, failed))
+        row("photo.jpg").performTouchInput { longClick() }
+        compose.waitForIdle()
+        val share =
+            compose
+                .onNodeWithTag(DOWNLOAD_BULK_SHARE_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot.center
+        compose.mainClock.autoAdvance = false
+
+        repeat(2) {
+            compose.onRoot().performTouchInput { click(share) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertEquals(listOf(listOf("photo.jpg")), shared)
     }
 
     @Test

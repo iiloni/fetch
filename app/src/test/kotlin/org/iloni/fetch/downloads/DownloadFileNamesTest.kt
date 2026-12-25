@@ -76,6 +76,9 @@ class DownloadFileNamesTest {
         for ((text, name) in typed) assertEquals(text, name, renamedFileName(text, "old.pdf"))
         assertEquals("backup.002", renamedFileName("backup.002", "backup.001"))
         assertEquals("LICENCE", renamedFileName("LICENCE", "LICENSE"))
+        for (current in listOf("Dr. No", "Report 1.2", "LICENSE")) {
+            assertEquals("$current has no type to keep", "Summary", renamedFileName("Summary", current))
+        }
         val long = renamedFileName("é".repeat(300), "old.pdf")!!
         assertTrue(long.endsWith("é.pdf") && long.toByteArray().size <= MAX_FILE_NAME_BYTES)
     }
@@ -98,7 +101,7 @@ class DownloadFileNamesTest {
     fun theTypeIsLeftOutOfWhatIsTypedOver() {
         assertEquals("report".length, baseLengthOf("report.pdf"))
         assertEquals("backup".length, baseLengthOf("backup.tar.gz"))
-        assertEquals("LICENSE".length, baseLengthOf("LICENSE"))
+        for (name in listOf("LICENSE", "Dr. No", "Report 1.2")) assertEquals(name.length, baseLengthOf(name))
         assertEquals("a.b".length, baseLengthOf("a.b.txt"))
     }
 

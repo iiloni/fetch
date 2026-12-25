@@ -87,10 +87,18 @@ class DownloadTest {
         assertEquals("another extension, as typed", "$base-new.txt", items().single().fileName)
         assertHasContents("$base-new.txt")
 
+        rename("$base-new.txt", "$base-NEW.txt")
+        assertEquals("in capitals, with itself in the way", "$base-NEW.txt", items().single().fileName)
+        assertHasContents("$base-NEW.txt")
+        rename("$base-NEW.txt", "$base-new.txt")
+
+        // Renamed in another app: still the file Fetch saved, by its size and when it was made.
+        device.executeShellCommand("mv $FOLDER/$base-new.txt $FOLDER/$base-moved.txt")
+        assertTrue("$base-moved.txt" in listed())
         fetch.tap(fetch.described("More options for $base-new.txt"))
         fetch.tap(fetch.labelled(R.string.downloads_delete))
         fetch.awaitShown(fetch.labelled("Delete $base-new.txt?"))
-        assertTrue("still there while the user is asked", "$base-new.txt" in listed())
+        assertTrue("still there while the user is asked", "$base-moved.txt" in listed())
         fetch.tap(fetch.labelled(R.string.downloads_delete))
         fetch.await("the entry is gone") { items().isEmpty() }
 

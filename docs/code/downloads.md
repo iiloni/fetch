@@ -28,10 +28,10 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
 
 - `delete`, `rename` and `files` of `FetchDownloadManager` do what the list asks, and go by the entry as it is by then. A deletion or new name, once begun, ends even if
   the sheet closes.
-- Before either, `MediaStoreDownloads` checks that the entry's address still leads to its file (`isThere`): a finished one, owned by Fetch, with the name or
-  size it had. Android can give an address to another file when it rebuilds its MediaStore.
+- Before any of these, and before a file is opened, `MediaStoreDownloads.isThere` checks that the entry's address still leads to its file: a finished one, owned
+  by Fetch, with the name it had, or with its size and made when the entry was. Android can give an address to another file when it rebuilds its MediaStore.
 - An old download of Android's `DownloadManager` is deleted through that, and cannot be renamed.
-- `deleted` tells `DownloadNotifications` to take a deleted file's notification away.
+- `deleted` and `renamed` tell `DownloadNotifications` to take a file's notification away, or give it the new name.
 
 ## Notifications
 
