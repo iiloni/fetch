@@ -226,7 +226,7 @@ jobs:
             else
               echo "- \`./scripts/dev.sh check\` **failed** with the bump ([run]($CHECK_URL)); fix it on this branch."
             fi
-            echo "- PR CI runs when the PR is labeled or updated; \`validation\` needs \`merge on pass\`."
+            echo "- PR CI runs when the PR is updated or gets \`merge on pass\`, which \`validation\` needs."
             echo
             echo '## Review notes'
             echo

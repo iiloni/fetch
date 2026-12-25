@@ -147,6 +147,11 @@ data class FetchColors(
     val glassBorder: Color,
     /** The 1 dp specular line along glass's top inside edge. */
     val glassHighlight: Color,
+    /**
+     * A field sunk into either glass, told apart by this fill alone, with no line around it. Darker than the glass,
+     * which leaves an accent on it its contrast; on pure black, which cannot go darker, a little lighter.
+     */
+    val glassField: Color,
     /** The soft drop shadow that lifts glass off the page. */
     val glassShadow: Color,
     /** Dims the page under a window that floats over it, which stays recognizable. */
@@ -183,6 +188,7 @@ val LightFetchColors =
         glassFallbackTint = FetchPalette.SurfaceLight.copy(alpha = 0.94f),
         glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassHighlight = Color.White.copy(alpha = 0.9f),
+        glassField = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
         scrim = FetchPalette.ShadowLight.copy(alpha = 0.42f),
         privateSurface = FetchPalette.IrisPaperLight,
@@ -222,6 +228,7 @@ val DarkFetchColors =
         glassFallbackTint = FetchPalette.SurfaceDark.copy(alpha = 0.94f),
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.10f),
         glassHighlight = Color.White.copy(alpha = 0.08f),
+        glassField = Color.Black.copy(alpha = 0.30f),
         glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),
         scrim = FetchPalette.ShadowDark.copy(alpha = 0.6f),
         privateSurface = FetchPalette.IrisGraphiteDark,
@@ -258,6 +265,7 @@ val BlackFetchColors =
         glassFallbackTint = FetchPalette.ElevatedBlack.copy(alpha = 0.94f),
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.14f),
         glassHighlight = Color.White.copy(alpha = 0.10f),
+        glassField = FetchPalette.InkDark.copy(alpha = 0.09f),
         privateSurface = FetchPalette.IrisBlack,
     )
 

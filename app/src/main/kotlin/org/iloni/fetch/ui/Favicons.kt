@@ -52,28 +52,45 @@ internal fun rememberFavicon(
 internal fun rememberFavicon(
     origins: List<String>,
     isPrivate: Boolean,
-): ImageBitmap? {
-    val favicons = LocalFavicons.current ?: return null
-    if (origins.isEmpty()) return null
+): ImageBitmap? = rememberSiteIcon(origins, isPrivate).image
+
+/** A site's icon, or null with [isAwaited] telling one that is still being read from none at all. */
+internal data class SiteIconState(
+    val image: ImageBitmap?,
+    val isAwaited: Boolean = false,
+)
+
+/** As [rememberFavicon], for a caller that would rather wait for an icon than show the monogram for a moment. */
+@Composable
+internal fun rememberSiteIcon(
+    origins: List<String>,
+    isPrivate: Boolean,
+): SiteIconState {
+    val favicons = LocalFavicons.current ?: return SiteIconState(null)
+    if (origins.isEmpty()) return SiteIconState(null)
     // Another site starts over: the one before never shows for it, even for a frame.
     return key(favicons, origins, isPrivate) {
         val version by favicons.changes.collectAsState()
-        val cached = remember { origins.firstNotNullOfOrNull { favicons.cached(it, isPrivate) }?.asImageBitmap() }
+        val cached =
+            remember {
+                val image = origins.firstNotNullOfOrNull { favicons.cached(it, isPrivate) }?.asImageBitmap()
+                SiteIconState(image, isAwaited = image == null && origins.any { favicons.isAwaited(it, isPrivate) })
+            }
         val icon by produceState(cached, version) {
-            value = origins.firstNotNullOfOrNull { favicons.load(it, isPrivate) }?.asImageBitmap()
+            value = SiteIconState(origins.firstNotNullOfOrNull { favicons.load(it, isPrivate) }?.asImageBitmap())
         }
         icon
     }
 }
 
 /**
- * A site's [icon] framed on its plate, [size] across: the same light ground in either theme
+ * A site's [icon] framed on its plate, or the plate alone while there is none, [size] across: the same light ground in either theme
  * (`FetchColors.iconPlate`), since sites draw their icons for one, so a dark mark stays visible
  * on dark glass. [ring] edges it. An [iconShape] softens the corners of icons that fill their square. Decorative: the title beside it names the site.
  */
 @Composable
 internal fun FaviconPlate(
-    icon: ImageBitmap,
+    icon: ImageBitmap?,
     size: Dp,
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
@@ -91,13 +108,15 @@ internal fun FaviconPlate(
                 .testTag(FAVICON_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            bitmap = icon,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            filterQuality = FilterQuality.High,
-            modifier = Modifier.size(iconSize).clip(iconShape),
-        )
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.size(iconSize).clip(iconShape),
+            )
+        }
     }
 }
 

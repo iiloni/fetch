@@ -1,0 +1,202 @@
+"""CI's gate job: the name it reports under, and when it passes. Each test takes an event
+through ci.yml's own conditions and names and through scripts/ci-validation.sh, with GitHub's
+answers standing in."""
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import test_release_workflows as workflows
+from test_release_workflows import evaluate, pull_request
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "ci-validation.sh"
+APPROVAL = "merge on pass"
+BEFORE_APPROVAL = "checks before approval"
+
+# Applies the query's own conclusion filter to the conclusions in $CONCLUSIONS, once it has failed as often as asked.
+FAKE_GH = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$CALLS"
+[[ $(wc -l < "$CALLS") -gt ${FAILURES:-0} ]] || { echo 'HTTP 502' >&2; exit 1; }
+[[ "$*" == *'select(.conclusion == "success")'* ]] || exit 3
+for conclusion in $CONCLUSIONS; do [[ $conclusion != success ]] || echo 1; done
+"""
+
+
+def other_event(name, ref="refs/heads/main"):
+    return {"event_name": name, "ref": ref, "sha": "abc", "run_id": 7, "event": {}}
+
+
+class Gate:
+    """What a run reports: `name` and `passed`, or no name when its gate is skipped."""
+
+    def __init__(self, name=None, passed=None, output="", calls=()):
+        self.name, self.passed, self.output, self.calls = name, passed, output, calls
+
+
+@unittest.skipIf(workflows.yaml is None, "PyYAML is not installed; CI runs these checks.")
+class GateTest(unittest.TestCase):
+    def setUp(self):
+        self.ci = workflows.load("ci.yml")
+        self.jobs = self.ci["jobs"]
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        gh = self.folder / "gh"
+        gh.write_text(FAKE_GH, encoding="utf-8")
+        gh.chmod(0o755)
+
+    def script(self, step, github, needs, *args, **extra):
+        """Runs ci-validation.sh with the environment `step` gives it."""
+        env = {"PATH": f"{self.folder}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "o/r", "RETRY_SECONDS": "0"}
+        for name, value in step["env"].items():
+            if name not in ("GH_TOKEN", "PR_APPROVED_NOW"):
+                result = evaluate(value, github, needs)
+                env[name] = "" if result is None else str(result).lower() if isinstance(result, bool) else str(result)
+        env.update(extra)
+        return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
+
+    def run_ci(self, github, check="success", cancelled=False, before=(), failures=0, approved_now=None):
+        """`check` is how that job ends if it runs, `before` the conclusions of the `validation`
+        runs its commit already has, and `failures` how often GitHub fails to list them."""
+        if github["event_name"] == "pull_request":
+            github["event"]["pull_request"]["head"] = {"sha": "f00d"}
+        calls = self.folder / "calls"
+        calls.write_text("", encoding="utf-8")
+        needs = {}
+        naming = self.jobs["gate-name"]
+        if evaluate(naming["if"], github, cancelled=cancelled):
+            step = next(step for step in naming["steps"] if step.get("id") == "plan")
+            named = self.script(step, github, needs, "plan", CALLS=str(calls), CONCLUSIONS=" ".join(before), FAILURES=str(failures))
+            outputs = dict(line.split("=", 1) for line in named.stdout.splitlines())
+            needs["gate-name"] = {"result": "failure" if named.returncode else "success", "outputs": outputs}
+        else:
+            needs["gate-name"] = {"result": "skipped", "outputs": {}}
+        self.assertEqual(self.jobs["check"]["needs"], ["gate-name"])
+        # Without a status function in its condition, a job also needs those before it to succeed.
+        self.checks = needs["gate-name"]["result"] == "success" and evaluate(self.jobs["check"]["if"], github, needs)
+        needs["check"] = {"result": check if self.checks else "skipped"}
+        gate = self.jobs["gate"]
+        name = evaluate(gate["name"], github, needs)
+        if not evaluate(gate["if"], github, needs, cancelled):
+            self.assertNotEqual(name, "validation", "A skipped job named validation passes as a required check.")
+            return Gate()
+        labels = [label["name"] for label in github["event"].get("pull_request", {}).get("labels", [])]
+        if approved_now is None:
+            approved_now = APPROVAL in labels
+        verified = "" if APPROVAL not in labels else str(approved_now).lower()
+        ended = self.script(gate["steps"][-1], github, needs, PR_APPROVED_NOW=verified)
+        return Gate(name, ended.returncode == 0, ended.stdout + ended.stderr, calls.read_text(encoding="utf-8").splitlines())
+
+    def assertGate(self, gate, name, passed):
+        self.assertEqual((gate.name, gate.passed), (name, passed), gate.output)
+
+    def test_before_approval_the_gate_has_the_result_of_check(self):
+        for action in ("opened", "synchronize", "reopened"):
+            for check, passed in (("success", True), ("failure", False), ("cancelled", False)):
+                with self.subTest(action=action, check=check):
+                    self.assertGate(self.run_ci(pull_request(action, "maintenance"), check), BEFORE_APPROVAL, passed)
+
+    def test_before_approval_a_superseded_run_reports_nothing(self):
+        for check in ("cancelled", "success", "failure"):
+            with self.subTest(check):
+                self.assertIsNone(self.run_ci(pull_request("synchronize"), check, cancelled=True).name)
+
+    def test_with_approval_only_a_passed_check_validates(self):
+        for github in (
+            pull_request("labeled", APPROVAL, changed=APPROVAL),
+            pull_request("synchronize", APPROVAL),
+            pull_request("reopened", "maintenance", APPROVAL),
+        ):
+            for check in ("success", "failure", "cancelled", "skipped", ""):
+                with self.subTest(action=github["event"]["action"], check=check):
+                    self.assertGate(self.run_ci(github, check), "validation", check == "success")
+            self.assertGate(self.run_ci(github, "cancelled", cancelled=True), "validation", False)
+
+    def test_approval_withdrawn_meanwhile_does_not_validate(self):
+        github = pull_request("labeled", APPROVAL, changed=APPROVAL)
+        self.assertGate(self.run_ci(github, approved_now=False), "validation", False)
+        self.assertGate(self.run_ci(github, approved_now=False, cancelled=True), "validation", False)
+
+    def test_removing_the_label_fails_validation(self):
+        github = pull_request("unlabeled", "maintenance", changed=APPROVAL)
+        for before in ((), ("failure",), ("success",)):
+            for cancelled in (False, True):
+                with self.subTest(before=before, cancelled=cancelled):
+                    self.assertGate(self.run_ci(github, before=before, cancelled=cancelled), "validation", False)
+                    # A pass is taken back at once; a commit without one still gets its test.
+                    self.assertEqual(self.checks, "success" not in before)
+
+    def test_adding_the_label_again_validates_the_same_commit(self):
+        github = pull_request("labeled", APPROVAL, changed=APPROVAL)
+        self.assertGate(self.run_ci(github, before=("failure", "success")), "validation", True)
+        self.assertTrue(self.checks)
+
+    def test_an_old_pass_is_replaced_whatever_brought_the_commit_back(self):
+        for action in ("reopened", "opened", "synchronize"):
+            for cancelled in (False, True):
+                with self.subTest(action=action, cancelled=cancelled):
+                    gate = self.run_ci(pull_request(action), before=("failure", "success"), cancelled=cancelled)
+                    self.assertGate(gate, "validation", False)
+                    self.assertFalse(self.checks, "The old pass would stand until check ends.")
+                    self.assertIn("commits/f00d/check-runs?check_name=validation&filter=all", gate.calls[0])
+
+    def test_an_old_failure_needs_no_replacing(self):
+        self.assertGate(self.run_ci(pull_request("reopened"), before=("failure", "cancelled")), BEFORE_APPROVAL, True)
+
+    def test_without_an_answer_about_old_passes_validation_fails(self):
+        gate = self.run_ci(pull_request("synchronize"), failures=2)
+        self.assertGate(gate, BEFORE_APPROVAL, True)
+        self.assertEqual(len(gate.calls), 3)
+        for cancelled in (False, True):
+            gate = self.run_ci(pull_request("synchronize"), failures=3, cancelled=cancelled)
+            self.assertGate(gate, "validation", False)
+            self.assertIn("re-run it", gate.output)
+
+    def test_an_unrelated_label_reports_nothing_under_either_name(self):
+        for action in ("labeled", "unlabeled"):
+            for labels in ((), (APPROVAL,)):
+                with self.subTest(action=action, labels=labels):
+                    github = pull_request(action, *labels, changed="maintenance")
+                    self.assertIsNone(self.run_ci(github).name)
+                    self.assertFalse(self.checks)
+                    self.assertEqual(evaluate(self.jobs["gate"]["name"], github, {"gate-name": {"result": "skipped"}}), "Unrelated label")
+
+    def test_everything_but_a_pull_request_reports_validation(self):
+        for event in ("push", "merge_group", "workflow_dispatch", "workflow_call"):
+            for check, passed in (("success", True), ("failure", False), ("cancelled", False), ("skipped", False)):
+                with self.subTest(event=event, check=check):
+                    gate = self.run_ci(other_event(event), check)
+                    self.assertGate(gate, "validation", passed)
+                    self.assertEqual(gate.calls, [])
+        self.assertGate(self.run_ci(other_event("push"), "cancelled", cancelled=True), "validation", False)
+        self.assertGate(self.run_ci(other_event("schedule")), "validation", False)
+
+    def test_a_run_by_hand_validates_only_main_and_tags(self):
+        for ref in ("refs/heads/main", "refs/tags/v1.2.3", "refs/tags/v1.2.3-preview"):
+            with self.subTest(ref):
+                self.assertGate(self.run_ci(other_event("workflow_dispatch", ref)), "validation", True)
+        # A branch may be a PR's, and may be named after anything.
+        for ref in ("refs/heads/fix/a-bug", "refs/heads/main2", "refs/heads/refs/tags/v1", ""):
+            for check, passed in (("success", True), ("failure", False)):
+                with self.subTest(ref=ref, check=check):
+                    self.assertGate(self.run_ci(other_event("workflow_dispatch", ref), check), BEFORE_APPROVAL, passed)
+
+    def test_releases_require_the_names_ci_reports(self):
+        self.assertEqual(workflows.release.REQUIRED_CI_JOBS, ("check", "validation"))
+        self.assertNotIn("name", self.jobs["check"])
+
+    def test_marking_ready_starts_no_run_to_cancel_the_approved_one(self):
+        self.assertEqual(
+            self.ci["on"]["pull_request"]["types"], ["opened", "synchronize", "reopened", "labeled", "unlabeled"]
+        )
+
+    def test_the_gate_only_reads(self):
+        for job in ("gate-name", "gate"):
+            self.assertEqual(set(self.jobs[job]["permissions"].values()), {"read"})
+
+
+if __name__ == "__main__":
+    unittest.main()

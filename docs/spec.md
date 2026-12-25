@@ -75,13 +75,17 @@ Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmark
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
-- **Each form of the bar has its own buttons**: the phone's pill, the unfolded row and the two-row card
-  (see *Responsive tiers*). The first two start with only their own controls (the tab count and the menu on the pill, the menu on
-  the row), so the bar is as it always was until it is changed, and the card with Back, Forward and Reload before
-  the address and Bookmark and the menu after it **(default)**.
+- **Each form of the bar has its own buttons**: the phone's pill and its two rows, the unfolded row and the unfolded two-row card
+  (see *Responsive tiers*). The pill and the unfolded row start with only their own controls (the tab count and the menu on the pill, the menu on
+  the row), so the bar is as it always was until it is changed. The unfolded card starts with Back, Forward and Reload before
+  the address and Bookmark and the menu after it, and the phone's two rows with Reload after the address and Back, Forward, Share,
+  the tab count and the menu below **(default)**. Changing the layout changes no buttons: each layout has its own back.
 - **The address stays readable.** Beside the tab count and the menu, a phone's pill takes up to three, and beside
   the menu the unfolded row takes five, for which its URL pill grows up to half the row, and the card ten; a
   narrow window shows fewer, leaving out the last ones but never those two **(default)**.
+- **A phone's two rows take ten**: up to three beside the address and seven below, or two and five on the
+  narrowest phones (320 dp). Any button can be in either row. The lower row, whose buttons share its width evenly, always
+  keeps at least one **(default)**.
 - **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
   stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
   address. Unfolded, where the tab strip shows the tabs, the count can be added, and the menu has Show all tabs
@@ -93,9 +97,9 @@ these, to be put anywhere on it.
   in private tabs) for a bookmarked or pinned page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
-  the finger while the others make room, onto the bar, along it, across the address or off it. The new bar is
+  the finger while the others make room, onto the bar, along it, across the address, from one row to the other or off it. The new bar is
   kept as the button is let go; Back, a second finger or a fold calls the drag off. Without dragging, a tap
-  on a button in the tray adds it, and a tap on one on the bar offers Move earlier, Move later and
+  on a button in the tray adds it (to a phone's lower row while that has room, then beside the address), and a tap on one on the bar offers Move earlier, Move later and
   Take off the bar, which assistive technology also has as actions, over a card with what holding the button
   does. **Reset to default** is for the layout showing, and leaves the holds alone **(default)**.
 - **It shows the bar the device has**: the pill on a phone, the unfolded bar on a tablet. Only a foldable that opens
@@ -155,6 +159,7 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 - **The user's own buttons stay** where there is room. Where there is not, the last of them step aside and
   are in the menu meanwhile, and Back and Forward on their floating pill. A pill with room for one more button shows the media's rather than the download's, as the
   notices and Android's notification tell of that **(default)**. The unfolded row's URL pill grows for them, up to half the row.
+  With a phone's two rows only those beside the address step aside, and the row below stays as it is.
 - **A collapsed bar** shows on the mini-pill that media plays or how far a download is. For selected text and a notice it
   comes back with nothing but those, the tab count and the menu, a hidden bar too, and collapses again after **(default)**.
 - **Selected text** has its actions on the bar instead of Android's floating toolbar, which would say the same twice over
@@ -252,8 +257,9 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
   arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
 - **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `Drag to all tabs`, `New tab` in the
-  mode showing, `Edit address`, `Toggle two rows` or `Off`. The rows are the Expanded tier's, one or two, so this choice is
-  offered only for its bar. With **Drag to all tabs** the page goes into the tab switcher in the finger's hold, as when it is
+  mode showing, `Edit address`, `Toggle two rows` or `Off`. **Toggle two rows** switches the layout of the bar it is used on, the phone's or the
+  unfolded one, as *Layout* in Customize toolbar does; a foldable's other bar keeps its own. On a phone on its side, whose bar has
+  one row whatever the layout, it does nothing **(default)**. With **Drag to all tabs** the page goes into the tab switcher in the finger's hold, as when it is
   pulled down (see *Pull down the page*):
   - From where the swipe turns up, on any form of the bar, the page shrinks and the end of it that the finger has stays
     under it, up and sideways. The bar stays where it is and turns into the switcher's dock from there. A swipe that went
@@ -275,9 +281,10 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing or any of what holding the address can do. It is on the full bar in
+- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing, `Toggle two rows`, as with a swipe up, or any of what holding
+  the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
-  new tab page, leaves the button to its tap.
+  new tab page or the rows of a phone on its side, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
@@ -405,6 +412,9 @@ A **grid** of tab cards, anchored to the bottom so the newest tabs and the New t
 sit under the thumb: two columns on a phone, and as many more as keep each card at least
 180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
 rather than growing its cards. Cards close by swiping sideways or with their close control.
+A swiped card fades out from where it was let go. A card keeps its page's picture through every change around
+it, and until a newer one is there; only a tab without a picture shows its site's icon and host instead. A picture
+that is still being read, as after Android ended the app, leaves its place plain for that moment **(default)**, and so does a site's icon that Fetch let go of to free memory.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
 or dragging it up from the bar can open it too, the page under the finger all the way (see *Gestures*).
@@ -509,7 +519,7 @@ from Jetpack WindowManager's `FoldingFeature`
 
 | Tier | Where | Layout |
 | --- | --- | --- |
-| **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above. |
+| **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above **(default)**, or two rows on one card: the address over a row of buttons. |
 | **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
@@ -527,8 +537,21 @@ from Jetpack WindowManager's `FoldingFeature`
   page or collapsed, the strip steps aside and the URL pill behaves as in Compact, on its side
   of the row, except that the address field opens in the middle of the row; a swipe up on it
   opens the tab switcher.
-- **Two rows** (*Layout* in Settings › Toolbar › Customize toolbar) puts the tab strip and a full-width address
-  row on one card of glass, with room for more buttons beside the address. While editing, finding or
+- **Two rows on a phone** (*Layout* in Settings › Toolbar › Customize toolbar) gives the address a row of its own over a row of
+  buttons, on one card of glass as wide as the pill. There are no tabs on it. The address's row is a field of its own, with the
+  buttons beside the address in it: a fill well inside the card, with no outline.
+  - Back and Forward are in the lower row at first, so nothing floats over the page. Taken off the bar, they float above the
+    card as they do above the pill **(default)**.
+  - Scrolled away it is the same mini-pill, or hidden, as otherwise, and while editing or finding the same pill. It
+    morphs between them, and into the tab switcher's dock, as a whole; the address stays at the top of the glass meanwhile.
+  - The bar's gestures start anywhere on the card, on the buttons too: a sideways swipe over them switches tabs and taps none.
+  - The page, the new tab page, the ad blocker banner, Reopen tab and the blurred foot of the page go by its whole height.
+  - **Windows less than 480 dp tall**, such as a phone on its side or half a split screen, have the pill and the pill's
+    buttons, as two rows would take too much of the page **(default)**.
+  - With reduced motion it changes size at once, as the pill does.
+- **Two rows unfolded** (the same *Layout*, chosen apart from the phone's) puts the tab strip and a full-width address
+  row on one card of glass, with room for more buttons beside the address. That row is the same outline-free field as on
+  the phone's card, in line with the tabs over it. While editing, finding or
   collapsed it is the same pill as otherwise, in the middle of the row, and it morphs into the tab
   switcher's dock as a whole. A swipe up anywhere on the card opens the switcher, and a tab held and
   dragged out of it opens in split view. The page is told of all of its height.
@@ -705,8 +728,8 @@ Only what v1 needs, beside the engine's privacy and site settings:
   double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
   device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
   small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.
-- **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the Expanded tier's layout, `One row`
-  **(default)** or `Two rows` (see *Buttons on the bar*).
+- **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
+  **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and

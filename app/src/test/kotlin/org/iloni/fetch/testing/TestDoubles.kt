@@ -27,6 +27,7 @@ import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -111,6 +112,10 @@ class FakeSettingsRepository(
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
         current.update { it.copy(expandedBarStyle = style) }
+    }
+
+    override suspend fun setCompactBarStyle(style: CompactBarStyle) {
+        current.update { it.copy(compactBarStyle = style) }
     }
 
     override suspend fun setBarButtons(
