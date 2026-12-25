@@ -198,8 +198,8 @@ class LabelTest(unittest.TestCase):
         shard, result = self.e2e["jobs"]["shard"], self.e2e["jobs"]["e2e"]
         self.assertEqual(shard["strategy"], {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}})
         self.assertEqual(result["needs"], "shard")
-        # Reported whatever the shards came to, also cancelled, unless nobody asked for them.
-        self.assertEqual(result["if"], "always() && needs.shard.result != 'skipped'")
+        # Reported whatever the shards came to, unless nobody asked for them or the run was replaced.
+        self.assertEqual(result["if"], "${{ !cancelled() && needs.shard.result != 'skipped' }}")
         (step,) = result["steps"]
         self.assertEqual(step["env"], {"RESULT": "${{ needs.shard.result }}"})
         self.assertEqual(step["run"], 'test "$RESULT" = success')

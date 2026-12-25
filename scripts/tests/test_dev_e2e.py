@@ -195,6 +195,7 @@ class ShardTest(unittest.TestCase):
         )
         self.assertEqual(len(tests), annotations)
         self.assertEqual(len(set(tests)), len(tests))
+        self.assertFalse([test for test in tests if ".None#" in test])
         self.assertIn("org.iloni.fetch.e2e.PageTest#foldingAndUnfoldingKeepsThePage", tests)
 
 
@@ -372,6 +373,21 @@ class EndToEndTest(unittest.TestCase):
         result = self.e2e("--shard", "1/4")
         self.assertEqual(result.returncode, 1)
         self.assertIn("There are 2 tests to run, but only 1 by the sources", result.stderr)
+
+    def test_a_class_with_a_modifier_counts_too(self):
+        self.sources("one", "two")
+        source = self.repo / "app/src/androidTest/kotlin/PageTest.kt"
+        source.write_text(source.read_text().replace("class PageTest", "internal class PageTest"))
+        self.assertIn("Nothing to do", self.e2e("--shard", "3/4", "PageTest").stdout)
+
+    def test_sources_that_change_after_the_build_do_not_matter(self):
+        self.sources("one", "two")
+        gate = self.tmp / "gate"
+        process = self.start("--shard", "1/4", FAKE_BUILD_GATE=str(gate))
+        self.wait_until(lambda: self.tmp.joinpath("gate.reached").exists(), "it builds")
+        self.sources("one")
+        gate.touch()
+        self.assertEqual(process.wait(timeout=30), 0, (self.tmp / "output.log").read_text())
 
     def test_a_shard_that_finds_out_late_that_it_has_nothing_to_do_passes(self):
         self.sources("one", "two", "three")
@@ -559,10 +575,10 @@ class EndToEndTest(unittest.TestCase):
             [str(self.repo / "scripts/dev.sh"), "help"], env=self.env, capture_output=True, text=True).stdout)
         self.assertEqual(self.log("adb.log"), [])
 
-    def start(self, **env: str) -> subprocess.Popen:
+    def start(self, *args: str, **env: str) -> subprocess.Popen:
         with (self.tmp / "output.log").open("w") as output:
             process = subprocess.Popen(
-                [str(self.repo / "scripts/dev.sh"), "e2e"],
+                [str(self.repo / "scripts/dev.sh"), "e2e", *args],
                 env={**self.env, **env},
                 stdin=subprocess.DEVNULL,
                 stdout=output,

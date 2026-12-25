@@ -87,11 +87,12 @@ jobs:
     # A run that nobody asked for has no result, so its skipped job must not go by that name.
     name: ${{ needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}
     needs: shard
-    if: always() && needs.shard.result != 'skipped'
+    # Nor has one that a newer run replaced. A shard that is cancelled alone, or by its time limit,
+    # leaves the run going and fails this.
+    if: ${{ !cancelled() && needs.shard.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Only if all passed: a cancelled shard has no result.
       - env:
           RESULT: ${{ needs.shard.result }}
         run: test "$RESULT" = success

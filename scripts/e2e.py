@@ -589,7 +589,7 @@ def tests_in_sources() -> list[str]:
         text = source.read_text()
         package = re.search(r"^package (\S+)", text, re.MULTILINE)
         name = None
-        for found in re.finditer(r"^class (\w+)|^\s*@Test\b.*?\bfun (\w+)", text, re.MULTILINE | re.DOTALL):
+        for found in re.finditer(r"^(?:\w+ )*class (\w+)|^\s*@Test\b.*?\bfun (\w+)", text, re.MULTILINE | re.DOTALL):
             name = found[1] or name
             if found[2] and package:
                 tests.append(f"{package[1]}.{name}#{found[2]}")
@@ -612,17 +612,6 @@ def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[
         index, count = shard
         runs = runs[index - 1 :: count]
     return sorted(runs, key=lambda run: run[0])
-
-
-def has_nothing_to_do(options: argparse.Namespace) -> bool:
-    """Whether there are fewer tests to run than shards, going by the sources: no build is needed then.
-
-    If they have no such test at all, the run goes on to fail with the list of those there are.
-    """
-    if not options.shard:
-        return False
-    runs = len(matching(tests_in_sources(), options.filter)) * options.repeat
-    return 0 < runs < options.shard[0]
 
 
 def problem_in(output: str) -> str | None:
@@ -748,7 +737,8 @@ def bring_up(emulator: Emulator, build: Build):
     say(f"Installed after {time.monotonic() - begun:.0f} s.")
 
 
-def run_all(emulator: Emulator, build: Build, options: argparse.Namespace) -> bool:
+def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int) -> bool:
+    """Runs what [options] ask for, of which the sources had [expected] when the build began."""
     wanted, repeat, shard = options.filter, options.repeat, options.shard
     tests = list_tests(emulator)
     chosen = matching(tests, wanted)
@@ -757,7 +747,6 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace) -> bo
     runs = share(chosen, repeat, shard)
     if shard:
         total = len(chosen) * repeat
-        expected = len(matching(tests_in_sources(), wanted)) * repeat
         if 0 < expected < min(total, shard[1]):
             # Those shards have passed without looking further, so this must not.
             raise Failure(
@@ -825,7 +814,10 @@ def run(options: argparse.Namespace) -> int:
             raise Failure(f"Another emulator is running ({describe(others)}); only one may at a time.")
     shutil.rmtree(REPORTS, ignore_errors=True)
     REPORTS.mkdir(parents=True)
-    if has_nothing_to_do(options):
+    # Now, as the checkout may change once it is built. If the sources have no such test at all, the run
+    # goes on to fail with the list of those there are.
+    expected = len(matching(tests_in_sources(), options.filter)) * options.repeat if options.shard else 0
+    if options.shard and 0 < expected < options.shard[0]:
         say(f"Nothing to do for shard {options.shard[0]} of {options.shard[1]}: there are fewer tests to run than shards.")
         return 0
     build = slot = None
@@ -849,7 +841,7 @@ def run(options: argparse.Namespace) -> int:
         bring_up(emulator, build)
         if slot:
             slot.note(is_starting=False)
-        passed = run_all(emulator, build, options)
+        passed = run_all(emulator, build, options, expected)
         finished = True
         return 0 if passed else 1
     finally:
