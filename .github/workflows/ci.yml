@@ -5,7 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # Not ready_for_review: it changes nothing here, and its run would cancel the one for a
+    # `merge on pass` added in the same moment, or be cancelled by it.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   merge_group:
     branches: [main]
     types: [checks_requested]
@@ -23,9 +25,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # What the gate reports as: `validation`, or `checks before approval` on a PR without
+  # `merge on pass`, unless an earlier pass has to be taken back, and for a run by hand on a
+  # branch other than main, which could be a PR's (scripts/ci-validation.sh).
+  # `tested` is true if there is one: the gate then fails at once rather than after `check`.
+  gate-name:
+    # Labels other than merge on pass change nothing that CI tests. Also in a cancelled run, whose
+    # gate needs the name to know whether it still has to report.
+    if: ${{ always() && (!github.event.label || github.event.label.name == 'merge on pass') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      name: ${{ steps.plan.outputs.name }}
+      tested: ${{ steps.plan.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          REF: ${{ github.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
+        run: bash scripts/ci-validation.sh plan >> "$GITHUB_OUTPUT"
+
   check:
-    # Labels other than merge on pass change nothing that CI tests.
-    if: ${{ !github.event.label || github.event.label.name == 'merge on pass' }}
+    # Skipped with gate-name, for an unrelated label.
+    needs: [gate-name]
+    if: needs.gate-name.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -55,12 +88,14 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
-  # Require this check in branch protection. A skipped job named validation would count as
-  # a passing required check, so a run for an unrelated label names it differently.
+  # Require `validation` in branch protection. A skipped job of that name would count as a
+  # passing required check, so a run for an unrelated label names it differently, and a missing
+  # name is `validation`, which then fails without approval. Before approval, a run that was
+  # cancelled, as a newer one took its place, reports nothing. `validation` always reports.
   gate:
-    name: ${{ needs.check.result == 'skipped' && 'Unrelated label' || 'validation' }}
-    needs: [check]
-    if: always() && needs.check.result != 'skipped'
+    name: ${{ needs.gate-name.result == 'skipped' && 'Unrelated label' || needs.gate-name.outputs.name || 'validation' }}
+    needs: [check, gate-name]
+    if: ${{ always() && needs.gate-name.result != 'skipped' && (!cancelled() || needs.gate-name.outputs.name != 'checks before approval') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,9 +118,10 @@ jobs:
             });
             core.setOutput('current', pr.state === 'open' && pr.base.ref === eventPR.base.ref &&
               pr.head.sha === eventPR.head.sha && pr.labels.some(label => label.name === 'merge on pass'));
-      - name: Require completed validation
+      - name: Require completed checks
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GATE_NAME: ${{ needs.gate-name.outputs.name }}
           CHECK_RESULT: ${{ needs.check.result }}
           MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
           PR_APPROVED_NOW: ${{ steps.approval.outputs.current }}
