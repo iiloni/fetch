@@ -30,7 +30,10 @@ internal data class InstalledExtension(
 internal interface ExtensionHost {
     suspend fun list(): List<InstalledExtension>
 
-    /** Installs the signed add-on in [xpi]. Only installs started here pass the permission prompt. */
+    /**
+     * Installs the signed add-on in [xpi]. Only installs started here pass the permission prompt.
+     * Throws [InstallPostponedException] when the engine keeps it for its next start.
+     */
     suspend fun install(xpi: File): InstalledExtension
 
     suspend fun enable(id: String): InstalledExtension
@@ -40,6 +43,14 @@ internal interface ExtensionHost {
         allowed: Boolean,
     ): InstalledExtension
 }
+
+/**
+ * The engine accepted an upgrade but applies it at its next start, since the running copy asked to
+ * be told of upgrades first (`runtime.onUpdateAvailable`), as uBlock Origin does.
+ */
+internal class InstallPostponedException(
+    cause: Throwable,
+) : Exception("The install waits for the engine's next start", cause)
 
 /** What the installer remembers between launches. Accessed off the main thread. */
 internal interface InstallerStore {
@@ -67,7 +78,8 @@ internal enum class UpdatePolicy {
  * runs once the engine's runtime exists ([attach]): it lists the installed add-ons, and only
  * if uBlock Origin is missing or older than the pin downloads the `.xpi` from
  * addons.mozilla.org into [downloadDir], checks its SHA-256, installs it and deletes the
- * download. It then makes sure the add-on is enabled and allowed in private tabs.
+ * download. It then makes sure the add-on is enabled and allowed in private tabs. An upgrade
+ * usually waits for the engine's next start, and the older copy stays in use until then.
  *
  * At most one run is active at a time; [scope] runs on the main thread (GeckoView's
  * controller calls), and network and file work moves to [ioDispatcher].
@@ -94,6 +106,9 @@ internal class UBlockOriginInstaller(
 
     /** Runs so far, so a repeated failure is a new [AdBlockerStatus] value. Touched only by runs. */
     private var attempts = 0
+
+    /** The upgrade that waits for the engine's next start, so this process doesn't download it again. */
+    private var waitingVersion: String? = null
 
     /** When this process last started a run; launches always run, so it lives in memory. */
     private var lastRunMs: Long? = null
@@ -183,12 +198,24 @@ internal class UBlockOriginInstaller(
                 ?: pin
 
         var current = installed
-        if (current == null || compareVersions(current.version, target.version) < 0) {
+        val isWaiting = current != null && waitingVersion == target.version
+        if (current == null || (compareVersions(current.version, target.version) < 0 && !isWaiting)) {
             current =
                 try {
                     install(host, target)
                 } catch (error: CancellationException) {
                     throw error
+                } catch (error: InstallPostponedException) {
+                    if (current == null) {
+                        // Only a running copy can postpone its upgrade, so this is not expected.
+                        // Nothing blocks ads now, so it must not count as installed.
+                        log("Installing uBlock Origin ${target.version} was postponed without an older copy", error)
+                        status.value = AdBlockerStatus.Failed(AdBlockerProblem.InstallRejected, attempt)
+                        return
+                    }
+                    waitingVersion = target.version
+                    log("uBlock Origin ${target.version} replaces ${current.version} at the next start", null)
+                    current
                 } catch (error: Exception) {
                     val problem = problemOf(error)
                     log("Installing uBlock Origin ${target.version} failed: $problem", error)

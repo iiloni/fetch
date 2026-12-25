@@ -3,6 +3,7 @@ package org.iloni.fetch.core.engine.gecko
 import android.net.Uri
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.iloni.fetch.core.engine.extensions.ExtensionHost
+import org.iloni.fetch.core.engine.extensions.InstallPostponedException
 import org.iloni.fetch.core.engine.extensions.InstalledExtension
 import org.iloni.fetch.core.engine.extensions.UBlockOrigin
 import org.mozilla.geckoview.AllowOrDeny
@@ -42,6 +43,8 @@ internal class GeckoExtensionHost(
         installing = true
         try {
             return remember(controller.install(Uri.fromFile(xpi).toString()).await().orFail("install"))
+        } catch (error: WebExtension.InstallException) {
+            throw installFailure(error)
         } finally {
             installing = false
         }
@@ -108,6 +111,14 @@ internal class GeckoExtensionHost(
             if (allow) GeckoResult.allow() else GeckoResult.deny()
     }
 }
+
+/** [error] as [ExtensionHost.install] reports it: a postponed install is no failure. */
+internal fun installFailure(error: WebExtension.InstallException): Exception =
+    if (error.code == WebExtension.InstallException.ErrorCodes.ERROR_POSTPONED) {
+        InstallPostponedException(error)
+    } else {
+        error
+    }
 
 /**
  * Whether an install or update prompt for [extensionId] passes: only uBlock Origin, and only
