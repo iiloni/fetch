@@ -951,14 +951,7 @@ class BrowserController(
         // Last: private browsing would end with its last session.
         close(left)
         // A window that was done while it was out of sight.
-        if (open
-                ?.session
-                ?.state
-                ?.value
-                ?.isCloseRequested == true
-        ) {
-            onCloseRequested(tab.id)
-        }
+        if (open != null && open.session.state.value.isCloseRequested) onCloseRequested(tab.id)
     }
 
     /**
