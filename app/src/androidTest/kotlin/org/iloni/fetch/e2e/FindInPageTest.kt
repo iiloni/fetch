@@ -22,7 +22,7 @@ class FindInPageTest {
         fetch.open(site.page("/", "Haystack", body))
 
         fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.menu_find))
+        fetch.tap(fetch.described(R.string.menu_find))
         fetch.type(fetch.described(R.string.find_field), "needle")
         awaitMatch(1)
 

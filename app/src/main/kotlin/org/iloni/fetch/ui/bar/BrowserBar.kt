@@ -1716,14 +1716,12 @@ private fun TabCountButton(
     hold: GestureAction?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
     val label =
         if (isPrivate) {
             pluralStringResource(R.plurals.bar_private_tab_count, count, count)
         } else {
             pluralStringResource(R.plurals.bar_tab_count, count, count)
         }
-    val badge = FetchTheme.shapes.pillBadge
     Box(
         modifier =
             modifier
@@ -1738,29 +1736,46 @@ private fun TabCountButton(
                 .testTag(TAB_COUNT_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(TAB_BADGE_SIZE)
-                    .testTag(TAB_BADGE_TAG)
-                    .then(
-                        if (isPrivate) {
-                            Modifier
-                                .clip(badge)
-                                .background(colors.privateAccent)
-                        } else {
-                            Modifier.border(TAB_BADGE_BORDER, colors.content, badge)
-                        },
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = count.toString(),
-                style = FetchTheme.typography.caption,
-                color = if (isPrivate) colors.onPrivateAccent else colors.content,
-                modifier = if (isPrivate) Modifier.testTag(PRIVATE_INDICATOR_TAG) else Modifier,
-            )
-        }
+        TabCountBadge(
+            count,
+            isPrivate,
+            Modifier.testTag(TAB_BADGE_TAG),
+            if (isPrivate) Modifier.testTag(PRIVATE_INDICATOR_TAG) else Modifier,
+        )
+    }
+}
+
+/** The number of open tabs on its rounded square, on the bar and in its menu. */
+@Composable
+internal fun TabCountBadge(
+    count: Int,
+    isPrivate: Boolean,
+    modifier: Modifier = Modifier,
+    countModifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val shape = FetchTheme.shapes.pillBadge
+    Box(
+        modifier =
+            modifier
+                .size(TAB_BADGE_SIZE)
+                .then(
+                    if (isPrivate) {
+                        Modifier
+                            .clip(shape)
+                            .background(colors.privateAccent)
+                    } else {
+                        Modifier.border(TAB_BADGE_BORDER, colors.content, shape)
+                    },
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = count.toString(),
+            style = FetchTheme.typography.caption,
+            color = if (isPrivate) colors.onPrivateAccent else colors.content,
+            modifier = countModifier,
+        )
     }
 }
 

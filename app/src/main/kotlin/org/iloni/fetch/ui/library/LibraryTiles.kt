@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.library
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -370,6 +371,13 @@ internal fun Modifier.dissolvingEdges(
                     }
                 }.coerceAtLeast(0)
         },
+    )
+
+internal fun Modifier.dissolvingEdges(state: ScrollState): Modifier =
+    dissolvingEdges(
+        hasDock = false,
+        fromStart = { state.value },
+        toEnd = { state.maxValue - state.value },
     )
 
 private val layer = Paint()

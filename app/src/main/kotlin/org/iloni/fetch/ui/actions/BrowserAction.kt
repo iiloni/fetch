@@ -26,6 +26,10 @@ data class BrowserAction(
     val active: Boolean = checked == true,
     /** For the menu's second line: where a switch's state comes from, or which tab would come back. */
     val detail: String? = null,
+    /** Its [label] in a word or two, for where there is room for no more; null where the label is as short. */
+    val shortLabel: String? = null,
+    /** What is worth saying of a switch in as few words, where [detail] is too long; null while it is just off. */
+    val state: String? = null,
 )
 
 /** An action's name apart from any tab, as it is offered for the bar. */

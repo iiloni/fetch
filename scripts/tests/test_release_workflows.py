@@ -114,22 +114,25 @@ class AllWorkflowsTest(unittest.TestCase):
                         self.assertRegex(line.strip(), r"^[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$")
 
 
-def evaluate(expression, github):
-    """What a workflow expression comes to, for the few operators the label conditions use."""
+def evaluate(expression, github, needs=None, cancelled=False):
+    """What a workflow expression comes to, for the few operators the label conditions use.
+    `needs` has the jobs an expression may ask about, as GitHub's own context does."""
     text = re.sub(r"^\$\{\{(.*)\}\}$", r"\1", expression.strip(), flags=re.DOTALL)
     text = text.replace("github.event.pull_request.labels.*.name", "labels")
     text = re.sub(r"!(?!=)", " not ", text.replace("&&", " and ").replace("||", " or "))
 
     def lookup(match):
-        value = github
-        for name in match[0].split(".")[1:]:
+        root, *names = match[0].split(".")
+        value = {"github": github, "needs": needs}[root]
+        for name in names:
             value = (value or {}).get(name)
         return repr(value)
 
-    text = re.sub(r"\bgithub(\.\w+)+", lookup, text)
+    text = re.sub(r"\b(?:github|needs)(\.[\w-]+)+", lookup, text)
     labels = [label["name"] for label in github["event"].get("pull_request", {}).get("labels", [])]
     names = {"labels": labels, "contains": lambda values, wanted: wanted in values, "true": True, "false": False}
     names["format"] = lambda form, *values: form.format(*values)
+    names.update(always=lambda: True, cancelled=lambda: cancelled)
     return eval(" ".join(text.split()), {"__builtins__": {}}, names)  # noqa: S307 - our own workflow
 
 
@@ -196,13 +199,14 @@ class LabelTest(unittest.TestCase):
         self.assertIs(checkout["with"]["persist-credentials"], False)
 
     def test_the_label_leaves_ci_alone(self):
-        check = self.ci["jobs"]["check"]["if"]
+        # Without its first job, nothing in CI runs (test_ci_validation.py).
+        first = self.ci["jobs"]["gate-name"]["if"]
         for action in ("labeled", "unlabeled"):
             with self.subTest(action):
                 github = pull_request(action, "merge on pass", changed="run e2e")
-                self.assertFalse(evaluate(check, github))
+                self.assertFalse(evaluate(first, github))
                 self.assertEqual(self.group(self.ci, github), "ci-7")
-        self.assertTrue(evaluate(check, pull_request("synchronize", "run e2e")))
+        self.assertTrue(evaluate(first, pull_request("synchronize", "run e2e")))
         self.assertEqual(self.group(self.ci, pull_request("synchronize", "run e2e")), "ci-pr-5")
 
 

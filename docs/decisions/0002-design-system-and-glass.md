@@ -255,6 +255,23 @@ a small set of intents (`pillSnap`, `holdArm`, `tabSwitch`, `sheetOpen`, `confir
 They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a
 scroll or a tap, is silent.
 
+**The overflow menu is one level, read from the bar up.** It had grown to thirteen rows of equal weight. Three ways
+to shorten it were weighed. Moving the per-site switches behind an entry of their own saves two rows, but makes each a tap
+longer. Taking out what has a button on the bar made every setup, and either side of a fold, a menu of its own to learn. So
+nothing is hidden and nothing leaves for being on the bar: `MenuGroup`s hold what acts on the same thing, and the menu
+hangs from its bottom edge, on the bar, so a group's place depends only on those under it. What varies (the page's
+actions) goes above what does not, and a menu too tall for the window starts at its end.
+
+Its look comes from Throw's navigation drawer, by way of versions that did not hold up: all of it straight on the glass between
+lines, where everything weighed the same, and every action on a tile of its own, where it did again, only heavier. What makes
+the drawer clear is that each kind of thing has one form of its own. So here the page's icons have words (`menuActions`), switches share a
+ground (`MenuBlock.Switches`, on the group colors' slate, as the drawer's account and workspace do), the two settings stand on the glass (`Icons`),
+only the places are washed in color (`Tiles`), and the tab actions are icons alone (`menuTabActions`), which people know from the
+bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. Muted text or the accent on that ground would fall
+under 4.5:1 over some pages, so a switch's state is in the text color, and its icon on the accent says that it is on. The
+menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a sixth icon in either row, or a
+fourth place; then let the user hide or reorder entries rather than add a level.
+
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
 out as down (`SwipeAway`). A sheet follows the finger one to one, fading with the distance, and is
 dismissed past a quarter of its height, at most 140 dp, or by a flick; `pillSnap` marks the point. A
