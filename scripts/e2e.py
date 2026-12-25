@@ -22,6 +22,7 @@ import ctypes
 import fcntl
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -581,6 +582,38 @@ def list_tests(emulator: Emulator) -> list[str]:
     return tests
 
 
+def tests_in_sources() -> list[str]:
+    """The tests as the sources have them, for what has to be known before there is a build."""
+    tests = []
+    for source in sorted((ROOT / "app/src/androidTest").rglob("*.kt")):
+        text = source.read_text()
+        package = re.search(r"^package (\S+)", text, re.MULTILINE)
+        name = None
+        for found in re.finditer(r"^(?:\w+ )*class (\w+)|^\s*@Test\b.*?\bfun (\w+)", text, re.MULTILINE | re.DOTALL):
+            name = found[1] or name
+            if found[2] and package:
+                tests.append(f"{package[1]}.{name}#{found[2]}")
+    return tests
+
+
+def matching(tests: list[str], wanted: str) -> list[str]:
+    return [test for test in tests if wanted.lower() in test.lower()]
+
+
+def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[tuple[int, str]]:
+    """What to run, by round: every test [repeat] times, or the part of that which is [shard]'s.
+
+    Tests of a class take about as long as each other, so dealing them out in the order of their names
+    comes close to an even split by time. A test's rounds are dealt out one after another, so that a
+    slow one is repeated on every shard.
+    """
+    runs = [(number, test) for test in (sorted(tests) if shard else tests) for number in range(1, repeat + 1)]
+    if shard:
+        index, count = shard
+        runs = runs[index - 1 :: count]
+    return sorted(runs, key=lambda run: run[0])
+
+
 def problem_in(output: str) -> str | None:
     """What went wrong in the run of one test, or null if it passed."""
     blocks = statuses(output)
@@ -704,22 +737,33 @@ def bring_up(emulator: Emulator, build: Build):
     say(f"Installed after {time.monotonic() - begun:.0f} s.")
 
 
-def run_all(emulator: Emulator, build: Build, options: argparse.Namespace) -> bool:
-    wanted, repeat = options.filter, options.repeat
+def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int) -> bool:
+    """Runs what [options] ask for, of which the sources had [expected] when the build began."""
+    wanted, repeat, shard = options.filter, options.repeat, options.shard
     tests = list_tests(emulator)
-    chosen = [test for test in tests if wanted.lower() in test.lower()]
+    chosen = matching(tests, wanted)
     if not chosen:
         raise Failure(f"No test matches {wanted!r}. There are:\n" + "\n".join(f"  {test}" for test in tests))
+    runs = share(chosen, repeat, shard)
+    if shard:
+        total = len(chosen) * repeat
+        if 0 < expected < min(total, shard[1]):
+            # Those shards have passed without looking further, so this must not.
+            raise Failure(
+                f"There are {total} tests to run, but only {expected} by the sources, so shards after "
+                f"{expected} left theirs out. tests_in_sources in scripts/e2e.py has to find them all."
+            )
+        say(f"Shard {shard[0]} of {shard[1]} runs {len(runs)} of {total}.")
     results = []
-    for round_number in range(1, repeat + 1):
+    for round_number, in_round in itertools.groupby(runs, key=lambda run: run[0]):
         if repeat > 1:
             say(f"Round {round_number} of {repeat}")
-            if round_number > 1 and emulator.is_bloated():
+            if results and emulator.is_bloated():
                 say("The emulator has grown too large. Starting a new one.")
                 emulator.stop()
                 emulator.start(keep=options.keep)
                 bring_up(emulator, build)
-        for test in chosen:
+        for _, test in in_round:
             label = test.removeprefix("org.iloni.fetch.e2e.")
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
             result = run_test(emulator, test, REPORTS / folder)
@@ -770,6 +814,12 @@ def run(options: argparse.Namespace) -> int:
             raise Failure(f"Another emulator is running ({describe(others)}); only one may at a time.")
     shutil.rmtree(REPORTS, ignore_errors=True)
     REPORTS.mkdir(parents=True)
+    # Now, as the checkout may change once it is built. If the sources have no such test at all, the run
+    # goes on to fail with the list of those there are.
+    expected = len(matching(tests_in_sources(), options.filter)) * options.repeat if options.shard else 0
+    if options.shard and 0 < expected < options.shard[0]:
+        say(f"Nothing to do for shard {options.shard[0]} of {options.shard[1]}: there are fewer tests to run than shards.")
+        return 0
     build = slot = None
     # Since when the emulator is this run's to use, and to stop.
     turn = None if queue else begun
@@ -791,7 +841,7 @@ def run(options: argparse.Namespace) -> int:
         bring_up(emulator, build)
         if slot:
             slot.note(is_starting=False)
-        passed = run_all(emulator, build, options)
+        passed = run_all(emulator, build, options, expected)
         finished = True
         return 0 if passed else 1
     finally:
@@ -1065,12 +1115,20 @@ def positive(text: str) -> int:
     return int(text)
 
 
+def shard_of(text: str) -> tuple[int, int]:
+    match = re.fullmatch(r"([0-9]+)/([0-9]+)", text)
+    if not match or not 1 <= int(match[1]) <= int(match[2]):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a shard such as 2/4")
+    return int(match[1]), int(match[2])
+
+
 def parse(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="./scripts/dev.sh e2e", description="Runs the end-to-end tests.")
     parser.add_argument("filter", nargs="?", default="", help="only tests whose Class#name contains this")
     parser.add_argument("--keep", action="store_true", help="leave the emulator up for the next run")
     parser.add_argument("--stop", action="store_true", help="stop an emulator left up by --keep, and run nothing")
     parser.add_argument("--repeat", type=positive, default=1, metavar="N", help="run the tests N times over")
+    parser.add_argument("--shard", type=shard_of, metavar="I/N", help="run only the Ith of N equal parts of all that")
     return parser.parse_args(arguments)
 
 

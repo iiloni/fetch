@@ -106,6 +106,7 @@ Do not watch `main`'s CI afterwards, and do not fix a failure that comes from `m
 
 [`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on pushes to `main` (documentation and `branding/` aside), on pull requests with
 the `run e2e` label, and by hand for any branch (`gh workflow run e2e.yml --ref <branch>`). It is not a required check.
+Four runners share the tests, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
 
 ## Other workflows
 
