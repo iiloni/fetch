@@ -289,7 +289,7 @@ internal fun menuActions(
     return MENU_ICONS.mapNotNull { actions[it] }.map { action ->
         MenuAction(
             label = action.label,
-            shortLabel = action.shortLabel,
+            shortLabel = action.shortLabel ?: action.label,
             icon = action.icon,
             // The star and the pin stay open, so the change shows on them.
             onClick =
@@ -326,7 +326,7 @@ internal fun menuGroups(
         ids.mapNotNull { actions[it] }.map { action ->
             MenuItem(
                 label = action.label,
-                shortLabel = action.shortLabel,
+                shortLabel = action.shortLabel ?: action.label,
                 icon = action.icon,
                 onClick = menu.closing(action.onClick),
                 enabled = action.enabled,

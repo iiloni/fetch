@@ -50,12 +50,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import org.iloni.fetch.R
@@ -187,8 +187,10 @@ fun OverflowMenu(
     val open = popover.isOpen
     val last = remember { LastMenu() }
     val wide = arrangement == MenuLayout.Grid
-    val room = roomForGrid()
+    val flat = wide && isFlat()
+    val room = roomFor(if (flat) FLAT_WIDTH else GRID_WIDTH)
     val grid = wide && room >= GRID_ROOM
+    val snug = room < SNUG_ROOM
     val scroll = rememberScrollState(if (wide) Int.MAX_VALUE else 0)
     if (open) {
         last.groups = groups
@@ -244,8 +246,15 @@ fun OverflowMenu(
                             menu.place(x, (bottom - menu.height).coerceAtLeast(top))
                         }
                     }.fetchPopover(popover) { TransformOrigin(buttonFraction.floatValue, 1f) }
-                    .width(if (wide) GRID_WIDTH else LIST_WIDTH)
-                    .fetchGlassThick(
+                    .width(
+                        if (flat) {
+                            FLAT_WIDTH
+                        } else if (wide) {
+                            GRID_WIDTH
+                        } else {
+                            LIST_WIDTH
+                        },
+                    ).fetchGlassThick(
                         FetchTheme.glass,
                         if (wide) FetchTheme.shapes.dockedSheet else FetchTheme.shapes.sheet,
                     ).consumeTaps()
@@ -254,12 +263,20 @@ fun OverflowMenu(
                         if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {},
                     ),
         ) {
-            val inset = if (room < SNUG_ROOM) spacing.sm else GRID_INSET
+            val inset = if (snug) spacing.sm else GRID_INSET
             if (last.actions.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = inset, top = spacing.sm, end = inset, bottom = spacing.xs),
                 ) {
-                    last.actions.forEach { MenuActionButton(it, captioned = grid, live = open, Modifier.weight(1f)) }
+                    last.actions.forEach {
+                        MenuActionButton(
+                            it,
+                            captioned = grid,
+                            snug,
+                            live = open,
+                            Modifier.weight(1f),
+                        )
+                    }
                 }
                 HorizontalDivider(
                     Modifier.padding(horizontal = if (grid) inset + PAIR_INSET else 0.dp),
@@ -275,7 +292,13 @@ fun OverflowMenu(
                         .verticalScroll(scroll),
             ) {
                 if (grid) {
-                    MenuGrid(last.groups, isSnug = room < SNUG_ROOM, live = open, Modifier.padding(horizontal = inset))
+                    MenuGrid(
+                        last.groups,
+                        abreast = if (flat) 4 else 2,
+                        snug,
+                        open,
+                        Modifier.padding(horizontal = inset),
+                    )
                 } else {
                     MenuList(last.groups, live = open)
                 }
@@ -300,10 +323,11 @@ private fun MenuList(
     }
 }
 
-/** [isSnug] is where tiles and pairs spend less on the room around their words. */
+/** Pairs stand [abreast], two or, in a flat menu, four. [isSnug] is where everything spends less on the room around its words. */
 @Composable
 private fun MenuGrid(
     groups: List<MenuGroup>,
+    abreast: Int,
     isSnug: Boolean,
     live: Boolean,
     modifier: Modifier = Modifier,
@@ -329,7 +353,7 @@ private fun MenuGrid(
                     block.items.forEach { MenuTile(it, isSnug, live, Modifier.weight(1f).fillMaxHeight()) }
                 }
             } else {
-                block.items.chunked(2).forEach { pair ->
+                block.items.chunked(abreast).forEach { pair ->
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
                         pair.forEach { MenuPair(it, isSnug, live, Modifier.weight(1f).fillMaxHeight()) }
                     }
@@ -347,16 +371,19 @@ private class LastMenu {
     var button: Rect? = null
 }
 
-/** How wide the menu is next to its text: at twice the text size, half as wide. */
+/** How wide a menu of [width] is next to its text: at twice the text size, half as wide. */
 @Composable
-private fun roomForGrid(): Dp {
-    val density = LocalDensity.current
-    val window =
-        with(density) {
-            LocalWindowInfo.current.containerSize.width
-                .toDp()
-        }
-    return minOf(GRID_WIDTH, window - FetchTheme.spacing.gutter * 2) / density.fontScale
+private fun roomFor(width: Dp): Dp =
+    minOf(width, windowSize().width - FetchTheme.spacing.gutter * 2) / LocalDensity.current.fontScale
+
+/** Whether the window has the width for a menu of half the rows, and not the height for one of them all. */
+@Composable
+private fun isFlat(): Boolean = windowSize().height < FLAT_WINDOW && roomFor(FLAT_WIDTH) >= FLAT_WIDTH
+
+@Composable
+private fun windowSize(): DpSize {
+    val window = LocalWindowInfo.current.containerSize
+    return with(LocalDensity.current) { DpSize(window.width.toDp(), window.height.toDp()) }
 }
 
 /** [live] is whether it can be tapped at all; it looks the same either way. */
@@ -364,6 +391,7 @@ private fun roomForGrid(): Dp {
 private fun MenuActionButton(
     action: MenuAction,
     captioned: Boolean,
+    isSnug: Boolean,
     live: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -387,7 +415,7 @@ private fun MenuActionButton(
             tint = if (action.active) colors.accent else colors.content,
             modifier = Modifier.size(22.dp),
         )
-        if (captioned) MenuCaption(action.shortLabel, FetchTheme.typography.caption)
+        if (captioned) MenuCaption(action.shortLabel, isSnug)
     }
 }
 
@@ -395,11 +423,13 @@ private fun MenuActionButton(
 @Composable
 private fun MenuCaption(
     text: String,
-    style: TextStyle,
+    isSnug: Boolean,
+    weight: FontWeight = FontWeight.Medium,
 ) {
+    val style = FetchTheme.typography.caption
     Text(
         text = text,
-        style = style,
+        style = if (isSnug) style.copy(letterSpacing = 0.em) else style.copy(fontWeight = weight),
         color = FetchTheme.colors.content,
         textAlign = TextAlign.Center,
         maxLines = 1,
@@ -477,7 +507,6 @@ private fun MenuTile(
 ) {
     val groups = FetchTheme.colors.groups
     val hue = item.hue?.invoke(groups) ?: groups.slate
-    val caption = FetchTheme.typography.caption
     Column(
         modifier =
             modifier
@@ -492,10 +521,7 @@ private fun MenuTile(
         item.icon?.let {
             Icon(imageVector = it, contentDescription = null, tint = hue, modifier = Modifier.size(22.dp))
         }
-        MenuCaption(
-            item.shortLabel,
-            if (isSnug) caption.copy(letterSpacing = 0.em) else caption.copy(fontWeight = FontWeight.SemiBold),
-        )
+        MenuCaption(item.shortLabel, isSnug, FontWeight.SemiBold)
     }
 }
 
@@ -575,13 +601,17 @@ private val LIST_WIDTH = 264.dp
 /** As wide as the pill of most phones, which it stands on; narrower windows have it from gutter to gutter. */
 private val GRID_WIDTH = 380.dp
 
+/** On a phone on its side, whose pill is as wide. */
+private val FLAT_WIDTH = 560.dp
+private val FLAT_WINDOW = 480.dp
+
 /** From the menu's sides to its tiles, and from there to the icon of a pair. */
 private val GRID_INSET = 12.dp
 private val PAIR_INSET = 12.dp
 private val TILE_HEIGHT = 72.dp
 private val CAPTIONED_HEIGHT = 56.dp
 
-/** The least of [roomForGrid] that its words fit in: a 320 dp window has it at the usual text size. */
+/** The least of [roomFor] that its words fit in: a 320 dp window has it at the usual text size. */
 private val GRID_ROOM = 284.dp
 
 /** Under this the words get more of the room. */

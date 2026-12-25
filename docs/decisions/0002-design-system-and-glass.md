@@ -262,13 +262,14 @@ nothing is hidden and nothing leaves for being on the bar: `MenuGroup`s hold wha
 hangs from its bottom edge, on the bar, so a group's place depends only on those under it. What varies (the page's group,
 Show all tabs) goes above what does not, and a menu too tall for the window starts at its end.
 
-Its look is that of Throw's navigation drawer. A first version, icons over words straight on the glass between
-lines, was as short, but everything in it weighed the same. Here a tile's size, fill and color say how much it matters:
-`MenuBlock.Tiles` are tall and washed in a group color (the library), `Pairs` short and a shade off the glass
-(`glassFill`), and `Foot` has no fill and muted words. Room takes the place of lines, the icon of every tile stands on a small square, and
-corners are concentric with the menu's. Muted text on a fill would fall under 4.5:1 over a black page, so a switch's
-state is in `onGlassFillMuted`. The menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a
-fifth group, or a fifth thing in the page's; then let the user hide or reorder entries rather than add a level.
+Its look comes from Throw's navigation drawer, by way of two versions that did not hold up. Icons over words
+straight on the glass, between lines, were as short, but everything weighed the same. Every action on a tile of its own weighed
+the same again, only heavier. What makes the drawer clear is that few things in it have a ground of their own, so here only
+`MenuBlock.Tiles` do: the four places to go, each washed in a group color, which also part the page's actions above them from
+the tabs' below. The rest (`MenuBlock.Pairs` and the icons on top) has room around it instead, and there is a single line, under
+the icons. Four icons, two pairs, four tiles and two pairs share one grid (`MenuLayout.Grid`), so their edges line up. The
+menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a
+fifth place, or a fifth thing in either set of pairs; then let the user hide or reorder entries rather than add a level.
 
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
 out as down (`SwipeAway`). A sheet follows the finger one to one, fading with the distance, and is

@@ -134,10 +134,10 @@ fullscreen and picture-in-picture, and under the tab switcher and Settings), the
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
-its way out: a card of captioned icons, reload or stop, share, bookmark and pin (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) laid out by
-`MenuLayout.Tiles`: `MenuBlock.Pairs` for Find in page, Site settings, Desktop site and Dark page, with their state (`BrowserAction.state`), `MenuBlock.Tiles` in a `hue` each for Bookmarks, History and
-Downloads, `Pairs` again for New tab and New private tab, and a `MenuBlock.Foot` of Reopen closed tab (with that tab's title read out) or, in private browsing, Close private tabs, then
-Close tab and Settings; with large text all are cards of rows (`roomForTiles`). The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
+its way out: captioned icons for reload or stop, share, bookmark and pin (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) on
+the one grid of `MenuLayout.Grid`: `MenuBlock.Pairs` straight on the glass for Find in page, Site settings, Desktop site and Dark page, a switch with its `BrowserAction.state` only where there is more to say than
+that it is off, `MenuBlock.Tiles`, the only ones with a ground of their own, in a `hue` each for Bookmarks, History, Downloads and Settings, and `Pairs` again for New tab, New private tab, Reopen closed tab
+(with that tab's title read out) or, in private browsing, Close private tabs, and Close tab; with large text it is a list (`roomFor`), and on a phone on its side pairs are four abreast (`isFlat`). The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
 Show all tabs) is above what stays, and a menu too tall for the window starts at its end; the
 Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets

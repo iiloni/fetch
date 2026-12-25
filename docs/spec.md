@@ -175,26 +175,26 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 
 ### The menu
 
-The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone. They
-stand on tiles, in groups by what they act on:
+The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone, in
+groups by what they act on:
 
 | Group | Holds |
 | --- | --- |
-| **The open page** | Reload (or Stop), Share, Bookmark and Pin on one card, each an icon over a word, then a short tile each for Find in page, Site settings, Desktop site and Dark page, two abreast |
-| **Library** | Bookmarks, History and Downloads, each a taller tile in a color of its own |
-| **New tabs** | New tab and Private tab, a short tile each. Show all tabs is over them where the bar has no tab count (see *Buttons on the bar*) |
-| **The foot** | Reopen tab (Close private tabs in private browsing), Close tab and Settings, small and quiet under a line |
+| **The open page** | Reload (or Stop), Share, Bookmark and Pin, each an icon over a word, with a line under them, then Find in page, Site settings, Desktop site and Dark page, two abreast |
+| **Places** | Bookmarks, History, Downloads and Settings, each on a tile in a color of its own |
+| **Tabs** | New tab, Private tab, Reopen tab (Close private tabs in private browsing) and Close tab, two abreast. Show all tabs is over them where the bar has no tab count (see *Buttons on the bar*) |
 
+- **Only the places are on tiles.** Everything else is straight on the glass, so the tiles are what is seen first and set
+  the groups apart. All of it is on one grid of four columns **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
-- **A switch shows its state** under its name: On or Off, "for this site" where that is a choice for the site alone, or
-  Paused. One that is on has its icon on the accent. The full reason (the screen, Settings) is read out **(default)**.
-- **Color is for finding things**: only the library's tiles and what is on have any **(default)**.
+- **A switch says no more than its name while it is just off.** Otherwise it says so under its name: On, On or Off for
+  this site, or Paused, in the accent while it is on. The full reason (the screen, Settings) is read out **(default)**.
 - **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
   comes and goes is above what stays **(default)**.
 - **A new tab page has no page to act on**, so that group is left out, and the others are where they were **(default)**.
-- **In a short window** the menu scrolls, starting at its end, with the page's icons always in sight, and dissolves into the
-  glass where there is more. Where the text is too large for tiles they become cards of rows **(default)**.
+- **On a phone on its side** what is two abreast is four, so that all of it fits. In another **short window** the menu scrolls, starting at its end, with the page's icons always in sight, and dissolves into the
+  glass where there is more. Where the text is too large for the grid it is a list, with a line between groups **(default)**.
 - The star and the pin leave the menu open, to show the change. Everything else closes it.
 
 ### Reopening a closed tab

@@ -142,6 +142,7 @@ class OverflowMenuScreenTest {
         show()
         val session = load("https://example.com/", finish = false)
         openMenu()
+        compose.onNodeWithTag(MENU_RELOAD_TAG).assertTextEquals("Stop")
         compose.onNodeWithTag(MENU_RELOAD_TAG).assertContentDescriptionEquals("Stop").performClick()
         compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, session.stops) }
@@ -444,11 +445,24 @@ class OverflowMenuScreenTest {
 
     @Test
     @Config(qualifiers = "w914dp-h411dp")
-    fun aShortWindowStartsAtTheEndByTheThumb() {
+    fun onAPhoneOnItsSideAllOfItFits() {
         show(withHooks = true, window = WindowGeometry(widthDp = 914f, heightDp = 411f))
         load("https://example.com/")
         openMenu()
-        compose.onNodeWithTag(MENU_SETTINGS_TAG).assertIsDisplayed()
+        for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
+        assertSideBySide(MENU_FIND_TAG, MENU_SITE_TAG, MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_NEW_TAB_TAG, MENU_NEW_PRIVATE_TAB_TAG, MENU_REOPEN_TAB_TAG, MENU_CLOSE_TAB_TAG)
+        assertTrue("all of it in the window", bounds(MENU_FIND_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h400dp")
+    fun aShortWindowStartsAtTheEndByTheThumb() {
+        show(withHooks = true, window = WindowGeometry(widthDp = 411f, heightDp = 400f))
+        load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_CLOSE_TAB_TAG).assertIsDisplayed()
         compose.onNodeWithTag(MENU_NEW_TAB_TAG).assertIsDisplayed()
         // The icons never scroll away.
         compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsDisplayed()
