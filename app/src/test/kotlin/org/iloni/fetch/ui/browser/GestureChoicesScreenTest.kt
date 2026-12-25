@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -50,9 +52,11 @@ import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.SideSwipe
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.media.MediaPlaybackTracker
@@ -352,6 +356,150 @@ class GestureChoicesScreenTest {
         node(MENU_BUTTON_TAG).performClick()
         node(MENU_TABS_TAG).performClick()
         node(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    // Down
+
+    private fun collapsing() = BarGestures(swipeDown = SwipeDown.CollapseBar)
+
+    private fun swipeDown(tag: String = BAR_TAG) =
+        node(tag).performTouchInput { swipeDown(startY = top + 1f, endY = bottom + 100f) }
+
+    private fun drag(by: Offset) =
+        node(ENGINE_SURFACE_TAG).performTouchInput {
+            down(center)
+            repeat(5) { moveBy(by / 5f) }
+            up()
+        }
+
+    @Test
+    fun aSwipeDownCollapsesTheBarOfAPageAtItsTopUntilATap() {
+        show(collapsing())
+        val session = pageWithHistory()
+        assertEquals(listOf("Previous tab", "Collapse bar"), offered())
+        swipeDown()
+        assertSmall()
+        assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), played)
+        // The page settles, and says again where it is.
+        compose.mainClock.advanceTimeBy(2_000)
+        scroll(session, 0, 0, 1)
+        compose.runOnIdle { session.finishLoading(title = "2") }
+        assertNothingHappened(session)
+        mini().performClick()
+        assertFull()
+    }
+
+    @Test
+    fun aSwipeDownFromTheTabCountOrAButtonIsNoTap() {
+        show(collapsing())
+        val session = pageWithHistory()
+        for (tag in listOf(TAB_COUNT_TAG, MENU_BUTTON_TAG, ADDRESS_TAG)) {
+            swipeDown(tag)
+            assertSmall()
+            assertNothingHappened(session)
+            node(MENU_TABS_TAG).assertDoesNotExist()
+            mini().performClick()
+            assertFull()
+        }
+    }
+
+    @Test
+    fun aShortSlowDragDownLeavesTheBar() {
+        show(collapsing())
+        val session = pageWithHistory()
+        node(ADDRESS_TAG).performTouchInput {
+            swipe(center, center + Offset(0f, 24.dp.toPx()), durationMillis = 1_000)
+        }
+        assertFull()
+        assertNothingHappened(session)
+    }
+
+    @Test
+    fun aSwipeDownLeavesTheOtherSwipesAsTheyWere() {
+        show(collapsing())
+        pageWithHistory()
+        val tab = tabs.activeTabId
+        node(BAR_TAG).performTouchInput { swipeRight() }
+        compose.runOnIdle {
+            assertFalse(tabs.activeTabId == tab)
+            controller.selectTab(tab!!)
+        }
+        swipeUp()
+        node(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aCollapsedBarHasNoMoreUseForASwipeDown() {
+        show(collapsing())
+        val session = collapsedPage()
+        val actions =
+            mini()
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsActions.CustomActions)
+                .orEmpty()
+        assertFalse(actions.any { it.label == "Collapse bar" })
+        mini().performTouchInput { swipe(topCenter, bottomCenter, durationMillis = 200) }
+        assertSmall()
+        assertNothingHappened(session)
+    }
+
+    @Test
+    fun assistiveTechnologyCollapsesTheBarToo() {
+        show(collapsing(), reducedMotion = true)
+        pageWithHistory()
+        val actions = node(ADDRESS_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == "Collapse bar" }.action() }
+        assertSmall()
+    }
+
+    @Test
+    fun onANewTabPageTheBarStays() {
+        show(collapsing())
+        compose.waitForIdle()
+        assertFalse("Collapse bar" in offered())
+        swipeDown()
+        assertFull()
+        node(ADDRESS_FIELD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun aHiddenBarComesBackByADragDownOnAPageThatCannotScroll() {
+        show(collapsing()) { it.copy(collapseStrategy = CollapseStrategy.Hide, expandOnlyOnTap = true) }
+        pageWithHistory()
+        swipeDown()
+        node(BAR_TAG).assertIsNotDisplayed()
+        // Up, sideways, or hardly at all is not what scrolls a page up.
+        for (by in listOf(Offset(0f, -300f), Offset(300f, 100f), Offset(0f, 10f))) {
+            drag(by)
+            node(BAR_TAG).assertIsNotDisplayed()
+        }
+        drag(Offset(0f, 300f))
+        node(BAR_TAG).assertIsDisplayed()
+        assertFull()
+    }
+
+    @Test
+    fun aHiddenBarComesBackByScrollingUpFurtherDownThePage() {
+        show(collapsing()) { it.copy(collapseStrategy = CollapseStrategy.Hide) }
+        val session = pageWithHistory()
+        scroll(session, 30)
+        swipeDown()
+        node(BAR_TAG).assertIsNotDisplayed()
+        // The page's own scroll decides there.
+        drag(Offset(0f, 300f))
+        node(BAR_TAG).assertIsNotDisplayed()
+        scroll(session, 400, 370)
+        node(BAR_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSmallBarStaysSmallThroughADragDownAtTheTop() {
+        show(collapsing())
+        pageWithHistory()
+        swipeDown()
+        drag(Offset(0f, 300f))
+        assertSmall()
     }
 
     // Up, and held there

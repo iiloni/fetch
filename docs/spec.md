@@ -316,6 +316,10 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
   creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference. It is off, and muted in
   Settings with its choice kept, on a bar whose swipe up is `Drag to all tabs`, which it does not offer itself.
+- **Swipe down**, on the pill and the tab strip alike, and anywhere on a card of two rows, on its buttons too: `Off`
+  **(default)** or `Collapse bar`, which gets the bar out of the way at once as scrolling down does (see *Scroll collapse*), wherever the
+  page is. It commits past 32 dp, marked by a haptic, or with a flick. A foldable has one choice for both its bars. On a new tab
+  page and on a bar that is collapsed already it does nothing **(default)**.
 - **Unfolded gestures**: on a foldable, a swipe up and a swipe up and hold can each do something else on the
   unfolded bar. Both start as `Same as above`, which follows the choice for the folded one.
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
@@ -471,6 +475,10 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 **Expand only on tap** (off by default) keeps a collapsed mini-pill small while the page scrolls
 back up: only a tap, the top of the page or the page's own request brings Browsing back. A hidden
 bar (`Hide`) has nothing to tap, so it always comes back on an upward scroll.
+
+**Collapsed by a swipe down** (see *Gestures*), the bar goes the same way and comes back the same ways. It stays collapsed on a page at
+its top, until the page is scrolled down and up again. A page at its top may have nowhere to scroll, so there a drag down on the
+page (24 dp), or a turn of the wheel, brings a hidden bar back, even if the page takes the touch for itself **(default)**.
 
 ### Tab switcher
 
@@ -833,7 +841,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
-- **Gestures**: what a sideways swipe, a swipe up, one that is held, holding the tab count, the menu button or the small bar, holding or
+- **Gestures**: what a sideways swipe, a swipe up, one that is held, a swipe down, holding the tab count, the menu button or the small bar, holding or
   double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
   device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
   small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.

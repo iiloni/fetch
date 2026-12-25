@@ -414,7 +414,7 @@ fun BrowserScreen(
                 } else {
                     // A page put where it was left (reopened, gone back to) was not scrolled there.
                     placements = scroll.placements
-                    collapse.reset(scroll.scrollY)
+                    collapse.placedAt(scroll.scrollY)
                 }
             }
         }
@@ -995,7 +995,14 @@ fun BrowserScreen(
                             barHeight = barRoom.value.coerceAtLeast(0.dp),
                         )
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier.fillMaxSize().then(
+                            if (mode == BarMode.Collapsed && !collapsePolicy.leavesHandle) {
+                                Modifier.recallsBar(session, collapsePolicy.topZone, collapse::expand)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     split = splitView,
                     newTabArriving = newTab.isRunning,
                     onFocusPane = controller::selectTab,
@@ -1244,6 +1251,11 @@ fun BrowserScreen(
                             onNewTab = { openNewTab(it) },
                             onEditAddress = editAddress,
                             rows = toggleRows.takeIf { tier == LayoutTier.Expanded || window.isRoomForTwoRows },
+                            // As with scrolling, never on a new tab page, nor twice.
+                            onCollapse =
+                                collapse::collapse.takeIf {
+                                    mode == BarMode.Browsing && session != null && !page.isBlank
+                                },
                             onCopyAddress = { copyLink(context, page.url, isPrivate = tabs.isPrivate) },
                             onHardReload = { controller.reload(bypassCache = true) }.takeIf { !page.isBlank },
                             onOpenSheet = { sheet, search -> openSheet(sheet, search, byHold = true) },

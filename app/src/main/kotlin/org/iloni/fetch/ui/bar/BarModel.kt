@@ -83,6 +83,8 @@ data class ScrollCollapse(
     val scrollY: Int = 0,
     /** Distance scrolled toward the other state since the count last started over. */
     val travel: Int = 0,
+    /** The user put the bar away themselves, rather than by scrolling. */
+    val byHand: Boolean = false,
 ) {
     fun scrolledTo(
         newScrollY: Int,
@@ -134,8 +136,23 @@ data class ScrollCollapse(
             scrollY = newScrollY,
         )
 
+    /**
+     * The page was put at [newScrollY] rather than scrolled there: a new one at its top, which has the bar
+     * shown, or a restored one that gets to where it was left a while into its load. A bar
+     * that the user put away in the meantime stays away then.
+     */
+    fun placedAt(newScrollY: Int): ScrollCollapse =
+        if (collapsed && byHand && newScrollY > 0) {
+            copy(scrollY = newScrollY, travel = 0)
+        } else {
+            ScrollCollapse(scrollY = newScrollY)
+        }
+
+    /** Put away by the user, wherever the page is; it comes back as after scrolling. */
+    fun collapsedByHand(): ScrollCollapse = copy(collapsed = true, travel = 0, byHand = true)
+
     /** Shown again by a tap, a new page or the page's request; the scroll position is kept. */
-    fun expanded(): ScrollCollapse = copy(collapsed = false, travel = 0)
+    fun expanded(): ScrollCollapse = copy(collapsed = false, travel = 0, byHand = false)
 }
 
 /** What the pill shows for the page it is over. */

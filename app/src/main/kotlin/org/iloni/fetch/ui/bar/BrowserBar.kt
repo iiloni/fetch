@@ -506,6 +506,7 @@ fun BrowserBar(
                 onNewTab = actions.onNewTab,
                 onSwipeUp = gestures.up?.onPerform,
                 onSwipeUpHold = gestures.upHold?.onPerform,
+                onSwipeDown = gestures.down?.onPerform,
                 upFollower = gestures.upFollower,
             )
         val stripSide = if (side == UrlPillSide.Right) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
@@ -593,6 +594,7 @@ fun BrowserBar(
                         else -> whenOff
                     },
                 upward = if (gestures.up != null || gestures.upHold != null) PillDragUse.Swipes else whenOff,
+                downward = if (gestures.down != null) PillDragUse.Swipes else whenOff,
                 hasUp = gestures.up != null,
                 hasUpHold = gestures.upHold != null,
                 hasPrevious = sideSwipes?.previous != null,
@@ -606,6 +608,7 @@ fun BrowserBar(
                     PillSwipe.Previous -> sideSwipes?.previous?.onPerform?.invoke()
                     PillSwipe.Up -> gestures.up?.onPerform?.invoke()
                     PillSwipe.UpHold -> gestures.upHold?.onPerform?.invoke()
+                    PillSwipe.Down -> gestures.down?.onPerform?.invoke()
                     PillSwipe.None -> Unit
                 }
             }
@@ -625,6 +628,7 @@ fun BrowserBar(
                 sideSwipes?.previous,
                 gestures.up,
                 gestures.upHold,
+                gestures.down,
                 showTabs.takeIf { expanded || BarAction.Tabs !in shownButtons },
             ).takeIf { swipeable }
                 .orEmpty()

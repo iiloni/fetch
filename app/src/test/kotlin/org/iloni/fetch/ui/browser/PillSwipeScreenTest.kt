@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -138,6 +140,20 @@ class PillSwipeScreenTest {
 
         compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun byDefaultASwipeDownDoesNothingNotEvenEdit() {
+        show()
+        val ids = threeTabs()
+
+        // From the address and still on it, where a tap would edit.
+        compose.onNodeWithTag(ADDRESS_TAG).performTouchInput { swipe(topCenter, bottomCenter, durationMillis = 200) }
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeDown() }
+        compose.onNodeWithTag(ADDRESS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(ids[1], activeTabId) }
     }
 
     @Test

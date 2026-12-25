@@ -17,6 +17,7 @@ class PillGesturesTest {
         PillSwipePolicy(
             sideDistance = 100f,
             upDistance = 60f,
+            downDistance = 40f,
             flingVelocity = 1000f,
             flingMinDistance = 20f,
             stretch = 30f,
@@ -44,7 +45,7 @@ class PillGesturesTest {
         assertEquals(PillDragAxis.Up, PillDragAxis.of(Offset(10f, -30f)))
         // Diagonal ties go to the vertical, so an upward flick is never read as a tab swipe.
         assertEquals(PillDragAxis.Up, PillDragAxis.of(Offset(20f, -20f)))
-        assertEquals(PillDragAxis.None, PillDragAxis.of(Offset(5f, 30f)))
+        assertEquals(PillDragAxis.Down, PillDragAxis.of(Offset(5f, 30f)))
     }
 
     @Test
@@ -146,8 +147,12 @@ class PillGesturesTest {
     }
 
     @Test
-    fun aDownwardDragIsNeverASwipe() {
-        assertEquals(PillSwipe.None, swipe(dy = 200f, velocity = Offset(0f, 5000f)))
+    fun swipingDownCommitsFarEnoughOrFlicked() {
+        assertEquals(PillSwipe.None, swipe(dy = 39f))
+        assertEquals(PillSwipe.Down, swipe(dy = 40f))
+        assertEquals(PillSwipe.Down, swipe(dy = 25f, velocity = Offset(0f, 1200f)))
+        assertEquals(PillSwipe.None, swipe(dy = 15f, velocity = Offset(0f, 3000f)))
+        assertEquals(PillSwipe.None, swipe(dy = 30f, velocity = Offset(0f, -2000f)))
     }
 
     // Feedback
@@ -176,6 +181,14 @@ class PillGesturesTest {
         assertTrue(lifted.y < 0f && abs(lifted.y) < policy.stretch)
         val pulledDown = pillDragOffset(PillDragAxis.Up, Offset(0f, 40f), policy, hasPrevious = false, hasNext = false)
         assertEquals(0f, pulledDown.y)
+    }
+
+    @Test
+    fun loweringThePillResistsAndNeverRisesAboveRest() {
+        val lowered = pillDragOffset(PillDragAxis.Down, Offset(0f, 200f), policy, hasPrevious = false, hasNext = false)
+        assertTrue(lowered.y > 0f && lowered.y < policy.stretch)
+        val back = pillDragOffset(PillDragAxis.Down, Offset(0f, -40f), policy, hasPrevious = false, hasNext = false)
+        assertEquals(Offset.Zero, back)
     }
 
     @Test

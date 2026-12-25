@@ -1174,7 +1174,16 @@ internal class GeckoEngineSession(
             scrollX: Int,
             scrollY: Int,
         ) {
-            mutableScroll.update { if (isPlacing) it.placedAt(scrollY) else it.scrolledTo(scrollY) }
+            mutableScroll.update {
+                when {
+                    !isPlacing -> it.scrolledTo(scrollY)
+
+                    // Said again of a page that is there already: nothing was put anywhere.
+                    scrollY == it.scrollY -> it
+
+                    else -> it.placedAt(scrollY)
+                }
+            }
             selections.onScrolled()
         }
     }

@@ -2,7 +2,10 @@ package org.iloni.fetch.e2e
 
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +53,64 @@ class PageTest {
 
         fetch.dragPage(from = 0.2f, to = 0.55f)
         fetch.awaitShown(menu)
+    }
+
+    @Test
+    fun aBarSwipedAwayStaysAwayAtTheTopAndTheBottomOfAPage() {
+        collapseBySwipe(CollapseStrategy.Center)
+        val menu = fetch.described(R.string.bar_menu)
+        fetch.open(site.page("/", "Long", "<p>Top</p>", style = "body { height: 3000px; background: #1E8C50 }"))
+        swipeBarAway()
+        fetch.staysTrue("the bar is small at the top", durationMs = 2_000) { !fetch.shows(menu) }
+        fetch.tap(fetch.labelled("localhost"))
+        fetch.awaitShown(menu)
+
+        // The page has more room without the bar, which must not pass for scrolling up.
+        fetch.open(
+            site.page(
+                "/end",
+                "End",
+                // Text where the page ends up: without any in view, the engine never says that it has painted.
+                "<p>End</p><script>onload = () => scrollTo(0, 1e6)</script>",
+                style = "body { height: 3000px; background: #1E8C50 } p { position: absolute; top: 2600px }",
+            ),
+        )
+        fetch.await("the page is at its end") { fetch.scrollY > 0 }
+        swipeBarAway()
+        fetch.staysTrue("the bar is small at the end", durationMs = 2_000) { !fetch.shows(menu) }
+    }
+
+    @Test
+    fun aHiddenBarComesBackOnAPageThatCannotScroll() {
+        collapseBySwipe(CollapseStrategy.Hide)
+        val menu = fetch.described(R.string.bar_menu)
+        // The second takes every touch for itself, as a map does.
+        for ((path, script) in listOf(
+            "/short" to "",
+            "/map" to "<script>ontouchmove = () => {}; addEventListener('touchmove', e => e.preventDefault(), " +
+                "{ passive: false })</script>",
+        )) {
+            fetch.open(site.page(path, "Short", "<p>Short</p>$script", style = "body { background: #1E8C50 }"))
+            swipeBarAway()
+            fetch.staysTrue("the bar is hidden on $path", durationMs = 2_000) { !fetch.shows(menu) }
+            fetch.dragPage(from = 0.3f, to = 0.4f)
+            fetch.awaitShown(menu)
+        }
+    }
+
+    private fun collapseBySwipe(strategy: CollapseStrategy) {
+        fetch.open(site.page("/first", "First", "<p>First</p>"))
+        runBlocking {
+            fetch.container.settings.setCollapseStrategy(strategy)
+            fetch.container.settings.changeGestures { it.copy(swipeDown = SwipeDown.CollapseBar) }
+        }
+    }
+
+    private fun swipeBarAway() {
+        val menu = fetch.described(R.string.bar_menu)
+        fetch.awaitShown(menu)
+        fetch.dragDownFrom(fetch.labelled("localhost"), by = 0.05f)
+        fetch.await("the bar is out of the way") { !fetch.shows(menu) }
     }
 
     @Test

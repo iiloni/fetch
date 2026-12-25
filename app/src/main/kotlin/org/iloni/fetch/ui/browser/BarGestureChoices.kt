@@ -12,6 +12,7 @@ import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.ButtonHold
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.SideSwipe
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.ui.actions.BrowserAction
@@ -36,6 +37,8 @@ internal class GestureHooks(
     val onEditAddress: () -> Unit,
     /** From one row to two, or back, unless the window has no room for two. */
     val rows: GestureAction?,
+    /** Puts the bar away, while there is a page it is in the way of. */
+    val onCollapse: (() -> Unit)?,
     val onCopyAddress: () -> Unit,
     /** Past the cache, while there is a page: one still on its way to a blank tab would be lost to it. */
     val onHardReload: (() -> Unit)?,
@@ -95,6 +98,11 @@ internal fun barGestureActions(
         up = swipeUp(gestures.swipeUp(unfolded), tabs, hooks),
         upFollower = hooks.upFollower.takeIf { gestures.swipeUp(unfolded) == SwipeUp.DragToTabs },
         upHold = swipeUp(gestures.swipeUpHold(unfolded), tabs, hooks),
+        down =
+            when (gestures.swipeDown) {
+                SwipeDown.CollapseBar -> hooks.onCollapse.named(stringResource(R.string.gesture_collapse_bar))
+                SwipeDown.Off -> null
+            },
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
         holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
         doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),

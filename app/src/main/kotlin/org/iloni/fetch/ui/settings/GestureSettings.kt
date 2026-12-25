@@ -17,6 +17,7 @@ import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SideSwipe
+import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.design.FetchTheme
@@ -84,6 +85,14 @@ internal fun GestureSettings(
                 },
             enabled = gestures.hasSwipeUpHold(unfolded = false) || holdsUnfolded,
         ) { choice -> onChange { it.copy(swipeUpHold = choice) } }
+        SettingsDivider()
+        GestureRow(
+            title = R.string.settings_swipe_down,
+            options = SwipeDown.entries,
+            selected = gestures.swipeDown,
+            label = { it.label },
+            tag = SETTINGS_SWIPE_DOWN_TAG,
+        ) { choice -> onChange { it.copy(swipeDown = choice) } }
         SettingsDivider()
         TabCountHoldRow(gestures, onChange, isThere = hasTabCount)
         SettingsDivider()
@@ -265,6 +274,14 @@ private val SwipeUp.label: Int
         }
 
 @get:StringRes
+private val SwipeDown.label: Int
+    get() =
+        when (this) {
+            SwipeDown.Off -> R.string.settings_gesture_off
+            SwipeDown.CollapseBar -> R.string.gesture_collapse_bar
+        }
+
+@get:StringRes
 private val TabCountHold.label: Int
     get() =
         when (this) {
@@ -309,6 +326,7 @@ private val PullDown.label: Int
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"
 internal const val SETTINGS_SWIPE_UP_TAG = "settings_swipe_up"
 internal const val SETTINGS_SWIPE_UP_HOLD_TAG = "settings_swipe_up_hold"
+internal const val SETTINGS_SWIPE_DOWN_TAG = "settings_swipe_down"
 internal const val SETTINGS_UNFOLDED_SWIPE_UP_TAG = "settings_unfolded_swipe_up"
 internal const val SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG = "settings_unfolded_swipe_up_hold"
 internal const val SETTINGS_HOLD_TAB_COUNT_TAG = "settings_hold_tab_count"
