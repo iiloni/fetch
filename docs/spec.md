@@ -56,6 +56,21 @@ over a page, in either tier, the page is blurred the same way in the space below
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
+### The address on the bar
+
+The address names the page on screen, and so do its lock, the site's settings and everything done with the page: sharing, copying,
+bookmarking and pinning it, and its name in the tab switcher and in history.
+
+- **Where the user is going** shows at once, before that page is there: what they typed, picked or searched for, and Back
+  and Forward as they start to load. It has no lock until its page is there.
+- **Where a page is going by itself**, through a link or a script, shows only once the new page takes its place. The progress line
+  starts at once.
+- **A load that leaves the page** (stopped, a download, an answer with nothing in it, a page the user chose to stay on) brings its address
+  back. So does a page that takes more than five seconds to let the user leave **(default)**.
+- **A page that could not be loaded** keeps the address that failed, ready to be edited, and the page before it is gone.
+- **A new tab or window** shows where it is going, over Fetch's own background. Nothing is shown in it before its page is there.
+- **Previews and private tabs** do the same.
+
 ### Addresses and searches
 
 What is submitted loads if it is an address and is searched for otherwise:
@@ -719,7 +734,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   passkeys needs Fetch added once ([setup](passwords-and-passkeys.md)).
 - **Page dialogs** are Fetch's own: `alert()`, `confirm()`, `prompt()`, `<select>` lists,
   HTTP sign-in, leaving a page with unsaved changes and resending a form show as Fetch
-  dialogs headed by the site's host from the address bar, never by text the page chose. File
+  dialogs headed by the host of the page that asks, never by text it chose or by an address still loading. File
   inputs open the system document picker with the input's types.
 - **Site permissions** (location, camera and microphone, protected content, persistent
   storage, cross-site cookies, local network access) are asked in an Allow / Don't allow

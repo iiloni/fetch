@@ -286,8 +286,21 @@ interface EngineSessionSnapshot
 
 /** A session's page and navigation state. */
 data class EngineSessionState(
-    /** The page's URL; empty before the first navigation. */
+    /**
+     * The address of the page on screen, which everything that goes by the page's site goes by; empty before
+     * the first navigation. While the session has had no page yet ([isAwaited]) it is the one on its way.
+     */
     val url: String = "",
+    /**
+     * An address the user asked for (typed, a bookmark, Back) that is still loading while the page at [url] is
+     * up. Never one the page itself loads: it could have any site's shown over its own content.
+     */
+    val loadingUrl: String? = null,
+    /**
+     * Nothing has come of [url] yet, or it could not be loaded: whatever the session does show is not that page,
+     * and may be from the page that opened this window. The app keeps it covered.
+     */
+    val isAwaited: Boolean = false,
     val title: String = "",
     val isLoading: Boolean = false,
     /** Load progress from 0 to 100. */
@@ -308,7 +321,8 @@ data class EngineSessionState(
     /**
      * Whether the session has drawn a page since it opened (or since its content process was
      * replaced). Until then its surface shows only the engine's blank color, so the app covers
-     * it. It stays true from page to page: the engine keeps the old one up until the next paints.
+     * it. A page that could not be loaded has it start over. It stays true from page to page: the
+     * engine keeps the old one up until the next paints.
      */
     val hasPainted: Boolean = false,
     /**
@@ -320,6 +334,12 @@ data class EngineSessionState(
 ) {
     /** Nothing has been loaded, or only `about:blank`: the app shows its own new tab content. */
     val isBlank: Boolean get() = url.isEmpty() || url == ABOUT_BLANK
+
+    /** The page at [url] is what the session shows. */
+    val hasPage: Boolean get() = !isBlank && !isAwaited
+
+    /** The address to show the user: where they are going, or where they are. */
+    val address: String get() = loadingUrl ?: url
 
     companion object {
         const val ABOUT_BLANK = "about:blank"
