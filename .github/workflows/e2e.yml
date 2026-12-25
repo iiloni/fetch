@@ -35,16 +35,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
-    # GitHub names a skipped job by this text instead of what it comes to, so that one never stands
-    # in for the result of a run.
-    name: ${{ 'e2e' || 'not asked for' }}
+  # Each shard has its own runner and emulator. One can be run again alone.
+  shard:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     if: >-
       ${{ github.event_name != 'pull_request' ||
       (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
       (!github.event.label || github.event.label.name == 'run e2e')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,10 +73,25 @@ jobs:
         env:
           FILTER: ${{ inputs.filter }}
           REPEAT: ${{ inputs.repeat || '1' }}
-        run: ./scripts/dev.sh e2e --repeat "$REPEAT" ${FILTER:+"$FILTER"}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: ./scripts/dev.sh e2e --shard "$SHARD" --repeat "$REPEAT" ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
-          name: e2e-reports
+          name: e2e-reports-${{ matrix.shard }}
           path: app/build/reports/e2e/
           retention-days: 7
+
+  # The one result to look at, however many runners the tests are split over.
+  e2e:
+    # A run that nobody asked for has no result, so its skipped job must not go by that name.
+    name: ${{ needs.shard.result == 'skipped' && 'not asked for' || 'e2e' }}
+    needs: shard
+    if: always() && needs.shard.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Only if all passed: a cancelled shard has no result.
+      - env:
+          RESULT: ${{ needs.shard.result }}
+        run: test "$RESULT" = success

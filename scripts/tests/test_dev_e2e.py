@@ -6,6 +6,7 @@ every call, with a phone listed beside the emulator. Nothing here starts a real 
 to the real adb or takes a turn in the real queue.
 """
 
+import importlib.util
 import os
 import shutil
 import signal
@@ -13,6 +14,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from collections import Counter
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -97,7 +99,7 @@ END
             touch "$FAKE_TEST_GATE.reached"
             until [[ -e $FAKE_TEST_GATE ]]; do sleep 0.02; done
         fi
-        for test in one two; do
+        for test in ${FAKE_TESTS:-one two}; do
             printf 'INSTRUMENTATION_STATUS: class=org.iloni.fetch.e2e.PageTest\nINSTRUMENTATION_STATUS: test=%s\n' "$test"
             echo "INSTRUMENTATION_STATUS_CODE: 1"
         done
@@ -145,6 +147,55 @@ INSTRUMENTATION_STATUS_CODE: 1
 INSTRUMENTATION_RESULT: shortMsg=Process crashed.
 INSTRUMENTATION_CODE: 0
 """
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("e2e", SCRIPTS / "e2e.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class ShardTest(unittest.TestCase):
+    def setUp(self):
+        self.script = load_script()
+
+    def test_every_run_is_in_exactly_one_shard_and_shards_are_even(self):
+        for size in (1, 2, 3, 4, 5, 13, 50):
+            tests = [f"Test{number % 7}#t{number}" for number in range(size)]
+            for repeat in (1, 2, 3, 20):
+                for count in (1, 2, 3, 4, 7):
+                    with self.subTest(size=size, repeat=repeat, count=count):
+                        # Whatever order a runner's own build lists them in.
+                        shards = [
+                            self.script.share(tests[index:] + tests[:index], repeat, (index, count))
+                            for index in range(1, count + 1)
+                        ]
+                        runs = Counter(run for shard in shards for run in shard)
+                        self.assertEqual(runs, Counter((n, test) for n in range(1, repeat + 1) for test in tests))
+                        sizes = [len(shard) for shard in shards]
+                        self.assertLessEqual(max(sizes) - min(sizes), 1)
+
+    def test_a_tests_repeats_are_spread_over_the_shards(self):
+        tests = ["A#slow", "B#one", "C#two", "D#three"]
+        for index in range(1, 5):
+            runs = Counter(test for _, test in self.script.share(tests, 20, (index, 4)))
+            self.assertEqual(set(runs.values()), {5})
+            self.assertEqual(set(runs), set(tests))
+
+    def test_without_a_shard_the_order_stays(self):
+        self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
+
+    def test_the_sources_have_every_test(self):
+        tests = self.script.tests_in_sources()
+        annotations = sum(
+            line.strip().startswith("@Test")
+            for source in (SCRIPTS.parent / "app/src/androidTest").rglob("*.kt")
+            for line in source.read_text().splitlines()
+        )
+        self.assertEqual(len(tests), annotations)
+        self.assertEqual(len(set(tests)), len(tests))
+        self.assertIn("org.iloni.fetch.e2e.PageTest#foldingAndUnfoldingKeepsThePage", tests)
 
 
 @unittest.skipUnless(HAS_JAVA and HAS_FLOCK, "dev.sh e2e needs a JDK and flock")
@@ -281,6 +332,59 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("No test matches 'nothing'", result.stderr)
         self.assertIn("org.iloni.fetch.e2e.PageTest#one", result.stderr)
         self.assert_nothing_is_left()
+
+    def sources(self, *tests: str):
+        """Has the checkout's sources name these tests of PageTest."""
+        source = self.repo / "app/src/androidTest/kotlin/PageTest.kt"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        functions = "".join(f"    @Test\n    fun {test}() {{\n    }}\n" for test in tests)
+        source.write_text(f"package org.iloni.fetch.e2e\n\nclass PageTest {{\n{functions}}}\n")
+
+    def test_shards_share_the_tests_that_the_filter_picks(self):
+        names = ["one", "two", "three", "four", "five"]
+        self.sources(*names)
+        ran = []
+        for index in (1, 2):
+            result = self.e2e("--shard", f"{index}/2", "#t", FAKE_TESTS=" ".join(names))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            ran += [line.split()[1] for line in result.stdout.splitlines() if line.startswith("  passed  ")]
+        self.assertEqual(sorted(ran), ["PageTest#three", "PageTest#two"])
+
+    def test_shards_share_the_repeats(self):
+        self.sources("one", "two")
+        result = self.e2e("--shard", "2/4", "--repeat", "10", "one")
+        self.assertIn("3 of 3 passed.", result.stdout)
+        self.assertEqual([line for line in result.stdout.splitlines() if line.startswith("Round")],
+                         ["Round 2 of 10", "Round 6 of 10", "Round 10 of 10"])
+
+    def test_a_shard_with_nothing_to_do_passes_without_a_build_or_an_emulator(self):
+        self.sources("one", "two")
+        result = self.e2e("--shard", "3/4")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Nothing to do for shard 3 of 4", result.stdout)
+        self.assertEqual((self.log("gradle.log"), self.log("emulator.log")), ([], []))
+        self.assertIn("1 of 1 passed.", self.e2e("--shard", "2/4").stdout)
+        self.assert_nothing_is_left()
+
+    def test_shards_that_wrongly_had_nothing_to_do_fail_the_others(self):
+        self.sources("one")
+        self.assertIn("Nothing to do", self.e2e("--shard", "2/4").stdout)
+        result = self.e2e("--shard", "1/4")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("There are 2 tests to run, but only 1 by the sources", result.stderr)
+
+    def test_a_shard_that_finds_out_late_that_it_has_nothing_to_do_passes(self):
+        self.sources("one", "two", "three")
+        result = self.e2e("--shard", "3/4")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Shard 3 of 4 runs 0 of 2.", result.stdout)
+
+    def test_no_match_fails_every_shard(self):
+        self.sources("one", "two")
+        for index in range(1, 5):
+            result = self.e2e("--shard", f"{index}/4", "nothing")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("No test matches 'nothing'", result.stderr)
 
     def test_a_failure_and_a_crash_fail_the_run_and_leave_evidence(self):
         for output, told in ((FAILED_TEST, "the page is black"), (CRASHED_TEST, "Process crashed."), ("", "did not finish")):
@@ -445,8 +549,13 @@ class EndToEndTest(unittest.TestCase):
     def test_bad_arguments_and_help_start_nothing(self):
         self.assertEqual(self.e2e("--repeat", "0").returncode, 2)
         self.assertEqual(self.e2e("--nonsense").returncode, 2)
+        for shard in ("0/4", "5/4", "4", "1/0", "a/b", "-1/4", "1/4/4", ""):
+            with self.subTest(shard):
+                result = self.e2e(f"--shard={shard}")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("is not a shard such as 2/4", result.stderr)
         self.assertIn("--keep", self.e2e("--help").stdout)
-        self.assertIn("e2e [--keep] [--repeat <n>] [filter]", subprocess.run(
+        self.assertIn("e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]", subprocess.run(
             [str(self.repo / "scripts/dev.sh"), "help"], env=self.env, capture_output=True, text=True).stdout)
         self.assertEqual(self.log("adb.log"), [])
 

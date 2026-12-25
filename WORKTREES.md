@@ -80,7 +80,8 @@ A run deletes its APKs and emulator however it ends, and those of killed runs ar
 run of any checkout. The run ends by saying how long it had the emulator.
 
 On GitHub (`GITHUB_ACTIONS` is `true`), and without `flock`, nobody queues, so there the emulator boots
-while the app builds.
+while the app builds. Each of the 4 runners of `e2e.yml` has an emulator of its own and runs its part of
+the tests (`--shard 2/4`).
 
 ### Turns with the emulator
 

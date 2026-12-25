@@ -497,7 +497,7 @@ self-updater reads. `app/build.gradle.kts` signs preview and stable release buil
 tested `chore(engine): bump GeckoView to <version>` PR that changes only the version and names
 any Kotlin or compileSdk raise it needs. `e2e.yml` runs the end-to-end tests on a KVM emulator on
 pushes to `main`, on pull requests with the `run e2e` label and by hand for any branch
-(`gh workflow run e2e.yml --ref <branch>`); it is not a required check. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
+(`gh workflow run e2e.yml --ref <branch>`), split over 4 runners (`e2e.py`'s `--shard`) with one result, `e2e`; it is not a required check. `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does
 the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version, and flags
 upstream changes to the files `detector.js` and `sites.js` are ported from.
 `app/src/androidTest` has the end-to-end tests (`org.iloni.fetch.e2e`), the only ones with the real
