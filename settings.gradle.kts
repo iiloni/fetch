@@ -39,3 +39,6 @@ include(":app")
 include(":core:design")
 include(":core:engine")
 include(":core:data")
+
+// For the end-to-end tests alone.
+include(":linkapps")

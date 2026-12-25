@@ -34,7 +34,7 @@ class EmulatorTurnsTest(CheckoutsTest):
         self.assertIsNone(waiting.process.poll())
 
         # Which leaves alone the APKs of the one that waits.
-        self.assertEqual(len(self.apks()), 2)
+        self.assertEqual(len(self.apks()), 4)
         self.passes(self.a.e2e("--stop"))
         self.passes(waiting)
         self.assertEqual(self.started(), ["a", "b"])

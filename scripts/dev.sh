@@ -636,7 +636,7 @@ case "$command" in
         wait_for_turn check "$@"
         static_checks
         gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
-            compileDevDebugAndroidTestKotlin downloadPublishedDependencies "$@"
+            compileDevDebugAndroidTestKotlin :linkapps:assembleDebug downloadPublishedDependencies "$@"
         ;;
     test)
         select_tests "$@"
