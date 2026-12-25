@@ -71,6 +71,8 @@ class LinkPreviewTest {
         open("<a class='all' href='/next'>Next</a>")
         previewsAreOn()
         tap()
+        fetch.await("the link is asked for") { site.requestsFor("/next").isNotEmpty() }
+        fetch.awaitShown(fetch.described(R.string.peek_close))
         fetch.await("the preview's page has set off") { site.requestsFor("/hang").isNotEmpty() }
         fetch.staysTrue("the preview has its page's address", 2_000) { !fetch.shows(fetch.labelled("127.0.0.1")) }
         fetch.awaitPageShows(GREEN)
