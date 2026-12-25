@@ -207,7 +207,8 @@ class LabelTest(unittest.TestCase):
         self.assertIn("e2e.py plan ", step["run"])
         self.assertTrue(step["run"].endswith('>> "$GITHUB_OUTPUT"'))
         run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
-        self.assertEqual(step["env"]["FILTER"], run["env"]["FILTER"])
+        for name in ("FILTER", "REPEAT"):
+            self.assertEqual(step["env"][name], run["env"][name])
         for each in (step, run):
             self.assertIn('--repeat "$REPEAT" -- ${FILTER:+"$FILTER"}', each["run"])
 
@@ -257,6 +258,8 @@ class LabelTest(unittest.TestCase):
         self.assertNotIn("${{", run["run"])
         upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
         self.assertIn("${{ matrix.shard }}", upload["with"]["name"])
+        # A job whose time is up is cancelled, and then its reports are all there is to go by.
+        self.assertEqual(upload["if"], "${{ failure() || cancelled() }}")
 
     def test_a_pull_request_from_a_fork_gets_nothing_to_misuse(self):
         self.assertNotIn("pull_request_target", self.e2e["on"])

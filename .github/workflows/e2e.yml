@@ -50,7 +50,7 @@ jobs:
       - id: plan
         env:
           FILTER: ${{ inputs.filter }}
-          REPEAT: ${{ inputs.repeat }}
+          REPEAT: ${{ inputs.repeat || '1' }}
         run: python3 -I scripts/e2e.py plan --repeat "$REPEAT" -- ${FILTER:+"$FILTER"} >> "$GITHUB_OUTPUT"
 
   # Each shard has its own runner and emulator. One can be run again alone.
@@ -95,7 +95,8 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: ./scripts/dev.sh e2e --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
+        # Also when the job's time was up, which counts as cancelled.
+        if: ${{ failure() || cancelled() }}
         with:
           name: e2e-reports-${{ matrix.shard }}
           path: app/build/reports/e2e/

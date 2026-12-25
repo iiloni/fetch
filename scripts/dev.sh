@@ -548,7 +548,7 @@ android() {
 # --- e2e -----------------------------------------------------------------------------------
 # Builds in a slot like any other run. Then e2e.py puts the APKs aside, gives the slot up and queues
 # for the emulator. On GitHub nobody else is there to queue, so without the queue's directory the
-# emulator boots while the app builds.
+# emulator is installed and boots while the app builds.
 e2e() {
     local argument
     python3 -I "$repo_root/scripts/e2e.py" check "$@"

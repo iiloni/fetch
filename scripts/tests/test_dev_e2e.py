@@ -136,7 +136,7 @@ done
 FAKE_SDKMANAGER = r"""#!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG/sdkmanager.log"
 until [[ -e $FAKE_INSTALL_GATE ]]; do sleep 0.02; done
-[[ -z ${FAKE_INSTALL_FAILS:-} ]] || { printf '[==  ] 10%%\rWarning: no such package\n'; exit 1; }
+[[ -z ${FAKE_INSTALL_FAILS:-} ]] || { printf '[==  ] 10%%\rWarning: no such package\n'; exit "$FAKE_INSTALL_FAILS"; }
 mv "$FAKE_LOG/new-emulator" "$ANDROID_HOME/emulator"
 mkdir -p "$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
 """
@@ -194,7 +194,7 @@ class ShardTest(unittest.TestCase):
     def test_without_a_shard_the_order_stays(self):
         self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
 
-    def test_a_run_has_as_few_runners_as_take_no_longer_than_the_full_set(self):
+    def test_a_run_has_as_few_runners_as_have_no_more_each_than_in_the_full_set(self):
         for runs, tests, expected in (
             (51, 51, 4),
             (1, 51, 1),
@@ -583,8 +583,10 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.log("emulator.log"), [])
         (self.tmp / "install").touch()
         self.assertEqual(process.wait(timeout=30), 0, (self.tmp / "output.log").read_text())
-        # No more than was missing.
-        self.assertEqual(self.log("sdkmanager.log"), ["emulator system-images;android-36;google_apis;x86_64"])
+        # Also what was there, which may be out of date.
+        self.assertEqual(
+            self.log("sdkmanager.log"), ["emulator platform-tools system-images;android-36;google_apis;x86_64"]
+        )
         self.assertIn("2 of 2 passed.", (self.tmp / "output.log").read_text())
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()
@@ -592,12 +594,15 @@ class EndToEndTest(unittest.TestCase):
     def test_an_installation_that_fails_ends_the_run_and_says_why(self):
         env = self.on_a_new_runner()
         (self.tmp / "install").touch()
-        result = self.e2e(**env, FAKE_INSTALL_FAILS="1")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Could not install the emulator.", result.stderr)
-        self.assertIn("\nWarning: no such package", result.stderr)
-        self.assertEqual(self.log("emulator.log"), [])
-        self.assert_nothing_is_left()
+        # sdkmanager may leave a package out without failing.
+        for status in ("1", "0"):
+            with self.subTest(status):
+                result = self.e2e(**env, FAKE_INSTALL_FAILS=status)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Could not install the emulator.", result.stderr)
+                self.assertIn("\nWarning: no such package", result.stderr)
+                self.assertEqual(self.log("emulator.log"), [])
+                self.assert_nothing_is_left()
 
     def test_a_build_that_fails_does_not_wait_for_the_installation(self):
         result = self.e2e(**self.on_a_new_runner(), FAKE_BUILD_FAILS="1")

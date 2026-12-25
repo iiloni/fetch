@@ -79,6 +79,8 @@ AVD_PREFIX = "fetch-e2e-"
 POLL = 0.2
 BOOT_TIMEOUT = 300
 INSTALL_TIMEOUT = 300
+# Of the emulator and its system image, a download of 2 GB, which takes GitHub's runners one minute.
+SDK_TIMEOUT = 600
 ADB_TIMEOUT = 60
 TEST_TIMEOUT = 480
 CLEANUP_TIMEOUT = 60
@@ -489,6 +491,7 @@ class Installation:
     """sdkmanager, installing the packages of the emulator that this machine does not have."""
 
     def __init__(self, packages: list[str]):
+        self.begun = time.monotonic()
         # Its progress is hundreds of lines, of interest only if it fails.
         self.log = REPORTS / "sdkmanager.log"
         with self.log.open("wb") as log:
@@ -503,10 +506,13 @@ class Installation:
 
     def is_done(self) -> bool:
         status = self.process.poll()
-        if status:
+        if status is None and time.monotonic() - self.begun < SDK_TIMEOUT:
+            return False
+        # It may also leave a package out and call that a success.
+        if status != 0 or missing_packages():
             told = re.split(r"[\r\n]+", self.log.read_text(errors="replace").strip())
             raise Failure("Could not install the emulator.\n" + "\n".join(told[-15:]))
-        return status == 0
+        return True
 
     def stop(self):
         if self.process.poll() is None:
@@ -648,8 +654,8 @@ def matching_in_sources(names: list[str]) -> list[str]:
 def runners_for(runs: int, tests: int) -> int:
     """How many of GitHub's runners share [runs], of the [tests] there are.
 
-    Each spends minutes on its setup, so there are only as many as keep a run from taking longer than
-    the full set does.
+    Each spends minutes on its setup, so there are only as many as keep each from having more to run
+    than in the full set.
     """
     each = math.ceil(tests / RUNNERS)
     return min(RUNNERS, math.ceil(runs / each)) if each else RUNNERS
@@ -896,9 +902,10 @@ def run(options: argparse.Namespace) -> int:
             bring_emulator(emulator, options.keep, slot, memory)
         else:
             build = Build()
-            if missing := missing_packages():
-                say(f"Installing {', '.join(missing)}.")
-                installation = Installation(missing)
+            if missing_packages():
+                say("Installing the emulator.")
+                # All of them, as that also brings one that is there up to date.
+                installation = Installation(list(emulator_packages()))
                 while not installation.is_done():
                     build.is_done()  # Which ends the run if the build has failed.
                     time.sleep(POLL)
@@ -1156,14 +1163,17 @@ def reach_for_turn(turn: int, begun: float):
 # --- What dev.sh calls ---------------------------------------------------------------------
 
 
-def missing_packages() -> list[str]:
-    """What the emulator needs of the SDK and this machine does not have."""
-    needed = {
+def emulator_packages() -> dict[str, Path]:
+    """What the emulator needs of the SDK, each package with a path that is there once it is installed."""
+    return {
         "emulator": tool("emulator", "emulator"),
         "platform-tools": tool("platform-tools", "adb"),
         IMAGE: image_directory(),
     }
-    return [package for package, path in needed.items() if not path.exists()]
+
+
+def missing_packages() -> list[str]:
+    return [package for package, path in emulator_packages().items() if not path.exists()]
 
 
 def check_host():
