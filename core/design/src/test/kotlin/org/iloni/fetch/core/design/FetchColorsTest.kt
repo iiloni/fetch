@@ -117,6 +117,15 @@ class FetchColorsTest {
                     colors.assertPair(1.07f, glass, field, "the glass around a field, $where")
                 }
             }
+            // The menu's switches: their icons in a field of their own, on the accent once they are on.
+            for (page in worstCasePages + colors.background) {
+                val glass = colors.glassThickTint.compositeOver(page)
+                val ground = colors.groups.tint(colors.groups.slate).compositeOver(glass)
+                val where = "on a neutral tile on thick glass over ${page.toHex()}"
+                colors.assertPair(4.5f, colors.content, ground, "content $where")
+                colors.assertPair(3f, colors.accent, ground, "accent $where")
+                colors.assertPair(3f, colors.content, colors.glassField.compositeOver(ground), "an icon $where")
+            }
         }
     }
 
@@ -211,6 +220,22 @@ class FetchColorsTest {
                 for (page in worstCasePages) {
                     val glass = colors.glassTint.compositeOver(page)
                     colors.assertPair(4.5f, colors.content, tint.compositeOver(glass), "a grouped chip's title")
+                }
+            }
+        }
+    }
+
+    /** The menu's tiles, each washed in a group's color, with an icon in it and a name. */
+    @Test
+    fun aGroupsTintOnThickGlassKeepsItsNameAndIconLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (glass in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    for (fill in colors.groups.fills) {
+                        val tile = colors.groups.tint(fill).compositeOver(glass.compositeOver(page))
+                        colors.assertPair(7f, colors.content, tile, "a tile's name over ${page.toHex()}")
+                        colors.assertPair(3f, fill, tile, "a tile's icon over ${page.toHex()}")
+                    }
                 }
             }
         }

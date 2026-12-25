@@ -79,8 +79,9 @@ leave a phone's pill no room for the host, so the pill, the row and the two card
 ordered list on either side of the address, and folding changes from one to the other. Only a list that
 differs from the form's default is stored, by stable ids, and ids this version does not know are dropped as it is
 read, so an action can be added or removed later. How many show is decided from the width at hand
-(`buttonsThatFit`), keeping room for the lock and a host; the menu asks the bar what it really shows
-(`BarAnchor.buttons`), so an action is never in neither. The tab count and the menu button are entries of the
+(`buttonsThatFit`), keeping room for the lock and a host; the menu has every action whatever the bar shows, but Back and Forward, which float when off it
+(ADR 0002), so none is ever in neither, and only the floating pill asks the bar what it
+has (`BarAnchor.buttons`). The tab count and the menu button are entries of the
 same list (`BarAction.isControl`), kept when room runs out; the menu cannot be removed, so a stored list
 without it is an older or damaged one and gets its form's controls back, while one with it but without the
 count is the user's choice. Bar and menu draw from one catalog
@@ -114,6 +115,17 @@ cutout (the Fold 7's cover screen, turned), with Fetch's background showing besi
 nothing hides the page's edge or takes its taps; at the bottom it runs under the bar,
 which the engine is told covers it. In fullscreen and picture-in-picture the page takes the
 whole screen. The tab switcher's hero flies from where the page sits, inside those insets.
+
+**Expanded has the sheets at the side, in the same host.** Across a wide screen a sheet at the bottom hid the page and had
+its rows far longer than their text. So `LibrarySheetHost` lays the menu's sheets out as a window at the URL pill's side
+(`ui/window/SideWindow.kt`), as wide as a phone, which the lists are made for. It is one sheet with two
+layouts, not two surfaces: a fold changes its modifiers alone, so its scroll position, folder and search are never saved
+and restored. It does not use the link preview's `FloatingWindow`, which draws a page laid out once and scales it out of a
+link; a list has to lay itself out for the keyboard, and has no link to come from. The page beside it takes no
+input, since a tap there closes the window as it closes a sheet; to go on using the page with a list at hand, the window is
+parked at the edge (`EdgePark`). It stays composed there, out of reach of focus and assistive technology, so that nothing it
+shows needs saving, and `BrowserScreen` counts it as closed. Settings keeps the whole screen, with its list of pages
+beside the open one. **Revisit trigger:** a wish to use the page and an open list at the same time.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change

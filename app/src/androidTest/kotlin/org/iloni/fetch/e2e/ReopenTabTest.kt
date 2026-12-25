@@ -91,7 +91,7 @@ class ReopenTabTest {
         fetch.awaitPageShows(BLUE)
 
         fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.menu_reopen_tab))
+        fetch.tap(fetch.describedFrom(R.string.menu_reopen_tab))
         fetch.awaitPage(second)
         fetch.awaitPageShows(GREEN)
         assertNotSame("rebuilt from its state", session, fetch.session)
@@ -187,7 +187,7 @@ class ReopenTabTest {
 
     private fun closeTab() {
         fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.menu_close_tab))
+        fetch.tap(fetch.described(R.string.menu_close_tab))
     }
 
     private val scrollY get() =

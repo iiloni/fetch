@@ -70,7 +70,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 ### Buttons on the bar
 
-Actions of the menu can stand on the bar as icons, before or after the address: Back, Forward, Reload,
+The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
@@ -87,13 +87,12 @@ these, to be put anywhere on it.
   narrowest phones (320 dp). Any button can be in either row. The lower row, whose buttons share its width evenly, always
   keeps at least one **(default)**.
 - **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
-  stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
-  address. Unfolded, where the tab strip shows the tabs, the count can be added, and the menu has Show all tabs
-  once a swipe up does something else (see *Gestures*). So the switcher is always a visible tap or two away **(default)**.
-- **A button on the bar leaves the menu**, and one there is no room for stays in it, so every action is always in
-  one place or the other. Back and Forward leave their floating pill the same way, which goes once both
-  have. A single icon left at the top of the menu becomes a row **(default)**.
-- A button looks and reads as its menu row does: dimmed where it does nothing, in the accent (the private accent
+  stands. The tab count can: the menu always has Show all tabs, which assistive technology also finds on the
+  address. So the switcher is always a visible tap or two away, whatever a swipe up does (see *Gestures*) **(default)**.
+- **A button on the bar is in the menu too**, in its usual place (see *The menu*), so an action can always be found
+  there, whatever the bar has room for. Only Back and Forward are not in the menu: each is on the bar or on the floating
+  pill, which goes once both are on the bar **(default)**.
+- A button looks and reads as it does in the menu: dimmed where it does nothing, in the accent (the private accent
   in private tabs) for a bookmarked or pinned page or a switch that is on, which also has a dot. Holding one does something more (see *Holding a button*).
 - **Customize toolbar**, in Settings › Toolbar, shows the bar as it will be over
   a board of its buttons and a tray of the others. Holding a button lifts it, and it goes with
@@ -173,6 +172,34 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 - Assistive technology hears a notice once, and a download's progress only in quarters when it asks. Controls stay longer
   for those who asked Android for more time.
 
+### The menu
+
+The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone.
+From top to bottom:
+
+| Part | Holds |
+| --- | --- |
+| **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
+| **Switches** | Desktop site and Dark page, on one ground they share |
+| **Settings** | Site settings and Settings, each an icon over its name |
+| **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
+| **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
+
+- **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
+  **(default)**.
+- **Everything is one tap away**: there is no second level.
+- **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
+- **A switch that is on has its icon on the accent.** It says no more than its name while it is just off, and otherwise On, On or Off for
+  this site, or Paused under it. The full reason (the screen, Settings) is read out **(default)**.
+- **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
+  comes and goes is above what stays **(default)**.
+- **A new tab page has no page to act on**, so the page's icons and the switches are left out and Site settings is dimmed; the
+  others are where they were **(default)**.
+- **On a phone on its side** the switches and settings share a row, so that all of it fits. In another **short window** what is
+  between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
+  part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
+- The star and the pin leave the menu open, to show the change. Everything else closes it.
+
 ### Reopening a closed tab
 
 A regular tab that the user closes outside the tab switcher, with the strip's close control, the menu or a gesture, can
@@ -183,13 +210,13 @@ rising out of the bar and sinking back into it by itself **(default)**. With red
   view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
   again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
   anew, as a suspended tab does **(default)**.
-- **The menu always has Reopen closed tab**, with the title of the one it would bring back, for the last 25 regular tabs
+- **The menu always has Reopen tab**, which reads out the title of the one it would bring back, for the last 25 regular tabs
   that the user closed, in the tab switcher too, once its undo is over. It brings them back one by one, the last one
   first, each on screen, and is dimmed when there is none. Once the pill is gone, they come back from their saved state **(default)**.
 - **A closed tab is closed** meanwhile: it is silent, not among the tabs and not saved. What brings it back is only in
   memory, so it is gone once Android or the user ends Fetch, and with Clear browsing data. Tabs that Back closed and new tab
   pages nothing was done with cannot be reopened **(default)**.
-- **Private tabs never come back**, and in private browsing the menu's row is dimmed and names no tab.
+- **Private tabs never come back**, and in private browsing the menu has Close private tabs in its place.
 - **Several closed in a row** come back one by one, the last one first, each with its own five seconds. The icon tells them apart.
 - **Where Back and Forward are not floating**, as on the new tab page or with both on the bar, it stands in their place. A new
   tab page that only took the place of the last tab goes again as that tab comes back.
@@ -327,14 +354,16 @@ A **peek preview** shows where a link leads without leaving the page:
 - The page in it is live: it scrolls, and every link in it opens in it **(default)**.
 - **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
   loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
-  view** does the same beside the page it came from, in the Expanded tier.
+  view** (Expanded tier) keeps the page beside the one it came from: the window makes way for it, and the bar stays with the page
+  the link was in.
 - Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
   does the other one, and the button and its hold are named after what each does.
   - **A new tab** joins the others once the bar is in place: the tab count goes up, or its chip comes in, in sight
     **(default)**.
   - **Replacing** keeps the tab, with its place, group and pane. Back returns to the page the link was in, as it was, and
     Forward does not lead to the preview's page again **(default)**. That page stays open out of sight, as a tab behind would, one to a
-    tab; when memory is short, it plays or records something, or the tab is closed for good, only its history is kept, and it loads again when gone back to. Both pages
+    tab; when memory is short, it plays or records something, or the tab is closed for good, only its history is kept, and it loads again when gone back to. A
+    sign-in window and its page stay open for each other. Both pages
     are in the tab's own history once it has been suspended or restored, and that page then comes back at its top.
 - Close, a tap outside, Back, a drag on its controls in any direction or a pull on the page at its top dismisses
   it. The window follows the finger, and springs back if it is let go early. A dismissed preview is in no tab
@@ -363,6 +392,18 @@ searches for, and links other apps send, are the user's own.
 
 - **A link that asks for a new tab** loads in it exactly as the page asked, a form's contents and `noreferrer` included. A
   window a page opens can answer the page, as sign-ins use.
+- **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
+  back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A preview that replaces such a window** is the user's own page. Back returns to the window, or, if it was done meanwhile,
+  to the page that opened it.
+- **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
+  another app sent, a kept preview, or a tab that came back after a restart or being suspended. Typing an address in a
+  window a page opened makes it theirs too.
+- **A window opened empty**, as sites do while they work out where to send it, is a tab once it has an address. One that has
+  none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
+  the web or to an app, and what a page writes into it itself is not shown.
+- **In a preview** a page's window opens in the preview itself, in place of the page, so a sign-in there cannot report back: **expand**
+  it first **(default)**.
 - **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
   the other site may learn the page's site, though never its address unless the page allows it **(default)**. The same goes for a
   link for a new tab inside a preview.
@@ -488,6 +529,30 @@ strip or the tab switcher, shows the one that is there instead of adding another
 Every sheet the menu opens closes with Back, a tap outside or a swipe up or down: from its header, or
 from its content once that is at the end being pulled against **(default)**.
 
+**In the Expanded tier these sheets are windows at the side** (Bookmarks, History, Downloads and Site settings), the
+page in sight beside them, undimmed. Compact keeps them at the bottom, across the screen.
+
+- **Side**: the URL pill's, so within reach of the thumb that opened it. With the bar in two rows, the half of the screen
+  the menu button is in **(default)**. All of them open there, from a button or a gesture elsewhere too.
+- **Size**: 46% of the width, but 360 to 420 dp, about a phone's **(default)**. It fills the height between the status bar
+  and the browser's bar, which stays in sight, clear of both; Site settings is only as tall as its content, just above the
+  bar. While the keyboard is up it stands on that instead.
+- **Coming and going**: it slides in from its side, and back there with Back or a tap outside it. A swipe up or down
+  closes it, as in Compact. The tap that closes it does nothing in the page or the bar **(default)**.
+- **Parking**: pushed out over its side, it stays at the edge as a short handle with its icon, and the page and the bar are
+  in use again. Pulling the handle, or a tap on it, brings it back with the same folder, search and place in the list. The push
+  starts anywhere on the window's background, its headings and the empty room in a list among it, but not on the rows, which
+  have sideways swipes of their own.
+  - A swipe up or down on the handle closes it. Back is the page's while it is parked **(default)**.
+  - One is parked at a time: opening a sheet from the menu takes the place of a parked one, or pulls out the same one.
+    Site settings follows the open tab's site, and closes on a page that has none **(default)**.
+  - The handle steps aside for the menu, typing an address, Find in page, the tab switcher, a link's preview, fullscreen
+    and the page's keyboard, and is back after **(default)**.
+  - Assistive technology can park it from its title, and pull it out or close it from the handle.
+- **Folding and unfolding** turn one into the other with the same folder, search and place in the list. A parked one stays
+  parked; in Compact it comes out as the sheet there, which cannot be parked again **(default)**.
+- Over a split view it covers the pane on its side, whichever has the focus **(default)**.
+
 These and Downloads share one layout **(default)**: rows on groups of tiles, let into the sheet's thick glass;
 what is used every day in a dock at the sheet's foot, within the thumb's reach (search, the way back out of a
 folder, Add); and what is not at the top (a menu, Clear browsing data). A list dissolves into the glass at its
@@ -495,7 +560,7 @@ ends. Rows make room and close up as others come and go. With reduced motion thi
 
 Two sheets opened from the menu:
 
-- **Bookmarks**: search, the open folder's folders (two beside each other on a wide sheet) and then its
+- **Bookmarks**: search, the open folder's folders (two beside each other where the sheet is wide enough) and then its
   bookmarks, each by name, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
@@ -646,7 +711,8 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   promise it **(default)**.
 - **Background tabs** are suspended when Android asks for memory back or Fetch leaves the
   screen, and reopen where they were when next shown. The active tab and tabs with media never
-  are **(default)**.
+  are **(default)**. A page that opened a window stays open as long as the window does, so that a sign-in finds it again
+  after a trip to a password manager.
 - **Passwords and passkeys** go through Android Autofill and Credential Manager, so the
   user's own manager (Bitwarden, Google Password Manager) fills logins and passkeys. Fetch
   keeps no password store of its own. A manager that only trusts known browsers with
@@ -664,7 +730,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   microphone are asked for each call, unless Site settings allows or blocks them **(default)**. Web notifications and WebXR are not
   offered in v1, and media with sound waits for the user to start it, without a dialog
   **(default)**.
-- **Site settings**, opened from the menu on a glass sheet over the page, holds everything of the
+- **Site settings**, opened from the menu on a glass sheet over the page (at its side in the Expanded tier), holds everything of the
   open site: its layout (Automatic, Mobile, Desktop), dark pages (Automatic, Off, On) and its
   permissions (Ask, Allow, Block), with a reset of them all. Camera and microphone are always
   listed, other permissions once the site has asked for them. A new layout reloads the page; a page

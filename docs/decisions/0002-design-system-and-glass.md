@@ -255,6 +255,23 @@ a small set of intents (`pillSnap`, `holdArm`, `tabSwitch`, `sheetOpen`, `confir
 They mark gestures and outcomes, not the chrome rearranging itself: the bar expanding, from a
 scroll or a tap, is silent.
 
+**The overflow menu is one level, read from the bar up.** It had grown to thirteen rows of equal weight. Three ways
+to shorten it were weighed. Moving the per-site switches behind an entry of their own saves two rows, but makes each a tap
+longer. Taking out what has a button on the bar made every setup, and either side of a fold, a menu of its own to learn. So
+nothing is hidden and nothing leaves for being on the bar: `MenuGroup`s hold what acts on the same thing, and the menu
+hangs from its bottom edge, on the bar, so a group's place depends only on those under it. What varies (the page's
+actions) goes above what does not, and a menu too tall for the window starts at its end.
+
+Its look comes from Throw's navigation drawer, by way of versions that did not hold up: all of it straight on the glass between
+lines, where everything weighed the same, and every action on a tile of its own, where it did again, only heavier. What makes
+the drawer clear is that each kind of thing has one form of its own. So here the page's icons have words (`menuActions`), switches share a
+ground (`MenuBlock.Switches`, on the group colors' slate, as the drawer's account and workspace do), the two settings stand on the glass (`Icons`),
+only the places are washed in color (`Tiles`), and the tab actions are icons alone (`menuTabActions`), which people know from the
+bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. Muted text or the accent on that ground would fall
+under 4.5:1 over some pages, so a switch's state is in the text color, and its icon on the accent says that it is on. The
+menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a sixth icon in either row, or a
+fourth place; then let the user hide or reorder entries rather than add a level.
+
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
 out as down (`SwipeAway`). A sheet follows the finger one to one, fading with the distance, and is
 dismissed past a quarter of its height, at most 140 dp, or by a flick; `pillSnap` marks the point. A
@@ -262,7 +279,14 @@ gesture that has scrolled a list never goes on to move the sheet, so reaching th
 not close it, and only pulling again from there does. Letting go tells the host at once, which frees
 the page, while the sheet finishes its way out on `sheet` from the finger's speed. The host's own
 exit is left out then, as a second slide and fade would show as a hitch. Short of the threshold it
-springs back on the same spring.
+springs back on the same spring. A window at the side (ADR 0003) can also be pushed out over its side, which parks it (`EdgePark`)
+rather than dismissing it. It goes and comes on `pane`, as an overshoot would pull its handle off the screen's edge, and
+how far out it is is a share of the way, which holds across a fold. The handle comes out from under the window as a push begins,
+and is joined to its edge from there on, so one motion takes both and no gap opens between them. The window is parked right
+at the screen's edge, where it fades with its shadow over the last 8 dp. It keeps the system's Back gesture off its own height of the edge, where a pull starts;
+Android allows 200 dp of that, one reason it is short. The lists' rows keep sideways drags from it
+(`keepsSidewaysDrags`, in `libraryTile`), whether or not one has a use for them: a swipe that deletes in one list must not move another. It
+comes in over 160 dp from its side as it fades in, and only fades with reduced motion.
 
 **Settings goes back into the bar.** Its dock stands where the bar does, so a swipe that closes it (`SettingsSwipe`, on the
 sheets' `SwipeAway`) leaves the dock there and takes only the page: off the browser as a rounded card with a new tab page's
@@ -292,7 +316,7 @@ has got, on Material's decelerating curve: surfaces answer the first move and th
 gesture called off springs back on `quick`. One that goes through leaves the preview where it is, so
 the surface's own exit goes on from there rather than starting over; and one whose surface has gone
 meanwhile (a sheet swiped away under it) does nothing, as nothing else was shown. Sheets shrink to
-92% toward the bottom edge, and menus go back to where they grew from (`rememberFetchPopover`'s
+92% toward the bottom edge, or their side's, and menus go back to where they grew from (`rememberFetchPopover`'s
 `back`). Neither fades meanwhile: held halfway, the page's sharp text showed through theirs. The
 switcher takes 40% of its zoom, which shows where it leads with the grid still in sight, and settles
 on `pane` when called off; its selection's bar goes 40% of the way back into the dock. A page shifts by up to 24 dp and draws back into the card a swipe between

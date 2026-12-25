@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.library
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -58,6 +59,7 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 /**
  * A library sheet around a list: its [header], then the [body], which runs on behind the [dock] at the
@@ -230,7 +232,8 @@ internal data class TileCorners(
 
 /**
  * The ground of one row in a group of them: the app's background, let into the sheet's glass. A tile that
- * comes to stand at an end of its group, as another goes, rounds off there.
+ * comes to stand at an end of its group, as another goes, rounds off there. Rows are swiped sideways themselves, so
+ * a window is pushed to the side from around them.
  */
 @Composable
 internal fun Modifier.libraryTile(corners: TileCorners): Modifier {
@@ -245,7 +248,7 @@ internal fun Modifier.libraryTile(corners: TileCorners): Modifier {
     return graphicsLayer {
         this.shape = shape.outline(outer.toPx(), TILE_INNER_RADIUS.toPx())
         clip = true
-    }.background(color)
+    }.background(color).keepsSidewaysDrags()
 }
 
 @Stable
@@ -368,6 +371,13 @@ internal fun Modifier.dissolvingEdges(
                     }
                 }.coerceAtLeast(0)
         },
+    )
+
+internal fun Modifier.dissolvingEdges(state: ScrollState): Modifier =
+    dissolvingEdges(
+        hasDock = false,
+        fromStart = { state.value },
+        toEnd = { state.maxValue - state.value },
     )
 
 private val layer = Paint()

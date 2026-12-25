@@ -71,12 +71,12 @@ the bar spring; `barMode` picks the state; with `ExpandedBarStyle.TwoRows` the E
 `PillContent.PhoneCard`, the address, in that same field, over a row of buttons (`BarButtons.below`, `LOWER_ROW_TAG`), the glass of both a `BarCardShape`, except in a window too short for it
 (`isRoomForTwoRows`); either is that pill again to edit, find and
 collapse, `BrowserSettings.barForm` picking the `BarForm` and `barHeight(form)` being what the engine, `NavigationPill`, banner and new tab page go by), its buttons, the tab count and the menu among them,
-(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`; `BarAnchor.buttons` are those showing, which the menu and
-`NavigationPill` leave out; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
+(`pinned`, a `BarButtons` per `BarForm`, as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`; `BarAnchor.buttons` are those showing, which
+`NavigationPill` leaves out, while the menu has every action but those two wherever its button is; bar and menu both draw from `pageActions` (`ui/browser/PageActions.kt`), one `BrowserAction`
 (`ui/actions`) for each `BarAction`; the menu opens over `BarAnchor.menuButton`), what goes on beside the page
 (spec: While something is going on; no `BarMode` but an `AddressStandIn`, one of `Selection`, `Download` and `Media`, picked by `addressStandIn`,
 drawn by `StandIns.kt` in the address's place, while `BarActivities` are the small media and download buttons before the address; `BarForm.roomFor` says which of the
-user's own buttons step aside, `BarAnchor.yielding`, which the menu then has, or `NavigationPill` for Back and Forward; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
+user's own buttons step aside, `BarAnchor.yielding`, which are in the menu as ever, and on `NavigationPill` for Back and Forward; a collapsed or hidden bar comes back for one as `PillContent.Alone`;
 `ui/browser` feeds them: `MediaControls` from the media the notification has, `DownloadControls.kt`, whose `DownloadProgress` is read only while drawing the ring, and
 `TextSelection.kt`, with other apps' `ACTION_PROCESS_TEXT` in an `OverflowMenu` over `BarAnchor.moreButton`; `showsPrivate` decides whether a private tab's
 media or file is named), suggestions while typing (`AddressSuggestions`: a thick-glass
@@ -134,10 +134,13 @@ fullscreen and picture-in-picture, and under the tab switcher and Settings), the
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
-its way out: a forward, reload or stop, share and bookmark-star row over
-new tab, new private tab, Reopen closed tab (with that tab's title), Bookmarks, History, Pin to new tab page (`rememberPinToggle`), Find in page, Desktop site with whether it
-follows the screen or the site, Dark page with whether it follows Settings or the site, or is paused as the app is light, Site settings, close tab and close private tabs; the
-Downloads row appears once `BrowserScreen` is given `downloads`, and Settings once its
+its way out: captioned icons for reload or stop, share, bookmark, pin and find (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) laid
+out by `MenuLayout.Grid`: `MenuBlock.Switches` on one shared ground for Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than
+that they are off, `MenuBlock.Icons` for Site settings and Settings, `MenuBlock.Tiles` in a `hue` each for Bookmarks, History and Downloads, and at its `foot` the tab actions (`menuTabActions`), icons
+alone that name themselves in the screen's `HoldTooltip` while held, dimmed ones too: New tab, New private tab, Reopen closed tab
+(with that tab's title) or, in private browsing, Close private tabs, Close tab and Show all tabs. The rows of icons never scroll; with large text what is between them is a list (`roomFor`), and on a phone on its side switches and settings share a row (`isFlat`). The menu stands on the bar, so what comes and goes (the page's icons and switches, left out on a new tab page)
+is above what stays, and a menu too tall for the window starts at its end; the
+Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or
 down (`SwipeAway`, in `ui/`), following the finger from its header, or from its list when the gesture starts at
@@ -146,8 +149,11 @@ the end it pulls against, and leaving the way it was swiped in place of the host
 with search, Back and Add, behind which the list dissolves (`dissolvingEdges`)) and the motion in `LibraryMotion.kt` (`LibraryPlaces`, which slides
 between a folder and the one around it and fades between a list, results and `LibraryEmptyState`, what leaves being out of reach at once;
 `rowMotion`; `StartsAtTop` for a new search; `RowFocus`, which hands keyboard and TalkBack focus on from a deleted row), all of it fading only with
-reduced motion; Bookmarks shows one folder at a
-time over its path (`FolderPathRow`), its folders two abreast on a wide sheet, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
+reduced motion; in the Expanded tier the host has them at a `side` instead, the URL pill's or, with two rows, the menu button's
+(`sideWindowSide`), as a phone-wide window (`sideWindowSize`, both in `ui/window/SideWindow.kt`) between the
+status bar and the bar, that a push out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`), parks (`EdgePark`, in `ui/window` too):
+only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`); a fold only changes the layout; Bookmarks shows one folder at a
+time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu (`LibraryMenuButton`) and `BookmarkFolders.kt`'s dialogs: a folder's
 name and place, the folder picker, which leaves out a folder being moved, and what deleting one takes along; the menu also imports and exports
 them through Android's document picker (`BookmarkTransfer`: off the main thread, with a dialog from its progress to
 its result)) and, in the same host, the
@@ -404,7 +410,10 @@ Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, an
 hands followed links to the app Android's domain verification says owns them, or to the
 app for a non-web scheme, with intents that never reach a browser). A link that asks for a new tab
 gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked, from a session that
-`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it. Sessions save and
+`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it.
+One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
+`EngineSessionState.isCloseRequested` is a page's `window.close()`, which `BrowserController` heeds only from such a window (`LiveTab.isPagesWindow`,
+until the user types an address in it), going back to its opener; an opener is not suspended while its window is kept open. Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:

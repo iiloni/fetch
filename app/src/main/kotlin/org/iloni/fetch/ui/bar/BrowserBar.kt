@@ -1760,14 +1760,12 @@ private fun TabCountButton(
     hold: GestureAction?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
     val label =
         if (isPrivate) {
             pluralStringResource(R.plurals.bar_private_tab_count, count, count)
         } else {
             pluralStringResource(R.plurals.bar_tab_count, count, count)
         }
-    val badge = FetchTheme.shapes.pillBadge
     Box(
         modifier =
             modifier
@@ -1782,53 +1780,65 @@ private fun TabCountButton(
                 .testTag(TAB_COUNT_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(TAB_BADGE_SIZE)
-                    .testTag(TAB_BADGE_TAG)
-                    .then(
-                        if (isPrivate) {
-                            Modifier
-                                .clip(badge)
-                                .background(colors.privateAccent)
-                        } else {
-                            Modifier.border(TAB_BADGE_BORDER, colors.content, badge)
-                        },
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            val motion = FetchTheme.motion
-            // A tab more is seen to arrive: its number comes up from below, as the last one goes.
-            AnimatedContent(
-                // The other mode's tabs are other tabs, not more or fewer.
-                targetState = count to isPrivate,
-                modifier = Modifier.clipToBounds(),
-                transitionSpec = {
-                    val toward = if (targetState.first > initialState.first) 1 else -1
-                    if (motion.reducedMotion || targetState.second != initialState.second) {
-                        fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null
+        TabCountBadge(
+            count,
+            isPrivate,
+            Modifier.testTag(TAB_BADGE_TAG),
+            if (isPrivate) Modifier.testTag(PRIVATE_INDICATOR_TAG) else Modifier,
+        )
+    }
+}
+
+/** The number of open tabs on its rounded square, on the bar and in its menu. */
+@Composable
+internal fun TabCountBadge(
+    count: Int,
+    isPrivate: Boolean,
+    modifier: Modifier = Modifier,
+    countModifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val shape = FetchTheme.shapes.pillBadge
+    Box(
+        modifier =
+            modifier
+                .size(TAB_BADGE_SIZE)
+                .then(
+                    if (isPrivate) {
+                        Modifier
+                            .clip(shape)
+                            .background(colors.privateAccent)
                     } else {
-                        (slideInVertically(motion.bar()) { it * toward } + fadeIn(motion.quick())) togetherWith
-                            (slideOutVertically(motion.bar()) { -it * toward } + fadeOut(motion.quick())) using null
-                    }
-                },
-                contentAlignment = Alignment.Center,
-                label = "tabCount",
-            ) { (shown, inPrivate) ->
-                val isStaying = transition.targetState == EnterExitState.Visible
-                Text(
-                    text = shown.toString(),
-                    style = FetchTheme.typography.caption,
-                    color = if (inPrivate) colors.onPrivateAccent else colors.content,
-                    modifier =
-                        when {
-                            !isStaying -> Modifier.clearAndSetSemantics {}
-                            inPrivate -> Modifier.testTag(PRIVATE_INDICATOR_TAG)
-                            else -> Modifier
-                        },
-                )
-            }
+                        Modifier.border(TAB_BADGE_BORDER, colors.content, shape)
+                    },
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        val motion = FetchTheme.motion
+        // A tab more is seen to arrive: its number comes up from below, as the last one goes.
+        AnimatedContent(
+            // The other mode's tabs are other tabs, not more or fewer.
+            targetState = count to isPrivate,
+            modifier = Modifier.clipToBounds(),
+            transitionSpec = {
+                val toward = if (targetState.first > initialState.first) 1 else -1
+                if (motion.reducedMotion || targetState.second != initialState.second) {
+                    fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null
+                } else {
+                    (slideInVertically(motion.bar()) { it * toward } + fadeIn(motion.quick())) togetherWith
+                        (slideOutVertically(motion.bar()) { -it * toward } + fadeOut(motion.quick())) using null
+                }
+            },
+            contentAlignment = Alignment.Center,
+            label = "tabCount",
+        ) { (shown, inPrivate) ->
+            val isStaying = transition.targetState == EnterExitState.Visible
+            Text(
+                text = shown.toString(),
+                style = FetchTheme.typography.caption,
+                color = if (inPrivate) colors.onPrivateAccent else colors.content,
+                modifier = if (isStaying) countModifier else Modifier.clearAndSetSemantics {},
+            )
         }
     }
 }

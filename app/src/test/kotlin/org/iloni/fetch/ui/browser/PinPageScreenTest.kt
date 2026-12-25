@@ -132,7 +132,12 @@ class PinPageScreenTest {
 
     private fun openMenu() = compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
 
-    private fun row() = compose.onNodeWithTag(MENU_PIN_PAGE_TAG).performScrollTo()
+    private fun closeMenu() {
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+    }
+
+    private fun row() = compose.onNodeWithTag(MENU_PIN_PAGE_TAG)
 
     private fun button() = compose.onNodeWithTag(barButtonTag(BarAction.PinPage))
 
@@ -143,17 +148,14 @@ class PinPageScreenTest {
         show()
         load()
         openMenu()
-        row().assertTextEquals("Pin to new tab page").performClick()
-        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        row().assertContentDescriptionEquals("Pin to new tab page").performClick()
         assertEquals(listOf("An article" to PAGE), pinned())
         assertEquals(listOf(HapticFeedbackType.Confirm), played)
 
-        openMenu()
-        row().assertTextEquals("Unpin from new tab page").performClick()
-        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        // The menu stays open, with the pin filled.
+        row().assertContentDescriptionEquals("Unpin from new tab page").performClick()
         assertTrue(pinned().isEmpty())
-        openMenu()
-        row().assertTextEquals("Pin to new tab page")
+        row().assertContentDescriptionEquals("Pin to new tab page")
     }
 
     @Test
@@ -162,13 +164,13 @@ class PinPageScreenTest {
         show()
         val session = load()
         openMenu()
-        row().assertTextEquals("Unpin from new tab page")
+        row().assertContentDescriptionEquals("Unpin from new tab page")
 
         compose.runOnIdle {
             session.loadUrl("$PAGE#part")
             session.finishLoading(title = "Elsewhere")
         }
-        row().assertTextEquals("Pin to new tab page").performClick()
+        row().assertContentDescriptionEquals("Pin to new tab page").performClick()
         assertEquals(listOf("Pinned" to PAGE, "Elsewhere" to "$PAGE#part"), pinned())
     }
 
@@ -176,7 +178,7 @@ class PinPageScreenTest {
     fun onlyAWebPageCanBePinned() {
         show()
         openMenu()
-        row().assertTextEquals("Pin to new tab page").assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).assertDoesNotExist()
 
         val session = load("about:license", title = "Licenses")
         row().assertIsNotEnabled()
@@ -204,8 +206,7 @@ class PinPageScreenTest {
         openMenu()
         row().performClick()
         assertEquals(listOf("An article" to PAGE), pinned())
-        openMenu()
-        row().assertTextEquals("Unpin from new tab page").performClick()
+        row().assertContentDescriptionEquals("Unpin from new tab page").performClick()
         assertTrue(pinned().isEmpty())
     }
 
@@ -220,7 +221,7 @@ class PinPageScreenTest {
         show()
         load("https://example.com/")
         openMenu()
-        row().assertTextEquals("Unpin from new tab page").performClick()
+        row().assertContentDescriptionEquals("Unpin from new tab page").performClick()
         assertEquals(listOf("Other" to "https://other.example/"), pinned())
     }
 
@@ -235,7 +236,7 @@ class PinPageScreenTest {
     }
 
     @Test
-    fun onTheBarTheButtonShowsThePinAndLeavesTheMenu() {
+    fun onTheBarTheButtonShowsThePinAsTheMenuDoes() {
         show(onBar = true)
         load()
         button().assertContentDescriptionEquals("Pin to new tab page").performClick()
@@ -244,8 +245,8 @@ class PinPageScreenTest {
         assertEquals(listOf(HapticFeedbackType.Confirm), played)
 
         openMenu()
-        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).assertDoesNotExist()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        row().assertContentDescriptionEquals("Unpin from new tab page")
+        closeMenu()
         button().performClick()
         assertTrue(pinned().isEmpty())
     }
@@ -271,11 +272,12 @@ class PinPageScreenTest {
         load()
         openMenu()
         row().performClick()
-        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        closeMenu()
 
         // Opened again before it is written, it still knows what was asked for.
         openMenu()
-        row().assertTextEquals("Unpin from new tab page").performClick()
+        row().assertContentDescriptionEquals("Unpin from new tab page").performClick()
+        closeMenu()
         assertEquals(listOf(PAGE), writes)
         compose.runOnIdle { gate.complete(Unit) }
         assertEquals(listOf("An article" to PAGE), pinned())
@@ -283,7 +285,7 @@ class PinPageScreenTest {
         compose.runOnIdle { shortcuts.state.value = emptyList() }
 
         openMenu()
-        row().assertTextEquals("Pin to new tab page").performClick()
+        row().assertContentDescriptionEquals("Pin to new tab page").performClick()
         assertEquals(listOf("An article" to PAGE), pinned())
     }
 

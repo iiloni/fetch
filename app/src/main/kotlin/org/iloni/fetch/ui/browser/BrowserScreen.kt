@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -201,6 +202,7 @@ import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
 
 /**
@@ -293,6 +295,9 @@ fun BrowserScreen(
     var editedGroup by remember { mutableStateOf<String?>(null) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // Pushed to the screen's edge, where only its handle is left: the page and the bar are in use again.
+    var sheetParked by rememberSaveable { mutableStateOf(false) }
+    val sheetOpen = librarySheet != null && !sheetParked
     // Whether it opened for a search, and by a hold, whose haptic is enough. Not saved: it is open by then.
     var sheetSearches by remember { mutableStateOf(false) }
     var sheetHeld by remember { mutableStateOf(false) }
@@ -326,7 +331,7 @@ fun BrowserScreen(
     // The bar has the actions for text selected in the page, for as long as it is there to show them:
     // otherwise Android's own toolbar has. The user turning to something else ends the selection.
     val turnedAway =
-        mode == BarMode.Editing || mode == BarMode.FindInPage || switcherOpen || librarySheet != null || covered ||
+        mode == BarMode.Editing || mode == BarMode.FindInPage || switcherOpen || sheetOpen || covered ||
             peek != null
     val offersSelection = !barHidden && !turnedAway
     DisposableEffect(session, turnedAway, offersSelection) {
@@ -449,7 +454,7 @@ fun BrowserScreen(
         imeFromBar = true
         menuOpen = false
         switcherOpen = false
-        librarySheet = null
+        if (!sheetParked) librarySheet = null
     }
 
     // An address belongs to the tab it was typed in: another one showing (a link from another
@@ -473,6 +478,7 @@ fun BrowserScreen(
         sheetSearches = search
         sheetHeld = byHold
         librarySheet = sheet
+        sheetParked = false
     }
 
     fun openSwitcher() {
@@ -552,7 +558,7 @@ fun BrowserScreen(
             enabled =
                 (!page.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
-                    !menuOpen && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null,
+                    !menuOpen && !switcherOpen && !sheetOpen && !covered && linkMenu == null && peek == null,
             onStart = {
                 switcherShowsPrivate = tabs.isPrivate
                 // The page itself is what the finger holds, but where only its picture can be drawn.
@@ -697,7 +703,11 @@ fun BrowserScreen(
         }
     SystemBarIcons(
         overStatusBar = topColor.takeIf { pageBehindBars },
-        overNavigationBar = bottomColor.takeIf { pageBehindBars && librarySheet == null && peek == null },
+        // A sheet takes the page's place there, but for one at the side, which leaves most of it.
+        overNavigationBar =
+            bottomColor.takeIf {
+                pageBehindBars && (!sheetOpen || tier == LayoutTier.Expanded) && peek == null
+            },
     )
 
     // Back in the tab: the page's history, then the tab that opened this one or the app that
@@ -742,7 +752,7 @@ fun BrowserScreen(
                 BackStep(menuBack) { menuOpen = false }
             }
 
-            librarySheet != null -> {
+            sheetOpen -> {
                 BackStep(sheetBack) { librarySheet = null }
             }
 
@@ -803,7 +813,7 @@ fun BrowserScreen(
             if (editing) stopEditing() else releaseKeyboard()
             stopFinding()
             menuOpen = false
-            librarySheet = null
+            if (!sheetParked) librarySheet = null
             editedGroup = null
             switcherOpen = false
             tabSelection.end()
@@ -827,7 +837,7 @@ fun BrowserScreen(
     // The menu leaves the bar in view; everything else over it leaves the telling to a toast.
     val canTell =
         (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-            !barHidden && !switcherOpen && librarySheet == null && !covered && linkMenu == null && peek == null &&
+            !barHidden && !switcherOpen && !sheetOpen && !covered && linkMenu == null && peek == null &&
             !hasSelection
     downloadNotices?.let {
         RunDownloadNotices(it, canTell, showsPrivate = tabs.isPrivate, hasPrivateTabs = tabs.privateTabs.isNotEmpty())
@@ -1039,7 +1049,7 @@ fun BrowserScreen(
             SplitDivider(
                 view = splitView,
                 visible =
-                    split != null && !splitView.isMaximized && !switcherOpen && !covered && librarySheet == null &&
+                    split != null && !splitView.isMaximized && !switcherOpen && !covered && !sheetOpen &&
                         !tabDrag.isLanding,
                 focused = split?.sideOf(tabs.activeTabId.orEmpty()) ?: SplitSide.Left,
                 actions =
@@ -1113,7 +1123,7 @@ fun BrowserScreen(
                 anchor = barAnchor,
                 onOpen = { url -> if (controller.submit(url, searchTemplate)) stopEditing() },
             )
-            // What steps aside on the bar for now is in the menu meanwhile.
+            // What steps aside on the bar for now is on the floating pill or in the menu meanwhile.
             val buttonsForMenu = buttonsOnBar.filter { it !in barAnchor.yielding }
             // Composed until it has gone back into its button, a moment after it closes.
             val menu = rememberFetchPopover(menuOpen, back = { menuBack.progress })
@@ -1250,7 +1260,7 @@ fun BrowserScreen(
             // chrome's other layers.
             val chromeClear =
                 (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && librarySheet == null && !covered &&
+                    !barHidden && !menuOpen && !sheetOpen && !covered &&
                     linkMenu == null && peek == null
             val chromeAtRest = chromeClear && !switcherOpen
             val navigationShown =
@@ -1452,6 +1462,14 @@ fun BrowserScreen(
                     },
                 )
             }
+            val windowWidth = LocalWindowInfo.current.containerSize.width
+            val sheetSide by remember(browserSettings.expandedBarStyle, browserSettings.urlPillSide, windowWidth) {
+                derivedStateOf {
+                    with(browserSettings) {
+                        sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, windowWidth)
+                    }
+                }
+            }
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,
@@ -1480,6 +1498,16 @@ fun BrowserScreen(
                 takesBack = !covered,
                 searchReady = sheetSearches,
                 quiet = sheetHeld,
+                side = sheetSide,
+                floats = tier == LayoutTier.Expanded,
+                barRoom = barHeight + FetchTheme.spacing.pillMargin * 2,
+                parked = sheetParked,
+                onPark = { parked ->
+                    // Its search, out of sight, has no more use for the keyboard.
+                    if (parked) releaseKeyboard()
+                    sheetParked = parked
+                },
+                handleShown = chromeAtRest,
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
@@ -1534,23 +1562,15 @@ fun BrowserScreen(
                 BackPreviewSurface(menuBack, menuOpen)
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
-                    actions = menuActions(pageActions, onBar = buttonsForMenu, closing),
-                    items =
-                        menuItems(
-                            pageActions,
-                            onBar = buttonsForMenu,
-                            // The strip has them all, and a swipe up on it their switcher, unless that does something else.
-                            listsTabs =
-                                tier != LayoutTier.Expanded ||
-                                    !browserSettings.gestures.swipeUp(unfolded = true).showsTabs,
-                            tabs,
-                            controller,
-                            closing,
-                        ),
+                    actions = menuActions(pageActions, closing),
+                    groups = menuGroups(pageActions, closing),
+                    foot = menuTabActions(pageActions, tabs, controller, closing),
+                    tooltips = tooltips,
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },
                     anchor = barAnchor,
+                    arrangement = MenuLayout.Grid,
                 )
             }
             val textApps = rememberTextApps(hasSelection)
@@ -1558,22 +1578,32 @@ fun BrowserScreen(
             if (selectionMenu.isPresent) {
                 BackPreviewSurface(selectionMenuBack, selectionMenuOpen)
                 OverflowMenu(
-                    items =
+                    groups =
                         listOf(
-                            MenuItem(
-                                label = stringResource(R.string.selection_select_all),
-                                icon = FetchIcons.Select,
-                                onClick = {
-                                    selectionMenuOpen = false
-                                    session?.selectAll()
-                                },
-                                enabled = selection?.canSelectAll == true,
-                                tag = SELECTION_ALL_TAG,
+                            MenuGroup(
+                                MenuBlock.Rows(
+                                    listOf(
+                                        MenuItem(
+                                            label = stringResource(R.string.selection_select_all),
+                                            icon = FetchIcons.Select,
+                                            onClick = {
+                                                selectionMenuOpen = false
+                                                session?.selectAll()
+                                            },
+                                            enabled = selection?.canSelectAll == true,
+                                            tag = SELECTION_ALL_TAG,
+                                        ),
+                                    ) +
+                                        textApps.map { app ->
+                                            MenuItem(
+                                                app.label,
+                                                null,
+                                                { withSelection { openTextApp(context, app, it) } },
+                                            )
+                                        },
+                                ),
                             ),
-                        ) +
-                            textApps.map { app ->
-                                MenuItem(app.label, null, { withSelection { openTextApp(context, app, it) } })
-                            },
+                        ),
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = selectionMenu,
                     onDismiss = { selectionMenuOpen = false },
