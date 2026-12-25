@@ -286,16 +286,8 @@ class BarButtonsScreenTest {
         val actions = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertTrue(actions.any { it.label == "Show all tabs" })
         openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertTextEquals("Show all tabs").performClick()
+        compose.onNodeWithTag(MENU_TABS_TAG).assertContentDescriptionEquals("Show all tabs").performClick()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
-    }
-
-    @Test
-    fun withTheTabCountTheMenuDoesNotRepeatIt() {
-        show(BarButtons())
-        load()
-        openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -304,10 +296,6 @@ class BarButtonsScreenTest {
         show(BarButtons(), window = TABLET, form = BarForm.OneRow)
         load()
         compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
-        openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-
         compose.runOnIdle { use(BarButtons(after = listOf(BarAction.Tabs, BarAction.Menu)), BarForm.OneRow) }
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()

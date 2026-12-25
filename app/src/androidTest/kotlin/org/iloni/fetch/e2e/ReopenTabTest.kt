@@ -187,7 +187,7 @@ class ReopenTabTest {
 
     private fun closeTab() {
         fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.menu_close_tab))
+        fetch.tap(fetch.described(R.string.menu_close_tab))
     }
 
     private val scrollY get() =

@@ -134,11 +134,12 @@ fullscreen and picture-in-picture, and under the tab switcher and Settings), the
 overflow menu (`OverflowMenu`, opened just above the bar's pill with its end over the menu
 button, which `BarAnchor` follows in either tier and on either side; it grows out of that button
 and shrinks back into it (`FetchPopover`), keeping its rows and place but taking no more taps on
-its way out: captioned icons for reload or stop, share, bookmark and pin (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) on
-the one grid of `MenuLayout.Grid`: `MenuBlock.Pairs` straight on the glass for Find in page, Site settings, Desktop site and Dark page, a switch with its `BrowserAction.state` only where there is more to say than
-that it is off, `MenuBlock.Tiles`, the only ones with a ground of their own, in a `hue` each for Bookmarks, History, Downloads and Settings, and `Pairs` again for New tab, New private tab, Reopen closed tab
-(with that tab's title read out) or, in private browsing, Close private tabs, and Close tab; with large text it is a list (`roomFor`), and on a phone on its side pairs are four abreast (`isFlat`). The menu stands on the bar, so what comes and goes (the page's group, left out on a new tab page, and
-Show all tabs) is above what stays, and a menu too tall for the window starts at its end; the
+its way out: captioned icons for reload or stop, share, bookmark, pin and find (`menuActions`), over `MenuGroup`s (`menuGroups` in `PageActions.kt`) laid
+out by `MenuLayout.Grid`: `MenuBlock.Switches` on one shared ground for Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than
+that they are off, `MenuBlock.Icons` for Site settings and Settings, `MenuBlock.Tiles` in a `hue` each for Bookmarks, History and Downloads, and at its `foot` the tab actions (`menuTabActions`), icons
+alone that name themselves in the screen's `HoldTooltip` while held, dimmed ones too: New tab, New private tab, Reopen closed tab
+(with that tab's title) or, in private browsing, Close private tabs, Close tab and Show all tabs. The rows of icons never scroll; with large text what is between them is a list (`roomFor`), and on a phone on its side switches and settings share a row (`isFlat`). The menu stands on the bar, so what comes and goes (the page's icons and switches, left out on a new tab page)
+is above what stays, and a menu too tall for the window starts at its end; the
 Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its
 `onOpenSettings` hook is passed, as `MainActivity` does both), the Bookmarks, History and Downloads sheets
 (`LibrarySheetHost`, over `LibraryRepositories` and `FetchDownloadManager`; each also swiped away up or

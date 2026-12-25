@@ -199,18 +199,18 @@ internal fun pageActions(
             shortLabel = stringResource(if (pinned) R.string.menu_pinned_short else R.string.menu_pin_short),
         ),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
-        action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) })
-            .copy(shortLabel = stringResource(R.string.menu_new_private_tab_short)),
+        action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
         action(
             BarAction.ReopenTab,
             onClick = hooks.onReopenTab,
             enabled = reopenable != null,
             detail = reopenable?.ifBlank { null },
-        ).copy(shortLabel = stringResource(R.string.bar_reopen_tab)),
+        ),
         action(BarAction.Bookmarks, onClick = { hooks.onOpenSheet(LibrarySheet.Bookmarks) }),
         action(BarAction.History, onClick = { hooks.onOpenSheet(LibrarySheet.History) }),
         hooks.onOpenDownloads?.let { action(BarAction.Downloads, onClick = it) },
-        action(BarAction.FindInPage, onClick = hooks.onFind, enabled = hasPage),
+        action(BarAction.FindInPage, onClick = hooks.onFind, enabled = hasPage)
+            .copy(shortLabel = stringResource(R.string.menu_find_short)),
         action(
             BarAction.DesktopSite,
             onClick = controller::toggleDesktopMode,
@@ -306,20 +306,16 @@ internal fun menuActions(
 }
 
 /**
- * The rest of the menu, grouped by what it acts on: the page and its site, the places to go, then the tabs. The menu stands on the bar, so a group's place depends only on what is below
- * it: what comes and goes is above what stays. An action is here whether or not it has a button on the
- * bar, which changes with the window and with what goes on beside the page, so nothing moves for that.
- * Only Back and Forward are not: they float beside the bar whenever they are not on it.
+ * The middle of the menu: the page's switches, the two kinds of settings, then the places to go. The menu stands
+ * on the bar, so a group's place depends only on what is below it: what comes and goes is above what stays. An
+ * action is here whether or not it has a button on the bar, which changes with the window and with what goes on
+ * beside the page, so nothing moves for that. Only Back and Forward are not: they float beside the bar whenever
+ * they are not on it.
  *
- * On a new tab page there is no page to act on, and its group is left out. The tab switcher is over
- * the other tab actions only where the menu [listsTabs]: a visible way there, should the bar have no tab count.
+ * On a new tab page there is no page to act on, and its switches are left out.
  */
-@Composable
 internal fun menuGroups(
     actions: Map<BarAction, BrowserAction>,
-    listsTabs: Boolean,
-    tabs: BrowserTabsState,
-    controller: BrowserController,
     menu: MenuClosing,
 ): List<MenuGroup> {
     fun items(vararg ids: BarAction): List<MenuItem> =
@@ -337,42 +333,56 @@ internal fun menuGroups(
                 hue = MENU_HUES[action.id],
             )
         }
+    return listOfNotNull(
+        MenuGroup(MenuBlock.Switches(items(BarAction.DesktopSite, BarAction.DarkPage)))
+            .takeIf { hasPageActions(actions) },
+        MenuGroup(MenuBlock.Icons(items(BarAction.SiteSettings, BarAction.Settings))),
+        MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
+    )
+}
 
-    val closeTab =
-        MenuItem(
+/** The icons along the foot of the menu, about tabs, always all of them: they have no names in sight to find them by. */
+@Composable
+internal fun menuTabActions(
+    actions: Map<BarAction, BrowserAction>,
+    tabs: BrowserTabsState,
+    controller: BrowserController,
+    menu: MenuClosing,
+): List<MenuAction> {
+    @Composable
+    fun of(id: BarAction): MenuAction? =
+        actions[id]?.let { action ->
+            MenuAction(
+                label =
+                    action.detail?.let { stringResource(R.string.menu_tile_detail, action.label, it) } ?: action.label,
+                icon = action.icon,
+                onClick = menu.closing(action.onClick),
+                enabled = action.enabled,
+                tag = MENU_TAGS[id],
+            )
+        }
+    return listOfNotNull(
+        of(BarAction.NewTab),
+        of(BarAction.NewPrivateTab),
+        // Private tabs never come back, so in private browsing the place is free for ending it.
+        if (tabs.isPrivate) {
+            MenuAction(
+                label = stringResource(R.string.menu_close_private_tabs),
+                icon = FetchIcons.CloseAll,
+                onClick = menu.closing(controller::closeAllPrivateTabs),
+                tag = MENU_CLOSE_PRIVATE_TABS_TAG,
+            )
+        } else {
+            of(BarAction.ReopenTab)
+        },
+        MenuAction(
             label = stringResource(R.string.menu_close_tab),
             icon = FetchIcons.Close,
             onClick = menu.closing { tabs.activeTabId?.let { controller.closeTab(it) } },
             enabled = tabs.activeTab != null,
             tag = MENU_CLOSE_TAB_TAG,
-        )
-    // Private tabs never come back, so in private browsing the place is free for ending it.
-    val reopenOrEnd =
-        if (tabs.isPrivate) {
-            listOf(
-                MenuItem(
-                    label = stringResource(R.string.menu_close_private_tabs),
-                    icon = FetchIcons.CloseAll,
-                    onClick = menu.closing(controller::closeAllPrivateTabs),
-                    tag = MENU_CLOSE_PRIVATE_TABS_TAG,
-                ),
-            )
-        } else {
-            items(BarAction.ReopenTab)
-        }
-    return listOfNotNull(
-        MenuGroup(
-            MenuBlock.Pairs(
-                items(BarAction.FindInPage, BarAction.SiteSettings, BarAction.DesktopSite, BarAction.DarkPage),
-            ),
-        ).takeIf { hasPageActions(actions) },
-        MenuGroup(
-            MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads, BarAction.Settings)),
         ),
-        MenuGroup(
-            MenuBlock.Pairs(if (listsTabs) items(BarAction.Tabs) else emptyList()),
-            MenuBlock.Pairs(items(BarAction.NewTab, BarAction.NewPrivateTab) + reopenOrEnd + closeTab),
-        ),
+        of(BarAction.Tabs)?.copy(tabCount = TabCount(tabs.tabs.size.coerceAtLeast(1), tabs.isPrivate)),
     )
 }
 
@@ -380,16 +390,11 @@ internal fun menuGroups(
 private fun hasPageActions(actions: Map<BarAction, BrowserAction>): Boolean =
     PAGE_ACTIONS.any { actions[it]?.enabled == true }
 
-private val MENU_ICONS = listOf(BarAction.Reload, BarAction.Share, BarAction.Bookmark, BarAction.PinPage)
+private val MENU_ICONS =
+    listOf(BarAction.Reload, BarAction.Share, BarAction.Bookmark, BarAction.PinPage, BarAction.FindInPage)
 
 private val PAGE_ACTIONS =
-    MENU_ICONS +
-        listOf(
-            BarAction.FindInPage,
-            BarAction.DesktopSite,
-            BarAction.DarkPage,
-            BarAction.SiteSettings,
-        )
+    MENU_ICONS + listOf(BarAction.DesktopSite, BarAction.DarkPage, BarAction.SiteSettings)
 
 /** The places' own colors, the only ones in the menu but the accent, so that they are found without reading. */
 private val MENU_HUES =
@@ -397,7 +402,6 @@ private val MENU_HUES =
         BarAction.Bookmarks to { it.amber },
         BarAction.History to { it.blue },
         BarAction.Downloads to { it.green },
-        BarAction.Settings to { it.slate },
     )
 
 private val MENU_TAGS =

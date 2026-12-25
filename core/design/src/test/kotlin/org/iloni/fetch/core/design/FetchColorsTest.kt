@@ -117,6 +117,15 @@ class FetchColorsTest {
                     colors.assertPair(1.07f, glass, field, "the glass around a field, $where")
                 }
             }
+            // The menu's switches: their icons in a field of their own, on the accent once they are on.
+            for (page in worstCasePages + colors.background) {
+                val glass = colors.glassThickTint.compositeOver(page)
+                val ground = colors.groups.tint(colors.groups.slate).compositeOver(glass)
+                val where = "on a neutral tile on thick glass over ${page.toHex()}"
+                colors.assertPair(4.5f, colors.content, ground, "content $where")
+                colors.assertPair(3f, colors.accent, ground, "accent $where")
+                colors.assertPair(3f, colors.content, colors.glassField.compositeOver(ground), "an icon $where")
+            }
         }
     }
 

@@ -87,9 +87,8 @@ these, to be put anywhere on it.
   narrowest phones (320 dp). Any button can be in either row. The lower row, whose buttons share its width evenly, always
   keeps at least one **(default)**.
 - **The menu button cannot be taken off**, as it leads to everything else; it opens the menu over itself wherever it
-  stands. The tab count can: on a phone the menu then has Show all tabs, which assistive technology also finds on the
-  address. Unfolded, where the tab strip shows the tabs, the count can be added, and the menu has Show all tabs
-  once a swipe up does something else (see *Gestures*). So the switcher is always a visible tap or two away **(default)**.
+  stands. The tab count can: the menu always has Show all tabs, which assistive technology also finds on the
+  address. So the switcher is always a visible tap or two away, whatever a swipe up does (see *Gestures*) **(default)**.
 - **A button on the bar is in the menu too**, in its usual place (see *The menu*), so an action can always be found
   there, whatever the bar has room for. Only Back and Forward are not in the menu: each is on the bar or on the floating
   pill, which goes once both are on the bar **(default)**.
@@ -175,26 +174,30 @@ the address makes way, and the tab count, the menu and the bar's gestures stay w
 
 ### The menu
 
-The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone, in
-groups by what they act on:
+The menu button opens the browser's actions on a card of thick glass just over the bar, as wide as the pill on a phone.
+From top to bottom:
 
-| Group | Holds |
+| Part | Holds |
 | --- | --- |
-| **The open page** | Reload (or Stop), Share, Bookmark and Pin, each an icon over a word, with a line under them, then Find in page, Site settings, Desktop site and Dark page, two abreast |
-| **Places** | Bookmarks, History, Downloads and Settings, each on a tile in a color of its own |
-| **Tabs** | New tab, Private tab, Reopen tab (Close private tabs in private browsing) and Close tab, two abreast. Show all tabs is over them where the bar has no tab count (see *Buttons on the bar*) |
+| **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
+| **Switches** | Desktop site and Dark page, on one ground they share |
+| **Settings** | Site settings and Settings, each an icon over its name |
+| **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
+| **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
-- **Only the places are on tiles.** Everything else is straight on the glass, so the tiles are what is seen first and set
-  the groups apart. All of it is on one grid of four columns **(default)**.
+- **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
+  **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
-- **A switch says no more than its name while it is just off.** Otherwise it says so under its name: On, On or Off for
-  this site, or Paused, in the accent while it is on. The full reason (the screen, Settings) is read out **(default)**.
+- **A switch that is on has its icon on the accent.** It says no more than its name while it is just off, and otherwise On, On or Off for
+  this site, or Paused under it. The full reason (the screen, Settings) is read out **(default)**.
 - **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
   comes and goes is above what stays **(default)**.
-- **A new tab page has no page to act on**, so that group is left out, and the others are where they were **(default)**.
-- **On a phone on its side** what is two abreast is four, so that all of it fits. In another **short window** the menu scrolls, starting at its end, with the page's icons always in sight, and dissolves into the
-  glass where there is more. Where the text is too large for the grid it is a list, with a line between groups **(default)**.
+- **A new tab page has no page to act on**, so the page's icons and the switches are left out and Site settings is dimmed; the
+  others are where they were **(default)**.
+- **On a phone on its side** the switches and settings share a row, so that all of it fits. In another **short window** what is
+  between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
+  part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
 - The star and the pin leave the menu open, to show the change. Everything else closes it.
 
 ### Reopening a closed tab

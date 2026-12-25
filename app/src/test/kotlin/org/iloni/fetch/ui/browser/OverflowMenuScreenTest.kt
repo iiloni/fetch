@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,12 +53,14 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
 import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -210,7 +213,9 @@ class OverflowMenuScreenTest {
         show()
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertDoesNotExist()
-        val rest = listOf(MENU_BOOKMARKS_TAG, MENU_NEW_TAB_TAG, MENU_REOPEN_TAB_TAG)
+        // It shares a row with Settings, which would be alone there.
+        compose.onNodeWithTag(MENU_SITE_TAG).assertIsNotEnabled()
+        val rest = listOf(MENU_SITE_TAG, MENU_BOOKMARKS_TAG, MENU_NEW_TAB_TAG, MENU_REOPEN_TAB_TAG)
         val places = rest.map { bounds(it) }
         back()
 
@@ -366,23 +371,48 @@ class OverflowMenuScreenTest {
         show(withHooks = true)
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG)
-        assertSideBySide(MENU_FIND_TAG, MENU_SITE_TAG)
+        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
-        assertSideBySide(MENU_NEW_TAB_TAG, MENU_NEW_PRIVATE_TAB_TAG)
-        assertSideBySide(MENU_REOPEN_TAB_TAG, MENU_CLOSE_TAB_TAG)
+        assertSideBySide(MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
         val down =
-            listOf(
-                MENU_RELOAD_TAG,
-                MENU_FIND_TAG,
-                MENU_DESKTOP_TAG,
-                MENU_HISTORY_TAG,
-                MENU_NEW_TAB_TAG,
-                MENU_REOPEN_TAB_TAG,
-            ).map { bounds(it).top }
+            listOf(MENU_RELOAD_TAG, MENU_DESKTOP_TAG, MENU_SITE_TAG, MENU_HISTORY_TAG, MENU_NEW_TAB_TAG)
+                .map { bounds(it).top }
         assertEquals(down.sorted(), down)
-        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).assertContentDescriptionEquals("New private tab")
+    }
+
+    @Test
+    fun theTabIconsNameThemselvesWhileHeldAndDoNothingMore() {
+        show()
+        load("https://example.com/")
+        openMenu()
+        val tabs = controller.tabs.value
+        // Reopen closed tab has nothing to bring back, and still says what it is.
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsNotEnabled()
+        val names =
+            mapOf(
+                MENU_NEW_TAB_TAG to "New tab",
+                MENU_NEW_PRIVATE_TAB_TAG to "New private tab",
+                MENU_REOPEN_TAB_TAG to "Reopen closed tab",
+                MENU_CLOSE_TAB_TAG to "Close tab",
+                MENU_TABS_TAG to "Show all tabs",
+            )
+        for ((tag, name) in names) {
+            compose.onNodeWithTag(tag).assertContentDescriptionEquals(name).performTouchInput { longClick() }
+            compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals(name)
+        }
+        compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(tabs, controller.tabs.value) }
+    }
+
+    @Test
+    fun theLastTabIconOpensTheSwitcher() {
+        show()
+        load("https://example.com/")
+        openMenu()
+        compose.onNodeWithTag(MENU_TABS_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
     }
 
     @Test
@@ -424,8 +454,10 @@ class OverflowMenuScreenTest {
         show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
         val menu = bounds(MENU_TAG)
         assertTrue("clear of both edges: $menu", menu.left >= 16.dp && menu.right <= 304.dp)
     }
@@ -440,7 +472,10 @@ class OverflowMenuScreenTest {
             "Desktop site",
             "Follows the screen size",
         )
-        compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).performScrollTo().assertTextEquals("New private tab")
+        assertSideBySide(*TAB_TAGS)
+        // Without a word under them, the page's icons name themselves too.
+        compose.onNodeWithTag(MENU_PIN_PAGE_TAG).performTouchInput { longClick() }
+        compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals("Pin to new tab page")
     }
 
     @Test
@@ -450,24 +485,27 @@ class OverflowMenuScreenTest {
         load("https://example.com/")
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
-        assertSideBySide(MENU_FIND_TAG, MENU_SITE_TAG, MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
-        assertSideBySide(MENU_NEW_TAB_TAG, MENU_NEW_PRIVATE_TAB_TAG, MENU_REOPEN_TAB_TAG, MENU_CLOSE_TAB_TAG)
-        assertTrue("all of it in the window", bounds(MENU_FIND_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
+        assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
+        assertSideBySide(MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_SITE_TAG).left)
+        assertTrue(bounds(MENU_SITE_TAG).top < bounds(MENU_DARK_PAGE_TAG).bottom)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(*TAB_TAGS)
+        assertTrue("none of it scrolled off", bounds(MENU_DESKTOP_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h400dp")
+    @Config(qualifiers = "w411dp-h320dp")
     fun aShortWindowStartsAtTheEndByTheThumb() {
-        show(withHooks = true, window = WindowGeometry(widthDp = 411f, heightDp = 400f))
+        show(withHooks = true, window = WindowGeometry(widthDp = 411f, heightDp = 320f))
         load("https://example.com/")
         openMenu()
-        compose.onNodeWithTag(MENU_CLOSE_TAB_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(MENU_NEW_TAB_TAG).assertIsDisplayed()
-        // The icons never scroll away.
+        compose.onNodeWithTag(MENU_BOOKMARKS_TAG).assertIsDisplayed()
+        // The icons at either end never scroll away.
         compose.onNodeWithTag(MENU_RELOAD_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(MENU_FIND_TAG).assertIsNotDisplayed()
-        compose.onNodeWithTag(MENU_FIND_TAG).performScrollTo().assertIsDisplayed()
+        for (tag in TAB_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).assertIsNotDisplayed()
+        compose.onNodeWithTag(MENU_DESKTOP_TAG).performScrollTo().assertIsDisplayed()
     }
 
     // Downloads, and the hook for Settings
@@ -596,7 +634,14 @@ class OverflowMenuScreenTest {
                 MENU_PIN_PAGE_TAG,
                 MENU_DESKTOP_TAG,
                 MENU_DARK_PAGE_TAG,
-                MENU_SITE_TAG,
+            )
+        val TAB_TAGS =
+            arrayOf(
+                MENU_NEW_TAB_TAG,
+                MENU_NEW_PRIVATE_TAB_TAG,
+                MENU_REOPEN_TAB_TAG,
+                MENU_CLOSE_TAB_TAG,
+                MENU_TABS_TAG,
             )
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
     }

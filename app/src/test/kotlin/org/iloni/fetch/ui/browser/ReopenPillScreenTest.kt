@@ -22,7 +22,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -285,7 +284,7 @@ class ReopenPillScreenTest {
         open("One", "Two", "Three")
         val two = tabs.tabs[1].id
         openMenu()
-        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsNotEnabled()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
         compose.runOnUiThread {
@@ -299,14 +298,13 @@ class ReopenPillScreenTest {
         openMenu()
         compose
             .onNodeWithTag(MENU_REOPEN_TAB_TAG)
-            .performScrollTo()
             .assertIsEnabled()
             .assertContentDescriptionEquals("Reopen closed tab, Two")
             .performClick()
         compose.waitForIdle()
         assertEquals("on screen, though it closed behind another", two, tabs.activeTabId)
         openMenu()
-        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsNotEnabled()
     }
 
     @Test

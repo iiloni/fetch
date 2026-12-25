@@ -588,13 +588,9 @@ class GestureChoicesScreenTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun besideAStripTheMenuHasTheTabsOnceASwipeUpHasNot() {
+    fun besideAStripTheMenuHasTheTabsWhereASwipeUpHasNot() {
         show(window = TABLET)
         val session = pageWithHistory()
-        node(MENU_BUTTON_TAG).performClick()
-        node(MENU_TABS_TAG).assertDoesNotExist()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-
         compose.runOnIdle { settings.current.value = BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.Off)) }
         swipeUp()
         swipeUp(TAB_STRIP_TAG)

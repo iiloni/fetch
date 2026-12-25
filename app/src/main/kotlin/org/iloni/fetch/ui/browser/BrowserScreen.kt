@@ -1527,21 +1527,9 @@ fun BrowserScreen(
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
                     actions = menuActions(pageActions, closing),
-                    groups =
-                        menuGroups(
-                            pageActions,
-                            // Where the bar has no tab count, unless its strip has them all and a swipe up on it
-                            // their switcher.
-                            listsTabs =
-                                BarAction.Tabs !in buttonsForMenu &&
-                                    (
-                                        tier != LayoutTier.Expanded ||
-                                            !browserSettings.gestures.swipeUp(unfolded = true).showsTabs
-                                    ),
-                            tabs,
-                            controller,
-                            closing,
-                        ),
+                    groups = menuGroups(pageActions, closing),
+                    foot = menuTabActions(pageActions, tabs, controller, closing),
+                    tooltips = tooltips,
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
                     popover = menu,
                     onDismiss = { menuOpen = false },

@@ -218,7 +218,7 @@ class SiteSettingsScreenTest {
     fun aNewTabHasNoSiteToSet() {
         showBrowser(null)
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
-        compose.onNodeWithTag(MENU_SITE_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(MENU_SITE_TAG).assertIsNotEnabled()
     }
 
     @Test
