@@ -65,15 +65,19 @@ class GateTest(unittest.TestCase):
             github["event"]["pull_request"]["head"] = {"sha": "f00d"}
         calls = self.folder / "calls"
         calls.write_text("", encoding="utf-8")
-        needs = {"check": {"result": check if evaluate(self.jobs["check"]["if"], github) else "skipped"}}
+        needs = {}
         naming = self.jobs["gate-name"]
         if evaluate(naming["if"], github, cancelled=cancelled):
-            step = next(step for step in naming["steps"] if step.get("id") == "name")
-            named = self.script(step, github, needs, "name", CALLS=str(calls), CONCLUSIONS=" ".join(before), FAILURES=str(failures))
-            outputs = {"name": named.stdout.strip()} if named.returncode == 0 else {}
+            step = next(step for step in naming["steps"] if step.get("id") == "plan")
+            named = self.script(step, github, needs, "plan", CALLS=str(calls), CONCLUSIONS=" ".join(before), FAILURES=str(failures))
+            outputs = dict(line.split("=", 1) for line in named.stdout.splitlines())
             needs["gate-name"] = {"result": "failure" if named.returncode else "success", "outputs": outputs}
         else:
             needs["gate-name"] = {"result": "skipped", "outputs": {}}
+        self.assertEqual(self.jobs["check"]["needs"], ["gate-name"])
+        # Without a status function in its condition, a job also needs those before it to succeed.
+        self.checks = needs["gate-name"]["result"] == "success" and evaluate(self.jobs["check"]["if"], github, needs)
+        needs["check"] = {"result": check if self.checks else "skipped"}
         gate = self.jobs["gate"]
         name = evaluate(gate["name"], github, needs)
         if not evaluate(gate["if"], github, needs, cancelled):
@@ -116,17 +120,19 @@ class GateTest(unittest.TestCase):
         self.assertGate(self.run_ci(github, approved_now=False), "validation", False)
         self.assertGate(self.run_ci(github, approved_now=False, cancelled=True), "validation", False)
 
-    def test_removing_the_label_fails_validation_without_waiting_for_a_check(self):
+    def test_removing_the_label_fails_validation(self):
         github = pull_request("unlabeled", "maintenance", changed=APPROVAL)
-        self.assertFalse(evaluate(self.jobs["check"]["if"], github))
-        for before in ((), ("success",)):
+        for before in ((), ("failure",), ("success",)):
             for cancelled in (False, True):
                 with self.subTest(before=before, cancelled=cancelled):
                     self.assertGate(self.run_ci(github, before=before, cancelled=cancelled), "validation", False)
+                    # A pass is taken back at once; a commit without one still gets its test.
+                    self.assertEqual(self.checks, "success" not in before)
 
     def test_adding_the_label_again_validates_the_same_commit(self):
         github = pull_request("labeled", APPROVAL, changed=APPROVAL)
         self.assertGate(self.run_ci(github, before=("failure", "success")), "validation", True)
+        self.assertTrue(self.checks)
 
     def test_an_old_pass_is_replaced_whatever_brought_the_commit_back(self):
         for action in ("reopened", "opened", "synchronize"):
@@ -134,6 +140,7 @@ class GateTest(unittest.TestCase):
                 with self.subTest(action=action, cancelled=cancelled):
                     gate = self.run_ci(pull_request(action), before=("failure", "success"), cancelled=cancelled)
                     self.assertGate(gate, "validation", False)
+                    self.assertFalse(self.checks, "The old pass would stand until check ends.")
                     self.assertIn("commits/f00d/check-runs?check_name=validation&filter=all", gate.calls[0])
 
     def test_an_old_failure_needs_no_replacing(self):
@@ -144,7 +151,9 @@ class GateTest(unittest.TestCase):
         self.assertGate(gate, BEFORE_APPROVAL, True)
         self.assertEqual(len(gate.calls), 3)
         for cancelled in (False, True):
-            self.assertGate(self.run_ci(pull_request("synchronize"), failures=3, cancelled=cancelled), "validation", False)
+            gate = self.run_ci(pull_request("synchronize"), failures=3, cancelled=cancelled)
+            self.assertGate(gate, "validation", False)
+            self.assertIn("re-run it", gate.output)
 
     def test_an_unrelated_label_reports_nothing_under_either_name(self):
         for action in ("labeled", "unlabeled"):
@@ -152,6 +161,7 @@ class GateTest(unittest.TestCase):
                 with self.subTest(action=action, labels=labels):
                     github = pull_request(action, *labels, changed="maintenance")
                     self.assertIsNone(self.run_ci(github).name)
+                    self.assertFalse(self.checks)
                     self.assertEqual(evaluate(self.jobs["gate"]["name"], github, {"gate-name": {"result": "skipped"}}), "Unrelated label")
 
     def test_everything_but_a_pull_request_reports_validation(self):

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # CI's gate job, in two steps (.github/workflows/ci.yml):
 #
-#   ci-validation.sh name   prints the name the gate reports under
+#   ci-validation.sh plan   prints the job outputs `name`, which the gate reports under, and
+#                           `tested`, true if a pass of the commit has to be taken back
 #   ci-validation.sh        passes or fails it
 #
 # `validation` is the check that merging and releases require. It fails closed: skipped,
@@ -43,18 +44,17 @@ standing_passes() {
 # GitHub goes by the latest `validation` on a commit, so without approval one is reported only
 # to replace a pass: as the label is removed, and on a commit that has one from before (a PR
 # reopened after its label was removed, an old commit pushed again, another PR's head).
-gate_name() {
-    if [[ "${EVENT_NAME:-}" != pull_request || "${MERGE_APPROVED:-}" == true || "${EVENT_ACTION:-}" == unlabeled ]]; then
-        echo "$VALIDATION"
-        return
+plan() {
+    local name="$VALIDATION" tested=false passes
+    if [[ "${EVENT_NAME:-}" == pull_request && "${MERGE_APPROVED:-}" != true ]]; then
+        passes=$(standing_passes)
+        if [[ -n "$passes" ]]; then
+            tested=true
+        elif [[ "${EVENT_ACTION:-}" != unlabeled ]]; then
+            name="$BEFORE_APPROVAL"
+        fi
     fi
-    local passes
-    passes=$(standing_passes)
-    if [[ -n "$passes" ]]; then
-        echo "$VALIDATION"
-    else
-        echo "$BEFORE_APPROVAL"
-    fi
+    printf 'name=%s\ntested=%s\n' "$name" "$tested"
 }
 
 require_check() {
@@ -63,8 +63,8 @@ require_check() {
 }
 
 case "${1:-}" in
-    name)
-        gate_name
+    plan)
+        plan
         exit
         ;;
     '') ;;
@@ -82,8 +82,10 @@ if [[ "$EVENT_NAME" == pull_request ]]; then
         report 'Checks passed. Merging still needs the "merge on pass" label, applied once functionality and design are approved.'
         exit
     fi
+    [[ -n "${GATE_NAME:-}" ]] ||
+        fail 'Could not find out what this run has to report; see its gate-name job, then re-run it.'
     [[ "${MERGE_APPROVED:-}" == true ]] ||
-        fail 'This PR has no merge approval, so no earlier validation of its head counts. Apply the "merge on pass" label once functionality and design are approved.'
+        fail 'This PR has no merge approval, so no earlier validation of its head counts (check: '"${CHECK_RESULT:-unknown}"'). Apply the "merge on pass" label once functionality and design are approved.'
     require_check
     [[ "${PR_APPROVED_NOW:-}" == true ]] ||
         fail 'This PR no longer has current merge approval for its tested head.'

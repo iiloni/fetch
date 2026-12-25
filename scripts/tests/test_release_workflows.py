@@ -199,13 +199,14 @@ class LabelTest(unittest.TestCase):
         self.assertIs(checkout["with"]["persist-credentials"], False)
 
     def test_the_label_leaves_ci_alone(self):
-        check = self.ci["jobs"]["check"]["if"]
+        # Without its first job, nothing in CI runs (test_ci_validation.py).
+        first = self.ci["jobs"]["gate-name"]["if"]
         for action in ("labeled", "unlabeled"):
             with self.subTest(action):
                 github = pull_request(action, "merge on pass", changed="run e2e")
-                self.assertFalse(evaluate(check, github))
+                self.assertFalse(evaluate(first, github))
                 self.assertEqual(self.group(self.ci, github), "ci-7")
-        self.assertTrue(evaluate(check, pull_request("synchronize", "run e2e")))
+        self.assertTrue(evaluate(first, pull_request("synchronize", "run e2e")))
         self.assertEqual(self.group(self.ci, pull_request("synchronize", "run e2e")), "ci-pr-5")
 
 
