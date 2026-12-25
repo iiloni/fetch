@@ -194,6 +194,27 @@ class TwoRowBarScreenTest {
     }
 
     @Test
+    fun theCardKeepsItsWidthOnItsWayOut() {
+        show()
+        openTabs("One")
+
+        // Its own size, as the glass cuts it off on its way to the pill.
+        fun width() =
+            compose
+                .onNodeWithTag(ADDRESS_ROW_TAG)
+                .fetchSemanticsNode()
+                .size.width
+        val field = width()
+        compose.mainClock.autoAdvance = false
+        settings.current.value = BrowserSettings()
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(field, width())
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(ADDRESS_ROW_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun tabsAreSwitchedAndOpenedOnTheCard() {
         show()
         openTabs("One", "Two")

@@ -248,7 +248,8 @@ fun BrowserScreen(
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
-    val browserSettings by settings.settings.collectAsStateWithLifecycle(initialValue = BrowserSettings())
+    val storedSettings by settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val browserSettings = storedSettings ?: DEFAULT_SETTINGS
     val settingsWriter = rememberSettingsWriter(settings)
     val page by session.collectState()
     val findState by key(session) { (session?.findState ?: NoFind).collectAsStateWithLifecycle() }
@@ -565,8 +566,10 @@ fun BrowserScreen(
 
     val barForm = browserSettings.barForm(tier, window.isRoomForTwoRows)
     val barHeight = FetchTheme.spacing.barHeight(barForm)
-    // For the new tab page, which makes room as the bar grows and shrinks. Read there alone, as it changes each frame.
-    val barRoom = animateDpAsState(barHeight, FetchTheme.motion.bar(), label = "barRoom")
+    // For the new tab page and the page's blurred foot, which go with the bar as it grows and shrinks. Read there
+    // alone, as it changes each frame. Starting over once the settings are read, it is there at once at launch.
+    val barRoom =
+        key(storedSettings != null) { animateDpAsState(barHeight, FetchTheme.motion.bar(), label = "barRoom") }
     // Back and Forward leave their own pill for the bar.
     // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
     val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
@@ -1011,6 +1014,7 @@ fun BrowserScreen(
                                 (!framed || glass.mode == FetchGlassMode.Blur),
                     ),
                 anchor = barAnchor,
+                barHeight = { barRoom.value.coerceAtLeast(0.dp) },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
@@ -1863,6 +1867,9 @@ private const val PAGE_SETTLE_MS = 150L
 
 /** How often its colors are read while it scrolls. */
 private const val PAGE_SCROLL_SAMPLE_MS = 150L
+
+/** Until the stored ones are read. */
+private val DEFAULT_SETTINGS = BrowserSettings()
 
 /** When to read them again, for what a page paints after it loads or stops. */
 private const val PAGE_REPAINT_MS = 1_000L

@@ -70,6 +70,10 @@ class BarButtonsTest {
     fun oneAddedGoesToTheLowerRowUnlessAskedFor() {
         assertEquals(listOf(Forward, Share, Tabs, Menu), card.adding(Share).below)
         assertEquals(listOf(Reload, Share), card.addingBeside(Share).after)
+        // Before the controls that end that row, but for the menu, which is the very last.
+        val ended = BarButtons(after = listOf(Reload, Tabs), below = listOf(Forward))
+        assertEquals(listOf(Reload, Share, Tabs), ended.addingBeside(Share).after)
+        assertEquals(listOf(Reload, Tabs, Menu), ended.addingBeside(Menu).after)
     }
 
     @Test

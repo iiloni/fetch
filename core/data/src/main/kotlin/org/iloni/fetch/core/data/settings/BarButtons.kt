@@ -145,12 +145,14 @@ data class BarButtons(
     /** With [action] at the bar's end, but for the controls that end it. */
     fun adding(action: BarAction): BarButtons {
         val rest = without(action)
-        val ending = (rest.below ?: rest.after).takeLastWhile { it.isControl }.size
-        return rest.with(action, rest.lastPlace - if (action == BarAction.Menu) 0 else ending)
+        return rest.with(action, rest.lastPlace - (rest.below ?: rest.after).endingAfter(action))
     }
 
-    /** With [action] at the end of the address's row, though there is another below. */
-    fun addingBeside(action: BarAction): BarButtons = without(action).let { it.copy(after = it.after + action) }
+    /** Likewise at the end of the address's row, though there is another below. */
+    fun addingBeside(action: BarAction): BarButtons {
+        val rest = without(action)
+        return rest.copy(after = rest.after.inserting(action, rest.after.size - rest.after.endingAfter(action)))
+    }
 
     fun filter(keep: (BarAction) -> Boolean): BarButtons =
         BarButtons(before.filter(keep), after.filter(keep), below?.filter(keep))
@@ -206,6 +208,10 @@ data class BarButtons(
             action: BarAction,
             at: Int,
         ): List<BarAction> = toMutableList().apply { add(at, action) }
+
+        /** How many controls end this row and stay after [action], added to it. */
+        private fun List<BarAction>.endingAfter(action: BarAction): Int =
+            if (action == BarAction.Menu) 0 else takeLastWhile { it.isControl }.size
 
         private fun List<BarAction>.fitting(count: Int): List<BarAction> {
             val (controls, others) = partition { it.isControl }

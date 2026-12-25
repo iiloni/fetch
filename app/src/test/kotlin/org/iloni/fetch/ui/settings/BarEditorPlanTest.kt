@@ -33,7 +33,8 @@ class BarEditorPlanTest {
         at: Offset,
         buttons: BarButtons = bar,
         capacity: BarCapacity = BarCapacity(7),
-    ) = dropAt(action, at, buttons, capacity, sizes, reach = 24f, reluctance = 12f)
+        lifted: BarButtons = buttons,
+    ) = dropAt(action, at, buttons, lifted, capacity, sizes, reach = 24f, reluctance = 12f)
 
     @Test
     fun onOneRowTheAddressTakesWhatIsLeft() {
@@ -124,7 +125,7 @@ class BarEditorPlanTest {
     fun theTabCountLeavesTheBarButTheMenuStaysWhereItWasLast() {
         val below = Offset(200f, 100f)
         assertEquals(BarDrop.Placed(bar.without(BarAction.Tabs)), drop(BarAction.Tabs, below))
-        assertEquals(BarDrop.Stays(bar), drop(BarAction.Menu, below))
+        assertEquals(BarDrop.Stays(bar, isLastOfItsRow = false), drop(BarAction.Menu, below))
         assertEquals(BarDrop.Placed(bar.with(BarAction.Menu, 0)), drop(BarAction.Menu, Offset(10f, 30f)))
     }
 
@@ -216,10 +217,24 @@ class BarEditorPlanTest {
     }
 
     @Test
+    fun aButtonHeldOverAFullRowGoesBackToTheOneItCameFrom() {
+        val full = BarCapacity(beside = 1, below = 4)
+        assertEquals(BarDrop.Full(card), drop(BarAction.Reload, Offset(20f, 80f), card, full))
+        assertEquals(BarDrop.Full(card), drop(BarAction.Menu, Offset(20f, 28f), card, full))
+        // Off the bar on its way there.
+        val without = card.without(BarAction.Share)
+        assertEquals(BarDrop.Full(card), drop(BarAction.Share, Offset(20f, 28f), without, full, lifted = card))
+    }
+
+    @Test
     fun theLastButtonOfTheLowerRowStaysThere() {
         val last = BarButtons(after = listOf(BarAction.Menu), below = listOf(BarAction.Share))
-        assertEquals(BarDrop.Stays(last), drop(BarAction.Share, Offset(200f, 150f), last, room))
-        assertEquals(BarDrop.Stays(last), drop(BarAction.Share, Offset(20f, 28f), last, room))
+        assertEquals(BarDrop.Stays(last, isLastOfItsRow = true), drop(BarAction.Share, Offset(200f, 150f), last, room))
+        assertEquals(BarDrop.Stays(last, isLastOfItsRow = true), drop(BarAction.Share, Offset(20f, 28f), last, room))
+        // The menu could go to the other row, but for that; off the bar it never goes.
+        val menu = BarButtons(after = listOf(BarAction.Share), below = listOf(BarAction.Menu))
+        assertEquals(BarDrop.Stays(menu, isLastOfItsRow = true), drop(BarAction.Menu, Offset(20f, 28f), menu, room))
+        assertEquals(BarDrop.Stays(menu, isLastOfItsRow = false), drop(BarAction.Menu, Offset(200f, 150f), menu, room))
         assertEquals(BarDrop.Placed(last), drop(BarAction.Share, Offset(20f, 80f), last, room))
         assertNull(last.moved(BarAction.Share, -1, room))
     }

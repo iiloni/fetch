@@ -184,6 +184,19 @@ class PhoneCardScreenTest {
     }
 
     @Test
+    fun theNewTabPageHasRoomForTheCardAtOnceAtLaunch() {
+        compose.mainClock.autoAdvance = false
+        show()
+        // The stored settings are read by then, and a spring has only just set off.
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        val early = bounds(WORDMARK_TAG)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertIsCard()
+        assertEquals(bounds(WORDMARK_TAG).top, early.top, 0.5f)
+    }
+
+    @Test
     fun theAddresssRowIsOneFieldWellInsideTheCard() {
         show()
         open("One")

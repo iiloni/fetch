@@ -178,6 +178,7 @@ internal class BarEditorState(
                 action,
                 center,
                 current,
+                lifted = before ?: stored,
                 capacity,
                 sizes,
                 reach = sizes.button / 2,
@@ -187,7 +188,7 @@ internal class BarEditorState(
             when (drop) {
                 is BarDrop.Placed -> null
                 is BarDrop.Full -> if (form.lowerCapacity > 0) BarNotice.RowFull else BarNotice.Full
-                is BarDrop.Stays -> if (action.isRemovable) BarNotice.RowStays else BarNotice.MenuStays
+                is BarDrop.Stays -> if (drop.isLastOfItsRow) BarNotice.RowStays else BarNotice.MenuStays
             }
         if (refused != null && refused != notice) haptics?.reject()
         notice = refused

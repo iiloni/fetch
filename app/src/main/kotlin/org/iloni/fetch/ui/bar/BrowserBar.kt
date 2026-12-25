@@ -737,6 +737,8 @@ fun BrowserBar(
                 // On its way out it keeps the buttons it had: what comes in may have others.
                 val (inRow, yielding) =
                     rememberLast((rowButtons to room.yielding).takeIf { resting }) ?: (rowButtons to room.yielding)
+                // A card is as wide as it was too, rather than squeezed or stretched to what comes in.
+                val cardWidth = rememberLast(browsingWidth.takeIf { resting }) ?: browsingWidth
                 KeyboardPrivacy(isPrivate) {
                     when (target) {
                         PillContent.PhoneCard -> {
@@ -758,7 +760,7 @@ fun BrowserBar(
                                         onMenuPlace = onMenuPlace,
                                     )
                                 },
-                                modifier = Modifier.width(browsingWidth),
+                                modifier = Modifier.width(cardWidth),
                             ) {
                                 BrowsingRow(
                                     page,
@@ -797,9 +799,7 @@ fun BrowserBar(
                                         onCard = true,
                                     )
                                 },
-                                // On its way out as wide as it was, rather than squeezed to what comes in.
-                                modifier =
-                                    Modifier.width(rememberLast(browsingWidth.takeIf { resting }) ?: browsingWidth),
+                                modifier = Modifier.width(cardWidth),
                             ) {
                                 BrowsingRow(
                                     page,

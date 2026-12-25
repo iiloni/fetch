@@ -161,7 +161,7 @@ internal sealed interface BarDrop {
         override val buttons: BarButtons,
     ) : BarDrop
 
-    /** The row it is held over has all the buttons it takes, so the action goes back. */
+    /** The row it is held over has all the buttons it takes, so the bar is as it was when the action was lifted. */
     data class Full(
         override val buttons: BarButtons,
     ) : BarDrop
@@ -169,6 +169,8 @@ internal sealed interface BarDrop {
     /** Off the bar, or its row, which the action cannot leave, so it keeps a place there. */
     data class Stays(
         override val buttons: BarButtons,
+        /** It is the last of its row, rather than one the bar cannot do without. */
+        val isLastOfItsRow: Boolean,
     ) : BarDrop
 }
 
@@ -176,12 +178,13 @@ internal sealed interface BarDrop {
  * The bar with [action], held with its icon at [center], where it is: at the nearest place on the bar while it is
  * over it or no more than [reach] below, and off it otherwise. Of two rows it is the one held over that counts, however
  * far apart the few buttons in it are. A place further away than the one it has in [buttons] by
- * less than [reluctance] is not worth the others moving for.
+ * less than [reluctance] is not worth the others moving for. [lifted] is the bar as it was when the action was lifted.
  */
 internal fun dropAt(
     action: BarAction,
     center: Offset,
     buttons: BarButtons,
+    lifted: BarButtons,
     capacity: BarCapacity,
     sizes: BarEditorSizes,
     reach: Float,
@@ -191,7 +194,8 @@ internal fun dropAt(
     val shown = barEditorPlan(buttons, sizes)
     val isOff = center.y > shown.barHeight + reach
     val isLastOfItsRow = !buttons.canLeaveRow(action)
-    if (isOff) return if (action.isRemovable && !isLastOfItsRow) BarDrop.Placed(rest) else BarDrop.Stays(buttons)
+    if (isOff && !action.isRemovable) return BarDrop.Stays(buttons, isLastOfItsRow = false)
+    if (isOff) return if (isLastOfItsRow) BarDrop.Stays(buttons, isLastOfItsRow = true) else BarDrop.Placed(rest)
 
     fun distance(candidate: BarButtons): Float =
         (barEditorPlan(candidate, sizes).onBar.getValue(action) - center).getDistance()
@@ -203,8 +207,10 @@ internal fun dropAt(
             .distinct()
             .filter { (action in it.below.orEmpty()) == isLower }
             .minBy(::distance)
-    if (isLastOfItsRow) return if (nearest == buttons) BarDrop.Placed(buttons) else BarDrop.Stays(buttons)
-    if (nearest !in capacity) return BarDrop.Full(rest)
+    if (isLastOfItsRow) {
+        return if (nearest == buttons) BarDrop.Placed(buttons) else BarDrop.Stays(buttons, isLastOfItsRow = true)
+    }
+    if (nearest !in capacity) return BarDrop.Full(lifted)
     val isInItsRow = action in buttons && (action in buttons.below.orEmpty()) == isLower
     val stays = isInItsRow && distance(nearest) + reluctance > distance(buttons)
     return BarDrop.Placed(if (stays) buttons else nearest)

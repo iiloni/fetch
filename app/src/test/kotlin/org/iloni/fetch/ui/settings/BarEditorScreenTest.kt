@@ -372,6 +372,18 @@ class BarEditorScreenTest {
     }
 
     @Test
+    fun aButtonLetGoOverAFullRowIsBackInItsOwn() {
+        val more = listOf(BarAction.History, BarAction.Bookmark)
+        val full = BarButtons(after = listOf(BarAction.Reload), below = more + card.below.orEmpty())
+        showTwoRows(full)
+        drag(BarAction.Reload, Offset(20f, 80f), release = false)
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Take a button off it first.")
+        editor { up() }
+        assertEquals(full, stored(BarForm.PhoneCard))
+        compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("8 of 10")
+    }
+
+    @Test
     fun theLowerRowKeepsItsLastButton() {
         val last = BarButtons(after = ending, below = listOf(BarAction.Share))
         showTwoRows(last)
