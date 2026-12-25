@@ -126,6 +126,9 @@ Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard
 A run by hand begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
 to a quarter as many, repeats included, so for most classes. Each runner installs the emulator while it builds the app.
 
+All of them are offline. The test of uBlock Origin's upgrade is not, and runs only by itself, with `-f ublock_upgrade=true`
+([rules/e2e.md](rules/e2e.md#ublock-origins-upgrade)).
+
 ## Other workflows
 
 Releases are in [releases.md](releases.md). The weekly GeckoView, Dark Reader and uBlock Origin bumps, and the rules for changing any workflow, are in

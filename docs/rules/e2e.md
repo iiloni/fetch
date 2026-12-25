@@ -25,6 +25,24 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.
 
+## uBlock Origin's upgrade
+
+`UBlockUpgradeTest` is the one test with the network on: it installs uBlock Origin from addons.mozilla.org. No other run includes
+it, and an offline one that names it fails at once. Run it for every update of the pin (`chore/ublock-bump`), and for a change to the installer:
+
+`gh workflow run e2e.yml --ref <branch> -f ublock_upgrade=true`
+
+- **It takes about 12 minutes**, and `-f repeat=3` about 25. It upgrades from the release `main` had before to the branch's, both read from
+  the history of `UBlockOrigin.kt`, so there is nothing to edit.
+- **Its steps**, each a new start of Fetch that looks at a page in a regular and a private tab: a file with another hash is refused and ads
+  show; the previous release blocks; it still does while the upgrade waits; the upgrade blocks after a restart, and after another; a
+  fresh install blocks. The log of "Run the tests" has the releases, what each step saw, and `6 of 6 passed.`
+- **The upgrade takes two starts.** GeckoView does not replace a running add-on: it fails the install (`-101`) and applies it at the next start.
+- **A failure that names the network or addons.mozilla.org** says nothing about the release: run it again. `ad=shown` or `box=shown` after an
+  install means that uBlock Origin does not block. The artifact `e2e-reports-1` has every step's logcat (tag `FetchAdBlocker`).
+- The test sets the installer's pin by reflection, so that no build of Fetch has a way to choose a release. It fails if
+  `UBlockOriginInstaller.pin` or `GeckoBrowserEngine.installer` gets another name.
+
 ## Writing them
 
 - Add one when something only the real engine or Android can show was wrong or is at stake. A unit test with the fake

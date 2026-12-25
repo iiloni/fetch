@@ -64,6 +64,20 @@ IMAGE = os.environ.get("FETCH_E2E_IMAGE") or f"system-images;android-36;google_a
 # swiftshader_indirect crashes on some hosts.
 GPU = os.environ.get("FETCH_E2E_GPU") or "swangle"
 
+# The one test that needs the network. It installs uBlock Origin from addons.mozilla.org, so it runs only
+# with --ublock-upgrade, never with the others, and all others stay offline. Its steps, in their order, and
+# whether each goes on with the data of the one before.
+UPGRADE_TEST = "org.iloni.fetch.e2e.UBlockUpgradeTest"
+UPGRADE_STEPS = {
+    "aFileWithAnotherHashIsRefusedAndAdsShow": False,
+    "thePreviousReleaseBlocks": False,
+    "thePreviousReleaseBlocksWhileTheUpgradeWaitsForARestart": True,
+    "theUpgradeBlocksAfterARestart": True,
+    "theUpgradeBlocksAfterAnotherRestart": True,
+    "aFreshInstallBlocks": False,
+}
+PIN = "core/engine/src/main/kotlin/org/iloni/fetch/core/engine/extensions/UBlockOrigin.kt"
+
 # The ports adb looks for emulators on: an even one for the console, the next for adb.
 PORTS = range(5554, 5586, 2)
 # Its software graphics never give back what an app that was stopped had: a round of the tests adds
@@ -215,6 +229,8 @@ class Emulator:
         self.kept_at: float | None = None
         self.process: subprocess.Popen | None = None
         self.serial: str | None = None
+        # Whether tests may reach the network. Such an emulator is for one run and never kept.
+        self.is_online = False
         # Whether the device at [serial] said that it is this emulator.
         self.is_verified = False
 
@@ -268,6 +284,9 @@ class Emulator:
         self.serial = f"emulator-{port}"
         command = [str(tool("emulator", "emulator")), "-avd", self.name, "-port", str(port), "-gpu", GPU]
         command += ["-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot", "-no-metrics"]
+        if self.is_online:
+            # The host's own may be one that only the host can ask.
+            command += ["-dns-server", "8.8.8.8"]
 
         self.user = [os.getpid(), started_at(os.getpid())]
 
@@ -565,7 +584,7 @@ def prepare(emulator: Emulator):
         "settings put global hide_error_dialogs 1",
         # Offline for good: a page's own server is on the emulator, and uBlock Origin's install and
         # anything else that would go online fails at once, the same way every time.
-        "cmd connectivity airplane-mode enable",
+        f"cmd connectivity airplane-mode {'disable' if emulator.is_online else 'enable'}",
         "svc power stayon true",
         "locksettings set-disabled true",
         # The system's own animations. Fetch's stay on: without them it takes other paths.
@@ -575,9 +594,10 @@ def prepare(emulator: Emulator):
         "wm dismiss-keyguard",
     ):
         emulator.shell(command)
+    network = r"Active default network: " + (r"\d" if emulator.is_online else "none")
     await_true(
-        "The emulator did not go offline.",
-        lambda: "Active default network: none" in emulator.shell("dumpsys connectivity"),
+        f"The emulator did not go {'online' if emulator.is_online else 'offline'}.",
+        lambda: re.search(network, emulator.shell("dumpsys connectivity")) is not None,
         timeout=60,
     )
 
@@ -643,8 +663,24 @@ def tests_in_sources() -> list[str]:
     return tests
 
 
+def is_upgrade_step(test: str) -> bool:
+    return test.startswith(f"{UPGRADE_TEST}#")
+
+
 def matching(tests: list[str], names: list[str], origin: str = "There are") -> list[str]:
-    """Those of [tests] that any of [names] is part of, or all without names. Each name has to match one."""
+    """Those of [tests] that any of [names] is part of, or all without names. Each name has to match one.
+
+    Never the steps of the upgrade test, which this run could not give what they need.
+    """
+    steps = [test for test in tests if is_upgrade_step(test)]
+    tests = [test for test in tests if not is_upgrade_step(test)]
+    for name in names:
+        if not any(name.lower() in test.lower() for test in tests) and any(name.lower() in step.lower() for step in steps):
+            raise Failure(
+                f"{name!r} is a test that needs the network, and this run is offline. Run it by itself, with "
+                "./scripts/dev.sh e2e --ublock-upgrade or, on GitHub, "
+                "gh workflow run e2e.yml --ref <branch> -f ublock_upgrade=true."
+            )
     unknown = [name for name in names if not any(name.lower() in test.lower() for test in tests)]
     if unknown:
         listed = "\n".join(f"  {test}" for test in tests)
@@ -670,8 +706,12 @@ def runners_for(runs: int, tests: int) -> int:
 
 def plan(options: argparse.Namespace):
     """Prints the shards that [options] are worth, as an output of a step in e2e.yml."""
+    if options.ublock_upgrade:
+        # Its steps depend on each other, so they are never split.
+        print("shards=[1]")
+        return
     runs = len(matching_in_sources(options.filter)) * options.repeat
-    count = runners_for(runs, len(tests_in_sources()))
+    count = runners_for(runs, len(matching_in_sources([])))
     print(f"{runs} to run, on {count} of {RUNNERS} runners.", file=sys.stderr)
     print(f"shards={list(range(1, count + 1))}")
 
@@ -688,6 +728,35 @@ def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[
         index, count = shard
         runs = runs[index - 1 :: count]
     return sorted(runs, key=lambda run: run[0])
+
+
+def previous_release():
+    """The uBlock Origin that main pinned before this checkout's: on a branch that moves the pin, what main
+    has, and otherwise what the pin's history has."""
+    bump = script("ublock-bump.py")
+
+    def pin_at(commit: str):
+        try:
+            return bump.pinned_release(git("show", f"{commit}:{PIN}"))
+        except (Failure, bump.BumpError):
+            return None  # No such branch, or from before the pin was written like this.
+
+    current = bump.pinned_release((ROOT / PIN).read_text())
+    for commit in ["origin/main", *git("log", "--first-parent", "--format=%H", "--", PIN).split()]:
+        pin = pin_at(commit)
+        if pin and bump.version_key(pin.version) < bump.version_key(current.version):
+            return pin, current
+    raise Failure(
+        f"No uBlock Origin older than {current.version} is in this checkout's history of {PIN}. "
+        "A shallow clone has none: run git fetch --unshallow."
+    )
+
+
+def git(*arguments: str) -> str:
+    result = subprocess.run(["git", "-C", str(ROOT), *arguments], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise Failure(f"git {' '.join(arguments)} failed:\n{result.stderr.strip()}")
+    return result.stdout
 
 
 def problem_in(output: str) -> str | None:
@@ -741,21 +810,24 @@ def await_cleanup(emulator: Emulator) -> str | None:
     return None
 
 
-def run_test(emulator: Emulator, test: str, evidence: Path) -> Result:
-    """Runs [test] alone, in a new process of a Fetch that has never been used."""
+def run_test(
+    emulator: Emulator, test: str, evidence: Path, arguments: dict[str, str] | None = None, keeps_data: bool = False
+) -> Result:
+    """Runs [test] alone, in a new process of a Fetch that has never been used, unless it [keeps_data]."""
     start = time.monotonic()
     installed = installed_at(emulator)
     # Before the clean-up, which a test that fails to start may have to be explained by.
     emulator.adb("logcat", "-c", check=False)
     # Another test may have been stopped with the display resized.
-    for command in ("wm size reset", "wm density reset", f"pm clear {APP}"):
+    for command in ("wm size reset", "wm density reset", *([] if keeps_data else [f"pm clear {APP}"])):
         emulator.shell(command)
     if left := await_cleanup(emulator):
         collect(emulator, "", evidence)
         return Result(test, time.monotonic() - start, left)
     # Asked at the first download, by a dialog that is Android's and not what is tested.
     emulator.shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
-    output = emulator.shell(f"am instrument -w -r -e class '{test}' {RUNNER}", timeout=TEST_TIMEOUT, check=False)
+    given = "".join(f" -e {name} '{value}'" for name, value in (arguments or {}).items())
+    output = emulator.shell(f"am instrument -w -r -e class '{test}'{given} {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
     if installed_at(emulator) != installed:
         # What is installed now is not this checkout's build, so nothing after this would count.
@@ -831,21 +903,69 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
     for round_number, in_round in itertools.groupby(runs, key=lambda run: run[0]):
         if repeat > 1:
             say(f"Round {round_number} of {repeat}")
-            if results and emulator.is_bloated():
-                say("The emulator has grown too large. Starting a new one.")
-                emulator.stop()
-                emulator.start(keep=options.keep)
-                bring_up(emulator, build)
+            if results:
+                restart_if_bloated(emulator, build, options.keep)
         for _, test in in_round:
             label = test.removeprefix("org.iloni.fetch.e2e.")
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
             result = run_test(emulator, test, REPORTS / folder)
             results.append(result)
-            say(f"  {'FAILED' if result.problem else 'passed'}  {label} ({result.seconds:.0f} s)")
-            if result.problem:
-                say("\n".join(f"      {line}" for line in result.problem.splitlines()[:12]))
-                say(f"      Evidence: {REPORTS / folder}")
+            tell(result, label, REPORTS / folder)
             write_report(results)
+    return summary(results)
+
+
+def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) -> bool:
+    """Runs the steps of UPGRADE_TEST, the first of [releases] being the one to upgrade from."""
+    previous, current = releases
+    given = {"previousVersion": previous.version, "previousUrl": previous.url, "previousSha256": previous.sha256}
+    in_build = {test for test in list_tests(emulator) if is_upgrade_step(test)}
+    if in_build != {f"{UPGRADE_TEST}#{step}" for step in UPGRADE_STEPS}:
+        raise Failure(f"UPGRADE_STEPS in scripts/e2e.py has other steps than {UPGRADE_TEST}: {sorted(in_build)}")
+    results = []
+    for number in range(1, repeat + 1):
+        say(f"uBlock Origin {previous.version} to {current.version}, round {number} of {repeat}")
+        if results:
+            restart_if_bloated(emulator, build, keep=False)
+        broken = None
+        for step, keeps_data in UPGRADE_STEPS.items():
+            test = f"{UPGRADE_TEST}#{step}"
+            folder = REPORTS / (f"UBlockUpgradeTest.{step}" + (f".{number}" if repeat > 1 else ""))
+            if not keeps_data:
+                broken = None
+            if broken:
+                result = Result(test, 0, f"Not run: it goes on from {broken}, which failed.")
+            else:
+                result = run_test(emulator, test, folder, given, keeps_data)
+                # Of each step: a later one may fail for what this one did.
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "logcat.txt").write_text(emulator.adb("logcat", "-d", check=False))
+                told = emulator.adb("logcat", "-d", "-v", "raw", "-s", "UBlockUpgradeTest", check=False)
+                say("\n".join(f"      {line}" for line in told.splitlines() if not line.startswith("-----")))
+            if result.problem:
+                broken = broken or step
+            results.append(result)
+            tell(result, step, folder)
+            write_report(results)
+    return summary(results)
+
+
+def restart_if_bloated(emulator: Emulator, build: Build, keep: bool):
+    if emulator.is_bloated():
+        say("The emulator has grown too large. Starting a new one.")
+        emulator.stop()
+        emulator.start(keep=keep)
+        bring_up(emulator, build)
+
+
+def tell(result: Result, label: str, evidence: Path):
+    say(f"  {'FAILED' if result.problem else 'passed'}  {label} ({result.seconds:.0f} s)")
+    if result.problem:
+        say("\n".join(f"      {line}" for line in result.problem.splitlines()[:12]))
+        say(f"      Evidence: {evidence}")
+
+
+def summary(results: list[Result]) -> bool:
     failed = sum(1 for result in results if result.problem)
     say(f"{len(results) - failed} of {len(results)} passed." + (f" Reports: {REPORTS}" if failed else ""))
     return failed == 0
@@ -860,12 +980,15 @@ def give_up_build_slot():
 def bring_emulator(emulator: Emulator, keep: bool, slot: "EmulatorSlot | None" = None, memory=None):
     """Takes up the emulator this checkout kept, or starts one."""
     if emulator.find():
-        if not emulator.is_bloated():
+        if emulator.is_online:
+            say("The emulator kept by an earlier run is offline. Starting a new one.")
+        elif not emulator.is_bloated():
             say(f"Using the emulator kept by an earlier run ({emulator.serial}).")
             emulator.user = [os.getpid(), started_at(os.getpid())]
             emulator.note()
             return
-        say("The emulator kept by an earlier run has grown too large. Starting a new one.")
+        else:
+            say("The emulator kept by an earlier run has grown too large. Starting a new one.")
         emulator.stop()
     if slot and not memory.wait_for_emulator(slot):
         raise Failure("Nothing was tested.")
@@ -878,9 +1001,11 @@ def bring_emulator(emulator: Emulator, keep: bool, slot: "EmulatorSlot | None" =
 def run(options: argparse.Namespace) -> int:
     begun = time.monotonic()
     emulator = Emulator()
+    emulator.is_online = options.ublock_upgrade
     queue = Path(os.environ["FETCH_TURN_DIR"]) if os.environ.get("FETCH_TURN_DIR") else None
     # Before anything else: the checkout may have other scripts by the time of its turn.
     memory = memory_check() if queue else None
+    releases = previous_release() if options.ublock_upgrade else None
     if not queue:
         emulator.find()
         if others := {pid: avd for pid, avd in running_emulators().items() if pid != emulator.pid}:
@@ -921,7 +1046,10 @@ def run(options: argparse.Namespace) -> int:
         bring_up(emulator, build)
         if slot:
             slot.note(is_starting=False)
-        passed = run_all(emulator, build, options, expected)
+        if releases:
+            passed = run_upgrade(emulator, build, options.repeat, releases)
+        else:
+            passed = run_all(emulator, build, options, expected)
         finished = True
         return 0 if passed else 1
     finally:
@@ -1039,8 +1167,13 @@ class EmulatorSlot:
 def memory_check():
     """scripts/build-memory.py, which is built on this script."""
     sys.modules.setdefault("e2e", sys.modules[__name__])
+    return script("build-memory.py")
+
+
+def script(name: str):
+    """Another of the scripts beside this one."""
     sys.dont_write_bytecode = True
-    spec = importlib.util.spec_from_file_location("build_memory", ROOT / "scripts/build-memory.py")
+    spec = importlib.util.spec_from_file_location(Path(name).stem.replace("-", "_"), ROOT / "scripts" / name)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -1235,7 +1368,16 @@ def parse(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--stop", action="store_true", help="stop an emulator left up by --keep, and run nothing")
     parser.add_argument("--repeat", type=positive, default=1, metavar="N", help="run the tests N times over")
     parser.add_argument("--shard", type=shard_of, metavar="I/N", help="run only the Ith of N equal parts of all that")
-    return parser.parse_args(arguments)
+    parser.add_argument(
+        "--ublock-upgrade",
+        action="store_true",
+        help="run only the test of uBlock Origin's upgrade, which needs the network: from the release that "
+        "main pinned before to this checkout's",
+    )
+    options = parser.parse_args(arguments)
+    if options.ublock_upgrade and (options.filter or options.keep or options.shard not in (None, (1, 1))):
+        parser.error("--ublock-upgrade runs one test, on one runner: it takes no filter, --keep or --shard")
+    return options
 
 
 def ignore_signals():
@@ -1260,6 +1402,8 @@ def main() -> int:
             if not options.stop:
                 check_host()
                 matching_in_sources(options.filter)
+                if options.ublock_upgrade:
+                    previous_release()
         elif options.stop:
             stop_kept()
         else:

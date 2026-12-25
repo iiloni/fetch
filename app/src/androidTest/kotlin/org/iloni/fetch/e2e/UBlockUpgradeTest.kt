@@ -1,0 +1,291 @@
+package org.iloni.fetch.e2e
+
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
+import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * uBlock Origin from addons.mozilla.org, and its upgrade from the release Fetch pinned before to the one it
+ * pins now. The only test that needs the network, so it runs only when asked for, with
+ * `dev.sh e2e --ublock-upgrade` (docs/rules/e2e.md).
+ *
+ * Its tests are the steps of one story, each a new start of Fetch. `scripts/e2e.py` has their order and which
+ * of them keep the data of the one before (UPGRADE_STEPS), and says which release was pinned before.
+ */
+@RunWith(AndroidJUnit4::class)
+class UBlockUpgradeTest {
+    private val site = FixtureSite()
+    private val fetch = FetchDriver()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
+
+    /** The release this build of Fetch installs. */
+    private lateinit var pinned: Release
+
+    /** What the installer went through in this process, and when. */
+    private val statuses = CopyOnWriteArrayList<Pair<AdBlockerStatus, Long>>()
+    private val startedAt = System.currentTimeMillis()
+    private var visits = 0
+
+    @Before
+    fun serve() {
+        val size = "width='300' height='50'"
+        val picture = "<svg xmlns='http://www.w3.org/2000/svg' $size><rect $size/></svg>"
+        for (path in listOf("/pictures/one.svg", "/ads/banners/one.svg")) {
+            site.serve(path) { FixtureSite.Response(type = "image/svg+xml", body = picture.toByteArray()) }
+        }
+        site.serve("/probe") { FixtureSite.Response(body = PROBE.toByteArray()) }
+    }
+
+    /** Without a blocker the ads show, so the page can tell. A file with another hash than the pin's is no blocker. */
+    @Test
+    fun aFileWithAnotherHashIsRefusedAndAdsShow() {
+        start { it.copy(sha256 = "0".repeat(64)) }
+        val status = awaitInstaller()
+        if (status !is AdBlockerStatus.Failed || status.reason != AdBlockerProblem.HashMismatch) {
+            throw AssertionError("The file was not refused for its hash. ${explain(status)}")
+        }
+        assertEquals("regular tab", SHOWN, inRegularTab())
+        assertEquals("private tab", SHOWN, inPrivateTab())
+    }
+
+    @Test
+    fun thePreviousReleaseBlocks() {
+        val previous = previous()
+        start { previous }
+        assertEquals(previous.version, awaitInstalled().version)
+        assertBlocks()
+        leaveOnceSaved()
+    }
+
+    /**
+     * GeckoView does not replace an add-on that is running: it fails the install (-101), keeps the file and
+     * applies it at the next start. So this start is expected to still have the previous release.
+     */
+    @Test
+    fun thePreviousReleaseBlocksWhileTheUpgradeWaitsForARestart() {
+        start()
+        val version = awaitInstalled().version
+        assertTrue("Fetch did not look for the upgrade: $statuses", wasSeen(AdBlockerStatus.Downloading))
+        assertTrue("${pinned.version} could not be downloaded. $NOT_THE_BLOCKER", wasSeen(AdBlockerStatus.Installing))
+        if (version == pinned.version) {
+            say("The upgrade took effect at once, which GeckoView did not do before.")
+        } else {
+            assertEquals(previous().version, version)
+        }
+        assertBlocks()
+        leaveOnceSaved()
+    }
+
+    @Test
+    fun theUpgradeBlocksAfterARestart() {
+        assertPinnedIsKept("The upgrade did not take effect; the log of the step before (FetchAdBlocker) may say why")
+        leaveOnceSaved()
+    }
+
+    @Test
+    fun theUpgradeBlocksAfterAnotherRestart() = assertPinnedIsKept("The upgrade is gone")
+
+    @Test
+    fun aFreshInstallBlocks() {
+        start()
+        assertEquals(pinned.version, awaitInstalled().version)
+        assertTrue("It was not a fresh install: $statuses", wasSeen(AdBlockerStatus.Downloading))
+        assertBlocks()
+    }
+
+    private fun assertPinnedIsKept(otherwise: String) {
+        start()
+        assertEquals(otherwise, pinned.version, awaitInstalled().version)
+        assertFalse("$otherwise: it was downloaded again", wasSeen(AdBlockerStatus.Downloading))
+        assertBlocks()
+    }
+
+    // The installer
+
+    private data class Release(
+        val version: String,
+        val fileUrl: String,
+        val sha256: String,
+    )
+
+    /** What `main` pinned before, which scripts/e2e.py finds in the history. */
+    private fun previous(): Release {
+        val arguments = InstrumentationRegistry.getArguments()
+        val (version, fileUrl, sha256) =
+            listOf("previousVersion", "previousUrl", "previousSha256").map {
+                checkNotNull(arguments.getString(it)) { "Run this with ./scripts/dev.sh e2e --ublock-upgrade" }
+            }
+        return Release(version, fileUrl, sha256)
+    }
+
+    /**
+     * Starts Fetch, and with it the installer, with the pin that [choose] makes of its own. Reflection, so that
+     * no build of Fetch has a way to install another release: the names are UBlockOriginInstaller's.
+     */
+    private fun start(choose: (Release) -> Release = { it }) {
+        instrumentation.runOnMainSync {
+            val installer = fetch.container.engine.read("installer")
+            val pin = installer.read("pin")
+            pinned = Release(pin.read("version") as String, pin.read("fileUrl") as String, pin.read("sha256") as String)
+            val chosen = choose(pinned)
+            if (chosen != pinned) {
+                val text = String::class.java
+                val make = pin.javaClass.getDeclaredConstructor(text, text, text).apply { isAccessible = true }
+                installer.field("pin").set(installer, make.newInstance(chosen.version, chosen.fileUrl, chosen.sha256))
+            }
+        }
+        // On whichever thread sets it, so that none is missed.
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            fetch.container.extensions.adBlocker
+                .collect { statuses += it to System.currentTimeMillis() }
+        }
+        say("while the installer may be at work: ${inRegularTab()}")
+    }
+
+    private fun Any.field(name: String) = javaClass.getDeclaredField(name).apply { isAccessible = true }
+
+    private fun Any.read(name: String): Any = checkNotNull(field(name).get(this)) { "$name is null" }
+
+    private fun wasSeen(status: AdBlockerStatus) = statuses.any { it.first == status }
+
+    private fun awaitInstaller(): AdBlockerStatus {
+        val extensions = fetch.container.extensions
+        fetch.await("the installer is done. $NOT_THE_BLOCKER", INSTALL_MS) {
+            !extensions.isRunning.value && extensions.adBlocker.value != AdBlockerStatus.NotInstalled
+        }
+        return extensions.adBlocker.value.also { say("$it") }
+    }
+
+    private fun awaitInstalled(): AdBlockerStatus.Installed {
+        val status = awaitInstaller()
+        if (status !is AdBlockerStatus.Installed) {
+            throw AssertionError(
+                "There is no blocker to test. ${explain(status)}",
+            )
+        }
+        assertTrue("uBlock Origin is not allowed in private tabs", status.enabledInPrivate)
+        return status
+    }
+
+    private fun explain(status: AdBlockerStatus): String {
+        val problem = (status as? AdBlockerStatus.OfflineRetry)?.reason ?: (status as? AdBlockerStatus.Failed)?.reason
+        val isElsewhere = problem?.isTemporary == true || problem == AdBlockerProblem.BadResponse
+        return if (isElsewhere) "$problem: $NOT_THE_BLOCKER" else "The installer says $status."
+    }
+
+    /**
+     * Leaves Fetch once the engine has written down which add-ons it has, which it does a little after each
+     * change. The process is killed next, and the following step starts from those files.
+     */
+    private fun leaveOnceSaved() {
+        val since = statuses.firstOrNull { it.first == AdBlockerStatus.Installing }?.second ?: startedAt
+        val profiles = File(instrumentation.targetContext.filesDir, "mozilla")
+        fetch.leave()
+        fetch.await("the engine has saved its add-ons") {
+            val saved =
+                profiles
+                    .walk()
+                    .maxDepth(2)
+                    .filter { it.name == "addonStartup.json.lz4" }
+                    .maxOfOrNull { it.lastModified() } ?: 0L
+            saved >= since && System.currentTimeMillis() > saved + QUIET_MS
+        }
+    }
+
+    // The page
+
+    /** The lists are read, and brought up to date, for some time after the install, so the page is opened until it is clean. */
+    private fun assertBlocks() {
+        val since = SystemClock.uptimeMillis()
+        var seen = inRegularTab()
+        while (seen != BLOCKED && SystemClock.uptimeMillis() < since + LISTS_MS) seen = inRegularTab()
+        assertEquals("uBlock Origin is installed but does not block in a regular tab", BLOCKED, seen)
+        assertEquals("uBlock Origin is installed but does not block in a private tab", BLOCKED, inPrivateTab())
+    }
+
+    private fun inRegularTab(): String {
+        val url = probe()
+        fetch.open(url)
+        return whatShows()
+    }
+
+    private fun inPrivateTab(): String {
+        val url = probe()
+        fetch.openPrivateTab()
+        fetch.goTo(site, url)
+        assertTrue("the tab is private", fetch.page.isPrivate)
+        return whatShows()
+    }
+
+    /** Not `localhost` itself, which EasyList exempts from its general hiding rules. */
+    private fun probe() = site.url("/probe?${++visits}").replace("localhost", "probe.localhost")
+
+    private fun whatShows(): String =
+        fetch.page.title.also { say("${if (fetch.page.isPrivate) "private" else "regular"} tab: $it") }
+
+    /** In the log of the run, for whoever reads it. */
+    private fun say(what: String) {
+        Log.i("UBlockUpgradeTest", what)
+    }
+
+    private companion object {
+        const val NOT_THE_BLOCKER =
+            "The network or addons.mozilla.org may have failed, which says nothing about how uBlock Origin blocks: " +
+                "run it again. The log (FetchAdBlocker) has the reason."
+        const val INSTALL_MS = 180_000L
+        const val LISTS_MS = 150_000L
+
+        /** The engine puts off a save by less, so nothing more is to come. */
+        const val QUIET_MS = 5_000L
+
+        const val SHOWN = "picture=shown ad=shown box=shown"
+        const val BLOCKED = "picture=shown ad=blocked box=blocked"
+
+        /**
+         * A picture that must always show, one at an address that the lists block, and a box that they hide.
+         * All of it is the page's own site's: Tracking Protection stops real ad hosts in private tabs by itself.
+         */
+        val PROBE =
+            """
+            <!doctype html><html lang="en"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width"></head>
+            <body><div class="ad_banner">Advertisement</div><script>
+            const image = src => new Promise(done => {
+                const img = new Image();
+                img.onload = () => done(true);
+                img.onerror = () => done(false);
+                img.src = src;
+                document.body.append(img);
+            });
+            const box = async () => {
+                const shows = () => document.querySelector(".ad_banner").offsetHeight > 0;
+                for (let i = 0; i < 30 && shows(); i++) await new Promise(done => setTimeout(done, 100));
+                return shows();
+            };
+            Promise.all([image("/pictures/one.svg"), image("/ads/banners/one.svg"), box()]).then(shown => {
+                document.title = ["picture", "ad", "box"]
+                    .map((name, i) => name + "=" + (shown[i] ? "shown" : "blocked")).join(" ");
+            });
+            </script></body></html>
+            """.trimIndent()
+    }
+}

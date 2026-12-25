@@ -738,7 +738,8 @@ Usage: ./scripts/dev.sh <command>
                        has waited 15. A failure's screenshot, logs and results are in
                        app/build/reports/e2e.
                        FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
-                       image
+                       image. --ublock-upgrade runs only the test of uBlock Origin's upgrade,
+                       which no other run includes, as it needs the network
   format               Apply ktlint formatting (spotlessApply)
   icons [--check]      Regenerate launcher icons from branding/
   brand                Validate the brand source package
