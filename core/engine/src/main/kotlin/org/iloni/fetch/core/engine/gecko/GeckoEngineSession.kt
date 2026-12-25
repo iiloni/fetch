@@ -210,6 +210,9 @@ internal class GeckoEngineSession(
     /** The page this window is the [emptyWindow] of. */
     private var heldBy: GeckoEngineSession? = null
 
+    /** The sign-in at another site that this page is a part of, whose addresses stay here. */
+    private var signIn: SignIn? = null
+
     private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
 
     /** Refuses what this window asks while it is out of sight. */
@@ -667,7 +670,7 @@ internal class GeckoEngineSession(
     private fun onLinkTap(reported: ReportedTap) {
         if (closed) return
         val link = LinkRequest(reported.url, triggerUri = shownUrl, hasUserGesture = true)
-        when (val decision = loadDecision(link, externalApps)) {
+        when (val decision = loadDecision(link, externalApps, signIn.following(link))) {
             is LoadDecision.OpenApp -> {
                 val pageUrl = shownUrl.takeIf { reported.sendsReferrer }
                 mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
@@ -726,7 +729,8 @@ internal class GeckoEngineSession(
     /** The page has sent its [emptyWindow] to [link], which goes where a new window for it would have gone. */
     private fun onEmptyWindowSent(link: LinkRequest): GeckoResult<AllowOrDeny>? {
         val pageUrl = link.pageUrl(shownUrl)
-        when (val decision = emptyWindowDecision(link, externalApps)) {
+        val signingIn = signIn.following(link)
+        when (val decision = emptyWindowDecision(link, externalApps, signingIn)) {
             LoadDecision.Allow -> {
                 return null
             }
@@ -734,6 +738,7 @@ internal class GeckoEngineSession(
             is LoadDecision.OpenInNewTab -> {
                 val window = releaseEmptyWindow() ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
                 window.expectLink(decision.url)
+                window.signIn = signingIn
                 handOver(EngineEvent.OpenInNewTab(decision.url, pageUrl), window)
                 val answer = GeckoResult<AllowOrDeny>()
                 // The app hears of it in a message of its own, and only then says which layout it is to have.
@@ -843,8 +848,10 @@ internal class GeckoEngineSession(
                     isRedirect = request.isRedirect,
                 )
             heldBy?.let { return it.onEmptyWindowSent(link) }
-            return when (val decision = loadDecision(link, externalApps)) {
+            val signingIn = signIn.following(link)
+            return when (val decision = loadDecision(link, externalApps, signingIn)) {
                 LoadDecision.Allow -> {
+                    signIn = signingIn
                     chooseMode(link)
                     null
                 }
@@ -1339,6 +1346,7 @@ internal sealed interface LoadDecision {
  * - Schemes only apps open (`mailto:`, `intent:`) go to [apps], or nowhere.
  * - A web link goes to the app that owns its domain, unless the user is already on that site
  *   in Fetch: following links within a site keeps them here, as in other browsers.
+ * - While the user is [signingIn] at one site for another, web links stay, whoever owns them.
  * - A web link meant for a new window opens in a new tab; a pop-up without a gesture, or a
  *   new window for a non-web document, is refused: where Fetch loads the new tab itself, that must
  *   never carry a page into a local document Gecko would refuse it.
@@ -1347,6 +1355,7 @@ internal sealed interface LoadDecision {
 internal fun loadDecision(
     request: LinkRequest,
     apps: ExternalApps,
+    signingIn: SignIn? = null,
 ): LoadDecision {
     val kind = LinkKind.of(request.uri)
     val followed = request.hasUserGesture && !request.isDirectNavigation
@@ -1354,7 +1363,7 @@ internal fun loadDecision(
         if (!followed) return LoadDecision.Deny
         return apps.forExternalLink(request.uri)?.let(LoadDecision::OpenApp) ?: LoadDecision.Deny
     }
-    if (kind == LinkKind.Web && followed && !request.staysOnSite()) {
+    if (kind == LinkKind.Web && followed && signingIn == null && !request.staysOnSite()) {
         apps.forWebLink(request.uri)?.let { return LoadDecision.OpenApp(it) }
     }
     return when {
@@ -1375,8 +1384,9 @@ private val LinkRequest.isBlank: Boolean get() = uri.isEmpty() || uri == EngineS
 internal fun emptyWindowDecision(
     request: LinkRequest,
     apps: ExternalApps,
+    signingIn: SignIn? = null,
 ): LoadDecision {
-    val decision = loadDecision(request, apps)
+    val decision = loadDecision(request, apps, signingIn)
     return when {
         decision != LoadDecision.Allow || request.isBlank -> decision
         LinkKind.of(request.uri) == LinkKind.Web -> LoadDecision.OpenInNewTab(request.uri)

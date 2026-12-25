@@ -71,6 +71,15 @@ class AndroidExternalAppsTest {
         assertNull(apps.forWebLink("https://www.example.com/"))
     }
 
+    /** As good as no host at all: Android opens every web address there too. */
+    @Test
+    fun aBrowserThatNamesEveryHostIsABrowser() {
+        installApp("com.example.browser", "*")
+        installApp("com.example.browser", "www.example.com")
+        approved += "com.example.browser" to "www.example.com"
+        assertNull(apps.forWebLink("https://www.example.com/"))
+    }
+
     @Test
     fun severalOwnersAreTheSystemsToChooseBetween() {
         installApp("com.example.one", "www.example.com")

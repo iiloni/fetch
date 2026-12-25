@@ -3,10 +3,13 @@ package org.iloni.fetch.e2e
 import android.graphics.Color
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,11 +39,13 @@ class AppLinkTest {
     /** The emulator is offline, so Android cannot verify the domains itself. */
     @Before
     fun theAppsOwnTheirDomains() {
+        // Back from the app leads to what an earlier test had open there.
+        for (app in listOf(OWNER, BROWSER)) fetch.shell("am force-stop $app")
         fetch.shell("pm set-app-links --package $OWNER 1 owned.localhost m.owned.localhost")
         fetch.shell("pm set-app-links --package $BROWSER 1 browser.localhost")
-        val approved = fetch.shell("pm get-app-links $OWNER") + fetch.shell("pm get-app-links $BROWSER")
+        val states = fetch.shell("pm get-app-links $OWNER") + fetch.shell("pm get-app-links $BROWSER")
         for (host in listOf("owned", "m.owned", "browser")) {
-            assertTrue(approved, Regex("""\s$host\.localhost: approved""").containsMatchIn(approved))
+            assertTrue(states, Regex("""\s$host\.localhost: verified""").containsMatchIn(states))
         }
     }
 
@@ -67,8 +72,7 @@ class AppLinkTest {
             fetch.previewLinks(site, mode)
             tap()
             assertOpensTheApp(owned("/$mode"))
-            fetch.goBack()
-            fetch.awaitPage(here)
+            returnToFetch()
         }
     }
 
@@ -82,7 +86,7 @@ class AppLinkTest {
         assertTrue(site.requestsFor("/video").isEmpty())
         fetch.tap(fetch.labelled(R.string.app_link_open))
         assertOpensTheApp(owned("/video"))
-        fetch.goBack()
+        returnToFetch()
 
         tap()
         site.page("/video", "Video", "Video")
@@ -135,7 +139,12 @@ class AppLinkTest {
         fetch.open(link("/previewed"))
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         tap()
-        val peek = { browser.peek.value?.session?.state?.value }
+        val peek = {
+            browser.peek.value
+                ?.session
+                ?.state
+                ?.value
+        }
         fetch.await("the page is previewed") { peek()?.title == "Previewed" }
         fetch.awaitShown(fetch.described(R.string.peek_close))
         fetch.await("the link has been followed in the preview") {
@@ -161,6 +170,10 @@ class AppLinkTest {
         site.page("/next", "Next", "Next")
         val url = site.url("/next").replace("localhost", "browser.localhost")
         fetch.open(link(url))
+        // Android would refuse to start it as well, but a private tab would already have asked.
+        val apps = AndroidExternalApps(InstrumentationRegistry.getInstrumentation().targetContext)
+        assertNotNull(apps.forWebLink(owned("/next")))
+        assertNull(apps.forWebLink(url))
         tap()
         fetch.awaitPage(url)
         assertNoAppOpened()
@@ -260,6 +273,12 @@ class AppLinkTest {
     private fun redirect(to: String) = FixtureSite.Response(status = "302 Found", headers = mapOf("Location" to to))
 
     private fun tap() = fetch.tapPage(0.5f, 0.3f)
+
+    private fun returnToFetch() {
+        fetch.goBack()
+        fetch.await("the app is gone") { !fetch.shows(By.pkg(OWNER)) }
+        fetch.awaitPage(here)
+    }
 
     /** The app has [url], and Fetch is as it was. */
     private fun assertOpensTheApp(url: String) {

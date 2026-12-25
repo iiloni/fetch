@@ -3,19 +3,24 @@
 
     <!--
         AndroidExternalApps looks up which apps claim a web link before handing it off, so
-        apps with web link filters must be visible to it (package visibility, Android 11+).
+        apps with web link filters must be visible to it (package visibility, Android 11+). The
+        host is what shows those that claim only their own domains: without one, only browsers match.
         Other schemes are started without looking them up first.
     -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="https" />
+            <data
+                android:host="*"
+                android:scheme="https" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="http" />
+            <data
+                android:host="*"
+                android:scheme="http" />
         </intent>
     </queries>
 </manifest>
