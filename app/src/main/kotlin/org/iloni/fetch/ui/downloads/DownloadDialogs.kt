@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -136,6 +137,9 @@ internal fun RenameDownloadDialog(
                 )
             },
         ) {
+            // Not before: the menu this was opened from keeps the focus until it has closed.
+            val hasWindow = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(hasWindow) { if (hasWindow) focus.requestFocus() }
             Spacer(Modifier.height(FetchTheme.spacing.md))
             OutlinedTextField(
                 value = field,
@@ -158,7 +162,6 @@ internal fun RenameDownloadDialog(
             )
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 internal const val DOWNLOAD_DELETE_DIALOG_TAG = "download_delete_dialog"

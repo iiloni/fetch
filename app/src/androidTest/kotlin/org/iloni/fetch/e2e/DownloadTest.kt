@@ -103,7 +103,7 @@ class DownloadTest {
 
     private fun openList() {
         fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.described(R.string.downloads_title))
+        fetch.tap(fetch.labelled(R.string.downloads_title))
         fetch.awaitShown(fetch.described("More options for $name"))
     }
 
@@ -114,9 +114,9 @@ class DownloadTest {
         fetch.tap(fetch.described("More options for $from"))
         fetch.tap(fetch.labelled(R.string.downloads_rename))
         fetch.awaitShown(fetch.labelled(R.string.downloads_rename_title))
-        fetch.await("the field takes the name") {
-            device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = typed } != null
-        }
+        val field = By.clazz("android.widget.EditText").focused(true)
+        fetch.await("the field has the cursor") { device.hasObject(field) }
+        fetch.await("the field takes the name") { device.findObject(field)?.let { it.text = typed } != null }
         fetch.tap(fetch.labelled(R.string.downloads_rename))
         fetch.await("$from is renamed") { items().single().fileName != from }
     }
