@@ -165,6 +165,16 @@ internal class PageStack(
             slide.inView(slot) && !slide.inView(slot - 1) && !slide.inView(slot + 1)
     }
 
+    /**
+     * Whether all [layer] still does is fade out over the active tab's page, as after going back to a tab that
+     * had not left the screen yet. The user is on the page under it by then, which touches are for.
+     */
+    fun isFadingOverActive(layer: PageLayer): Boolean {
+        val active = current?.takeIf { it.isRevealed } ?: return false
+        return layer !== companion && layer.side == null && !layer.isClosing && layer.slot == active.slot &&
+            layers.indexOf(layer) > layers.indexOf(active)
+    }
+
     fun isFaced(layer: PageLayer): Boolean = faceIn(layer.slot) != null
 
     /** The face that stands for the tab in [slot], if its page does not yet. */
