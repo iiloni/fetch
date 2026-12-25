@@ -153,6 +153,7 @@ overwrites a tag.
 `release.yml` takes a pushed `v*` tag, or a dispatch on an existing release tag; it rejects
 branches, and tags on commits that are not on the default branch. It validates the version and the four signing secrets, then waits for CI's **check**
 and **validation** jobs to have passed on that exact commit, as a push to the default branch or a dispatch.
+A dispatch reports **validation** only on `main` or a tag.
 A PR run does not count. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
 minutes; failed CI needs an explicit rerun. Then it builds `assemble<Channel>Release` through
 `./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before

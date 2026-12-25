@@ -8,7 +8,7 @@
 # `validation` is the check that merging and releases require. It fails closed: skipped,
 # cancelled or missing results never pass, and a PR passes only with the owner's `merge on pass`
 # approval on its head. A PR that waits for approval reports `checks before approval` instead,
-# which has the result of `check`.
+# which has the result of `check`, and so does a run by hand on a branch other than main.
 set -euo pipefail
 
 readonly VALIDATION='validation'
@@ -53,6 +53,9 @@ plan() {
         elif [[ "${EVENT_ACTION:-}" != unlabeled ]]; then
             name="$BEFORE_APPROVAL"
         fi
+    elif [[ "${EVENT_NAME:-}" == workflow_dispatch && "${REF:-}" != refs/heads/main && "${REF:-}" != refs/tags/* ]]; then
+        # Its commit may be a PR's, which this must not approve. Releases use main and tags.
+        name="$BEFORE_APPROVAL"
     fi
     printf 'name=%s\ntested=%s\n' "$name" "$tested"
 }
@@ -76,12 +79,13 @@ case "${EVENT_NAME:-}" in
     *) fail "Unknown CI event: ${EVENT_NAME:-none}." ;;
 esac
 
+if [[ "${GATE_NAME:-}" == "$BEFORE_APPROVAL" ]]; then
+    require_check
+    report 'Checks passed. Merging still needs the "merge on pass" label, applied once functionality and design are approved.'
+    exit
+fi
+
 if [[ "$EVENT_NAME" == pull_request ]]; then
-    if [[ "${GATE_NAME:-}" == "$BEFORE_APPROVAL" ]]; then
-        require_check
-        report 'Checks passed. Merging still needs the "merge on pass" label, applied once functionality and design are approved.'
-        exit
-    fi
     [[ -n "${GATE_NAME:-}" ]] ||
         fail 'Could not find out what this run has to report; see its gate-name job, then re-run it.'
     [[ "${MERGE_APPROVED:-}" == true ]] ||

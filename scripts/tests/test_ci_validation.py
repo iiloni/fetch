@@ -25,8 +25,8 @@ for conclusion in $CONCLUSIONS; do [[ $conclusion != success ]] || echo 1; done
 """
 
 
-def other_event(name):
-    return {"event_name": name, "ref": "refs/heads/main", "sha": "abc", "run_id": 7, "event": {}}
+def other_event(name, ref="refs/heads/main"):
+    return {"event_name": name, "ref": ref, "sha": "abc", "run_id": 7, "event": {}}
 
 
 class Gate:
@@ -173,6 +173,16 @@ class GateTest(unittest.TestCase):
                     self.assertEqual(gate.calls, [])
         self.assertGate(self.run_ci(other_event("push"), "cancelled", cancelled=True), "validation", False)
         self.assertGate(self.run_ci(other_event("schedule")), "validation", False)
+
+    def test_a_run_by_hand_validates_only_main_and_tags(self):
+        for ref in ("refs/heads/main", "refs/tags/v1.2.3", "refs/tags/v1.2.3-preview"):
+            with self.subTest(ref):
+                self.assertGate(self.run_ci(other_event("workflow_dispatch", ref)), "validation", True)
+        # A branch may be a PR's, and may be named after anything.
+        for ref in ("refs/heads/fix/a-bug", "refs/heads/main2", "refs/heads/refs/tags/v1", ""):
+            for check, passed in (("success", True), ("failure", False)):
+                with self.subTest(ref=ref, check=check):
+                    self.assertGate(self.run_ci(other_event("workflow_dispatch", ref), check), BEFORE_APPROVAL, passed)
 
     def test_releases_require_the_names_ci_reports(self):
         self.assertEqual(workflows.release.REQUIRED_CI_JOBS, ("check", "validation"))

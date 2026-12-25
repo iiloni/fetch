@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   # What the gate reports as: `validation`, or `checks before approval` on a PR without
-  # `merge on pass`, unless an earlier pass has to be taken back (scripts/ci-validation.sh).
+  # `merge on pass`, unless an earlier pass has to be taken back, and for a run by hand on a
+  # branch other than main, which could be a PR's (scripts/ci-validation.sh).
   # `tested` is true if there is one: the gate then fails at once rather than after `check`.
   gate-name:
     # Labels other than merge on pass change nothing that CI tests. Also in a cancelled run, whose
@@ -49,6 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_ACTION: ${{ github.event.action }}
+          REF: ${{ github.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
         run: bash scripts/ci-validation.sh plan >> "$GITHUB_OUTPUT"
