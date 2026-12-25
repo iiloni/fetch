@@ -46,7 +46,9 @@ class AmoMetadataTest {
     fun readsCurrentVersionFileUrlAndHash() {
         val release = AmoMetadata.parseAddon(listing())
 
-        assertEquals(UBlockOrigin.Pinned, release)
+        // Not the pin itself, which moves on without this answer.
+        val url = "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi"
+        assertEquals(UBlockOriginRelease("1.77.4", url, hash), release)
     }
 
     @Test

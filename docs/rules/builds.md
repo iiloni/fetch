@@ -16,7 +16,7 @@ paths:
   platform with `sdkmanager "platforms;android-37.2"`.
 - Kotlin must stay at or above the version GeckoView is compiled against (its POM's `kotlin-stdlib`). Check it when moving
   GeckoView.
-- The Android SDK packages are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml` and `darkreader-bump.yml`; move all five with `compileSdk` or the build
+- The Android SDK packages are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml`, `darkreader-bump.yml` and `ublock-bump.yml`; move all six with `compileSdk` or the build
   tools.
 
 ## Packaging

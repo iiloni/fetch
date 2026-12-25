@@ -1,8 +1,8 @@
 name: GeckoView bump
 
 # GeckoView releases carry Firefox's security fixes. Weekly, look for a newer stable release on
-# maven.mozilla.org, test the bump with the full check and open or update one PR for it. Merging
-# it stays the owner's (`merge on pass`).
+# maven.mozilla.org, test the bump with the full check and open or update one PR for it. An agent
+# reviews it, and merges it if it is safe (docs/rules/ci-releases.md).
 on:
   schedule:
     - cron: '23 5 * * 1'
@@ -98,7 +98,7 @@ jobs:
           retention-days: 7
 
   # A PR opened with GITHUB_TOKEN starts no CI of its own, so the bump is tested here, without
-  # write access, and the result goes in the PR body. PR CI runs once the owner labels it.
+  # write access, and the result goes in the PR body. PR CI runs once it is labeled.
   check:
     needs: plan
     if: needs.plan.outputs.declined == 'false'

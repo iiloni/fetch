@@ -1,0 +1,260 @@
+name: uBlock Origin bump
+
+# Fetch installs one pinned release of uBlock Origin (ADR 0004). Weekly, look for a newer stable one
+# on addons.mozilla.org, test the bump with the full check and open or update one PR for it. An agent
+# reviews it, and merges it if it is safe (docs/rules/ci-releases.md).
+on:
+  schedule:
+    - cron: '11 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: fetch-ublock-bump
+  cancel-in-progress: false
+
+env:
+  BRANCH: chore/ublock-bump
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.main.outputs.branch }}
+      sha: ${{ steps.main.outputs.sha }}
+      title: ${{ steps.plan.outputs.title }}
+      declined: ${{ steps.declined.outputs.declined }}
+    steps:
+      # A dispatch from any ref still bumps the default branch, with its helper. Scheduled runs
+      # carry no repository in their event, so the branch comes from the API.
+      - name: Resolve the default branch
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
+          if [[ ! "$branch" =~ ^[A-Za-z0-9._/-]{1,255}$ ]]; then
+            echo '::error::Could not read the default branch.'
+            exit 1
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" --jq .sha)
+          printf 'branch=%s\nsha=%s\n' "$branch" "$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.main.outputs.sha }}
+          persist-credentials: false
+      # The other jobs apply this patch rather than ask again, so what is merged is what was tested.
+      # It has the pin alone: the add-on is GPL-3.0 and is never committed or put in an artifact.
+      - name: Look for a newer uBlock Origin
+        id: plan
+        run: |
+          mkdir "$RUNNER_TEMP/bump"
+          python3 -I scripts/ublock-bump.py --write --body "$RUNNER_TEMP/bump/pr-body.md"
+          git diff --binary > "$RUNNER_TEMP/bump/bump.patch"
+      # Closing a bump PR unmerged declines that version; a newer release opens a new PR. Look
+      # before testing, so a declined version is not rebuilt every week.
+      - name: Skip a declined version
+        id: declined
+        if: steps.plan.outputs.title != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.main.outputs.branch }}
+          TITLE: ${{ steps.plan.outputs.title }}
+        run: |
+          # By owner as well as branch: a fork's PR from a branch of the same name declines nothing.
+          declined=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" -f state=closed -f per_page=100 \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -f base="$BASE" |
+            jq --slurp --arg title "$TITLE" '[flatten[] | select(.title == $title and .merged_at == null)] | length')
+          if [[ "$declined" != 0 ]]; then
+            echo "A closed PR already declined this: $TITLE." >> "$GITHUB_STEP_SUMMARY"
+            echo 'declined=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'declined=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Summarize
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          TITLE: ${{ steps.plan.outputs.title }}
+        run: |
+          if [[ -z "$TITLE" ]]; then
+            echo "uBlock Origin $VERSION is the newest stable release." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat "$RUNNER_TEMP/bump/pr-body.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: steps.declined.outputs.declined == 'false'
+        with:
+          name: ublock-bump
+          path: ${{ runner.temp }}/bump/
+          if-no-files-found: error
+          retention-days: 7
+
+  # A PR opened with GITHUB_TOKEN starts no CI of its own, so the bump is tested here, without
+  # write access, and the result goes in the PR body. PR CI runs once it is labeled.
+  check:
+    needs: plan
+    if: needs.plan.outputs.declined == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ublock-bump
+          path: ${{ runner.temp }}/bump
+      - name: Apply the bump
+        run: git apply "$RUNNER_TEMP/bump/bump.patch"
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: Install Android SDK packages
+        # compileSdk 37.2 is required by GeckoView 162 (ADR 0001); build-tools 36.0.0 is AGP 9.5's default.
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      - run: ./scripts/dev.sh check --console=plain
+
+  pr:
+    needs: [plan, check]
+    # Open the PR when the check fails too: an update that needs work should be seen.
+    if: always() && needs.plan.outputs.declined == 'false' && (needs.check.result == 'success' || needs.check.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: ${{ needs.plan.outputs.branch }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      TITLE: ${{ needs.plan.outputs.title }}
+      CHECK: ${{ needs.check.result }}
+      CHECK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Validate the plan
+        run: |
+          version='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          if [[ ! "$TITLE" =~ ^chore\(engine\):\ bump\ uBlock\ Origin\ to\ $version$ ]]; then
+            echo "::error::Unexpected title from the plan."
+            exit 1
+          fi
+          if [[ ! "$BASE" =~ ^[A-Za-z0-9._/-]{1,255}$ ]]; then
+            echo "::error::Unexpected default branch from the plan."
+            exit 1
+          fi
+      # This job runs no checked-out code: the bump is a patch, limited below to the pin's three values.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ublock-bump
+          path: ${{ runner.temp }}/bump
+      - name: Commit the bump
+        id: commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The push below is leased on the branch tip seen here (none when absent), so work
+          # pushed meanwhile is never overwritten either.
+          lease=
+          status=0
+          git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null || status=$?
+          if [[ $status == 0 ]]; then
+            git fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            lease=$(git rev-parse "refs/remotes/origin/$BRANCH")
+            # Never overwrite work someone added to the bump branch, amending its commit included,
+            # unless a closed PR ended there: that PR keeps the commits, and the branch is free.
+            pulls=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/pulls" -f state=all -f per_page=100 \
+              -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[] | "\(.state) \(.head.sha)"')
+            # Read the log first: under pipefail, grep -q quitting early could SIGPIPE git log
+            # and turn a match into a pass.
+            authors=$(git log --format='%ae%n%ce' "$SHA..$lease")
+            if ! grep -q '^open ' <<< "$pulls" && grep -qxF "closed $lease" <<< "$pulls"; then
+              echo "$BRANCH is left over from a closed PR; replacing it."
+            elif [[ -n "$authors" ]] && grep -qvxF '41898282+github-actions[bot]@users.noreply.github.com' <<< "$authors"; then
+              echo "::error::$BRANCH has commits from someone other than this workflow; update it by hand."
+              exit 1
+            fi
+          elif [[ $status != 2 ]]; then
+            echo "::error::Could not read $BRANCH from origin."
+            exit 1
+          fi
+          git apply --index "$RUNNER_TEMP/bump/bump.patch"
+          pin=core/engine/src/main/kotlin/org/iloni/fetch/core/engine/extensions/UBlockOrigin.kt
+          # Three lines of that file for three others, and those exactly the pin's values. The summary
+          # names files created, deleted, renamed or given another mode.
+          version=${TITLE##* }
+          file="https://addons\.mozilla\.org/firefox/downloads/file/[1-9][0-9]*/ublock_origin-${version//./\\.}\.xpi"
+          values="^\+ +version = \"${version//./\\.}\","$'\n'"\+ +fileUrl = \"$file\","$'\n'"\+ +sha256 = \"[0-9a-f]{64}\",$"
+          added=$(git diff --cached --no-color --unified=0 | grep '^+' | grep -vxF "+++ b/$pin" || true)
+          if [[ "$(git diff --cached --numstat)" != "3"$'\t'"3"$'\t'"$pin" || -n "$(git diff --cached --summary)" ||
+            ! "$added" =~ $values ]]; then
+            echo "::error::The bump may only change the pinned version, file URL and SHA-256 of uBlock Origin."
+            exit 1
+          fi
+          # Nothing to push when the branch already holds this bump on top of this commit.
+          if [[ -n "$lease" && "$(git write-tree)" == "$(git rev-parse "$lease^{tree}")" ]] &&
+            git merge-base --is-ancestor "$SHA" "$lease"; then
+            echo 'push=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git switch --quiet -C "$BRANCH"
+          git commit --quiet -m "$TITLE"
+          printf 'push=true\nlease=%s\n' "$lease" >> "$GITHUB_OUTPUT"
+      - name: Push the branch
+        if: steps.commit.outputs.push == 'true'
+        env:
+          LEASE: ${{ steps.commit.outputs.lease }}
+        run: git push --force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"
+      - name: Open or update the pull request
+        run: |
+          body="$RUNNER_TEMP/bump/pr-body.md"
+          {
+            echo
+            echo '## Validation'
+            echo
+            if [[ "$CHECK" == success ]]; then
+              echo "- \`./scripts/dev.sh check\` passed with the bump ([run]($CHECK_URL))."
+            else
+              echo "- \`./scripts/dev.sh check\` **failed** with the bump ([run]($CHECK_URL)); fix it on this branch."
+            fi
+            echo "- PR CI runs when the PR is updated or gets \`merge on pass\`, which \`validation\` needs."
+            echo
+            echo '## Review notes'
+            echo
+            echo "Opened by the weekly uBlock Origin bump workflow (\`.github/workflows/ublock-bump.yml\`)."
+            echo 'No automated test installs uBlock Origin. Before approving, check on an emulator or a device that it'
+            echo 'upgrades from the pinned release and blocks ads, in a private tab too.'
+            echo 'Closing this PR unmerged declines this version; a newer uBlock Origin opens a new PR.'
+          } >> "$body"
+          # By owner as well as branch, so a fork's PR never gets this title and validation.
+          number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -f base="$BASE" --jq '.[0].number // empty')
+          if [[ -n "$number" ]]; then
+            gh pr edit "$number" --title "$TITLE" --body-file "$body"
+          else
+            gh pr create --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-file "$body" \
+              --label maintenance --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi

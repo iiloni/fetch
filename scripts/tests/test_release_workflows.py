@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-SDK_WORKFLOWS = ("ci.yml", "darkreader-bump.yml", "e2e.yml", "geckoview-bump.yml", "release.yml")
+SDK_WORKFLOWS = ("ci.yml", "darkreader-bump.yml", "e2e.yml", "geckoview-bump.yml", "release.yml", "ublock-bump.yml")
 spec = importlib.util.spec_from_file_location("release", ROOT / "scripts" / "release.py")
 release = importlib.util.module_from_spec(spec)
 # Dataclasses look their module up in sys.modules while it executes (Python 3.14 needs it).
@@ -470,6 +470,78 @@ class DarkReaderBumpWorkflowTest(unittest.TestCase):
         self.assertIn('--title "$TITLE"', run)
         self.assertIn("--label maintenance", run)
         self.assertNotRegex((WORKFLOWS / "darkreader-bump.yml").read_text(), r"\bFET-\d")
+
+
+@unittest.skipIf(yaml is None, "PyYAML is not installed; CI runs these checks.")
+class UBlockBumpWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.workflow = load("ublock-bump.yml")
+        self.jobs = self.workflow["jobs"]
+
+    def test_runs_weekly_and_on_request(self):
+        self.assertEqual(len(self.workflow["on"]["schedule"]), 1)
+        self.assertRegex(self.workflow["on"]["schedule"][0]["cron"], r"^\d+ \d+ \* \* [0-6]$")
+        self.assertIn("workflow_dispatch", self.workflow["on"])
+
+    def test_shares_nothing_with_the_other_bumps(self):
+        for name in ("geckoview-bump.yml", "darkreader-bump.yml"):
+            other = load(name)
+            self.assertNotEqual(self.workflow["concurrency"]["group"], other["concurrency"]["group"])
+            self.assertNotEqual(self.workflow["env"]["BRANCH"], other["env"]["BRANCH"])
+            self.assertNotEqual(self.workflow["on"]["schedule"], other["on"]["schedule"])
+
+    def test_uses_the_action_versions_the_other_workflows_pin(self):
+        def pins(workflow):
+            return {step["uses"] for _, step in steps(workflow) if "uses" in step}
+
+        self.assertLessEqual(pins(self.workflow), pins(load("geckoview-bump.yml")))
+
+    def test_only_the_pr_job_can_write_and_it_runs_no_repository_code(self):
+        self.assertEqual(self.jobs["plan"]["permissions"], {"contents": "read", "pull-requests": "read"})
+        self.assertNotIn("permissions", self.jobs["check"])
+        self.assertEqual(self.jobs["pr"]["permissions"], {"contents": "write", "pull-requests": "write"})
+        for step in self.jobs["pr"]["steps"]:
+            for line in step.get("run", "").splitlines():
+                with self.subTest(line=line):
+                    self.assertNotRegex(line, r"^\s*(\S*python3?\b|\S*scripts/\S+\.(sh|py)\s|\S*gradlew\b|bash\s|node\s)")
+
+    def test_asks_amo_once_and_tests_the_patch_that_is_committed(self):
+        for job in ("check", "pr"):
+            self.assertNotIn("ublock-bump.py", str([step.get("run") for step in self.jobs[job]["steps"]]))
+            names = [step["with"]["name"] for step in self.jobs[job]["steps"] if "download-artifact" in step.get("uses", "")]
+            self.assertEqual(names, ["ublock-bump"])
+        runs = [step.get("run", "") for step in self.jobs["check"]["steps"]]
+        self.assertLess(
+            runs.index('git apply "$RUNNER_TEMP/bump/bump.patch"'), runs.index("./scripts/dev.sh check --console=plain")
+        )
+
+    def test_hands_over_the_patch_and_the_body_alone(self):
+        # The add-on is GPL-3.0: an artifact with it would have Fetch distribute it (ADR 0004).
+        plan = {step.get("id") or step.get("name"): step for step in self.jobs["plan"]["steps"]}
+        self.assertEqual(plan["plan"]["run"].count("$RUNNER_TEMP/bump/"), 2)
+        self.assertNotIn("env", plan["plan"])
+        self.assertNotIn(".xpi", str(self.jobs["plan"]))
+
+    def test_never_overwrites_the_branch_or_reopens_a_declined_version(self):
+        steps_ = {step.get("id") or step.get("name"): step for step in self.jobs["pr"]["steps"]}
+        self.assertIn("--force-with-lease", steps_["Push the branch"]["run"])
+        self.assertNotRegex(steps_["Push the branch"]["run"], r"--force(?!-with-lease)")
+        plan = {step.get("id"): step for step in self.jobs["plan"]["steps"]}
+        self.assertIn("-f state=closed", plan["declined"]["run"])
+        for job in ("check", "pr"):
+            self.assertIn("needs.plan.outputs.declined == 'false'", self.jobs[job]["if"])
+        # Anyone can open a PR from a fork's branch of the same name; gh pr list would match it.
+        for _, step in steps(self.workflow):
+            run = step.get("run", "")
+            self.assertNotIn("gh pr list", run)
+            self.assertEqual(run.count("/pulls\""), run.count('-f head="$GITHUB_REPOSITORY_OWNER:$BRANCH"'))
+        self.assertNotRegex(self.jobs["pr"]["steps"][-1]["run"], r"--base main\b")
+
+    def test_opens_a_maintenance_pr_without_issue_keys(self):
+        run = self.jobs["pr"]["steps"][-1]["run"]
+        self.assertIn('--title "$TITLE"', run)
+        self.assertIn("--label maintenance", run)
+        self.assertNotRegex((WORKFLOWS / "ublock-bump.yml").read_text(), r"\bFET-\d")
 
 
 class ReleaseDownloadsTest(unittest.TestCase):

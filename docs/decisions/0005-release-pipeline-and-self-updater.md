@@ -85,12 +85,15 @@ update itself before it downloads anything. Dev builds never check for updates.
 
 **GeckoView security updates come as weekly PRs.** A scheduled workflow looks for a newer
 stable GeckoView on maven.mozilla.org, tests the bump with the full check, and opens or updates
-one `chore(engine)` PR naming the Kotlin and compileSdk it needs. Merging stays the owner's.
+one `chore(engine)` PR naming the Kotlin and compileSdk it needs. An agent reviews
+it and merges it once it finds it safe, as the owner decided for every weekly update PR on
+2026-12-25. A fix that changes how Fetch looks or behaves, new extension permissions and an
+unexplained failure still go to the owner.
 
 ## Consequences
 
 - Publishing, tagging, creating secrets and changing repository settings each need the
-  owner's explicit approval. The bump workflow opens PRs only once the owner allows GitHub
+  owner's explicit approval. The bump workflows open PRs only once the owner allows GitHub
   Actions to create them.
 - Because dev builds are never published, `devRelease` is signed with the local debug key,
   so `./scripts/dev.sh android --static` can install an optimized build over `devDebug`
