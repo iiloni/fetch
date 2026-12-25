@@ -131,6 +131,10 @@ gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one 
   (`onNewSession`) and makes the session a tab. Gecko loads it itself, so the cookies, the referrer, a link's own
   `noreferrer`, a frame's standing and a form's body are all as the page asked. The page and its window can reach each other as the web
   allows. GeckoView opens the session a message after it is handed over, so the app hears of it only then.
+  A window without an address yet, which sites open at the tap to send on later, is let through too, or `window.open` would
+  return nothing. The adapter keeps it to itself, and answers for its first address by the rules a new window's has: the web
+  makes it a tab, just as if it had been opened there, an app's link goes to the app, and any other document is refused and the
+  window closed. So no page can put up a document of its own making without an address, and one that goes nowhere closes unseen.
 - **From the page's session** (`EngineSession.loadLink`), for what Fetch opens itself: held links and images, links for a new
   window in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
   policy from whatever that session shows by then, so the controller first checks that it is still the link's page
@@ -142,6 +146,13 @@ GeckoView 162 does not say that a link is `noreferrer`: not in `LoadRequest`, wh
 a link that meant to hide it. A held link's `baseUri` is the frame's word, which a `<base>` can change. Saved tabs do
 not record whose address they have, so one restored without an engine state loads as no website's.
 
+**Whether a page may close its tab is Fetch's to say.** GeckoView only passes `window.close()` on
+(`onCloseRequest`). Gecko lets it through from a window that a script opened, but also from any with a single document in
+its history, whoever opened it, which every tab starts as. So the engine reports it as state (`isCloseRequested`), and
+`BrowserController` heeds it only from a session the engine opened for a page, for as long as that session lives and
+until the user types an address in it. GeckoView does not say whether a window has an opener (`noopener`), so a tab from a plain
+link for a new one counts as well.
+
 **A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,
@@ -151,7 +162,11 @@ blank flash in a page that is on screen. So where the user is looking, as when a
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory
 levels older versions send), none do. A suspended tab keeps its engine state and picture and
-reopens when shown. One private session always stays open while private tabs remain, because
+reopens when shown. A page and the window it opened can only reach each other while both sessions live, and a sign-in
+often sends the user to another app for a password or a code. So a tab's opener stays open for as long as the tab does,
+on screen or as one of those three: at most one more session each, but for windows that opened windows. That holds for what
+Fetch does; if Android ends the page's process or all of Fetch, the page comes back from its state and the sign-in
+starts over. One private session always stays open while private tabs remain, because
 Gecko discards the private context, and its sign-ins, with the last one.
 
 ## Consequences

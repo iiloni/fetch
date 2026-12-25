@@ -94,7 +94,8 @@ import kotlin.math.roundToInt
  * to be previewed.
  *
  * With [windowFor], the session is the new window the page's link to that address asked for: GeckoView opens it
- * and Gecko loads it. [createWindow] makes such a session, in a layout and for an address.
+ * and Gecko loads it. For an empty address the window is empty, and nobody hears of it until its page sends it
+ * somewhere ([holdEmpty]). [createWindow] makes such a session, in a layout and for an address.
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -181,7 +182,7 @@ internal class GeckoEngineSession(
     private val firstPage = FirstPageGate()
 
     /** What was last asked for, to ask again if the content process dies before it starts. */
-    private var requestedUrl: String? = windowFor
+    private var requestedUrl: String? = windowFor?.ifEmpty { null }
 
     /** Whether [requestedUrl] was a page's link, which must not be asked for again as the user's own address. */
     private var requestedLink = windowFor != null
@@ -190,6 +191,14 @@ internal class GeckoEngineSession(
 
     /** The link whose window GeckoView is about to ask for ([Navigation.onNewSession]). */
     private var windowLink: EngineEvent.OpenInNewTab? = null
+
+    /** The empty window this page has open and has not sent anywhere yet ([holdEmpty]). */
+    private var emptyWindow: GeckoEngineSession? = null
+
+    /** The page this window is the [emptyWindow] of. */
+    private var heldBy: GeckoEngineSession? = null
+
+    private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
 
     /** Whether the current document gave a title, rather than keeping the one it had before. */
     private var titleReported = false
@@ -539,6 +548,7 @@ internal class GeckoEngineSession(
         // Requests Gecko still sends while the session closes are refused at once.
         prompts.close()
         permissions.close()
+        closeEmptyWindow()
         scope.cancel()
         iconHelper.detach(session)
         linkPreviews.detach(session)
@@ -559,6 +569,7 @@ internal class GeckoEngineSession(
         if (closed) return
         // Whatever the page was asking or playing died with its process.
         dismissRequests()
+        closeEmptyWindow()
         selections.forget()
         mediaSession = null
         if (!session.isOpen) session.open(runtime)
@@ -630,6 +641,97 @@ internal class GeckoEngineSession(
         }
     }
 
+    /**
+     * Keeps [window], which the page opened with no address, out of sight: sites open one as they are tapped, while
+     * they may, and send it on once they know where to. Only then is it a tab ([onEmptyWindowSent]). One that
+     * goes nowhere closes with its page, or after a while.
+     */
+    private fun holdEmpty(window: GeckoEngineSession) {
+        closeEmptyWindow()
+        if (closed || !window.isOpen) return window.close()
+        emptyWindow = window
+        window.heldBy = this
+        main.postDelayed(giveUpEmptyWindow, EMPTY_WINDOW_MS)
+    }
+
+    private fun releaseEmptyWindow(): GeckoEngineSession? {
+        val window = emptyWindow ?: return null
+        main.removeCallbacks(giveUpEmptyWindow)
+        emptyWindow = null
+        window.heldBy = null
+        return window
+    }
+
+    private fun closeEmptyWindow() {
+        releaseEmptyWindow()?.close()
+    }
+
+    /** The page has sent its [emptyWindow] to [link], which goes where a new window for it would have gone. */
+    private fun onEmptyWindowSent(link: LinkRequest): GeckoResult<AllowOrDeny>? {
+        val pageUrl = link.pageUrl(state.value.url)
+        when (val decision = emptyWindowDecision(link, externalApps)) {
+            LoadDecision.Allow -> {
+                return null
+            }
+
+            is LoadDecision.OpenInNewTab -> {
+                val window = releaseEmptyWindow() ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
+                window.expectLink(decision.url)
+                handOver(EngineEvent.OpenInNewTab(decision.url, pageUrl), window)
+                val answer = GeckoResult<AllowOrDeny>()
+                // The app hears of it in a message of its own, and only then says which layout it is to have.
+                main.post {
+                    if (!window.closed) window.chooseMode(link)
+                    answer.complete(if (window.closed) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
+                }
+                return answer
+            }
+
+            is LoadDecision.OpenApp -> {
+                mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
+            }
+
+            LoadDecision.Deny, LoadDecision.OpenEmptyWindow -> {
+                Unit
+            }
+        }
+        // Not while GeckoView is still asking about it.
+        main.post(giveUpEmptyWindow)
+        return GeckoResult.fromValue(AllowOrDeny.DENY)
+    }
+
+    private fun handOver(
+        link: EngineEvent.OpenInNewTab,
+        window: GeckoEngineSession,
+    ) {
+        val isWanted = window.isOpen && !window.state.value.isCloseRequested
+        val isHeard = !closed && mutableEvents.subscriptionCount.value > 0
+        if (!isWanted || !isHeard || !mutableEvents.tryEmit(link.copy(session = window))) window.close()
+    }
+
+    /** From here on this window is one for the page's link to [url], as if it had never been empty. */
+    private fun expectLink(url: String) {
+        requestedUrl = url
+        requestedLink = true
+        savedState = null
+        firstPage.expect(url)
+        mutableState.update { EngineSessionState(isPrivate = isPrivate, desktopMode = it.desktopMode) }
+    }
+
+    /** Gecko holds the request for [link] until it is answered, and takes up the settings first. */
+    private fun chooseMode(link: LinkRequest) {
+        val policy = desktopModePolicy ?: return
+        val navigation = link.toNavigation() ?: return
+        if (closed) return
+        val desktop = policy.wantsDesktop(navigation)
+        val override = userAgentOverride(navigation, desktop, wasDesktop = requestedDesktopMode)
+        if (override != UserAgentOverride.Keep) {
+            session.settings.userAgentOverride =
+                GeckoSession.getDefaultUserAgent().takeIf { override == UserAgentOverride.Mobile }
+        }
+        setDesktopMode(desktop)
+    }
+
     private fun dismissRequests() {
         prompts.dismissAll()
         permissions.dismissAll()
@@ -676,20 +778,10 @@ internal class GeckoEngineSession(
                     isDirectNavigation = request.isDirectNavigation,
                     isRedirect = request.isRedirect,
                 )
+            heldBy?.let { return it.onEmptyWindowSent(link) }
             return when (val decision = loadDecision(link, externalApps)) {
                 LoadDecision.Allow -> {
-                    // Gecko holds the request until this returns, and takes up the settings first.
-                    val policy = desktopModePolicy
-                    val navigation = link.toNavigation()
-                    if (!closed && policy != null && navigation != null) {
-                        val desktop = policy.wantsDesktop(navigation)
-                        val override = userAgentOverride(navigation, desktop, wasDesktop = requestedDesktopMode)
-                        if (override != UserAgentOverride.Keep) {
-                            session.settings.userAgentOverride =
-                                GeckoSession.getDefaultUserAgent().takeIf { override == UserAgentOverride.Mobile }
-                        }
-                        setDesktopMode(desktop)
-                    }
+                    chooseMode(link)
                     null
                 }
 
@@ -699,11 +791,20 @@ internal class GeckoEngineSession(
 
                 is LoadDecision.OpenInNewTab -> {
                     val opened = EngineEvent.OpenInNewTab(decision.url, link.pageUrl(state.value.url))
-                    if (opensWindows && view != null && !closed) {
+                    if (mayOpenWindow) {
                         windowLink = opened
                         null
                     } else {
                         mutableEvents.tryEmit(opened)
+                        GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                }
+
+                LoadDecision.OpenEmptyWindow -> {
+                    if (mayOpenWindow) {
+                        windowLink = EngineEvent.OpenInNewTab(url = "")
+                        null
+                    } else {
                         GeckoResult.fromValue(AllowOrDeny.DENY)
                     }
                 }
@@ -715,6 +816,8 @@ internal class GeckoEngineSession(
                 }
             }
         }
+
+        private val mayOpenWindow: Boolean get() = opensWindows && view != null && !closed
 
         override fun onNewSession(
             session: GeckoSession,
@@ -729,17 +832,9 @@ internal class GeckoEngineSession(
             // close it before that. So the app hears of it one message later.
             main.post {
                 result.complete(window.session)
-                main.post { handOver(link, window) }
+                main.post { if (link.url.isEmpty()) holdEmpty(window) else handOver(link, window) }
             }
             return result
-        }
-
-        private fun handOver(
-            link: EngineEvent.OpenInNewTab,
-            window: GeckoEngineSession,
-        ) {
-            val isHeard = !closed && window.isOpen && mutableEvents.subscriptionCount.value > 0
-            if (!isHeard || !mutableEvents.tryEmit(link.copy(session = window))) window.close()
         }
 
         override fun onLoadError(
@@ -755,6 +850,8 @@ internal class GeckoEngineSession(
             url: String,
         ) {
             if (!firstPage.admitsStart(url)) return
+            // The page that opened it is gone.
+            closeEmptyWindow()
             mutableState.update { it.pageStarted(url, requestedDesktopMode) }
             titleReported = false
             selections.forget()
@@ -820,6 +917,13 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsDocument) return
             if (!title.isNullOrEmpty()) titleReported = true
             mutableState.update { it.titled(title.orEmpty()) }
+        }
+
+        override fun onCloseRequest(session: GeckoSession) {
+            val holder = heldBy
+            // Not while GeckoView is still telling of it.
+            if (holder != null) main.post(holder.giveUpEmptyWindow)
+            mutableState.update { it.copy(isCloseRequested = true) }
         }
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
@@ -1027,6 +1131,9 @@ internal class GeckoEngineSession(
         /** How long [snapshot] waits for the engine's latest state. */
         const val FLUSH_TIMEOUT_MS = 1_000L
 
+        /** How long a window may stay empty: sites ask their server where to send it, over a slow network too. */
+        const val EMPTY_WINDOW_MS = 30_000L
+
         /** A referrer Gecko sends to no one. */
         const val NO_WEBSITE = "about:blank"
 
@@ -1150,6 +1257,9 @@ internal sealed interface LoadDecision {
         val url: String,
     ) : LoadDecision
 
+    /** A new window with no address yet, which its page is to send somewhere. */
+    data object OpenEmptyWindow : LoadDecision
+
     data class OpenApp(
         val link: ExternalLink,
     ) : LoadDecision
@@ -1166,6 +1276,7 @@ internal sealed interface LoadDecision {
  * - A web link meant for a new window opens in a new tab; a pop-up without a gesture, or a
  *   new window for a non-web document, is refused: where Fetch loads the new tab itself, that must
  *   never carry a page into a local document Gecko would refuse it.
+ * - An empty new window is the page's own and has nothing in it. Where it may go from there is [emptyWindowDecision]'s.
  */
 internal fun loadDecision(
     request: LinkRequest,
@@ -1183,6 +1294,26 @@ internal fun loadDecision(
     return when {
         request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW -> LoadDecision.Allow
         request.hasUserGesture && kind == LinkKind.Web -> LoadDecision.OpenInNewTab(request.uri)
+        request.hasUserGesture && request.isBlank -> LoadDecision.OpenEmptyWindow
+        else -> LoadDecision.Deny
+    }
+}
+
+private val LinkRequest.isBlank: Boolean get() = uri.isEmpty() || uri == EngineSessionState.ABOUT_BLANK
+
+/**
+ * Where a page may send the empty window it opened ([LoadDecision.OpenEmptyWindow]): to the web, which makes it a
+ * new tab, or to an app, as a link for a new window goes. The user's touch was needed to open it, and is not
+ * again. Any other document is refused, as it is for a new window; blank again, it is still empty.
+ */
+internal fun emptyWindowDecision(
+    request: LinkRequest,
+    apps: ExternalApps,
+): LoadDecision {
+    val decision = loadDecision(request, apps)
+    return when {
+        decision != LoadDecision.Allow || request.isBlank -> decision
+        LinkKind.of(request.uri) == LinkKind.Web -> LoadDecision.OpenInNewTab(request.uri)
         else -> LoadDecision.Deny
     }
 }

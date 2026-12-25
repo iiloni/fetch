@@ -858,8 +858,9 @@ class BrowserController(
     ): Boolean {
         val url = AddressResolver.resolve(input, searchTemplate) ?: return false
         val session = openSession()
-        // Whatever link it opened with, this address is the user's own.
+        // Whatever link it opened with, this address is the user's own, and so is the tab from here on.
         mutableTabs.value.activeTabId?.let { id ->
+            live[id]?.isPagesWindow = false
             mutableTabs.update { it.updating(id) { tab -> tab.copy(link = null) } }
         }
         session.loadInSiteMode(mutableTabs.value.activeTab?.isPrivate ?: session.isPrivate, url)
@@ -1036,6 +1037,12 @@ class BrowserController(
         /** An address was sent to it: until the engine reports that page, the tab only looks blank. */
         var wasAskedToLoad = false
 
+        /**
+         * The engine opened it for a page ([openWindow]), so its pages may close it and may be in touch with the
+         * one that did. Neither outlives this session, nor the user typing an address of their own.
+         */
+        var isPagesWindow = false
+
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
     }
@@ -1109,7 +1116,7 @@ class BrowserController(
     private fun adopt(
         tab: TabModel,
         session: EngineSession,
-    ) {
+    ): LiveTab {
         val job =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 follow(tab.id, tab.isPrivate || session.isPrivate, session)
@@ -1119,6 +1126,7 @@ class BrowserController(
         session.setDesktopModePolicy { navigation -> wantsDesktop(liveTab, tab.isPrivate, navigation) }
         session.setOffersLinkPreviews(true)
         session.setOpensWindows(true)
+        return liveTab
     }
 
     /** Mirrors a session into its tab, and routes what its pages report. */
@@ -1130,6 +1138,10 @@ class BrowserController(
         // Every collector subscribes before the session's first load can report anything.
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.state.collect { page -> onPageState(tabId, isPrivate, page) }
+        }
+        launch(start = CoroutineStart.UNDISPATCHED) {
+            session.state.first { it.isCloseRequested }
+            onCloseRequested(tabId)
         }
         launch(start = CoroutineStart.UNDISPATCHED) {
             session.events.collect { event -> onEvent(tabId, isPrivate, event) }
@@ -1175,6 +1187,17 @@ class BrowserController(
             val (url, title) = page.url to page.title
             historyWrites.trySend { history.updateTitle(url, title) }
         }
+    }
+
+    /**
+     * The page in [tabId] closes itself, as a sign-in does once it has told the page that opened it. Only a
+     * window that a page opened goes, as Back from its first page would have it: to its opener, if it was showing.
+     * No page closes a tab of the user's own.
+     */
+    private fun onCloseRequested(tabId: String) {
+        if (live[tabId]?.isPagesWindow != true) return
+        val tab = mutableTabs.value.find(tabId) ?: return
+        close(listOf(tab), selectInstead = tab.parentId)
     }
 
     private fun onEvent(
@@ -1237,10 +1260,12 @@ class BrowserController(
         select: Boolean,
         link: LinkSource,
     ) {
+        // Done before it could be shown.
+        if (window.state.value.isCloseRequested) return window.close()
         val tab = TabModel(newTabId(), window.isPrivate, url = url, parentId = parentId, link = link)
         // The mode it was made in is its opener's; the engine asks again before it requests the page.
         window.setDesktopMode(desktopModeFor(tab.isPrivate, siteOrigin(url)))
-        adopt(tab, window)
+        adopt(tab, window).isPagesWindow = true
         captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
         if (!tab.isPrivate) stripChanged()
@@ -1376,7 +1401,10 @@ class BrowserController(
 
     // Suspending background tabs
 
-    /** Suspends every tab that may be, but for the [kept] shown last. */
+    /**
+     * Suspends every tab that may be, but for the [kept] shown last and the pages that opened those: a sign-in
+     * has to find the page it is for, also after a trip to a password manager.
+     */
     private suspend fun suspendBackgroundTabs(kept: Int) {
         val recent =
             shownOrder
@@ -1384,7 +1412,8 @@ class BrowserController(
                 .asReversed()
                 .filter { it in live && !mutableTabs.value.isOnScreen(it) }
                 .take(kept)
-        val candidates = live.filterKeys { it !in recent && maySuspend(it) }
+        val openers = recent.flatMapTo(mutableSetOf(), ::openersOf)
+        val candidates = live.filterKeys { it !in recent && it !in openers && maySuspend(it) }
         if (candidates.isEmpty()) return
         // Side by side: each waits a moment for its page's latest state, and Android may freeze
         // or end the process soon.
@@ -1423,13 +1452,15 @@ class BrowserController(
 
     /**
      * Whether [id]'s session can close without the user losing anything: never a tab on
-     * screen, one with media the system's controls hold or a call, one still loading (a form
+     * screen or one whose window is, one with media the system's controls hold or a call, one still loading (a form
      * may be on its way), one waiting for an answer, or the one that [keepsPrivateContext].
      */
     private fun maySuspend(id: String): Boolean {
         val session = live[id]?.session ?: return false
         val page = session.state.value
-        return !mutableTabs.value.isOnScreen(id) &&
+        val state = mutableTabs.value
+        return !state.isOnScreen(id) &&
+            listOfNotNull(state.activeTabId, state.pairedTab?.id).none { id in openersOf(it) } &&
             !page.isLoading &&
             !page.media.isActive &&
             !page.isCapturing &&
@@ -1438,6 +1469,12 @@ class BrowserController(
             mutablePendingAppLink.value?.tabId != id &&
             id != keepsPrivateContext()
     }
+
+    /** The page that opened the window in tab [id], the one that opened that, and so on. */
+    private fun openersOf(id: String): List<String> =
+        generateSequence(id) { window ->
+            if (live[window]?.isPagesWindow == true) mutableTabs.value.find(window)?.parentId else null
+        }.drop(1).toList()
 
     /**
      * The private tab whose session stays open for the rest: Gecko forgets private browsing's
