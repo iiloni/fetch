@@ -1,5 +1,6 @@
 package org.iloni.fetch.browser
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -343,6 +344,139 @@ class BrowserControllerTest {
             assertEquals(sessions + 1, engine.sessions.size)
             assertEquals(listOf("https://story.example/"), engine.session.loadedUrls)
         }
+
+    // Whose address a tab loads: the user's own, or a page's link
+
+    @Test
+    fun aNewWindowIsTheTabTheEngineLoadsItIn() =
+        runTest {
+            start()
+            for (isPrivate in listOf(false, true)) {
+                val opener = controller.openTab("https://news.example/$isPrivate", isPrivate = isPrivate)
+                assertTrue(session(opener).opensWindows)
+                val window = FakeEngineSession(isPrivate = isPrivate)
+                session(opener).openInNewTab("https://story.example/", window = window)
+                runCurrent()
+                assertSame(window, controller.session.value)
+                assertEquals("https://story.example/", active.url)
+                assertEquals(opener, active.parentId)
+                assertEquals(isPrivate, active.isPrivate)
+                assertTrue("nothing loads it again", window.loadedUrls.isEmpty())
+                window.finishLoading(title = "Story")
+                assertEquals("the tab follows its page", "Story", active.title)
+                assertTrue("a tab like any other", window.opensWindows)
+            }
+        }
+
+    @Test
+    fun aNewWindowOfAClosedTabCloses() =
+        runTest {
+            start()
+            val opener = controller.openTab("https://news.example/")
+            val session = session(opener)
+            controller.closeTab(opener)
+            val window = FakeEngineSession()
+            session.openInNewTab("https://story.example/", window = window)
+            runCurrent()
+            assertTrue(window.isClosed)
+            assertTrue(state.normalTabs.none { it.url == "https://story.example/" })
+        }
+
+    @Test
+    fun aLinkLoadsAsOneOfItsPageWheneverItsTabIsShown() =
+        runTest {
+            start()
+            val opener = controller.openTab(pageUrl)
+            controller.openLinkInNewTab(otherUrl, pageUrl)
+            show(otherUrl)
+            assertEquals(listOf(otherUrl), engine.session.loadedUrls)
+            assertSame(session(opener), engine.session.linkedFrom)
+        }
+
+    @Test
+    fun aLinkWhosePageIsGoneIsNeverTheUsersOwn() =
+        runTest {
+            val leaving: Map<String, (String) -> Unit> =
+                mapOf(
+                    "closed" to { id -> controller.closeTabs(listOf(id)) },
+                    "gone to the link's own site" to { id -> session(id).sendTo("https://other.example/home") },
+                    "in another site's frame" to {},
+                )
+            start()
+            for ((what, leave) in leaving) {
+                val opener = controller.openTab(pageUrl)
+                val url = "$otherUrl${what.length}"
+                controller.openLinkInNewTab(url, pageUrl.takeUnless { "frame" in what })
+                leave(opener)
+                show(url)
+                assertEquals(what, listOf(url), engine.session.loadedUrls)
+                assertTrue(what, engine.session.isLink)
+                assertNull(what, engine.session.linkedFrom)
+            }
+        }
+
+    @Test
+    fun aLinkOfASuspendedPageIsNeverTheUsersOwn() =
+        runTest {
+            start()
+            val opener = controller.openTab(pageUrl)
+            engine.session.finishLoading(title = "News")
+            controller.openLinkInNewTab(otherUrl, pageUrl)
+            controller.openTab("https://last.example/")
+            controller.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            settle()
+            assertNull("suspended", controller.pageOf(opener))
+            show(otherUrl)
+            assertTrue(engine.session.isLink)
+            assertNull(engine.session.linkedFrom)
+        }
+
+    @Test
+    fun aClosedLinkThatComesBackIsStillALink() =
+        runTest {
+            start()
+            controller.openTab(pageUrl)
+            controller.openLinkInNewTab(otherUrl, pageUrl)
+            controller.closeTab(state.normalTabs.single { it.url == otherUrl }.id)
+            assertTrue(controller.reopenTab(show = true))
+            assertEquals(otherUrl, active.url)
+            assertTrue(engine.session.isLink)
+        }
+
+    @Test
+    fun aSavedTabWithoutAStateIsNotTakenForTheUsersOwn() =
+        runTest {
+            start(saved("one", active = true).copy(sessionStateJson = null))
+            assertTrue(engine.session.loadedUrls.isNotEmpty())
+            assertTrue(engine.session.isLink)
+            assertNull(engine.session.linkedFrom)
+        }
+
+    @Test
+    fun theUsersOwnAddressesStayTheirOwn() =
+        runTest {
+            start()
+            controller.submit("typed.example", SEARCH)
+            assertFalse("typed", engine.session.isLink)
+            controller.openTab("https://shortcut.example/")
+            assertFalse("a bookmark or a shortcut", engine.session.isLink)
+            controller.openFromApp("https://app.example/")
+            assertFalse("another app's", engine.session.isLink)
+            controller.searchInNewTab("words", SEARCH)
+            assertFalse("a search", engine.session.isLink)
+
+            controller.openLinkInNewTab(otherUrl, null)
+            show(otherUrl)
+            assertTrue(engine.session.isLink)
+            controller.submit("typed.example", SEARCH)
+            assertFalse("typed over a link", engine.session.isLink)
+            assertNull(active.link)
+        }
+
+    private val pageUrl = "https://news.example/story"
+    private val otherUrl = "https://other.example/"
+
+    private fun show(url: String) = controller.selectTab(state.normalTabs.single { it.url == url }.id)
 
     @Test
     fun aTabWhoseOpenerClosedLeavesTheAppOnBack() =
@@ -696,11 +830,28 @@ class BrowserControllerTest {
             runCurrent()
 
             val request = controller.pendingAppLink.value!!
-            assertEquals(AppLinkRequest(tab, isPrivate = false, link = link), request)
+            assertEquals(AppLinkRequest(tab, isPrivate = false, link, pageUrl = "https://news.example"), request)
 
             controller.finishAppLink(request, opened = false)
             assertNull(controller.pendingAppLink.value)
             assertEquals("https://video.example/watch", engine.session.loadedUrls.last())
+            assertSame("still the page's link", engine.session, engine.session.linkedFrom)
+        }
+
+    @Test
+    fun anAppLinksFallbackIsNotOneOfThePageShowingByThen() =
+        runTest {
+            start()
+            controller.openTab("https://secret.example/", isPrivate = true)
+            val session = engine.session
+            session.followExternalLink(link("intent://video", fallback = "https://video.example/watch"))
+            runCurrent()
+            val request = controller.pendingAppLink.value!!
+            session.sendTo("https://video.example/")
+            controller.finishAppLink(request, opened = false)
+            assertEquals("https://video.example/watch", session.loadedUrls.last())
+            assertTrue(session.isLink)
+            assertNull(session.linkedFrom)
         }
 
     @Test

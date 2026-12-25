@@ -114,7 +114,14 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession {
+    ): EngineSession = newSession(isPrivate, desktopMode)
+
+    /** A session of its own, or, with [windowFor], the window a page's link to that address asked for. */
+    private fun newSession(
+        isPrivate: Boolean,
+        desktopMode: Boolean,
+        windowFor: String? = null,
+    ): GeckoEngineSession {
         // Read first: starting the runtime sets the icon helper and the loaders.
         val runtime = runtime
         return GeckoEngineSession(
@@ -133,6 +140,8 @@ class GeckoBrowserEngine(
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()
             },
             storedChoice = geckoSitePermissions::choiceFor,
+            windowFor = windowFor,
+            createWindow = { desktop, url -> newSession(isPrivate, desktop, windowFor = url) },
         )
     }
 

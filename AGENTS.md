@@ -309,7 +309,9 @@ tab), closes and switches between them, shows the new tab page that is open alre
 view; `openTab` always adds a tab), opens each tab's `EngineSession` lazily (restored
 tabs only when shown), routes back from a tab's first page to its opener or the app that
 sent it, tells the screen of a link another app sent (`appArrivals`: `BrowserScreen` closes whatever is over the page,
-the switcher at once by composing another (`switcherVisit`)), saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
+the switcher at once by composing another (`switcherVisit`)), loads a page's link as one from that page (`TabModel.link`, a `LinkSource`,
+which says whether the tab it was in still shows its page; null for an address of the user's own; never pass a page's address to `loadUrl`),
+saves regular tabs (order, active tab, engine state) to `SavedTabRepository` and
 restores them at launch, records regular visits in `HistoryRepository`, keeps tab pictures
 in `TabThumbnailStore` (cache files for regular tabs, those used last also decoded in at most 32 MB, so that a card
 composed anew has its picture at once (`cached`), memory only for private ones; taken once a
@@ -392,7 +394,9 @@ Back gesture, a fade alone with reduced motion; `fetchGlassFade` fades other gla
 input to URL or search, a bare dotted name loading only with a suffix `PublicSuffixes` knows: the
 Public Suffix List's top-level domains, generated into `PublicSuffixData.kt`, and local names) and `ExternalApps` (`LinkKind`, and `AndroidExternalApps`, which
 hands followed links to the app Android's domain verification says owns them, or to the
-app for a non-web scheme, with intents that never reach a browser). Sessions save and
+app for a non-web scheme, with intents that never reach a browser). A link that asks for a new tab
+gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked, from a session that
+`setOpensWindows`, as tabs' do and a preview's does not, while it is on screen; whoever hears of it makes it a tab's or closes it. Sessions save and
 restore their engine state (`flushState` brings it up to date first; `FirstPageGate` keeps the
 blank document Gecko opens with from passing for the page asked for), say whether they have
 painted (`hasPainted`) and whether the surface showing them has their page yet (`surfacePainted`:
@@ -451,7 +455,7 @@ fourth built-in extension (`assets/extensions/linkpreviews`, tested by `scripts/
 with any change too), as GeckoView cannot tell a link from a form or a script before a load (ADR 0001).
 `LinkPreviewHelper` installs it only while previews are on and tells each page over a port which links to report, none
 unless its session `setOffersLinkPreviews`, as tabs' do and a preview's does not; a tap becomes `EngineEvent.LinkTapped`
-(`LinkTap`, with the link's place in the window), and `EngineSession.loadLink` follows it as if from its page, referrer and all.
+(`LinkTap`, with the link's place in the window), and `EngineSession.loadLink` follows it as if from its page, referrer and all, or from no website when there is no page to name: never as the user's own, which only `loadUrl` is.
 `BrowserEngine.setTrackingProtection`
 changes the running engine's content blocking live (and is remembered until the runtime
 starts); `AppContainer` follows the Tracking Protection, Dark web pages and link preview settings into the engine.
@@ -534,8 +538,19 @@ timeout or run them in the background.
 - `./scripts/dev.sh check`: brand validation, launcher icon drift check, the scripts' tests
   (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit tests
   and `assembleDevDebug`, and downloads what only release builds need, so that main's CI caches it
-  for them. **Must pass before you finish.**
-- `./scripts/dev.sh test` / `lint`: the unit tests or the linters alone.
+  for them. **It must pass on GitHub for your PR's latest commit before you finish**, which runs it on
+  every push. Do not run it here as a routine: use it only for a failure there that targeted tests do
+  not reproduce. (On trial since December 2026.)
+- **Before you push:** run the unit tests for what you changed (next), then
+  `./scripts/dev.sh format`. For a change to `scripts/`, run its tests directly:
+  `python3 -I -m unittest discover -s scripts/tests -p <file>`.
+- `./scripts/dev.sh test <class or module>...`: some unit tests, as in `test TabGroups
+  AddressResolverTest` or `test core/data`. A class goes by any part of its name, without the package
+  and in whatever module it is, and `.method` picks one test. Without names it runs every module's.
+  Further options go to Gradle.
+- `./scripts/dev.sh lint`: the linters alone.
+- `./scripts/dev.sh gradle <args>` neither queues nor waits for memory. Never run tests or builds with
+  it, nor with `./gradlew`: that is how the host runs out of memory.
 - `./scripts/dev.sh build [dev|preview|stable] [debug|release]`: assemble APKs.
 - `./scripts/dev.sh android`: build Fetch Dev (`devDebug`) for the connected device's ABI only
   (`-Pfetch.abi`), install it with `adb install -r --fastdeploy` (falling back to a full
@@ -563,6 +578,8 @@ timeout or run them in the background.
   - **While writing tests**, `--keep` leaves the emulator up for the next run (4 to 6 GB of memory);
     end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end it once it has
     been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
+  - **It builds first and then queues for the emulator**, and tests what it built: you can go on
+    changing and building the checkout meanwhile.
   - A failure leaves its screenshot, accessibility tree, browser state and logcat in
     `app/build/reports/e2e`.
 - Several headless emulators alongside Gradle daemons can OOM the 30 GiB host: check
@@ -609,15 +626,15 @@ timeout or run them in the background.
   failures with the label left in place. If a fix changes the approved functionality or
   design, return the PR to draft, remove the label and obtain renewed approval.
 - **Overnight pre-approval.** When the owner pre-approves epics for unattended work, run a
-  thorough `/code-review` of your PR and address valid findings (re-running
-  `./scripts/dev.sh check` after edits) before adding `merge on pass` yourself. Append the
+  thorough `/code-review` of your PR and address valid findings (with `check` passing on
+  GitHub after the last edit) before adding `merge on pass` yourself. Append the
   notable judgment calls you made to `docs/decisions/overnight-review.md` and summarize them
   in the PR body.
 - A PR does not have to be up to date with `main` to merge. Before merging, look at what
   reached `main` since the branch last included it (`git fetch origin main`, then
   `git diff --stat HEAD...origin/main`). If none of it touches your files or behavior,
   squash-merge as it is (`gh pr merge <number> --squash`; only squash merges are allowed).
-  Otherwise merge `main` into the branch, reconcile, run `check` and push.
+  Otherwise merge `main` into the branch, reconcile, run the tests of what both changed and push.
 - Continue through the squash-merge and verify the PR is merged, then fast-forward the
   primary checkout's `main` and remove the worktree. Opening a PR alone does not complete
   the task. Do not watch `main` CI afterwards, and do not fix a failure that comes from

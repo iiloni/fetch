@@ -28,7 +28,7 @@ You need JDK 21 and the Android SDK (platform `android-37.2`, build-tools 36.0.0
 
 ```bash
 ./scripts/dev.sh check     # brand and icon checks, ktlint, Android lint, unit tests, devDebug APK
-./scripts/dev.sh test      # unit tests of every module
+./scripts/dev.sh test      # unit tests of every module; `test TabGroups` for some classes, `test app` for a module
 ./scripts/dev.sh build     # assemble Fetch Dev (debug); `build stable release` for release APKs
 ./scripts/dev.sh android   # build Fetch Dev, install it on the device and open it
 ./scripts/dev.sh android --static  # the same with an optimized (R8) build, installed over the debug one
