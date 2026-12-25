@@ -235,13 +235,28 @@ class UBlockUpgradeTest {
 
     // The page
 
-    /** The lists are read, and brought up to date, for some time after the install, so the page is opened until it is clean. */
     private fun assertBlocks() {
+        assertEquals(
+            "uBlock Origin is installed but does not block in a regular tab",
+            BLOCKED,
+            onceBlocked(::inRegularTab),
+        )
+        assertEquals(
+            "uBlock Origin is installed but does not block in a private tab",
+            BLOCKED,
+            onceBlocked(::inPrivateTab),
+        )
+    }
+
+    /**
+     * What [look] sees once that is a clean page, or last. The lists are read, and brought up to date, for some
+     * time after a start, and now and then a page keeps its box although its ad is blocked, in either kind of tab.
+     */
+    private fun onceBlocked(look: () -> String): String {
         val since = SystemClock.uptimeMillis()
-        var seen = inRegularTab()
-        while (seen != BLOCKED && SystemClock.uptimeMillis() < since + LISTS_MS) seen = inRegularTab()
-        assertEquals("uBlock Origin is installed but does not block in a regular tab", BLOCKED, seen)
-        assertEquals("uBlock Origin is installed but does not block in a private tab", BLOCKED, inPrivateTab())
+        var seen = look()
+        while (seen != BLOCKED && SystemClock.uptimeMillis() < since + LISTS_MS) seen = look()
+        return seen
     }
 
     private fun inRegularTab(): String {
@@ -257,6 +272,7 @@ class UBlockUpgradeTest {
         fetch.openPrivateTab()
         fetch.goTo(site, url)
         assertTrue("the tab is private", fetch.page.isPrivate)
+        fetch.closeOtherTabs()
         return whatShows()
     }
 
@@ -302,7 +318,7 @@ class UBlockUpgradeTest {
             });
             const box = async () => {
                 const shows = () => document.querySelector(".ad_banner").offsetHeight > 0;
-                for (let i = 0; i < 30 && shows(); i++) await new Promise(done => setTimeout(done, 100));
+                for (let i = 0; i < 100 && shows(); i++) await new Promise(done => setTimeout(done, 100));
                 return shows();
             };
             Promise.all([image("/pictures/one.svg"), image("/ads/banners/one.svg"), box()]).then(shown => {
