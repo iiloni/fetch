@@ -12,6 +12,9 @@ import org.json.JSONObject
  * GeckoView only gives and takes a state whole and serialized. Gecko makes every entry anew as it restores one
  * (`SessionHistory.sys.mjs`), so entries may come from two sessions, as long as none passes for one of the other's:
  * it takes entries with the same `docIdentifier` for one document, and ones with the same `ID` for one frame.
+ *
+ * The page [earlier] was at comes back at its top: how far it was scrolled is only known apart from its entry, and Gecko
+ * takes that for the page a session is restored at alone.
  */
 internal fun joinHistories(
     earlier: String,
@@ -26,7 +29,6 @@ internal fun joinHistories(
         if (first.isEmpty() || last == null || last.length() == 0) {
             null
         } else {
-            keepScroll(first.last(), before.optJSONObject(SCROLL_DATA))
             for (name in listOf(DOCUMENT, FRAME)) {
                 last.objects().renumber(name, from = first.maxOf { it.highest(name) } + 1)
             }
@@ -43,15 +45,6 @@ private fun JSONObject.entriesToCurrent(): List<JSONObject> {
     val history = optJSONObject(HISTORY) ?: return emptyList()
     val entries = history.optJSONArray(ENTRIES)?.objects().orEmpty()
     return entries.take(history.optInt(INDEX, entries.size))
-}
-
-/** Where the page a session is at is scrolled to is kept apart from its entry, which has that only once it is left. */
-private fun keepScroll(
-    entry: JSONObject,
-    scrollData: JSONObject?,
-) {
-    val scroll = scrollData?.optString(SCROLL).orEmpty()
-    if (scroll.isNotEmpty() && !entry.optBoolean("scrollRestorationIsManual")) entry.put(SCROLL, scroll)
 }
 
 private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull(::optJSONObject)
@@ -76,7 +69,5 @@ private fun List<JSONObject>.renumber(
 private const val HISTORY = "history"
 private const val ENTRIES = "entries"
 private const val INDEX = "index"
-private const val SCROLL_DATA = "scrolldata"
-private const val SCROLL = "scroll"
 private const val DOCUMENT = "docIdentifier"
 private const val FRAME = "ID"

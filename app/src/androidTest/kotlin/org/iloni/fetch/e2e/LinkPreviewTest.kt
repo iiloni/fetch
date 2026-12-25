@@ -1,11 +1,13 @@
 package org.iloni.fetch.e2e
 
+import android.content.ComponentCallbacks2
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -55,6 +57,72 @@ class LinkPreviewTest {
         assertSame(session, fetch.session)
         assertEquals("nothing loads again", 1, site.requestsFor("/next").size)
         fetch.awaitPageShows(GREEN)
+    }
+
+    /** Only the engine can say whether the histories of two sessions really work as one ([suspended][suspendBehindAnother]). */
+    @Test
+    fun aPreviewReplacesThePageAndBackReturnsToIt() {
+        val next = next(body = "In its place")
+        fetch.open(site.page("/start", "Start", "Where it began"))
+        val first =
+            site.page("/", "First", "<a class='all' href='/next'>Next</a>", style = "$STYLE body { height: 9000px }")
+        fetch.goTo(site, first)
+        val page = fetch.session
+        previewsAreOn()
+        runBlocking { fetch.container.settings.setPreviewExpansion(PreviewExpansion.CurrentTab) }
+        fetch.dragPage(from = 0.8f, to = 0.65f)
+        val at = settledScroll()
+        assertTrue("it is scrolled: $at", at > 0)
+
+        fun replace() {
+            tap()
+            fetch.awaitPageShows(GREEN)
+            fetch.tap(fetch.described(R.string.peek_current_tab))
+            fetch.awaitPage(next)
+            fetch.awaitPageShows(GREEN)
+        }
+        val asked = site.requestsFor("/").size
+        val tabs = openTabs()
+        replace()
+        assertEquals("the same tab", tabs, openTabs())
+        fetch.goBack()
+        fetch.await("the page is back") { fetch.page.title == "First" }
+        assertSame("the very same", page, fetch.session)
+        assertEquals(at, fetch.scrollY)
+        assertEquals("it never loaded again", asked, site.requestsFor("/").size)
+
+        replace()
+        suspendBehindAnother()
+        fetch.awaitPage(next)
+        fetch.awaitPageShows(GREEN)
+        fetch.goBack()
+        fetch.await("the page is back") { fetch.page.title == "First" }
+        fetch.goBack()
+        fetch.await("with what was before it") { fetch.page.title == "Start" }
+    }
+
+    private fun openTabs() =
+        fetch.container.browser.tabs.value.tabs
+            .map { it.id }
+
+    /** Has the active tab suspended, by its state alone, and shows it again. */
+    private fun suspendBehindAnother() {
+        val browser = fetch.container.browser
+        val own = checkNotNull(browser.tabs.value.activeTabId)
+        val session = fetch.session
+        fetch.open(site.page("/other", "Other", "Another tab"))
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            browser.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        }
+        fetch.await("the tab is suspended") { browser.pageOf(own) == null }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { browser.selectTab(own) }
+        fetch.await("it has another session") { fetch.session != null && fetch.session !== session }
+    }
+
+    private fun settledScroll(): Int {
+        var last = -1
+        fetch.await("the page is at rest") { fetch.scrollY.let { at -> (at == last).also { last = at } } }
+        return last
     }
 
     /**

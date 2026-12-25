@@ -90,8 +90,8 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.PeekPlace
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
@@ -865,7 +865,7 @@ fun BrowserScreen(
     // A preview's new tab is seen to join the others once the bar is there: until then it has them as they were.
     var newcomer by remember { mutableStateOf<String?>(null) }
     val barTabs =
-        tabs.find(newcomer)?.let { tab ->
+        newcomer?.let(tabs::find)?.let { tab ->
             stripTabs.filter { it.id != tab.id }.map { if (it.id == tab.parentId) it.copy(isActive = true) else it }
         } ?: stripTabs
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }

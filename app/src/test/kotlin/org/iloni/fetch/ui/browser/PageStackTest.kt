@@ -5,8 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

@@ -194,7 +194,10 @@ class ReplacedPageTest {
             val (one, _) = open("one")
             replace()
             settle()
-            val saved = savedTabs.tabs.single { it.id == one }.sessionStateJson!!
+            val saved =
+                savedTabs.state.value
+                    .single { it.id == one }
+                    .sessionStateJson!!
             val restored = engine.createSession(isPrivate = false, desktopMode = false)
             assertTrue(restored.restoreState(saved))
             assertEquals("https://link.example/", restored.state.value.url)

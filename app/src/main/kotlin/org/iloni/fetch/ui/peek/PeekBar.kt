@@ -158,7 +158,15 @@ private fun DrawScope.drawMorph(
             site.alpha = 1f - change
             val from =
                 at?.minus(shell.topLeft)
-                    ?: Offset(if (fromRight) size.width / 2 + site.size.width / 2 else size.width / 2 - site.size.width / 2, center.y)
+                    ?: Offset(
+                        if (fromRight) {
+                            size.width / 2 + site.size.width / 2
+                        } else {
+                            size.width / 2 -
+                                site.size.width / 2
+                        },
+                        center.y,
+                    )
             drawFrom(site, from, lerp(1f, 1f / labelScale, progress), fromRight)
         }
     }

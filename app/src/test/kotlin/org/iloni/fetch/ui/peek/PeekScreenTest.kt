@@ -9,12 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -27,19 +30,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.longClick
-import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
-import org.iloni.fetch.ui.bar.BAR_TAG
-import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
-import org.iloni.fetch.core.data.settings.UrlPillSide
-import org.iloni.fetch.core.data.settings.PreviewExpansion
-import org.iloni.fetch.core.data.settings.ExpandedBarStyle
-import org.iloni.fetch.core.data.settings.CompactBarStyle
-import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.core.data.settings.CompactBarStyle
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PageHold
@@ -51,7 +48,10 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -538,7 +538,8 @@ class PeekScreenTest {
         compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(600)
         compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals("Replaced current tab")
-        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { up() }
+        // The button is on its way out by now.
+        compose.onRoot().performTouchInput { up() }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertFalse(exists(HOLD_TOOLTIP_TAG))

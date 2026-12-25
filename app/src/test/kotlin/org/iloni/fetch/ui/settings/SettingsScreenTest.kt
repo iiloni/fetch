@@ -64,9 +64,9 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
-import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.SideSwipe

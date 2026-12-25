@@ -853,6 +853,7 @@ class BrowserController(
     ) {
         val left = live.remove(tab.id)
         adopt(tab, session)
+        forgetPicture(tab)
         if (left != null) {
             session.setHistoryBefore(left.session)
             live.getValue(tab.id).before = PageBefore(tab, left).also { putAside(tab.id, it) }
@@ -867,6 +868,11 @@ class BrowserController(
             tabChanged(tab.id)
         }
         syncActiveSession()
+    }
+
+    /** The picture of [tab] is of a page it no longer shows, and nothing for another one to wait behind. */
+    private fun forgetPicture(tab: TabModel) {
+        if (tab.isPrivate) thumbnails.clearPrivate(listOf(tab.id)) else scope.launch { thumbnails.remove(tab.id) }
     }
 
     /** The page [before] is silent and hidden from now on, though still open: a tab has one of those at most. */
@@ -926,9 +932,8 @@ class BrowserController(
             val session = engine.createSession(tab.isPrivate, desktopModeFor(tab.isPrivate, siteOrigin(before.tab.url)))
             adopt(tab, session)
             before.state?.let(session::restore)
-            // It loads again, and not behind a picture of the page the user is leaving.
-            if (tab.isPrivate) thumbnails.clearPrivate(listOf(tab.id)) else scope.launch { thumbnails.remove(tab.id) }
         }
+        forgetPicture(tab)
         mutableTabs.update { state ->
             state.updating(tab.id) {
                 it.copy(
@@ -1432,11 +1437,7 @@ class BrowserController(
         privateSnapshots.remove(tab.id)
         visits.remove(tab.id)
         leaveScreen(tab.id)
-        if (tab.isPrivate) {
-            thumbnails.clearPrivate(listOf(tab.id))
-        } else {
-            scope.launch { thumbnails.remove(tab.id) }
-        }
+        forgetPicture(tab)
     }
 
     private fun close(liveTab: LiveTab) {

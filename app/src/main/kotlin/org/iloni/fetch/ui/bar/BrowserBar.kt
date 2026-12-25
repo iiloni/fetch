@@ -1,6 +1,5 @@
 package org.iloni.fetch.ui.bar
 
-import androidx.compose.animation.core.snap
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -11,6 +10,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -75,6 +75,7 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
@@ -760,7 +761,7 @@ fun BrowserBar(
                     } else {
                         null
                     }
-                val onAddress = if (anchor != null && resting) Modifier.carriedApart(anchor) else Modifier
+                val carries = anchor.takeIf { resting }
                 // On its way out it keeps the buttons it had: what comes in may have others.
                 val (inRow, yielding) =
                     rememberLast((rowButtons to room.yielding).takeIf { resting }) ?: (rowButtons to room.yielding)
@@ -808,7 +809,7 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
-                                    onAddress = onAddress,
+                                    anchor = carries,
                                 )
                             }
                         }
@@ -848,7 +849,7 @@ fun BrowserBar(
                                     enabled = resting,
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
-                                    onAddress = onAddress,
+                                    anchor = carries,
                                 )
                             }
                         }
@@ -874,7 +875,7 @@ fun BrowserBar(
                                 enabled = resting,
                                 onMenuPlace = onMenuPlace,
                                 onMorePlace = onMorePlace,
-                                onAddress = onAddress,
+                                anchor = carries,
                                 modifier =
                                     Modifier.width(
                                         if (target ==
@@ -1048,8 +1049,8 @@ private fun BrowsingPill(
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     /** Likewise the button for more to do with the selected text. */
     onMorePlace: ((LayoutCoordinates) -> Unit)?,
-    /** Goes on the page's address itself. */
-    onAddress: Modifier,
+    /** Follows the page's address; null on its way out. */
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.height(FetchTheme.spacing.pillHeight)) {
@@ -1072,7 +1073,7 @@ private fun BrowsingPill(
             enabled,
             onMenuPlace,
             onMorePlace,
-            onAddress,
+            anchor,
             Modifier.fillMaxSize().padding(FetchTheme.spacing.pillInset),
         )
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
@@ -1172,8 +1173,8 @@ private fun BrowsingRow(
     onMenuPlace: ((LayoutCoordinates) -> Unit)?,
     /** Likewise the button for more to do with the selected text. */
     onMorePlace: ((LayoutCoordinates) -> Unit)?,
-    /** Goes on the page's address itself. */
-    onAddress: Modifier,
+    /** Follows the page's address; null on its way out. */
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     val motion = FetchTheme.motion
@@ -1221,7 +1222,7 @@ private fun BrowsingRow(
                             hold = gestures.holdAddress.takeIf { live },
                             doubleTap = gestures.doubleTapAddress.takeIf { live },
                             tabActions = tabActions,
-                            onAddress = onAddress,
+                            anchor = anchor,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -1390,7 +1391,7 @@ private fun AddressButton(
     hold: GestureAction?,
     doubleTap: GestureAction?,
     tabActions: List<CustomAccessibilityAction>,
-    onAddress: Modifier,
+    anchor: BarAnchor?,
     modifier: Modifier = Modifier,
 ) {
     val inset = FetchTheme.spacing.md
@@ -1419,7 +1420,10 @@ private fun AddressButton(
                         },
                     onClick = onClick,
                 ).testTag(ADDRESS_TAG),
-    ) { Address(it, Modifier.padding(horizontal = inset).then(if (it === page) onAddress else Modifier)) }
+    ) {
+        val place = Modifier.padding(horizontal = inset)
+        Address(it, if (anchor != null && it === page) place.carriedApart(anchor) else place)
+    }
 }
 
 @Composable

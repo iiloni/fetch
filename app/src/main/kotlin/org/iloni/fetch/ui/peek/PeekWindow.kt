@@ -59,10 +59,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -83,8 +83,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -407,7 +407,15 @@ private fun PeekContent(
                 PeekPage(peek, page, isDrawn, window, ground, backend, isOpen, dismiss, density)
             }
         }
-        if (window.isFilling) KeptPage(window, picture, ground, corner ?: 0f, Modifier.fetchGlassSource(FetchTheme.glass))
+        if (window.isFilling) {
+            KeptPage(
+                window,
+                picture,
+                ground,
+                corner ?: 0f,
+                Modifier.fetchGlassSource(FetchTheme.glass),
+            )
+        }
         PeekControls(
             peek = peek,
             page = page,

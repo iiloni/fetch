@@ -335,7 +335,7 @@ A **peek preview** shows where a link leads without leaving the page:
   - **Replacing** keeps the tab, with its place, group and pane. Back returns to the page the link was in, as it was, and
     Forward does not lead to the preview's page again **(default)**. That page stays open out of sight, as a tab behind would, one to a
     tab; when memory is short, it plays or records something, or the tab is closed for good, only its history is kept, and it loads again when gone back to. Both pages
-    are in the tab's own history once it has been suspended or restored.
+    are in the tab's own history once it has been suspended or restored, and that page then comes back at its top.
 - Close, a tap outside, Back, a drag on its controls in any direction or a pull on the page at its top dismisses
   it. The window follows the finger, and springs back if it is let go early. A dismissed preview is in no tab
   and not in History. The site itself has been visited, though:
