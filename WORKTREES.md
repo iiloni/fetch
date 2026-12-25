@@ -82,7 +82,8 @@ install nor an `android --watch` session left open keeps other runs waiting.
    the checkout. From here on it tests those APKs, whatever is changed or built in the checkout.
    Only another `e2e` in the same checkout waits until this one is over.
 3. **Emulator.** It waits for its turn with the one emulator a host may run (below), then for 9 GB: the
-   7 GB an emulator comes to in a long run, and a margin. It holds the turn to boot, install and test.
+   7 GB an emulator comes to in a long run, and a margin, or half of the memory on a smaller machine.
+   It holds the turn to boot, install and test.
 
 An emulator cannot take over a daemon's memory. One that waits therefore also has idle daemons of
 Fetch stopped that fit, the largest first and with the same care as above, once every run in a slot

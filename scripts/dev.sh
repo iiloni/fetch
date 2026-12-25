@@ -755,8 +755,8 @@ tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITH
 nobody queues, its emulator is installed and boots while the app builds.
 Before they join the queue they wait, for up to an hour, until there is memory for a build: 11 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
-available. An emulator waits for 9 GB of its own. FETCH_BUILD_MEMORY_MB sets another amount for
-builds, and 0 turns both off.
+available. An emulator waits for 9 GB of its own, or that half. FETCH_BUILD_MEMORY_MB sets another
+amount for builds, and 0 turns both off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS

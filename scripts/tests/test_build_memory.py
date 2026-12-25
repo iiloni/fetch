@@ -305,6 +305,9 @@ class BuildMemoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
         self.machine.set_available(7.9)
         self.assertEqual(self.run_main("check", "check")[0], memory.NOT_ENOUGH)
+        # Nor does an emulator wait for more.
+        self.machine.set_available(8.1)
+        self.assertEqual(self.wait_for_emulator(self.slot()), (True, ""))
 
     def test_a_machine_that_does_not_tell_its_memory_has_enough(self):
         (self.machine.proc / "meminfo").unlink()

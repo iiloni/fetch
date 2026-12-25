@@ -46,11 +46,11 @@ GRADLE_HOME = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle"
 # a margin for everything else on the machine.
 NEED_MB = 11 * 1024
 RUN_MB = 7 * 1024
-# A smaller machine never has that much. Its builds make do with half of it, as they did before.
-MAX_SHARE = 0.5
-# The same for an emulator, on a machine of any size.
+# The same for an emulator, which grows for as long as its run tests.
 EMULATOR_NEED_MB = 9 * 1024
 EMULATOR_MB = 7 * 1024
+# A smaller machine never has that much. Its builds and emulators make do with half of it.
+MAX_SHARE = 0.5
 
 # Seconds.
 POLL = 2 * e2e.LOOK
@@ -371,6 +371,11 @@ def gb(megabytes: float) -> str:
     return f"{megabytes / 1024:.1f}"
 
 
+def at_most_a_share(need: int) -> int:
+    total = e2e.memory_mb("meminfo", "MemTotal")
+    return need if total is None else min(need, int(total * MAX_SHARE))
+
+
 def needed() -> int:
     """What a build needs."""
     chosen = os.environ.get("FETCH_BUILD_MEMORY_MB")
@@ -378,8 +383,7 @@ def needed() -> int:
         if not re.fullmatch(r"\d+", chosen):
             raise e2e.Failure("FETCH_BUILD_MEMORY_MB must be a number of megabytes; 0 turns the check off.")
         return int(chosen)
-    total = e2e.memory_mb("meminfo", "MemTotal")
-    return NEED_MB if total is None else min(NEED_MB, int(total * MAX_SHARE))
+    return at_most_a_share(NEED_MB)
 
 
 def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = False) -> Count:
@@ -419,7 +423,7 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         have -= still
         lines.append(f"  - {gb(still)} GB may yet go to {emulator}")
     if for_emulator:
-        return Count(EMULATOR_NEED_MB, have, lines)
+        return Count(at_most_a_share(EMULATOR_NEED_MB), have, lines)
     own = idle.pop(0) if idle else None
     # Nor does one that something is connected to now.
     kotlin = [process for process in kotlin if not is_connected(process.pid)]
