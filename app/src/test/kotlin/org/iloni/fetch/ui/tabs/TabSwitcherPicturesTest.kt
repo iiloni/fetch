@@ -1,8 +1,10 @@
 package org.iloni.fetch.ui.tabs
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +32,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.BrowsingMode
+import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
@@ -38,7 +41,10 @@ import org.iloni.fetch.browser.grouping
 import org.iloni.fetch.browser.removingFromGroups
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.testing.solidIcon
 import org.iloni.fetch.testing.temporaryDirectory
+import org.iloni.fetch.ui.FAVICON_TAG
+import org.iloni.fetch.ui.LocalFavicons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +65,8 @@ class TabSwitcherPicturesTest {
 
     private val files = HeldFiles()
     private val store = TabThumbnailStore(temporaryDirectory(), io = files)
+    private val faviconFiles = temporaryDirectory()
+    private val favicons = FaviconStore(faviconFiles, io = files)
     private var open by mutableStateOf(true)
     private var tabs by mutableStateOf(state(3))
 
@@ -75,29 +83,31 @@ class TabSwitcherPicturesTest {
         val pictures = store.asTabPictures()
         compose.setContent {
             FetchTheme {
-                key(visit) {
-                    TabSwitcherHost(
-                        modifier = Modifier.height(height),
-                        open = open,
-                        tabs = tabs,
-                        showingPrivate = false,
-                        callbacks =
-                            TabSwitcherCallbacks(
-                                onSelect = {},
-                                onClose = { ids ->
-                                    tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
-                                },
-                                onNewTab = { _, _ -> },
-                                onShowPrivate = {},
-                                onDismiss = { open = false },
-                                onToggleGroup = { id ->
-                                    tabs = tabs.changingGroup(id) { it.copy(isCollapsed = !it.isCollapsed) }!!
-                                },
-                            ),
-                        title = { it.title },
-                        host = { HOST },
-                        pictures = pictures,
-                    )
+                CompositionLocalProvider(LocalFavicons provides favicons) {
+                    key(visit) {
+                        TabSwitcherHost(
+                            modifier = Modifier.height(height),
+                            open = open,
+                            tabs = tabs,
+                            showingPrivate = false,
+                            callbacks =
+                                TabSwitcherCallbacks(
+                                    onSelect = {},
+                                    onClose = { ids ->
+                                        tabs = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in ids })
+                                    },
+                                    onNewTab = { _, _ -> },
+                                    onShowPrivate = {},
+                                    onDismiss = { open = false },
+                                    onToggleGroup = { id ->
+                                        tabs = tabs.changingGroup(id) { it.copy(isCollapsed = !it.isCollapsed) }!!
+                                    },
+                                ),
+                            title = { it.title },
+                            host = { HOST },
+                            pictures = pictures,
+                        )
+                    }
                 }
             }
         }
@@ -239,6 +249,36 @@ class TabSwitcherPicturesTest {
     }
 
     @Test
+    fun composedAnewAfterAndroidAskedForMemoryTheHeadersShowNoInitials() {
+        runBlocking { favicons.save("https://$HOST/", isPrivate = false, solidIcon(Color.RED)) }
+        show(4)
+        assertEquals(4, tagged(FAVICON_TAG))
+        favicons.trimMemory()
+        visit++
+        repeat(FRAMES) { frame ->
+            frames(1)
+            assertEquals("initials in frame $frame", 0, tagged(TAB_CARD_MONOGRAM_TAG))
+        }
+        files.held = false
+        frames(3)
+        assertEquals(4, tagged(FAVICON_TAG))
+        assertEquals(0, tagged(TAB_CARD_MONOGRAM_TAG))
+    }
+
+    @Test
+    fun aSiteWhoseIconIsGoneHasItsInitial() {
+        runBlocking { favicons.save("https://$HOST/", isPrivate = false, solidIcon(Color.RED)) }
+        show(4)
+        faviconFiles.listFiles()!!.forEach { it.delete() }
+        favicons.trimMemory()
+        visit++
+        frames(3)
+        files.held = false
+        frames(3)
+        assertEquals(4, tagged(TAB_CARD_MONOGRAM_TAG))
+    }
+
+    @Test
     fun aTabWithoutAPictureStillShowsItsStandIn() {
         show(3, withPictures = false)
         frames(1)
@@ -256,11 +296,10 @@ class TabSwitcherPicturesTest {
 
     private fun standIns() = inGrid(HOST).fetchSemanticsNodes().size
 
-    private fun shownPictures() =
-        compose
-            .onAllNodes(hasTestTag(TAB_PICTURE_TAG), useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .size
+    private fun shownPictures() = tagged(TAB_PICTURE_TAG)
+
+    private fun tagged(tag: String) =
+        compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size
 
     /** Those on their way out too, which are out of the merged tree. */
     private fun inGrid(text: String) =

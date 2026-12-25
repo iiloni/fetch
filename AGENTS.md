@@ -345,7 +345,8 @@ lists and clears what sites keep, joining the engine's `SiteDataStore` with the 
 settings, and reloads the page a clear was asked from. Nothing of a private tab is written to disk. Site icons
 (`FaviconStore`, one per origin, from each session's `favicon`) are PNG files under
 `cacheDir/favicons` for regular tabs (at most 500, the least recently used going first) with a
-bounded memory cache over them, and memory only for private tabs until the last one closes;
+bounded memory cache over them (`isAwaited`: one that only has to be read back, for which the switcher's cards leave the plate empty
+rather than show the initial), and memory only for private tabs until the last one closes;
 clearing browsing data clears them but for open regular tabs' sites, and pinned shortcuts' outlast both. `ui/Favicons.kt` draws them
 on an `iconPlate` (`rememberFavicon`, `FaviconPlate`, over `LocalFavicons`), read off the main
 thread, in the strip, the switcher, Bookmarks and History, each falling back to the monogram.

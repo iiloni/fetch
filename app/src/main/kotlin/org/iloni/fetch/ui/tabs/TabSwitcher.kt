@@ -91,6 +91,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.TabGroup
+import org.iloni.fetch.core.data.sites.siteOrigin
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -105,7 +106,7 @@ import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
-import org.iloni.fetch.ui.rememberFavicon
+import org.iloni.fetch.ui.rememberSiteIcon
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -635,7 +636,10 @@ private fun rememberTabPicture(
     }
 }
 
-/** The site's icon, or a disc with its host's initial while there is none, [size] across. */
+/**
+ * The site's icon, or a disc with its host's initial while there is none, [size] across. One still being read
+ * has its empty plate until then, rather than a glimpse of the initial.
+ */
 @Composable
 private fun SiteIcon(
     card: TabCard,
@@ -643,9 +647,9 @@ private fun SiteIcon(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val icon = rememberFavicon(card.url, isPrivate)
-    if (icon != null) {
-        FaviconPlate(icon = icon, size = size, modifier = modifier, ring = FetchTheme.colors.border)
+    val icon = rememberSiteIcon(remember(card.url) { listOfNotNull(siteOrigin(card.url)) }, isPrivate)
+    if (icon.image != null || icon.isAwaited) {
+        FaviconPlate(icon = icon.image, size = size, modifier = modifier, ring = FetchTheme.colors.border)
         return
     }
     val colors = FetchTheme.colors
