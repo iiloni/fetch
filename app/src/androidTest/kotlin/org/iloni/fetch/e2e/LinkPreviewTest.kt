@@ -16,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 
 /** What a tap on a page does while links open in a preview, which only the engine's own pages can show. */
 @RunWith(AndroidJUnit4::class)
@@ -57,6 +58,31 @@ class LinkPreviewTest {
         assertSame(session, fetch.session)
         assertEquals("nothing loads again", 1, site.requestsFor("/next").size)
         fetch.awaitPageShows(GREEN)
+    }
+
+    /** `localhost` and `127.0.0.1` are the same server and two sites. */
+    @Test
+    fun aPreviewIsAtItsPageUntilAnotherIsThere() {
+        val never = CountDownLatch(1)
+        site.serve("/hang") {
+            never.await()
+            FixtureSite.Response()
+        }
+        val elsewhere = site.url("/hang").replace("localhost", "127.0.0.1")
+        val next = next(body = "Next<script>setTimeout(() => { location = '$elsewhere' }, 1000)</script>")
+        open("<a class='all' href='/next'>Next</a>")
+        previewsAreOn()
+        tap()
+        fetch.await("the link is asked for") { site.requestsFor("/next").isNotEmpty() }
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        fetch.await("the preview's page has set off") { site.requestsFor("/hang").isNotEmpty() }
+        fetch.staysTrue("the preview has its page's address", 2_000) { !fetch.shows(fetch.labelled("127.0.0.1")) }
+        fetch.awaitPageShows(GREEN)
+        assertEquals(
+            next,
+            checkNotNull(peek)
+                .session.state.value.url,
+        )
     }
 
     /** Only the engine can say whether the histories of two sessions really work as one ([suspended][suspendBehindAnother]). */

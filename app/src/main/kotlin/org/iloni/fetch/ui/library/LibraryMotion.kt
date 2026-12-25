@@ -15,7 +15,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -133,6 +135,22 @@ internal fun FetchMotion.unfoldBelow(): EnterTransition =
 
 internal fun FetchMotion.foldUp(): ExitTransition =
     fadeOut(quick()).let { if (reducedMotion) it else it + shrinkVertically(pane<IntSize>()) }
+
+/** A bar coming up at the foot of a sheet, and going down again. */
+internal fun FetchMotion.riseIn(): EnterTransition =
+    fadeIn(
+        quick(),
+    ).let { if (reducedMotion) it else it + slideInVertically(pane<IntOffset>()) { height -> height / 2 } }
+
+internal fun FetchMotion.sinkOut(): ExitTransition =
+    fadeOut(quick()).let {
+        if (reducedMotion) {
+            it
+        } else {
+            it +
+                slideOutVertically(pane<IntOffset>()) { height -> height / 2 }
+        }
+    }
 
 /**
  * How a list's rows come, go and make room: critically damped, as tiles that overshot would run into

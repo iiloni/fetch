@@ -773,7 +773,7 @@ class BrowserController(
 
     /** The session to follow a link to [url] from here in, while it shows a page the link may count as one of. */
     private fun LinkSource.sessionFor(url: String): EngineSession? =
-        live[tabId]?.session?.takeIf { isStillAt(it.state.value.url, url) }
+        live[tabId]?.session?.takeIf { it.state.value.hasPage && isStillAt(it.state.value.url, url) }
 
     /** The user tapped [tap] in [tabId]'s page, which has left it to Fetch. */
     private fun onLinkTapped(
@@ -1360,6 +1360,10 @@ class BrowserController(
         if (before.url != page.url || before.title != page.title) {
             mutableTabs.update { state -> state.updating(tabId) { it.copy(url = page.url, title = page.title) } }
             if (!isPrivate) tabChanged(tabId)
+            // Its picture is of a page that is gone, and must not stand for one that is still to come.
+            if (before.url != page.url && !page.hasPage) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { thumbnails.remove(tabId) }
+            }
         }
         if (isPrivate) return
         val visit = visits[tabId]
@@ -2047,6 +2051,11 @@ class BrowserController(
         val tab = mutableTabs.value.find(tabId) ?: closedTab(tabId)?.tab ?: return false
         if ((live[tabId] ?: closedTab(tabId)?.live)?.session !== session) return false
         thumbnails.save(tabId, tab.isPrivate, picture)
+        // The page went while its picture was taken, and with it the picture that was there.
+        if (!session.state.value.hasPage) {
+            thumbnails.remove(tabId)
+            return false
+        }
         if (mutableTabs.value.find(tabId) == null && closedTab(tabId)?.isOffered != true) {
             thumbnails.remove(tabId)
             return false

@@ -47,7 +47,7 @@ images also say what GeckoView cannot tell.
 ## Where a page's link loads
 
 - `BrowserController` loads a page's link as one from that page. `TabModel.link` is its `LinkSource`, which says whether the tab
-  it was in still shows its page. It is null for an address of the user's own.
+  it was in still shows its page (`EngineSessionState.hasPage`). It is null for an address of the user's own.
 - A link that asks for a new tab comes with a session of the engine's (`EngineEvent.OpenInNewTab.session`), which the controller makes
   a tab's or closes. See [tabs.md](tabs.md) for windows that close themselves, and [engine.md](engine.md) for how they open.
 

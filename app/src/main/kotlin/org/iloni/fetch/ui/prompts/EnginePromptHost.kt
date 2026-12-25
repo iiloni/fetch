@@ -117,10 +117,10 @@ private inline fun launchOrDismiss(
     }
 }
 
-/** "example.com says", from the address the user sees; never text the page chose. */
+/** "example.com says", from the address of the page that asks; never text the page chose. */
 @Composable
 private fun siteHeading(state: EngineSessionState): String {
-    val host = state.url.takeUnless { state.isBlank }?.let { it.toUri().host }
+    val host = state.url.takeIf { state.hasPage }?.let { it.toUri().host }
     return if (host.isNullOrEmpty()) {
         stringResource(
             R.string.prompt_page_says,

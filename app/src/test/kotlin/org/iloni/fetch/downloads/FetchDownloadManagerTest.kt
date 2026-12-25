@@ -290,7 +290,7 @@ class FetchDownloadManagerTest {
                 val done = manager.await { it.status == DownloadStatus.Completed }
 
                 assertEquals(5L, done.totalBytes)
-                manager.remove(done)
+                manager.delete(listOf(done))
                 manager.items.first { it.isEmpty() }
             }
         }
@@ -472,19 +472,22 @@ class FetchDownloadManagerTest {
         }
 
     @Test
-    fun removingAnUnfinishedDownloadCancelsIt() =
+    fun anUnfinishedDownloadIsNotDeletedNorOneThatHasFinishedSinceTheUserLooked() =
         whileArriving { manager ->
             val body = ArrivingBody()
-            manager.request(pdf.copy(body = body, skipConfirmation = true))
+            manager.request(pdf.copy(contentLength = 4, body = body, skipConfirmation = true))
             body.send("half")
-            val item = manager.await { it.bytesSoFar == 4L }
+            val running = manager.await { it.bytesSoFar == 4L }
+            assertEquals(1, manager.delete(listOf(running)).kept.size)
 
-            manager.remove(item)
-            manager.items.first { it.isEmpty() }
-
-            assertTrue(body.isClosed)
-            assertTrue(storage.files.isEmpty())
             body.end()
+            manager.await { it.status == DownloadStatus.Completed }
+
+            // They were asked about neither.
+            assertEquals(1, manager.delete(listOf(running)).kept.size)
+            assertEquals(1, manager.delete(listOf(running.copy(status = DownloadStatus.Failed))).kept.size)
+            assertEquals("half", file.bytes.toString())
+            assertEquals(DownloadStatus.Completed, record.status)
         }
 
     @Test
@@ -498,24 +501,218 @@ class FetchDownloadManagerTest {
             manager.await { it.status == DownloadStatus.Completed }
 
             manager.cancel(shown)
-            manager.remove(shown)
-            manager.items.first { it.isEmpty() }
 
             assertEquals("all", file.bytes.toString())
+            assertEquals(DownloadStatus.Completed, record.status)
+        }
+
+    // Deleting
+
+    /** Downloads [names], and has another file in the folder that is none of them. */
+    private suspend fun TestScope.saved(
+        manager: FetchDownloadManager,
+        vararg names: String,
+        isPrivate: Boolean = false,
+    ): List<DownloadItem> {
+        names.forEach { name ->
+            manager.request(
+                pdf.copy(fileName = name, body = TestBody(CONTENT), isPrivate = isPrivate, skipConfirmation = true),
+            )
+            advanceUntilIdle()
+        }
+        return names.map { name -> manager.items.first().single { it.fileName == name } }
+    }
+
+    private val savedNames get() =
+        storage.files.values
+            .map { it.name }
+            .sorted()
+
+    @Test
+    fun deletingADownloadDeletesItsFileAndNoOther() =
+        runTest {
+            storage.add("a.pdf", "another app's", isPending = false)
+            val manager = manager()
+            val deleted = mutableListOf<DownloadItem>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { manager.deleted.toList(deleted) }
+            for (isPrivate in listOf(false, true)) {
+                val (a, _) = saved(manager, "a.pdf", "b.pdf", isPrivate = isPrivate)
+
+                assertEquals(DeletionResult(), manager.delete(listOf(a)))
+
+                assertEquals(listOf("b.pdf"), manager.items.first().map { it.fileName })
+                assertNull(storage.files[Uri.parse(a.destinationUri)])
+                assertEquals(listOf("a.pdf", "b.pdf"), savedNames)
+                assertEquals(a.id, deleted.last().id)
+                manager.delete(manager.items.first())
+            }
         }
 
     @Test
-    fun removingAFinishedDownloadForgetsItButKeepsTheFile() =
+    fun anEntryWithoutAFileOnlyGoesItself() =
+        runTest {
+            seed(DownloadStatus.Failed)
+            seed(DownloadStatus.Cancelled)
+            val manager = manager()
+            advanceUntilIdle()
+            saved(manager, "a.pdf")
+
+            val result = manager.delete(manager.items.first().filter { !it.hasFile })
+
+            assertEquals(DeletionResult(), result)
+            assertEquals(listOf("a.pdf"), manager.items.first().map { it.fileName })
+            assertEquals(listOf("a.pdf"), savedNames)
+        }
+
+    @Test
+    fun aFileAlreadyGoneIsSaidToBeAndItsEntryGoes() =
         runTest {
             val manager = manager()
-            manager.request(pdf.copy(skipConfirmation = true))
+            val (a, b) = saved(manager, "a.pdf", "b.pdf")
+            storage.files.remove(Uri.parse(a.destinationUri))
+
+            val result = manager.delete(listOf(a, b))
+
+            assertEquals(listOf(a.id), result.missing.map { it.id })
+            assertTrue(result.kept.isEmpty())
+            assertTrue(manager.items.first().isEmpty())
+        }
+
+    @Test
+    fun aFileThatCannotBeDeletedKeepsItsEntry() =
+        runTest {
+            val manager = manager()
+            val items = saved(manager, "a.pdf", "b.pdf")
+            storage.refuseToDelete = SecurityException("not Fetch's")
+
+            val result = manager.delete(items)
+
+            assertEquals(items.map { it.id }, result.kept.map { it.id })
+            assertEquals(2, manager.items.first().size)
+            assertEquals(2, errors.size)
+            assertEquals(listOf("a.pdf", "b.pdf"), savedNames)
+        }
+
+    @Test
+    fun anEntryThatCannotBeTakenOffTheListIsSaidToStay() =
+        runTest {
+            val manager = manager()
+            val items = saved(manager, "a.pdf")
+            repository.refuseToDelete = IOException("No space left on device")
+
+            val result = manager.delete(items)
+
+            assertEquals(DeletionResult(stillListed = items), result.copy(stillListed = items))
+            assertEquals(items.map { it.id }, result.stillListed.map { it.id })
+            assertTrue("its file is gone all the same", storage.files.isEmpty())
+        }
+
+    @Test
+    fun deletingGoesOnThoughWhoeverAskedIsGone() =
+        runTest {
+            val manager = manager()
+            val items = saved(manager, "a.pdf", "b.pdf")
+
+            val asking = launch(UnconfinedTestDispatcher(testScheduler)) { manager.delete(items) }
+            asking.cancel()
             advanceUntilIdle()
 
-            manager.remove(manager.items.first().single())
-            advanceUntilIdle()
+            assertTrue(storage.files.isEmpty())
+            assertTrue(manager.items.first().isEmpty())
+        }
 
-            assertTrue(repository.records.value.isEmpty())
-            assertEquals(CONTENT, file.bytes.toString())
+    @Test
+    fun deletingWhatHasLeftTheListDoesNothing() =
+        runTest {
+            val manager = manager()
+            val items = saved(manager, "a.pdf", isPrivate = true)
+            manager.forgetPrivate()
+
+            assertEquals(DeletionResult(), manager.delete(items))
+
+            assertEquals("the file stays, as all of private browsing's do", listOf("a.pdf"), savedNames)
+        }
+
+    // Renaming
+
+    @Test
+    fun renamingADownloadRenamesItsFileAndItsEntry() =
+        runTest {
+            val manager = manager()
+            for (isPrivate in listOf(false, true)) {
+                val (item) = saved(manager, "a.pdf", isPrivate = isPrivate)
+
+                assertEquals(RenameResult.Renamed("Q4_ b.pdf"), manager.rename(item, " Q4: b"))
+
+                val renamed = manager.items.first().single()
+                assertEquals("Q4_ b.pdf", renamed.fileName)
+                assertEquals("application/pdf", renamed.mimeType)
+                assertEquals("the same file", item.destinationUri, renamed.destinationUri)
+                assertEquals(listOf("Q4_ b.pdf"), savedNames)
+
+                manager.rename(renamed, "c.txt")
+                assertEquals(
+                    "another type, as asked",
+                    "text/plain",
+                    manager.items
+                        .first()
+                        .single()
+                        .mimeType,
+                )
+                assertEquals("nothing private is written down", if (isPrivate) 0 else 1, repository.records.value.size)
+                manager.delete(manager.items.first())
+            }
+        }
+
+    @Test
+    fun aNameThatIsTakenGetsANumberOrIsRefused() =
+        runTest {
+            val manager = manager()
+            val (item) = saved(manager, "a.pdf")
+
+            storage.publishedName = "b (1).pdf"
+            assertEquals(RenameResult.Renamed("b (1).pdf"), manager.rename(item, "b"))
+            assertEquals("b (1).pdf", record.fileName)
+
+            storage.refuseToRename = NameTakenException()
+            assertEquals(RenameResult.NameTaken, manager.rename(item, "c"))
+            assertEquals("b (1).pdf", record.fileName)
+            assertTrue("that is no error", errors.isEmpty())
+        }
+
+    @Test
+    fun aRenameThatCannotBeDoneChangesNothing() =
+        runTest {
+            val manager = manager()
+            val (item) = saved(manager, "a.pdf")
+
+            assertEquals("nothing to call it", RenameResult.Failed, manager.rename(item, " .. "))
+            storage.refuseToRename = SecurityException("not Fetch's")
+            assertEquals(RenameResult.Failed, manager.rename(item, "b"))
+            storage.refuseToRename = null
+            storage.files.clear()
+            assertEquals(RenameResult.Missing, manager.rename(item, "b"))
+
+            assertEquals("a.pdf", record.fileName)
+        }
+
+    // Sharing
+
+    @Test
+    fun onlyFilesThatAreThereAreShared() =
+        runTest {
+            seed(DownloadStatus.Failed)
+            val manager = manager()
+            advanceUntilIdle()
+            val (a, b) = saved(manager, "a.pdf", "b.pdf")
+            storage.files.remove(Uri.parse(a.destinationUri))
+
+            val files = manager.files(manager.items.first())
+
+            assertEquals(listOf(SharedFile(Uri.parse(b.destinationUri), "application/pdf")), files)
+            storage.replaced += Uri.parse(b.destinationUri)
+            assertTrue("another file at its address is not shared", manager.files(listOf(b)).isEmpty())
+            assertNull("nor opened", manager.openIntent(b))
         }
 
     // Private browsing
@@ -747,19 +944,37 @@ class FetchDownloadManagerTest {
         }
 
     @Test
-    fun removingASystemDownloadCancelsOnlyAnUnfinishedOne() =
+    fun deletingASystemDownloadHasTheSystemDeleteItsFile() =
         runTest {
-            seed(DownloadStatus.Running, systemId = 100)
-            seed(DownloadStatus.Completed, systemId = 101)
-            system.states[100] = SystemDownloadInfo(SystemDownloadState.Running)
+            val old = Uri.parse("file:///storage/Download/a.pdf")
+            (100L..102L).forEach { seed(DownloadStatus.Completed, systemId = it, destinationUri = old) }
+            system.states[100] = SystemDownloadInfo(SystemDownloadState.Successful, 1, 1)
             system.states[101] = SystemDownloadInfo(SystemDownloadState.Successful, 1, 1)
+            // Its file is gone, and of the last the system knows nothing.
+            system.withoutFile += 101
             val manager = manager()
 
-            manager.items.first().forEach(manager::remove)
-            advanceUntilIdle()
+            val result = manager.delete(manager.items.first())
 
-            assertEquals(listOf(100L), system.removed)
+            assertEquals(setOf(100L, 101L), system.removed.toSet())
+            assertEquals(setOf(101L, 102L), result.missing.map { it.systemDownloadId }.toSet())
             assertTrue(repository.records.value.isEmpty())
+        }
+
+    @Test
+    fun aSystemDownloadThatStaysKeepsItsEntryAndNoneCanBeRenamed() =
+        runTest {
+            seed(DownloadStatus.Completed, systemId = 100)
+            system.states[100] = SystemDownloadInfo(SystemDownloadState.Successful, 1, 1)
+            system.refusesToRemove = true
+            val manager = manager()
+            val item = manager.items.first().single()
+
+            assertEquals(1, manager.delete(listOf(item)).kept.size)
+            assertFalse(item.canBeRenamed)
+            assertEquals(RenameResult.Failed, manager.rename(item, "b"))
+
+            assertEquals("old.pdf", record.fileName)
         }
 
     @Test

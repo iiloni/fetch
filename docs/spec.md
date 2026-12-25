@@ -56,6 +56,21 @@ over a page, in either tier, the page is blurred the same way in the space below
 feathering out by halfway up it; it fades out as the bar collapses or hides, and for editing and Find in
 page. In fullscreen and picture-in-picture the page takes the whole screen.
 
+### The address on the bar
+
+The address names the page on screen, and so do its lock, the site's settings and everything done with the page: sharing, copying,
+bookmarking and pinning it, and its name in the tab switcher and in history.
+
+- **Where the user is going** shows at once, before that page is there: what they typed, picked or searched for, and Back
+  and Forward as they start to load. It has no lock until its page is there.
+- **Where a page is going by itself**, through a link or a script, shows only once the new page takes its place. The progress line
+  starts at once.
+- **A load that leaves the page** (stopped, a download, an answer with nothing in it, a page the user chose to stay on) brings its address
+  back. So does a page that takes more than five seconds to let the user leave **(default)**.
+- **A page that could not be loaded** keeps the address that failed, ready to be edited, and the page before it is gone.
+- **A new tab or window** shows where it is going, over Fetch's own background. Nothing is shown in it before its page is there.
+- **Previews and private tabs** do the same.
+
 ### Addresses and searches
 
 What is submitted loads if it is an address and is searched for otherwise:
@@ -719,7 +734,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   passkeys needs Fetch added once ([setup](passwords-and-passkeys.md)).
 - **Page dialogs** are Fetch's own: `alert()`, `confirm()`, `prompt()`, `<select>` lists,
   HTTP sign-in, leaving a page with unsaved changes and resending a form show as Fetch
-  dialogs headed by the site's host from the address bar, never by text the page chose. File
+  dialogs headed by the host of the page that asks, never by text it chose or by an address still loading. File
   inputs open the system document picker with the input's types.
 - **Site permissions** (location, camera and microphone, protected content, persistent
   storage, cross-site cookies, local network access) are asked in an Allow / Don't allow
@@ -757,8 +772,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   while editing, a toast says it instead, never both. One the user cancels ends without a word **(default)**.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
   unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
-  once it is whole; a cancelled or failed one is deleted, and removing a finished download from the
-  list keeps its file. One that ends with fewer bytes than the site announced was cut off, and fails. Without a
+  once it is whole, and a cancelled or failed one is deleted. One that ends with fewer bytes than the site announced was cut off, and fails. Without a
   size to go by (none announced, or a compressed response, whose size is not the file's) only the engine's own
   error tells, and it has none for some connections; more bytes than announced are kept **(default)**.
   A private tab's downloads are listed only in memory until private browsing ends, which cancels any still arriving; their finished files stay **(default)**. Downloads
@@ -767,6 +781,25 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   download asks for Android's notification permission, and downloads run without it too. Notifications
   do not name private downloads **(default)**. A download cut short all the same (Android ends the
   process, or six hours in the background on Android 15 and later) shows as failed on the next launch.
+  - **The list** is grouped by when: Today, Yesterday, Last 7 days, Last 30 days and Earlier, of which only those with
+    something in them show. They count days back from today, so that nothing changes group because a week or a month
+    began **(default)**.
+  - **Delete** takes the file with the entry, always after a question that names the file or says how many. It cannot be
+    undone. Only the very file Fetch saved goes: one that is missing, in the trash or replaced by another counts as gone,
+    and its entry leaves with a word about it. One that Android will not delete stays listed, with a word too. An entry
+    without a file, as of a failed or cancelled download, goes without a question **(default)**.
+  - **Share** hands one or several files to Android's share sheet, which may only read them, at most 500 at once
+    **(default)**. **Rename** renames the file in the folder. It keeps the extension unless another is typed, says so when the
+    name will not be just what was typed, and gives a name that is taken a number **(default)**.
+  - **Swipes**: towards the end shares, and towards the start asks to delete; both turn around in a right-to-left language,
+    as in History **(default)**. The row follows the finger and stays aside while the question is open. A row without a file only
+    goes towards the start, and one still arriving does not move. Each file's More menu has Share, Rename and Delete too, as
+    has assistive technology.
+  - **Several**: holding a row, or Select in the header, starts selecting, as in the tab switcher, with Select all, Share and
+    Delete. Back ends it first. Only downloads that have ended can be selected, and sharing leaves out those without a file
+    **(default)**.
+  - Downloads that earlier versions left to Android's download manager can be shared and deleted, but not renamed, as
+    Android offers no way to **(default)**.
 - **Media**: fullscreen video, `MediaSession` (lock screen and notification controls) and
   picture-in-picture when leaving the app during fullscreen playback. A private tab's media
   shows a generic title on the lock screen **(default)**. The bar has the controls of the same media as the

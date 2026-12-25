@@ -251,12 +251,15 @@ class GeckoPromptDelegateTest {
     @Test
     fun beforeUnloadLeavesOrStays() {
         val leave = RecordingBeforeUnload()
-        beforeUnloadRequest(leave, respond).answer(true)
+        var stays = 0
+        beforeUnloadRequest(leave, respond) { stays++ }.answer(true)
         assertEquals(AllowOrDeny.ALLOW, leave.answer)
 
         val stay = RecordingBeforeUnload()
-        beforeUnloadRequest(stay, respond).dismiss()
+        assertEquals(0, stays)
+        beforeUnloadRequest(stay, respond) { stays++ }.dismiss()
         assertEquals(AllowOrDeny.DENY, stay.answer)
+        assertEquals(1, stays)
     }
 
     @Test

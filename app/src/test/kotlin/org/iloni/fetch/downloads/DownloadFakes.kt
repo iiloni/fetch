@@ -21,6 +21,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Android's download manager, with what earlier versions left to it: the test sets each one's state. */
 class FakeSystemDownloadManager : SystemDownloadManager {
     val removed = mutableListOf<Long>()
+
+    /** Finished downloads whose files the user has deleted, and whether the system refuses to remove any. */
+    val withoutFile = mutableSetOf<Long>()
+    var refusesToRemove = false
     val states = mutableMapOf<Long, SystemDownloadInfo>()
     var queries = 0
         private set
@@ -30,10 +34,13 @@ class FakeSystemDownloadManager : SystemDownloadManager {
         return ids.associateWith { states[it] ?: SystemDownloadInfo(SystemDownloadState.Missing) }
     }
 
-    override fun remove(id: Long) {
+    override fun remove(id: Long): Boolean {
+        if (refusesToRemove) return false
         removed += id
-        states.remove(id)
+        return states.remove(id) != null
     }
+
+    override fun hasFile(id: Long): Boolean = states[id] != null && id !in withoutFile
 
     override fun fileUri(id: Long): Uri? {
         val finished = states[id]?.state == SystemDownloadState.Successful
@@ -49,7 +56,7 @@ class FakeSystemDownloadManager : SystemDownloadManager {
  */
 class FakeDownloadStorage : DownloadStorage {
     class SavedFile(
-        val name: String,
+        var name: String,
     ) {
         val bytes = ByteArrayOutputStream()
 
@@ -59,8 +66,10 @@ class FakeDownloadStorage : DownloadStorage {
     val files = ConcurrentHashMap<Uri, SavedFile>()
     var refuseToCreate: Exception? = null
     var refuseToPublish: Exception? = null
+    var refuseToDelete: Exception? = null
+    var refuseToRename: Exception? = null
 
-    /** The name a published file ends up with, when not the one asked for. */
+    /** The name a published or renamed file ends up with, when not the one asked for. */
     var publishedName: String? = null
 
     /** Run in the middle of those calls, for what may happen meanwhile. */
@@ -111,6 +120,28 @@ class FakeDownloadStorage : DownloadStorage {
 
     override fun delete(uri: Uri) {
         files.remove(uri)
+    }
+
+    /** Files whose address leads to another by now. */
+    val replaced = mutableSetOf<Uri>()
+
+    override fun isThere(file: ListedFile): Boolean = sizeOf(file.uri) != null && file.uri !in replaced
+
+    override fun deleteFinished(file: ListedFile): Boolean {
+        refuseToDelete?.let { throw it }
+        val isThere = files[file.uri]?.isPending == false && file.uri !in replaced
+        if (isThere) files.remove(file.uri)
+        return isThere
+    }
+
+    override fun rename(
+        file: ListedFile,
+        newName: String,
+    ): String? {
+        refuseToRename?.let { throw it }
+        val saved = files[file.uri]?.takeUnless { it.isPending } ?: return null
+        saved.name = publishedName ?: newName
+        return saved.name
     }
 
     override fun deleteUnfinished() {
@@ -203,6 +234,7 @@ class InMemoryDownloadRepository(
 ) : DownloadRepository {
     val records = MutableStateFlow<List<DownloadRecord>>(emptyList())
     private var nextId = 1L
+    var refuseToDelete: Exception? = null
 
     override fun downloads(): Flow<List<DownloadRecord>> =
         records.map { list ->
@@ -246,6 +278,7 @@ class InMemoryDownloadRepository(
     }
 
     override suspend fun delete(id: Long) {
+        refuseToDelete?.let { throw it }
         records.update { list -> list.filterNot { it.id == id } }
     }
 

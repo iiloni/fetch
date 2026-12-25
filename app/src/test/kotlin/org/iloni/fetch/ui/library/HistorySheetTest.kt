@@ -59,7 +59,10 @@ class HistorySheetTest {
     fun groupsEntriesByDayMostRecentFirst() {
         val groups = groupHistory(entries.shuffled(), now, zone)
 
-        assertEquals(listOf(HistoryDay.Today, HistoryDay.Yesterday, HistoryDay.Earlier), groups.map { it.first })
+        assertEquals(
+            listOf(LibraryPeriod.Today, LibraryPeriod.Yesterday, LibraryPeriod.Earlier),
+            groups.map { it.first },
+        )
         assertEquals(listOf("Mozilla", "News"), groups[0].second.map { it.title })
         assertEquals(listOf("Kotlin"), groups[1].second.map { it.title })
         assertEquals(listOf("Example Domain"), groups[2].second.map { it.title })
@@ -69,7 +72,7 @@ class HistorySheetTest {
     fun futureVisitsCountAsToday() {
         val future = HistoryEntry(9, "https://later.example/", "Later", now + 3_600_000, 1)
 
-        assertEquals(HistoryDay.Today, groupHistory(listOf(future), now, zone).single().first)
+        assertEquals(LibraryPeriod.Today, groupHistory(listOf(future), now, zone).single().first)
     }
 
     @Test
