@@ -40,6 +40,18 @@ class LinkPeek internal constructor(
         internal set
 }
 
+/** Where the page of a preview goes that the user keeps ([BrowserController.promotePeek]). */
+enum class PeekPlace {
+    /** A tab of its own after the one its link is in, which stays open. */
+    NewTab,
+
+    /** The tab its link is in, whose page Back returns to. */
+    ThisTab,
+
+    /** A tab of its own beside that one, in split view. */
+    Beside,
+}
+
 /** What became of a preview. */
 enum class PeekEnd {
     /** The user is done with it. Its page can still be seen for a moment. */

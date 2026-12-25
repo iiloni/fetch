@@ -27,6 +27,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.longClick
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
+import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
+import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.settings.PreviewExpansion
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.CompactBarStyle
+import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.design.FetchTheme
@@ -462,6 +473,205 @@ class PeekScreenTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals(one, tabs.activeTabId)
+    }
+
+    private fun chooses(expansion: PreviewExpansion) = runBlocking { settings.setPreviewExpansion(expansion) }
+
+    private fun promoteLabels(): Pair<String?, String?> {
+        val config = compose.onNodeWithTag(PEEK_PROMOTE_TAG).fetchSemanticsNode().config
+        val label = config.getOrNull(SemanticsProperties.ContentDescription)?.single()
+        return label to config.getOrNull(SemanticsActions.OnLongClick)?.label
+    }
+
+    private fun holdPromote() {
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { longClick() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun expandingReplacesThePageOnceTheUserSaysSo() {
+        chooses(PreviewExpansion.CurrentTab)
+        show()
+        val (one) = openTabs("One")
+        val before = controller.session.value
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Instead") }
+        assertEquals("Replace current tab" to "Open in new tab", promoteLabels())
+        choose(PEEK_PROMOTE_TAG)
+        assertFalse(exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG) || exists(PEEK_BAR_TAG))
+        assertEquals(listOf(one), tabs.tabs.map { it.id })
+        assertEquals("Instead", tabs.activeTab?.title)
+        assertSame(session, controller.session.value)
+        assertEquals(1, session.loadedUrls.size)
+
+        back()
+        compose.waitForIdle()
+        assertSame(before, controller.session.value)
+        assertEquals("One", tabs.activeTab?.title)
+        assertEquals(0, (before as FakeEngineSession).reloads)
+    }
+
+    @Test
+    fun holdingExpandDoesTheOtherOfTheTwo() {
+        show()
+        val (one) = openTabs("One")
+        val instead = peek()
+        assertEquals("Open in new tab" to "Replace current tab", promoteLabels())
+        holdPromote()
+        assertEquals("no tab more", listOf(one), tabs.tabs.map { it.id })
+        assertSame(instead, controller.session.value)
+
+        chooses(PreviewExpansion.CurrentTab)
+        compose.waitForIdle()
+        val another = peek()
+        holdPromote()
+        assertEquals(2, tabs.tabs.size)
+        assertSame(another, controller.session.value)
+    }
+
+    @Test
+    fun holdingExpandSaysWhatItDid() {
+        show()
+        openTabs("One")
+        peek()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithTag(HOLD_TOOLTIP_TAG).assertTextEquals("Replaced current tab")
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(exists(HOLD_TOOLTIP_TAG))
+        assertEquals(1, tabs.tabs.size)
+    }
+
+    private fun bounds(tag: String) =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    /** Expands the preview frame by frame, with [onFrame] told of each until the bar is itself again. */
+    private fun expand(onFrame: () -> Unit) {
+        val session = engine.session
+        compose.runOnIdle { session.finishLoading(title = "Kept") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performClick()
+        var frames = 0
+        while (controller.session.value !== session) {
+            assertTrue(frames++ < 30)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        while (exists(PEEK_BAR_TAG)) {
+            assertTrue(frames++ < 200)
+            onFrame()
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun itsAddressTurnsIntoTheBarInWhateverFormThatHas() {
+        val forms =
+            listOf(
+                Triple(PHONE, CompactBarStyle.OneRow, UrlPillSide.Right),
+                Triple(PHONE, CompactBarStyle.TwoRows, UrlPillSide.Right),
+                Triple(TABLET, ExpandedBarStyle.OneRow, UrlPillSide.Right),
+                Triple(TABLET, ExpandedBarStyle.OneRow, UrlPillSide.Left),
+                Triple(TABLET, ExpandedBarStyle.TwoRows, UrlPillSide.Right),
+            )
+        show()
+        openTabs("One")
+        for ((shape, style, side) in forms) {
+            window = shape
+            runBlocking {
+                if (style is CompactBarStyle) settings.setCompactBarStyle(style)
+                if (style is ExpandedBarStyle) settings.setExpandedBarStyle(style)
+                settings.setUrlPillSide(side)
+            }
+            compose.waitForIdle()
+            peek()
+            val from = compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val way = mutableListOf<Rect>()
+            val bar = mutableListOf<Rect>()
+            expand {
+                way += bounds(PEEK_BAR_TAG)
+                bar += bounds(BAR_TAG)
+            }
+            val form = "$style $side"
+            val rest = bounds(BAR_TAG)
+            assertTrue("$form starts at the site: ${way.first()}", way.first().overlaps(from))
+            assertTrue("$form has a way: ${way.size}", way.distinct().size > 5)
+            assertEquals("$form is in its place from the start", listOf(rest), bar.distinct())
+            for (edge in listOf<(Rect) -> Float>({ it.left }, { it.top }, { it.right }, { it.bottom })) {
+                assertEquals("$form ends as the bar", edge(rest), edge(way.last()), 2f)
+            }
+        }
+    }
+
+    @Test
+    fun aNewTabJoinsTheOthersOnceTheBarIsThere() {
+        window = PHONE
+        show()
+        openTabs("One")
+        peek()
+
+        fun count() =
+            compose
+                .onNodeWithTag(TAB_COUNT_TAG)
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription]
+                .single()
+        val seen = mutableListOf<String>()
+        expand { if (compose.onAllNodesWithTag(PEEK_KEPT_TAG).fetchSemanticsNodes().isNotEmpty()) seen += count() }
+        assertEquals("1 open tab", seen.first())
+        assertEquals("2 open tabs", count())
+        assertEquals(2, tabs.tabs.size)
+    }
+
+    @Test
+    fun withReducedMotionTheBarOnlyFadesInWhereItIs() {
+        window = PHONE
+        show(reducedMotion = true)
+        openTabs("One")
+        peek()
+        val way = mutableListOf<Rect>()
+        expand { way += bounds(PEEK_BAR_TAG) }
+        val rest = bounds(BAR_TAG)
+        assertTrue("$way", way.all { (it.topLeft - rest.topLeft).getDistance() < 2f })
+    }
+
+    @Test
+    fun aFoldOnTheWayEndsInTheOtherBar() {
+        show()
+        openTabs("One")
+        val session = peek()
+        var frames = 0
+        expand { if (++frames == 4) compose.runOnUiThread { window = PHONE } }
+        assertSame(session, controller.session.value)
+        assertFalse(exists(PEEK_KEPT_TAG))
+        compose.onNodeWithTag(BAR_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(TAB_COUNT_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun replacedInSplitViewItStaysInItsPane() {
+        chooses(PreviewExpansion.CurrentTab)
+        show()
+        val (one, two) = openTabs("One", "Two")
+        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
+        compose.waitForIdle()
+        val pair = tabs.split
+        assertNotNull(pair)
+        val active = tabs.activeTabId
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Pane") }
+        choose(PEEK_PROMOTE_TAG)
+        assertEquals(pair, tabs.split)
+        assertEquals(active, tabs.activeTabId)
+        assertSame(session, controller.session.value)
+        assertEquals(setOf(one, two), tabs.tabs.map { it.id }.toSet())
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
     }
 
     @Test

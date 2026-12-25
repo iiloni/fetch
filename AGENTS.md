@@ -203,8 +203,11 @@ toasts and opens the share sheet) and the link preview (`PeekWindow`: a live pag
 bar, which steps aside, its controls outside it; `ui/window` has what is not the preview's own: `floatingWindowPlan` lays window
 and controls out, `FloatingWindow` moves it, out of the link's place (`LinkPeek.origin`), under a finger or a Back gesture, back into
 the link or on to `fill` the page's, and `drawFloating` draws content laid out once at rest; dismissed, its session lasts until it has
-left (`LinkPeeks.dismiss`); kept as a tab, or as a split pane, it hands over its session, so nothing reloads, and a picture of
-the page grows to the page's size over the last tab's page (`PageStack.isCovered`) until the tab has drawn it).
+left (`LinkPeeks.dismiss`); kept (`PeekPlace`: as a new tab, in the place of the page it is over, or as a split pane; expand does the one
+`PreviewExpansion` says, and held the other), it hands over its session, so nothing reloads, and a picture of
+the page grows to the page's size, or its pane's, over the last page (`PageStack.isCovered`) until the tab has drawn it, while `PeekBar` turns
+the site into the bar: it draws `BarAnchor`'s `face` and `addressFace` on glass of its own, the bar being in place but `carried` until they
+meet, and only then is a new tab counted or given its chip, `newcomer` in `BrowserScreen`).
 Text fields that can show in private
 browsing go in `KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`), which adds
 `IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, in dialogs opened inside it too: the
@@ -227,7 +230,7 @@ no top bar: the page's large title settles into a glass title pill as it scrolls
 `SettingsPicker`, a thick glass card of the pages that moves as the overflow menu does, by tap or
 by holding and sliding; Back closes the picker first); in the Expanded tier `SettingsNavColumn` lists the pages beside the open one
 under a glass Back pill (`SettingsPageList`, whose selection slides). The pages hold the search
-engine, which tapped links open in a preview, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, pulling down the page among them, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
+engine, which tapped links open in a preview and what expanding one does, the gestures (`GestureSettings`, a `SettingsDropdownRow` each, pulling down the page among them, with a foldable's Unfolded gestures below), scroll collapse with Expand only on tap (muted under Hide) and the Expanded URL pill side, theme, Pure black and dark web pages (both muted under the Light theme, as they only count while the app is dark), live blur (which Settings' own
 glass follows) and Site tint, the app icon (`AppIconPicker`, only where the channel has a choice), Tracking Protection, the `AdBlockerStatusCard` with retry and a forced update
 check (followed through `ExtensionManager.isRunning`), Clear browsing data and history with History's dialog
 (`ClearBrowsingDataDialog`, over `BrowsingDataCleaner`) and below it a `siteDataContent` slot filled with
@@ -326,7 +329,9 @@ state is kept, as it is at once for the switcher's (`closeTabs`); tabs closed by
 holds the split view (`openInSplit`, `swapSplit`, `setSplitRatio`, `exitSplit`; the focused pane is the
 active tab, `pairedSession` the other's) and held links and images (`LinkPeeks`: `linkMenu` and `peek`, a session
 that is no tab's, in the mode of the tab it is over, closed with it or adopted by `promotePeek`; a tapped link
-comes as `EngineEvent.LinkTapped`, and `followLink` opens one past the preview),
+comes as `EngineEvent.LinkTapped`, and `followLink` opens one past the preview; in the place of a tab's page, the tab changes sessions and
+keeps the last one, shelved, as `LiveTab.before`, for `backFromFirstPage` to return to (`TabModel.hasPageBefore`), or its state alone when
+memory is short; `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one, `joinHistories`),
 submits typed input through `AddressResolver` with the search engine setting, and requests
 desktop pages in Expanded and mobile ones in Compact unless the site has an override: the
 menu's Desktop site toggle stores one per origin in `SiteOverrideRepository` (private tabs

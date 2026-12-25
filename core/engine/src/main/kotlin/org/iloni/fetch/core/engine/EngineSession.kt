@@ -157,6 +157,13 @@ interface EngineSession : AutoCloseable {
     fun setShelved(shelved: Boolean)
 
     /**
+     * The page here took the place of [session]'s, as a kept link preview does: [saveState] and [snapshot] have
+     * that one's history before this one's, so a session rebuilt from them goes Back into it. The two stay two
+     * sessions as long as both are open, and [state] says nothing of it. What [session] last had counts, closed too.
+     */
+    fun setHistoryBefore(session: EngineSession)
+
+    /**
      * The engine's serialized state for this session: back and forward history, scroll
      * positions and form contents, to restore the tab after the process dies. Null before the
      * first page, and always for a private session, whose state is never written anywhere.

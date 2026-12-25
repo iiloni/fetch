@@ -156,6 +156,7 @@ fun SettingsHost(
             onOpenLink = onOpenLink,
             onGestures = { change -> writer.write { changeGestures(change) } },
             onLinkPreviews = { mode -> writer.write { setLinkPreviews(mode) } },
+            onPreviewExpansion = { expansion -> writer.write { setPreviewExpansion(expansion) } },
         )
 
     val motion = FetchTheme.motion

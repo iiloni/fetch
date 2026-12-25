@@ -418,9 +418,21 @@ class FakeEngineSession(
         isShelved = shelved
     }
 
+    /** What [setHistoryBefore] last said. */
+    var historyBefore: FakeEngineSession? = null
+        private set
+
+    override fun setHistoryBefore(session: EngineSession) {
+        historyBefore = session as FakeEngineSession
+    }
+
+    /** The pages up to the one this session is at, after those of the session before it. */
+    private fun historyToHere(): List<String> = historyBefore?.historyToHere().orEmpty() + history.take(index + 1)
+
     override fun saveState(): String? {
         if (isPrivate || history.isEmpty()) return null
-        return (listOf(STATE_HEADER, index.toString()) + history).joinToString("\n")
+        val here = historyToHere()
+        return (listOf(STATE_HEADER, here.lastIndex.toString()) + here + history.drop(index + 1)).joinToString("\n")
     }
 
     /** How many times [flushState] was asked for. */
@@ -458,7 +470,9 @@ class FakeEngineSession(
     override suspend fun snapshot(): EngineSessionSnapshot? {
         stateFlushes++
         snapshotGate?.await()
-        return if (history.isEmpty()) null else Snapshot(history.toList(), index)
+        if (history.isEmpty()) return null
+        val here = historyToHere()
+        return Snapshot(here + history.drop(index + 1), here.lastIndex)
     }
 
     override fun restore(snapshot: EngineSessionSnapshot): Boolean {

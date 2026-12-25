@@ -64,6 +64,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.GestureChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.MiniPillHold
 import org.iloni.fetch.core.data.settings.PullDown
@@ -236,6 +237,19 @@ class SettingsScreenTest {
             row(linkPreviewsTag(mode)).performClick()
             compose.runOnIdle { assertEquals(mode, current.linkPreviews) }
             row(linkPreviewsTag(mode)).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun anExpandedPreviewIsANewTabUntilTheUserSaysOtherwise() {
+        show()
+        page(SettingsPage.Links)
+        row(previewExpansionTag(PreviewExpansion.NewTab)).assertIsSelected()
+        for (expansion in listOf(PreviewExpansion.CurrentTab, PreviewExpansion.NewTab)) {
+            row(previewExpansionTag(expansion)).performClick()
+            compose.runOnIdle { assertEquals(expansion, current.previewExpansion) }
+            row(previewExpansionTag(expansion)).assertIsSelected()
+            row(previewExpansionTag(expansion.other)).assertIsNotSelected()
         }
     }
 

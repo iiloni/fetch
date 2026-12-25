@@ -29,7 +29,10 @@
     <string name="image_too_large">Too large to copy or share. You can save it instead.</string>
     <string name="peek_title">Link preview</string>
     <string name="peek_close">Close preview</string>
-    <string name="peek_promote">Open as tab</string>
+    <string name="peek_new_tab">Open in new tab</string>
+    <string name="peek_new_tab_done">Opened in new tab</string>
+    <string name="peek_current_tab">Replace current tab</string>
+    <string name="peek_current_tab_done">Replaced current tab</string>
     <string name="peek_split">Open in split view</string>
     <string name="peek_loading">Loading preview</string>
 </resources>

@@ -50,7 +50,7 @@ class LinkPreviewTest {
         assertEquals("First", fetch.page.title)
         assertEquals("as if followed", site.url("/"), site.requestsFor("/next").single().headers["referer"])
         val session = checkNotNull(peek).session
-        fetch.tap(fetch.described(R.string.peek_promote))
+        fetch.tap(fetch.described(R.string.peek_new_tab))
         fetch.awaitPage(next)
         assertSame(session, fetch.session)
         assertEquals("nothing loads again", 1, site.requestsFor("/next").size)
