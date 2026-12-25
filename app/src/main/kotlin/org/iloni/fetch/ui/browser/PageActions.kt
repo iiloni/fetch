@@ -245,22 +245,23 @@ internal fun pageActions(
     ).associateBy { it.id }
 }
 
-/** A site's switch in a few words: whether it is on, and whether that is a choice for this site alone. */
+/**
+ * A site's switch in a few words: that it is on, or a choice for this site alone, or paused. Null while it is off as
+ * everywhere, which its plain name says.
+ */
 @Composable
 private fun switchState(
     isOn: Boolean,
     isOverridden: Boolean,
     isPaused: Boolean = false,
-): String =
-    stringResource(
-        when {
-            isPaused -> R.string.menu_state_paused
-            isOverridden && isOn -> R.string.menu_state_on_site
-            isOverridden -> R.string.menu_state_off_site
-            isOn -> R.string.menu_state_on
-            else -> R.string.menu_state_off
-        },
-    )
+): String? =
+    when {
+        isPaused -> R.string.menu_state_paused
+        isOverridden && isOn -> R.string.menu_state_on_site
+        isOverridden -> R.string.menu_state_off_site
+        isOn -> R.string.menu_state_on
+        else -> null
+    }?.let { stringResource(it) }
 
 /**
  * The menu being open, for its rows: each closes it first, and acts only once, since a second tap can
@@ -305,14 +306,13 @@ internal fun menuActions(
 }
 
 /**
- * The rest of the menu, grouped by what it acts on: the page and its site, the library, new tabs, then a
- * foot with what is left. The menu stands on the bar, so a group's place depends only on what is below
+ * The rest of the menu, grouped by what it acts on: the page and its site, the places to go, then the tabs. The menu stands on the bar, so a group's place depends only on what is below
  * it: what comes and goes is above what stays. An action is here whether or not it has a button on the
  * bar, which changes with the window and with what goes on beside the page, so nothing moves for that.
  * Only Back and Forward are not: they float beside the bar whenever they are not on it.
  *
  * On a new tab page there is no page to act on, and its group is left out. The tab switcher is over
- * the new tabs only where the menu [listsTabs]: a visible way there, should the bar have no tab count.
+ * the other tab actions only where the menu [listsTabs]: a visible way there, should the bar have no tab count.
  */
 @Composable
 internal fun menuGroups(
@@ -366,12 +366,13 @@ internal fun menuGroups(
                 items(BarAction.FindInPage, BarAction.SiteSettings, BarAction.DesktopSite, BarAction.DarkPage),
             ),
         ).takeIf { hasPageActions(actions) },
-        MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
+        MenuGroup(
+            MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads, BarAction.Settings)),
+        ),
         MenuGroup(
             MenuBlock.Pairs(if (listsTabs) items(BarAction.Tabs) else emptyList()),
-            MenuBlock.Pairs(items(BarAction.NewTab, BarAction.NewPrivateTab)),
+            MenuBlock.Pairs(items(BarAction.NewTab, BarAction.NewPrivateTab) + reopenOrEnd + closeTab),
         ),
-        MenuGroup(MenuBlock.Foot(reopenOrEnd + closeTab + items(BarAction.Settings))),
     )
 }
 
@@ -390,12 +391,13 @@ private val PAGE_ACTIONS =
             BarAction.SiteSettings,
         )
 
-/** The library's own colors, the only ones in the menu but the accent, so that it is found without reading. */
+/** The places' own colors, the only ones in the menu but the accent, so that they are found without reading. */
 private val MENU_HUES =
     mapOf<BarAction, (FetchGroupColors) -> Color>(
         BarAction.Bookmarks to { it.amber },
         BarAction.History to { it.blue },
         BarAction.Downloads to { it.green },
+        BarAction.Settings to { it.slate },
     )
 
 private val MENU_TAGS =

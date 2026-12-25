@@ -368,9 +368,9 @@ class OverflowMenuScreenTest {
         assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG)
         assertSideBySide(MENU_FIND_TAG, MENU_SITE_TAG)
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
         assertSideBySide(MENU_NEW_TAB_TAG, MENU_NEW_PRIVATE_TAB_TAG)
-        assertSideBySide(MENU_REOPEN_TAB_TAG, MENU_CLOSE_TAB_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_REOPEN_TAB_TAG, MENU_CLOSE_TAB_TAG)
         val down =
             listOf(
                 MENU_RELOAD_TAG,
@@ -378,22 +378,22 @@ class OverflowMenuScreenTest {
                 MENU_DESKTOP_TAG,
                 MENU_HISTORY_TAG,
                 MENU_NEW_TAB_TAG,
-                MENU_SETTINGS_TAG,
+                MENU_REOPEN_TAB_TAG,
             ).map { bounds(it).top }
         assertEquals(down.sorted(), down)
         compose.onNodeWithTag(MENU_NEW_PRIVATE_TAB_TAG).assertContentDescriptionEquals("New private tab")
     }
 
     @Test
-    fun aSwitchShowsItsStateAndWhoseChoiceItIs() {
+    fun aSwitchSaysMoreThanItsNameOnlyWhereThereIsMoreToSay() {
         show()
         val session = load("https://example.com/")
         openMenu()
-        desktop().assertTextEquals("Desktop site", "Off").performClick()
+        desktop().assertTextEquals("Desktop site").performClick()
         compose.runOnIdle { session.finishLoading() }
         openMenu()
         desktop().assertTextEquals("Desktop site", "On for this site")
-        darkPage().assertTextEquals("Dark page", "Off")
+        darkPage().assertTextEquals("Dark page")
         compose.runOnIdle { isAppDark.value = false }
         darkPage().assertTextEquals("Dark page", "Paused")
     }
@@ -423,7 +423,7 @@ class OverflowMenuScreenTest {
         show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG, MENU_SETTINGS_TAG)
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
         val menu = bounds(MENU_TAG)
         assertTrue("clear of both edges: $menu", menu.left >= 16.dp && menu.right <= 304.dp)

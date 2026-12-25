@@ -444,7 +444,8 @@ class SettingsSwipeTest {
         compose.onNodeWithTag(SETTINGS_TAG).performTouchInput {
             down(at)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
-            repeat(STEPS) { moveBy(Offset(0f, 10.dp.toPx())) }
+            // Short of the screen's end, where a held button scrolls the page.
+            repeat(10) { moveBy(Offset(0f, 10.dp.toPx())) }
             repeat(10) { move(delayMillis = 20) }
         }
         compose.waitForIdle()

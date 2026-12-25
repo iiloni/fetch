@@ -834,7 +834,8 @@ internal fun DockShell(
     modifier: Modifier = Modifier,
 ) {
     val glass = FetchTheme.glass
-    val shape = FetchTheme.shapes.pill
+    // The bar's own, which may be rounder than the dock it turns into.
+    val shape = transition.bar?.shape ?: FetchTheme.shapes.pill
     Box(
         modifier
             .standsAt { transition.shellBounds() }

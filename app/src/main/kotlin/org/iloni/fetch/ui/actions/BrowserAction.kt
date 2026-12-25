@@ -28,7 +28,7 @@ data class BrowserAction(
     val detail: String? = null,
     /** Its [label] in a word or two, for where it stands under an icon. */
     val shortLabel: String = label,
-    /** A switch's state in as few words, where [detail] is too long. */
+    /** What is worth saying of a switch in as few words, where [detail] is too long; null while it is just off. */
     val state: String? = null,
 )
 

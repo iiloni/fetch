@@ -105,9 +105,8 @@
     <string name="menu_bookmarked_short">Bookmarked</string>
     <string name="menu_pin_short">Pin</string>
     <string name="menu_pinned_short">Pinned</string>
-    <!-- A switch's state, under its name on a tile of the menu -->
+    <!-- A switch's state, under its name in the menu -->
     <string name="menu_state_on">On</string>
-    <string name="menu_state_off">Off</string>
     <string name="menu_state_on_site">On for this site</string>
     <string name="menu_state_off_site">Off for this site</string>
     <string name="menu_state_paused">Paused</string>

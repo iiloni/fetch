@@ -98,6 +98,28 @@ class FetchColorsTest {
         }
     }
 
+    /** The address's field on a bar of two rows: an address and buttons, some of them in the accent. */
+    @Test
+    fun aFieldInTheGlassIsSeenAndKeepsWhatIsOnItLegibleOverAnyPage() {
+        for (colors in schemes) {
+            colors.assertText(
+                colors.glassField.compositeOver(colors.glassTint.compositeOver(colors.background)),
+                "in a field over the app background",
+            )
+            for ((name, tint) in listOf("thin" to colors.glassTint, "fallback" to colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    val glass = tint.compositeOver(page)
+                    val field = colors.glassField.compositeOver(glass)
+                    val where = "in a field on $name glass over ${page.toHex()}"
+                    colors.assertPair(4.5f, colors.content, field, "content $where")
+                    colors.assertPair(3f, colors.accent, field, "accent $where")
+                    colors.assertPair(3f, colors.privateAccent, field, "private accent $where")
+                    colors.assertPair(1.07f, glass, field, "the glass around a field, $where")
+                }
+            }
+        }
+    }
+
     /**
      * WCAG 1.4.11: an accent fill that carries meaning without text (the tab count's filled
      * badge, the active tab's monogram, the load progress line) stands out 3:1 from the glass it
@@ -194,25 +216,16 @@ class FetchColorsTest {
         }
     }
 
-    /** The menu's tiles: plain, a switch that is on, and the library's, each in a group's color. */
+    /** The menu's tiles, each washed in a group's color, with an icon in it and a name. */
     @Test
-    fun tilesOnThickGlassKeepTheirTextAndIconsLegibleOverAnyPage() {
+    fun aGroupsTintOnThickGlassKeepsItsNameAndIconLegibleOverAnyPage() {
         for (colors in schemes) {
             for (glass in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
                 for (page in worstCasePages + colors.background) {
-                    val ground = glass.compositeOver(page)
-                    for ((name, fill) in listOf("plain" to colors.glassFill, "on" to colors.accentSubtle)) {
-                        val tile = fill.compositeOver(ground)
-                        colors.assertPair(7f, colors.content, tile, "a name on a tile that is $name")
-                        val state = colors.onGlassFillMuted.compositeOver(tile)
-                        colors.assertPair(4.5f, state, tile, "a state on a tile that is $name")
-                        colors.assertPair(3f, colors.accent, tile, "an accent icon on a tile that is $name")
-                    }
                     for (fill in colors.groups.fills) {
-                        val tile = colors.groups.tint(fill).compositeOver(ground)
-                        colors.assertPair(7f, colors.content, tile, "a name on a tinted tile")
-                        val chip = colors.groups.tint(fill).compositeOver(tile)
-                        colors.assertPair(3f, fill, chip, "an icon on a tinted tile")
+                        val tile = colors.groups.tint(fill).compositeOver(glass.compositeOver(page))
+                        colors.assertPair(7f, colors.content, tile, "a tile's name over ${page.toHex()}")
+                        colors.assertPair(3f, fill, tile, "a tile's icon over ${page.toHex()}")
                     }
                 }
             }

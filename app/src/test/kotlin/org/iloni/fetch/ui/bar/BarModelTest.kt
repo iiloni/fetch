@@ -2,10 +2,15 @@ package org.iloni.fetch.ui.bar
 
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
+import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.tier.WindowGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -261,6 +266,49 @@ class BarModelTest {
         assertEquals(4, spacing.roomForButtons(BarForm.Pill, 411.dp))
         assertEquals(BarForm.TwoRows.capacity, spacing.roomForButtons(BarForm.TwoRows, 841.dp))
         assertEquals(10, BarForm.TwoRows.buttonsThatFit(720.dp))
+    }
+
+    @Test
+    fun aPhonesTwoRowsHaveRoomForMore() {
+        val spacing = FetchSpacing()
+        val card = BarForm.PhoneCard
+        assertEquals(listOf(2, 3, 3), listOf(320.dp, 360.dp, 411.dp).map { spacing.roomForButtons(card, it) })
+        assertEquals(listOf(5, 6, 7), listOf(320.dp, 360.dp, 411.dp).map { spacing.roomForLowerButtons(card, it) })
+        assertEquals(card.lowerCapacity, spacing.roomForLowerButtons(card, 700.dp))
+        assertEquals("all of the first ones fit the narrowest phone", 5, card.defaultButtons.below?.size)
+        for (form in BarForm.entries - card) assertEquals(0, spacing.roomForLowerButtons(form, 1280.dp))
+        assertEquals(112.dp, spacing.barHeight(card))
+    }
+
+    @Test
+    fun aCardIsRounderAndConcentricWithTheAddresssField() {
+        val spacing = FetchSpacing()
+        val radii = FetchRadii()
+        val card = spacing.barHeight(BarForm.PhoneCard)
+        assertEquals("one shape does for both", card, spacing.barHeight(BarForm.TwoRows))
+        val shape = BarCardShape(radii.pill, radii.dockedSheet, spacing.pillHeight, card)
+        for (form in listOf(BarForm.PhoneCard, BarForm.TwoRows)) {
+            assertEquals(radii.pill, FetchRadii.concentric(shape.radiusAt(card), spacing.barInset(form)))
+        }
+        // With the morph there and back, and past either end of a spring.
+        val heights = listOf(36.dp, spacing.pillHeight, (spacing.pillHeight + card) / 2, card, 120.dp)
+        assertEquals(listOf(22.dp, 22.dp, 26.dp, 30.dp, 30.dp), heights.map(shape::radiusAt))
+    }
+
+    @Test
+    fun eachTierHasTheLayoutChosenForIt() {
+        val phone = BrowserSettings(compactBarStyle = CompactBarStyle.TwoRows)
+        val unfolded = BrowserSettings(expandedBarStyle = ExpandedBarStyle.TwoRows)
+        assertEquals(BarForm.PhoneCard, phone.barForm(LayoutTier.Compact))
+        assertEquals(BarForm.OneRow, phone.barForm(LayoutTier.Expanded))
+        assertEquals(BarForm.Pill, unfolded.barForm(LayoutTier.Compact))
+        assertEquals(BarForm.TwoRows, unfolded.barForm(LayoutTier.Expanded))
+
+        // On its side, or in a short half of the screen, a phone has the pill.
+        assertTrue(WindowGeometry(widthDp = 411f, heightDp = 914f).isRoomForTwoRows)
+        assertFalse(WindowGeometry(widthDp = 914f, heightDp = 411f).isRoomForTwoRows)
+        assertEquals(BarForm.Pill, phone.barForm(LayoutTier.Compact, isRoomForTwoRows = false))
+        assertEquals(BarForm.TwoRows, unfolded.barForm(LayoutTier.Expanded, isRoomForTwoRows = false))
     }
 
     @Test

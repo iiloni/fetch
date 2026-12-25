@@ -50,11 +50,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchGroupColors
@@ -82,9 +85,9 @@ data class MenuItem(
     val detail: String? = null,
     /** A shorter name for a tile, whose place says the rest. */
     val shortLabel: String = label,
-    /** What a tile has for a second line, in a few words. */
+    /** What one of [MenuBlock.Pairs] has for a second line, in a few words. */
     val state: String? = null,
-    /** The color of its own that a tile is washed in. */
+    /** The color of its own that one of [MenuBlock.Tiles] is washed in. */
     val hue: ((FetchGroupColors) -> Color)? = null,
 )
 
@@ -99,21 +102,15 @@ sealed interface MenuBlock {
         override val items: List<MenuItem>,
     ) : MenuBlock
 
-    /** Two abreast, each a short tile: an icon, a name and its [MenuItem.state]. One left over is as wide as both. */
+    /** Two abreast straight on the glass: an icon, a name and, where there is one, its [MenuItem.state]. */
     @Immutable
     data class Pairs(
         override val items: List<MenuItem>,
     ) : MenuBlock
 
-    /** Abreast, each a tall tile in its own [MenuItem.hue], for the places most often gone to. */
+    /** Abreast, each a tile washed in its [MenuItem.hue]. Nothing else has a ground of its own, so these are seen first. */
     @Immutable
     data class Tiles(
-        override val items: List<MenuItem>,
-    ) : MenuBlock
-
-    /** Abreast under a line, small icons over quiet words: what there is besides. */
-    @Immutable
-    data class Foot(
         override val items: List<MenuItem>,
     ) : MenuBlock
 }
@@ -124,10 +121,11 @@ enum class MenuLayout {
     List,
 
     /**
-     * Wide, each block as it asks, with room between them instead of lines. Where the text is too large for
-     * that its blocks are cards of rows. It opens at its end, where the thumb is, should it need to scroll.
+     * Wide, each block as it asks, on one grid of four columns with the actions on top, and room between
+     * groups rather than lines. Where the text is too large for that it is a wide [List]. It opens at its end,
+     * where the thumb is, should it need to scroll.
      */
-    Tiles,
+    Grid,
 }
 
 /** What acts on the same thing, set apart from the menu's other groups. */
@@ -158,7 +156,8 @@ data class MenuAction(
  * either side of the Expanded row. Without an anchor it sits above the bar on [side]. A row
  * of icon [actions] (reload, share, bookmark, pin) sits on top of the [groups], which scroll
  * when the window is too short for all of them. The menu stands on the bar, so what is at its end
- * has the same place however much is above it. Drawn in the screen's own tree so its glass can blur the page. A tap outside closes it.
+ * has the same place however much is above it. Drawn in the screen's own tree so its glass can blur
+ * the page. A tap outside closes it.
  *
  * It grows out of the menu button and shrinks back into it with [popover]; compose it while that
  * is present. On its way out it is only a picture of the menu: it keeps the items, state and place
@@ -187,10 +186,10 @@ fun OverflowMenu(
     val origin = remember { mutableStateOf(Offset.Zero) }
     val open = popover.isOpen
     val last = remember { LastMenu() }
-    val tiles = arrangement == MenuLayout.Tiles
-    val room = roomForTiles()
-    val captioned = room >= TILES_ROOM
-    val scroll = rememberScrollState(if (tiles) Int.MAX_VALUE else 0)
+    val wide = arrangement == MenuLayout.Grid
+    val room = roomForGrid()
+    val grid = wide && room >= GRID_ROOM
+    val scroll = rememberScrollState(if (wide) Int.MAX_VALUE else 0)
     if (open) {
         last.groups = groups
         last.actions = actions
@@ -245,59 +244,94 @@ fun OverflowMenu(
                             menu.place(x, (bottom - menu.height).coerceAtLeast(top))
                         }
                     }.fetchPopover(popover) { TransformOrigin(buttonFraction.floatValue, 1f) }
-                    .width(if (tiles) TILES_WIDTH else LIST_WIDTH)
+                    .width(if (wide) GRID_WIDTH else LIST_WIDTH)
                     .fetchGlassThick(
                         FetchTheme.glass,
-                        if (tiles) FetchTheme.shapes.dockedSheet else FetchTheme.shapes.sheet,
+                        if (wide) FetchTheme.shapes.dockedSheet else FetchTheme.shapes.sheet,
                     ).consumeTaps()
                     .testTag(tag)
                     .then(
                         if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {},
                     ),
         ) {
+            val inset = if (room < SNUG_ROOM) spacing.sm else GRID_INSET
             if (last.actions.isNotEmpty()) {
                 Row(
-                    modifier =
-                        Modifier
-                            .padding(start = TILES_INSET, top = TILES_INSET, end = TILES_INSET)
-                            .fillMaxWidth()
-                            .menuCard()
-                            .padding(spacing.xs),
+                    Modifier.fillMaxWidth().padding(start = inset, top = spacing.sm, end = inset, bottom = spacing.xs),
                 ) {
-                    last.actions.forEach { MenuActionButton(it, captioned, live = open, Modifier.weight(1f)) }
+                    last.actions.forEach { MenuActionButton(it, captioned = grid, live = open, Modifier.weight(1f)) }
                 }
+                HorizontalDivider(
+                    Modifier.padding(horizontal = if (grid) inset + PAIR_INSET else 0.dp),
+                    color = FetchTheme.colors.glassBorder,
+                )
             }
             Column(
                 modifier =
                     Modifier
-                        .padding(top = if (last.actions.isEmpty()) 0.dp else BLOCK_GAP)
                         .weight(1f, fill = false)
-                        // What there is no room for shows as more to come, not as half a tile.
+                        // What there is no room for shows as more to come, not cut off in the middle.
                         .dissolvingEdges(scroll)
                         .verticalScroll(scroll),
             ) {
-                if (tiles) {
-                    Column(
-                        Modifier.padding(
-                            start = TILES_INSET,
-                            top = if (last.actions.isEmpty()) TILES_INSET else 0.dp,
-                            end = TILES_INSET,
-                            bottom = if (captioned) spacing.sm else TILES_INSET,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(BLOCK_GAP),
-                    ) {
-                        last.groups.flatMap { it.blocks }.filter { it.items.isNotEmpty() }.forEach { block ->
-                            MenuBlockTiles(block, room, live = open)
-                        }
-                    }
+                if (grid) {
+                    MenuGrid(last.groups, isSnug = room < SNUG_ROOM, live = open, Modifier.padding(horizontal = inset))
                 } else {
-                    last.groups.forEachIndexed { index, group ->
-                        if (index > 0) HorizontalDivider(color = FetchTheme.colors.glassBorder)
-                        Column(Modifier.padding(vertical = spacing.xs)) {
-                            group.blocks.forEach { block ->
-                                block.items.forEach { item -> MenuRow(item, live = open) }
-                            }
-                        }
+                    MenuList(last.groups, live = open)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuList(
+    groups: List<MenuGroup>,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        groups.forEachIndexed { index, group ->
+            if (index > 0) HorizontalDivider(color = FetchTheme.colors.glassBorder)
+            Column(Modifier.padding(vertical = FetchTheme.spacing.xs)) {
+                group.blocks.forEach { block -> block.items.forEach { MenuRow(it, live) } }
+            }
+        }
+    }
+}
+
+/** [isSnug] is where tiles and pairs spend less on the room around their words. */
+@Composable
+private fun MenuGrid(
+    groups: List<MenuGroup>,
+    isSnug: Boolean,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = FetchTheme.spacing
+    val blocks = groups.flatMap { it.blocks }.filter { it.items.isNotEmpty() }
+    Column(
+        // A pair has room of its own around its words; a tile needs the same as at the menu's sides.
+        modifier.padding(
+            top = if (blocks.firstOrNull() is MenuBlock.Tiles) GRID_INSET else spacing.sm,
+            bottom = if (blocks.lastOrNull() is MenuBlock.Tiles) GRID_INSET else spacing.sm,
+        ),
+    ) {
+        blocks.forEachIndexed { index, block ->
+            if (block is MenuBlock.Tiles) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (index > 0) spacing.sm else 0.dp, bottom = spacing.sm)
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(if (isSnug) 6.dp else spacing.sm),
+                ) {
+                    block.items.forEach { MenuTile(it, isSnug, live, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            } else {
+                block.items.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+                        pair.forEach { MenuPair(it, isSnug, live, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
             }
@@ -315,20 +349,15 @@ private class LastMenu {
 
 /** How wide the menu is next to its text: at twice the text size, half as wide. */
 @Composable
-private fun roomForTiles(): Dp {
+private fun roomForGrid(): Dp {
     val density = LocalDensity.current
     val window =
         with(density) {
             LocalWindowInfo.current.containerSize.width
                 .toDp()
         }
-    return minOf(TILES_WIDTH, window - FetchTheme.spacing.gutter * 2) / density.fontScale
+    return minOf(GRID_WIDTH, window - FetchTheme.spacing.gutter * 2) / density.fontScale
 }
-
-/** A card of the glass's own, with corners concentric with the menu's. */
-@Composable
-private fun Modifier.menuCard(color: Color = FetchTheme.colors.glassFill): Modifier =
-    clip(FetchTheme.shapes.pillInner).background(color)
 
 /** [live] is whether it can be tapped at all; it looks the same either way. */
 @Composable
@@ -340,126 +369,47 @@ private fun MenuActionButton(
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    MenuCaptioned(
-        icon = action.icon,
-        caption = action.shortLabel.takeIf { captioned },
-        iconColor = if (action.active) colors.accent else colors.content,
-        captionColor = colors.content,
+    Column(
         modifier =
             modifier
+                .heightIn(min = if (captioned) CAPTIONED_HEIGHT else spacing.touchTarget)
                 .clip(FetchTheme.shapes.control)
                 .clickable(enabled = live && action.enabled, role = Role.Button, onClick = action.onClick)
                 .alpha(if (action.enabled) 1f else DISABLED_ALPHA)
-                .heightIn(min = if (captioned) CAPTIONED_HEIGHT else spacing.touchTarget)
                 .semantics { contentDescription = action.label }
                 .then(if (action.tag != null) Modifier.testTag(action.tag) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = action.icon,
+            contentDescription = null,
+            tint = if (action.active) colors.accent else colors.content,
+            modifier = Modifier.size(22.dp),
+        )
+        if (captioned) MenuCaption(action.shortLabel, FetchTheme.typography.caption)
+    }
+}
+
+/** A word under an icon. */
+@Composable
+private fun MenuCaption(
+    text: String,
+    style: TextStyle,
+) {
+    Text(
+        text = text,
+        style = style,
+        color = FetchTheme.colors.content,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** A small icon over a word. */
+/** What pairs and tiles share: the tap, the dimming, the tag, and read out what there is no room to show. */
 @Composable
-private fun MenuCaptioned(
-    icon: ImageVector?,
-    caption: String?,
-    iconColor: Color,
-    captionColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.padding(horizontal = FetchTheme.spacing.xxs, vertical = FetchTheme.spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        icon?.let {
-            Icon(imageVector = it, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
-        }
-        caption?.let {
-            Text(
-                text = it,
-                style = FetchTheme.typography.caption,
-                color = captionColor,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-/** [block] as it asks to be laid out, or as a card of rows where the text is too large for a tile. */
-@Composable
-private fun MenuBlockTiles(
-    block: MenuBlock,
-    room: Dp,
-    live: Boolean,
-) {
-    val snug = room < SNUG_ROOM
-    when {
-        room < TILES_ROOM || block is MenuBlock.Rows -> {
-            Column(Modifier.fillMaxWidth().menuCard().padding(vertical = FetchTheme.spacing.xs)) {
-                block.items.forEach { MenuRow(it, live) }
-            }
-        }
-
-        block is MenuBlock.Foot -> {
-            MenuFoot(block.items, live)
-        }
-
-        block is MenuBlock.Pairs -> {
-            Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
-                block.items.chunked(2).forEach { pair ->
-                    MenuLine(pair) { item, modifier -> MenuPlace(item, live, snug, modifier) }
-                }
-            }
-        }
-
-        else -> {
-            MenuLine(block.items) { item, modifier -> MenuTile(item, live, snug, modifier) }
-        }
-    }
-}
-
-@Composable
-private fun MenuFoot(
-    items: List<MenuItem>,
-    live: Boolean,
-) {
-    val muted = FetchTheme.colors.contentMuted
-    Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs)) {
-        HorizontalDivider(color = FetchTheme.colors.glassBorder)
-        MenuLine(items) { item, modifier ->
-            MenuCaptioned(
-                icon = item.icon,
-                caption = item.shortLabel,
-                iconColor = muted,
-                captionColor = muted,
-                modifier =
-                    modifier
-                        .heightIn(min = CAPTIONED_HEIGHT)
-                        .clip(FetchTheme.shapes.control)
-                        .menuTile(item, live),
-            )
-        }
-    }
-}
-
-/** [items] abreast, all as wide, and as tall as the tallest should one need another line. */
-@Composable
-private fun MenuLine(
-    items: List<MenuItem>,
-    item: @Composable (MenuItem, Modifier) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(TILE_GAP),
-    ) {
-        items.forEach { item(it, Modifier.weight(1f).fillMaxHeight()) }
-    }
-}
-
-/** What every tile has: its tap, its dimming, its tag, and read out what it has no room to show. */
-@Composable
-private fun Modifier.menuTile(
+private fun Modifier.menuItem(
     item: MenuItem,
     live: Boolean,
 ): Modifier {
@@ -470,33 +420,33 @@ private fun Modifier.menuTile(
         .then(if (item.tag != null) Modifier.testTag(item.tag) else Modifier)
 }
 
-/** A short tile: its icon on a small square of its own, filled with the accent while a switch is on. */
 @Composable
-private fun MenuPlace(
+private fun MenuPair(
     item: MenuItem,
+    isSnug: Boolean,
     live: Boolean,
-    snug: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
-    val spacing = FetchTheme.spacing
-    val on = item.checked == true
+    val isOn = item.checked == true
     Row(
         modifier =
             modifier
-                .heightIn(min = PLACE_HEIGHT)
-                .menuCard(if (on) colors.accentSubtle else colors.glassFill)
-                .menuTile(item, live)
-                .padding(horizontal = spacing.sm, vertical = spacing.sm),
+                .heightIn(min = FetchTheme.spacing.touchTarget)
+                .clip(FetchTheme.shapes.control)
+                .menuItem(item, live)
+                .padding(start = PAIR_INSET, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (snug) spacing.sm else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isSnug) 10.dp else FetchTheme.spacing.md),
     ) {
-        MenuChip(
-            item.icon,
-            color = if (on) colors.onAccent else colors.content,
-            ground = if (on) colors.accent else colors.glassFill,
-            size = if (snug) SNUG_CHIP_SIZE else CHIP_SIZE,
-        )
+        item.icon?.let {
+            Icon(
+                imageVector = it,
+                contentDescription = null,
+                tint = if (isOn) colors.accent else colors.content,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 text = item.shortLabel,
@@ -509,7 +459,7 @@ private fun MenuPlace(
                 Text(
                     text = it,
                     style = FetchTheme.typography.caption,
-                    color = colors.onGlassFillMuted,
+                    color = if (isOn) colors.accent else colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -518,50 +468,34 @@ private fun MenuPlace(
     }
 }
 
-/** A tall tile washed in its [MenuItem.hue]: an icon on a small square of its own over a name. */
 @Composable
 private fun MenuTile(
     item: MenuItem,
+    isSnug: Boolean,
     live: Boolean,
-    snug: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
-    val hue = item.hue?.invoke(colors.groups)
-    val wash = hue?.let(colors.groups::tint) ?: colors.glassFill
+    val groups = FetchTheme.colors.groups
+    val hue = item.hue?.invoke(groups) ?: groups.slate
+    val caption = FetchTheme.typography.caption
     Column(
         modifier =
             modifier
                 .heightIn(min = TILE_HEIGHT)
-                .menuCard(wash)
-                .menuTile(item, live)
-                .padding(if (snug) FetchTheme.spacing.sm else 10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+                // Concentric with the menu's corners.
+                .clip(FetchTheme.shapes.pillInner)
+                .background(groups.tint(hue))
+                .menuItem(item, live),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MenuChip(item.icon, color = hue ?: colors.content, ground = wash, size = CHIP_SIZE)
-        Text(
-            text = item.shortLabel,
-            style = if (snug) FetchTheme.typography.caption else FetchTheme.typography.label,
-            color = colors.content,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        item.icon?.let {
+            Icon(imageVector = it, contentDescription = null, tint = hue, modifier = Modifier.size(22.dp))
+        }
+        MenuCaption(
+            item.shortLabel,
+            if (isSnug) caption.copy(letterSpacing = 0.em) else caption.copy(fontWeight = FontWeight.SemiBold),
         )
-    }
-}
-
-/** An icon on a small rounded square, which gives every tile the same place to start reading. */
-@Composable
-private fun MenuChip(
-    icon: ImageVector?,
-    color: Color,
-    ground: Color,
-    size: Dp,
-) {
-    Box(
-        Modifier.size(size).clip(FetchTheme.shapes.control).background(ground),
-        contentAlignment = Alignment.Center,
-    ) {
-        icon?.let { Icon(imageVector = it, contentDescription = null, tint = color, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -639,22 +573,18 @@ internal fun MenuRow(
 private val LIST_WIDTH = 264.dp
 
 /** As wide as the pill of most phones, which it stands on; narrower windows have it from gutter to gutter. */
-private val TILES_WIDTH = 380.dp
+private val GRID_WIDTH = 380.dp
 
-/** Around the tiles: with it their corners are concentric with the menu's. */
-private val TILES_INSET = 12.dp
-private val BLOCK_GAP = 10.dp
-private val TILE_GAP = 8.dp
-private val PLACE_HEIGHT = 56.dp
-private val TILE_HEIGHT = 88.dp
+/** From the menu's sides to its tiles, and from there to the icon of a pair. */
+private val GRID_INSET = 12.dp
+private val PAIR_INSET = 12.dp
+private val TILE_HEIGHT = 72.dp
 private val CAPTIONED_HEIGHT = 56.dp
-private val CHIP_SIZE = 36.dp
-private val SNUG_CHIP_SIZE = 28.dp
 
-/** The least of [roomForTiles] that their words fit in: a 320 dp window has it at the usual text size. */
-private val TILES_ROOM = 264.dp
+/** The least of [roomForGrid] that its words fit in: a 320 dp window has it at the usual text size. */
+private val GRID_ROOM = 284.dp
 
-/** Under this tiles spend less on themselves and more on their words. */
+/** Under this the words get more of the room. */
 private val SNUG_ROOM = 326.dp
 
 /** Disabled rows dim (WCAG exempts inactive controls from the contrast minimums). */

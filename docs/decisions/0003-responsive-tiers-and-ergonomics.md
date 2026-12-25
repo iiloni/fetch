@@ -11,7 +11,7 @@ browser needs, and width alone misclassifies a landscape phone or a half-open fo
 
 ## Decisions
 
-**Two tiers, Compact and Expanded.** Compact is the floating bottom pill; Expanded is a
+**Two tiers, Compact and Expanded.** Compact is the floating bottom pill, or a card with a row of buttons under the address; Expanded is a
 single bottom row with a detached URL pill and an inline tab strip, or both on one card
 ([spec](../spec.md)).
 There is no medium layout.
@@ -54,11 +54,28 @@ beside it, to the page's bottom 52 dp, so `ExpandedBarStyle` offers the tab stri
 It is one more content of the same morphing pill (`PillContent.Card`), not a second bar: editing, find
 and collapse, the switcher's dock (`BarAnchor` holds the whole card) and the menu work as they did, and the
 strip is laid bare on the card's glass. The swipe up is claimed on the card ahead of the strip's list, and yields to a
-tab lifted out of it. What depends on the bar's height (the engine's toolbar height, the
+tab lifted out of it. The address's row is the field that the phone's card has (below), and the card is as tall and as round. What depends on the bar's height (the engine's toolbar height, the
 Back / Forward pill, the ad blocker banner, the new tab page) takes it from `barHeight(form)`.
 
+**The Compact bar can be a card of two rows too, and that is another choice.** On a phone the second row is for buttons, not tabs,
+so "two rows" means something else there and suits other people: `CompactBarStyle` is stored apart from
+`ExpandedBarStyle`, and a foldable keeps one of each. `BrowserSettings.barForm` gives the form of the bar (`BarForm`) for a tier and a
+window, and everything downstream takes that form rather than a tier and a style. Five rules follow from the phone's size:
+
+- The card (`PillContent.PhoneCard`) is as wide as the pill and 112 dp tall. With Back and Forward in its lower
+  row it covers 136 dp of the page, less than the pill with its floating pill (140 dp).
+- The address and the buttons beside it are one field, told from the glass by its fill (`FetchColors.glassField`) and not by a line:
+  an outline ran along the card's own edge. It keeps the pill's corners, 8 dp inside a card that is as much rounder (30 dp), and
+  `BarCardShape` rounds the glass by its height, so it keeps pace with every morph. The fill is darker than the glass in the dark theme too, where
+  a lighter one would leave an accent less than 3:1 over a white page.
+- Only the full bar has two rows. Editing, find, the mini-pill and what a collapsed bar comes back for are the one pill, so nothing
+  that uses the address's place has a second version.
+- A window under 480 dp tall gets the pill (`isRoomForTwoRows`), without changing the setting. That is the height
+  the Expanded tier asks for as well, for the same reason: the page comes first in a short window.
+- The address's row is tied to the glass's top edge while it morphs, so the address does not jump between the rows.
+
 **The user's buttons belong to a form of the bar, not to the browser.** What suits a wide row would
-leave a phone's pill no room for the host, so the pill, the row and the card (`BarForm`) each keep an
+leave a phone's pill no room for the host, so the pill, the row and the two cards (`BarForm`) each keep an
 ordered list on either side of the address, and folding changes from one to the other. Only a list that
 differs from the form's default is stored, by stable ids, and ids this version does not know are dropped as it is
 read, so an action can be added or removed later. How many show is decided from the width at hand
@@ -68,7 +85,9 @@ has (`BarAnchor.buttons`). The tab count and the menu button are entries of the
 same list (`BarAction.isControl`), kept when room runs out; the menu cannot be removed, so a stored list
 without it is an older or damaged one and gets its form's controls back, while one with it but without the
 count is the user's choice. Bar and menu draw from one catalog
-(`BrowserAction`). **Revisit trigger:** gestures the user can choose, which would pick from the same catalog.
+(`BrowserAction`). The phone's card has a third list, for the row under the address (`BarButtons.below`, null in every other form,
+where it would mean nothing); it is stored in the same line after the id `row`, and is never empty, as a card without buttons
+would be an empty row. **Revisit trigger:** gestures the user can choose, which would pick from the same catalog.
 
 **Only a foldable is offered both bars to customize.** Android has no "is this a foldable" question, so
 `LayoutTierPolicy.foldsBetweenTiers` infers it: open, from a reported fold on a screen that is Expanded; closed, when neither
