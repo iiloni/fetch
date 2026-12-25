@@ -313,7 +313,8 @@ data class EngineSessionState(
     /**
      * Whether the session has drawn a page since it opened (or since its content process was
      * replaced). Until then its surface shows only the engine's blank color, so the app covers
-     * it. A page that could not be loaded has it start over. It stays true from page to page: the engine keeps the old one up until the next paints.
+     * it. A page that could not be loaded has it start over. It stays true from page to page: the
+     * engine keeps the old one up until the next paints.
      */
     val hasPainted: Boolean = false,
     /**

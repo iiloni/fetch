@@ -914,7 +914,7 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsStop()) return
             stoppedAt = SystemClock.elapsedRealtime()
             mutableState.update { pageLoad.stopped(it, success) }
-            // Otherwise the history arrives seconds later, too late for a quick Back (chooseHistoryMode).
+            // Otherwise the history arrives seconds later, too late for a quick Back (historyPage).
             if (!closed && desktopModePolicy != null && session.isOpen) session.flushSessionState()
         }
 

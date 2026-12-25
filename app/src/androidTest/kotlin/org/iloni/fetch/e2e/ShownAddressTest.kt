@@ -131,6 +131,33 @@ class ShownAddressTest {
         assertFalse(fetch.page.isSecure)
     }
 
+    /** The engine may still have it as it was, and has no need to draw it anew. */
+    @Test
+    fun aPageBroughtBackAfterAFailedLoadIsShown() {
+        val kept = mapOf("Cache-Control" to "max-age=600")
+        val refused = "http://127.0.0.1:${ServerSocket(0).use { it.localPort }}/"
+        val style = "body { background: #1E8C50; height: 100vh }"
+        val second =
+            site.page(
+                "/second",
+                "Second",
+                "Second<script>onclick = () => { location = '$refused' }</script>",
+                style = "body { background: #AA0000; height: 100vh }",
+                headers = kept,
+            )
+        val first =
+            site.page("/first", "First", "First<script>onclick = () => { location = '/second' }</script>", style, kept)
+        fetch.open(first)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(second)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitShown(there)
+        fetch.goBack()
+        fetch.awaitPage(first)
+        fetch.awaitPageShows(GREEN)
+        fetch.await("the page counts as drawn") { fetch.page.hasPainted }
+    }
+
     private fun leaveFor(path: String) {
         fetch.tapPage(0.5f, 0.3f)
         fetch.await("$path is asked for") { site.requestsFor(path).isNotEmpty() }

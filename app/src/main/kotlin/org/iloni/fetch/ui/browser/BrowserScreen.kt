@@ -1745,8 +1745,8 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 private val EngineSessionState.security: PageSecurity
     get() =
         when {
-            // It is the page's, and the address is where the user is going.
-            isBlank || loadingUrl != null -> PageSecurity.None
+            // It is the page's, not that of where the tab is going.
+            !hasPage || loadingUrl != null -> PageSecurity.None
 
             isSecure -> PageSecurity.Secure
 

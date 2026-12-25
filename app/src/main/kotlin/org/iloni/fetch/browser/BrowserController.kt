@@ -1876,6 +1876,11 @@ class BrowserController(
         val tab = mutableTabs.value.find(tabId) ?: closedTab(tabId)?.tab ?: return false
         if ((live[tabId] ?: closedTab(tabId)?.live)?.session !== session) return false
         thumbnails.save(tabId, tab.isPrivate, picture)
+        // The page went while its picture was taken, and with it the picture that was there.
+        if (!session.state.value.hasPage) {
+            thumbnails.remove(tabId)
+            return false
+        }
         if (mutableTabs.value.find(tabId) == null && closedTab(tabId)?.isOffered != true) {
             thumbnails.remove(tabId)
             return false

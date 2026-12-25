@@ -86,6 +86,19 @@ class ShownAddressTest {
         }
 
     @Test
+    fun aPictureBeingTakenAsItsPageGoesIsNotKept() =
+        runTest {
+            start()
+            val session = openPage()
+            session.thumbnail = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+            controller.refreshActiveThumbnail()
+            session.awaitPage(OTHER)
+            session.stop()
+            settle()
+            assertFalse(File(thumbnails, "${active.id}.webp").exists())
+        }
+
+    @Test
     fun aLinkIsNotOneOfAPageThatNeverCame() =
         runTest {
             start()

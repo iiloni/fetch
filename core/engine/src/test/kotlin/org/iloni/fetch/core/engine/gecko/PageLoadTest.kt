@@ -254,6 +254,43 @@ class PageLoadTest {
     }
 
     @Test
+    fun aPageChangingItsAddressDoesNotHideWhereTheUserIsGoing() {
+        show(PAGE, "Page")
+        ask(OTHER)
+        move("${PAGE}before")
+        assertEquals(OTHER, state.address)
+        start(OTHER)
+        move("${PAGE}during")
+        assertEquals(OTHER, state.address)
+        assertEquals("${PAGE}during", state.url)
+        move(OTHER)
+        assertNull(state.loadingUrl)
+        assertEquals(OTHER, state.url)
+    }
+
+    @Test
+    fun anEarlierPageArrivingDoesNotHideWhereTheUserIsGoing() {
+        show(PAGE, "Page")
+        for (earlier in listOf("https://slow.example/", "https://slow.example/next")) {
+            start(earlier)
+            ask(OTHER)
+            move(earlier)
+            secure()
+            assertEquals(OTHER, state.address)
+            assertEquals(earlier, state.url)
+        }
+    }
+
+    @Test
+    fun aPartOfThePageTheUserAskedForIsThereAtOnce() {
+        show(PAGE, "Page")
+        ask("$PAGE#ü")
+        move("$PAGE#%C3%BC")
+        assertEquals("$PAGE#%C3%BC", state.address)
+        assertEquals("Page", state.title)
+    }
+
+    @Test
     fun anotherPageOfTheSiteIsAPageOfItsOwn() {
         show(PAGE, "Page")
         arrivals = 0
@@ -298,6 +335,11 @@ class PageLoadTest {
     @Test
     fun anAddressTheEngineRefusesLeavesThePage() {
         show(PAGE, "Page")
+        ask("http://other.example:1/")
+        fail("http://other.example:1/")
+        assertShowsPage()
+
+        start("https://slow.example/")
         ask("http://other.example:1/")
         fail("http://other.example:1/")
         assertShowsPage()

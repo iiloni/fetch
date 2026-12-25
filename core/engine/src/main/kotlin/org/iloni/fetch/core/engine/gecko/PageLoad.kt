@@ -122,21 +122,22 @@ internal class PageLoad(
     /**
      * The address is now [url]. During a load that is the new page, or the one on screen changing its own
      * (`pushState`), which GeckoView tells alike. Only a new page's security follows at once ([secured]), and a page
-     * cannot take the address of another site.
+     * cannot take the address of another site. Neither is the end of what the user has asked for since.
      */
     fun moved(
         state: EngineSessionState,
         url: String,
     ): EngineSessionState {
-        asked = null
+        if (asked?.substringBefore('#') == url.substringBefore('#')) asked = null
         val mayBeSame = state.hasPage && mayBeSamePage(state.url, url)
-        if (mayBeSame && !isUnderWay) return state.copy(url = url, loadingUrl = null)
+        val loadingUrl = state.loadingUrl.takeIf { asked != null || (mayBeSame && isUnderWay) }
+        if (mayBeSame && !isUnderWay) return state.copy(url = url, loadingUrl = loadingUrl)
         val title = replacedTitle ?: state.title
         if (mayBeSame) replacedTitle = title else arrived()
         titleReported = false
         return state.copy(
             url = url,
-            loadingUrl = null,
+            loadingUrl = loadingUrl?.takeUnless { it == url },
             isAwaited = false,
             title = if (url == state.url) state.title else "",
             isSecure = mayBeSame && state.isSecure,
@@ -158,7 +159,11 @@ internal class PageLoad(
         if (!state.hasPage) return state
         if (replacedTitle == null) return state.copy(isSecure = isSecure)
         arrived()
-        return state.copy(isSecure = isSecure, desktopMode = pageMode)
+        return state.copy(
+            isSecure = isSecure,
+            desktopMode = pageMode,
+            loadingUrl = state.loadingUrl.takeIf { asked != null },
+        )
     }
 
     /** The page's title is [title]. An empty one while it loads only means it has not come to it yet. */
@@ -179,7 +184,8 @@ internal class PageLoad(
         state: EngineSessionState,
         url: String,
     ): EngineSessionState {
-        if (!isUnderWay || isBlankAddress(url)) return forgotten(state)
+        val isRefused = asked?.let { isSameHost(it, url) } == true
+        if (!isUnderWay || isRefused || isBlankAddress(url)) return forgotten(state)
         replacedTitle = null
         return state.copy(
             url = url,
@@ -234,8 +240,9 @@ private fun isSameHost(
     asked: String,
     started: String,
 ): Boolean {
-    if (asked == started) return true
-    val host = hostOf(asked) ?: return false
+    val host = hostOf(asked)
+    // A document without one, such as a file.
+    if (host == null && Uri.parse(asked).scheme != Uri.parse(started).scheme) return false
     return host == hostOf(started)
 }
 
