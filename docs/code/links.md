@@ -34,8 +34,14 @@ images also say what GeckoView cannot tell.
   out once at rest.
 - `peek` is a session that is no tab's, in the mode of the tab it is over, and closes with that tab. Dismissed
   (`LinkPeeks.dismiss`), it lasts until the window has left.
-- `promotePeek` adopts it as a tab or a split pane, so nothing reloads. A picture of the page grows to the page's size over
-  the last tab's page (`PageStack.isCovered`) until the tab has drawn it.
+- `promotePeek` keeps it where `PeekPlace` says, its session handed over so that nothing reloads: as a new tab, in the place of the page it is
+  over, or as a split pane. Expand does the one `PreviewExpansion` says, and held the other.
+- A picture of the page grows to the page's size, or its pane's, over the last page (`PageStack.isCovered`) until the tab has drawn it. For a
+  new split pane the window only makes way.
+- `PeekBar` turns the site into the bar meanwhile: it draws `BarAnchor`'s `face` and `addressFace` on glass of its own. The bar is in place from the
+  start, but `carried`, drawn nowhere else, until the two meet, and the tab strip waits while they are `crossing`. Only then is a new tab counted or given its chip
+  (`newcomer` in `BrowserScreen`).
+- What replacing a page does to its tab is in [tabs.md](tabs.md).
 - `followLink` opens a tapped link past the preview.
 
 ## Where a page's link loads

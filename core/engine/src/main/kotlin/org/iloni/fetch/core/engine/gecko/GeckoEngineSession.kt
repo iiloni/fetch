@@ -175,6 +175,9 @@ internal class GeckoEngineSession(
     /** The latest history and form state, to rebuild the page after its content process dies. */
     private var savedState: GeckoSession.SessionState? = null
 
+    /** The session whose page this one's took the place of ([setHistoryBefore]). */
+    private var before: GeckoEngineSession? = null
+
     /** What rebuilds the page after a crash too soon after the last, run by the user's reload. */
     private var pendingRecovery: (() -> Unit)? = null
     private var lastCrashAt = Long.MIN_VALUE / 2
@@ -475,7 +478,18 @@ internal class GeckoEngineSession(
         if (shelved || view != null) session.setActive(!shelved)
     }
 
-    override fun saveState(): String? = if (isPrivate) null else savedState?.toString()
+    override fun setHistoryBefore(session: EngineSession) {
+        before = session as? GeckoEngineSession
+    }
+
+    /** [savedState], after the history of the session [before], or that one's alone until this one has a page. */
+    private fun wholeState(): GeckoSession.SessionState? {
+        val earlier = before?.wholeState() ?: return savedState
+        val own = savedState?.takeUnless { state.value.isBlank } ?: return earlier
+        return joinHistories(earlier.toString(), own.toString())?.let(GeckoSession.SessionState::fromString) ?: own
+    }
+
+    override fun saveState(): String? = if (isPrivate) null else wholeState()?.toString()
 
     override fun flushState() {
         if (!closed && !isPrivate && session.isOpen) session.flushSessionState()
@@ -493,7 +507,7 @@ internal class GeckoEngineSession(
             // Gecko answers with an update; without one, the last it sent is moments old at most.
             withTimeoutOrNull(FLUSH_TIMEOUT_MS) { stateUpdates.first { it != before } }
         }
-        return savedState?.let(::GeckoSnapshot)
+        return wholeState()?.let(::GeckoSnapshot)
     }
 
     override fun restore(snapshot: EngineSessionSnapshot): Boolean =

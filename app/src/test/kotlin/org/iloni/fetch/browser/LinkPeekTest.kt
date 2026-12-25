@@ -149,7 +149,7 @@ class LinkPeekTest {
             start()
             val (one, first) = open("one")
             val session = peek()
-            val id = controller.promotePeek(beside = true)!!
+            val id = controller.promotePeek(PeekPlace.Beside)!!
             assertEquals(SplitPair(one, id), state.split)
             assertSame(first, controller.session.value)
             assertSame(session, controller.pairedSession.value)
@@ -163,7 +163,7 @@ class LinkPeekTest {
             val session = peek()
             controller.onTierChanged(LayoutTier.Compact)
             assertSame("a fold keeps the peek", session, controller.peek.value?.session)
-            val id = controller.promotePeek(beside = true)
+            val id = controller.promotePeek(PeekPlace.Beside)
             assertEquals(id, state.activeTabId)
             assertNull(state.split)
             assertSame(session, controller.session.value)

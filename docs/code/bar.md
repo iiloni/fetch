@@ -27,7 +27,8 @@ the user's buttons).
   its shape.
 - `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no lock while that is still loading, and the page's own
   name for everything else.
-- `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing.
+- `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing. While it is `carried`,
+  a preview that is being kept draws the bar ([links.md](links.md)).
 
 ## Buttons and actions
 

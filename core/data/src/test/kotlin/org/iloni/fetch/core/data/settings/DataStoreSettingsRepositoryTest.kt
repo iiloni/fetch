@@ -433,6 +433,20 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun whereAnExpandedPreviewGoesIsStoredAndANewTabUnlessTheUserSaysOtherwise() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(PreviewExpansion.NewTab, repository.settings.first().previewExpansion)
+            for (expansion in PreviewExpansion.entries.reversed()) {
+                repository.setPreviewExpansion(expansion)
+                assertEquals(BrowserSettings(previewExpansion = expansion), repository.settings.first())
+            }
+            store.edit { it[stringPreferencesKey("preview_expansion")] = "from_a_later_version" }
+            assertEquals(PreviewExpansion.NewTab, repository.settings.first().previewExpansion)
+        }
+
+    @Test
     fun pureBlackAndSiteTintAreStoredApart() =
         runTest {
             val repository = DataStoreSettingsRepository(store())

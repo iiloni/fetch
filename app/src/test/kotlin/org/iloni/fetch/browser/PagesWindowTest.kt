@@ -334,4 +334,123 @@ class PagesWindowTest {
             assertEquals(window.id, state.activeTabId)
             assertEquals("https://fallback.example/", window.session.loadedUrls.last())
         }
+
+    /** Previews a link in the page on screen and puts it in that page's place. */
+    private fun TestScope.replacePage(): FakeEngineSession {
+        controller.peekAt("https://link.example/")
+        val session = engine.session.also { it.finishLoading(title = "link") }
+        controller.promotePeek(PeekPlace.ThisTab)
+        runCurrent()
+        return session
+    }
+
+    @Test
+    fun aPreviewInAWindowsPlaceIsTheUsersOwn() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            val link = replacePage()
+            link.requestClose()
+            runCurrent()
+            assertEquals("no page closes it", window.id, state.activeTabId)
+
+            controller.backFromFirstPage()
+            runCurrent()
+            assertSame(window.session, controller.session.value)
+            closeItself(window)
+            assertNull("the window still closes itself", state.find(window.id))
+            assertEquals(opener.id, state.activeTabId)
+        }
+
+    @Test
+    fun aWindowDoneOutOfSightIsNotReturnedTo() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            replacePage()
+            closeItself(window)
+            assertEquals("what is on screen stays", window.id, state.activeTabId)
+
+            controller.backFromFirstPage()
+            runCurrent()
+            assertNull(state.find(window.id))
+            assertEquals(opener.id, state.activeTabId)
+        }
+
+    @Test
+    fun aPageAnotherTookThePlaceOfStaysOpenForItsWindow() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            controller.selectTab(opener.id)
+            replacePage()
+            controller.selectTab(window.id)
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertFalse(opener.session.isClosed)
+
+            controller.closeTab(window.id)
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertTrue("nobody needs it live any more", opener.session.isClosed)
+        }
+
+    @Test
+    fun theOpenerStaysForAWindowThatIsGoneBackTo() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            replacePage()
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertFalse(opener.session.isClosed)
+            controller.backFromFirstPage()
+            runCurrent()
+            assertSame("live, as it was", window.session, controller.session.value)
+        }
+
+    @Test
+    fun aSecondPreviewInItsPlaceLeavesTheWindowsPageOpenToo() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            controller.selectTab(opener.id)
+            replacePage()
+            replacePage()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(opener.session.isClosed)
+
+            controller.selectTab(window.id)
+            replacePage()
+            replacePage()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(window.session.isClosed)
+            repeat(2) { controller.backFromFirstPage() }
+            runCurrent()
+            assertSame(window.session, controller.session.value)
+            closeItself(window)
+            assertNull("and it is still the page's window", state.find(window.id))
+        }
+
+    @Test
+    fun outOfSightItMayHaveMediaButNotRecord() =
+        runTest {
+            start()
+            val opener = open("claude")
+            windowOf(opener)
+            controller.selectTab(opener.id)
+            replacePage()
+            opener.session.updateMedia { it.copy(isActive = true) }
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertFalse(opener.session.isClosed)
+            opener.session.update { it.copy(isCapturing = true) }
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertTrue(opener.session.isClosed)
+        }
 }
