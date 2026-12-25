@@ -31,7 +31,7 @@ class HttpAmoClientTest {
     @Test
     fun readsTheListingOverHttpsWithTimeoutsAndNoRedirects() {
         body =
-            """{"guid": "${UBlockOrigin.ID}", "current_version": {"version": "1.77.4", "file": {
+            """{"guid": "${UBlockOrigin.ID}", "current_version": {"version": "${UBlockOrigin.Pinned.version}", "file": {
                 "url": "${UBlockOrigin.Pinned.fileUrl}",
                 "hash": "sha256:${UBlockOrigin.Pinned.sha256}"}}}""".toByteArray()
 

@@ -11,7 +11,7 @@ paths:
 - **Scripts**: `check` runs shellcheck and the tests in `scripts/tests`. Run a changed script's own tests directly:
   `python3 -I -m unittest discover -s scripts/tests -p <file>`.
 - **CI**: `ci.yml` runs `./scripts/dev.sh check` and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
-- **SDK packages** are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml` and `darkreader-bump.yml`; move all five with `compileSdk` or the build tools.
+- **SDK packages** are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml`, `darkreader-bump.yml` and `ublock-bump.yml`; move all six with `compileSdk` or the build tools.
 - **Releases are on.** `tag-release.yml`, `promote-release.yml` and `release.yml`, over `scripts/release.py`, tag, build, verify and publish signed stable and preview APKs. All are gated on
   `RELEASES_ENABLED` and the four `ANDROID_KEY*` secrets. Running the tag or promote workflow, or pushing a tag, publishes and needs the owner's
   specific approval.
@@ -20,9 +20,14 @@ paths:
 - **The updater** downloads only from Fetch's release assets and hands nothing to the installer that it has not verified.
 - **Signing keys** are never committed. `./scripts/release.sh` only tags locally and prints changelogs; pushing a tag publishes.
 
-The weekly bumps open a tested PR each, and merging stays the owner's:
+The weekly bumps open a tested PR each. An agent reviews it, and the owner has approved merging it (December 2026) once that agent finds it safe,
+which is the approval `merge on pass` needs. These still go to the owner: a fix that changes how Fetch looks or behaves, new extension
+permissions, and a failure nobody can explain.
 
 - `geckoview-bump.yml` (`scripts/geckoview-bump.py`) checks maven.mozilla.org and opens `chore(engine): bump GeckoView to <version>`, which changes only the version and names any Kotlin or
   compileSdk raise it needs.
 - `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version. It flags upstream
   changes to the files `detector.js` and `sites.js` are ported from.
+- `ublock-bump.yml` (`scripts/ublock-bump.py`) checks addons.mozilla.org and opens `chore(engine): bump uBlock Origin to <version>`, which changes only the pin. It names what changed in the
+  manifest: permissions, the Gecko versions it accepts, and the rest. The add-on never enters the repository or an artifact (ADR 0004), and no automated test installs it, so
+  try the new release on an emulator.

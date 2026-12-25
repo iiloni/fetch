@@ -19,6 +19,7 @@ internal object UBlockOrigin {
      * The reviewed release Fetch installs (ADR 0004). Moving to a new release is a PR that
      * changes all three values together, copied from
      * `https://addons.mozilla.org/api/v5/addons/addon/ublock-origin/versions/<version>/`.
+     * `scripts/ublock-bump.py` proposes that weekly, and finds the values by how they are written here.
      */
     val Pinned =
         UBlockOriginRelease(

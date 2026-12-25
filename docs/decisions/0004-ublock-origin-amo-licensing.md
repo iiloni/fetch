@@ -27,7 +27,11 @@ updates the URL and the hash together **(default)**.
 
 **Updates follow the pin, not AMO.** GeckoView's automatic add-on updates are off for it
 **(default)**, so the installed version is always the reviewed one. The pinned version is
-kept current with uBlock Origin's stable releases.
+kept current with uBlock Origin's stable releases: `ublock-bump.yml` looks for a newer one every
+week and opens a PR that moves the version, URL and hash together. It downloads the `.xpi` only to
+a temporary folder, to check its hash and add-on ID and to compare its manifest with the pinned
+release's, and never commits it or puts it in an artifact. An agent reviews that PR and merges it
+if it is safe; new permissions go to the owner ([ADR 0005](0005-release-pipeline-and-self-updater.md)).
 
 **How it is built (FET-15).** The pin is `UBlockOrigin.Pinned` in `:core:engine`. The
 install starts with the engine's runtime (the first session), not at launch; an installed
