@@ -229,5 +229,5 @@ commits only the version line to the `chore/geckoview-bump` branch and opens, or
 PR `chore(engine): bump GeckoView to <version>` with the `maintenance` label and the check's
 result. It opens the PR when the check fails too, so a security update that needs work is
 seen. It never overwrites commits someone else added to that branch. A PR opened with
-`GITHUB_TOKEN` starts no CI of its own; PR CI runs once the owner labels or updates it, and
-merging stays `merge on pass`.
+`GITHUB_TOKEN` starts no CI of its own; PR CI runs once the owner updates it or adds
+`merge on pass`, which merging needs.

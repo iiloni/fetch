@@ -114,22 +114,25 @@ class AllWorkflowsTest(unittest.TestCase):
                         self.assertRegex(line.strip(), r"^[A-Z0-9_]+: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$")
 
 
-def evaluate(expression, github):
-    """What a workflow expression comes to, for the few operators the label conditions use."""
+def evaluate(expression, github, needs=None, cancelled=False):
+    """What a workflow expression comes to, for the few operators the label conditions use.
+    `needs` has the jobs an expression may ask about, as GitHub's own context does."""
     text = re.sub(r"^\$\{\{(.*)\}\}$", r"\1", expression.strip(), flags=re.DOTALL)
     text = text.replace("github.event.pull_request.labels.*.name", "labels")
     text = re.sub(r"!(?!=)", " not ", text.replace("&&", " and ").replace("||", " or "))
 
     def lookup(match):
-        value = github
-        for name in match[0].split(".")[1:]:
+        root, *names = match[0].split(".")
+        value = {"github": github, "needs": needs}[root]
+        for name in names:
             value = (value or {}).get(name)
         return repr(value)
 
-    text = re.sub(r"\bgithub(\.\w+)+", lookup, text)
+    text = re.sub(r"\b(?:github|needs)(\.[\w-]+)+", lookup, text)
     labels = [label["name"] for label in github["event"].get("pull_request", {}).get("labels", [])]
     names = {"labels": labels, "contains": lambda values, wanted: wanted in values, "true": True, "false": False}
     names["format"] = lambda form, *values: form.format(*values)
+    names.update(always=lambda: True, cancelled=lambda: cancelled)
     return eval(" ".join(text.split()), {"__builtins__": {}}, names)  # noqa: S307 - our own workflow
 
 
