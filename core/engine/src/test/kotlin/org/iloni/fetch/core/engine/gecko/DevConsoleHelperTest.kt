@@ -92,7 +92,10 @@ class DevConsoleHelperTest {
     ): Job = backgroundScope.launch { helper.attach(to).collect { into += it } }
 
     /** The extension has found the tab of the last session it was told to attach to. */
-    private fun attached() = extension.last("attach").getInt("id").also { id -> extension.say("attached") { put("id", id) } }
+    private fun attached() =
+        extension.last("attach").getInt("id").also { id ->
+            extension.say("attached") { put("id", id) }
+        }
 
     private fun logged(id: Int) =
         extension.say("console") {

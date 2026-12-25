@@ -197,7 +197,8 @@ internal class DevConsoleHelper(
         waiting[ask] = answer
         try {
             send(JSONObject().put("type", type).put("ask", ask).apply(fill))
-            return withTimeoutOrNull(ANSWER_MS) { Result.success(answer.await()) } ?: Result.failure(TimedOutException())
+            return withTimeoutOrNull(ANSWER_MS) { Result.success(answer.await()) }
+                ?: Result.failure(TimedOutException())
         } finally {
             waiting -= ask
         }
@@ -229,10 +230,21 @@ internal class DevConsoleHelper(
                 attachment.tell(DevConsoleEvent.Attached)
             }
 
-            "interrupted" -> interrupt(attachment)
-            "navigated" -> DevConsoleMessages.navigated(message)?.let(attachment.tell)
-            "console" -> attachment.tell(DevConsoleMessages.logged(message))
-            "network" -> attachment.tell(DevConsoleMessages.requested(message))
+            "interrupted" -> {
+                interrupt(attachment)
+            }
+
+            "navigated" -> {
+                DevConsoleMessages.navigated(message)?.let(attachment.tell)
+            }
+
+            "console" -> {
+                attachment.tell(DevConsoleMessages.logged(message))
+            }
+
+            "network" -> {
+                attachment.tell(DevConsoleMessages.requested(message))
+            }
         }
     }
 

@@ -97,11 +97,20 @@ internal object DevConsoleMessages {
                 } else {
                     listed.objects(MAX_PROPERTIES).mapNotNull { property ->
                         val name = take(property.optString("name"))
-                        property.optJSONObject("value")?.let { read(it, depth + 1) }?.let { ConsoleValue.Property(name, it) }
+                        property
+                            .optJSONObject(
+                                "value",
+                            )?.let { read(it, depth + 1) }
+                            ?.let { ConsoleValue.Property(name, it) }
                     }
                 }
             val lost = (listed?.length() ?: 0) - properties.size
-            return ConsoleValue(kind, text, properties, value.optInt("omitted").coerceIn(0, Int.MAX_VALUE - lost) + lost)
+            return ConsoleValue(
+                kind,
+                text,
+                properties,
+                value.optInt("omitted").coerceIn(0, Int.MAX_VALUE - lost) + lost,
+            )
         }
 
         /** The scripts mark a text they cut with one character more. */
@@ -120,7 +129,12 @@ internal object DevConsoleMessages {
             statusLine = request.text("statusLine", MAX_NAME),
             isFromFrame = request.optBoolean("isFrame"),
             isFromCache = request.optBoolean("isFromCache"),
-            mimeType = request.text("mimeType", MAX_NAME)?.substringBefore(';')?.trim()?.ifEmpty { null },
+            mimeType =
+                request
+                    .text("mimeType", MAX_NAME)
+                    ?.substringBefore(';')
+                    ?.trim()
+                    ?.ifEmpty { null },
             requestHeaders = headers(request, "requestHeaders"),
             responseHeaders = headers(request, "responseHeaders"),
             payload = request.optJSONObject("payload")?.let { captured(it, MAX_PAYLOAD) },
@@ -177,8 +191,7 @@ internal object DevConsoleMessages {
     ): String? = (opt(name) as? String)?.take(limit)?.ifEmpty { null }
 
     /** A size or a time, which the engine may tell in fractions. */
-    private fun JSONObject.count(name: String): Long? =
-        optDouble(name).takeIf { it.isFinite() && it >= 0 }?.toLong()
+    private fun JSONObject.count(name: String): Long? = optDouble(name).takeIf { it.isFinite() && it >= 0 }?.toLong()
 
     private val KINDS =
         ConsoleValue.Kind.entries.associateBy { it.name.lowercase() }

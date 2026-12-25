@@ -102,7 +102,12 @@ class DevConsoleTest {
 
     private fun watch(session: EngineSession = checkNotNull(fetch.session)): Watching {
         turn(on = true)
-        fetch.await("the console is on") { runBlocking { fetch.container.settings.settings.first() }.isDevConsoleOn }
+        fetch.await("the console is on") {
+            runBlocking {
+                fetch.container.settings.settings
+                    .first()
+            }.isDevConsoleOn
+        }
         val watching = Watching(session)
         fetch.await("the page is attached") { DevConsoleEvent.Attached in watching.events }
         return watching
@@ -112,7 +117,8 @@ class DevConsoleTest {
         val before = watching.events.count { it is DevConsoleEvent.Navigated }
         InstrumentationRegistry.getInstrumentation().runOnMainSync { watching.session.reload() }
         fetch.await("the page is there again") {
-            watching.events.count { it is DevConsoleEvent.Navigated } > before && !watching.session.state.value.isLoading
+            watching.events.count { it is DevConsoleEvent.Navigated } > before &&
+                !watching.session.state.value.isLoading
         }
     }
 
@@ -127,7 +133,11 @@ class DevConsoleTest {
                 "<p id='text'>Strict</p>$body<script nonce='own'>$script</script>"
         site.serve(path) {
             FixtureSite.Response(
-                headers = mapOf("Content-Security-Policy" to "default-src 'self'; script-src 'nonce-own'; connect-src *; frame-src *"),
+                headers =
+                    mapOf(
+                        "Content-Security-Policy" to
+                            "default-src 'self'; script-src 'nonce-own'; connect-src *; frame-src *",
+                    ),
                 body = html.toByteArray(),
             )
         }
@@ -147,7 +157,8 @@ class DevConsoleTest {
         fetch.open(
             strictPage(
                 "console.warn('first', {user: {name: 'ada'}, go() {}, get secret() { console.log('READ') }});" +
-                    "console.log('closed', new Proxy({}, {ownKeys() { console.log('TRAPPED'); return [] }, get() { console.log('TRAPPED') }}));" +
+                    "const trap = () => { console.log('TRAPPED'); return [] };" +
+                    "console.log('closed', new Proxy({}, {ownKeys: trap, get: trap, getPrototypeOf: trap}));" +
                     "console.log('map', new Map([['k', {a: 1}]]));" +
                     "Promise.reject(new TypeError('nobody waits')); setTimeout(() => { nowhere.to }, 0);",
                 body = "<iframe src='$frame'></iframe><button onclick='1'></button>",
@@ -177,7 +188,11 @@ class DevConsoleTest {
 
     @Test
     fun typedCodeRunsWhereThePagesPolicyLetsNoneRun() {
-        fetch.open(strictPage("window.greet = name => 'hi ' + name; try { eval('1') } catch (e) { document.title = 'No eval' }"))
+        fetch.open(
+            strictPage(
+                "window.greet = name => 'hi ' + name; try { eval('1') } catch (e) { document.title = 'No eval' }",
+            ),
+        )
         assertEquals("the policy holds", "No eval", fetch.page.title)
         val page = checkNotNull(fetch.session)
         val watching = watch(page)
@@ -192,16 +207,38 @@ class DevConsoleTest {
             listOf(ConsoleValue.Property("a", ConsoleValue(ConsoleValue.Kind.Number, "1"))),
             (watching.run("({a: 1})") as EvalResult.Value).value.properties,
         )
-        assertEquals("nothing of it stays", "0", watching.value("Object.getOwnPropertyNames(window).filter(n => /fetch./.test(n)).length"))
-        assertEquals("only while attached", EvalResult.Unavailable, onMain { watching.job.cancel(); console.evaluate(page, "1") })
+        assertEquals(
+            "nothing of it stays",
+            "0",
+            watching.value("Object.getOwnPropertyNames(window).filter(n => /fetch./.test(n)).length"),
+        )
+        assertEquals(
+            "only while attached",
+            EvalResult.Unavailable,
+            onMain {
+                watching.job.cancel()
+                console.evaluate(page, "1")
+            },
+        )
     }
 
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {
         val held = CountDownLatch(1)
-        val zipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write("{\"name\":\"ada\"}".toByteArray()) } }
-        text("/api", zipped.toByteArray(), "application/json", mapOf("Content-Encoding" to "gzip", "Set-Cookie" to "s=1; HttpOnly"))
+        val zipped =
+            ByteArrayOutputStream().also { out ->
+                GZIPOutputStream(out).use { it.write("{\"name\":\"ada\"}".toByteArray()) }
+            }
+        text(
+            "/api",
+            zipped.toByteArray(),
+            "application/json",
+            mapOf(
+                "Content-Encoding" to "gzip",
+                "Set-Cookie" to "s=1; HttpOnly",
+            ),
+        )
         text("/long", ByteArray(LONG) { 'a'.code.toByte() })
         site.serve("/moved") { FixtureSite.Response("302 Found", headers = mapOf("Location" to "/api")) }
         site.serve("/slow") {
@@ -213,7 +250,8 @@ class DevConsoleTest {
         fetch.open(strictPage("", body = ""))
         val watching = watch()
         val script =
-            """(async () => {
+            """
+            (async () => {
                 window.got = {};
                 got.api = (await (await fetch('/api')).json()).name;
                 got.long = (await (await fetch('/long')).text()).length;
@@ -229,19 +267,28 @@ class DevConsoleTest {
                 document.title = 'Begun';
                 got.end = new TextDecoder().decode((await reader.read()).value);
                 document.title = 'Ended';
-            })()""".trimIndent()
+            })()
+            """.trimIndent()
         assertEquals("Promise", watching.value(script))
         fetch.await("the slow one has begun") { fetch.page.title == "Begun" }
         assertEquals("begin ", watching.value("got.begin"))
         assertEquals(NetworkStatus.Pending, watching.requests.last().status)
         held.countDown()
         fetch.await("and ended") { fetch.page.title == "Ended" }
-        assertEquals("ada $LONG ${site.url("/api")} end", watching.value("[got.api, got.long, got.moved, got.end].join(' ')"))
+        assertEquals(
+            "ada $LONG ${site.url("/api")} end",
+            watching.value("[got.api, got.long, got.moved, got.end].join(' ')"),
+        )
 
         val api = watching.awaitDone("/api")
         assertEquals(200, api.statusCode)
         assertEquals("application/json", api.mimeType)
-        assertTrue(api.responseHeaders.any { it.name.equals("set-cookie", ignoreCase = true) && it.value.startsWith("s=1") })
+        assertTrue(
+            api.responseHeaders.any {
+                it.name.equals("set-cookie", ignoreCase = true) &&
+                    it.value.startsWith("s=1")
+            },
+        )
         assertTrue(api.requestHeaders.any { it.name.equals("host", ignoreCase = true) })
         assertTrue("$api", checkNotNull(api.responseSize) > 0 && checkNotNull(api.durationMs) >= 0)
         assertEquals("decoded", CapturedText("{\"name\":\"ada\"}"), watching.body("/api"))
@@ -260,8 +307,12 @@ class DevConsoleTest {
     @Test
     fun onlyTheAttachedTabIsToldOfBesideAnotherAndInPrivate() {
         text("/who", "x".toByteArray())
+
         fun page(name: String) =
-            strictPage("console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who?$name') }, 200)", "/$name")
+            strictPage(
+                "console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who?$name') }, 200)",
+                "/$name",
+            )
         val left = page("left")
         val right = page("right")
         fetch.open(left)
@@ -372,7 +423,11 @@ class DevConsoleTest {
         val held = CountDownLatch(1)
         text("/sound.wav", silence(seconds = 2), "audio/wav")
         site.serve("/events") {
-            FixtureSite.Response(type = "text/event-stream", body = "data: one\n\n".toByteArray(), announcedLength = 22) {
+            FixtureSite.Response(
+                type = "text/event-stream",
+                body = "data: one\n\n".toByteArray(),
+                announcedLength = 22,
+            ) {
                 held.await()
                 "data: two\n\n".toByteArray()
             }
@@ -388,7 +443,8 @@ class DevConsoleTest {
         assertEquals(
             "2",
             watching.value(
-                "await new Promise((done, fail) => { const sound = new Audio('/sound.wav'); sound.onerror = () => fail(sound.error); " +
+                "await new Promise((done, fail) => { const sound = new Audio('/sound.wav'); " +
+                    "sound.onerror = () => fail(sound.error); " +
                     "sound.oncanplaythrough = () => done(sound.duration) })",
             ),
         )
@@ -399,8 +455,18 @@ class DevConsoleTest {
     private fun silence(seconds: Int): ByteArray {
         val size = seconds * RATE
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-        header.put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16)
-        header.putShort(1).putShort(1).putInt(RATE).putInt(RATE).putShort(1).putShort(8)
+        header
+            .put("RIFF".toByteArray())
+            .putInt(36 + size)
+            .put("WAVEfmt ".toByteArray())
+            .putInt(16)
+        header
+            .putShort(1)
+            .putShort(1)
+            .putInt(RATE)
+            .putInt(RATE)
+            .putShort(1)
+            .putShort(8)
         header.put("data".toByteArray()).putInt(size)
         return header.array() + ByteArray(size) { 0x80.toByte() }
     }

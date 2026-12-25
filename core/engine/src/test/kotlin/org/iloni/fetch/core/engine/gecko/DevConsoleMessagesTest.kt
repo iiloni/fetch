@@ -76,9 +76,19 @@ class DevConsoleMessagesTest {
 
     @Test
     fun whatMakesNoSenseIsLeftOut() {
-        val read = logged("text", 5, JSONObject(), entry().put("level", "shout"), entry(value("bomb", "x"), value("null", "null")))
+        val read =
+            logged(
+                "text",
+                5,
+                JSONObject(),
+                entry().put("level", "shout"),
+                entry(value("bomb", "x"), value("null", "null")),
+            )
         assertEquals(listOf(ConsoleValue(ConsoleValue.Kind.Null, "null")), read.entries.single().values)
-        assertEquals(DevConsoleEvent.Logged(emptyList()), DevConsoleMessages.logged(JSONObject().put("entries", "x").put("dropped", -4)))
+        assertEquals(
+            DevConsoleEvent.Logged(emptyList()),
+            DevConsoleMessages.logged(JSONObject().put("entries", "x").put("dropped", -4)),
+        )
         assertEquals(emptyList<Any>(), requested(JSONObject().put("id", "1")))
         assertNull(DevConsoleMessages.navigated(JSONObject().put("url", 5)))
     }
@@ -87,15 +97,30 @@ class DevConsoleMessagesTest {
     fun aPageThatSendsTooMuchIsCutShort() {
         assertEquals(DevConsoleMessages.MAX_BATCH, logged(*Array(500) { entry() }).entries.size)
 
-        val long = logged(entry(value("string", "a".repeat(100_000)), value("string", "b".repeat(100_000)))).entries.single()
+        val long =
+            logged(
+                entry(value("string", "a".repeat(100_000)), value("string", "b".repeat(100_000))),
+            ).entries.single()
         assertTrue(long.values.sumOf { it.text.length } <= DevConsoleMessages.MAX_ENTRY_TEXT + 2)
 
         fun nested(depth: Int): JSONObject =
             value("object", "Object").apply {
-                if (depth > 0) put("properties", JSONArray().put(JSONObject().put("name", "in").put("value", nested(depth - 1))))
+                if (depth >
+                    0
+                ) {
+                    put(
+                        "properties",
+                        JSONArray().put(JSONObject().put("name", "in").put("value", nested(depth - 1))),
+                    )
+                }
             }
         var levels = 0
-        var at = logged(entry(nested(60))).entries.single().values.firstOrNull()
+        var at =
+            logged(entry(nested(60)))
+                .entries
+                .single()
+                .values
+                .firstOrNull()
         while (at != null) {
             levels++
             at = at.properties.firstOrNull()?.value
@@ -104,7 +129,12 @@ class DevConsoleMessagesTest {
 
         val wide = JSONArray()
         repeat(5_000) { wide.put(JSONObject().put("name", "").put("value", value("null", ""))) }
-        val read = logged(entry(value("array", "Array").put("properties", wide))).entries.single().values.single()
+        val read =
+            logged(entry(value("array", "Array").put("properties", wide)))
+                .entries
+                .single()
+                .values
+                .single()
         assertEquals(DevConsoleMessages.MAX_PROPERTIES, read.properties.size)
         assertEquals(5_000 - DevConsoleMessages.MAX_PROPERTIES, read.omitted)
     }
@@ -169,7 +199,12 @@ class DevConsoleMessagesTest {
             ).single()
         assertEquals(DevConsoleMessages.MAX_URL, read.url.length)
         assertEquals(DevConsoleMessages.MAX_HEADERS, read.responseHeaders.size)
-        assertEquals(DevConsoleMessages.MAX_HEADER, read.responseHeaders.first().value.length)
+        assertEquals(
+            DevConsoleMessages.MAX_HEADER,
+            read.responseHeaders
+                .first()
+                .value.length,
+        )
         assertEquals(CapturedText("p".repeat(DevConsoleMessages.MAX_PAYLOAD), isCut = true), read.payload)
         val body = DevConsoleMessages.body(JSONObject().put("text", "b".repeat(100_000)))
         assertEquals(CapturedText("b".repeat(DevConsoleMessages.MAX_BODY), isCut = true), body)
@@ -181,7 +216,10 @@ class DevConsoleMessagesTest {
         val two = value("number", "2")
         val read = ConsoleValue(ConsoleValue.Kind.Number, "2")
         assertEquals(EvalResult.Value(read), DevConsoleMessages.evaluated(JSONObject().put("value", two)))
-        assertEquals(EvalResult.Thrown(read), DevConsoleMessages.evaluated(JSONObject().put("value", two).put("isError", true)))
+        assertEquals(
+            EvalResult.Thrown(read),
+            DevConsoleMessages.evaluated(JSONObject().put("value", two).put("isError", true)),
+        )
         assertEquals(EvalResult.Unavailable, DevConsoleMessages.evaluated(null))
     }
 }

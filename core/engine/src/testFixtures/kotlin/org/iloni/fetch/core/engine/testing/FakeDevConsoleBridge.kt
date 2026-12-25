@@ -76,5 +76,12 @@ class FakeDevConsoleBridge : DevConsoleBridge {
         return answers[code] ?: EvalResult.Unavailable
     }
 
-    override suspend fun readResponseBody(requestId: String): CapturedText? = if (attached == null) null else bodies[requestId]
+    override suspend fun readResponseBody(requestId: String): CapturedText? =
+        if (attached ==
+            null
+        ) {
+            null
+        } else {
+            bodies[requestId]
+        }
 }
