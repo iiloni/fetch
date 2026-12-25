@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -218,5 +219,54 @@ class DownloadNotificationsTest {
 
             assertTrue("the files are the user's", storage.files.values.none { it.isPending })
             assertEquals(2, storage.files.size)
+        }
+
+    @Test
+    fun aDeletedFilesNotificationGoes() =
+        runTest {
+            val manager = manager()
+            notifications(manager).start()
+            manager.request(request("a.pdf"))
+            manager.request(request("b.pdf"))
+            manager.request(request("c.pdf", isPrivate = true))
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(3, posted.size)
+
+            manager.delete(manager.items.first().filter { it.fileName != "b.pdf" })
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(listOf("b.pdf"), posted.map { it.title })
+        }
+
+    @Test
+    fun aRenamedFilesNotificationGoesByItsNewNameWhileItIsShown() =
+        runTest {
+            val manager = manager()
+            notifications(manager).start()
+            manager.request(request("a.pdf"))
+            manager.request(request("b.pdf"))
+            advanceUntilIdle()
+            runCurrent()
+            val (a, b) = listOf("a.pdf", "b.pdf").map { name -> manager.items.first().single { it.fileName == name } }
+            platform.cancelAll()
+            manager.rename(b, "c.pdf")
+            advanceUntilIdle()
+            runCurrent()
+            assertTrue("one the user swept away stays away", posted.isEmpty())
+
+            manager.request(request("d.pdf"))
+            advanceUntilIdle()
+            runCurrent()
+            val d = manager.items.first().single { it.fileName == "d.pdf" }
+            manager.rename(d, "e.txt")
+            manager.rename(a, "f.pdf")
+            advanceUntilIdle()
+            runCurrent()
+
+            val left = posted.single()
+            assertEquals("e.txt", left.title)
+            assertEquals("text/plain", shadowOf(left.contentIntent).savedIntent.type)
         }
 }

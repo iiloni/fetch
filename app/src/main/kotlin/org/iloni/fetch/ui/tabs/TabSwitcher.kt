@@ -102,6 +102,7 @@ import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.HoldTooltip
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.SelectionMark
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.holdToName

@@ -348,7 +348,11 @@ class FetchDriver : TestWatcher() {
             found?.text = text
             found != null
         }
-        // It comes a while after the focus, and what is under it moves out of its way.
+        awaitKeyboard()
+    }
+
+    /** The keyboard comes a while after a field has the focus, and what is under it moves out of its way. */
+    fun awaitKeyboard() {
         val keyboard = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         awaitShown(By.pkg(keyboard.substringBefore('/')))
     }

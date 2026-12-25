@@ -38,6 +38,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.SelectionMark
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.icons.FetchIcons
 
