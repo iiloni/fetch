@@ -13,7 +13,7 @@ const settled = () => new Promise(resolve => setImmediate(resolve));
 const PAGE = "https://news.example.co.uk/today?page=2#top";
 const BOX = { left: 20, top: 110, right: 220, bottom: 130 };
 
-/** A page at `address`, with links.js in it, in a session that previews `links`. In a frame, `around` is the page's origin. */
+/** A page at `address`, with links.js in it, in a session that previews `links`. In a frame, `around` has the page's origin and the frame's sandbox. */
 async function open({ address = PAGE, links = "all", site = "example.co.uk", baseTarget = null, around = null } = {}) {
   class Element {
     constructor(tag, attributes = {}) {
@@ -68,10 +68,13 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
     window.top = {
       get origin() {
         // As the DOM has it for a page of another site's.
-        assert.equal(around, window.origin, "Permission denied");
-        return around;
+        assert.equal(around.origin, window.origin, "Permission denied");
+        return around.origin;
       },
     };
+    window.top.top = window.top;
+    window.parent = window.top;
+    window.frameElement = new Element("iframe", around.sandbox === undefined ? {} : { sandbox: around.sandbox });
   }
   const browser = {
     runtime: {
@@ -101,7 +104,7 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
   await settled();
   const port = () => ports.at(-1);
   if (links) {
-    port().receive({ links });
+    port()?.receive({ links });
   }
 
   const fire = (type, event) => {
@@ -315,18 +318,28 @@ test("a preview's links within the site or the page stay in it too", async () =>
   assert.equal(referrer("https://other.example/", { rel: "noreferrer" }), false);
 });
 
-test("a frame takes part in a preview alone, and never speaks for another site's page", async () => {
+test("the page's own frames take part in a preview alone", async () => {
+  const { origin } = new URL(PAGE);
   const wide = { target: "_blank" };
   for (const links of ["all", "other"]) {
-    const frame = await open({ links, around: "https://around.example" });
+    const frame = await open({ links, around: { origin } });
     assertLeftAlone(frame.tap(link("https://other.example/", wide)), links);
   }
-  const others = await open({ links: "tabs", around: "https://around.example" });
-  for (const href of ["https://other.example/", "/story"]) {
-    assert.equal(others.tap(link(href, wide)).told[0].referrer, false, href);
+  const frame = await open({ links: "tabs", around: { origin } });
+  assert.equal(frame.tap(link("https://other.example/", wide)).told[0].referrer, true);
+  const quiet = { ...wide, rel: "noreferrer" };
+  assert.equal(frame.tap(link("https://example.co.uk/", quiet)).told[0].referrer, true, "it knows its site too");
+});
+
+test("a frame that may not be allowed to open anything is left to the engine", async () => {
+  const { origin } = new URL(PAGE);
+  for (const around of [
+    { origin: "https://around.example" },
+    { origin, sandbox: "allow-scripts allow-same-origin" },
+  ]) {
+    const frame = await open({ links: "tabs", around });
+    assert.equal(frame.ports.length, 0, JSON.stringify(around));
   }
-  const own = await open({ links: "tabs", around: new URL(PAGE).origin });
-  assert.equal(own.tap(link("https://other.example/", wide)).told[0].referrer, true);
 });
 
 test("a page kept for going back connects anew", async () => {

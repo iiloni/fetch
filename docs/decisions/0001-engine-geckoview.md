@@ -153,12 +153,14 @@ a page that is no tab. The preview's page is always a tab of its own, never put 
 
 Ordinary links for a new tab should not do that, but GeckoView asks the same about both (`TARGET_WINDOW_NEW`), and drops the flag that says
 whether the window has an opener. The page knows: a plain `target="_blank"` link has none by the web's own rules. So in a preview the
-extension above holds back just those, in frames too, after the page's own handlers, and Fetch loads them in place. What is left to the
+extension above holds back just those, in the page's own frames too, after the page's own handlers, and Fetch loads them in place. What is left to the
 engine is a window. That errs on the side of a tab, which costs the user a tap where the other mistake costs the sign-in:
 
 - `window.open` with `noopener`, and a form for a new window, count as windows, though nothing can come back from them.
-- So does a link whose tap the page keeps from the extension (`stopPropagation`), one in a frame without an address of its own, and one
+- So does a link whose tap the page keeps from the extension (`stopPropagation`), one in another site's frame, and one
   tapped before the extension is there. It is installed with the first preview, and stays, as installing it takes a moment.
+- Another site's frame cannot tell whether its page has it sandboxed. Followed by Fetch, its link would lead the whole preview on even where the
+  frame may open nothing, so only the engine decides on it.
 - A window for an address that an app owns, and that is not known for a sign-in (`SignIn`), still loads in place, as all links to apps do in a
   preview.
 

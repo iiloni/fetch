@@ -11,7 +11,8 @@
 //
 // In a preview itself the app asks for "tabs": the links for a new tab, which open in the preview. A window
 // that the page may stay in touch with is no such link, and GeckoView does not say which of the two it is
-// asked for. So whatever this leaves alone there is taken for such a window. Only then do frames take part.
+// asked for. So whatever this leaves alone there is taken for such a window. Only then do frames take part, and only
+// the page's own: what follows a link here leads the whole preview on, which a frame may not be allowed to.
 //
 // Bump the manifest's version with any change in this directory, or installed copies stay.
 (() => {
@@ -22,6 +23,9 @@
   const HERE = ["", "_self", "_top", "_parent"];
 
   const isFrame = window !== window.top;
+  if (isFrame && !isPagesOwn()) {
+    return;
+  }
 
   let port = null;
   let links = "off";
@@ -68,13 +72,18 @@
     return host === site || host.endsWith(`.${site}`);
   }
 
-  /** Whether what follows a link here for the page as a whole may count as the page's own doing. */
+  /**
+   * Whether this frame is of the page's origin, as are those around it, with no sandbox to keep it from opening windows.
+   * One of another site's cannot tell whether it has one: that is the engine's to say.
+   */
   function isPagesOwn() {
-    if (!isFrame) {
-      return true;
-    }
     try {
-      return window.top.origin === window.origin;
+      for (let view = window; view !== view.top; view = view.parent) {
+        if (view.parent.origin !== window.origin || view.frameElement.hasAttribute("sandbox")) {
+          return false;
+        }
+      }
+      return true;
     } catch {
       return false;
     }
@@ -107,7 +116,7 @@
     let referrer = !link.relList.contains("noreferrer") && !link.hasAttribute("referrerpolicy");
     if (inPreview) {
       // The engine would open a window instead, so here such a link says where it was rather than lose them.
-      referrer = isPagesOwn() && (referrer || isSameSite(url.hostname));
+      referrer ||= isSameSite(url.hostname);
     } else if ((links === "other" || !referrer) && isSameSite(url.hostname)) {
       return null;
     }
@@ -173,9 +182,6 @@
   });
 
   connect();
-  if (isFrame) {
-    return;
-  }
   browser.runtime.sendMessage({ host: location.hostname }).then(
     name => {
       site = name || site;

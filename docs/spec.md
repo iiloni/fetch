@@ -426,7 +426,8 @@ searches for, and links other apps send, are the user's own.
   none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
   the web or to an app, and what a page writes into it itself is not shown.
 - **In a preview** a link that only asks for a new tab opens in the preview. Any other window has the preview become a tab: one a script
-  opens, a link into a window with a name or one that may answer (`rel="opener"`), and a form for a new window. When in
+  opens, a link into a window with a name or one that may answer (`rel="opener"`), a form for a new window, and a link for a new tab in
+  another site's frame. When in
   doubt it is a tab too **(default)**: an extra tab is easily closed, while a sign-in without its page is lost.
 - **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
   the other site may learn the page's site, though never its address unless the page allows it **(default)**.
