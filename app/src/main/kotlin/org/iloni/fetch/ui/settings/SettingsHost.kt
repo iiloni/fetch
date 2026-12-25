@@ -133,6 +133,7 @@ fun SettingsHost(
             onCollapseStrategy = { strategy -> writer.write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> writer.write { setUrlPillSide(side) } },
             onExpandedBarStyle = { style -> writer.write { setExpandedBarStyle(style) } },
+            onCompactBarStyle = { style -> writer.write { setCompactBarStyle(style) } },
             onBarButtons = { form, buttons -> writer.write { setBarButtons(form, buttons) } },
             onExpandOnlyOnTap = { enabled -> writer.write { setExpandOnlyOnTap(enabled) } },
             onThemeMode = { mode -> writer.write { setThemeMode(mode) } },

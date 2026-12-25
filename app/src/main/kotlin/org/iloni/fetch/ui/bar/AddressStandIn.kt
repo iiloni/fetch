@@ -167,7 +167,7 @@ internal fun BarForm.roomFor(
 ): BarRoom {
     val own = buttons.all.filterNot { it.isControl }.sortedBy { it != last }
     if (standIn) {
-        fun left(count: Int) = width - PILL_INSETS - BUTTON * count
+        fun left(count: Int) = width - insets - BUTTON * count
         val controls = buttons.size - own.size
         return BarRoom(
             activities = 0,

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -36,6 +37,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -101,6 +103,15 @@ class BarEdgeScreenTest {
         load()
         compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
         assertSpansTheBottom(TABLET)
+    }
+
+    @Test
+    fun itEndsHalfwayUpAPhonesCardOfTwoRowsToo() {
+        show(browserSettings = BrowserSettings(compactBarStyle = CompactBarStyle.TwoRows))
+        load()
+        assertSpansTheBottom(PHONE, band = 68.dp)
+        compose.runOnIdle { settings.current.value = BrowserSettings() }
+        assertSpansTheBottom(PHONE)
     }
 
     @Test
@@ -266,11 +277,14 @@ class BarEdgeScreenTest {
         assertShown()
     }
 
-    private fun assertSpansTheBottom(window: WindowGeometry) {
+    private fun assertSpansTheBottom(
+        window: WindowGeometry,
+        band: Dp = BAR_BAND,
+    ) {
         compose
             .onNodeWithTag(BAR_EDGE_TAG)
             .assertWidthIsEqualTo(window.widthDp.dp)
-            .assertHeightIsEqualTo(BAR_BAND)
+            .assertHeightIsEqualTo(band)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         val edge = compose.onNodeWithTag(BAR_EDGE_TAG).getBoundsInRoot()
         val pill = compose.onNodeWithTag(BAR_TAG).getBoundsInRoot()
