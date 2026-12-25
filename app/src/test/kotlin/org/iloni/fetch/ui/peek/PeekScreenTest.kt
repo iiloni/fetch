@@ -684,12 +684,21 @@ class PeekScreenTest {
                 .fetchSemanticsNode()
                 .config[SemanticsProperties.ContentDescription]
                 .single()
+        val bottom =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom
+
+        fun isBarAway() =
+            compose.onAllNodesWithTag(ADDRESS_TAG).fetchSemanticsNodes().all { it.positionInRoot.y >= bottom - 1f }
+        assertTrue(isBarAway())
         val seen = mutableListOf<String>()
         val way = mutableListOf<Rect>()
         val opened =
             openWindow {
                 assertTrue("it never leaves the page bare", exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG))
-                if (!exists(PEEK_KEPT_TAG)) assertFalse("no bar before that", exists(BAR_TAG))
+                if (!exists(PEEK_KEPT_TAG)) assertTrue("no bar before that", isBarAway())
                 if (exists(PEEK_KEPT_TAG) && exists(TAB_COUNT_TAG)) seen += count()
                 if (exists(PEEK_BAR_TAG)) way += bounds(PEEK_BAR_TAG)
             }

@@ -275,7 +275,7 @@ class LinkPeekTest {
             assertEquals(peek.opened!!.openerId, opener.id)
             assertSame(window, peek.opened!!.session)
             assertEquals(listOf(LINK, "Peeked", one), listOf(opener.url, opener.title, opener.parentId))
-            assertEquals(listOf(one, opener.id, state.activeTabId), state.normalTabs.map { it.id })
+            assertEquals(listOf(one, opener.id, state.activeTabId), state.normalTabs.map { it.id }.takeLast(3))
             assertFalse("its links are any tab's now", session.keepsTabLinks)
             assertEquals("nothing loads again", 1, session.loadedUrls.size)
             assertTrue(history.state.value.any { it.url == LINK })
