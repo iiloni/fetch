@@ -697,7 +697,7 @@ private val BOTTOM_CENTER = TransformOrigin(0.5f, 1f)
 private fun SettingsScreenPreview() {
     FetchTheme {
         SettingsScreen(
-            page = SettingsPage.Search,
+            page = SettingsPage.First,
             onPageChange = {},
             settings = BrowserSettings(),
             adBlocker = AdBlockerStatus.Installed(version = "1.62.0", enabledInPrivate = true),

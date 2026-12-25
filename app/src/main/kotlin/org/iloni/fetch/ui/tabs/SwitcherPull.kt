@@ -282,6 +282,13 @@ class SwitcherPull internal constructor(
         across = 0f
     }
 
+    /** Over at once, wherever it is, with a switcher that goes without a way back to the page. */
+    internal fun drop() {
+        callOff(atOnce = true)
+        finish()
+        recordsPage = false
+    }
+
     /** How fast [fraction] goes as the finger lets go, in a second. */
     internal fun fractionVelocity(): Float =
         ((fractionAt(ahead().y) - fractionAt(way)) / VELOCITY_STEP).takeIf { isLeading } ?: 0f
