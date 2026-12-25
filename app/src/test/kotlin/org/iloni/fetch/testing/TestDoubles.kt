@@ -30,6 +30,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
@@ -108,6 +109,10 @@ class FakeSettingsRepository(
 
     override suspend fun setLinkPreviews(mode: LinkPreviewMode) {
         current.update { it.copy(linkPreviews = mode) }
+    }
+
+    override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
+        current.update { it.copy(previewExpansion = expansion) }
     }
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {

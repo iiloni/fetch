@@ -107,6 +107,8 @@ internal class PageLayer(
  * In split view two pages are on screen for good: the active tab's, in the pane with the focus, and
  * its [companion]. Both stay in the views they had, so moving the focus, resizing, swapping sides and
  * opening or closing the split never leaves either page without its surface.
+ *
+ * A tab that shows another session's page, such as a preview put in its page's place, changes pages as between two tabs.
  */
 @Stable
 internal class PageStack(
@@ -197,7 +199,7 @@ internal class PageStack(
             return
         }
         // One that was still to come in is let through to the screen if it is what stays.
-        companion?.let { if (it.content.tabId == content.tabId) it.isRevealed = true }
+        companion?.let { if (it.content.isSamePageAs(content)) it.isRevealed = true }
         companion = null
         place(content, cut, arriving)
         current?.let { active ->
@@ -240,7 +242,7 @@ internal class PageStack(
         ): PageLayer {
             val known =
                 layers.firstOrNull {
-                    it.content.tabId == content.tabId &&
+                    it.content.isSamePageAs(content) &&
                         it.content.isPrivate == content.isPrivate
                 }
             val rest = PanePose.pane(side, beside.ratio)
@@ -278,7 +280,7 @@ internal class PageStack(
         arriving: Boolean,
     ) {
         val before = current
-        if (before != null && before.content.tabId == content.tabId) {
+        if (before != null && before.content.isSamePageAs(content)) {
             before.content = content
             // Whatever covers the change covers the end of a slide too.
             if (cut && slide.position != before.slot.toFloat()) slide.snapTo(before.slot)
@@ -295,7 +297,7 @@ internal class PageStack(
             return
         }
         val slot = before?.slot ?: 0
-        val known = layers.firstOrNull { it.content.tabId == content.tabId }
+        val known = layers.firstOrNull { it.content.isSamePageAs(content) }
         when {
             before == null || cut || !before.content.mayStayUnder(content) -> {
                 val layer = layer(content, isRevealed = true, slot)
@@ -366,9 +368,11 @@ internal class PageStack(
     ) {
         val waiting = panes.filter { !it.isRevealed }
         if (waiting.isNotEmpty()) {
+            val covered = isCovered
+            if (covered) snapshotFlow { isCovered }.first { !it }
             withTimeoutOrNull(HOLD_MS) { snapshotFlow { waiting.all { it.isReady } }.first { it } }
             for (layer in waiting) {
-                layer.alpha.snapTo(0f)
+                layer.alpha.snapTo(if (covered) 1f else 0f)
                 layer.isRevealed = true
             }
             layers = layers - waiting.toSet() + waiting
@@ -534,6 +538,10 @@ internal class PageStack(
  */
 private fun PageContent.mayStayUnder(next: PageContent): Boolean =
     tabId != null && next.tabId != null && isPrivate == next.isPrivate
+
+/** Whether [next] is this page: a tab can also change its page's session for another's, which has a view of its own. */
+private fun PageContent.isSamePageAs(next: PageContent): Boolean =
+    tabId == next.tabId && (session === next.session || session == null || next.session == null)
 
 /** One new tab page is as good as another of its mode. */
 private fun PageContent.isSameNewTabPageAs(next: PageContent): Boolean =

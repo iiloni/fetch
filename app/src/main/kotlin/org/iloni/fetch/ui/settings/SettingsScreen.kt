@@ -83,6 +83,7 @@ import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
@@ -153,11 +154,12 @@ class SettingsActions(
     val onOpenLink: (url: String) -> Unit,
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
+    val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
 )
 
 /**
  * The v1 Settings screen (spec: Settings), one topic to a [page] ([SettingsPage]): the search
- * engine; which links open in a preview; how the bar gets out of the way and the address's side on wide screens; theme, pure
+ * engine; which links open in a preview, and where that goes when expanded; how the bar gets out of the way and the address's side on wide screens; theme, pure
  * black, dark web pages, live blur, site tint and the app icon; Tracking Protection; the ad blocker; clearing browsing data; and what this build is. The
  * bar's anchor is not offered: v1 keeps it at the bottom.
  *
@@ -655,6 +657,8 @@ internal fun settingsPageTag(page: SettingsPage) = "settings_page_${page.name}"
 internal fun searchEngineTag(engine: SearchEngine) = "settings_search_${engine.id}"
 
 internal fun linkPreviewsTag(mode: LinkPreviewMode) = "settings_link_previews_${mode.name}"
+
+internal fun previewExpansionTag(expansion: PreviewExpansion) = "settings_preview_expansion_${expansion.name}"
 
 internal fun collapseTag(strategy: CollapseStrategy) = "settings_collapse_${strategy.name}"
 

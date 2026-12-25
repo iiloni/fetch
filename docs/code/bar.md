@@ -25,7 +25,8 @@ the user's buttons).
   middle of the row), finding or collapsed.
 - The tab count stands on a rounded square (`FetchShapes.pillBadge`), filled in private mode. The mini-pill's press is clipped to
   its shape.
-- `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing.
+- `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing. While it is `carried`,
+  a preview that is being kept draws the bar ([links.md](links.md)).
 
 ## Buttons and actions
 
