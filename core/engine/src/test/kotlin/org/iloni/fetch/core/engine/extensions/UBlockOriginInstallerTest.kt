@@ -195,7 +195,46 @@ class UBlockOriginInstallerTest {
 
             assertEquals(Installed("1.70.0", enabledInPrivate = true), installer.adBlocker.value)
             assertEquals(listOf("uBlock Origin 1.77.4 replaces 1.70.0 at the next start"), logged)
+        }
+
+    @Test
+    fun aPostponedUpgradeKeepsItsDownloadUntilTheNextStart() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            installer().attach(host)
+            advanceUntilIdle()
+            assertEquals(listOf(xpi.toList()), downloadDir.listFiles().orEmpty().map { it.readBytes().toList() })
+
+            // The next process: GeckoView has applied the upgrade.
+            host.extensions[0] = host.extensions[0].copy(version = "1.77.4")
+            val next = installer()
+            next.attach(host)
+            advanceUntilIdle()
+
+            assertEquals(Installed("1.77.4", enabledInPrivate = true), next.adBlocker.value)
+            assertEquals(listOf(pin.fileUrl), amo.downloads)
             assertTrue(downloadDir.listFiles().orEmpty().isEmpty())
+        }
+
+    @Test
+    fun aWaitingUpgradeIsNotReplacedByAnOlderRelease() =
+        runTest {
+            host.extensions +=
+                InstalledExtension(UBlockOrigin.ID, "1.70.0", enabled = true, allowedInPrivateBrowsing = true)
+            host.installError = InstallPostponedException(Exception("-101"))
+            amo.current =
+                UBlockOriginRelease("1.78.0", "https://addons.mozilla.org/firefox/downloads/file/2/u.xpi", sha256(xpi))
+            val installer = installer(policy = UpdatePolicy.FollowAmo)
+            installer.attach(host)
+            advanceUntilIdle()
+
+            amo.currentError = IOException("offline")
+            installer.checkForUpdates(force = true)
+            advanceUntilIdle()
+
+            assertEquals(listOf(amo.current.fileUrl), amo.downloads)
         }
 
     @Test

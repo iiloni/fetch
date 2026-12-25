@@ -79,7 +79,8 @@ internal enum class UpdatePolicy {
  * if uBlock Origin is missing or older than the pin downloads the `.xpi` from
  * addons.mozilla.org into [downloadDir], checks its SHA-256, installs it and deletes the
  * download. It then makes sure the add-on is enabled and allowed in private tabs. An upgrade
- * usually waits for the engine's next start, and the older copy stays in use until then.
+ * usually waits for the engine's next start: the older copy stays in use and the download is
+ * kept until then.
  *
  * At most one run is active at a time; [scope] runs on the main thread (GeckoView's
  * controller calls), and network and file work moves to [ioDispatcher].
@@ -161,7 +162,10 @@ internal class UBlockOriginInstaller(
                 }
 
                 Trigger.Launch -> {
-                    withContext(ioDispatcher) { isUpstreamCheckDue() }
+                    withContext(ioDispatcher) {
+                        clearDownloads()
+                        isUpstreamCheckDue()
+                    }
                 }
 
                 // Also a day after this process's last run: a failed install never reaches AMO's
@@ -198,7 +202,7 @@ internal class UBlockOriginInstaller(
                 ?: pin
 
         var current = installed
-        val isWaiting = current != null && waitingVersion == target.version
+        val isWaiting = waitingVersion?.let { compareVersions(it, target.version) >= 0 } == true
         if (current == null || (compareVersions(current.version, target.version) < 0 && !isWaiting)) {
             current =
                 try {
@@ -281,6 +285,7 @@ internal class UBlockOriginInstaller(
     ): InstalledExtension {
         status.value = AdBlockerStatus.Downloading
         val xpi = withContext(ioDispatcher) { download(release) }
+        var keepDownload = false
         try {
             status.value = AdBlockerStatus.Installing
             val extension = host.install(xpi)
@@ -291,9 +296,20 @@ internal class UBlockOriginInstaller(
                 )
             }
             return extension
+        } catch (error: InstallPostponedException) {
+            // If uBlock Origin restarts itself before then, GeckoView installs the upgrade at once,
+            // from this file: without it that fails and the waiting upgrade is lost. The next start
+            // deletes it.
+            keepDownload = true
+            throw error
         } finally {
-            withContext(NonCancellable + ioDispatcher) { xpi.delete() }
+            if (!keepDownload) withContext(NonCancellable + ioDispatcher) { xpi.delete() }
         }
+    }
+
+    /** Deletes what a postponed upgrade, or a run the process did not live to finish, left behind. */
+    private fun clearDownloads() {
+        downloadDir.listFiles()?.forEach(File::delete)
     }
 
     /** Downloads [release] and checks its SHA-256; the file is deleted unless it is returned. */
@@ -302,8 +318,7 @@ internal class UBlockOriginInstaller(
             throw AdBlockerException(AdBlockerProblem.BadResponse, "Refusing a download outside ${AmoUrls.HOST}")
         }
         downloadDir.mkdirs()
-        // Leftovers of a run the process did not live to finish.
-        downloadDir.listFiles()?.forEach(File::delete)
+        clearDownloads()
         val file = File(downloadDir, DOWNLOAD_NAME)
         try {
             amo.download(release.fileUrl, file, MAX_XPI_BYTES)
