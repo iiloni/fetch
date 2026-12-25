@@ -67,12 +67,16 @@ class BuildMemoryTest(unittest.TestCase):
         (root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         return root
 
-    def have(self, *arguments: str, command: str = "check") -> float:
-        """What a run here would have, in GB."""
+    def have(self, *arguments: str, for_emulator: bool = False) -> float:
+        """What a build here, or an emulator, would have, in GB."""
         settings = memory.Settings(list(arguments))
-        return round(memory.count(memory.Machine(), settings, NEED, command).have / 1024, 1)
+        return round(memory.count(memory.Machine(), settings, NEED, for_emulator).have / 1024, 1)
 
-    def take_slot(self, number: int, note: str):
+    def emulator(self, pid: int, gb: float, checkout: Path):
+        args = ["/sdk/emulator/qemu/qemu-system-x86_64-headless", "-avd", memory.e2e.avd_name(checkout)]
+        self.machine.process(pid, args, gb)
+
+    def take_slot(self, number: int | str, note: str):
         lock = (self.turn / f"slot-{number}.lock").open("w")
         self.addCleanup(lock.close)
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -203,21 +207,84 @@ class BuildMemoryTest(unittest.TestCase):
         with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=str(self.turn / "slot-2.lock")):
             self.assertEqual(self.have(), 8)
 
-    def test_an_end_to_end_run_that_has_built_takes_no_more(self):
+    def test_an_end_to_end_run_of_older_scripts_that_has_built_takes_no_more(self):
         lock = self.take_slot(1, f"e2e in {self.other} since 00:10")
         self.assertEqual(self.have(), -2)
-        with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=lock.name):
-            memory.e2e.note_built()
+        Path(lock.name).write_text(f"e2e (built) in {self.other} since 00:10\n")
         self.assertEqual(self.have(), 8)
 
-    def test_an_emulator_kept_for_an_end_to_end_run_counts(self):
-        with mock.patch.object(memory.e2e.Emulator, "find", autospec=True) as find:
-            def found(emulator):
-                emulator.pid = 100
-                return True
-            find.side_effect = found
-            self.machine.process(100, ["qemu"], 4)
-            self.assertEqual((self.have(), self.have(command="e2e")), (8, 12))
+    def test_an_emulator_that_is_up_has_what_it_will_grow_to(self):
+        self.machine.set_available(20)
+        self.emulator(100, 3, self.other)
+        self.assertEqual(self.have(), 18)
+        # Whoever's turn it is, that is the same one.
+        self.take_slot("emulator", f"e2e (built) in {self.other} since 00:10")
+        self.assertEqual(self.have(), 18)
+        self.emulator(100, 6, self.other)
+        self.assertEqual(self.have(), 20)
+
+    def test_an_emulator_about_to_start_is_counted_in_full(self):
+        self.machine.set_available(20)
+        lock = self.take_slot("emulator", f"e2e (built) in {self.other} since 00:10")
+        self.assertEqual(self.have(), 15)
+        # Not as a build besides, which is what older scripts take it for.
+        Path(lock.name).write_text(f"e2e in {self.other} since 00:10\n")
+        self.assertEqual(self.have(), 15)
+        # Another one may be left from before.
+        self.emulator(100, 4, self.here)
+        self.assertEqual(self.have(), 14)
+        lock.close()
+        self.assertEqual(self.have(), 19)
+
+    def test_an_emulator_leaves_a_build_its_memory_and_takes_over_no_daemon(self):
+        self.machine.set_available(20)
+        self.machine.gradle(100, 6, self.other)
+        self.machine.kotlin(101, 3)
+        self.assertEqual((self.have(), self.have(for_emulator=True)), (29, 20))
+        # It has 9 GB of its 10 at hand in those daemons.
+        self.take_slot(1, f"check in {self.other} since 00:10")
+        self.assertEqual(self.have(for_emulator=True), 19)
+        self.machine.gradle(100, 5, self.other, state="busy")
+        self.assertEqual(self.have(for_emulator=True), 18)
+
+    def slot(self) -> memory.e2e.EmulatorSlot:
+        slot = memory.e2e.EmulatorSlot(self.turn)
+        self.addCleanup(os.close, slot.lock)
+        self.addCleanup(os.close, slot.memory)
+        return slot
+
+    def wait_for_emulator(self, slot) -> tuple[bool, str]:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            return memory.wait_for_emulator(slot), output.getvalue()
+
+    def test_an_emulator_waits_for_less_than_a_build(self):
+        slot = self.slot()
+        note = self.turn / "slot-emulator.lock"
+        self.assertRegex(note.read_text(), rf"^e2e \(built\) in .* since \d\d:\d\d$")
+        self.assertEqual(self.wait_for_emulator(slot), (True, ""))
+        # For older scripts, which go by a slot's note.
+        self.assertRegex(note.read_text(), r"^e2e in .* since \d\d:\d\d$")
+        self.machine.set_available(6.9)
+        with mock.patch.object(memory, "LIMIT", 0.05):
+            enough, output = self.wait_for_emulator(slot)
+        self.assertFalse(enough)
+        self.assertIn("This emulator would have 6.9 of 7.0 GB:", output)
+
+    def test_builds_leave_a_waiting_emulator_its_memory_for_a_while(self):
+        self.machine.set_available(6)
+        slot = self.slot()
+        os.environ["FETCH_SLOT_LOCK"] = ""
+        self.assertEqual(self.have(), 1)
+        os.environ["FETCH_SLOT_LOCK"] = str(self.turn / "slot-emulator.lock")
+        with mock.patch.object(memory, "PRIORITY", 0), mock.patch.object(memory, "LIMIT", 0.05):
+            self.assertFalse(self.wait_for_emulator(slot)[0])
+        os.environ["FETCH_SLOT_LOCK"] = ""
+        self.assertEqual(self.have(), 6)
+        # And again once it starts.
+        self.machine.set_available(12)
+        self.assertTrue(self.wait_for_emulator(slot)[0])
+        self.assertEqual(self.have(), 7)
 
     def test_a_small_machine_needs_half_of_its_memory(self):
         self.machine.total_gb = 16
@@ -225,12 +292,6 @@ class BuildMemoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("wait", "0", "check"), (0, ""))
         self.machine.set_available(7.9)
         self.assertEqual(self.run_main("check", "check")[0], memory.NOT_ENOUGH)
-
-    def test_an_emulator_needs_its_share_on_a_small_machine_too(self):
-        self.machine.total_gb = 10
-        self.machine.set_available(6)
-        self.assertEqual(self.run_main("check", "check")[0], 0)
-        self.assertEqual(self.run_main("check", "e2e")[0], memory.NOT_ENOUGH)
 
     def test_a_machine_that_does_not_tell_its_memory_has_enough(self):
         (self.machine.proc / "meminfo").unlink()
@@ -264,9 +325,9 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.gradle(pid, 5, self.other, options=("-Xmx4g",), **more)
         return pid
 
-    def stopped(self, prepare=lambda: None, arguments=()) -> list[int]:
+    def stopped(self, prepare=lambda: None, arguments=(), for_emulator=False) -> list[int]:
         """The processes stopped by a run that watches for longer than WATCH."""
-        machine, watch = memory.Machine(), memory.Watch(memory.Settings(list(arguments)))
+        machine, watch = memory.Machine(), memory.Watch(memory.Settings(list(arguments)), for_emulator)
         ended = []
         with mock.patch.object(memory.os, "kill", lambda pid, _: ended.append(pid)):
             with mock.patch.object(memory.time, "monotonic") as clock:
@@ -322,6 +383,24 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.gradle(103, 5, self.tmp / "gone", options=("-Xmx4g",))
         self.machine.gradle(104, 5, options=("-Xmx4g",))
         self.assertEqual(self.stopped(), [])
+
+    def test_a_daemon_that_fits_is_stopped_for_an_emulator_alone(self):
+        pid, kotlin = self.sleeper().pid, self.sleeper().pid
+        self.machine.gradle(pid, 5, self.here)
+        self.machine.kotlin(kotlin, 3, parent=pid)
+        self.assertEqual(self.stopped(), [])
+        self.assertEqual(self.stopped(for_emulator=True), [pid, kotlin])
+
+        # Not while a run in a slot may be given it. Once that builds, it has another.
+        lock = self.take_slot(1, f"check in {self.other} since 00:10")
+        self.assertEqual(self.stopped(for_emulator=True), [])
+        self.machine.gradle(102, 5, self.other, state="busy")
+        self.assertEqual(self.stopped(for_emulator=True), [pid])
+        lock.close()
+        # Nor one that another project uses.
+        self.machine.log(pid, "busy", self.foreign)
+        self.machine.log(pid, "idle")
+        self.assertEqual(self.stopped(for_emulator=True), [])
 
     def test_nothing_is_stopped_for_a_run_that_picks_its_daemon_itself(self):
         self.stale()

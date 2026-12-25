@@ -41,6 +41,24 @@ class LoadDecisionTest {
     ) = loadDecision(LinkRequest(uri, trigger, target, gesture, direct), apps)
 
     @Test
+    fun aLinkIsThePagesOnlyFromItsOwnOrigin() {
+        val page = "https://news.example/story"
+
+        fun pageOf(trigger: String?) = LinkRequest("https://video.example/", triggerUri = trigger).pageUrl(page)
+        assertEquals(page, pageOf(page))
+        assertEquals(
+            "another address of the site's, as a script can give the page",
+            page,
+            pageOf("https://news.example/"),
+        )
+        assertNull("a frame of another site", pageOf("https://advert.example/"))
+        assertNull("another scheme or port is another origin", pageOf("http://news.example/story"))
+        assertNull(pageOf("https://news.example:8443/story"))
+        assertNull("one that is kept apart from every site", pageOf(null))
+        assertNull(LinkRequest("https://video.example/", triggerUri = "about:blank").pageUrl("about:blank"))
+    }
+
+    @Test
     fun aFollowedLinkToAnAppSchemeOpensTheApp() {
         val decision = decide("mailto:someone@example.com")
         assertTrue(decision is LoadDecision.OpenApp)

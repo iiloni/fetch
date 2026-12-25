@@ -23,6 +23,11 @@ data class TabModel(
     val openedByApp: Boolean = false,
     /** The [TabGroup] it is in, if any. */
     val groupId: String? = null,
+    /**
+     * The link its address came from, or null when that is the user's own: typed, theirs to begin with or sent by
+     * another app. It says how the site is asked for it while the engine has no state of the tab.
+     */
+    val link: LinkSource? = null,
 ) {
     /** Nothing loaded yet: the new tab page. */
     val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK
@@ -108,4 +113,6 @@ data class AppLinkRequest(
     val tabId: String,
     val isPrivate: Boolean,
     val link: ExternalLink,
+    /** The page the link is in, or null when that cannot be named. */
+    val pageUrl: String? = null,
 )

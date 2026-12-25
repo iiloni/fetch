@@ -20,6 +20,8 @@ data class PageImage(
     val text: String = "",
     /** The page it was held in, which decides what a request for it may carry. */
     val pageUrl: String = "",
+    /** It is in a frame of another site there, which gave its address, not the page. */
+    val isInForeignFrame: Boolean = false,
 ) {
     /** Whether the address means anything outside its page. */
     val isWeb: Boolean get() = LinkKind.of(url) == LinkKind.Web
@@ -33,10 +35,11 @@ internal fun pageImageOf(
     uri: String?,
     text: String?,
     pageUrl: String,
+    isInForeignFrame: Boolean = false,
 ): PageImage? {
     val url = uri?.trim().orEmpty()
     if (schemeOf(url) !in IMAGE_SCHEMES) return null
-    return PageImage(url, heldText(text), pageUrl)
+    return PageImage(url, heldText(text), pageUrl, isInForeignFrame)
 }
 
 private val IMAGE_SCHEMES = setOf("http", "https", "data", "blob")

@@ -107,31 +107,45 @@ claim_slot_with_memory() {
     done
 }
 
-# Waits on descriptor 8 for other runs in this checkout.
+# Waits on descriptor 8 for other builds in this checkout.
 lock_checkout() {
     local checkout
     checkout=$(git -C "$repo_root" rev-parse --absolute-git-dir)
     exec 8>>"$checkout/fetch-turn.lock"
     if ! flock -n 8; then
         echo "Waiting for another run in $repo_root."
-        flock 8
+        flock 8 5>&-
+    fi
+}
+
+# Waits on descriptor 5 for other end-to-end runs in this checkout, which has one emulator and one
+# place for its reports. Held until the run is over; other builds here pass once it has built.
+lock_e2e() {
+    command -v flock >/dev/null || return 0
+    local checkout
+    checkout=$(git -C "$repo_root" rev-parse --absolute-git-dir)
+    exec 5>>"$checkout/fetch-e2e.lock"
+    if ! flock -n 5; then
+        echo "Waiting for another end-to-end run in $repo_root."
+        flock 5
     fi
 }
 
 # Keep heavy runs in one checkout serial, then claim a slot in the host-wide pool shared
 # with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
 # head of the shared queue holds up every repo behind it, so a run must not wait there for
-# another Fetch run while slots are free. An end-to-end run waits for its emulator before either,
-# for the same reason. Every run takes the locks in this order (checkout, emulator, Fetch,
-# shared, build), so none can deadlock. Descriptors 4, 5, 6, 8 and 9 stay open, in Gradle's
-# client too, until the command finishes.
+# another Fetch run while slots are free. Every run takes the locks in this order (end-to-end runs of
+# the checkout, checkout, Fetch, shared, build), so none can deadlock over them. An end-to-end run
+# queues for the emulator only after it has given up all of these but the first (scripts/e2e.py,
+# Taking turns). Descriptors 4, 5, 6, 8 and 9 stay open, in Gradle's client too, until the command
+# finishes, or an end-to-end run has built; build_locks lists those that are then closed.
 wait_for_turn() {
-    slot_lock=
+    turn_dir='' build_locks=''
     if ! command -v flock >/dev/null; then
         echo "flock not found; running $1 without waiting for other worktrees." >&2
         return
     fi
-    local slots setting detected=false turn_dir cpus mem_kb
+    local slots setting detected=false cpus mem_kb
     if [[ -n ${FETCH_TEST_SLOTS+x} ]]; then
         slots=$FETCH_TEST_SLOTS setting=FETCH_TEST_SLOTS
     elif [[ -n ${DEV_TEST_SLOTS+x} ]]; then
@@ -163,19 +177,11 @@ wait_for_turn() {
     fi
 
     lock_checkout
-    if [[ $1 == e2e ]]; then
-        exec 5>>"$turn_dir/fetch-emulator.lock"
-        if ! flock -n 5; then
-            echo "Waiting for another Fetch run to finish with its emulator."
-            flock 5 8>&-
-        fi
-        # Emulators started by hand or by other projects hold no lock, so they are looked for.
-        python3 -I "$repo_root/scripts/e2e.py" wait
-    fi
-
+    build_locks="4 8 9"
     if $detected && ((slots > fetch_limit)); then
         claim_slot "$1" fetch- "$fetch_limit" "Fetch build slot (at most $fetch_limit at once)" || return
         exec 6>&9 9>&-
+        build_locks+=" 6"
     fi
     claim_slot_with_memory "$slots" "$@" || return
     lock_build
@@ -540,7 +546,9 @@ android() {
 }
 
 # --- e2e -----------------------------------------------------------------------------------
-# The emulator is as heavy as a build and runs beside one, so a slot is held for the whole run.
+# Builds in a slot like any other run. Then e2e.py puts the APKs aside, gives the slot up and queues
+# for the emulator. On GitHub nobody else is there to queue, so without the queue's directory the
+# emulator boots while the app builds.
 e2e() {
     local argument
     python3 -I "$repo_root/scripts/e2e.py" check "$@"
@@ -549,16 +557,72 @@ e2e() {
             -h | --help) return ;;
             --stop)
                 # Light, but not while a run in this checkout is using the emulator.
-                ! command -v flock >/dev/null || lock_checkout
+                lock_e2e
                 exec python3 -I "$repo_root/scripts/e2e.py" run --stop
                 ;;
         esac
     done
     require_toolchain
+    lock_e2e
     wait_for_turn e2e "$@"
+    [[ ${GITHUB_ACTIONS:-} != true ]] || turn_dir=''
     # In this shell's place, so what is meant to stop the run reaches what has to clean up. It
     # keeps the locks, which nothing it starts inherits.
-    FETCH_SLOT_LOCK=$slot_lock exec python3 -I "$repo_root/scripts/e2e.py" run "$@"
+    FETCH_TURN_DIR=$turn_dir FETCH_BUILD_LOCKS=$build_locks \
+        exec python3 -I "$repo_root/scripts/e2e.py" run "$@"
+}
+
+# --- test ----------------------------------------------------------------------------------
+# Sets test_args to Gradle's arguments for `test`. What comes before the first option or Gradle path
+# names modules (app, core/data) and test classes (TabGroupsTest, or a part of the name, with or
+# without .method), whose modules are found by their sources. Nothing named means every module.
+select_tests() {
+    local name class module modules=() names=()
+    # The classes to run by module, a line each as a method's name may have spaces, and the modules
+    # that run whole.
+    local -A classes=() whole=()
+    test_args=()
+    while (($#)) && [[ $1 != [-:]* ]]; do
+        # The wildcards that Gradle's --tests would need.
+        name=${1#\*} name=${name%\*}
+        shift
+        module=${name%/}
+        if [[ -n $module && -d $repo_root/$module/src/test ]]; then
+            whole[$module]=true classes[$module]=''
+            continue
+        fi
+        class=${name%%.*}
+        if [[ ! $class =~ ^[A-Za-z0-9_]+$ ]]; then
+            echo "'$name' is no module and no test class. Name a class without its package." >&2
+            return 2
+        fi
+        mapfile -t modules < <(cd "$repo_root" &&
+            grep -rlE --include='*.kt' "\bclass +\w*$class" app/src/test core/*/src/test |
+            xargs -r -d '\n' grep -l '@Test' | sed 's|/src/test/.*||' | sort -u)
+        if ((${#modules[@]} == 0)); then
+            echo "No test class has '$class' in its name, and it is no module." >&2
+            return 2
+        fi
+        for module in "${modules[@]}"; do
+            classes[$module]+="$name"$'\n'
+        done
+    done
+    if ((${#classes[@]} == 0)); then
+        test_args=(testDevDebugUnitTest testDebugUnitTest)
+    fi
+    for module in "${!classes[@]}"; do
+        if [[ $module == app ]]; then
+            test_args+=(:app:testDevDebugUnitTest)
+        else
+            test_args+=(":${module//\//:}:testDebugUnitTest")
+        fi
+        [[ -z ${whole[$module]:-} ]] || continue
+        mapfile -t names <<<"${classes[$module]%$'\n'}"
+        for name in "${names[@]}"; do
+            test_args+=(--tests "*$name*")
+        done
+    done
+    test_args+=("$@")
 }
 
 command=${1:-help}
@@ -573,9 +637,10 @@ case "$command" in
             compileDevDebugAndroidTestKotlin downloadPublishedDependencies "$@"
         ;;
     test)
+        select_tests "$@"
         require_toolchain
-        wait_for_turn test "$@"
-        gradle testDevDebugUnitTest testDebugUnitTest "$@"
+        wait_for_turn test "${test_args[@]}"
+        gradle "${test_args[@]}"
         ;;
     lint)
         require_toolchain
@@ -628,8 +693,14 @@ Usage: ./scripts/dev.sh <command>
 
   check [gradle args]  Brand and icon validation, script tests, shellcheck, ktlint (Spotless),
                        Android lint, every module's unit tests and the devDebug APK. Also
-                       downloads what only release builds need. Must pass before a PR.
-  test [gradle args]   Unit tests of every module
+                       downloads what only release builds need. GitHub runs it for every push
+                       to a pull request, and must pass it there. Run it here only for a
+                       failure that targeted tests do not reproduce
+  test [module | class]... [gradle args]
+                       Unit tests of every module, or only of the ones named: modules (app,
+                       core/data) and test classes, by a part of their name and in whatever
+                       module they are, with .method for one test (test TabGroups
+                       AddressResolverTest). Queues, unlike the gradle command
   lint [gradle args]   ktlint (Spotless) and Android lint
   build [channel] [type] [gradle args]
                        Assemble an APK: channel dev (default), preview or stable; type debug
@@ -655,24 +726,30 @@ Usage: ./scripts/dev.sh <command>
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. filter runs only the tests whose Class#name
                        contains it, --repeat runs them n times over. --keep leaves the emulator
-                       up for the next run while you write tests, and e2e --stop stops it. A
+                       up for the next run while you write tests, and e2e --stop stops it. While
+                       another checkout waits for an emulator, that ends it once it has been unused
+                       for 5 minutes, or after a run once the other has waited 15. A
                        failure's screenshot, logs and results are in app/build/reports/e2e.
                        FETCH_E2E_GPU and FETCH_E2E_IMAGE pick another graphics mode or system
                        image
   format               Apply ktlint formatting (spotlessApply)
   icons [--check]      Regenerate launcher icons from branding/
   brand                Validate the brand source package
-  gradle <args>        Run the Gradle wrapper with this checkout's environment
+  gradle <args>        Run the Gradle wrapper with this checkout's environment. It neither queues
+                       nor waits for memory: not for tests or builds, which have commands above
 
 ANDROID_HOME defaults to ~/Android/Sdk. JDK 21 or newer is required.
 
 check, test, lint, build and e2e queue for a host-wide pool of dev test slots shared with
 the companion repos ($DEV_TURN_DIR, default $XDG_RUNTIME_DIR/dev-turn-slots-<uid>). android
-never queues; it waits only for a build in progress in this checkout. e2e holds its slot until
-its emulator is gone, and first waits for any other emulator to stop.
+never queues; it waits only for a build in progress in this checkout. e2e gives its slot up once
+it has built, and only then waits its turn for the emulator and for any other one to stop. It
+tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
+nobody queues, its emulator boots while the app builds.
 Before they join the queue they wait, for up to an hour, until there is memory for a build: 14 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
-available. FETCH_BUILD_MEMORY_MB sets another amount, and 0 turns this off.
+available. An emulator waits for 7 GB of its own. FETCH_BUILD_MEMORY_MB sets another amount for
+builds, and 0 turns both off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS

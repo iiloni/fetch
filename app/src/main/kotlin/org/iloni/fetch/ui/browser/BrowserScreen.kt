@@ -34,6 +34,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -282,6 +283,8 @@ fun BrowserScreen(
     var editedFrom by rememberSaveable { mutableStateOf("") }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
+    // Another one stands for another switcher: the last is gone at once, with all it was about to do.
+    var switcherVisit by remember { mutableIntStateOf(0) }
     val tabSelection = rememberTabSelection()
     // The group whose name and color are being changed, from its header in the switcher or its label.
     var editedGroup by remember { mutableStateOf<String?>(null) }
@@ -789,6 +792,22 @@ fun BrowserScreen(
     // Covered, nothing underneath keeps the keyboard or takes focus (below): keys and typing
     // go to the screen on top, not to the bar or a page field out of sight.
     LaunchedEffect(covered) { if (covered) releaseKeyboard() }
+    // A link from another app: its page is what the user came for, whatever was open. The controller has
+    // closed the link menu and the preview with the tab they were over. No hero for the switcher: the user
+    // comes from the other app, not from a card. What waits for an answer is not this screen's, and stays.
+    LaunchedEffect(controller) {
+        controller.appArrivals.collect {
+            if (editing) stopEditing() else releaseKeyboard()
+            stopFinding()
+            menuOpen = false
+            librarySheet = null
+            editedGroup = null
+            switcherOpen = false
+            tabSelection.end()
+            switcherPull.drop()
+            switcherVisit++
+        }
+    }
     LaunchedEffect(downloads) {
         downloads?.listRequests?.collect {
             releaseKeyboard()
@@ -1356,47 +1375,49 @@ fun BrowserScreen(
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current
-            TabSwitcherHost(
-                open = switcherOpen,
-                tabs = tabs,
-                showingPrivate = switcherShowsPrivate,
-                callbacks =
-                    TabSwitcherCallbacks(
-                        onSelect = controller::selectTab,
-                        onClose = controller::closeTabs,
-                        onNewTab = { isPrivate, closing -> openNewTab(isPrivate, closing) },
-                        onShowPrivate = { switcherShowsPrivate = it },
-                        onDismiss = { switcherOpen = false },
-                        onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
-                        onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
-                        onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
-                        onToggleGroup = { id -> controller.toggleGroup(id) },
-                        onEditGroup = { id -> editedGroup = id },
-                        onBookmark = { ids ->
-                            val pages = ids.mapNotNull(tabs::find).map { it.url to it.title }
-                            write {
-                                val added = library.bookmarks.addMissing(pages)
-                                val said =
-                                    if (added > 0) {
-                                        resources.getQuantityString(R.plurals.tabs_bookmarked, added, added)
-                                    } else {
-                                        resources.getString(R.string.tabs_bookmarked_already)
-                                    }
-                                Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    ),
-                title = { it.displayTitle(searchTemplate) },
-                host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
-                pictures = pictures,
-                liveBlur = browserSettings.preferLiveBlur,
-                bar = barAnchor,
-                newTab = newTab,
-                back = switcherBack,
-                selection = tabSelection,
-                selectionBack = selectionBack,
-                pull = switcherPull,
-            )
+            key(switcherVisit) {
+                TabSwitcherHost(
+                    open = switcherOpen,
+                    tabs = tabs,
+                    showingPrivate = switcherShowsPrivate,
+                    callbacks =
+                        TabSwitcherCallbacks(
+                            onSelect = controller::selectTab,
+                            onClose = controller::closeTabs,
+                            onNewTab = { isPrivate, closing -> openNewTab(isPrivate, closing) },
+                            onShowPrivate = { switcherShowsPrivate = it },
+                            onDismiss = { switcherOpen = false },
+                            onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
+                            onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
+                            onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
+                            onToggleGroup = { id -> controller.toggleGroup(id) },
+                            onEditGroup = { id -> editedGroup = id },
+                            onBookmark = { ids ->
+                                val pages = ids.mapNotNull(tabs::find).map { it.url to it.title }
+                                write {
+                                    val added = library.bookmarks.addMissing(pages)
+                                    val said =
+                                        if (added > 0) {
+                                            resources.getQuantityString(R.plurals.tabs_bookmarked, added, added)
+                                        } else {
+                                            resources.getString(R.string.tabs_bookmarked_already)
+                                        }
+                                    Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ),
+                    title = { it.displayTitle(searchTemplate) },
+                    host = { (addressLabel(it.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty() },
+                    pictures = pictures,
+                    liveBlur = browserSettings.preferLiveBlur,
+                    bar = barAnchor,
+                    newTab = newTab,
+                    back = switcherBack,
+                    selection = tabSelection,
+                    selectionBack = selectionBack,
+                    pull = switcherPull,
+                )
+            }
             // Gone with the group, should its last tab close meanwhile.
             editedGroup?.let(tabs::findGroup)?.takeUnless { covered || pictureInPicture }?.let { group ->
                 TabGroupDialog(
@@ -1455,8 +1476,8 @@ fun BrowserScreen(
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
-            val openHeld = { url: String ->
-                controller.openLinkInNewTab(url)
+            val openHeld = { url: String, pageUrl: String? ->
+                controller.openLinkInNewTab(url, pageUrl)
                 haptics.confirm()
                 if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
             }
@@ -1469,15 +1490,15 @@ fun BrowserScreen(
                             if (browserSettings.linkPreviews == LinkPreviewMode.Off) {
                                 null
                             } else {
-                                { link -> controller.followLink(link.url) }
+                                { link -> controller.followLink(link.url, link.pageUrl) }
                             },
-                        onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at)) },
-                        onOpenTab = { openHeld(it.url) },
+                        onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at), link.pageUrl) },
+                        onOpenTab = { openHeld(it.url, it.pageUrl) },
                         onOpenSplit =
                             if (splits) {
                                 { link ->
                                     haptics.confirm()
-                                    controller.openLinkInSplit(link.url)
+                                    controller.openLinkInSplit(link.url, link.pageUrl)
                                 }
                             } else {
                                 null
@@ -1486,7 +1507,7 @@ fun BrowserScreen(
                         onShare = { shareLink(context, it.text, it.url) },
                         image =
                             ImageMenuActions(
-                                onOpenTab = { openHeld(it.url) },
+                                onOpenTab = { openHeld(it.url, it.pageUrl.takeUnless { _ -> it.isInForeignFrame }) },
                                 onCopy = { image -> session?.let { images.copy(it, image) } },
                                 onCopyAddress = { copyLink(context, it.url, isPrivate = tabs.isPrivate) },
                                 onSave = { image -> session?.let { images.save(it, image) } },

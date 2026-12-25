@@ -6,6 +6,11 @@ data class PageLink(
     val url: String,
     /** The link's text, or its picture's description; empty when it has neither. */
     val text: String = "",
+    /**
+     * The page it was held in, or null when it is in a frame of another site there: a link of that site's, which
+     * must not be followed as one of the page's.
+     */
+    val pageUrl: String? = null,
 ) {
     /** Whether it opens in a tab, rather than only in another app (`mailto:`). */
     val isWeb: Boolean get() = LinkKind.of(url) == LinkKind.Web
@@ -18,10 +23,11 @@ data class PageLink(
 internal fun pageLinkOf(
     uri: String?,
     text: String?,
+    pageUrl: String? = null,
 ): PageLink? {
     val url = uri?.trim().orEmpty()
     if (url.isEmpty() || LinkKind.of(url) == LinkKind.Engine) return null
-    return PageLink(url, heldText(text))
+    return PageLink(url, heldText(text), pageUrl)
 }
 
 /** What a page calls something the user held, on one line. */
