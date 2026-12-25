@@ -198,6 +198,7 @@ class DevConsoleTest {
         val watching = watch(page)
         assertEquals("hi ada", watching.value("greet('ada')"))
         assertEquals("2", watching.value("await Promise.resolve(2)"))
+        assertEquals("not waited for", "Promise", watching.value("(async () => { await new Promise(() => {}) })()"))
         assertEquals("6", watching.value("let kept = 5; kept + 1"))
         assertEquals("it is still there", "5", watching.value("kept"))
         assertEquals("p#text", watching.value("document.querySelector('p')"))
@@ -310,7 +311,7 @@ class DevConsoleTest {
 
         fun page(name: String) =
             strictPage(
-                "console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who?$name') }, 200)",
+                "console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who?$name').catch(() => {}) }, 200)",
                 "/$name",
             )
         val left = page("left")

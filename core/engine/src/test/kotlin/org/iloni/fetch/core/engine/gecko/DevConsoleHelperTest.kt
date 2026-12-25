@@ -76,14 +76,16 @@ class DevConsoleHelperTest {
     private val session = GeckoSession()
     private val seen = mutableListOf<DevConsoleEvent>()
 
+    private val dispatcher = UnconfinedTestDispatcher()
+
     @Before
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() = Dispatchers.resetMain()
 
     private fun test(body: suspend TestScope.(DevConsoleHelper) -> Unit) =
-        runTest(Dispatchers.Main) { body(DevConsoleHelper(extension, backgroundScope)) }
+        runTest(dispatcher) { body(DevConsoleHelper(extension, backgroundScope)) }
 
     private fun TestScope.attach(
         helper: DevConsoleHelper,

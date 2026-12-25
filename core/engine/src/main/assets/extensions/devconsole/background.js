@@ -159,8 +159,11 @@ class Inspection {
       try {
         port.postMessage({ type: "evaluate", name });
         await planted.promise;
+        // Told to wait only for what the code itself awaits, not for a promise that it comes to.
         const isAsync = /\bawait\b/.test(code);
-        const ran = await this.run(`window.${name}(${isAsync ? "async " : ""}() => (\n${code}\n), ${isAsync})`);
+        const ran = await this.run(
+          isAsync ? `window.${name}(async () => [(\n${code}\n)], true)` : `window.${name}(() => (\n${code}\n), false)`,
+        );
         // Whatever the code throws is caught there, so an error here means that it is no expression.
         if (!ran?.error) {
           return await evaluated.promise;

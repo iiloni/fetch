@@ -22,6 +22,11 @@ globalThis.FetchDescribe = (() => {
   const own = value => (isInPage ? XPCNativeWrapper.unwrap(value) : value);
 
   const classOf = value => Object.prototype.toString.call(value).slice(8, -1);
+  /**
+   * A method of the page's own, taken before any of its scripts could have changed it. To one of this script's, or one seen
+   * through the engine's view of the page, everything of the page's would be a Proxy (`isProxy`).
+   */
+  const methodOfPage = isInPage ? window.wrappedJSObject.Map.prototype.get : null;
   /** `call`, for the page to call back; its own realm may not call into this one otherwise. */
   const callback = call => (isInPage ? exportFunction(call, window) : call);
   const isObject = value => (typeof value === "object" && value !== null) || typeof value === "function";
@@ -168,15 +173,14 @@ globalThis.FetchDescribe = (() => {
   /**
    * Whether `value` is a Proxy, which is to be known before anything else is asked of it. The engine's view of one
    * looks like an empty object, array or function. But a method of another class refuses it by its real name, and
-   * without a trap being run. The method is the page's, as the engine made it: to one of this script's, everything
-   * of the page's would be a Proxy.
+   * without a trap being run (`methodOfPage`).
    */
   function isProxy(value) {
     if (!isInPage || !["Object", "Array", "Function"].includes(classOf(native(value)))) {
       return false;
     }
     try {
-      Reflect.apply(window.Date.prototype.getTime, own(value), []);
+      Reflect.apply(methodOfPage, own(value), []);
       return false;
     } catch (error) {
       return /\bProxy$/.test(error.message);

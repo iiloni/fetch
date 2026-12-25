@@ -266,7 +266,8 @@
       }
       if (isAsync === true) {
         Promise.resolve(value).then(
-          result => answer(false, result),
+          // In a list, so that a promise in it is shown and not waited for.
+          result => answer(false, own(result)[0]),
           error => answer(true, error),
         );
       } else {

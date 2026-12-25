@@ -60,16 +60,16 @@ const XPCNativeWrapper = Object.assign(
   value => (!types.isProxy(value) ? value : typeof value === "function" ? function () {} : Array.isArray(value) ? [] : {}),
   { unwrap: value => value },
 );
-const pageDate = {
+const pageMap = {
   prototype: {
-    getTime() {
-      throw new TypeError(`Date.prototype.getTime called on incompatible ${types.isProxy(this) ? "Proxy" : "Object"}`);
+    get() {
+      throw new TypeError(`get method called on incompatible ${types.isProxy(this) ? "Proxy" : "Object"}`);
     },
   },
 };
 
 function describer() {
-  const context = vm.createContext({ XPCNativeWrapper, window: { Date: pageDate }, exportFunction: call => call });
+  const context = vm.createContext({ XPCNativeWrapper, window: { wrappedJSObject: { Map: pageMap } }, exportFunction: call => call });
   vm.runInContext(read("describe.js"), context);
   return { all: values => plain(context.FetchDescribe.all(values)), run: code => vm.runInContext(code, context) };
 }
@@ -175,8 +175,7 @@ function openDocument({ isInspected = true, isLate = false } = {}) {
   );
   const listeners = new Map();
   const window = {
-    Date: pageDate,
-    wrappedJSObject: vm.runInContext("globalThis", page),
+    wrappedJSObject: Object.assign(vm.runInContext("globalThis", page), { Map: pageMap }),
     addEventListener: (type, call) => listeners.set(type, call),
     removeEventListener: (type, call) => listeners.get(type) === call && listeners.delete(type),
   };
@@ -628,6 +627,9 @@ test("typed code is tried as an expression, then as a script", async () => {
   background.app.postMessage({ type: "evaluate", code: "function f() {}", ask: 3 });
   await settled();
   assert.deepEqual(background.of("answer").map(({ answer }) => answer.value.text), ["2", "6", "6"]);
+  background.app.postMessage({ type: "evaluate", code: "await 1", ask: 4 });
+  await settled();
+  assert.match(ran.pop(), /\(async \(\) => \[\(\nawait 1\n\)\], true\)$/);
   assert.equal(ran.length, 5);
   // The way in that no expression used is gone before the script runs.
   const [, name] = /^window\.(fetch\w+)\(/.exec(ran[1]);
