@@ -186,6 +186,24 @@ class ShardTest(unittest.TestCase):
     def test_without_a_shard_the_order_stays(self):
         self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
 
+    def test_a_filter_has_one_name_or_several(self):
+        tests = ["A#one", "A#two", "B#one", "C#three"]
+        for text, expected in (
+            ("", tests),
+            ("a#ONE", ["A#one"]),
+            ("B,A", ["A#one", "A#two", "B#one"]),
+            # A test that two names match still runs once.
+            ("A,#one", ["A#one", "A#two", "B#one"]),
+            (" three , A#two, ", ["A#two", "C#three"]),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.script.matching(tests, self.script.parse([text]).filter), expected)
+        self.assertEqual(self.script.matching(tests, self.script.parse([]).filter), tests)
+
+    def test_each_name_must_match(self):
+        with self.assertRaisesRegex(self.script.Failure, "^No test matches 'Tow' or 'D'\\. There are:\n  A#one\n  B#two$"):
+            self.script.matching(["A#one", "B#two"], ["one", "Tow", "D"])
+
     def test_the_sources_have_every_test(self):
         tests = self.script.tests_in_sources()
         annotations = sum(
@@ -334,6 +352,22 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("org.iloni.fetch.e2e.PageTest#one", result.stderr)
         self.assert_nothing_is_left()
 
+    def test_several_names_run_once_per_repeat_and_nothing_else(self):
+        result = self.e2e("--repeat", "2", "#one, three,PageTest#o", FAKE_TESTS="one two three")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        ran = [line.split()[1] for line in result.stdout.splitlines() if line.startswith("  passed  ")]
+        self.assertEqual(ran, ["PageTest#one", "PageTest#three"] * 2)
+
+    def test_a_name_that_matches_nothing_fails_before_any_waiting(self):
+        self.sources("one", "two")
+        for arguments in (["one,tow"], ["--shard", "4/4", "one,tow"]):
+            with self.subTest(arguments):
+                result = self.e2e(*arguments)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("No test matches 'tow'. There are:", result.stderr)
+                self.assertFalse(self.turn.exists())
+                self.assertEqual((self.log("gradle.log"), self.log("emulator.log")), ([], []))
+
     def sources(self, *tests: str):
         """Has the checkout's sources name these tests of PageTest."""
         source = self.repo / "app/src/androidTest/kotlin/PageTest.kt"
@@ -350,6 +384,16 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             ran += [line.split()[1] for line in result.stdout.splitlines() if line.startswith("  passed  ")]
         self.assertEqual(sorted(ran), ["PageTest#three", "PageTest#two"])
+
+    def test_a_shard_that_several_names_leave_nothing_for_passes(self):
+        self.sources("one", "two", "three")
+        ran = []
+        for index in (1, 2, 3):
+            result = self.e2e("--shard", f"{index}/3", "one,two", FAKE_TESTS="one two three")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            ran += [line.split()[1] for line in result.stdout.splitlines() if line.startswith("  passed  ")]
+        self.assertIn("Nothing to do for shard 3 of 3", result.stdout)
+        self.assertEqual(ran, ["PageTest#one", "PageTest#two"])
 
     def test_shards_share_the_repeats(self):
         self.sources("one", "two")
@@ -565,6 +609,7 @@ class EndToEndTest(unittest.TestCase):
     def test_bad_arguments_and_help_start_nothing(self):
         self.assertEqual(self.e2e("--repeat", "0").returncode, 2)
         self.assertEqual(self.e2e("--nonsense").returncode, 2)
+        self.assertIn("' , ' names no test", self.e2e(" , ").stderr)
         for shard in ("0/4", "5/4", "4", "1/0", "a/b", "-1/4", "1/4/4", ""):
             with self.subTest(shard):
                 result = self.e2e(f"--shard={shard}")

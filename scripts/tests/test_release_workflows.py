@@ -209,6 +209,10 @@ class LabelTest(unittest.TestCase):
         run = next(step for step in steps if step.get("name") == "Run the tests")
         self.assertEqual(run["env"]["SHARD"], "${{ matrix.shard }}/${{ strategy.job-total }}")
         self.assertIn('--shard "$SHARD"', run["run"])
+        # What is typed into the form is a value, never part of the script.
+        self.assertEqual(run["env"]["FILTER"], "${{ inputs.filter }}")
+        self.assertIn('${FILTER:+"$FILTER"}', run["run"])
+        self.assertNotIn("${{", run["run"])
         upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
         self.assertIn("${{ matrix.shard }}", upload["with"]["name"])
 

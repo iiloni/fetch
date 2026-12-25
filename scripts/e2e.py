@@ -596,8 +596,19 @@ def tests_in_sources() -> list[str]:
     return tests
 
 
-def matching(tests: list[str], wanted: str) -> list[str]:
-    return [test for test in tests if wanted.lower() in test.lower()]
+def matching(tests: list[str], names: list[str]) -> list[str]:
+    """Those of [tests] that any of [names] is part of, or all without names. Each name has to match one."""
+    unknown = [name for name in names if not any(name.lower() in test.lower() for test in tests)]
+    if unknown:
+        listed = "\n".join(f"  {test}" for test in tests)
+        raise Failure(f"No test matches {' or '.join(map(repr, unknown))}. There are:\n{listed}")
+    return [test for test in tests if not names or any(name.lower() in test.lower() for name in names)]
+
+
+def matching_in_sources(names: list[str]) -> list[str]:
+    """As [matching], before there is a build. Sources without any test leave it to the build's own list."""
+    tests = tests_in_sources()
+    return matching(tests, names) if tests else []
 
 
 def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[tuple[int, str]]:
@@ -739,11 +750,8 @@ def bring_up(emulator: Emulator, build: Build):
 
 def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int) -> bool:
     """Runs what [options] ask for, of which the sources had [expected] when the build began."""
-    wanted, repeat, shard = options.filter, options.repeat, options.shard
-    tests = list_tests(emulator)
-    chosen = matching(tests, wanted)
-    if not chosen:
-        raise Failure(f"No test matches {wanted!r}. There are:\n" + "\n".join(f"  {test}" for test in tests))
+    repeat, shard = options.repeat, options.shard
+    chosen = matching(list_tests(emulator), options.filter)
     runs = share(chosen, repeat, shard)
     if shard:
         total = len(chosen) * repeat
@@ -814,9 +822,8 @@ def run(options: argparse.Namespace) -> int:
             raise Failure(f"Another emulator is running ({describe(others)}); only one may at a time.")
     shutil.rmtree(REPORTS, ignore_errors=True)
     REPORTS.mkdir(parents=True)
-    # Now, as the checkout may change once it is built. If the sources have no such test at all, the run
-    # goes on to fail with the list of those there are.
-    expected = len(matching(tests_in_sources(), options.filter)) * options.repeat if options.shard else 0
+    # Now, as the checkout may have changed since `check`, and may again once it is built.
+    expected = len(matching_in_sources(options.filter)) * options.repeat
     if options.shard and 0 < expected < options.shard[0]:
         say(f"Nothing to do for shard {options.shard[0]} of {options.shard[1]}: there are fewer tests to run than shards.")
         return 0
@@ -1122,9 +1129,23 @@ def shard_of(text: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
+def names_in(text: str) -> list[str]:
+    names = [name.strip() for name in text.split(",") if name.strip()]
+    if text and not names:
+        # Not everything, which is what no filter at all asks for.
+        raise argparse.ArgumentTypeError(f"{text!r} names no test")
+    return names
+
+
 def parse(arguments: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="./scripts/dev.sh e2e", description="Runs the end-to-end tests.")
-    parser.add_argument("filter", nargs="?", default="", help="only tests whose Class#name contains this")
+    parser.add_argument(
+        "filter",
+        nargs="?",
+        type=names_in,
+        default="",
+        help="only tests whose Class#name contains this, or any of several names separated by commas",
+    )
     parser.add_argument("--keep", action="store_true", help="leave the emulator up for the next run")
     parser.add_argument("--stop", action="store_true", help="stop an emulator left up by --keep, and run nothing")
     parser.add_argument("--repeat", type=positive, default=1, metavar="N", help="run the tests N times over")
@@ -1151,6 +1172,7 @@ def main() -> int:
         if step == "check":
             if not options.stop:
                 check_host()
+                matching_in_sources(options.filter)
         elif options.stop:
             stop_kept()
         else:
