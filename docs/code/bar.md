@@ -1,0 +1,132 @@
+# The bar: where the code is
+
+The bar, the tab strip on it and what floats around it, in `ui/bar` and `ui/browser`. [The index](README.md) says how paths are
+shortened.
+
+Behavior: `docs/spec.md`, "The bar" and "Responsive tiers". Decisions: ADR 0002 (glass, motion, the menu) and 0003 (tiers, two rows,
+the user's buttons).
+
+## States and forms
+
+- `BrowserBar` draws one morphing pill. `barMode` picks its `BarMode`: Browsing, Collapsed, Editing or Find in page.
+- `BrowserSettings.barForm` picks the `BarForm` for the tier, the window and the user's layout. The engine, `NavigationPill`, the banner and the new
+  tab page go by `barHeight(form)`.
+
+  | Form | Drawn as |
+  | --- | --- |
+  | Phone | The Compact pill |
+  | Phone, `CompactBarStyle.TwoRows` | `PillContent.PhoneCard`: the address over a row of buttons (`BarButtons.below`, `LOWER_ROW_TAG`), except in a window too short for it (`isRoomForTwoRows`) |
+  | Unfolded | A slim URL pill on `UrlPillSide` beside the `TabStrip` |
+  | Unfolded, `ExpandedBarStyle.TwoRows` | `PillContent.Card`: the `TabStrip` laid bare (`onCard`) over a full-width address row |
+
+- The address on either card is a field of its own fill (`glassField`), and the glass of both is a `BarCardShape`. Either card is the
+  pill again to edit, find and collapse.
+- A tier change morphs the pill on the bar spring. The strip steps aside while editing (the address field opens in the
+  middle of the row), finding or collapsed.
+- The tab count stands on a rounded square (`FetchShapes.pillBadge`), filled in private mode. The mini-pill's press is clipped to
+  its shape.
+- `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing. While it is `carried`,
+  a preview that is being kept draws the bar ([links.md](links.md)).
+
+## Buttons and actions
+
+- `BarAction` names each button. `pageActions` (`ui/browser/PageActions.kt`) makes one `BrowserAction` (`ui/actions`) for each, and both the bar and the menu
+  draw from it.
+- The user's buttons are `pinned`, a `BarButtons` for each `BarForm`: as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`.
+- `NavigationPill` leaves out the buttons that `BarAnchor.buttons` has.
+- Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`).
+  `holdButtons` has that as a `GestureAction` for each button on the bar: null with nothing to act on, and absent when Off.
+  `Modifier.holdToName` (`ui/HoldTooltip.kt`) does it, says what it did (`GestureAction.done`) or only names the button.
+
+## The tab strip
+
+- `TabStrip` holds chips with the site's icon or, without one, its host's monogram. The active one is in the accent or private
+  accent, on one backing that slides between tabs on the bar spring, lifted with a shadow while it moves.
+- `StripLayout` shares the width: chips go down to a minimum and then the strip scrolls, keeping the active tab in view.
+  Group labels are of their own width.
+- `StripMove` (`StripMotion.kt`) is the one spring on which chips make room for one another. The active backing and the groups' tints
+  follow it too.
+- A chip is one surface. Its circular close control is laid over its end while chips are wide enough, and always on the
+  active one. In split view both chips have an "Exit split view" control in its place. Every chip has a "Close" accessibility
+  action.
+- New tab is a bare plus over the strip's end, and chips slip under it through a feathered blur.
+- Tab groups: `stripEntries` puts a group's label before its chips, on one tint drawn as one shape under the active backing
+  (`GroupTints`). A tap folds the group; holding the label opens its name and color.
+- A swipe up anywhere on the strip opens the switcher and is claimed before its list can scroll. A sideways drag
+  scrolls it. Lifting a chip out is in [split-view.md](split-view.md).
+
+## Gestures
+
+- `PillGestures` only tells the way a drag went (`PillSwipe`). What each gesture does is the user's choice, `BarGestures` in `:core:data`.
+- `barGestureActions` (`ui/browser/BarGestureChoices.kt`) turns the choices into a `GestureAction` each (`BarGestureActions`). Its label is what assistive technology is
+  offered, and it is null where a gesture is off.
+- A drag the pill has no use for is `Ignored`, but no tap. One on the strip is `Left` to it.
+- **Swipe up** goes to a `SwipeUpFollower` instead while the choice is `SwipeUp.DragToTabs` and there is a page to follow it
+  (see [tabs.md](tabs.md)). One that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts. A bar whose
+  swipe up is `DragToTabs` has no hold.
+- **Unfolded choices**: `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own. `SwipeUp.ToggleRows` switches the `CompactBarStyle` or
+  `ExpandedBarStyle` of the bar it is used on (`SettingsWriter`, shared with Settings).
+- **Swipe sideways** in Compact has a `PillSwipeFollower` move the pages with the finger ([pages.md](pages.md)), with rubber-band ends. The pill
+  stays put while the tabs' addresses slide through it (`AddressSlide`, off the pages' own strip). It has "Next tab" and
+  "Previous tab" accessibility actions, and the Expanded pill has "Show all tabs".
+- **Swipe through the history** has `HistorySwipes` lean the page through system Back's `BackPreview`, with an arrow, `HistorySwipeCue`, from the edge
+  it leaves.
+- **Holds and double taps**: the tab count opens a new tab in the mode showing by default. The address, held or
+  double-tapped, does a `BarShortcut`, the menu button a `MenuHold` and the mini-pill a `MiniPillHold`: those and Edit address. The bar stays collapsed
+  after all of the mini-pill's but Edit address and what loads the page anew.
+
+## While something is going on
+
+Selected text, a download's notice and the media controls are no `BarMode` but an `AddressStandIn`: `Selection`, `Download` or `Media`.
+
+- `addressStandIn` picks one, and `StandIns.kt` draws it in the address's place. `BarActivities` are the small media and download buttons before
+  the address.
+- `BarForm.roomFor` says which of the user's own buttons step aside (`BarAnchor.yielding`). They are in the menu as ever, and Back and Forward on
+  `NavigationPill`.
+- A collapsed or hidden bar comes back for one as `PillContent.Alone`.
+- `ui/browser` feeds them:
+  - `MediaControls`, from the media that the notification has.
+  - `DownloadControls.kt`, whose `DownloadProgress` is read only while drawing the ring.
+  - `TextSelection.kt`, with other apps' `ACTION_PROCESS_TEXT` in an `OverflowMenu` over `BarAnchor.moreButton`.
+- `showsPrivate` decides whether a private tab's media or file is named.
+
+## Addresses and suggestions
+
+- Typed input goes through the engine's `AddressResolver` with the search engine setting.
+- `AddressSuggestions` is a thick-glass `FetchPopover` over the editing pill, placed by `BarAnchor` and drawn under the bar, best match at the bottom.
+- `localSuggestions` looks in shortcuts, bookmarks and, except in private tabs, history. `rankSuggestions` (`SuggestionRanking`) ranks and deduplicates.
+- Nothing shows until the text differs from what editing began with. Another tab showing ends editing.
+
+## Find in page
+
+The query field, the `3/12` count, previous, next and close. A tab switch, a new page or address, Back or close ends it and clears
+the highlights. The engine's side is `PageFinder`.
+
+## Scroll collapse
+
+- `BarCollapse` follows `ScrollCollapse` on every frame. Its only snapshot state is whether the bar is collapsed.
+- `ScrollCollapsePolicy.of` turns Expand only on tap into a policy whose upward scrolls never expand the bar, except under `Hide`.
+- The bar expands without a haptic. `movedTo` leaves it as it is when the focus moves between split view's panes.
+
+## Back, Forward and Reopen tab
+
+- `NavigationPill`, from `NavigationChrome`, floats in either tier while the pill browses a loaded page: above the Compact pill's start, lifted
+  with it by a swipe up, or at the Expanded screen edge away from the URL pill. It flies in from and out past that side.
+- Back takes system Back's steps in the tab. The ad blocker banner moves up above the pill, and the toolbar height the
+  engine is told counts it. It steps aside with the bar's pill and for the menu, sheets and switcher.
+- `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
+  none. `rememberReopenableTab` (`ui/browser`) keeps its time: longer by Android's own setting or with a screen reader.
+
+## The menu
+
+- `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on
+  either side. As a `FetchPopover` it grows out of that button and shrinks back into it, keeping its rows but taking no more taps on its way out.
+- `menuActions` are the captioned icons at the top. `menuGroups` (`PageActions.kt`) are the `MenuGroup`s that `MenuLayout.Grid` lays out:
+  - `MenuBlock.Switches`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
+  - `MenuBlock.Icons`: Site settings and Settings.
+  - `MenuBlock.Tiles`, in a `hue` each: Bookmarks, History and Downloads.
+- At its `foot` are the tab actions (`menuTabActions`), icons alone that name themselves in the screen's `HoldTooltip` while held.
+- The rows of icons never scroll. With large text, what is between them is a list (`roomFor`). On a phone on its side, switches
+  and settings share a row (`isFlat`).
+- The Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its `onOpenSettings` hook is passed. `MainActivity` does both.
+- `MenuLayout.List` is the plain list for the selected text's menu.

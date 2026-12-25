@@ -1,0 +1,40 @@
+---
+paths:
+  - "app/src/androidTest/**"
+  - "scripts/e2e.py"
+  - ".github/workflows/e2e.yml"
+---
+
+# End-to-end tests
+
+`app/src/androidTest` (`org.iloni.fetch.e2e`) has the only tests with the real engine, its surface and Android under them.
+`./scripts/dev.sh e2e <filter>` (`scripts/e2e.py`) runs each in a new process of a cleared Fetch Dev, on an offline, headless emulator that the run
+creates, starts and removes, whatever way it ends. It needs KVM and the `android-36` `google_apis` `x86_64` system image.
+
+- **Which to run.** Run the tests for what changed before a PR that touches the engine adapter, a page's surface or cover,
+  tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these tests but does not run
+  them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
+- **Options.** `filter` picks tests by part of their `Class#name`, and `--repeat <n>` runs them n times.
+- **It builds first and then queues for the emulator**, and tests what it built: you can go on changing and building the
+  checkout meanwhile.
+- **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.
+
+## Writing them
+
+- Add one when something only the real engine or Android can show was wrong or is at stake. A unit test with the fake
+  engine comes first wherever it can fail for the same reason.
+- `FetchDriver` acts as a user does (UI Automator's touches, controls found by what assistive technology is told) and reads the
+  display's own pixels. `FixtureSite` is the website they browse, a server inside the test process.
+- Wait with `await`, never a fixed sleep. Check what is on the glass or what the site received, and show that the test
+  fails without the change.
+- `--keep` leaves the emulator up for the next run (4 to 6 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
+  it once it has been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
+
+## Devices
+
+- Never run Gradle's `connected*` or `install*` tasks: they act on every attached device, and connected tests uninstall Fetch Dev
+  afterwards, with its tabs and settings. `dev.sh e2e` only assembles with Gradle and names its emulator in every adb command.
+- Several headless emulators alongside Gradle daemons can run the 30 GiB host out of memory: check `adb devices` first and keep at
+  most one worker emulator running at a time.
+- Keep AVDs, recordings and other large files out of `/tmp`, which some hosts hold in RAM: use a directory under `~/.cache` and
+  delete them when finished.

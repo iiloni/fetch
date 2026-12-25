@@ -1,0 +1,124 @@
+# Tabs, the switcher and the new tab page: where the code is
+
+[The index](README.md) says how paths are shortened.
+
+Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher" and "New tab page". Decisions: ADR 0001 (suspending, windows that close themselves),
+0002 (the switcher's motion) and 0007 (tab groups).
+
+## The controller
+
+`BrowserController` (`browser/`, held by `AppContainer`) owns the tabs. `BrowserTabsState` has ordered regular and private sets, each with its active tab, its groups
+and at most one `SplitPair`, and the mode showing. The controller:
+
+- opens, selects (including the adjacent tab), closes and switches between tabs, and opens each tab's `EngineSession` lazily:
+  restored tabs only when shown;
+- shows the new tab page that is open already when a new tab is asked for (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`):
+  an unused one, on screen or outside groups and split view. `openTab` always adds a tab;
+- routes Back from a tab's first page to the page a preview replaced, its opener or the app that sent it;
+- tells the screen of a link another app sent (`appArrivals`). `BrowserScreen` closes whatever is over the page, the switcher at once by
+  composing another (`switcherVisit`);
+- records regular visits in `HistoryRepository`.
+
+What it does with sites' choices is in [sites.md](sites.md), and with links in [links.md](links.md).
+
+**Windows that close themselves.** `EngineSessionState.isCloseRequested` is a page's `window.close()`. The controller heeds it only from a window the engine opened for a page
+(`LiveTab.isPagesWindow`), until the user types an address in it, and goes back to its opener. An opener is not suspended while its
+window is kept open.
+
+**A page replaced by a preview.** The tab changes sessions, since a session's history cannot take in another's while its page is live. The last one
+stays open, `setShelved`, as `LiveTab.before`, at most one to a tab, for `backFromFirstPage` to return to (`TabModel.hasPageBefore`). Only its state is kept once it has media, records
+or memory is short, unless it is a page's window or has one. `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one (`joinHistories`), so a tab
+that was suspended or restored goes back in its own history.
+
+## Groups
+
+`TabModel.groupId` names a tab's `TabGroup`. The pure transitions in `TabGroups.kt` keep a group's tabs side by side and no group empty. Regular groups are saved with
+the tabs; private ones are in memory only.
+
+## Saving and pictures
+
+- Regular tabs (order, active tab, engine state) go to `SavedTabRepository` and are restored at launch.
+- `TabThumbnailStore` keeps tab pictures: cache files for regular tabs, memory only for private ones. Those used last are also decoded, in at
+  most 32 MB, so that a card composed anew has its picture at once (`cached`).
+- A picture is taken once a page has loaded, on leaving its tab and, in `onLeaving`, as the app is paused, while the page still has a
+  surface.
+
+## Reopening
+
+- A regular tab closed with `closeTab` is kept at hand (`reopenable`), out of the tabs and never saved, at most 25 and in memory alone. `reopenTab` puts it
+  back in its place, group, openers and split view (the pure `reopening` in `ClosedTabs.kt`).
+- While it is the `reopenOffer`, its session stays open but `setShelved`. Only its state is kept from `endReopenOffer`, as the pill's time is up or the
+  app leaves the screen, or once it has media, records or memory is short. For the switcher's tabs (`closeTabs`) that is at once.
+- Tabs closed by Back, private ones and unused ones are gone at once.
+- `forgetClosedTabs` drops them all. Clearing browsing data calls it.
+
+## Suspending under memory pressure
+
+- `FetchApplication.onTrimMemory` goes through `AppContainer`, which never starts anything for it, to `BrowserController.onTrimMemory`. `MemoryPressure.of` has the thresholds:
+  hidden, all background tabs are suspended but the three shown last; in the background or low on memory, all of them.
+- Suspending takes an `EngineSession.snapshot`, closes the session and reopens it from that state when the tab is next shown. Regular tabs' state is
+  also saved to Room, private tabs' stays in memory.
+- Skipped, and checked again after the snapshot: the active tab, and tabs loading, with media (paused too), capturing or waiting on
+  a prompt or permission. One private session always stays open, since Gecko drops private cookies with the last.
+
+## The tab switcher
+
+In `ui/tabs`:
+
+- `TabSwitcher` is a bottom-anchored grid of cards in two to four columns (`switcherColumns`), with pictures from `TabThumbnailStore` or a stand-in, over a dock of
+  detached controls: the Tabs / Private toggle and Done on thick glass, with New tab between them.
+- `SwitcherTopBar` has Select at the top left and Close all at the top right. Both lie flat until cards come under them (`SwitcherCover`). Every icon button names itself while held
+  (`ui/HoldTooltip.kt`, shared with split view's handle).
+- `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
+  `TabGroupCard`, always the grid's whole width.
+- `TabSelection` is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
+  (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Close).
+- `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close.
+- **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
+  tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
+  switcher leaves. A long list makes room only at its end, and with reduced motion the bar fades in place.
+
+## The way in and out of the switcher
+
+- `TabSwitcherHost` adds the hero transition (`TabSwitcherTransition`): the tab's picture is carried with its card between the page and the grid, on `FetchMotion.zoom`'s
+  eased curve, while the grid zooms. The switcher grows from the pill instead when that card is out of view.
+- The page's surface stays mounted under it.
+- The bar's pill, lent through `BarAnchor`, morphs into the dock's toggle and back. Its face blurs away as the toggle's segments come into
+  focus, and the dock's other controls grow in once the glass has passed them.
+- `StripStandIn` is the Expanded tab strip, lent with the pill, sliding off the bottom edge and back.
+- `NavigationStandIn` is Back and Forward, flying past their screen edge however the switcher comes or goes. `NavigationPill` stays up to date behind it, so what
+  comes back is the pill of the page it lands on. With reduced motion it only fades.
+
+## The page under the finger
+
+Pulling down the page, or `SwipeUp.DragToTabs` from the bar, takes it into the switcher. `PullToTabs` (`ui/browser`) serves both, over `SwitcherPull`:
+
+- How far in the switcher is comes from the finger's way, and the page is drawn off the zoom's path to stay under the finger (`offsetOf`).
+- `TabSwitcherHost` lets it lead once the page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and
+  speed on letting go.
+- The hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves.
+- A flick only counts on a page that had come to rest. The pull ends at once with a fold, another page or the app being
+  left.
+
+## The new tab page
+
+- `NewTabPage` (`ui/browser`) has the stacked wordmark (the app icon in use, `AppIcon.brand`, over the tinted `fetch_lettering` outline) and the pinned shortcuts from
+  `ShortcutRepository`. A private tab shows only its explanation.
+- `ShortcutGlyph` draws the site's icon, found under any of `shortcutIconOrigins`, or the label's letter.
+- `ShortcutDrag` lifts a held shortcut. Let go in place, the editor opens. Dragged, the others make room and the page scrolls at its ends. The
+  order is written once on letting go, and shown until the repository has it. Back, a second finger, a fold or the
+  shortcut being unpinned meanwhile calls it off. "Move earlier" and "Move later" are the same moves as accessibility
+  actions.
+
+## A new tab's page coming in
+
+`NewTabEntrance` (`ui/tabs`) shows the real page, cut to a rounded surface that grows on `FetchMotion.zoom` with the wordmark and shortcuts riding in it.
+
+- It grows out of the bar's pill (from the held tab count, the strip's New tab or the menu), or out of the switcher's New tab
+  button, over the grid as it was left, whose cards fall back and fade.
+- The last tab's live page is kept under it until it is covered, when both are of the same mode and the page can be
+  blurred (not in a `SurfaceView`).
+- Opened from the bar over a new tab page of the same mode, the page stays put.
+- The switcher, drawn above it, lets it through in the same shape (`underNewTab`).
+- A tab that was open before comes in the same way, without the engine's blank surface (`PageStage`'s `newTabArriving`).
+- The engine's warm-up waits for it. With reduced motion it only fades in.

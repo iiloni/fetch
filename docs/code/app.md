@@ -1,0 +1,81 @@
+# The app: where the code is
+
+How Fetch starts and what everything else hangs from. [The index](README.md) says how paths are shortened.
+
+Decisions: ADR 0001 (engine, modules, dependency injection), 0002 (splash, icons, Back previews), 0003 (tiers).
+
+## Starting up
+
+- `FetchApplication` creates the hand-wired `AppContainer`, which holds everything that outlives the
+  activity: the engine, `BrowserController`, repositories, downloads, media and the updater.
+- `EngineSettingsBinding` follows the Tracking Protection, Dark web pages and link preview settings into the engine.
+- `MainActivity` is edge-to-edge and `singleTask`. It handles size, fold, density, color mode and keyboard changes
+  itself, so folding, rotating and resizing keep the page, its surface and whatever the chrome shows. It opens
+  `http(s)` `ACTION_VIEW` links from other apps as new tabs.
+- It draws `BrowserScreen` (`ui/browser`), and over that, in this order: Settings, page prompts, the download prompt and
+  the update prompt. It also starts the media bridge and the download notifications, and keeps picture-in-picture
+  parameters in step with the active tab.
+- It is the engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`, in `ui/prompts`), which starts WebAuthn's Google Play
+  services sheets and returns their results.
+- The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys; camera, microphone and location for sites the
+  user allows; picture-in-picture for the activity; and notifications and the foreground service for downloads.
+
+## Theme and splash
+
+- `FetchAppTheme` (`ui/`) wraps `FetchTheme`. The window's background and the system bars' icons follow `ThemeMode` and
+  Pure black live, from `AppContainer.theme`.
+- The splash is `Theme.Fetch`: the palette's paper around the app icon in use. `setSplashScreenTheme` is handed
+  another theme for the next cold start when needed:
+
+  | When | Theme |
+  | --- | --- |
+  | The Theme setting is not the device's mode | `Theme.Fetch.Splash.Light`, `.Dark` |
+  | Pure black | `.Black`, `.SystemBlack` |
+  | The chosen app icon is not the application's | the `StableIcon` and `PreviewIcon` variants of each |
+
+- It is held until the setting and the saved tabs are read and the open page's picture is ready, at most 400 ms.
+- `SplashHandoff` (`ui/splash`) hands over: its icon flies to the new tab page's wordmark and becomes it. Over anything
+  else, and with reduced motion, it fades.
+
+## The app icon
+
+- `appicon/` (`AppIcon`, `AppIcons`) switches the launcher entry. The manifest's `MAIN`/`LAUNCHER` filter is on three
+  `activity-alias`es of `MainActivity` (`.StableIcon`, `.PreviewIcon`, `.DevIcon`). Each channel enables its own by
+  default (`res/values/app_icons.xml` in its source set).
+- `AppIcons.select` enables the chosen alias before disabling the others, and restores them if that fails. Android keeps the
+  choice; `AppIcons.current` carries it to the wordmark, the splash and Settings.
+- The application icon, shown outside the launcher, is Stable's on stable and preview and Dev's on dev
+  (`src/dev/AndroidManifest.xml`).
+
+## Tiers
+
+`LayoutTierPolicy` (`tier/`) picks Compact or Expanded from `WindowGeometry`: the window's size and `FoldingFeature`s, read by
+`rememberWindowGeometry`. The thresholds and reasons are in ADR 0003.
+
+## System Back
+
+- One `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` picks the top layer's `BackStep`, in this order: menu,
+  library sheet, the switcher's selection, switcher, editing, find, the selected text's menu, the selected text,
+  fullscreen, then the tab's own Back.
+- Split view's handle, an open bookmark folder, the link menu and the peek have handlers of their own above it. None takes Back
+  while Settings covers the browser. Without a step, Back is Android's.
+- Each step has a `BackPreview`, the predictive gesture's progress, which its surface draws:
+
+  | Surface | Drawn by |
+  | --- | --- |
+  | Library sheets | `drawSheetBack` |
+  | The peek | `FloatingWindow` |
+  | The switcher's selection bar | `DockMorph` |
+  | The overflow and link menus, split view's pill, Settings' picker | `rememberFetchPopover`'s `back` |
+  | The switcher | `TabSwitcherHost`'s scrub of its zoom |
+  | The page, but not the companion pane | `Modifier.pageBack` (`PageBack.kt`), and the status bar's edge with it |
+  | Settings | `SettingsHost`, by itself |
+
+- Editing, find, selected text, fullscreen and going up a bookmark folder have no preview to draw.
+- A gesture called off springs back. One that goes through hands over to the surface's exit where it is.
+
+## Typing in private browsing
+
+`KeyboardPrivacy` (`ui/KeyboardPrivacy.kt`) adds `IME_FLAG_NO_PERSONALIZED_LEARNING` to what the keyboard is told, also in dialogs
+opened inside it. It wraps the bar's pill, the library sheets, Settings, a tab group's name (by the group's mode) and the
+page prompts (by the asking session's). GeckoView does the same for private pages' own fields.
