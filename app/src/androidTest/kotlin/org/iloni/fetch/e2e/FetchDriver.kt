@@ -114,7 +114,7 @@ class FetchDriver : TestWatcher() {
 
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))
-        tap(labelled(R.string.menu_new_private_tab))
+        tap(described(R.string.menu_new_private_tab))
         awaitShown(labelled(R.string.new_tab_private_title))
     }
 
@@ -335,6 +335,11 @@ class FetchDriver : TestWatcher() {
     ): BySelector = described(string(id, *arguments))
 
     fun described(description: String): BySelector = By.pkg(context.packageName).desc(description)
+
+    /** Fetch's control whose description starts with [id], such as a tab's name after what a tap does with it. */
+    fun describedFrom(
+        @StringRes id: Int,
+    ): BySelector = By.pkg(context.packageName).descStartsWith(string(id))
 
     fun labelled(
         @StringRes id: Int,

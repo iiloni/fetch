@@ -71,7 +71,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The user's own buttons on the bar, and what leaves the menu for them (spec: Buttons on the bar). */
+/** The user's own buttons on the bar, beside a menu that stays as it is (spec: Buttons on the bar, The menu). */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w448dp-h914dp")
 class BarButtonsScreenTest {
@@ -139,7 +139,7 @@ class BarButtonsScreenTest {
     private fun left(tag: String) = compose.onNodeWithTag(tag).getBoundsInRoot().left
 
     @Test
-    fun buttonsStandWhereTheUserPutThemAndLeaveTheMenu() {
+    fun buttonsStandWhereTheUserPutThemAndMoveNothingInTheMenu() {
         show(BarButtons(before = listOf(BarAction.Reload), after = listOf(BarAction.Share)))
         load()
 
@@ -148,10 +148,11 @@ class BarButtonsScreenTest {
         button(BarAction.Share).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
 
         openMenu()
-        compose.onNodeWithTag(MENU_RELOAD_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(MENU_SHARE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(MENU_FORWARD_TAG).assertExists()
-        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertExists()
+        val with = MENU_PLACES.associateWith { compose.onNodeWithTag(it).getBoundsInRoot() }
+        compose.runOnIdle { use(BarButtons(after = listOf(BarAction.History, BarAction.FindInPage))) }
+        compose.waitForIdle()
+        button(BarAction.Reload).assertDoesNotExist()
+        assertEquals(with, MENU_PLACES.associateWith { compose.onNodeWithTag(it).getBoundsInRoot() })
     }
 
     @Test
@@ -235,7 +236,7 @@ class BarButtonsScreenTest {
     }
 
     @Test
-    fun whatDoesNotFitStaysInTheMenu() {
+    fun whatDoesNotFitIsStillInTheMenu() {
         screenWidth = 360.dp
         show(BarButtons(after = listOf(BarAction.Share, BarAction.Reload, BarAction.History)))
         load()
@@ -249,20 +250,6 @@ class BarButtonsScreenTest {
         compose.runOnIdle { screenWidth = 448.dp }
         compose.waitForIdle()
         button(BarAction.History).assertExists()
-        compose.onNodeWithTag(MENU_HISTORY_TAG).assertDoesNotExist()
-    }
-
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp")
-    fun theLastIconOfTheMenuIsARowOfItsOwn() {
-        show(
-            BarButtons(after = listOf(BarAction.Forward, BarAction.Reload, BarAction.Bookmark)),
-            window = TABLET,
-            form = BarForm.OneRow,
-        )
-        load()
-        openMenu()
-        compose.onNodeWithTag(MENU_SHARE_TAG).assertTextEquals("Share").assertIsEnabled()
     }
 
     @Test
@@ -299,16 +286,8 @@ class BarButtonsScreenTest {
         val actions = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertTrue(actions.any { it.label == "Show all tabs" })
         openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertTextEquals("Show all tabs").performClick()
+        compose.onNodeWithTag(MENU_TABS_TAG).assertContentDescriptionEquals("Show all tabs").performClick()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
-    }
-
-    @Test
-    fun withTheTabCountTheMenuDoesNotRepeatIt() {
-        show(BarButtons())
-        load()
-        openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -317,10 +296,6 @@ class BarButtonsScreenTest {
         show(BarButtons(), window = TABLET, form = BarForm.OneRow)
         load()
         compose.onNodeWithTag(TAB_COUNT_TAG).assertDoesNotExist()
-        openMenu()
-        compose.onNodeWithTag(MENU_TABS_TAG).assertDoesNotExist()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-
         compose.runOnIdle { use(BarButtons(after = listOf(BarAction.Tabs, BarAction.Menu)), BarForm.OneRow) }
         compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertExists()
@@ -364,6 +339,17 @@ class BarButtonsScreenTest {
     }
 
     private companion object {
+        /** One of each part of the menu. */
+        val MENU_PLACES =
+            listOf(
+                MENU_RELOAD_TAG,
+                MENU_SHARE_TAG,
+                MENU_FIND_TAG,
+                MENU_DESKTOP_TAG,
+                MENU_HISTORY_TAG,
+                MENU_NEW_TAB_TAG,
+                MENU_REOPEN_TAB_TAG,
+            )
         val PHONE = WindowGeometry(widthDp = 448f, heightDp = 914f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
     }

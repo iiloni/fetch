@@ -502,9 +502,9 @@ class ExpandedBarScreenTest {
         val pill = bounds(BAR_TAG)
         val button = bounds(MENU_BUTTON_TAG)
 
-        // Over the menu button at the pill's end, not against the window's edge.
-        assertNear(pill.right, menu.right)
-        assertTrue(menu.left > pill.left)
+        // Wider than the pill, it starts where that does, clear of the window's edge, and is still over the button.
+        assertNear(pill.left, menu.left)
+        assertTrue(menu.right > pill.right)
         assertTrue(button.center.x in menu.left..menu.right)
         assertTrue(menu.bottom < pill.top)
     }

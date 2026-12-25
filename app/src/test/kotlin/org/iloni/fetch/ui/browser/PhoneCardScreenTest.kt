@@ -237,9 +237,15 @@ class PhoneCardScreenTest {
         button(BarAction.NewTab).assertDoesNotExist()
         node(TAB_COUNT_TAG).assertIsDisplayed()
         node(MENU_BUTTON_TAG).performClick()
-        node(MENU_RELOAD_TAG).assertExists()
-        node(MENU_SHARE_TAG).assertDoesNotExist()
-        node(MENU_HISTORY_TAG).assertDoesNotExist()
+        // What does fit is there too, in its usual place.
+        for (tag in listOf(
+            MENU_RELOAD_TAG,
+            MENU_NEW_TAB_TAG,
+            MENU_SHARE_TAG,
+            MENU_HISTORY_TAG,
+        )) {
+            node(tag).assertExists()
+        }
         // Over the whole card, and with no pill of their own for what is in the menu but Back and Forward.
         assertTrue(bounds(MENU_TAG).bottom < bounds(BAR_TAG).top)
     }
