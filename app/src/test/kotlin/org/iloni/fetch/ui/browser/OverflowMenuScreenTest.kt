@@ -479,9 +479,10 @@ class OverflowMenuScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w914dp-h411dp")
+    // A 411 dp window, less what the system's bars take of it.
+    @Config(qualifiers = "w914dp-h363dp")
     fun onAPhoneOnItsSideAllOfItFits() {
-        show(withHooks = true, window = WindowGeometry(widthDp = 914f, heightDp = 411f))
+        show(withHooks = true, window = WindowGeometry(widthDp = 914f, heightDp = 363f))
         load("https://example.com/")
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()

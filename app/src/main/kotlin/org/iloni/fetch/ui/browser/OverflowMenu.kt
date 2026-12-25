@@ -350,7 +350,7 @@ private fun MenuList(
     }
 }
 
-/** [isFlat] has all but the tiles on one line. [isSnug] is where everything spends less on the room around its words. */
+/** [isFlat] has all but the tiles on one line, and those no taller than it. [isSnug] is where everything spends less on the room around its words. */
 @Composable
 private fun MenuGrid(
     groups: List<MenuGroup>,
@@ -368,13 +368,14 @@ private fun MenuGrid(
             blocks.map { listOf(it) }
         }
     val gap = Arrangement.spacedBy(FetchTheme.spacing.sm)
-    Column(modifier.padding(vertical = GRID_INSET), verticalArrangement = gap) {
+    val ends = if (isFlat) FetchTheme.spacing.sm else GRID_INSET
+    Column(modifier.padding(vertical = ends), verticalArrangement = gap) {
         lines.forEach { line ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
                 line.forEach {
                     // Beside icons over their names, switches have theirs next to them.
                     val share = if (it is MenuBlock.Switches) SWITCHES_SHARE else 1f
-                    MenuBlockRow(it, isSnug, live, Modifier.weight(share).fillMaxHeight())
+                    MenuBlockRow(it, isFlat, isSnug, live, Modifier.weight(share).fillMaxHeight())
                 }
             }
         }
@@ -384,6 +385,7 @@ private fun MenuGrid(
 @Composable
 private fun MenuBlockRow(
     block: MenuBlock,
+    isFlat: Boolean,
     isSnug: Boolean,
     live: Boolean,
     modifier: Modifier = Modifier,
@@ -406,7 +408,7 @@ private fun MenuBlockRow(
         block.items.forEach {
             when (block) {
                 is MenuBlock.Switches -> MenuSwitch(it, isSnug, live, cell)
-                is MenuBlock.Tiles -> MenuTile(it, isSnug, live, cell)
+                is MenuBlock.Tiles -> MenuTile(it, isFlat, isSnug, live, cell)
                 is MenuBlock.Icons, is MenuBlock.Rows -> MenuIcon(it, isSnug, live, cell)
             }
         }
@@ -640,6 +642,7 @@ private fun MenuSwitch(
 @Composable
 private fun MenuTile(
     item: MenuItem,
+    isFlat: Boolean,
     isSnug: Boolean,
     live: Boolean,
     modifier: Modifier = Modifier,
@@ -649,7 +652,7 @@ private fun MenuTile(
     Column(
         modifier =
             modifier
-                .heightIn(min = TILE_HEIGHT)
+                .heightIn(min = if (isFlat) CAPTIONED_HEIGHT else TILE_HEIGHT)
                 // Concentric with the menu's corners.
                 .clip(FetchTheme.shapes.pillInner)
                 .background(groups.tint(hue))
