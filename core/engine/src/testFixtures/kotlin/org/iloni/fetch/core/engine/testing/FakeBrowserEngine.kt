@@ -346,7 +346,7 @@ class FakeEngineSession(
 
     override fun stop() {
         stops++
-        mutableState.update { it.copy(isLoading = false) }
+        mutableState.update { it.copy(isLoading = false, loadingUrl = null) }
     }
 
     override fun goBack() {
@@ -480,14 +480,14 @@ class FakeEngineSession(
 
     override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
         thumbnailCaptures++
-        return thumbnail.takeUnless { isClosed || state.value.isBlank }
+        return thumbnail.takeUnless { isClosed || !state.value.hasPage }
     }
 
-    override suspend fun captureFrame(): Bitmap? = thumbnail.takeUnless { isClosed || state.value.isBlank }
+    override suspend fun captureFrame(): Bitmap? = thumbnail.takeUnless { isClosed || !state.value.hasPage }
 
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         pageEdgeSamples++
-        val top = pageTopColor.takeUnless { isClosed || state.value.isBlank } ?: return null
+        val top = pageTopColor.takeUnless { isClosed || !state.value.hasPage } ?: return null
         return PageEdgeColors(top, background = pageBackground ?: top, bottom = pageBottomColor ?: top)
     }
 
@@ -689,10 +689,40 @@ class FakeEngineSession(
         mutableState.update { it.copy(hasPainted = true) }
     }
 
+    /**
+     * A load has started over the page, and nothing has come of it yet: the page's own, or of [askedUrl], which
+     * the user asked for. [stop], or [finishLoading], ends it with the page still there.
+     */
+    fun startLoad(askedUrl: String? = null) {
+        mutableState.update { it.copy(isLoading = true, progress = 10, loadingUrl = askedUrl) }
+    }
+
+    /** The session is on its way to [url], and shows no page: a new window, or an address that failed. */
+    fun awaitPage(url: String) {
+        mutableState.update {
+            it.copy(
+                url = url,
+                loadingUrl = null,
+                isAwaited = true,
+                title = "",
+                isLoading = true,
+                isSecure = false,
+                hasPainted = false,
+            )
+        }
+    }
+
     /** The page finished loading (having drawn), with [title] if given. */
     fun finishLoading(title: String? = null) {
         mutableState.update {
-            it.copy(isLoading = false, progress = 100, title = title ?: it.title, hasPainted = true)
+            it.copy(
+                isLoading = false,
+                progress = 100,
+                loadingUrl = null,
+                isAwaited = false,
+                title = title ?: it.title,
+                hasPainted = true,
+            )
         }
     }
 
@@ -727,6 +757,8 @@ class FakeEngineSession(
         mutableState.update {
             it.copy(
                 url = url,
+                loadingUrl = null,
+                isAwaited = false,
                 title = if (url == it.url) it.title else "",
                 isLoading = true,
                 progress = 10,

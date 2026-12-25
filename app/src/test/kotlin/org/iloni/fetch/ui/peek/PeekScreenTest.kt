@@ -289,6 +289,22 @@ class PeekScreenTest {
     }
 
     @Test
+    fun thePeekIsAtItsPageUntilAnotherIsThere() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle {
+            session.finishLoading(title = "A page")
+            session.startLoad()
+        }
+        compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).assertTextEquals("link.example")
+        assertTrue(exists(PEEK_PROGRESS_TAG))
+
+        compose.runOnIdle { session.sendTo("https://next.example/") }
+        compose.onNodeWithTag(PEEK_HOST_TAG, useUnmergedTree = true).assertTextEquals("next.example")
+    }
+
+    @Test
     fun closeBackATapOutsideAndADragAnyWayAllDismissIt() {
         show()
         openTabs("One")

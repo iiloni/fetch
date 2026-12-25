@@ -153,6 +153,22 @@ its history, whoever opened it, which every tab starts as. So the engine reports
 until the user types an address in it. GeckoView does not say whether a window has an opener (`noopener`), so a tab from a plain
 link for a new one counts as well.
 
+**The session's address is that of the page on screen.** GeckoView tells of a load as it starts (`onPageStart`), when
+the page before it is still up and running, and stays if the load is stopped, never answered, a download or without content. So
+`EngineSessionState.url`, and with it the title, the security and the layout, changes only with `onLocationChange`. What the
+user asked for is `loadingUrl` until then, for the bar alone (`address`). It comes from what Fetch was told to load, never from the
+engine's word, so a page's own load cannot set it. `PageLoad` has the rules, which follow from what GeckoView 162 does:
+
+- **A session without a page** shows where it is going, as there is no page to mistake it for. The page that opened a window can write in it until
+  its own page is there, so until then (`isAwaited`) its title, security and first paint are ignored and the app keeps it covered.
+- **A page may change its own address during a load** (`pushState`), which `onLocationChange` does not tell from a new page. Only a new page's
+  is followed by `onSecurityChange`, and only a page of the same origin can be the page itself. If none follows, the title
+  comes back when the load ends.
+- **A failed load** (`onLoadError` after `onPageStart`) has taken the page before it down, so the address that failed stays. An address the engine
+  refuses outright, such as a blocked port, reports the error alone and leaves the page.
+- **A page can hold up a load the user asked for**, with a question or by being busy, before the engine reports a start. The page's
+  own address is back while it asks, and after five seconds.
+
 **A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,

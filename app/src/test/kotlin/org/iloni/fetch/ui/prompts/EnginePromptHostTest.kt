@@ -63,6 +63,20 @@ class EnginePromptHostTest {
     }
 
     @Test
+    fun alertNamesThePageThatAsksRatherThanOneOnItsWay() {
+        val page = showHost()
+        compose.runOnIdle {
+            page.finishLoading()
+            page.startLoad("https://other.example/")
+            page.showPrompt(EnginePromptRequest.Alert("", "Saved!", onDismiss = {}))
+        }
+        compose.onNodeWithText("shop.example says").assertIsDisplayed()
+
+        compose.runOnIdle { page.awaitPage("https://other.example/") }
+        compose.onNodeWithText("This page says").assertIsDisplayed()
+    }
+
+    @Test
     fun confirmAnswersOkAndCancel() {
         val page = showHost()
         compose.runOnIdle {

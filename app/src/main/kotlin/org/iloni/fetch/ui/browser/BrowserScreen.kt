@@ -845,14 +845,15 @@ fun BrowserScreen(
     }
 
     val searchTemplate = browserSettings.searchEngine.searchTemplate
-    val label = addressLabel(openingUrl ?: page.url, searchTemplate)
+    val label = addressLabel(openingUrl ?: page.address, searchTemplate)
+    val pageLabel = addressLabel(openingUrl ?: page.url, searchTemplate)
     val chrome =
         PageChrome(
             label = label,
             security = page.security,
             isLoading = page.isLoading,
             progress = page.progress,
-            tabTitle = page.title.ifBlank { (label as? AddressLabel.Host)?.host.orEmpty() },
+            tabTitle = page.title.ifBlank { (pageLabel as? AddressLabel.Host)?.host.orEmpty() },
         )
     val stripGroups =
         tabs.groups.associate { group ->
@@ -1167,7 +1168,7 @@ fun BrowserScreen(
                             onOpenSettings = onOpenSettings,
                         ),
                 )
-            val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.url) }
+            val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
 
             // A tab that a swipe shows has its whole bar, and so has a page.
             fun expanding(go: () -> Unit): () -> Unit =
@@ -1479,8 +1480,8 @@ fun BrowserScreen(
                             data = controller.siteData,
                             origin = origin,
                             isPrivate = tabs.isPrivate,
-                            // Reset as a page starts loading, before the new one's is known.
-                            isSecure = page.isSecure.takeIf { it || !page.isLoading },
+                            // Not known before the page is there.
+                            isSecure = page.isSecure.takeIf { page.hasPage },
                             isDarkPaused = darkSite.isPaused,
                             isLoading = page.isLoading,
                         )
@@ -1744,9 +1745,13 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
 private val EngineSessionState.security: PageSecurity
     get() =
         when {
-            isBlank -> PageSecurity.None
+            // It is the page's, and the address is where the user is going.
+            isBlank || loadingUrl != null -> PageSecurity.None
+
             isSecure -> PageSecurity.Secure
+
             url.startsWith("http:", ignoreCase = true) -> PageSecurity.NotSecure
+
             else -> PageSecurity.None
         }
 

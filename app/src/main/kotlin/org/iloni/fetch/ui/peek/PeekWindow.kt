@@ -523,7 +523,7 @@ private fun PeekSite(
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    val url = page.url.takeUnless { page.isBlank } ?: peek.url
+    val url = page.address.takeUnless { page.isBlank } ?: peek.url
     Row(
         modifier
             .height(spacing.touchTarget)
@@ -540,7 +540,7 @@ private fun PeekSite(
                 modifier = Modifier.size(18.dp),
             )
         }
-        if (!page.isBlank) {
+        if (page.hasPage && page.loadingUrl == null) {
             Icon(
                 imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
                 contentDescription =

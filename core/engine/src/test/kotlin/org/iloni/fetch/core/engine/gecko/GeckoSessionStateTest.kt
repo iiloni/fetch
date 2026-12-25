@@ -26,36 +26,10 @@ class GeckoSessionStateTest {
         )
 
     @Test
-    fun aNewDocumentForgetsTheOldTitleAndSecurity() {
-        val started = loaded.pageStarted("http://other.example/", desktopMode = false)
-
-        assertEquals("http://other.example/", started.url)
-        assertEquals("", started.title)
-        assertTrue(started.isLoading)
-        assertEquals(0, started.progress)
-        assertFalse(started.isSecure)
-        assertTrue("history is the navigation delegate's to change", started.canGoBack)
-    }
-
-    @Test
-    fun aPageLoadingAgainKeepsItsTitleUntilItGivesOne() {
-        val again = loaded.pageStarted(loaded.url, desktopMode = false)
-        assertEquals("Example", again.title)
-        assertEquals("not come to its title yet", "Example", again.titled("").title)
-        assertEquals("New", again.titled("New").title)
-        assertEquals("a page may clear its title", "", loaded.titled("").title)
-        assertEquals("it loaded without one after all", "", again.pageStopped(keepTitle = false).title)
-        assertEquals("Example", again.pageStopped(keepTitle = true).title)
-    }
-
-    @Test
-    fun aPagePaintsOnceForItsSession() {
-        val painted = loaded.copy(hasPainted = true)
-        assertTrue(
-            "the old page shows until the next paints",
-            painted.pageStarted("https://b.example/", false).hasPainted,
-        )
-        assertFalse("a new process starts from nothing", painted.contentProcessGone().hasPainted)
+    fun progressStaysInRange() {
+        assertEquals(40, loaded.progressed(40).progress)
+        assertEquals(100, loaded.progressed(140).progress)
+        assertEquals(0, loaded.progressed(-5).progress)
     }
 
     @Test
@@ -67,52 +41,28 @@ class GeckoSessionStateTest {
     }
 
     @Test
-    fun aDocumentTakesTheModeItWasLoadedIn() {
-        assertTrue(loaded.pageStarted("https://example.com/", desktopMode = true).desktopMode)
-        assertFalse(
-            loaded.copy(desktopMode = true).pageStarted("https://example.com/", desktopMode = false).desktopMode,
-        )
-    }
-
-    @Test
     fun aCrashedPageKeepsOnlyItsAddress() {
         val gone =
             loaded
                 .copy(
                     isLoading = true,
+                    loadingUrl = "https://other.example/",
+                    hasPainted = true,
                     canGoForward = true,
                     isFullScreen = true,
                     isCapturing = true,
                 ).contentProcessGone()
 
         assertEquals("the address stays, to reload", loaded.url, gone.url)
+        assertNull(gone.loadingUrl)
+        assertTrue("its page is still to come back", gone.isAwaited)
+        assertFalse("a new process starts from nothing", gone.hasPainted)
         assertFalse(gone.isLoading)
         assertFalse("back must not be offered by an empty session", gone.canGoBack)
         assertFalse(gone.canGoForward)
         assertFalse(gone.isSecure)
         assertFalse(gone.isFullScreen)
         assertFalse(gone.isCapturing)
-    }
-
-    @Test
-    fun aSameDocumentNavigationKeepsTheTitle() {
-        val moved = loaded.locationChanged("https://example.com/#section")
-
-        assertEquals("https://example.com/#section", moved.url)
-        assertEquals("Example", moved.title)
-        assertTrue(moved.isSecure)
-    }
-
-    @Test
-    fun progressStaysInRangeAndStopCompletesIt() {
-        val loading = loaded.pageStarted("https://example.com/next", desktopMode = false)
-
-        assertEquals(40, loading.progressed(40).progress)
-        assertEquals(100, loading.progressed(140).progress)
-        assertEquals(0, loading.progressed(-5).progress)
-        val stopped = loading.progressed(60).pageStopped()
-        assertFalse(stopped.isLoading)
-        assertEquals(100, stopped.progress)
     }
 
     @Test

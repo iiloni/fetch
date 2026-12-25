@@ -14,10 +14,13 @@ internal class FirstPageGate {
     private var expecting = false
     private var started = false
 
-    /** The session was asked for [url]; a blank page has nothing to wait for. */
-    fun expect(url: String) {
+    /** The session was asked for [url], which may have [started][hasStarted]; a blank page has nothing to wait for. */
+    fun expect(
+        url: String,
+        hasStarted: Boolean = false,
+    ) {
         expecting = !isBlank(url)
-        started = false
+        started = hasStarted
     }
 
     /** A document started loading at [url]: whether to report it. */

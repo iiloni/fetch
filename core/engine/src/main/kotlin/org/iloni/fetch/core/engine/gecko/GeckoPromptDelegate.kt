@@ -33,6 +33,9 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
 internal class GeckoPromptDelegate(
     private val context: Context,
     private val queue: EngineRequestQueue<EnginePromptRequest>,
+    /** The page has the user asked whether to leave it, and whether they chose to stay. */
+    private val onLeaveAsked: () -> Unit = {},
+    private val onStay: () -> Unit = {},
 ) : GeckoSession.PromptDelegate {
     override fun onAlertPrompt(
         session: GeckoSession,
@@ -71,7 +74,10 @@ internal class GeckoPromptDelegate(
     override fun onBeforeUnloadPrompt(
         session: GeckoSession,
         prompt: BeforeUnloadPrompt,
-    ): GeckoResult<PromptResponse> = askPrompt(queue, prompt, ::beforeUnloadRequest)
+    ): GeckoResult<PromptResponse> {
+        onLeaveAsked()
+        return askPrompt(queue, prompt) { current, respond -> beforeUnloadRequest(current, respond, onStay) }
+    }
 
     override fun onRepostConfirmPrompt(
         session: GeckoSession,
@@ -233,9 +239,13 @@ internal fun fileRequest(
 internal fun beforeUnloadRequest(
     prompt: BeforeUnloadPrompt,
     respond: (PromptResponse) -> Unit,
+    onStay: () -> Unit = {},
 ) = EnginePromptRequest.BeforeUnload(
     title = prompt.title.orEmpty(),
-    onResult = { leave -> respond(prompt.confirm(if (leave) AllowOrDeny.ALLOW else AllowOrDeny.DENY)) },
+    onResult = { leave ->
+        if (!leave) onStay()
+        respond(prompt.confirm(if (leave) AllowOrDeny.ALLOW else AllowOrDeny.DENY))
+    },
 )
 
 internal fun resubmitRequest(

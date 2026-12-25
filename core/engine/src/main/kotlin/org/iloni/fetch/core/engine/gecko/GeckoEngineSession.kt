@@ -182,6 +182,14 @@ internal class GeckoEngineSession(
 
     private val firstPage = FirstPageGate()
 
+    /** What the callbacks below make of [state] while a page is on its way. */
+    private val pageLoad = PageLoad(desktopMode, onArrived = ::onPageArrived)
+
+    private val giveUpAsked = Runnable { mutableState.update(pageLoad::heldUp) }
+
+    /** The address of the page on screen, or none while that is not the one [state] tells of. */
+    private val shownUrl: String get() = state.value.run { if (hasPage) url else "" }
+
     /** What was last asked for, to ask again if the content process dies before it starts. */
     private var requestedUrl: String? = windowFor?.ifEmpty { null }
 
@@ -204,9 +212,6 @@ internal class GeckoEngineSession(
     /** Refuses what this window asks while it is out of sight. */
     private var refusing: Job? = null
 
-    /** Whether the current document gave a title, rather than keeping the one it had before. */
-    private var titleReported = false
-
     /**
      * Whether the page is still being put in place: from a new document until the user touches
      * it, or a moment after it loads. Its position moves meanwhile because Gecko restores it (a
@@ -214,8 +219,6 @@ internal class GeckoEngineSession(
      */
     private var placing = true
 
-    /** A document started and its address is still to come: the old page may be up until then. */
-    private var committing = false
     private var stoppedAt = 0L
 
     private val isPlacing: Boolean
@@ -238,7 +241,13 @@ internal class GeckoEngineSession(
         session.mediaDelegate = Recording()
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
-        session.promptDelegate = GeckoPromptDelegate(context.applicationContext, prompts)
+        session.promptDelegate =
+            GeckoPromptDelegate(
+                context.applicationContext,
+                prompts,
+                onLeaveAsked = { mutableState.update(pageLoad::heldUp) },
+                onStay = ::forgetAsked,
+            )
         session.permissionDelegate =
             GeckoPermissionDelegate(
                 context.applicationContext,
@@ -248,7 +257,7 @@ internal class GeckoEngineSession(
                 capturePolicy,
                 scope,
                 storedChoice,
-            ) { state.value.url }
+            ) { shownUrl }
         session.selectionActionDelegate = selections
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
@@ -336,8 +345,18 @@ internal class GeckoEngineSession(
         requestedUrl = url
         requestedLink = isLink
         if (state.value.isBlank) firstPage.expect(url)
+        if (isLink) {
+            forgetAsked()
+        } else {
+            mutableState.update { pageLoad.asked(it, url) }
+            // A page can put off being left for as long as it likes, and must not look like where the user is going.
+            main.removeCallbacks(giveUpAsked)
+            main.postDelayed(giveUpAsked, ASKED_MS)
+        }
         session.load(loader.uri(url))
     }
+
+    private fun forgetAsked() = mutableState.update(pageLoad::forgotten)
 
     override fun setOpensWindows(opens: Boolean) {
         opensWindows = opens
@@ -348,6 +367,7 @@ internal class GeckoEngineSession(
     override fun reload(bypassCache: Boolean) {
         // The user's way to ask again for an icon that failed or changed.
         iconLookup = null
+        forgetAsked()
         val recover = pendingRecovery
         if (recover != null) {
             pendingRecovery = null
@@ -359,35 +379,40 @@ internal class GeckoEngineSession(
 
     override fun stop() {
         session.stop()
+        forgetAsked()
         // Stopped before its page started: nothing of it will report the end.
-        if (!firstPage.admitsDocument) mutableState.update { it.pageStopped() }
+        if (!firstPage.admitsDocument) mutableState.update { pageLoad.stopped(it, success = false) }
     }
 
     override fun goBack() {
-        chooseHistoryMode(offset = -1)
+        expectHistory(offset = -1)
         session.goBack()
     }
 
     override fun goForward() {
-        chooseHistoryMode(offset = 1)
+        expectHistory(offset = 1)
         session.goForward()
     }
 
     /**
-     * Gecko does not ask about pages from its history, so their layout is chosen here. What it last
-     * told of its history is only trusted once that has caught up with the page showing.
-     * [offset] is 1 or -1.
+     * Gecko does not ask about pages from its history, so their layout is chosen here. [offset] is 1 or -1.
      */
-    private fun chooseHistoryMode(offset: Int) {
+    private fun expectHistory(offset: Int) {
+        val destination = historyPage(offset)
+        mutableState.update { pageLoad.expected(it, destination) }
         val policy = desktopModePolicy ?: return
-        val history = savedState ?: return
+        val navigation = LinkRequest(destination ?: return, isDirectNavigation = true).toNavigation() ?: return
+        setDesktopMode(policy.wantsDesktop(navigation))
+    }
+
+    /** What Gecko last told of its history is only trusted once that has caught up with the page showing. */
+    private fun historyPage(offset: Int): String? {
+        val history = savedState ?: return null
         val current = history.currentIndex
-        if (history.getOrNull(current)?.uri != state.value.url) return
+        if (history.getOrNull(current)?.uri != state.value.url) return null
         val used = history.usedEntries()
         val index = historyDestination(current, offset, history.size) { used.getOrElse(it) { true } }
-        val destination = history.getOrNull(index)?.uri ?: return
-        val navigation = LinkRequest(destination, isDirectNavigation = true).toNavigation() ?: return
-        setDesktopMode(policy.wantsDesktop(navigation))
+        return history.getOrNull(index)?.uri
     }
 
     override fun setDesktopMode(
@@ -401,12 +426,9 @@ internal class GeckoEngineSession(
             session.settings.userAgentMode = userAgentMode(enabled)
             session.settings.viewportMode = viewportMode(enabled)
         }
-        when {
-            // Nothing is laid out yet, so the new mode is already the page's.
-            state.value.isBlank -> mutableState.update { it.copy(desktopMode = enabled) }
-
-            reload -> reload()
-        }
+        // Nothing is laid out yet, so the new mode is already the page's.
+        if (!state.value.hasPage) mutableState.update { it.copy(desktopMode = enabled) }
+        if (reload && !state.value.isBlank) reload()
     }
 
     override fun setDesktopModePolicy(policy: DesktopModePolicy?) {
@@ -499,7 +521,7 @@ internal class GeckoEngineSession(
 
     override suspend fun captureThumbnail(maxWidthPx: Int): Bitmap? {
         val target = view ?: return null
-        if (closed || state.value.isBlank) return null
+        if (closed || !state.value.hasPage) return null
         val pixels =
             try {
                 target.capturePixels().await()
@@ -514,7 +536,7 @@ internal class GeckoEngineSession(
 
     override suspend fun captureFrame(): Bitmap? {
         val target = view ?: return null
-        if (closed || state.value.isBlank) return null
+        if (closed || !state.value.hasPage) return null
         val frame =
             try {
                 target.readFrame()
@@ -529,7 +551,7 @@ internal class GeckoEngineSession(
 
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         val target = view ?: return null
-        if (closed || state.value.isBlank) return null
+        if (closed || !state.value.hasPage) return null
         val edges =
             try {
                 target.readPageEdges()
@@ -553,6 +575,7 @@ internal class GeckoEngineSession(
         prompts.close()
         permissions.close()
         closeEmptyWindow()
+        main.removeCallbacks(giveUpAsked)
         scope.cancel()
         iconHelper.detach(session)
         linkPreviews.detach(session)
@@ -592,6 +615,7 @@ internal class GeckoEngineSession(
                 else -> null
             }
         firstPage.expect(url.orEmpty())
+        pageLoad.lost()
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
         onSurfaceReplaced()
@@ -625,10 +649,10 @@ internal class GeckoEngineSession(
      */
     private fun onLinkTap(reported: ReportedTap) {
         if (closed) return
-        val link = LinkRequest(reported.url, triggerUri = state.value.url, hasUserGesture = true)
+        val link = LinkRequest(reported.url, triggerUri = shownUrl, hasUserGesture = true)
         when (val decision = loadDecision(link, externalApps)) {
             is LoadDecision.OpenApp -> {
-                val pageUrl = state.value.url.takeIf { reported.sendsReferrer }
+                val pageUrl = shownUrl.takeIf { reported.sendsReferrer }
                 mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
             }
 
@@ -684,7 +708,7 @@ internal class GeckoEngineSession(
 
     /** The page has sent its [emptyWindow] to [link], which goes where a new window for it would have gone. */
     private fun onEmptyWindowSent(link: LinkRequest): GeckoResult<AllowOrDeny>? {
-        val pageUrl = link.pageUrl(state.value.url)
+        val pageUrl = link.pageUrl(shownUrl)
         when (val decision = emptyWindowDecision(link, externalApps)) {
             LoadDecision.Allow -> {
                 return null
@@ -730,8 +754,9 @@ internal class GeckoEngineSession(
         requestedUrl = url
         requestedLink = true
         savedState = null
-        firstPage.expect(url)
-        mutableState.update { EngineSessionState(isPrivate = isPrivate, desktopMode = it.desktopMode) }
+        // Gecko asks about a page's own load once it has started.
+        firstPage.expect(url, hasStarted = true)
+        mutableState.update { pageLoad.sent(it, url) }
     }
 
     /** Gecko holds the request for [link] until it is answered, and takes up the settings first. */
@@ -746,6 +771,15 @@ internal class GeckoEngineSession(
                 GeckoSession.getDefaultUserAgent().takeIf { override == UserAgentOverride.Mobile }
         }
         setDesktopMode(desktop)
+        pageLoad.modeChosen(desktop)
+    }
+
+    /** The page before this one is gone. */
+    private fun onPageArrived() {
+        // A touch on that one says nothing of this one.
+        placing = true
+        // Not as the load starts: it can turn out a download, and the page stays.
+        closeEmptyWindow()
     }
 
     private fun dismissRequests() {
@@ -761,14 +795,7 @@ internal class GeckoEngineSession(
             hasUserGesture: Boolean,
         ) {
             if (!firstPage.admitsLocation(url.orEmpty())) return
-            mutableState.update { it.locationChanged(url.orEmpty()) }
-            // A touch on the page before this one says nothing of this one.
-            if (committing) {
-                placing = true
-                // The page that opened it is gone. Not before: a load can turn out a download, and the page stays.
-                closeEmptyWindow()
-            }
-            committing = false
+            mutableState.update { pageLoad.moved(it, url.orEmpty()) }
         }
 
         override fun onCanGoBack(
@@ -806,11 +833,12 @@ internal class GeckoEngineSession(
                 }
 
                 LoadDecision.Deny -> {
+                    if (link.isDirectNavigation) forgetAsked()
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
 
                 is LoadDecision.OpenInNewTab -> {
-                    val opened = EngineEvent.OpenInNewTab(decision.url, link.pageUrl(state.value.url))
+                    val opened = EngineEvent.OpenInNewTab(decision.url, link.pageUrl(shownUrl))
                     if (mayOpenWindow) {
                         windowLink = opened
                         null
@@ -830,7 +858,7 @@ internal class GeckoEngineSession(
                 }
 
                 is LoadDecision.OpenApp -> {
-                    val pageUrl = link.pageUrl(state.value.url)
+                    val pageUrl = link.pageUrl(shownUrl)
                     mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
                     GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
@@ -861,7 +889,10 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             uri: String?,
             error: WebRequestError,
-        ): GeckoResult<String>? = null
+        ): GeckoResult<String>? {
+            mutableState.update { pageLoad.failed(it, uri.orEmpty()) }
+            return null
+        }
     }
 
     private inner class Progress : GeckoSession.ProgressDelegate {
@@ -870,11 +901,9 @@ internal class GeckoEngineSession(
             url: String,
         ) {
             if (!firstPage.admitsStart(url)) return
-            mutableState.update { it.pageStarted(url, requestedDesktopMode) }
-            titleReported = false
+            mutableState.update { pageLoad.started(it, url, requestedDesktopMode) }
             selections.forget()
             placing = true
-            committing = true
             mutableScroll.update { it.placedAt(0) }
         }
 
@@ -884,8 +913,7 @@ internal class GeckoEngineSession(
         ) {
             if (!firstPage.admitsStop()) return
             stoppedAt = SystemClock.elapsedRealtime()
-            // A page that loaded without a title has none; one that did not load keeps its own.
-            mutableState.update { it.pageStopped(keepTitle = titleReported || !success) }
+            mutableState.update { pageLoad.stopped(it, success) }
             // Otherwise the history arrives seconds later, too late for a quick Back (chooseHistoryMode).
             if (!closed && desktopModePolicy != null && session.isOpen) session.flushSessionState()
         }
@@ -901,7 +929,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             securityInfo: GeckoSession.ProgressDelegate.SecurityInformation,
         ) {
-            if (firstPage.admitsDocument) mutableState.update { it.copy(isSecure = securityInfo.isSecure) }
+            if (firstPage.admitsDocument) mutableState.update { pageLoad.secured(it, securityInfo.isSecure) }
         }
 
         override fun onSessionStateChange(
@@ -932,9 +960,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             title: String?,
         ) {
-            if (!firstPage.admitsDocument) return
-            if (!title.isNullOrEmpty()) titleReported = true
-            mutableState.update { it.titled(title.orEmpty()) }
+            if (firstPage.admitsDocument) mutableState.update { pageLoad.titled(it, title.orEmpty()) }
         }
 
         override fun onCloseRequest(session: GeckoSession) {
@@ -945,6 +971,8 @@ internal class GeckoEngineSession(
         }
 
         override fun onFirstContentfulPaint(session: GeckoSession) {
+            // What the page that opened this window put in it is not the page.
+            if (!state.value.hasPage) return
             mutableState.update { it.copy(hasPainted = true) }
             onSurfaceFrame()
         }
@@ -968,7 +996,7 @@ internal class GeckoEngineSession(
             element: GeckoSession.ContentDelegate.ContextElement,
         ) {
             if (closed) return
-            val page = state.value.url
+            val page = shownUrl
             val isForeign = !isSameOrigin(element.baseUri, page)
             val link =
                 pageLinkOf(
@@ -1152,6 +1180,9 @@ internal class GeckoEngineSession(
         /** How long a window may stay empty: sites ask their server where to send it, over a slow network too. */
         const val EMPTY_WINDOW_MS = 30_000L
 
+        /** How long an address the user asked for shows without its load starting. */
+        const val ASKED_MS = 5_000L
+
         /** A referrer Gecko sends to no one. */
         const val NO_WEBSITE = "about:blank"
 
@@ -1221,7 +1252,7 @@ internal data class LinkRequest(
 internal fun LinkRequest.pageUrl(showing: String): String? = showing.takeIf { isSameOrigin(triggerUri, it) }
 
 /** Whether both are web pages of one origin. */
-private fun isSameOrigin(
+internal fun isSameOrigin(
     one: String?,
     other: String,
 ): Boolean {
@@ -1447,30 +1478,11 @@ private const val BLACK = 0xFF shl 24
 
 // How each GeckoView callback changes the session state. Pure, so tested without the engine.
 
-/**
- * A document started loading, in [desktopMode]: its title and security are not known yet. One
- * loading again at the same address (a restored tab, a reload) keeps its title until it says so.
- */
-internal fun EngineSessionState.pageStarted(
-    url: String,
-    desktopMode: Boolean,
-): EngineSessionState =
-    copy(
-        url = url,
-        title = if (url == this.url) title else "",
-        isLoading = true,
-        progress = 0,
-        isSecure = false,
-        desktopMode = desktopMode,
-    )
-
-/** The page's title is [title]. An empty one while it loads only means it has not come to it yet. */
-internal fun EngineSessionState.titled(title: String): EngineSessionState =
-    if (title.isEmpty() && isLoading) this else copy(title = title)
-
 /** The content process died: the address stays for a reload, nothing else of the page does. */
 internal fun EngineSessionState.contentProcessGone(): EngineSessionState =
     copy(
+        loadingUrl = null,
+        isAwaited = !isBlank,
         isLoading = false,
         progress = 0,
         canGoBack = false,
@@ -1515,6 +1527,8 @@ internal fun EngineSessionState.restored(
 ): EngineSessionState =
     copy(
         url = url,
+        loadingUrl = null,
+        isAwaited = url.isNotEmpty() && url != EngineSessionState.ABOUT_BLANK,
         title = title,
         isLoading = url.isNotEmpty(),
         progress = 0,
@@ -1522,12 +1536,6 @@ internal fun EngineSessionState.restored(
         canGoForward = canGoForward,
         isSecure = false,
     )
-
-/** The address changed, including same-document navigations, which keep the title. */
-internal fun EngineSessionState.locationChanged(url: String): EngineSessionState = copy(url = url)
-
-internal fun EngineSessionState.pageStopped(keepTitle: Boolean = true): EngineSessionState =
-    copy(isLoading = false, progress = 100, title = if (keepTitle) title else "")
 
 internal fun EngineSessionState.progressed(progress: Int): EngineSessionState =
     copy(progress = progress.coerceIn(0, 100))
