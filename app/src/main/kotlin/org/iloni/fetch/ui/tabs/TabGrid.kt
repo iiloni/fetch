@@ -288,6 +288,9 @@ private fun PlannedGrid(
         }
     }
     val arrived = rememberArrivals(plan, transition)
+    // Picked out before the loop: with a `continue` ahead of `key`, Compose keeps a group for each turn of the
+    // loop, and an item that changes its turn, as all do when a card leaves or scrolls in, is composed anew.
+    val composed = if (arrived == null) shown else shown.filter { it.key in arrived }
     Box(
         Modifier
             .fillMaxSize()
@@ -330,8 +333,7 @@ private fun PlannedGrid(
                 Modifier.offset { IntOffset(spacing.gutter.roundToPx(), planTop()) },
             ) {
                 val spots = plan.places.withIndex().associate { (index, place) -> place.key to index }
-                for (item in shown) {
-                    if (arrived != null && item.key !in arrived) continue
+                for (item in composed) {
                     val spot = spots[item.key]
                     key(item.key, changes.generation(item.key)) {
                         PlacedItem(
