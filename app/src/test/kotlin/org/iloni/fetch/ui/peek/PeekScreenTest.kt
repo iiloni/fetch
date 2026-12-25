@@ -52,6 +52,7 @@ import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -533,7 +534,9 @@ class PeekScreenTest {
     fun holdingExpandSaysWhatItDid() {
         show()
         openTabs("One")
-        peek()
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Kept") }
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag(PEEK_PROMOTE_TAG).performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(600)
@@ -628,6 +631,22 @@ class PeekScreenTest {
         assertEquals("1 open tab", seen.first())
         assertEquals("2 open tabs", count())
         assertEquals(2, tabs.tabs.size)
+    }
+
+    @Test
+    fun theTabStripWaitsForTheAddressToHavePassed() {
+        show()
+        openTabs("One")
+        peek()
+        var isThere = false
+        expand {
+            if (!isThere && exists(TAB_STRIP_TAG)) {
+                isThere = true
+                val left = bounds(BAR_TAG).left - bounds(PEEK_BAR_TAG).left
+                assertTrue("over the address: $left", left < bounds(BAR_TAG).width / 4)
+            }
+        }
+        compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
     }
 
     @Test

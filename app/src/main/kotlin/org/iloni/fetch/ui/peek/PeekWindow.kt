@@ -268,6 +268,7 @@ private fun PeekContent(
             launch {
                 awaitDrawn()
                 if (bar.bounds == Rect.Zero) morph.end()
+                morph.awaitPassed()
             }
         when {
             peek.end == PeekEnd.Dismissed -> {
@@ -654,7 +655,8 @@ private fun PeekSite(
         SiteLabel(
             peek,
             page,
-            Modifier.onGloballyPositioned { morph.labelBounds = it.boundsInRoot() }.recordingInto(face),
+            onPlace = { morph.labelBounds = it },
+            Modifier.onGloballyPositioned { morph.markedBounds = it.boundsInRoot() }.recordingInto(face),
         )
     }
 }
@@ -663,9 +665,12 @@ private fun PeekSite(
 private fun SiteLabel(
     peek: LinkPeek,
     page: EngineSessionState,
+    /** Told where the site itself is, in the root's pixels. */
+    onPlace: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
+    val scale = siteScale()
     val url = page.url.takeUnless { page.isBlank } ?: peek.url
     Row(
         modifier,
@@ -680,26 +685,32 @@ private fun SiteLabel(
                 modifier = Modifier.size(18.dp),
             )
         }
-        if (!page.isBlank) {
-            Icon(
-                imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
-                contentDescription =
-                    stringResource(
-                        if (page.isSecure) R.string.bar_secure else R.string.bar_not_secure,
-                    ),
-                tint = colors.content,
-                modifier = Modifier.size(14.dp),
+        Row(
+            Modifier.onGloballyPositioned { onPlace(it.boundsInRoot()) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm * scale),
+        ) {
+            if (!page.isBlank) {
+                Icon(
+                    imageVector = if (page.isSecure) FetchIcons.Lock else FetchIcons.LockOpen,
+                    contentDescription =
+                        stringResource(
+                            if (page.isSecure) R.string.bar_secure else R.string.bar_not_secure,
+                        ),
+                    tint = colors.content,
+                    modifier = Modifier.size(18.dp * scale),
+                )
+            }
+            Text(
+                text = webHost(url)?.removePrefix("www.") ?: displayUrl(url),
+                style = FetchTheme.typography.label,
+                color = colors.content,
+                maxLines = 1,
+                // The end of a host says whose it is.
+                overflow = TextOverflow.StartEllipsis,
+                modifier = Modifier.testTag(PEEK_HOST_TAG),
             )
         }
-        Text(
-            text = webHost(url)?.removePrefix("www.") ?: displayUrl(url),
-            style = FetchTheme.typography.label,
-            color = colors.content,
-            maxLines = 1,
-            // The end of a host says whose it is.
-            overflow = TextOverflow.StartEllipsis,
-            modifier = Modifier.testTag(PEEK_HOST_TAG),
-        )
     }
 }
 

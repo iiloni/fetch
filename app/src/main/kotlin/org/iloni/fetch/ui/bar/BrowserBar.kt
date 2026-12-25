@@ -249,6 +249,9 @@ class BarAnchor {
      */
     var carried: Boolean by mutableStateOf(false)
 
+    /** True for as long as that is on its way across the tab strip's place, which waits for it to have passed. */
+    internal var crossing: Boolean by mutableStateOf(false)
+
     /** The address, which [face] is without while the pill is [carried]. */
     internal var addressFace: GraphicsLayer? = null
 
@@ -509,7 +512,7 @@ fun BrowserBar(
         val stripFace = rememberGraphicsLayer()
         val stripUnseen = rememberGraphicsLayer()
         AnimatedVisibility(
-            visible = form == BarForm.OneRow && mode == BarMode.Browsing && !offScreen,
+            visible = form == BarForm.OneRow && mode == BarMode.Browsing && !offScreen && anchor?.crossing != true,
             modifier = Modifier.align(stripSide).width(strip.width),
             enter = fadeIn(motion.quick()) + slideInVertically(motion.bar()) { it / 2 },
             exit = fadeOut(motion.quick()) + slideOutVertically(motion.bar()) { it / 2 },

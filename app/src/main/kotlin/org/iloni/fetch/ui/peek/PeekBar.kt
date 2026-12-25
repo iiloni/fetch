@@ -1,11 +1,13 @@
 package org.iloni.fetch.ui.peek
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -23,6 +25,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.first
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -47,6 +50,9 @@ internal class PeekBarMorph(
     var siteBounds by mutableStateOf(Rect.Zero)
     var labelBounds by mutableStateOf(Rect.Zero)
 
+    /** The site with what stands before it there and has no place in the bar: the mark of a private preview. */
+    var markedBounds by mutableStateOf(Rect.Zero)
+
     /** The site as the preview's controls show it. */
     var siteFace: GraphicsLayer? = null
 
@@ -54,6 +60,9 @@ internal class PeekBarMorph(
     var origin by mutableStateOf(Offset.Zero)
 
     val progress: Float get() = window.fillProgress
+
+    /** How far what is on the glass has turned into the bar: with reduced motion it is that from the start. */
+    val way: Float get() = if (isStill) 1f else progress
 
     /** Whether this is what shows the bar, rather than the bar itself or the tab switcher. */
     val isShown: Boolean get() = bar.showsAddressApart
@@ -79,10 +88,18 @@ internal class PeekBarMorph(
 
     fun begin() {
         bar.carried = true
+        bar.crossing = !isStill
+    }
+
+    /** Returns once it is as good as there, and lets what is beside the pill come in. */
+    suspend fun awaitPassed() {
+        snapshotFlow { progress }.first { it >= PASSED }
+        bar.crossing = false
     }
 
     fun end() {
         bar.carried = false
+        bar.crossing = false
     }
 }
 
@@ -95,8 +112,7 @@ internal fun PeekBar(
     val glass = FetchTheme.glass
     val bar = morph.bar
     val shape = bar.shape ?: FetchTheme.shapes.pill
-    val typography = FetchTheme.typography
-    val labelScale = typography.label.fontSize.value / typography.address.fontSize.value
+    val labelScale = siteScale()
     val fromRight = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     fun thinness() = if (morph.isStill) morph.progress else ramp(morph.progress, GLASS_CHANGE)
@@ -112,64 +128,74 @@ internal fun PeekBar(
         Box(Modifier.matchParentSize().fetchGlassFade(::thinness).fetchGlass(glass, shape))
         Box(Modifier.matchParentSize().fetchGlassFade(::thickness).fetchGlassThick(glass, shape))
         Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    this.shape = shape
-                    clip = true
-                    alpha = if (morph.isStill) morph.progress else 1f
-                }.drawBehind { drawMorph(morph, labelScale, fromRight) },
-        )
+            Modifier.matchParentSize().graphicsLayer {
+                this.shape = shape
+                clip = true
+                alpha = if (morph.isStill) morph.progress else 1f
+            },
+        ) {
+            // A layer for each: they are the bar's and the controls' own faces, which must not be left faded.
+            Face({ ramp(morph.way - BAR_FROM, BAR_TO - BAR_FROM) }) { drawBar(morph, fromRight) }
+            Face({ ramp(morph.way, TEXT_CHANGE) }) { drawAddress(morph, labelScale, fromRight) }
+            Face({ 1f - ramp(morph.way, TEXT_CHANGE) }) { drawSite(morph, labelScale, fromRight) }
+        }
     }
 }
 
-private fun DrawScope.drawMorph(
+@Composable
+private fun BoxScope.Face(
+    opacity: () -> Float,
+    onDraw: DrawScope.() -> Unit,
+) = Box(Modifier.matchParentSize().graphicsLayer { alpha = opacity() }.drawBehind(onDraw))
+
+/** How large the preview's site is beside the bar's address: all of it, so that the one can turn into the other. */
+@Composable
+internal fun siteScale(): Float =
+    FetchTheme.typography.label.fontSize.value / FetchTheme.typography.address.fontSize.value
+
+/** The bar without its address. All of it goes with that, which it is laid out around. */
+private fun DrawScope.drawBar(
+    morph: PeekBarMorph,
+    fromRight: Boolean,
+) {
+    val bar = morph.bar
+    val face = bar.face ?: return
+    val at = morph.addressAt(fromRight)
+    val shift =
+        if (at != null) {
+            bar.bounds.topLeft + (at - bar.addressBounds.start(fromRight)) - morph.bounds.topLeft
+        } else {
+            Offset((size.width - face.size.width) / 2, (size.height - face.size.height) / 2)
+        }
+    translate(shift.x, shift.y) { drawLayer(face) }
+}
+
+private fun DrawScope.drawAddress(
     morph: PeekBarMorph,
     labelScale: Float,
     fromRight: Boolean,
 ) {
-    val bar = morph.bar
-    val progress = if (morph.isStill) 1f else morph.progress
-    val shell = morph.bounds
+    val at = morph.addressAt(fromRight) ?: return
+    val address = morph.bar.addressFace ?: return
+    drawFrom(address, at - morph.bounds.topLeft, lerp(labelScale, 1f, morph.way), fromRight)
+}
+
+private fun DrawScope.drawSite(
+    morph: PeekBarMorph,
+    labelScale: Float,
+    fromRight: Boolean,
+) {
+    val site = morph.siteFace ?: return
+    val scale = lerp(1f, 1f / labelScale, morph.way)
     val at = morph.addressAt(fromRight)
-    val restsAt = bar.addressBounds.start(fromRight)
-    bar.face?.let { face ->
-        face.alpha = ramp(progress - BAR_FROM, BAR_TO - BAR_FROM)
-        val shift =
-            if (at != null) {
-                // All of the bar goes with its address, which it is laid out around.
-                bar.bounds.topLeft + (at - restsAt) - shell.topLeft
-            } else {
-                Offset((size.width - face.size.width) / 2, (size.height - face.size.height) / 2)
-            }
-        translate(shift.x, shift.y) { drawLayer(face) }
-        // It is the switcher's too.
-        face.alpha = 1f
-    }
-    val change = ramp(progress, TEXT_CHANGE)
-    if (at != null) {
-        bar.addressFace?.let { address ->
-            address.alpha = change
-            drawFrom(address, at - shell.topLeft, lerp(labelScale, 1f, progress), fromRight)
+    val from =
+        if (at != null) {
+            val mark = morph.markedBounds.start(fromRight).x - morph.labelBounds.start(fromRight).x
+            at - morph.bounds.topLeft + Offset(mark * scale, 0f)
+        } else {
+            center + Offset(site.size.width / 2f * if (fromRight) 1 else -1, 0f)
         }
-    }
-    if (!morph.isStill && change < 1f) {
-        morph.siteFace?.let { site ->
-            site.alpha = 1f - change
-            val from =
-                at?.minus(shell.topLeft)
-                    ?: Offset(
-                        if (fromRight) {
-                            size.width / 2 + site.size.width / 2
-                        } else {
-                            size.width / 2 -
-                                site.size.width / 2
-                        },
-                        center.y,
-                    )
-            drawFrom(site, from, lerp(1f, 1f / labelScale, progress), fromRight)
-        }
-    }
+    drawFrom(site, from, scale, fromRight)
 }
 
 /** Draws [layer] at [scale] with the middle of the side it starts on [at] a point. */
@@ -189,6 +215,9 @@ private const val GLASS_CHANGE = 0.3f
 
 /** The one lettering of the site has gone over into the other by here. */
 private const val TEXT_CHANGE = 0.35f
+
+/** It is clear of the tab strip by here: the last of the way takes the longest. */
+private const val PASSED = 0.9f
 
 /** The bar's buttons come in from here to here. */
 private const val BAR_FROM = 0.3f
