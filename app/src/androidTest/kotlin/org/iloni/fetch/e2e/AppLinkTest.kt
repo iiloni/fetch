@@ -36,16 +36,24 @@ class AppLinkTest {
     private val browser get() = fetch.container.browser
     private val tabs get() = browser.tabs.value.tabs
 
-    /** The emulator is offline, so Android cannot verify the domains itself. */
+    /**
+     * As the user may choose in Android's settings, which counts as much as a verified domain. The emulator is offline,
+     * where Android's own verification fails, whenever it gets to it, and would undo a state set for it here.
+     */
     @Before
     fun theAppsOwnTheirDomains() {
-        // Back from the app leads to what an earlier test had open there.
-        for (app in listOf(OWNER, BROWSER)) fetch.shell("am force-stop $app")
-        fetch.shell("pm set-app-links --package $OWNER 1 owned.localhost m.owned.localhost")
-        fetch.shell("pm set-app-links --package $BROWSER 1 browser.localhost")
-        val states = fetch.shell("pm get-app-links $OWNER") + fetch.shell("pm get-app-links $BROWSER")
-        for (host in listOf("owned", "m.owned", "browser")) {
-            assertTrue(states, Regex("""\s$host\.localhost: verified""").containsMatchIn(states))
+        val domains =
+            mapOf(
+                OWNER to listOf("owned.localhost", "m.owned.localhost"),
+                BROWSER to listOf("browser.localhost"),
+            )
+        for ((app, hosts) in domains) {
+            // Back from the app leads to what an earlier test had open there.
+            fetch.shell("am force-stop $app")
+            fetch.shell("pm set-app-links-user-selection --user 0 --package $app true ${hosts.joinToString(" ")}")
+            val state = fetch.shell("pm get-app-links --user 0 $app")
+            val chosen = state.substringAfter("Enabled:", "").lines().map { it.trim() }
+            assertTrue(state, chosen.containsAll(hosts))
         }
     }
 
