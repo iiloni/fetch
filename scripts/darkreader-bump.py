@@ -267,7 +267,7 @@ def review_ports(get: Fetch, base: str, version: str, commit: str) -> PortReview
         elif comparison["status"] not in ("ahead", "identical"):
             # The files are then compared with the versions' common ancestor instead.
             review.problem = f"v{version} does not descend from v{base}"
-    # The bump is worth proposing without the comparison, which the body then asks a person for.
+    # The bump is worth proposing without the comparison, which the body then asks the reviewer for.
     except (BumpError, OSError, KeyError, TypeError, AttributeError) as error:
         review.problem = f"GitHub's comparison could not be read ({type(error).__name__})"
     return review
@@ -401,8 +401,10 @@ def render_ports(bump: Bump) -> list[str]:
     compare = f"{WEB}/compare/v{ports.base}...v{bump.lists}"
     lines = [
         "> [!WARNING]",
-        "> **`detector.js` and `sites.js` need a person's review before merging.** They are hand-written "
-        "ports of Dark Reader's files, and this PR does not update them.",
+        "> **`detector.js` and `sites.js` must be reviewed, and updated where needed, before merging.** They are "
+        "hand-written ports of Dark Reader's files, and this PR does not update them. An agent may do it, "
+        f"keeping the differences that `{DECISION}` records, but any change to how pages look or behave "
+        "goes to the owner before merging.",
         "",
     ]
     if ports.problem:
