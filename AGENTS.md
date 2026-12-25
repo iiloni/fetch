@@ -619,8 +619,10 @@ timeout or run them in the background.
   `## Review notes`), for a reviewer who has not seen the conversation: lead with what the
   change enables, then the validation you actually ran and its results, then material risks.
   Remove the template's comments and omit empty review notes.
-- Iterate on the draft without `merge on pass`. CI runs `check` on every update; the
-  `validation` job deliberately fails until `merge on pass` is applied.
+- Iterate on the draft without `merge on pass`. CI runs `check` on every update, and
+  `checks before approval` has its result: before approval, red means that something failed.
+  `validation`, which merging needs, is reported once `merge on pass` is applied. Removing the
+  label fails it until the next push or approval.
 - Run the full end-to-end set before merging only when targeted tests cannot give enough coverage
   (a GeckoView bump, or changes to the engine adapter, page surfaces or the test infrastructure that
   reach every page), or when the user asks for it. Offload it to GitHub by adding `run e2e` to the
