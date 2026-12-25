@@ -91,6 +91,7 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.PeekPlace
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
@@ -373,15 +374,17 @@ fun BrowserScreen(
         onDispose { searched?.clearFind() }
     }
 
-    // The tabs whose pages are on screen, as of the last change of page: one, or split view's two.
-    val inSight = remember { mutableSetOf<String>() }
+    // The pages on screen as of the last change of page: one, or split view's two. A new tab page, which has no
+    // session, goes by its tab.
+    val inSight = remember { mutableSetOf<Any>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
     LaunchedEffect(session) {
         val current = session
         val scrollY = current?.scroll?.value?.scrollY ?: 0
         // Moving between two panes is no new page: the bar stays as the user left it.
-        if (tabs.activeTabId in inSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
+        val wasInSight = (current ?: tabs.activeTabId) in inSight
+        if (wasInSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -423,9 +426,9 @@ fun BrowserScreen(
     }
 
     // After the effect above, which asks what was in sight before the change.
-    LaunchedEffect(tabs.activeTabId, tabs.split) {
+    LaunchedEffect(session, pairedSession, tabs.activeTabId, tabs.split) {
         inSight.clear()
-        inSight += listOfNotNull(tabs.activeTabId, tabs.pairedTab?.id)
+        inSight.addAll(listOfNotNull(session ?: tabs.activeTabId, pairedSession ?: tabs.pairedTab?.id))
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
@@ -871,6 +874,12 @@ fun BrowserScreen(
             group = stripGroups[tab.groupId],
         )
     val stripTabs = tabs.tabs.map(::stripItem)
+    // A preview's new tab is seen to join the others once the bar is there: until then it has them as they were.
+    var newcomer by remember { mutableStateOf<String?>(null) }
+    val barTabs =
+        newcomer?.let(tabs::find)?.let { tab ->
+            stripTabs.filter { it.id != tab.id }.map { if (it.id == tab.parentId) it.copy(isActive = true) else it }
+        } ?: stripTabs
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     fun neighbor(delta: Int): PageNeighbor? {
@@ -1067,19 +1076,12 @@ fun BrowserScreen(
                 actions =
                     PeekActions(
                         onClose = controller::dismissPeek,
-                        onPromote = {
-                            haptics.confirm()
-                            controller.promotePeek()
+                        onKeep = { place ->
+                            val kept = controller.promotePeek(place)
+                            if (place != PeekPlace.ThisTab) newcomer = kept
                         },
-                        onSplit =
-                            if (tier == LayoutTier.Expanded) {
-                                {
-                                    haptics.confirm()
-                                    controller.promotePeek(beside = true)
-                                }
-                            } else {
-                                null
-                            },
+                        expansion = browserSettings.previewExpansion,
+                        canSplit = tier == LayoutTier.Expanded,
                     ),
                 back = peekBack,
                 handover =
@@ -1097,8 +1099,16 @@ fun BrowserScreen(
                         },
                         awaitLeft = { kept -> controller.session.first { it !== kept.session } },
                         onGrowing = { pageStack.isCovered = it },
+                        onLanded = { newcomer = null },
+                        pane = {
+                            pageStack.current?.side?.takeUnless { splitView.isMaximized }?.let {
+                                val area = splitView.area
+                                area.bounds(PanePose.pane(it, splitView.ratio)) to area.corner
+                            }
+                        },
                     ),
                 tooltips = tooltips,
+                bar = barAnchor,
                 backend = renderBackend,
             )
             // Under the bar, so its shadow never falls on the pill it grows out of.
@@ -1315,9 +1325,9 @@ fun BrowserScreen(
                             onForward = controller::goForward,
                         ),
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    tabCount = tabs.tabs.size.coerceAtLeast(1),
+                    tabCount = barTabs.size.coerceAtLeast(1),
                     isPrivate = tabs.isPrivate,
-                    tabs = stripTabs,
+                    tabs = barTabs,
                     hidden = barHidden || peek != null,
                     find =
                         FindChrome(

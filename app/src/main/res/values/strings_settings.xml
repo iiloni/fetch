@@ -32,6 +32,12 @@
     <string name="settings_link_previews_other_detail">Links within a site open as usual</string>
     <string name="settings_link_previews_all">All links</string>
     <string name="settings_link_previews_all_detail">Except those that open an app or a file</string>
+    <string name="settings_preview_expansion_title">When you expand a preview</string>
+    <string name="settings_preview_expansion_footer">Hold the expand button to do the other one.</string>
+    <string name="settings_preview_expansion_new">Open in new tab</string>
+    <string name="settings_preview_expansion_new_detail">The page you were on stays open in its own tab</string>
+    <string name="settings_preview_expansion_current">Replace current tab</string>
+    <string name="settings_preview_expansion_current_detail">Back returns to the page you were on</string>
 
     <string name="settings_scroll_title">On scroll</string>
     <string name="settings_collapse_center">Shrink to the center</string>

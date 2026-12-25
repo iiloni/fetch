@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -291,6 +292,26 @@ class PageStackTest {
         frames(1)
         assertEquals(listOf("a"), onScreen())
         assertTrue(stack.current!!.content.showsNewTabPage)
+    }
+
+    @Test
+    fun aTabThatChangesSessionsChangesPages() {
+        val engine = FakeBrowserEngine()
+        val (first, second) = List(2) { engine.createSession(isPrivate = false, desktopMode = false) }
+        content = page("a").copy(session = first)
+        show()
+        val before = stack.current
+        change { stack.isCovered = true }
+        change { content = page("a").copy(session = second) }
+        settle()
+        assertEquals("the last page stays while something covers the change", listOf("a", "a"), onScreen())
+        assertSame(before, stack.shown)
+        change { stack.current!!.isReady = true }
+        change { stack.isCovered = false }
+        frames(3)
+        assertSame(second, stack.shown?.content?.session)
+        settle()
+        assertEquals(listOf("a"), onScreen())
     }
 
     private fun fadeHalfwayTo(tab: String) {

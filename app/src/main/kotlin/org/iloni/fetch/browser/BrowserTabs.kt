@@ -28,6 +28,8 @@ data class TabModel(
      * another app. It says how the site is asked for it while the engine has no state of the tab.
      */
     val link: LinkSource? = null,
+    /** Its page took the place of another, still at hand, which back from its first page returns to. */
+    val hasPageBefore: Boolean = false,
 ) {
     /** Nothing loaded yet: the new tab page. */
     val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK
@@ -82,13 +84,15 @@ data class BrowserTabsState(
 
     /**
      * What system back does once the active tab's page has no history left (spec: Gestures):
-     * return to the tab whose link opened it, or close it and return to the app that sent it.
+     * return to the page this one took the place of, or to the tab whose link opened it, or close it and
+     * return to the app that sent it.
      * Null when back leaves Fetch.
      */
     val backFromFirstPage: TabBack?
         get() {
             val tab = activeTab ?: return null
             return when {
+                tab.hasPageBefore -> TabBack.ReturnToPage
                 tab.parentId != null && tabs.any { it.id == tab.parentId } -> TabBack.ReturnToOpener
                 tab.openedByApp -> TabBack.ReturnToApp
                 else -> null
@@ -97,6 +101,9 @@ data class BrowserTabsState(
 }
 
 enum class TabBack {
+    /** Show the page that this one took the place of in the tab. */
+    ReturnToPage,
+
     /** Close the tab and show the tab whose link opened it. */
     ReturnToOpener,
 

@@ -75,9 +75,11 @@ timeout or run them in the background.
   installs an R8-minified `devRelease` in its place, keeping its tabs and settings, and `--watch`
   reloads on every saved change until Ctrl+C. `--target <serial>` (or `ANDROID_SERIAL`) picks a
   device: always name an emulator, as a physical device is preferred.
-- `./scripts/dev.sh e2e <filter>`: targeted end-to-end tests, on an emulator of their own. Run those
-  for what changed before a PR that touches the engine adapter, a page's surface or cover, tabs and
-  sessions, downloads, folding or `MainActivity`, or that moves GeckoView (`docs/rules/e2e.md`).
+- `gh workflow run e2e.yml --ref <branch> -f filter=<Test>,<Test>`: targeted end-to-end tests, on
+  GitHub, of the branch as pushed. Run those for what changed before a PR that touches the engine
+  adapter, a page's surface or cover, tabs and sessions, downloads, folding or `MainActivity`, or that
+  moves GeckoView (`docs/rules/e2e.md`). `./scripts/dev.sh e2e <filter>` runs them on an emulator
+  here, only for writing or debugging a test, and for recordings the owner asks for.
 - `./scripts/dev.sh icons`: regenerate launcher icons after `branding/` changes.
 
 What must never happen, as others build and test on the same machine and devices:
