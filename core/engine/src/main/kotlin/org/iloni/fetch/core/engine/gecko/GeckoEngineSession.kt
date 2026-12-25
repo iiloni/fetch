@@ -204,6 +204,9 @@ internal class GeckoEngineSession(
     /** The link whose window GeckoView is about to ask for ([Navigation.onNewSession]). */
     private var windowLink: EngineEvent.OpenInNewTab? = null
 
+    /** The sign-in that window is a part of. */
+    private var windowSignIn: SignIn? = null
+
     /** The empty window this page has open and has not sent anywhere yet ([holdEmpty]). */
     private var emptyWindow: GeckoEngineSession? = null
 
@@ -212,6 +215,9 @@ internal class GeckoEngineSession(
 
     /** The sign-in at another site that this page is a part of, whose addresses stay here. */
     private var signIn: SignIn? = null
+
+    /** The last web address Gecko asked about and was let load, which a redirect comes from. */
+    private var lastRequest: String? = null
 
     private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
 
@@ -670,7 +676,7 @@ internal class GeckoEngineSession(
     private fun onLinkTap(reported: ReportedTap) {
         if (closed) return
         val link = LinkRequest(reported.url, triggerUri = shownUrl, hasUserGesture = true)
-        when (val decision = loadDecision(link, externalApps, signIn.following(link))) {
+        when (val decision = loadDecision(link, externalApps, signInAfter(link))) {
             is LoadDecision.OpenApp -> {
                 val pageUrl = shownUrl.takeIf { reported.sendsReferrer }
                 mutableEvents.tryEmit(EngineEvent.ExternalAppLink(decision.link, pageUrl))
@@ -729,7 +735,7 @@ internal class GeckoEngineSession(
     /** The page has sent its [emptyWindow] to [link], which goes where a new window for it would have gone. */
     private fun onEmptyWindowSent(link: LinkRequest): GeckoResult<AllowOrDeny>? {
         val pageUrl = link.pageUrl(shownUrl)
-        val signingIn = signIn.following(link)
+        val signingIn = signInAfter(link)
         when (val decision = emptyWindowDecision(link, externalApps, signingIn)) {
             LoadDecision.Allow -> {
                 return null
@@ -738,7 +744,7 @@ internal class GeckoEngineSession(
             is LoadDecision.OpenInNewTab -> {
                 val window = releaseEmptyWindow() ?: return GeckoResult.fromValue(AllowOrDeny.DENY)
                 window.expectLink(decision.url)
-                window.signIn = signingIn
+                window.beginAt(decision.url, signingIn)
                 handOver(EngineEvent.OpenInNewTab(decision.url, pageUrl), window)
                 val answer = GeckoResult<AllowOrDeny>()
                 // The app hears of it in a message of its own, and only then says which layout it is to have.
@@ -769,6 +775,17 @@ internal class GeckoEngineSession(
         val isWanted = window.isOpen && !window.state.value.isCloseRequested
         val isHeard = !closed && mutableEvents.subscriptionCount.value > 0
         if (!isWanted || !isHeard || !mutableEvents.tryEmit(link.copy(session = window))) window.close()
+    }
+
+    private fun signInAfter(link: LinkRequest): SignIn? = signIn.following(link, previous = lastRequest)
+
+    /** The session is on its way to [url], as a part of [signingIn] if there is one. */
+    private fun beginAt(
+        url: String,
+        signingIn: SignIn?,
+    ) {
+        signIn = signingIn
+        if (LinkKind.of(url) == LinkKind.Web) lastRequest = url
     }
 
     /** From here on this window is one for the page's link to [url], as if it had never been empty. */
@@ -848,10 +865,10 @@ internal class GeckoEngineSession(
                     isRedirect = request.isRedirect,
                 )
             heldBy?.let { return it.onEmptyWindowSent(link) }
-            val signingIn = signIn.following(link)
+            val signingIn = signInAfter(link)
             return when (val decision = loadDecision(link, externalApps, signingIn)) {
                 LoadDecision.Allow -> {
-                    signIn = signingIn
+                    beginAt(link.uri, signingIn)
                     chooseMode(link)
                     null
                 }
@@ -865,6 +882,7 @@ internal class GeckoEngineSession(
                     val opened = EngineEvent.OpenInNewTab(decision.url, link.pageUrl(shownUrl))
                     if (mayOpenWindow) {
                         windowLink = opened
+                        windowSignIn = signingIn
                         null
                     } else {
                         mutableEvents.tryEmit(opened)
@@ -899,6 +917,8 @@ internal class GeckoEngineSession(
             windowLink = null
             if (closed) return null
             val window = createWindow(requestedDesktopMode, link.url)
+            if (link.url.isNotEmpty()) window.beginAt(link.url, windowSignIn)
+            windowSignIn = null
             val result = GeckoResult<GeckoSession>()
             // GeckoView opens the window in a message of its own once it has the result, and nothing may show or
             // close it before that. So the app hears of it one message later.

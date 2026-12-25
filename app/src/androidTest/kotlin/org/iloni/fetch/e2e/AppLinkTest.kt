@@ -213,16 +213,20 @@ class AppLinkTest {
         site.page("/authorize", "Authorize", button("location = '${ownedToo("/login")}'"), STYLE)
         site.page("/login", "Log in", button("location = '${site.url("/callback?code=1&state=2")}'"), STYLE)
         site.page("/callback", "Signed in", all(owned("/video")), STYLE)
-        fetch.open(site.page("/", "Signed out", button("location = '$authorize'"), STYLE))
-        tap()
-        fetch.awaitPage(authorize)
-        tap()
-        fetch.awaitPage(ownedToo("/login"))
-        tap()
-        fetch.awaitPage(site.url("/callback?code=1&state=2"))
-        assertNoAppOpened()
-        tap()
-        assertOpensTheApp(owned("/video"))
+        // Sites mostly have an address of their own that sends the user on.
+        site.serve("/sign-in") { redirect(authorize) }
+        for (start in listOf(authorize, "/sign-in")) {
+            fetch.open(site.page("/", "Signed out", button("location = '$start'"), STYLE))
+            tap()
+            fetch.awaitPage(authorize)
+            tap()
+            fetch.awaitPage(ownedToo("/login"))
+            tap()
+            fetch.awaitPage(site.url("/callback?code=1&state=2"))
+            assertNoAppOpened()
+            tap()
+            assertOpensTheApp(owned("/video"))
+        }
     }
 
     /** The user is in Fetch at a site that has an app, and signs in there with another. */

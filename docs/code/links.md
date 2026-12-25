@@ -58,5 +58,6 @@ tab.
 
 - Android shows Fetch only the apps that `:core:engine`'s manifest asks for in `<queries>`. Its `host="*"` is what brings in those that claim just their own domains.
 - `SignIn` (`gecko/SignIn.kt`) keeps a sign-in at another site in Fetch, whoever owns the addresses. It knows one by the parameters that OAuth, OpenID and SAML
-  requests carry, so a site with a way of its own is not recognized. It ends when the user goes on from a site it was for, or goes elsewhere themselves.
+  requests carry, so a site with a way of its own is not recognized. It ends when the user goes on from a site it was for, types an address or follows a
+  link from a page it did not lead through. It is not saved with the tab, so Android ending Fetch in the middle of one forgets it.
 - `AppLinkTest` covers this end to end, with the apps of `:linkapps`.
