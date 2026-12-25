@@ -162,7 +162,7 @@ class AdBlockerBannerTest {
         }
 
         compose.onNodeWithText("uBlock Origin").assertIsDisplayed()
-        compose.onNodeWithText("Version 1.77.4 · Blocks ads in private tabs too").assertIsDisplayed()
+        compose.onNodeWithText("Version 1.77.4 · Regular and private tabs").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertDoesNotExist()
 
         status = AdBlockerStatus.Installed("1.77.4", enabledInPrivate = false)
