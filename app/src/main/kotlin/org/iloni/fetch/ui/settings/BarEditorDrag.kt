@@ -27,8 +27,14 @@ internal enum class BarNotice {
     /** It has no room for another button. */
     Full,
 
+    /** The row the button is held over has none, though the other may. */
+    RowFull,
+
     /** The menu is the one button it cannot do without. */
     MenuStays,
+
+    /** The row under the address is not left empty. */
+    RowStays,
 }
 
 /**
@@ -64,8 +70,12 @@ internal class BarEditorState(
     val buttons: BarButtons get() = arranged ?: stored
 
     /** The most buttons there is room for. */
-    var capacity by mutableStateOf(form.capacity)
-    val isFull: Boolean get() = buttons.size >= capacity
+    var capacity by mutableStateOf(BarCapacity(form.capacity, form.lowerCapacity))
+    val isFull: Boolean get() =
+        with(buttons) {
+            besideAddress >= capacity.beside &&
+                below.orEmpty().size >= capacity.below
+        }
 
     /** Whether [buttons] waits for the repository to have it. */
     val isWriting: Boolean get() = arranged != null && held == null
@@ -168,6 +178,7 @@ internal class BarEditorState(
                 action,
                 center,
                 current,
+                lifted = before ?: stored,
                 capacity,
                 sizes,
                 reach = sizes.button / 2,
@@ -176,8 +187,8 @@ internal class BarEditorState(
         val refused =
             when (drop) {
                 is BarDrop.Placed -> null
-                is BarDrop.Full -> BarNotice.Full
-                is BarDrop.Stays -> BarNotice.MenuStays
+                is BarDrop.Full -> if (form.lowerCapacity > 0) BarNotice.RowFull else BarNotice.Full
+                is BarDrop.Stays -> if (drop.isLastOfItsRow) BarNotice.RowStays else BarNotice.MenuStays
             }
         if (refused != null && refused != notice) haptics?.reject()
         notice = refused
@@ -225,20 +236,30 @@ internal class BarEditorState(
             haptics?.reject()
             return false
         }
-        change(buttons.adding(action))
+        // Under the address if the bar has a row there with room, or else beside it.
+        change(buttons.adding(action).takeIf { it in capacity } ?: buttons.addingBeside(action))
         return true
     }
 
+    /** Whether [action] can be taken off the bar. */
+    fun canRemove(action: BarAction): Boolean = action.isRemovable && buttons.canLeaveRow(action)
+
     fun remove(action: BarAction) {
-        if (held == null && action.isRemovable && action in buttons) change(buttons.without(action))
+        if (held == null && action in buttons && canRemove(action)) change(buttons.without(action))
     }
+
+    /** The bar with [action] one place along it, or null at its end. */
+    fun moved(
+        action: BarAction,
+        step: Int,
+    ): BarButtons? = buttons.moved(action, step, capacity)
 
     /** Moves [action] one place along the bar. False at its end. */
     fun move(
         action: BarAction,
         step: Int,
     ): Boolean {
-        val next = buttons.takeIf { held == null }?.moved(action, step) ?: return false
+        val next = moved(action, step)?.takeIf { held == null } ?: return false
         change(next)
         return true
     }
