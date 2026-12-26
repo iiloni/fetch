@@ -11,11 +11,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
-import android.view.inputmethod.EditorInfo
 import androidx.annotation.OptIn
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
-import org.iloni.fetch.core.engine.KeyboardProbe
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.pageSideColor
@@ -24,6 +22,7 @@ import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.scrollToFocusedField
 import kotlin.math.abs
 import androidx.core.view.OnApplyWindowInsetsListener as KeyboardListener
 
@@ -96,14 +95,14 @@ internal class FetchGeckoView(
     /**
      * How many pixels of its own height the page has given up to the keyboard: the view is to be that much shorter
      * than without one. The engine adds them again to lay the page out, unless the page asks to be resized
-     * (`interactive-widget`). To be set before the view gets its new size ([askForField]).
+     * (`interactive-widget`). To be set before the view gets its new size ([scrollToFocusedField]).
      */
     var keyboardHeight = 0
         set(value) {
             if (field == value) return
             field = value
             tellKeyboardHeight()
-            if (value > 0) askForField()
+            if (value > 0 && hasFocus()) session?.scrollToFocusedField()
         }
 
     /** How tall the frame on screen is while it is from before the view changed its height ([keepFrameInPlace]), or 0. */
@@ -170,7 +169,6 @@ internal class FetchGeckoView(
         key: String,
         listener: KeyboardListener?,
     ) {
-        if (KeyboardProbe.mode == 0) return super.addWindowInsetsListener(key, listener)
         keyboardListener = listener
         tellKeyboardHeight()
     }
@@ -182,15 +180,6 @@ internal class FetchGeckoView(
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
                 .build()
         keyboardListener?.onApplyWindowInsets(this, insets)
-    }
-
-    /**
-     * Has the engine scroll the field being typed in into view at the view's next size. It does so by itself only if that comes within
-     * half a second of the field asking for the keyboard, which a keyboard may take longer to be up. It starts over
-     * whenever Android asks for a connection to the field, and nothing else comes of asking.
-     */
-    private fun askForField() {
-        if (hasFocus()) session?.textInput?.onCreateInputConnection(EditorInfo())
     }
 
     /**

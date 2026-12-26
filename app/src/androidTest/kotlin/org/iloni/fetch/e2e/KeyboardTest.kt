@@ -10,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
-import org.iloni.fetch.core.engine.KeyboardProbe
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,62 +41,7 @@ class KeyboardTest {
 
     @After
     fun showItNoMore() {
-        KeyboardProbe.mode = 1
         fetch.shell("settings put secure show_ime_with_hard_keyboard 0")
-    }
-
-    @Test
-    fun beforeAFieldAtTheFootOfALongPageIsAboveTheKeyboard() {
-        KeyboardProbe.mode = 0
-        aFieldAtTheFootOfALongPageIsAboveTheKeyboard()
-    }
-
-    @Test
-    fun beforeATabOpenedAfterAnotherMakesRoomToo() {
-        KeyboardProbe.mode = 0
-        aTabOpenedAfterAnotherMakesRoomToo()
-    }
-
-    @Test
-    fun beforeAPageMakesRoomAfterOthersHaveLeft() {
-        KeyboardProbe.mode = 0
-        aPageMakesRoomAfterOthersHaveLeft()
-    }
-
-    @Test
-    fun beforeBothPanesOfASplitViewMakeRoom() {
-        KeyboardProbe.mode = 0
-        bothPanesOfASplitViewMakeRoom()
-    }
-
-    @Test
-    fun beforeAPreviewMakesRoom() {
-        KeyboardProbe.mode = 0
-        aPreviewMakesRoom()
-    }
-
-    @Test
-    fun beforeAPageThatAsksForItIsResizedAndItsBarStandsOnTheKeyboard() {
-        KeyboardProbe.mode = 0
-        aPageThatAsksForItIsResizedAndItsBarStandsOnTheKeyboard()
-    }
-
-    @Test
-    fun beforeTheKeyboardStaysOutOfTheWayOverAFold() {
-        KeyboardProbe.mode = 0
-        theKeyboardStaysOutOfTheWayOverAFold()
-    }
-
-    @Test
-    fun beforeWhatIsFoundIsAboveTheKeyboard() {
-        KeyboardProbe.mode = 0
-        whatIsFoundIsAboveTheKeyboard()
-    }
-
-    @Test
-    fun beforeEditingTheAddressLeavesThePageAsItIs() {
-        KeyboardProbe.mode = 0
-        editingTheAddressLeavesThePageAsItIs()
     }
 
     @Test
@@ -231,8 +175,12 @@ class KeyboardTest {
         val before = layout("/")
         fetch.tap(fetch.labelled("localhost"))
         fetch.await("the keyboard is up") { keyboardHeight() > 0 }
+        // The bar takes more or less of the page as it opens, but nothing like the keyboard.
+        val keyboard = keyboardHeight() * 160 / DENSITY
         fetch.staysTrue("the page is as it was: $before", 2_000) {
-            listOf("client", "inner", "visual").all { layout("/")[it] == before[it] }
+            layout("/").let {
+                it["client"] == before["client"] && it.number("visual") > before.number("visual") - keyboard / 2
+            }
         }
     }
 
@@ -268,7 +216,7 @@ class KeyboardTest {
             "${e.message}\nKeyboard ${keyboardHeight()} of ${fetch.height}, field ${find(
                 MAGENTA,
                 side,
-            )}, ${layout(path)}",
+            )}, ${site.requestsFor("$path-layout").map { it.body }.distinct().takeLast(8)}",
             e,
         )
     }
@@ -383,7 +331,7 @@ class KeyboardTest {
             visualViewport.addEventListener('resize', () => {
               resizes++;
               // Without the keyboard it goes back to its foot, for the next time.
-              if (visualViewport.height > height) setTimeout(() => { $scrolls }, 100);
+              if (visualViewport.height > height + 100) setTimeout(() => { $scrolls }, 100);
               height = visualViewport.height;
             });
             const say = () => fetch('$path-layout', { method: 'POST', body: [

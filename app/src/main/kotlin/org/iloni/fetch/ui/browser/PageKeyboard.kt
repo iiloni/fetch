@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import org.iloni.fetch.core.engine.KeyboardProbe
 
 /**
  * How many pixels at the window's foot the keyboard takes from the pages. It changes once as the keyboard comes, when it
@@ -25,13 +24,7 @@ internal fun rememberKeyboardHeight(): State<Int> {
     val from = WindowInsets.imeAnimationSource
     val to = WindowInsets.imeAnimationTarget
     return remember(from, to, density) {
-        derivedStateOf {
-            when (KeyboardProbe.mode) {
-                0 -> 0
-                1 -> minOf(from.getBottom(density), to.getBottom(density))
-                else -> to.getBottom(density)
-            }
-        }
+        derivedStateOf { minOf(from.getBottom(density), to.getBottom(density)) }
     }
 }
 

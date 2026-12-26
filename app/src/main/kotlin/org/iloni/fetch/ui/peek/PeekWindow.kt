@@ -102,7 +102,6 @@ import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
-import org.iloni.fetch.core.engine.KeyboardProbe
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.BackPreview
@@ -414,7 +413,7 @@ private fun PeekContent(
         // The page is laid out once as the keyboard comes and once as it goes, while the controls ride on it.
         val room = density.floatingWindowPlan(screenSize, clearArea(size, rememberKeyboardHeight().value))
         val without = density.floatingWindowPlan(screenSize, clearArea(size, 0))
-        val plan = if (KeyboardProbe.mode == 0) controls else controls.copy(window = room.window)
+        val plan = controls.copy(window = room.window)
         SideEffect {
             window.motion = motion
             window.rest = plan.window
