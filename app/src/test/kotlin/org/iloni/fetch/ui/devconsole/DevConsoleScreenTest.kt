@@ -463,8 +463,7 @@ class DevConsoleScreenTest {
         assertOpen()
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertDoesNotExist()
 
-        tap(DEV_CONSOLE_PARK_TAG)
-        settle()
+        park()
         assertParked()
         assertEquals(between, bounds(SPLIT_DIVIDER_TAG))
     }
