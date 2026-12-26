@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
-import org.iloni.fetch.core.design.FetchShade
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.design.fetchGlassThick
@@ -70,8 +69,8 @@ internal val ScreenEdge.inner: Alignment
  * fades while not [shown].
  *
  * It goes on under a bar or cutout there, out to the edge, with its content clear of them. At a side it keeps the system's
- * Back gesture off its own few dp, as that starts where it is pulled from. At the top the status bar's icons can lie on it,
- * so there it is [dark][isDark] under light ones and light under dark ones, whatever the theme.
+ * Back gesture off its own few dp, as that starts where it is pulled from. Without [glass] it lies on something that has it,
+ * as at the top on the [ParkShelf].
  */
 @Composable
 internal fun ParkHandle(
@@ -82,7 +81,7 @@ internal fun ParkHandle(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     swipeModifier: Modifier = Modifier,
-    isDark: Boolean = FetchTheme.colors.isDark,
+    glass: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val sight by animateFloatAsState(if (shown) 1f else 0f, FetchTheme.motion.quick(), label = "parkHandle")
@@ -145,34 +144,32 @@ internal fun ParkHandle(
                 }
             }
         val covered = inset + BLEED
-        FetchShade(isDark) {
-            Box(
-                Modifier
-                    // On under the window, which is still fading in as the first of it comes over the screen's edge.
-                    .offset { edge.toward(BLEED.toPx() * edge.outward).round() }
-                    .then(
-                        if (edge.isSide) {
-                            Modifier.width(PARK_HANDLE_DEPTH + covered).fillMaxHeight()
-                        } else {
-                            Modifier.height(PARK_HANDLE_DEPTH + covered).widthIn(min = LENGTH)
-                        },
-                    ).fetchGlassFade { sight * park.handleOut }
-                    .fetchGlassThick(FetchTheme.glass, shape)
-                    .absolutePadding(
-                        left = if (edge == ScreenEdge.Left) covered else 0.dp,
-                        top = if (edge == ScreenEdge.Top) covered else 0.dp,
-                        right = if (edge == ScreenEdge.Right) covered else 0.dp,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) { HandleParts(edge, content) }
-        }
+        Box(
+            Modifier
+                // On under the window, which is still fading in as the first of it comes over the screen's edge.
+                .offset { edge.toward(BLEED.toPx() * edge.outward).round() }
+                .then(
+                    if (edge.isSide) {
+                        Modifier.width(PARK_HANDLE_DEPTH + covered).fillMaxHeight()
+                    } else {
+                        Modifier.height(PARK_HANDLE_DEPTH + covered).widthIn(min = LENGTH)
+                    },
+                ).fetchGlassFade { sight * park.handleOut }
+                .then(if (glass) Modifier.fetchGlassThick(FetchTheme.glass, shape) else Modifier)
+                .absolutePadding(
+                    left = if (edge == ScreenEdge.Left) covered else 0.dp,
+                    top = if (edge == ScreenEdge.Top) covered else 0.dp,
+                    right = if (edge == ScreenEdge.Right) covered else 0.dp,
+                ),
+            contentAlignment = Alignment.Center,
+        ) { HandleParts(edge, content) }
     }
 }
 
 /** How much the system's bars and cutouts cover at an [edge]. They count while hidden too, so that it stays as it is while it fades. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun edgeInset(edge: ScreenEdge): Dp {
+internal fun edgeInset(edge: ScreenEdge): Dp {
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     val direction = LocalLayoutDirection.current
     return with(LocalDensity.current) {

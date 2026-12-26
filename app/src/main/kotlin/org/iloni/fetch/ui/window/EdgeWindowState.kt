@@ -48,6 +48,22 @@ internal class EdgeWindowState(
     var isAside by mutableStateOf(false)
         internal set
 
+    /**
+     * How much of its glass over the status bar has come down there, from 0 to 1 ([ParkShelf]): it does while the window's top
+     * goes up over the bar, so that the icons have the one or the other under them.
+     */
+    val shelf: Float
+        get() =
+            when {
+                edge.isSide -> 0f
+                park.drawnOut == 1f -> 1f
+                rest.top <= 0f -> 0f
+                else -> (-park.offset.y / rest.top).coerceIn(0f, 1f)
+            }
+
+    /** Whether the status bar's icons lie on its glass rather than on the page. */
+    val isUnderStatusBar: Boolean get() = presence.targetState && shelf >= HALF
+
     /** Whether its handle hangs from the top of the screen, down to [PARK_HANDLE_DEPTH] below the status bar. */
     val isParkedAtTop: Boolean get() = edge == ScreenEdge.Top && park.parked && presence.targetState
 
@@ -153,6 +169,8 @@ internal class EdgeWindowState(
     }
 
     companion object {
+        private const val HALF = 0.5f
+
         /** How much of its way out a whole Back gesture takes it, short of going through. */
         const val BACK_LEAN = 0.4f
     }

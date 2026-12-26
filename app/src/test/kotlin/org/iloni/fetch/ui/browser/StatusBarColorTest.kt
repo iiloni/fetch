@@ -3,12 +3,21 @@ package org.iloni.fetch.ui.browser
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -20,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
@@ -28,8 +38,13 @@ import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_CLOSE_TAG
+import org.iloni.fetch.ui.devconsole.MENU_DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
+import org.iloni.fetch.ui.window.PARK_SHELF_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +74,7 @@ class StatusBarColorTest {
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository()
     private lateinit var host: View
+    private var covered by mutableStateOf(false)
 
     @After
     fun stopController() {
@@ -239,7 +255,119 @@ class StatusBarColorTest {
         assertTrue("the light theme's icons over the new tab page", darkStatusIcons())
     }
 
+    /** Its glass is the theme's, so the page has no say in the icons on it. */
+    @Test
+    fun aDevConsoleParkedThereHasTheIconsSuitItselfAndGivesThemBack() {
+        settings.current.value = BrowserSettings(developerMode = true, devConsoleEnabled = true)
+        engine.devConsole.setEnabled(true)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        assertTrue("the page's, under an open one", darkStatusIcons())
+        parkTheConsole()
+        assertFalse("dark icons on dark glass", darkStatusIcons())
+
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        settle()
+        compose.onNodeWithTag(PARK_SHELF_TAG).assertDoesNotExist()
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        giveTheWindowAStatusBar()
+        settle()
+        assertFalse(darkStatusIcons())
+
+        tap(PARK_HANDLE_TAG)
+        compose.onNodeWithTag(PARK_SHELF_TAG).assertDoesNotExist()
+        assertTrue("the page's again", darkStatusIcons())
+    }
+
+    @Test
+    fun theParkedConsolesGlassStaysThroughWhatLeavesTheStatusBarInSight() {
+        settings.current.value = BrowserSettings(developerMode = true, devConsoleEnabled = true)
+        engine.devConsole.setEnabled(true)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        parkTheConsole()
+
+        fun assertStrip(
+            isThere: Boolean,
+            where: String,
+        ) {
+            settle()
+            val strips = compose.onAllNodesWithTag(PARK_SHELF_TAG).fetchSemanticsNodes().size
+            assertEquals(where, if (isThere) 1 else 0, strips)
+            assertFalse("light icons $where", darkStatusIcons())
+        }
+        assertStrip(true, "over a page")
+        scrollTo(400, 900, 1_600)
+        assertStrip(true, "over a page scrolled down, with the bar small")
+        scrollTo(900, 400, 0)
+        tap(MENU_BUTTON_TAG)
+        assertStrip(true, "beside the menu")
+        tap(MENU_BOOKMARKS_TAG)
+        assertStrip(true, "over a sheet")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { covered = true }
+        assertStrip(false, "under Settings")
+        compose.runOnIdle { covered = false }
+        assertStrip(true, "back from Settings")
+        val first = checkNotNull(controller.tabs.value.activeTabId)
+        compose.runOnIdle { controller.openTab() }
+        assertStrip(true, "over the new tab page")
+        load(color = LIGHT)
+        compose.runOnIdle { controller.openInSplit(first, SplitSlot.First) }
+        assertStrip(true, "over split view")
+    }
+
+    /** The strip has an edge of its own, which the page's fade under it would double. */
+    @Test
+    fun thePagesFadeBelowTheStatusBarGoesWithTheParkedConsoleAndComesBackAfterIt() {
+        fun below(): Float {
+            compose.runOnUiThread { host.invalidate() }
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            val density = compose.density.density
+            return pixels[(4 * density).toInt(), ((STATUS_BAR.value + 2) * density).toInt()].luminance()
+        }
+        settings.current.value = BrowserSettings(developerMode = true, devConsoleEnabled = true)
+        engine.devConsole.setEnabled(true)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        // Down and a little up again, which has the bar whole.
+        scrollTo(400, 1_600, 900, 400)
+        val faded = below()
+        assertTrue("$faded", faded > 0.3f)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        parkTheConsole()
+        assertTrue("${below()}", below() < 0.05f)
+
+        // What needs its place has it fade away there, still parked.
+        compose.runOnIdle { covered = true }
+        settle()
+        compose.runOnIdle { covered = false }
+        settle()
+        assertTrue("${below()}", below() < 0.05f)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        tap(DEV_CONSOLE_CLOSE_TAG)
+        assertEquals(faded, below(), 0.01f)
+    }
+
+    private fun parkTheConsole() {
+        compose.onNodeWithContentDescription("Dev console options").performClick()
+        compose.onNodeWithText("Park at the edge").performClick()
+        settle()
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag).performClick()
+        settle()
+    }
+
     private fun show(darkTheme: Boolean = false) {
+        val library = fakeLibrary()
         compose.setContent {
             FetchTheme(darkTheme = darkTheme) {
                 BrowserScreen(
@@ -247,7 +375,8 @@ class StatusBarColorTest {
                     settings = settings,
                     window = PHONE,
                     shortcuts = FakeShortcutRepository(),
-                    library = fakeLibrary(),
+                    library = library,
+                    covered = covered,
                 )
             }
         }

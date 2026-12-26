@@ -191,7 +191,8 @@ fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
 continues without a seam, blurred by 32 dp so text and pictures become color alone, and
-feathered out over the first 12 dp of the page so there is no hard line. The theme does not tint
+feathered out over the first 12 dp of the page so there is no hard line. Under the parked dev console's glass, which
+has an edge of its own there, the feather draws back as that comes down. The theme does not tint
 it: under `glassTint`, a dark theme laid brown bands over a white page. Instead the page's own
 background veils it at 80%: bare, a bold button nearing the top poured its color down the status
 bar, mirrored, against the scroll. That background is read from the sides of the top 32 dp of
@@ -353,6 +354,11 @@ live one, recorded once more for the hero, since the 480 px picture shows its si
 picture takes over as it lands. A `SurfaceView` cannot be recorded, and shows the picture throughout. The first
 frame of a drag has only the card the page goes to; the others follow two a frame, while the page still hides them. The page
 starts to move when that is laid out, and catches up with the finger on `quick` rather than jumping to it.
+The two pages of a split view are held as one: only the page under the finger is held by its point, and the other keeps its side and its
+gap at the same scale. Each held by the finger on its own, they would drift apart or run into each other, as their shapes change by different
+amounts on the way to their cards. There the grid never zooms, as it has no one page to zoom out of.
+Of two tabs far apart only one has its card in sight. The other's page heads for its own card all the same, whose place the grid's plan has,
+but only as far as the screen's edge: with a long list to cross at the same time it would be gone in a frame.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp

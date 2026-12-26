@@ -477,15 +477,24 @@ private fun Grip(
     }
 }
 
+/** The handle at rest, around [at], for what stands in for it. */
+internal fun DrawScope.drawSplitHandle(
+    color: Color,
+    axis: SplitAxis,
+    at: Offset,
+    alpha: Float,
+) = drawHandle(color, axis.sizeOf(HANDLE_LENGTH, HANDLE_DEPTH), alpha, at)
+
 private fun DrawScope.drawHandle(
     color: Color,
     handle: DpSize,
     alpha: Float = 1f,
+    at: Offset = center,
 ) {
     val drawn = handle.toSize()
     drawRoundRect(
         color = color,
-        topLeft = Offset((size.width - drawn.width) / 2, (size.height - drawn.height) / 2),
+        topLeft = at - Offset(drawn.width / 2, drawn.height / 2),
         size = drawn,
         cornerRadius = CornerRadius(drawn.minDimension / 2),
         alpha = alpha,

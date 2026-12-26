@@ -16,7 +16,6 @@ Decision: ADR 0002, which has the reasons, the measures and what was tried and d
 - `fetchGlass`, `fetchGlassThick` and `fetchGlassSource` are Haze glass, with tint and solid fallbacks. The glass casts `softShadow`, blurred onto the canvas so that it fades out
   rather than stopping in a line. Each ends in a layout step of its own, so a container's changing layers never strand its
   drawing.
-- `FetchShade` has what is in it on dark or light glass whatever the theme, for what lies under something with a shade of its own.
 - `fetchSiteWash` is the open site's wash over the glass, through `LocalFetchGlassWash`. It is read only while drawing, so no Haze style is rebuilt.
 - `fetchGlassEdge` is the feathered glass that Fetch's own screens scroll under.
 - `fetchPageBottomEdge` is the bottom of a web page blurred in its own colors.

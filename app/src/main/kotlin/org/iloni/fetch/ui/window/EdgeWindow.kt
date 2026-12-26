@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -39,6 +41,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -65,8 +68,8 @@ import kotlin.math.roundToInt
  * keyboard. At a side its inner edge resizes it; at the top its [content] has an [EdgeWindowGrip] at its foot.
  *
  * The handle keeps out of the way while not [handleShown], and [handleShift] along a side from the middle, for another
- * that is there. At the top it hangs from the middle of the screen's edge, under the status bar, and is [dark or not][isHandleDark]
- * to suit the icons there. The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
+ * that is there. At the top it hangs from the middle of the status bar, which has the window's glass meanwhile ([ParkShelf]).
+ * The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
  */
 @Composable
 internal fun EdgeWindow(
@@ -79,7 +82,6 @@ internal fun EdgeWindow(
     modifier: Modifier = Modifier,
     handleShown: Boolean = true,
     handleShift: Dp = 0.dp,
-    isHandleDark: Boolean = FetchTheme.colors.isDark,
     content: @Composable () -> Unit,
 ) {
     val motion = FetchTheme.motion
@@ -88,6 +90,11 @@ internal fun EdgeWindow(
     val away =
         with(LocalDensity.current) { edge.toward(TRAVEL.toPx() * edge.outward).round() }
     val screen = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val statusBar = with(density) { edgeInset(ScreenEdge.Top).toPx() }
+    val isJoined by remember(state, statusBar, density) {
+        derivedStateOf { !state.edge.isSide && state.isShelfJoined(statusBar, density) }
+    }
     AnimatedVisibility(
         visibleState = state.presence,
         modifier = modifier.fillMaxSize(),
@@ -98,7 +105,19 @@ internal fun EdgeWindow(
             fadeOut(motion.quick()) +
                 if (motion.reducedMotion) ExitTransition.None else slideOut(motion.sheet()) { away },
     ) {
+        val slide = remember(edge, density) { SlideAway(with(density) { SLIDE_AWAY.toPx() }) }
+        var handleWidth by remember { mutableIntStateOf(0) }
         Box(Modifier.fillMaxSize().parkingRoom(park)) {
+            if (!edge.isSide) {
+                ParkShelf(
+                    state,
+                    statusBar,
+                    handleWidth,
+                    shown = !state.isAside,
+                    slid = { slide.by },
+                    alpha = { slide.alpha },
+                )
+            }
             Box(Modifier.standingAt(state, sizing, barRoom).movedBy(park)) {
                 ParkHandle(
                     title = title,
@@ -109,6 +128,7 @@ internal fun EdgeWindow(
                     modifier =
                         Modifier
                             .align(edge.inner)
+                            .onSizeChanged { handleWidth = it.width }
                             .then(
                                 if (edge.isSide) {
                                     Modifier.offset(y = handleShift)
@@ -118,8 +138,8 @@ internal fun EdgeWindow(
                                     }
                                 },
                             ),
-                    swipeModifier = Modifier.slidesAway(edge, onClose),
-                    isDark = isHandleDark,
+                    swipeModifier = Modifier.slidesAway(slide, edge, onClose),
+                    glass = !isJoined,
                     content = handle,
                 )
                 Box(Modifier.fillMaxSize().parkedAway(park.parked).fetchGlassFade { park.alpha }) { content() }
@@ -221,9 +241,19 @@ private fun Modifier.standingAt(
     }
 }
 
+/** How far a handle has been swiped along its edge, of the way that has it let go of. */
+private class SlideAway(
+    private val far: Float,
+) {
+    var by by mutableFloatStateOf(0f)
+    val isFar: Boolean get() = abs(by) >= far
+    val alpha: Float get() = (1f - abs(by) / (far * 3)).coerceIn(0f, 1f)
+}
+
 /** Lets a parked window's handle be swiped along the [edge] it is at, which closes the window. */
 @Composable
 private fun Modifier.slidesAway(
+    slide: SlideAway,
     edge: ScreenEdge,
     onClose: () -> Unit,
 ): Modifier {
@@ -231,23 +261,21 @@ private fun Modifier.slidesAway(
     val motion = FetchTheme.motion
     val density = LocalDensity.current
     val close by rememberUpdatedState(onClose)
-    var slid by remember(edge) { mutableFloatStateOf(0f) }
-    val far = with(density) { SLIDE_AWAY.toPx() }
     val fast = with(density) { SLIDE_VELOCITY.toPx() }
     return this
         .graphicsLayer {
-            if (edge.isSide) translationY = slid else translationX = slid
-            alpha = (1f - abs(slid) / (far * 3)).coerceIn(0f, 1f)
+            if (edge.isSide) translationY = slide.by else translationX = slide.by
+            alpha = slide.alpha
         }.draggable(
-            state = rememberDraggableState { slid += it },
+            state = rememberDraggableState { slide.by += it },
             orientation = if (edge.isSide) Orientation.Vertical else Orientation.Horizontal,
             onDragStopped = { velocity ->
-                if (abs(slid) >= far || abs(velocity) >= fast) {
+                if (slide.isFar || abs(velocity) >= fast) {
                     haptics.pillSnap()
                     close()
                 } else {
-                    animate(slid, 0f, animationSpec = motion.quick()) { value, _ ->
-                        slid = value
+                    animate(slide.by, 0f, animationSpec = motion.quick()) { value, _ ->
+                        slide.by = value
                     }
                 }
             },
