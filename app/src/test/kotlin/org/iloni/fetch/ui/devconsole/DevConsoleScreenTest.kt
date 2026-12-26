@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,9 +47,12 @@ import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.ConsoleLevel
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EvalResult
+import org.iloni.fetch.core.engine.HttpHeader
+import org.iloni.fetch.core.engine.NetworkEntry
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -65,6 +69,7 @@ import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.MENU_BOOKMARKS_TAG
 import org.iloni.fetch.ui.browser.MENU_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.iloni.fetch.ui.window.ScreenEdge
@@ -639,6 +644,134 @@ class DevConsoleScreenTest {
         tap(MENU_BUTTON_TAG)
         compose.onNodeWithTag(MENU_DEV_CONSOLE_TAG).assertIsNotEnabled()
         back()
+    }
+
+    private fun ask(vararg entries: NetworkEntry) {
+        compose.runOnIdle { bridge.tell(DevConsoleEvent.Requested(entries.toList())) }
+        settle()
+    }
+
+    private fun showNetwork(geometry: WindowGeometry = PHONE) {
+        showOpen(geometry)
+        compose.onNodeWithText("Network").performClick()
+        settle()
+    }
+
+    private fun copied(item: String): String {
+        compose.onNodeWithContentDescription("Copy").performClick()
+        compose.onNodeWithText(item).performClick()
+        settle()
+        return compose.runOnIdle {
+            val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+            clip.getItemAt(0).text.toString()
+        }
+    }
+
+    @Test
+    fun eachTabHasItsOwnListAndBothListen() {
+        showNetwork()
+        compose.onNodeWithText("Network").assertIsSelected()
+        compose.onNodeWithText("No requests yet").assertIsDisplayed()
+        log("meanwhile")
+        ask(request("a", "https://api.example/items?page=2", code = 200))
+        compose.onNodeWithText("GET /items?page=2").assertIsDisplayed()
+        compose.onNodeWithText("1 request").assertIsDisplayed()
+        compose.onNodeWithText("Console").performClick()
+        compose.onNodeWithText("meanwhile").assertIsDisplayed()
+        compose.onNodeWithText("GET /items?page=2").assertDoesNotExist()
+
+        compose.onNodeWithText("Network").performClick()
+        compose.runOnIdle { window = INNER }
+        settle()
+        compose.onNodeWithText("GET /items?page=2").assertIsDisplayed()
+    }
+
+    @Test
+    fun requestsAreFilteredAndSearched() {
+        showNetwork(INNER)
+        ask(
+            request("a", "https://api.example/good", code = 200),
+            request("b", "https://api.example/missing", code = 404),
+        )
+        compose.onNodeWithText("Errors 1").performClick()
+        compose.onNodeWithText("GET /good").assertDoesNotExist()
+        compose.onNodeWithText("GET /missing").assertIsDisplayed()
+        compose.onNodeWithText("1 of 2 requests").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithContentDescription("Search addresses").performClick()
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("good")
+        settle()
+        compose.onNodeWithText("GET /missing").assertDoesNotExist()
+        compose.onNodeWithText("GET /good").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRequestOpensWithAllThatIsKnownOfIt() {
+        showNetwork(INNER)
+        bridge.bodies["a"] = CapturedText("{\"name\":\"ada\"}", isCut = true)
+        ask(
+            request("a", "https://api.example/save", code = 201).copy(
+                method = "POST",
+                statusLine = "HTTP/2 201 Created",
+                payload = CapturedText("sent=1"),
+                requestHeaders = listOf(HttpHeader("Cookie", "s=1")),
+                responseHeaders = listOf(HttpHeader("X-Turned", "\u202Eback")),
+                hasResponseBody = true,
+            ),
+        )
+        compose.onNodeWithText("POST /save").performClick()
+        settle()
+        compose.onNodeWithText("HTTP/2 201 Created", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Headers").performClick()
+        compose.onNodeWithText("X-Turned: <U+202E>back").assertIsDisplayed()
+        compose.onNodeWithText("Cookie: s=1").assertIsDisplayed()
+        compose.onNodeWithText("Payload").performClick()
+        compose.onNodeWithText("sent=1").assertIsDisplayed()
+        compose.onNodeWithText("Response").performClick()
+        compose.onNodeWithText("  \"name\": \"ada\"").assertIsDisplayed()
+        compose.onNodeWithText("Cut short", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Show as sent").performClick()
+        compose.onNodeWithText("{\"name\":\"ada\"}").assertIsDisplayed()
+
+        assertEquals("https://api.example/save", copied("Copy URL"))
+        assertEquals("{\"name\":\"ada\"}", copied("Copy response"))
+        assertTrue(copied("Copy as cURL").startsWith("curl 'https://api.example/save'"))
+    }
+
+    @Test
+    fun backClosesARequestThenTheSearchThenParks() {
+        showNetwork()
+        ask(request("a", code = 200))
+        compose.onNodeWithContentDescription("Search addresses").performClick()
+        compose.onNodeWithTag(DEV_CONSOLE_REQUEST_TAG).performClick()
+        settle()
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertIsDisplayed()
+        back()
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close search").assertIsDisplayed()
+        back()
+        compose.onNodeWithContentDescription("Close search").assertDoesNotExist()
+        assertOpen()
+        back()
+        assertParked()
+    }
+
+    @Test
+    fun theListOfRequestsIsWhereItWasAfterOneOfThem() {
+        showNetwork()
+        ask(*Array(100) { request("r$it", startedAt = it.toLong(), code = 200) })
+        compose.onNodeWithText("GET /r99").assertIsDisplayed()
+        compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).performTouchInput { swipeDown() }
+        settle()
+        val before = compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).topRow()
+        compose.onAllNodesWithTag(DEV_CONSOLE_REQUEST_TAG)[1].performClick()
+        settle()
+        back()
+        settle()
+        assertEquals(before, compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).topRow())
+        compose.onNodeWithContentDescription("Go to the newest request").performClick()
+        settle()
+        compose.onNodeWithText("GET /r99").assertIsDisplayed()
     }
 
     private companion object {

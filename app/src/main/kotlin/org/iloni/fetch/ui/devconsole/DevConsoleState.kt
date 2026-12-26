@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -16,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.iloni.fetch.R
 import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EngineSession
@@ -25,6 +27,14 @@ import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ScreenEdge
+
+/** What the console can show of a page, in the order it is offered. */
+internal enum class DevConsoleTab(
+    @param:StringRes val label: Int,
+) {
+    Console(R.string.devconsole_tab_console),
+    Network(R.string.devconsole_tab_network),
+}
 
 /** How the console stands with the page. */
 internal enum class DevConsoleStatus {
@@ -39,7 +49,7 @@ internal enum class DevConsoleStatus {
  * The dev console: whether it is open or parked, and what it has of the page in front, which it looks at only
  * meanwhile. It goes with the active tab, and takes nothing along from one to the next.
  *
- * Each of its tabs keeps what it shows by itself, such as the [console]'s log, and [hear] hands the engine's events to
+ * Each of its tabs keeps what it shows by itself, the [console] and the [network], and [hear] hands the engine's events to
  * them. All of it is in memory alone.
  */
 @Stable
@@ -48,6 +58,7 @@ internal class DevConsoleState(
     isOpen: Boolean = false,
     isParked: Boolean = false,
     isAcross: Boolean = false,
+    tab: DevConsoleTab = DevConsoleTab.Console,
 ) {
     var isOpen by mutableStateOf(isOpen)
         private set
@@ -57,6 +68,9 @@ internal class DevConsoleState(
     /** Moved to the other side than the one it opens at. */
     var isAcross by mutableStateOf(isAcross)
         internal set
+
+    /** Which of its tabs is showing. All of them go on listening. */
+    var tab by mutableStateOf(tab)
     var status by mutableStateOf(DevConsoleStatus.Connecting)
         private set
 
@@ -66,6 +80,10 @@ internal class DevConsoleState(
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
     val console = ConsoleLog { changes.trySend(Unit) }
+    val network = NetworkLog { changes.trySend(Unit) }
+
+    /** Keeps what is there when another page takes the place of this one, in every tab. */
+    var isPreserved: Boolean by console::isPreserved
 
     /** What it looks at, another one each time it turns to a page: an answer for the last has no place in the next. */
     private var target: Target? = null
@@ -90,8 +108,22 @@ internal class DevConsoleState(
     fun backStep(): BackStep? =
         when {
             !isInFront -> null
-            console.isSearching -> BackStep(innerBack) { console.endSearch() }
+            hasInnerStep -> BackStep(innerBack, ::closeInner)
             else -> BackStep(windowBack) { window?.parkFrom(windowBack) }
+        }
+
+    /** Whether there is something to close in the [tab] that is showing, which [closeInner] does. */
+    private val hasInnerStep: Boolean
+        get() =
+            when (tab) {
+                DevConsoleTab.Console -> console.isSearching
+                DevConsoleTab.Network -> network.opened != null || network.isSearching
+            }
+
+    private fun closeInner() =
+        when (tab) {
+            DevConsoleTab.Console -> console.endSearch()
+            DevConsoleTab.Network -> if (network.opened != null) network.closeOpened() else network.endSearch()
         }
 
     fun open() {
@@ -132,6 +164,7 @@ internal class DevConsoleState(
             if (hasAttached) break
             delay(wait)
         }
+        network.loseTrack()
         status = DevConsoleStatus.Ended
     }
 
@@ -144,19 +177,20 @@ internal class DevConsoleState(
             DevConsoleEvent.Interrupted -> {
                 status = DevConsoleStatus.Connecting
                 console.note(ConsoleItem.Note.Kind.ProcessEnded)
+                network.loseTrack()
             }
 
             is DevConsoleEvent.Navigated -> {
                 console.navigated(event.url)
+                network.navigated(event.url, event.documentRequestId, isPreserved)
             }
 
             is DevConsoleEvent.Logged -> {
                 console.log(event.entries, event.dropped)
             }
 
-            // For a tab that shows them.
             is DevConsoleEvent.Requested -> {
-                Unit
+                network.requested(event.entries)
             }
         }
     }
@@ -177,10 +211,18 @@ internal class DevConsoleState(
         }
     }
 
+    /** Has what came back for the request with this [id], which the user opened. */
+    suspend fun readBody(id: String) {
+        val target = target ?: return
+        val body = bridge.readResponseBody(id)
+        if (this.target === target) network.answered(id, body)
+    }
+
     /** Shows what has come, a few times a second at most. */
     suspend fun publishChanges() {
         for (change in changes) {
             console.publish()
+            network.publish()
             delay(PUBLISH_EVERY_MS)
         }
     }
@@ -189,14 +231,23 @@ internal class DevConsoleState(
     fun forget() {
         target = null
         wipe()
-        console.forgetTyping()
+        forgetTyping()
         console.filter = ConsoleFilter.All
+        network.filter = NetworkFilter.All
+    }
+
+    /** Forgets what the user typed. */
+    fun forgetTyping() {
+        console.forgetTyping()
+        network.endSearch()
     }
 
     /** At once: what was one tab's is not to be seen in another. */
     private fun wipe() {
         console.clear()
         console.publish()
+        network.clear()
+        network.publish()
     }
 
     private class Target(
@@ -208,9 +259,17 @@ internal class DevConsoleState(
         const val PUBLISH_EVERY_MS = 100L
 
         fun saver(bridge: DevConsoleBridge) =
-            listSaver<DevConsoleState, Boolean>(
-                save = { listOf(it.isOpen, it.isParked, it.isAcross) },
-                restore = { (isOpen, isParked, isAcross) -> DevConsoleState(bridge, isOpen, isParked, isAcross) },
+            listSaver<DevConsoleState, Any>(
+                save = { listOf(it.isOpen, it.isParked, it.isAcross, it.tab.name) },
+                restore = { (isOpen, isParked, isAcross, tab) ->
+                    DevConsoleState(
+                        bridge = bridge,
+                        isOpen = isOpen as Boolean,
+                        isParked = isParked as Boolean,
+                        isAcross = isAcross as Boolean,
+                        tab = DevConsoleTab.entries.firstOrNull { it.name == tab } ?: DevConsoleTab.Console,
+                    )
+                },
             )
     }
 }
@@ -232,7 +291,7 @@ internal fun rememberDevConsole(
     state.innerBack = rememberBackPreview()
     val runs = isOn == true && state.isOpen
     LaunchedEffect(state, isOn) { if (isOn == false) state.close() }
-    LaunchedEffect(state, isPrivate) { state.console.forgetTyping() }
+    LaunchedEffect(state, isPrivate) { state.forgetTyping() }
     LaunchedEffect(state, runs, session, state.attempt) {
         if (runs) {
             state.follow(session)

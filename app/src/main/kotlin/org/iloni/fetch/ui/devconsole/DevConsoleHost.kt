@@ -1,7 +1,9 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,9 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,14 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +77,7 @@ import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.edge
+import org.iloni.fetch.ui.window.keepsSidewaysDrags
 import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
@@ -251,7 +262,7 @@ private fun ErrorCount(count: Int) {
     )
 }
 
-/** What is in the window: its header, and below it the Console. */
+/** What is in the window: its header, and below it the tab that is chosen there. */
 @Composable
 private fun DevConsolePanel(
     state: DevConsoleState,
@@ -277,7 +288,10 @@ private fun DevConsolePanel(
             page = page,
             modifier = if (isSide) Modifier else Modifier.parksWhenPushed(window.park),
         )
-        ConsoleTab(state, window, page, Modifier.weight(1f))
+        when (state.tab) {
+            DevConsoleTab.Console -> ConsoleTab(state, window, page, Modifier.weight(1f))
+            DevConsoleTab.Network -> NetworkTab(state, window, page, Modifier.weight(1f))
+        }
     }
 }
 
@@ -289,8 +303,6 @@ private fun DevConsoleHeader(
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
-    val type = FetchTheme.typography
-    val colors = FetchTheme.colors
     val park = stringResource(R.string.library_park)
     Row(
         modifier
@@ -299,20 +311,26 @@ private fun DevConsoleHeader(
             .padding(start = spacing.lg, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).offersParking(park).semantics(mergeDescendants = true) { heading() }) {
-            Text(stringResource(R.string.devconsole_title), style = type.label, color = colors.content, maxLines = 1)
-            page.host?.let {
-                Text(
-                    text = visibleText(it),
-                    style = type.caption,
-                    color = colors.contentMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        Box(Modifier.weight(1f)) {
+            DevConsoleTabs(state)
+            // Over the tabs, each of which is as high as a finger needs and has its name below this.
+            Text(
+                text = page.host?.let(::visibleText) ?: stringResource(R.string.devconsole_title),
+                style = FetchTheme.typography.caption,
+                color = FetchTheme.colors.contentMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = HOST_TOP).offersParking(park).semantics { heading() },
+            )
         }
         val items =
             listOfNotNull(
+                MenuItem(
+                    label = stringResource(R.string.devconsole_preserve),
+                    icon = FetchIcons.Pin,
+                    onClick = { state.isPreserved = !state.isPreserved },
+                    checked = state.isPreserved,
+                ),
                 MenuItem(
                     stringResource(R.string.devconsole_reload),
                     FetchIcons.Refresh,
@@ -325,8 +343,13 @@ private fun DevConsoleHeader(
                     { state.isAcross = !state.isAcross },
                 ).takeIf { window.edge.isSide },
             )
+        val ofTab =
+            when (state.tab) {
+                DevConsoleTab.Console -> consoleMenuItems(state.console, page)
+                DevConsoleTab.Network -> networkMenuItems(state.network)
+            }
         LibraryMenuButton(
-            consoleMenuItems(state.console, page) + items,
+            ofTab + items,
             contentDescription = stringResource(R.string.devconsole_more),
         )
         LibraryIconButton(
@@ -347,6 +370,50 @@ private fun DevConsoleHeader(
     }
 }
 
+/** The console's tabs. Where they need more room than there is, they scroll. */
+@Composable
+private fun DevConsoleTabs(state: DevConsoleState) {
+    val colors = FetchTheme.colors
+    val scroll = rememberScrollState()
+    val hostHeight =
+        with(LocalDensity.current) {
+            FetchTheme.typography.caption.lineHeight
+                .toDp()
+        }
+    // With room for all of them, a sideways push here is one of the window like any other.
+    val overflows = scroll.maxValue in 1 until Int.MAX_VALUE
+    Row(
+        Modifier
+            .then(if (overflows) Modifier.keepsSidewaysDrags() else Modifier)
+            .horizontalScroll(scroll, enabled = overflows)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.md),
+    ) {
+        for (tab in DevConsoleTab.entries) {
+            val isSelected = state.tab == tab
+            Box(
+                Modifier
+                    .heightIn(min = FetchTheme.spacing.touchTarget)
+                    .drawBehind {
+                        if (!isSelected) return@drawBehind
+                        val line = TAB_LINE.toPx()
+                        drawRect(colors.accent, Offset(0f, size.height - line), Size(size.width, line))
+                    }.clip(FetchTheme.shapes.pillInnerSmall)
+                    .selectable(isSelected, role = Role.Tab, onClick = { state.tab = tab })
+                    .padding(top = HOST_TOP + hostHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(tab.label),
+                    style = FetchTheme.typography.label,
+                    color = if (isSelected) colors.content else colors.contentMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 /** From here on a window lying on its side has it at the side, as the menu there has the room to lie flat. */
 private const val SIDE_FROM_WIDTH = 560f
 
@@ -363,6 +430,8 @@ private const val TOP_MOST_SHARE = 0.72f
 private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
 private val HEADER_HEIGHT = 52.dp
+private val HOST_TOP = 4.dp
+private val TAB_LINE = 2.dp
 
 /** From the middle of one parked window's handle to the next one's. */
 private val HANDLE_APART = 100.dp

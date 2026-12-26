@@ -71,7 +71,7 @@ internal enum class ConsoleFilter { All, Errors, Warnings, Logs }
 @Stable
 internal class ConsoleLog(
     private val onChange: () -> Unit,
-) {
+) : ListSearch {
     var items by mutableStateOf<List<ConsoleItem>>(emptyList())
         private set
     var errors by mutableIntStateOf(0)
@@ -82,11 +82,10 @@ internal class ConsoleLog(
     /** Keeps what is there when the page asks for an empty console or another one takes its place. */
     var isPreserved by mutableStateOf(false)
     var filter by mutableStateOf(ConsoleFilter.All)
-    var query by mutableStateOf("")
-
-    /** Whether the field for [query] is there. */
-    var isSearching by mutableStateOf(false)
+    override var query by mutableStateOf("")
+    override var isSearching by mutableStateOf(false)
         private set
+    val place = ListPlace()
 
     /** What is being typed, and what was run before, the newest last. */
     var draft by mutableStateOf(TextFieldValue())
@@ -203,11 +202,11 @@ internal class ConsoleLog(
         draft = TextFieldValue(code, TextRange(code.length))
     }
 
-    fun startSearch() {
+    override fun startSearch() {
         isSearching = true
     }
 
-    fun endSearch() {
+    override fun endSearch() {
         isSearching = false
         query = ""
     }
@@ -217,6 +216,7 @@ internal class ConsoleLog(
         kept.clear()
         opened.clear()
         groups.clear()
+        place.follows = true
         onChange()
     }
 

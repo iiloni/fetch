@@ -21,8 +21,21 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
   At the top only what has `parksWhenPushed` pushes it out, and nothing with that may hold an `EdgeWindowGrip`: both take the same finger.
 
-The Console is the only tab so far, so there is nothing to switch with. What it keeps is one property of the state (`console`), fed from `hear` and emptied by `wipe`; what
-it shows is one composable in `DevConsolePanel`, with its own items for the window's menu (`consoleMenuItems`). `Requested` ends in `hear`.
+### Its tabs
+
+`DevConsoleTab` lists them, and `DevConsoleState.tab` is the one showing. Each has:
+
+- a class with what it keeps, a property of the state (`console`, `network`), fed from `hear` whichever tab shows, shown by `publishChanges`, and emptied by `wipe`. What the user typed in it goes in `forgetTyping`;
+- a composable in `DevConsolePanel` and, for the window's menu, a function like `networkMenuItems`. *Preserve log* and *Reload page* are the window's own;
+- what Back closes in it before the window parks: `hasInnerStep` and `closeInner`.
+
+`DevConsoleParts` is what they are made of: the filters with their search (`ListSearch`), the list that stays with the newest (`ListPlace` keeps where it is), what an empty one says, and
+`DevConsoleFoot`, which every tab ends with, as it resizes the window at the top.
+
+- `NetworkLog` is the Network tab's list: 300 requests by their id. One that was let go of does not come back when more is told of it. `navigated` keeps what brought the new page
+  and what that asked for since. `opened` is the request whose details show.
+- `NetworkTab` has the list, `RequestDetail` one request. Its response is read as it opens (`readBody`).
+- `NetworkText` lays out JSON without parsing it, as it may be cut short, and writes the cURL command. **Everything in that command is the page's**, so all of it goes through `shellQuoted`.
 
 ## From the app's side
 
@@ -73,8 +86,8 @@ it shows is one composable in `DevConsolePanel`, with its own items for the wind
 
 ## Tests
 
-- `ConsoleLogTest`, `DevConsoleStateTest` and `DevConsoleScreenTest` have the console, and `EdgeWindowTest` the frame.
+- `ConsoleLogTest`, `NetworkLogTest`, `NetworkTextTest`, `DevConsoleStateTest` and `DevConsoleScreenTest` have the console, and `EdgeWindowTest` the frame.
 - `scripts/tests/dev_console.test.mjs` runs the extension's scripts against stand-ins, through `scripts/tests/test_dev_console.py`.
 - `DevConsoleHelperTest` and `DevConsoleMessagesTest` have the Kotlin side.
 - `DevConsoleTest` (end-to-end) has what only the engine can answer: strict policies, frames, split view and private tabs, and that pages, downloads and sound go
-  on as they were. One of them uses the window.
+  on as they were. Two of them use the window.

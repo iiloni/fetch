@@ -243,6 +243,23 @@ class DevConsoleTest {
         assertEquals("Strict", fetch.page.title)
     }
 
+    @Test
+    fun theNetworkTabShowsWhatThePageAsksForAndWhatCameBack() {
+        text("/api", "{\"name\":\"ada\"}".toByteArray(), "application/json")
+        fetch.open(strictPage("fetch('/api')"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tap(fetch.labelled(R.string.devconsole_tab_network))
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        // The page's own request is there too, though it began before the page did.
+        fetch.awaitShown(fetch.labelled("GET /"))
+        fetch.tap(fetch.labelled("GET /api"))
+        fetch.tap(fetch.labelled(R.string.devconsole_section_response))
+        fetch.awaitShown(fetch.labelled("  \"name\": \"ada\""))
+        assertEquals("Strict", fetch.page.title)
+    }
+
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {
