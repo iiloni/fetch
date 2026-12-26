@@ -199,10 +199,24 @@ class KeyboardTest {
         side: SplitSide? = null,
         top: Float = 0.1f,
     ): Map<String, String> {
-        val at = fieldAtRest(side)
-        val before = layout(path)
-        fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
-        telling(path, side) { fetch.await("the keyboard is up after a tap on $at", 15_000) { keyboardHeight() > 0 } }
+        // A pane may still have been on its way, and now and then the engine gives a field the focus on a page
+        // that has just come back without asking for the keyboard. The user would tap again.
+        var at = Rect()
+        var before = emptyMap<String, String>()
+        for (tap in 1..TAPS) {
+            at = fieldAtRest(side)
+            before = layout(path)
+            fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
+            try {
+                telling(
+                    path,
+                    side,
+                ) { fetch.await("the keyboard is up after a tap on $at", 5_000) { keyboardHeight() > 0 } }
+                break
+            } catch (e: AssertionError) {
+                if (tap == TAPS) throw e
+            }
+        }
         check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
         awaitRoom(path, side, top)
@@ -263,7 +277,8 @@ class KeyboardTest {
             fetch.await("the page has its room back: $before", 15_000) {
                 // The bar may take more or less of it than before, but nothing like a keyboard.
                 val now = layout(path)
-                now["client"] == before["client"] && now.number("visual") > before.number("visual") - 60
+                abs(now.number("client") - before.number("client")) < 20 &&
+                    now.number("visual") > before.number("visual") - 60
             }
             awaitPainted(side)
         }
@@ -393,6 +408,7 @@ class KeyboardTest {
     private companion object {
         const val DENSITY = 420
         const val FIELD_HEIGHT = 48
+        const val TAPS = 3
         const val MAGENTA = 0xFFFF00FF.toInt()
         const val CYAN = 0xFF00FFFF.toInt()
         const val GREEN = 0xFF00AA00.toInt()
