@@ -115,7 +115,7 @@ these, to be put anywhere on it.
   the finger while the others make room, onto the bar, along it, across the address, from one row to the other or off it. The new bar is
   kept as the button is let go; Back, a second finger or a fold calls the drag off. Without dragging, a tap
   on a button in the tray adds it (to a phone's lower row while that has room, then beside the address), and a tap on one on the bar offers Move earlier, Move later and
-  Take off the bar, which assistive technology also has as actions, over a card with what holding the button
+  Remove from bar, which assistive technology also has as actions, over a card with what holding the button
   does. **Reset to default** is for the layout showing, and leaves the holds alone **(default)**.
 - **It shows the bar the device has**: the pill on a phone, the unfolded bar on a tablet. Only a foldable that opens
   into the unfolded bar has a Phone / Unfolded switch, starting with the one in use. A flip phone, which opens
@@ -872,7 +872,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
-for updates), every site's settings (**Sites**), **Clear browsing data and history**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
+for updates), every site's settings (**Sites**), **Clear browsing data**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
 version, release channel, engine version and license **(default)**. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
