@@ -837,7 +837,7 @@ the next time.
   **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
   other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
-- **Parking**: pushed out over its edge, by its header, its foot at its smallest, or its button, it leaves a handle there with the number of errors. Parked it goes on
+- **Parking**: pushed out over its edge, by its header, its foot at its smallest, or from its menu, it leaves a handle there with the number of errors. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
@@ -849,7 +849,8 @@ the next time.
   says so and goes on; if it stops itself it says so and offers to try again.
 - **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
   one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
-- **Tabs**: the header has the Console and Network, and both listen whichever is showing **(default)**. *Preserve log* is for both, *Clear* for the one showing.
+- **Tabs**: the header has the Console and Network beside the menu and the cross, and no name of the page, which the browser's bar shows. Where large text leaves them too little room they scroll,
+  and fade at that end. Both listen whichever is showing **(default)**. *Preserve log* is for both, *Clear* for the one showing.
 - **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
 - **Network** shows the newest 300 requests in the order they began: status, method, address, type, and size and time where they are known. They can be shown by kind (Fetch/XHR, Doc, JS/CSS,
   Media) or errors alone, and searched by address. Errors are answers from 400 on, failures and what Tracking Protection blocked; what was cancelled is none, as the ad blocker's blocks cannot be told

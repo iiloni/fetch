@@ -5,10 +5,13 @@ import android.content.ClipboardManager
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -18,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -32,7 +36,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -46,7 +54,9 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.FetchTypography
 import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.ConsoleLevel
 import org.iloni.fetch.core.engine.DevConsoleEvent
@@ -82,6 +92,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.roundToInt
 
 /** The dev console over the browser: where it is, what it follows, and what it makes way for. */
@@ -104,20 +115,25 @@ class DevConsoleScreenTest {
         scope.cancel()
     }
 
-    private fun show(geometry: WindowGeometry = PHONE) {
+    private fun show(
+        geometry: WindowGeometry = PHONE,
+        fontScale: Float = 1f,
+    ) {
         window = geometry
         bridge.setEnabled(settings.current.value.isDevConsoleOn)
         val library = fakeLibrary()
         compose.setContent {
-            FetchTheme {
-                BrowserScreen(
-                    controller = controller,
-                    settings = settings,
-                    window = window,
-                    shortcuts = FakeShortcutRepository(),
-                    library = library,
-                    covered = covered,
-                )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                FetchTheme {
+                    BrowserScreen(
+                        controller = controller,
+                        settings = settings,
+                        window = window,
+                        shortcuts = FakeShortcutRepository(),
+                        library = library,
+                        covered = covered,
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -140,6 +156,12 @@ class DevConsoleScreenTest {
     private fun toggle() {
         tap(MENU_BUTTON_TAG)
         tap(MENU_DEV_CONSOLE_TAG)
+    }
+
+    private fun park() {
+        compose.onNodeWithContentDescription("Dev console options").performClick()
+        compose.onNodeWithText("Park at the edge").performClick()
+        settle()
     }
 
     private fun showOpen(geometry: WindowGeometry = PHONE): FakeEngineSession {
@@ -265,7 +287,7 @@ class DevConsoleScreenTest {
         toggle()
         assertOpen()
         assertEquals(session, bridge.attached)
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         assertParked()
         log("while parked")
         tap(PARK_HANDLE_TAG)
@@ -312,7 +334,7 @@ class DevConsoleScreenTest {
         compose.onNodeWithText("kept").assertIsDisplayed()
         compose.onNodeWithText("a + b").assertIsDisplayed()
 
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         assertParked()
         compose.runOnIdle { window = PHONE }
         settle()
@@ -488,7 +510,7 @@ class DevConsoleScreenTest {
         compose.onNodeWithText("Errors 1").assertIsSelected()
         compose.onNodeWithText("fine").assertDoesNotExist()
         compose.onNodeWithText("bad").assertIsDisplayed()
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         compose.onNodeWithContentDescription("Dev console, 1 error, parked").assertIsDisplayed()
     }
 
@@ -626,12 +648,62 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
         assertOpen()
-        compose.onNode(hasText("example.com") and inConsole).performTouchInput {
+        compose.onNodeWithText("Console").performTouchInput {
             swipeUp(
                 startY = centerY,
                 endY = centerY - 400,
             )
         }
+        settle()
+        assertParked()
+    }
+
+    /** How far the tabs go with Storage among them, and where the menu's button begins, on a small phone. */
+    private fun endOfTabs(fontScale: Float): Pair<Float, Float> {
+        val phone = WindowGeometry(widthDp = 360f, heightDp = 780f)
+        show(phone, fontScale)
+        load()
+        toggle()
+        val density = Density(compose.density.density, fontScale)
+        val names = TextMeasurer(createFontFamilyResolver(compose.activity), density, LayoutDirection.Ltr)
+        val storage = names.measure("Storage", FetchTypography.Default.label).size.width
+        val gap = with(density) { FetchSpacing().md.toPx() }
+        val network = compose.onNodeWithText("Network").fetchSemanticsNode().boundsInRoot
+        val more = compose.onNodeWithContentDescription("Dev console options").fetchSemanticsNode().boundsInRoot
+        return network.right + gap + storage to more.left
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun threeTabsFitASmallPhone() {
+        val (end, room) = endOfTabs(fontScale = 1f)
+        assertTrue("$end of $room", end <= room)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun largeTextIsWholeInTheTabs() {
+        endOfTabs(fontScale = 2f)
+        val name = compose.onNodeWithText("Console", useUnmergedTree = true).fetchSemanticsNode()
+        val line =
+            with(Density(compose.density.density, 2f)) {
+                FetchTypography.Default.label.lineHeight
+                    .toPx()
+            }
+        assertTrue("${name.size}", name.size.height >= line)
+        assertEquals(name.size.height.toFloat(), name.boundsInRoot.height, 1f)
+    }
+
+    @Test
+    fun theHeaderHasNoHostAndIsAHeadingThatCanPark() {
+        showOpen()
+        compose.onNode(hasText("example.com") and inConsole).assertDoesNotExist()
+        val header = compose.onNode(hasContentDescription("Dev console") and inConsole).fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in header)
+        val action = header[SemanticsActions.CustomActions].single { it.label == "Park at the edge" }
+        compose.runOnIdle { action.action() }
         settle()
         assertParked()
     }
