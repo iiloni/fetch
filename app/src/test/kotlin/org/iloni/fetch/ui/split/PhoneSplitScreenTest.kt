@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ import org.iloni.fetch.ui.peek.LINK_SPLIT_TAG
 import org.iloni.fetch.ui.peek.PEEK_SPLIT_TAG
 import org.iloni.fetch.ui.tabs.TAB_BULK_SPLIT_TAG
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
+import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -413,6 +415,101 @@ class PhoneSplitScreenTest {
         assertEquals("on to the pane above", one, tabs.activeTabId)
         assertEquals(SplitPair(one, two), tabs.split)
         assertEquals(upper, bounds(SPLIT_FIRST_TAG))
+    }
+
+    private fun heroes() =
+        compose.onAllNodesWithTag(TAB_HERO_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+
+    /** A finger comes down on the pill and goes [dp] up, slowly. */
+    private fun lift(dp: Int) {
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(0f, -dp.dp.toPx() / STEPS), delayMillis = 40) }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun letGo() {
+        compose.onNodeWithTag(BAR_TAG).performTouchInput {
+            advanceEventTime(200)
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun aSwipeUpOnThePillTakesBothPagesIntoTheSwitcherAndBack() {
+        show()
+        val (one, two) = openSplit()
+        val upper = bounds(SPLIT_FIRST_TAG)
+        val lower = bounds(SPLIT_SECOND_TAG)
+        lift(24)
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { moveBy(Offset(0f, 24.dp.toPx())) }
+        compose.waitForIdle()
+        val first = heroes().sortedBy { it.top }
+        assertEquals("both leave from where they are", 2, first.size)
+        for ((page, pane) in first zip listOf(upper, lower)) {
+            assertTrue("$page from $pane", (page.topLeft - pane.topLeft).getDistance() < 2f)
+            assertTrue("$page from $pane", (page.bottomRight - pane.bottomRight).getDistance() < 2f)
+        }
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { moveBy(Offset(0f, -60.dp.toPx())) }
+        compose.waitForIdle()
+        assertTrue(heroes().all { it.width < upper.width - 20f })
+        letGo()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertEquals(upper, bounds(SPLIT_FIRST_TAG))
+        assertEquals(lower, bounds(SPLIT_SECOND_TAG))
+
+        lift(160)
+        letGo()
+        assertTrue(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_HERO_TAG))
+        val surfaces = compose.onAllNodesWithTag(ENGINE_SURFACE_TAG).fetchSemanticsNodes()
+        assertEquals("the pages keep theirs", 2, surfaces.size)
+
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodesWithTag(TAB_CARD_TAG)[1].performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.waitForIdle()
+        assertEquals("both grow back", 2, heroes().size)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertEquals(two, tabs.activeTabId)
+        assertEquals(SplitPair(one, two), tabs.split)
+        assertNothingReloaded()
+    }
+
+    @Test
+    fun eitherOfThePairPickedAfterAThirdTabGrowsBackWithTheOther() {
+        show()
+        val (one, two) = openSplit()
+        compose.runOnIdle { controller.openTab("https://three.example/") }
+        compose.waitForIdle()
+        choose(TAB_COUNT_TAG)
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodesWithTag(TAB_CARD_TAG)[0].performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.waitForIdle()
+        assertEquals(2, heroes().size)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(SplitPair(one, two), tabs.split)
+        assertEquals(one, tabs.activeTabId)
+    }
+
+    @Test
+    fun aPageThatClosesUnderTheFingerEndsTheDrag() {
+        show()
+        val (one, two) = openSplit()
+        lift(160)
+        assertEquals(2, heroes().size)
+        compose.runOnIdle { controller.closeTab(two) }
+        compose.waitForIdle()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertEquals(one, tabs.activeTabId)
+        letGo()
+        assertFalse(exists(TAB_SWITCHER_TAG))
     }
 
     private companion object {
