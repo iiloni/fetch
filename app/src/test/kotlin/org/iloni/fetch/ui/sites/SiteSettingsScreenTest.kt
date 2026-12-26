@@ -234,7 +234,7 @@ class SiteSettingsScreenTest {
         repository.state.value = listOf(SiteOverride(SITE, true, 0, camera = false))
         engine.sitePermissions.stored += location(SitePermissionChoice.Allow)
         showSites()
-        compose.onNodeWithText("Desktop pages, Camera blocked").assertIsDisplayed()
+        compose.onNodeWithText("Desktop site, Camera blocked").assertIsDisplayed()
         compose.onNodeWithText("Location allowed").assertIsDisplayed()
 
         tap(siteRowTag(MAPS))
@@ -306,7 +306,7 @@ class SiteSettingsScreenTest {
     fun theSitesPageChangesAndResetsDarkPagesWhileTheAppIsLight() {
         repository.state.value = listOf(SiteOverride(SITE, null, 0, darkPages = true))
         showSites()
-        compose.onNodeWithText("Dark pages").assertIsDisplayed()
+        compose.onNodeWithText("Dark page").assertIsDisplayed()
         tap(siteRowTag(SITE))
         compose.onNodeWithText(PAUSED).performScrollTo().assertIsDisplayed()
 
@@ -444,7 +444,7 @@ class SiteSettingsScreenTest {
         showSiteData()
         compose.onNodeWithText("4 cookies").assertIsDisplayed()
         compose.onNodeWithTag(siteDataRowTag("chosen.example")).performScrollTo().assertTextContains("No cookies")
-        compose.onNodeWithText("Fetch cannot tell", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fetch can’t tell", substring = true).performScrollTo().assertIsDisplayed()
 
         tap(siteDataRowTag("two.example"))
         compose.runOnIdle { assertTrue(cleared.isEmpty()) }
@@ -547,14 +547,14 @@ class SiteSettingsScreenTest {
         val reading = CompletableDeferred<Unit>()
         engine.siteData.readFailure = IOException()
         showSiteData(testBrowserController(engine, scope, onError = { _, _ -> }))
-        compose.onNodeWithText("Could not list sites").assertIsDisplayed()
+        compose.onNodeWithText("Couldn’t load sites").assertIsDisplayed()
         compose.runOnIdle {
             engine.siteData.readFailure = null
             engine.siteData.cookies["one.example"] = 1
             engine.siteData.reading = reading
         }
         tap(SITE_DATA_RETRY_TAG)
-        compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("Looking for sites with cookies…")
+        compose.onNodeWithTag(SITE_DATA_NOTE_TAG).assertTextEquals("Loading sites…")
         compose.runOnIdle { reading.complete(Unit) }
         compose.onNodeWithTag(siteDataRowTag("one.example")).assertExists()
     }
