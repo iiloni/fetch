@@ -187,7 +187,8 @@ class FetchDriver : TestWatcher() {
     /**
      * Types [url], a page of [site], into the address bar of the tab showing. A field that is open already is
      * not tapped: the bar may be leaving with the keyboard, and a tap where it was is one on the page, which
-     * closes the field.
+     * closes the field. Enter sends it, wherever the bar is by then and whether or not the keyboard has come:
+     * Android can drop the request for one, right after the last one went away.
      */
     fun goTo(
         site: FixtureSite,
@@ -198,8 +199,8 @@ class FetchDriver : TestWatcher() {
         if (!shows(focusedField(field))) {
             tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
         }
-        type(field, url)
-        tap(described(R.string.address_go))
+        fill(field, url)
+        device.pressEnter()
         await("$url is asked for") { site.requests.size > visits }
         awaitPage(url)
     }
@@ -490,12 +491,18 @@ class FetchDriver : TestWatcher() {
         label: BySelector,
         text: String,
     ) {
-        await("$label takes text") {
-            val found = device.findObject(focusedField(label))
-            found?.text = text
-            found != null
-        }
+        fill(label, text)
         awaitKeyboard()
+    }
+
+    /** Puts [text] in the field called [label], once it has the focus. */
+    private fun fill(
+        label: BySelector,
+        text: String,
+    ) = await("$label takes text") {
+        val found = device.findObject(focusedField(label))
+        found?.text = text
+        found != null
     }
 
     /** The field called [label], ready to type in. Compose describes it on a node inside that one. */
