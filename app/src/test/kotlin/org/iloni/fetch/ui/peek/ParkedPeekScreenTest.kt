@@ -194,7 +194,10 @@ class ParkedPeekScreenTest {
         }
         val last = way.last()
         assertTrue("$way", way.size > 5)
-        assertTrue("$last in $pill", (last.center - pill.center).getDistance() < pill.width / 2)
+        // As wide as the pill and from its top on; what is longer than that is cut off, which its bounds don't say.
+        assertEquals(pill.left, last.left, 12f)
+        assertEquals(pill.top, last.top, 12f)
+        assertEquals(pill.width, last.width, 12f)
 
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()

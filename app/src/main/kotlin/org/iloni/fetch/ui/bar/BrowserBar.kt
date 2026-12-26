@@ -684,7 +684,7 @@ fun BrowserBar(
         val parkedLift by animateDpAsState(
             parkedLift(
                 placement,
-                onRight = !navOnLeft,
+                onRight = navOnLeft,
                 rowWidth = navSpan,
                 overBar = barHeight + spacing.pillMargin,
                 overMini = spacing.touchTarget + spacing.pillMargin,
@@ -705,7 +705,7 @@ fun BrowserBar(
         ParkedPill(
             if (isBrowsing && !hidden) parked else parked.hidden(),
             ParkedPlace(
-                onRight = !navOnLeft,
+                onRight = navOnLeft,
                 isMini = mode == BarMode.Collapsed && !alone,
                 iconOnly = parkedRoom < PARKED_NAME_FROM,
                 maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),

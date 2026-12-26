@@ -99,6 +99,8 @@ class PeekDragTest {
         assertEquals(2, felt.size)
         assertEquals(listOf(DragAway.Sideways), ways)
 
+        drag.cancel()
+        compose.waitForIdle()
         drag.start(Offset.Zero)
         drag.move(Offset(0f, -40f), DENSITY)
         drag.end(Offset(0f, -9_000f), DENSITY)

@@ -125,7 +125,8 @@ class ParkedPeekTest {
 
             controller.unparkPeek()
             assertEquals(three, controller.peek.value?.sourceTabId)
-            assertEquals(three, state.find(controller.promotePeek()!!)?.parentId)
+            val kept = controller.promotePeek()!!
+            assertEquals(three, state.find(kept)?.parentId)
         }
 
     @Test
