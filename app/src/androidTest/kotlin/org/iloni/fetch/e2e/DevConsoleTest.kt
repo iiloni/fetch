@@ -437,7 +437,11 @@ class DevConsoleTest {
         assertEquals(StorageOutcome.Done, watching.change(put))
         assertEquals(
             listOf("length" to "7"),
-            watching.kept(StorageArea.Local).entries.map { it.name to it.value }.take(1),
+            watching
+                .kept(StorageArea.Local)
+                .entries
+                .map { it.name to it.value }
+                .take(1),
         )
         val big = StorageChange.Put(StorageArea.Local, StoredItem("big", "x".repeat(6_000_000)))
         assertEquals(StorageOutcome.Full, watching.change(big))
