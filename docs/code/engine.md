@@ -37,6 +37,9 @@ pages).
   show. `isAwaited` says that nothing has come of `url` yet, and `hasPage` that its page is there. Whatever goes by the page's site reads `url`; only the bar and the preview
   read `address`.
 - `PageLoad` works them out from GeckoView's callbacks.
+- `LayoutMode` holds the engine's desktop or mobile settings back until the tab requests another page, as the engine uses them on the page
+  showing too: the viewport at its next resize, the user agent at once. It gives the page its own back when a load comes to nothing. `HistoryEntry.document`
+  tells Back and Forward to another page from those within one (`pushState`), which load nothing.
 - Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
   passing for the page asked for.
 - `hasPainted` says whether a session has painted, and `surfacePainted` whether the surface showing it has its page yet. `SurfacePaintGate` tells by the `TextureView`'s

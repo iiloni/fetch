@@ -1,6 +1,5 @@
 package org.iloni.fetch.e2e
 
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
@@ -113,13 +112,15 @@ class UnfoldedLayoutTest {
         fetch.open(page("/", onTap = "location = '/nothing'"))
         awaitMobile()
         unfold()
+        // A resize while the link waits for its answer does reach the page.
+        staysMobile()
 
         tap()
         fetch.await("the link is asked for") { site.requestsFor("/nothing").isNotEmpty() }
         fetch.await("it came to nothing") { !fetch.page.isLoading }
         // The next resize is when the engine would lay the page out anew.
         fetch.resizeDisplay(width = 2208, height = 1840, density = DENSITY)
-        fetch.await("the page has its new room") { layout().width > 800 }
+        fetch.await("the page has its new room") { layout().run { isMobile && width > 800 } }
         staysMobile()
     }
 
@@ -199,39 +200,6 @@ class UnfoldedLayoutTest {
         onMain { browser.toggleDesktopMode() }
         awaitMobile()
         assertAskedFor("/next", desktop = false)
-    }
-
-    @Test
-    fun probe() {
-        site.serve("/slow") {
-            Thread.sleep(3_000)
-            FixtureSite.Response(body = html("").toByteArray())
-        }
-        fetch.open(page("/start"))
-        fetch.goTo(site, page("/", onTap = "location = '/slow'"))
-        unfold()
-        staysMobile(500)
-        Log.i("FET134", ">>> slow link")
-        tap()
-        val end = System.nanoTime() + 5_000_000_000
-        var last = ""
-        while (System.nanoTime() < end) {
-            val now = fetch.page.run { "$url $title page=$desktopMode loading=$isLoading" }
-            if (now != last) Log.i("FET134", "=== $now")
-            last = now
-        }
-        fold()
-        Thread.sleep(1_000)
-        fetch.goTo(site, page("/back", onTap = "history.back()"))
-        unfold()
-        staysMobile(500)
-        Log.i("FET134", ">>> script back")
-        tap()
-        Thread.sleep(4_000)
-        Log.i("FET134", "=== ${fetch.page.url} ${fetch.page.title} page=${fetch.page.desktopMode}")
-        val asked = site.requests.map { it.path + if ("Android" in it.headers["user-agent"].orEmpty()) " m" else " d" }
-        Log.i("FET134", "=== asked $asked")
-        error("probe over")
     }
 
     // The device

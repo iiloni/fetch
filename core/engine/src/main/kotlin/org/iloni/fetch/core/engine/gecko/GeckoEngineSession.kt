@@ -459,7 +459,6 @@ internal class GeckoEngineSession(
     }
 
     private fun applyDesktopMode(desktop: Boolean) {
-        android.util.Log.i("FET134", "settings desktop=$desktop")
         // It would win over the mode.
         if (desktop) session.settings.userAgentOverride = null
         session.settings.userAgentMode = userAgentMode(desktop)
@@ -864,7 +863,6 @@ internal class GeckoEngineSession(
             perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
-            android.util.Log.i("FET134", "location $url gesture=$hasUserGesture")
             if (!firstPage.admitsLocation(url.orEmpty())) return
             val isSamePage = !pageLoad.isUnderWay && state.value.hasPage
             mutableState.update { pageLoad.moved(it, url.orEmpty()) }
@@ -890,10 +888,6 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             request: LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
-            android.util.Log.i(
-                "FET134",
-                "request ${request.uri} direct=${request.isDirectNavigation} redirect=${request.isRedirect} gesture=${request.hasUserGesture}",
-            )
             val link =
                 LinkRequest(
                     uri = request.uri,
@@ -985,7 +979,6 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             url: String,
         ) {
-            android.util.Log.i("FET134", "start $url")
             if (!firstPage.admitsStart(url)) return
             val desktopMode = layoutMode.started()
             mutableState.update { pageLoad.started(it, url, desktopMode) }
@@ -998,7 +991,6 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             success: Boolean,
         ) {
-            android.util.Log.i("FET134", "stop $success")
             if (!firstPage.admitsStop()) return
             stoppedAt = SystemClock.elapsedRealtime()
             mutableState.update { pageLoad.stopped(it, success) }
@@ -1017,7 +1009,6 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             securityInfo: GeckoSession.ProgressDelegate.SecurityInformation,
         ) {
-            android.util.Log.i("FET134", "secured ${securityInfo.isSecure}")
             if (firstPage.admitsDocument) mutableState.update { pageLoad.secured(it, securityInfo.isSecure) }
         }
 
@@ -1025,17 +1016,6 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             sessionState: GeckoSession.SessionState,
         ) {
-            android.util.Log.i(
-                "FET134",
-                "state " +
-                    (0 until sessionState.size).map {
-                        sessionState[it].uri
-                    } + " at " + sessionState.currentIndex +
-                    " ids " +
-                    Regex(
-                        "\"docIdentifier\":(\\d+)",
-                    ).findAll(sessionState.toString()).map { it.groupValues[1] }.toList(),
-            )
             savedState = sessionState
             stateUpdates.update { it + 1 }
             if (!isPrivate) mutableSavedStateVersion.update { it + 1 }
