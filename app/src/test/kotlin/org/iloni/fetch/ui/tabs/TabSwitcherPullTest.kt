@@ -31,7 +31,6 @@ import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.ui.bar.BarAnchor
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -58,11 +57,6 @@ class TabSwitcherPullTest {
     private var now = 1_000L
     private var bar: BarAnchor? = null
     private var density by mutableStateOf<Float?>(null)
-
-    @After
-    fun forgetTheChoice() {
-        OtherCardsTrial.choice = OtherCardsChoice.Grow
-    }
 
     private fun show() {
         compose.setContent {
@@ -490,36 +484,28 @@ class TabSwitcherPullTest {
     @Test
     fun theOtherCardsDoNotFollowTheFinger() {
         show()
-        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
-            OtherCardsTrial.choice = choice
-            liftTo(1)
-            liftTo(140)
-            advance(CAUGHT_UP_MS)
-            val before = others()
-            val page = hero()!!
-            liftTo(140, across = 90)
-            advance(CAUGHT_UP_MS)
-            assertTrue("the page does", hero()!!.left > page.left + px(80))
-            assertStill("$choice", before, others(), within = 0.5f)
-            letGo(released = false)
-            settle()
-        }
+        liftTo(1)
+        liftTo(140)
+        advance(CAUGHT_UP_MS)
+        val before = others()
+        val page = hero()!!
+        liftTo(140, across = 90)
+        advance(CAUGHT_UP_MS)
+        assertTrue("the page does", hero()!!.left > page.left + px(80))
+        assertStill("sideways", before, others(), within = 0.5f)
+        letGo(released = false)
+        settle()
     }
 
     @Test
     fun theOtherCardsAreAtRestWellBeforeThePageIs() {
         show()
-        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
-            OtherCardsTrial.choice = choice
-            // 77% in.
-            hold(490)
-            val held = others()
-            assertTrue(letGo())
-            settle()
-            assertStill("$choice", others(), held, within = 0.5f)
-            compose.runOnUiThread { open = false }
-            settle()
-        }
+        // 77% in.
+        hold(490)
+        val held = others()
+        assertTrue(letGo())
+        settle()
+        assertStill("to rest", others(), held, within = 0.5f)
     }
 
     @Test
@@ -560,24 +546,8 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun anotherMotionChosenMeanwhileWaitsForTheNextDrag() {
+    fun openedWithoutAFingerTheGridZoomsWithThePage() {
         show()
-        hold(60)
-        val before = others()
-        compose.runOnUiThread { OtherCardsTrial.choice = OtherCardsChoice.Today }
-        advance(FRAME_MS * 2)
-        assertStill("this one", before, others(), within = 0.5f)
-        letGo()
-        settle()
-        hold(60)
-        val left = before.minOf { (id, at) -> abs(others().getValue(id).x - at.x) }
-        assertTrue("the next one zooms with the page: $left", left > px(40))
-    }
-
-    @Test
-    fun openedWithoutAFingerTheGridZoomsWithThePageWhateverTheChoice() {
-        show()
-        OtherCardsTrial.choice = OtherCardsChoice.Still
         compose.runOnUiThread { open = true }
         advance(FRAME_MS * 4)
         val early = others()
@@ -587,39 +557,36 @@ class TabSwitcherPullTest {
         assertTrue("$way", way > px(60))
     }
 
-    /** Let go to open, let go to return and turned back under the finger, with every choice. */
+    /** Let go to open, let go to return and turned back under the finger. */
     private fun assertOthersNeverJump(isShown: Boolean = false) {
         if (!isShown) show()
-        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
-            OtherCardsTrial.choice = choice
-            for (up in listOf(70, 250)) {
-                liftTo(1)
-                liftTo(up, across = 60)
-                advance(CAUGHT_UP_MS)
-                val held = hero()
-                assertNotNull("$choice from $up, ${tabs.activeTabId} in hand", held)
-                assertTrue("it shrinks", held!!.width < page().width)
-                assertEquals(up > 100, letGo())
-                assertOthersMoveSmoothly("$choice from $up")
-                settle()
-                if (open) {
-                    compose.runOnUiThread { open = false }
-                    settle()
-                }
-                assertFalse(present(TAB_SWITCHER_TAG))
-            }
+        for (up in listOf(70, 250)) {
             liftTo(1)
-            liftTo(250)
+            liftTo(up, across = 60)
             advance(CAUGHT_UP_MS)
-            var last = others()
-            for (up in 240 downTo 0 step 10) {
-                liftTo(up, after = 16)
-                last = others().also { assertStill("$choice back at $up", last, it, within = px(OTHERS_MAX_STEP)) }
-            }
-            letGo()
+            val held = hero()
+            assertNotNull("from $up, ${tabs.activeTabId} in hand", held)
+            assertTrue("it shrinks", held!!.width < page().width)
+            assertEquals(up > 100, letGo())
+            assertOthersMoveSmoothly("from $up")
             settle()
+            if (open) {
+                compose.runOnUiThread { open = false }
+                settle()
+            }
             assertFalse(present(TAB_SWITCHER_TAG))
         }
+        liftTo(1)
+        liftTo(250)
+        advance(CAUGHT_UP_MS)
+        var last = others()
+        for (up in 240 downTo 0 step 10) {
+            liftTo(up, after = 16)
+            last = others().also { assertStill("back at $up", last, it, within = px(OTHERS_MAX_STEP)) }
+        }
+        letGo()
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
     }
 
     private fun assertOthersMoveSmoothly(what: String) {

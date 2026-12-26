@@ -170,9 +170,6 @@ class TabSwitcherTransition internal constructor() {
     internal var byFinger by mutableStateOf(false)
         private set
 
-    /** The other cards' own way for this flight, or null while they zoom with the hero. */
-    private var otherCards: OtherCards? = null
-
     /** How far off its way the hero still is after a finger let go of it, in pixels. */
     internal val drift = Animatable(Offset.Zero, Offset.VectorConverter, DRIFT_THRESHOLD)
 
@@ -252,12 +249,6 @@ class TabSwitcherTransition internal constructor() {
         restBounds = tabId?.takeIf(::canFly)?.let(cardBounds::get)
         flying = restBounds != null
         this.byFinger = held && flying
-        // Kept until the flight is over: another way halfway through would be a jump.
-        if (!this.byFinger) {
-            otherCards = null
-        } else if (byFinger) {
-            otherCards = if (OtherCardsTrial.IS_OFFERED) OtherCardsTrial.choice.cards else null
-        }
         if (!this.byFinger) pull?.recordsPage = false
     }
 
@@ -265,7 +256,6 @@ class TabSwitcherTransition internal constructor() {
     internal fun endFlight() {
         flying = false
         byFinger = false
-        otherCards = null
         pull?.recordsPage = false
     }
 
@@ -312,10 +302,10 @@ class TabSwitcherTransition internal constructor() {
     ): Zoom? {
         if (!flying) return null
         val fraction = fraction.coerceIn(0f, 1f)
-        otherCards?.let { return it.zoom(page, fraction, density) }
+        if (byFinger) return OtherCards.UnderAPage.zoom(page, fraction, density)
         val zoom = zoomInto(page, fraction) ?: return null
-        // All the way with the hero at first, so nothing comes between it and its neighbors, and not at
-        // all once in: a finger that goes on down takes the page alone, not the settled grid.
+        // A page turned back before it was all the way out of a finger's hold is still off its way. The grid goes
+        // along as the page fills the screen, so nothing comes between the two, and not at all while at rest.
         val offset = heroOffset(page) * (1f - fraction)
         return Zoom(zoom.scale, zoom.translationX + offset.x, zoom.translationY + offset.y)
     }

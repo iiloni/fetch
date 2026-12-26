@@ -96,8 +96,8 @@ Pulling down the page, or `SwipeUp.DragToTabs` from the bar, takes it into the s
 - How far in the switcher is comes from the finger's way, and the page is drawn off the zoom's path to stay under the finger (`offsetOf`).
 - `TabSwitcherHost` lets it lead once the page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and
   speed on letting go.
-- The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. It is fixed as the flight starts
-  (`startFlight`) and kept until it ends, whichever way that is. A flight without a finger zooms the grid with the hero.
+- The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. They keep to it until the
+  flight ends, whichever way that is (`byFinger`). A flight without a finger zooms the grid with the hero.
 - The hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves.
 - A flick only counts on a page that had come to rest. The pull ends at once with a fold, another page or the app being
   left.

@@ -111,13 +111,6 @@
     <string name="settings_hold_mini_pill_none">Make the bar shrink on scroll to use this.</string>
     <string name="settings_pull_down">Pull down the page</string>
     <string name="settings_pull_down_detail">From the top of a page.</string>
-    <!-- Fetch Dev only, until one is chosen (FET-162). -->
-    <string name="settings_other_cards">Other tabs during a drag</string>
-    <string name="settings_other_cards_detail">Only in Fetch Dev, to compare. Starts with your next drag to all tabs and is forgotten when Fetch restarts.</string>
-    <string name="settings_other_cards_grow">Grow</string>
-    <string name="settings_other_cards_rise">Rise</string>
-    <string name="settings_other_cards_still">Still</string>
-    <string name="settings_other_cards_today">Today</string>
 
     <string name="settings_pill_side_title">Address bar</string>
     <string name="settings_pill_side">Side</string>
