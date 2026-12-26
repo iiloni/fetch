@@ -9,6 +9,8 @@
 # cancelled or missing results never pass, and a PR passes only with the owner's `merge on pass`
 # approval on its head. A PR that waits for approval reports `checks before approval` instead,
 # which has the result of `check`, and so does a run by hand on a branch other than main.
+# If an earlier run has passed on the same files (SOURCE, from scripts/ci-reuse.py), the jobs that
+# test them are skipped, and only then may they be. The approval is required either way.
 set -euo pipefail
 
 readonly VALIDATION='validation'
@@ -60,9 +62,18 @@ plan() {
     printf 'name=%s\ntested=%s\n' "$name" "$tested"
 }
 
-require_check() {
-    [[ "${CHECK_RESULT:-}" == success ]] ||
-        fail "./scripts/dev.sh check must pass; its job ended as '${CHECK_RESULT:-unknown}'."
+require_checks() {
+    local each name result
+    [[ -n "${CHECK_RESULTS:-}" ]] || fail 'No job has tested this commit.'
+    for each in $CHECK_RESULTS; do
+        name=${each%%=*} result=${each#*=}
+        [[ "$result" == success ]] && continue
+        [[ "$result" == skipped && "${SOURCE:-}" =~ ^[1-9][0-9]*$ ]] && continue
+        fail "The job '$name' must pass; it ended as '${result:-unknown}'."
+    done
+    if [[ -n "${SOURCE:-}" ]]; then
+        report "The same files have passed before, in https://github.com/$GITHUB_REPOSITORY/actions/runs/$SOURCE"
+    fi
 }
 
 case "${1:-}" in
@@ -80,7 +91,7 @@ case "${EVENT_NAME:-}" in
 esac
 
 if [[ "${GATE_NAME:-}" == "$BEFORE_APPROVAL" ]]; then
-    require_check
+    require_checks
     report 'Checks passed. Merging still needs the "merge on pass" label, applied once functionality and design are approved.'
     exit
 fi
@@ -89,12 +100,12 @@ if [[ "$EVENT_NAME" == pull_request ]]; then
     [[ -n "${GATE_NAME:-}" ]] ||
         fail 'Could not find out what this run has to report; see its gate-name job, then re-run it.'
     [[ "${MERGE_APPROVED:-}" == true ]] ||
-        fail 'This PR has no merge approval, so no earlier validation of its head counts (check: '"${CHECK_RESULT:-unknown}"'). Apply the "merge on pass" label once functionality and design are approved.'
-    require_check
+        fail 'This PR has no merge approval, so no earlier validation of its head counts ('"${CHECK_RESULTS:-unknown}"'). Apply the "merge on pass" label once functionality and design are approved.'
+    require_checks
     [[ "${PR_APPROVED_NOW:-}" == true ]] ||
         fail 'This PR no longer has current merge approval for its tested head.'
 else
-    require_check
+    require_checks
 fi
 
 report "Checks passed for the tested commit."

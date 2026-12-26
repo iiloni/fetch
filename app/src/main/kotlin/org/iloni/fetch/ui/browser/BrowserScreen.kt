@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
@@ -98,6 +99,7 @@ import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.browser.splitOf
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -425,9 +427,20 @@ fun BrowserScreen(
         }
         launch {
             current.events.collect { event ->
-                if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
+                if (event == EngineEvent.ShowToolbarRequested) collapse.requested()
             }
         }
+    }
+
+    // A swipe on the small bar keeps it small until its page has loaded, if there is anything to load.
+    LaunchedEffect(session, collapse.kept) {
+        if (collapse.kept == 0) return@LaunchedEffect
+        // A new tab page has no session, and is there already.
+        session?.let { loading ->
+            withTimeoutOrNull(LOAD_START_MS) { loading.state.first { it.isLoading } }
+            loading.state.first { !it.isLoading }
+        }
+        collapse.settled()
     }
 
     // After the effect above, which asks what was in sight before the change.
@@ -921,6 +934,7 @@ fun BrowserScreen(
             showsNewTabPage = tab.isBlank,
             card = TabCard(tab.id, item.title, item.host, isActive = false, url = tab.url),
             topColor = knownColors[tab.id]?.takeIf { it.url == tab.url }?.background,
+            opensSplit = tier == LayoutTier.Expanded && tabs.splitOf(tab.isPrivate)?.contains(tab.id) == true,
         )
     }
     val pageSwipes =
@@ -930,6 +944,7 @@ fun BrowserScreen(
             previous = neighbor(-1),
             next = neighbor(1),
             enabled = !cutsPages,
+            inSplit = split != null,
         )
 
     fun neighborChrome(delta: Int): PageChrome? {
@@ -943,7 +958,9 @@ fun BrowserScreen(
     }
     val nextIsRight = LocalLayoutDirection.current == LayoutDirection.Ltr
     val addressOffset =
-        remember(pageStack) { { pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f } }
+        remember(pageStack, pageSwipes) {
+            { (pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f) + pageSwipes.addresses.offset }
+        }
     val addresses =
         AddressSlide(
             left = neighborChrome(if (nextIsRight) -1 else 1),
@@ -1221,11 +1238,13 @@ fun BrowserScreen(
                 )
             val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
 
-            // A tab that a swipe shows has its whole bar, and so has a page.
-            fun expanding(go: () -> Unit): () -> Unit =
+            // On a phone, a tab that a swipe shows has its whole bar, and so has a page. The Expanded tier's small bar
+            // stays, as its full one has the strip in place of these swipes.
+            fun swiping(go: () -> Unit): () -> Unit =
                 {
+                    if (tier == LayoutTier.Expanded) collapse.keep()
                     go()
-                    collapse.expand()
+                    if (tier != LayoutTier.Expanded) collapse.expand()
                 }
             val twoRows = barForm == BarForm.TwoRows || barForm == BarForm.PhoneCard
             val toggleRows =
@@ -1275,11 +1294,11 @@ fun BrowserScreen(
                     controller = controller,
                     hooks =
                         GestureHooks(
-                            onBack = tabBack?.let(::expanding),
-                            onForward = expanding(controller::goForward).takeIf { page.canGoForward },
-                            onPreviousTab = expanding { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
+                            onBack = tabBack?.let(::swiping),
+                            onForward = swiping(controller::goForward).takeIf { page.canGoForward },
+                            onPreviousTab = swiping { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
                             onNextTab =
-                                expanding { controller.selectAdjacentTab(1) }
+                                swiping { controller.selectAdjacentTab(1) }
                                     .takeIf { activeIndex in 0 until tabs.tabs.lastIndex },
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
@@ -1977,6 +1996,9 @@ private const val PULLED_FROM_TOP = 0.08f
 /** The luminance at which black and white text contrast equally with a color. */
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
+
+/** How long a page that a swipe asks for may take to begin loading; one still open in its tab never does. */
+private const val LOAD_START_MS = 2_000L
 
 /** How long a link may take to start loading before the tab shows as the new tab it still is. */
 private const val OPENING_TIMEOUT_MS = 10_000L
