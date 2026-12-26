@@ -278,6 +278,16 @@ object FetchIcons {
         }
     }
 
+    /** A chevron down onto a pill: put aside in one. */
+    val Park: ImageVector by lazy {
+        icon("Park") {
+            moveTo(7.5f, 5f)
+            lineTo(12f, 9.5f)
+            lineTo(16.5f, 5f)
+            roundedRect(4f, 13.5f, 20f, 20f, radius = 3.25f)
+        }
+    }
+
     /** Two arrows out to opposite corners: open to the whole screen. */
     val Expand: ImageVector by lazy {
         icon("Expand") {

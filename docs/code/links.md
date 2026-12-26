@@ -38,6 +38,14 @@ images also say what GeckoView cannot tell.
   a moment longer (`PeekInSight`), for it to grow as when expanded. How the two are told apart is in ADR 0001.
 - `peek` is a session that is no tab's, in the mode of the tab it is over, and closes with that tab. Dismissed
   (`LinkPeeks.dismiss`), it lasts until the window has left.
+- **Parked** (`LinkPeeks.park`, `PeekEnd.Parked`), it is `parkedPeek` and no longer `peek`, so nothing that asks whether a preview is open has to
+  know. `ParkedPeeks` has one for each browsing mode, shelves its session once the window has left (`EngineSession.setShelved`) and
+  closes it at `MemoryPressure.Low`, keeping a snapshot. `unparkPeek` makes it the `peek` again, over the active tab.
+- `PeekDock` (`ui/peek`) is what the window and the pill know of each other: where the pill is, for `FloatingWindow.leave(into)` and the way
+  back, and how much of the pill shows meanwhile (`handedOver`). The pill is `ParkedPill` ([bar.md](bar.md)).
+- `PeekDrag` has the window follow a finger and says what letting go does: `DragAway.Sideways` closes and `UpOrDown` parks. `PeekPull` hands the engine's
+  pulls on to one, for which the preview's `EngineSurface` alone `pullsUp`.
+- Every way out of a preview into a tab goes through `promotePeek(place)`.
 - `promotePeek` keeps it where `PeekPlace` says, its session handed over so that nothing reloads: as a new tab, in the place of the page it is
   over, or as a split pane. Expand does the one `PreviewExpansion` says, and held the other.
 - A picture of the page grows to the page's size, or its pane's, over the last page (`PageStack.isCovered`) until the tab has drawn it. For a
