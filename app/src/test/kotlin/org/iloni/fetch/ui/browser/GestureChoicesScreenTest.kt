@@ -76,6 +76,7 @@ import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -519,7 +520,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun heldASwipeUpDoesItsOwnThingAndLetGoTheOther() {
-        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab))
         pageWithHistory()
         assertEquals(listOf("Previous tab", "New tab"), offered())
         // Before the finger lifts, and lifting it adds nothing.
@@ -542,7 +543,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aHeldSwipeUpActsOnTimeThoughTheFingerKeepsStill() {
-        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab))
         pageWithHistory()
         // No move comes to tell the time by.
         node(BAR_TAG).performTouchInput {
@@ -558,7 +559,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aCreepingFingerStillHoldsAndASlowSwipeDoesNot() {
-        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab))
         pageWithHistory()
 
         fun swipeUpGoingOnBy(step: Dp) =
@@ -584,7 +585,9 @@ class GestureChoicesScreenTest {
         show()
         pageWithHistory()
         swipeUpAndHold(up = false)
-        node(TAB_SWITCHER_TAG).assertDoesNotExist()
+        // The page is in the finger's hold for as long as that is down.
+        compose.onNodeWithTag(TAB_HERO_TAG, useUnmergedTree = true).assertExists()
+        compose.runOnIdle { assertEquals(2, tabs.normalTabs.size) }
         node(BAR_TAG).performTouchInput { up() }
         node(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
@@ -601,7 +604,7 @@ class GestureChoicesScreenTest {
 
     @Test
     fun aFingerThatStopsShortHoldsNothing() {
-        show(BarGestures(swipeUpHold = SwipeUp.NewTab))
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab))
         val session = pageWithHistory()
         node(ADDRESS_TAG).performTouchInput {
             down(center)
@@ -680,7 +683,11 @@ class GestureChoicesScreenTest {
     @Config(qualifiers = "w1280dp-h800dp")
     fun unfoldedHoldingASwipeUpCanSwitchBetweenOneRowAndTwo() {
         show(
-            BarGestures(swipeUpHold = SwipeUp.NewTab, unfoldedSwipeUpHold = SwipeUp.ToggleRows),
+            BarGestures(
+                swipeUp = SwipeUp.TabSwitcher,
+                swipeUpHold = SwipeUp.NewTab,
+                unfoldedSwipeUpHold = SwipeUp.ToggleRows,
+            ),
             window = TABLET,
         )
         pageWithHistory()
@@ -1297,7 +1304,13 @@ class GestureChoicesScreenTest {
 
     @Test
     fun slowSwipesOnTheMiniPillAreNoHold() {
-        show(BarGestures(holdMiniPill = MiniPillHold.Reload, swipeUpHold = SwipeUp.NewTab))
+        show(
+            BarGestures(
+                swipeUp = SwipeUp.TabSwitcher,
+                swipeUpHold = SwipeUp.NewTab,
+                holdMiniPill = MiniPillHold.Reload,
+            ),
+        )
         val session = collapsedPage()
         val tab = tabs.activeTabId
         mini().performTouchInput {

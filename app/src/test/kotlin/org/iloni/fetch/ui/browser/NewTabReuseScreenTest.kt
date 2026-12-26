@@ -179,7 +179,8 @@ class NewTabReuseScreenTest {
 
     @Test
     fun aHeldSwipeUpShowsIt() {
-        show(browserSettings = BrowserSettings(gestures = BarGestures(swipeUpHold = SwipeUp.NewTab)))
+        val gestures = BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab)
+        show(browserSettings = BrowserSettings(gestures = gestures))
         assertEachShowsIt { swipeUpAndHold(BAR_TAG) }
     }
 
