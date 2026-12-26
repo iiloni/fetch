@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +51,7 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.settings.SegmentedControl
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.roundToInt
 
 /**
@@ -113,7 +113,7 @@ internal fun LinkMenu(
     var chosen by remember(shown) { mutableStateOf(if (link != null) Held.Link else Held.Image) }
     val open = popover.isOpen
     BackPreviewSurface(back, open)
-    val insets = WindowInsets.safeDrawing
+    val insets = WindowInsets.steadyDrawing
     val title =
         stringResource(
             when {

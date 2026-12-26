@@ -17,9 +17,13 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `ConsoleText` turns values into text. **`visibleText` is what every text of a page goes through** on its way to the screen or the clipboard.
 - `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
   when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
-- `ConsoleTab` is the filters, `ConsoleList` and the input line, whose row is part of the foot that resizes the window at the top.
+- `ConsoleTab` is the filters, `ConsoleList` and the input line. At the top each tab ends in an `EdgeWindowGrip`, which alone resizes the window.
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
-  At the top only what has `parksWhenPushed` pushes it out, and nothing with that may hold an `EdgeWindowGrip`: both take the same finger.
+- `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
+  window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
+- `ParkHandle` rides on the window's inner edge, at the top as at the sides. At the top it ends up in the status bar's place, and `HandleParts` puts what is on it to both sides
+  of a camera in the way (`topCutouts`). `EdgeWindowState.isInStatusBar` says when, and `BrowserScreen` hides the bar for it (`HiddenSystemBars`, the one owner of hidden
+  bars, fullscreen's too). Android goes on showing the bar for a moment for a swipe from the edge, but Fetch has that finger as well, so a pull works.
 
 ### Its tabs
 

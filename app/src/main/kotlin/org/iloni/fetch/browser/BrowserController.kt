@@ -1,5 +1,6 @@
 package org.iloni.fetch.browser
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CancellationException
@@ -12,9 +13,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -54,6 +58,7 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
+import java.lang.ref.WeakReference
 import java.util.UUID
 
 /**
@@ -112,6 +117,7 @@ class BrowserController(
     darkPages: Flow<Boolean> = flowOf(false),
     /** Whether Fetch draws dark; while it does not, darkened pages are paused, there as here. */
     isAppDark: StateFlow<Boolean> = MutableStateFlow(true),
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val mutableTabs = MutableStateFlow(BrowserTabsState())
     val tabs: StateFlow<BrowserTabsState> = mutableTabs.asStateFlow()
@@ -157,6 +163,16 @@ class BrowserController(
 
     /** A link from another app has opened its tab ([openFromApp]), which is to be seen. Kept until a screen takes it. */
     val appArrivals: Flow<Unit> = mutableAppArrivals.receiveAsFlow()
+
+    private val calls = WindowCalls(uptime)
+
+    private val mutableWindowCalls = MutableSharedFlow<WindowCall>(extraBufferCapacity = 1)
+
+    /**
+     * The page on screen wants a window it opened back in front. A screen that shows the page and nothing over it
+     * answers with [showCalledWindow]; otherwise the call is lost, as it is without a screen.
+     */
+    val windowCalls: SharedFlow<WindowCall> = mutableWindowCalls.asSharedFlow()
 
     /** The tabs' pictures, for the tab switcher to show. */
     val tabThumbnails: TabThumbnailStore get() = thumbnails
@@ -1231,6 +1247,9 @@ class BrowserController(
          */
         var isPagesWindow = false
 
+        /** The page that opened it, while [isPagesWindow]. */
+        var openedBy: WeakReference<EngineSession>? = null
+
         /** Whether this page, or one before it that is still open, [isPagesWindow]. */
         val hasPagesWindow: Boolean get() = isPagesWindow || before?.live?.hasPagesWindow == true
 
@@ -1469,6 +1488,14 @@ class BrowserController(
             EngineEvent.ShowToolbarRequested -> {
                 Unit
             }
+
+            EngineEvent.PageTapped -> {
+                calls.onTap(tabId)
+            }
+
+            is EngineEvent.WindowCalled -> {
+                onWindowCalled(tabId, event.sentFrom)
+            }
         }
     }
 
@@ -1485,10 +1512,35 @@ class BrowserController(
         val tab = TabModel(newTabId(), window.isPrivate, url = url, parentId = parentId, link = link)
         // The mode it was made in is its opener's; the engine asks again before it requests the page.
         window.setDesktopMode(desktopModeFor(tab.isPrivate, siteOrigin(url)))
-        adopt(tab, window).isPagesWindow = true
+        adopt(tab, window).let {
+            it.isPagesWindow = true
+            it.openedBy = live[parentId]?.session?.let(::WeakReference)
+        }
         captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
         if (!tab.isPrivate) stripChanged()
+    }
+
+    /**
+     * The window in [tabId] is to come to the front. Only the page that opened it may ask, while it is the one the user
+     * is looking at and right after their tap ([WindowCalls]). A window cannot call its page, but closing leads back there.
+     */
+    private fun onWindowCalled(
+        tabId: String,
+        sentFrom: String?,
+    ) {
+        val window = live[tabId]?.takeIf { it.isPagesWindow } ?: return
+        val openerId = mutableTabs.value.find(tabId)?.parentId ?: return
+        // Another page may have taken its place in the tab.
+        val opener = live[openerId]?.session?.takeIf { it === window.openedBy?.get() } ?: return
+        if (calls.isFromOpener(openerId, opener.state.value.url, window.session.state.value.url, sentFrom)) {
+            mutableWindowCalls.tryEmit(WindowCall(tabId, openerId))
+        }
+    }
+
+    /** Shows the window of [call], in its pane if it has one, unless the user has gone on from the page that called it. */
+    fun showCalledWindow(call: WindowCall) {
+        if (mutableTabs.value.activeTabId == call.openerId) selectTab(call.windowId)
     }
 
     private fun requestDownload(
@@ -1525,6 +1577,7 @@ class BrowserController(
             shownOrder += shown.id
         }
         links.onShown(tab?.id)
+        calls.onShown(tab?.id)
         mutableSession.value = tab?.let(::sessionToShow)
         mutablePairedSession.value = paired?.let(::sessionToShow)
     }

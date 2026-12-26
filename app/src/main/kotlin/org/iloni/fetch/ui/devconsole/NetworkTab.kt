@@ -64,7 +64,7 @@ internal fun NetworkTab(
                         NetworkList(state, shown)
                     }
                 }
-                DevConsoleFoot(window) { hold -> NetworkCount(log, shown, hold) }
+                DevConsoleFoot(window) { NetworkCount(log, shown) }
             }
         }
     }
@@ -198,7 +198,6 @@ private fun RequestRow(
 private fun NetworkCount(
     log: NetworkLog,
     shown: List<NetworkItem>,
-    modifier: Modifier = Modifier,
 ) {
     val all = log.items.count { it is NetworkItem.Request }
     val some = shown.count { it is NetworkItem.Request }
@@ -209,7 +208,7 @@ private fun NetworkCount(
         color = FetchTheme.colors.contentMuted,
         maxLines = 1,
         modifier =
-            modifier
+            Modifier
                 .fillMaxWidth()
                 .padding(start = FetchTheme.spacing.lg, end = FetchTheme.spacing.lg, top = FetchTheme.spacing.xs),
     )

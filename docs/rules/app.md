@@ -10,6 +10,8 @@ paths:
 
 - Strings live in resources. Design for touch first: targets at least 48 dp, primary controls at the bottom, edge-to-edge with
   window insets handled.
+- Keep clear of the top with `WindowInsets.steadyDrawing` or an `IgnoringVisibility` inset, never `safeDrawing` or `statusBars`: the status bar hides while the dev
+  console is parked in its place, and nothing may move for that.
 - Colors, motion and haptics come from `:core:design` tokens (`FetchTheme.colors`, `FetchTheme.motion`), never a raw color in a screen. A new color starts in
   `docs/rules/design.md`.
 - Public composables take a `modifier: Modifier = Modifier` parameter, and state is hoisted.

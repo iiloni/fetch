@@ -64,7 +64,7 @@ internal fun StorageTab(
         Column(Modifier.fillMaxSize()) {
             if (editor != null) {
                 StorageEntry(state, editor, page)
-                DevConsoleFoot(window) { hold -> StorageEntryFoot(state, editor, hold) }
+                DevConsoleFoot(window) { StorageEntryFoot(state, editor) }
             } else {
                 val isElsewhere = storage.isSearching || storage.area != StorageArea.Cookies
                 if (isElsewhere || room >= ROOM_FOR_FILTERS) StorageAreas(storage)
@@ -73,7 +73,7 @@ internal fun StorageTab(
                 DevConsoleGround {
                     if (shown.isEmpty()) StorageEmpty(state, page) else StorageList(state, shown)
                 }
-                DevConsoleFoot(window) { hold -> StorageFoot(storage, shown.size, hold) }
+                DevConsoleFoot(window) { StorageFoot(storage, shown.size) }
             }
         }
     }
@@ -217,12 +217,11 @@ private fun StoredMark(
 private fun StorageFoot(
     storage: StorageState,
     shown: Int,
-    modifier: Modifier = Modifier,
 ) {
     val isCookies = storage.area == StorageArea.Cookies
     val kept = storage.kept
     Row(
-        modifier.fillMaxWidth().padding(start = FetchTheme.spacing.lg, end = FetchTheme.spacing.xs),
+        Modifier.fillMaxWidth().padding(start = FetchTheme.spacing.lg, end = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val all = kept.count

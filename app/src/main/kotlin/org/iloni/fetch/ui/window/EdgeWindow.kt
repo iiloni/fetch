@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.add
@@ -23,7 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import org.iloni.fetch.R
@@ -62,7 +65,8 @@ import kotlin.math.roundToInt
  * keyboard. At a side its inner edge resizes it; at the top its [content] has an [EdgeWindowGrip] at its foot.
  *
  * The handle keeps out of the way while not [handleShown], and [handleShift] along a side from the middle, for another
- * that is there. The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
+ * that is there. At the top it stands in the middle of the screen, around the [cutouts] there, in place of the status bar,
+ * which the owner of the system's bars hides ([EdgeWindowState.isInStatusBar]). The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
  */
 @Composable
 internal fun EdgeWindow(
@@ -75,6 +79,7 @@ internal fun EdgeWindow(
     modifier: Modifier = Modifier,
     handleShown: Boolean = true,
     handleShift: Dp = 0.dp,
+    cutouts: List<Rect> = topCutouts(),
     content: @Composable () -> Unit,
 ) {
     val motion = FetchTheme.motion
@@ -82,6 +87,7 @@ internal fun EdgeWindow(
     val edge = state.edge
     val away =
         with(LocalDensity.current) { edge.toward(TRAVEL.toPx() * edge.outward).round() }
+    val screen = LocalWindowInfo.current.containerSize
     AnimatedVisibility(
         visibleState = state.presence,
         modifier = modifier.fillMaxSize(),
@@ -105,23 +111,34 @@ internal fun EdgeWindow(
                             .align(edge.inner)
                             .then(
                                 if (edge.isSide) {
-                                    Modifier.offset(
-                                        y = handleShift,
-                                    )
+                                    Modifier.offset(y = handleShift)
                                 } else {
-                                    Modifier.offset(x = -HANDLE_INSET)
+                                    Modifier.offset {
+                                        IntOffset((screen.width / 2f - state.rest.center.x).roundToInt(), 0)
+                                    }
                                 },
                             ),
                     swipeModifier = Modifier.slidesAway(edge, onClose),
+                    cutouts = cutouts,
                     content = handle,
                 )
                 Box(Modifier.fillMaxSize().parkedAway(park.parked).fetchGlassFade { park.alpha }) { content() }
-                if (edge.isSide && !park.parked && state.canResize) {
-                    // Half of it over the page, so that it is no harder to hit than any other control.
-                    EdgeWindowGrip(
-                        state,
-                        Modifier.align(edge.inner).absoluteOffset(x = -GRIP_BREADTH / 2 * edge.outward),
-                    )
+                if (!park.parked && state.canResize) {
+                    // Partly over the page, so that it is no harder to hit than any other control.
+                    if (edge.isSide) {
+                        EdgeWindowGrip(
+                            state,
+                            Modifier.align(edge.inner).absoluteOffset(x = -GRIP_BREADTH / 2 * edge.outward),
+                        )
+                    } else {
+                        Box(
+                            Modifier
+                                .align(edge.inner)
+                                .offset(y = GRIP_BELOW)
+                                .size(GRIP_REACH, GRIP_BELOW)
+                                .draggedBy(state.resizing),
+                        )
+                    }
                 }
             }
         }
@@ -160,6 +177,7 @@ internal fun EdgeWindowGrip(
 }
 
 /** Lays the window out where [state] is to have it rest, and tells it so. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Modifier.standingAt(
     state: EdgeWindowState,
@@ -173,7 +191,7 @@ private fun Modifier.standingAt(
     val top = if (isSide) spacing.pillMargin else spacing.sm
     val gap = if (isSide) 0.dp else spacing.sm
     val clear =
-        WindowInsets.systemBars
+        WindowInsets.systemBarsIgnoringVisibility
             .union(WindowInsets.displayCutout)
             .add(WindowInsets(left = across, top = top, right = across, bottom = barRoom + gap))
     val keyboard = WindowInsets.ime.add(WindowInsets(bottom = spacing.pillMargin))
@@ -242,12 +260,13 @@ private val TRAVEL = 160.dp
 /** A window at the top is no wider than a sheet. */
 private val MAX_BREADTH = 640.dp
 
-/** In line with the gutter: the window itself stands [org.iloni.fetch.core.design.FetchSpacing.sm] from the screen's side. */
-private val HANDLE_INSET = 8.dp
-
 private val GRIP_BREADTH = 48.dp
 private val GRIP_LENGTH = 72.dp
 private val GRIP_FOOT = 20.dp
+
+/** What the grip at a window's foot has of the page below it, and how much of its breadth. */
+private val GRIP_BELOW = 28.dp
+private val GRIP_REACH = 120.dp
 private val LINE_LENGTH = 36.dp
 private val LINE_DEPTH = 4.dp
 private const val LINE_ALPHA = 0.5f

@@ -18,6 +18,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScrollModifierNode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -39,6 +42,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import kotlinx.coroutines.CoroutineScope
@@ -313,9 +317,10 @@ internal fun Modifier.movedBy(park: EdgePark): Modifier =
 
 /**
  * Lets a drag toward the edge or away from it, from anywhere but what [keepsSidewaysDrags], push the window out, or pull
- * it in.
+ * it in. What scrolls in here along the way out keeps its drags, but for one toward the edge that finds it with nowhere
+ * further to go from the start.
  */
-internal fun Modifier.parksWhenPushed(park: EdgePark): Modifier = draggedBy(park)
+internal fun Modifier.parksWhenPushed(park: EdgePark): Modifier = this.then(PushedOnElement(park)).draggedBy(park)
 
 /** Lets a finger move [drag] from here, along its axis. */
 internal fun Modifier.draggedBy(drag: EdgeDrag): Modifier = pointerInput(drag) { dragAlong(drag) }
@@ -329,7 +334,8 @@ private suspend fun PointerInputScope.dragAlong(drag: EdgeDrag) =
         // On its way in, so that a row under the finger has the last word (KeepsSidewaysDragsNode).
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         drag.hold()
-        var released = false
+        // One that something in here takes for itself is nothing to call off: that may be moving the window too.
+        var isMoving = false
         try {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (!drag.isDraggable) return@awaitEachGesture
@@ -339,6 +345,7 @@ private suspend fun PointerInputScope.dragAlong(drag: EdgeDrag) =
             var travelled = 0f
             val onSlop = { change: PointerInputChange, over: Float ->
                 change.consume()
+                isMoving = true
                 travelled = over
                 tracker.addPosition(change.uptimeMillis, Offset(over, 0f))
                 drag.drag(over)
@@ -360,25 +367,93 @@ private suspend fun PointerInputScope.dragAlong(drag: EdgeDrag) =
                 tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
                 if (delta != 0f) drag.drag(delta)
                 if (change.changedToUpIgnoreConsumed()) {
-                    released = true
+                    isMoving = false
                     drag.release(tracker.calculateVelocity().x)
                     break
                 }
                 change.consume()
             }
         } finally {
-            if (!released) drag.callOff()
+            if (isMoving) drag.callOff()
         }
     }
 
 /**
  * Leaves sideways drags in here to the row this is, whether or not it has a use for them: none moves the window around
- * it ([parksWhenPushed]).
+ * it ([parksWhenPushed]). One up or down does, where that is the way out.
  */
 internal fun Modifier.keepsSidewaysDrags(): Modifier = this then KeepsSidewaysDragsElement
 
 /** Offers parking the window this is in as an action called [label], for those who cannot push it there. */
 internal fun Modifier.offersParking(label: String): Modifier = this then OffersParkingElement(label)
+
+private data class PushedOnElement(
+    private val park: EdgePark,
+) : ModifierNodeElement<PushedOnNode>() {
+    override fun create() = PushedOnNode(park)
+
+    override fun update(node: PushedOnNode) {
+        node.park = park
+    }
+}
+
+/**
+ * Hands a finger on a list the window around it instead, if the list has nowhere to go as the finger sets off, and then
+ * for as long as it is down. A list that comes to its end under the finger, or flung, stays there.
+ */
+private class PushedOnNode(
+    var park: EdgePark,
+) : DelegatingNode(),
+    NestedScrollConnection {
+    /** Whether the finger that is down has the window; null until it has moved the list, or failed to. */
+    private var hasWindow: Boolean? = null
+
+    init {
+        delegate(nestedScrollModifierNode(this, dispatcher = null))
+        delegate(
+            SuspendingPointerInputModifierNode {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // Its list may have gone from under the last one.
+                    if (hasWindow == true) park.callOff()
+                    hasWindow = null
+                }
+            },
+        )
+    }
+
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (hasWindow == true && source == NestedScrollSource.UserInput) push(available) else Offset.Zero
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (hasWindow != null || source != NestedScrollSource.UserInput || park.isSideways) return Offset.Zero
+        // Not as offsets: a list that has not moved says -0, which as one is not 0.
+        val isAtEnd = consumed.y == 0f
+        // A drag begins with a move of nothing, which tells nothing.
+        if (isAtEnd && available.y == 0f) return Offset.Zero
+        val isOutward = available.y * park.edge.outward > 0f
+        hasWindow = isAtEnd && isOutward && park.floats && !park.parked
+        return if (hasWindow == true) push(available) else Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (hasWindow != true) return Velocity.Zero
+        hasWindow = false
+        park.release(available.y)
+        return available
+    }
+
+    private fun push(available: Offset): Offset {
+        park.drag(available.y)
+        return available
+    }
+}
 
 private data class EdgeParkElement(
     private val park: EdgePark,
@@ -415,7 +490,7 @@ private class KeepsSidewaysDragsNode : DelegatingNode() {
                 awaitEachGesture {
                     // The window has had it already, on its way in.
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    nearestPark()?.callOff()
+                    nearestPark()?.takeIf { it.isSideways }?.callOff()
                 }
             },
         )

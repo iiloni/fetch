@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VectorConverter
@@ -360,7 +361,7 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  *
  * [tabCount] is the open tabs of the set showing; [isPrivate] marks the private set on the
  * count and the strip. [tabs] fill the Expanded tier's strip. The browsing and collapsed pill take
- * [gestures]: swipes sideways in the Compact tier, and up, let go or held, in either, where the Expanded tier's tab
+ * [gestures]: swipes sideways in the Compact tier and on the mini-pill of either, and up, let go or held, in either, where the Expanded tier's tab
  * strip takes them too; the full bar's tab count and menu button can be held, and its address held or tapped twice. [find] is what the Find in page pill shows.
  *
  * [hidden] takes the whole bar off screen regardless of state, e.g. while the page has the
@@ -580,17 +581,14 @@ fun BrowserBar(
         val expandLabel = stringResource(R.string.bar_expand)
         // The card shares its drags with the tab strip on it; on the pill, one that does nothing is still no tap.
         val whenOff = if (content == PillContent.Card) PillDragUse.Left else PillDragUse.Ignored
-        // Sideways swipes are the Compact tier's; the Expanded tier switches tabs in its strip.
-        val sideSwipes = gestures.side.takeUnless { expanded }
+        // The Expanded tier's full bar leaves them out: it has the tab strip, which its small one does not.
+        val sideSwipes = gestures.side.takeUnless { expanded && content != PillContent.Mini }
         val swipes =
             rememberPillSwipeState(
                 sideways =
                     when {
                         sideSwipes != null -> PillDragUse.Swipes
-
-                        // Nor is a drag along a mini-pill that can be held a hold.
-                        expanded && (content != PillContent.Mini || gestures.holdMiniPill == null) -> PillDragUse.Left
-
+                        expanded && content != PillContent.Mini -> PillDragUse.Left
                         else -> whenOff
                     },
                 upward = if (gestures.up != null || gestures.upHold != null) PillDragUse.Swipes else whenOff,
@@ -1471,7 +1469,13 @@ private fun MiniPill(
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = 240.dp)) {
+    Box(
+        modifier
+            // Swiped to another tab it stays, and takes that address's width.
+            .animateContentSize(FetchTheme.motion.bar())
+            .height(MINI_PILL_HEIGHT)
+            .widthIn(min = 96.dp, max = 240.dp),
+    ) {
         SlidingAddress(
             page,
             addresses,

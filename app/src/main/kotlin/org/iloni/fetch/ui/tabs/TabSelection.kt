@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import org.iloni.fetch.ui.ItemSelection
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.steadyDrawing
 
 /** The tab switcher's selection mode, with the ids of the tabs chosen. It may still name a tab that has closed since. */
 typealias TabSelection = ItemSelection<String>
@@ -83,7 +83,7 @@ internal fun SwitcherTopBar(
 
     var countWidth by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val safeTop = WindowInsets.safeDrawing.getTop(density)
+    val safeTop = WindowInsets.steadyDrawing.getTop(density)
     val bottom = safeTop + with(density) { (spacing.sm + spacing.touchTarget).toPx() }
     val buttonWidth = with(density) { spacing.touchTarget.roundToPx() }
     val margin = with(density) { spacing.gutter.roundToPx() }

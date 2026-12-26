@@ -69,12 +69,11 @@ internal fun ConsoleTab(
                     ConsoleList(state, shown, page)
                 }
             }
-            DevConsoleFoot(window) { hold ->
+            DevConsoleFoot(window) {
                 ConsoleInput(
                     log = log,
                     canRun = page.host != null && state.status == DevConsoleStatus.Attached,
                     onRun = state::run,
-                    modifier = hold,
                 )
             }
         }

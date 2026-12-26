@@ -15,6 +15,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.inspector.WindowInspector
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -74,6 +75,21 @@ class FetchDriver : TestWatcher() {
     val scrollY: Int get() = session?.scroll?.value?.scrollY ?: 0
     val width: Int get() = device.displayWidth
     val height: Int get() = device.displayHeight
+
+    /** Whether Android has its status bar up over Fetch, for longer than a swipe has it. */
+    val showsStatusBar: Boolean
+        get() {
+            var isVisible = false
+            instrumentation.runOnMainSync {
+                isVisible =
+                    WindowInspector
+                        .getGlobalWindowViews()
+                        .first()
+                        .rootWindowInsets
+                        .isVisible(WindowInsets.Type.statusBars())
+            }
+            return isVisible
+        }
 
     override fun starting(description: Description) {
         // UI Automator otherwise waits up to ten seconds for a quiet screen before every step,

@@ -275,6 +275,8 @@ internal class DataStoreSettingsRepository(
             prefs.store(SWIPE_UP_HOLD) { it.swipeUpHold }
             prefs.store(UNFOLDED_SWIPE_UP) { it.unfoldedSwipeUp }
             prefs.store(UNFOLDED_SWIPE_UP_HOLD) { it.unfoldedSwipeUpHold }
+            // Where none is stored it goes by the holds, which must not change it along with them.
+            if (prefs.swipeUp() != after.swipeUp) prefs[SWIPE_UP] = after.swipeUp.id
             prefs.store(SWIPE_DOWN) { it.swipeDown }
             prefs.store(HOLD_TAB_COUNT) { it.holdTabCount }
             prefs.store(HOLD_ADDRESS) { it.holdAddress }
@@ -341,11 +343,24 @@ internal class DataStoreSettingsRepository(
         inline fun <reified T> String?.toChoice(default: T): T where T : Enum<T>, T : GestureChoice =
             toChoice<T>() ?: default
 
+        /**
+         * [SwipeUp.DragToTabs] leaves a hold nothing to do, and was not always the default. So where a hold was chosen
+         * beside the default of then, which was never stored, the swipe up stays that: [SwipeUp.TabSwitcher].
+         */
+        fun Preferences.swipeUp(): SwipeUp {
+            fun holds(key: Preferences.Key<String>) = (this[key].toChoice<SwipeUp>() ?: SwipeUp.Off) != SwipeUp.Off
+            val holdsUnfolded =
+                holds(UNFOLDED_SWIPE_UP_HOLD) && this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>() == null
+            return this[SWIPE_UP].toChoice(
+                if (holds(SWIPE_UP_HOLD) || holdsUnfolded) SwipeUp.TabSwitcher else BarGestures().swipeUp,
+            )
+        }
+
         fun Preferences.gestures(): BarGestures {
             val defaults = BarGestures()
             return BarGestures(
                 sideSwipe = this[SIDE_SWIPE].toChoice(defaults.sideSwipe),
-                swipeUp = this[SWIPE_UP].toChoice(defaults.swipeUp),
+                swipeUp = swipeUp(),
                 swipeUpHold = this[SWIPE_UP_HOLD].toChoice(defaults.swipeUpHold),
                 unfoldedSwipeUp = this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>(),
                 unfoldedSwipeUpHold = this[UNFOLDED_SWIPE_UP_HOLD].toChoice<SwipeUp>(),
@@ -357,7 +372,8 @@ internal class DataStoreSettingsRepository(
                 holdMiniPill = this[HOLD_MINI_PILL].toChoice(defaults.holdMiniPill),
                 pullDown =
                     this[PULL_DOWN].toChoice(
-                        if (this[PULL_TO_REFRESH] == false) PullDown.Off else defaults.pullDown,
+                        // A choice that is no more, such as the tab switcher, was one all the same.
+                        if (PULL_DOWN !in this && this[PULL_TO_REFRESH] == false) PullDown.Off else defaults.pullDown,
                     ),
                 customButtonHolds =
                     BarAction.entries

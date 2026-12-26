@@ -117,11 +117,10 @@ internal fun ColumnScope.StorageEntry(
 internal fun StorageEntryFoot(
     state: DevConsoleState,
     editor: StorageEditor,
-    modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .padding(start = FetchTheme.spacing.lg, top = FetchTheme.spacing.xs, end = FetchTheme.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
