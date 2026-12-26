@@ -412,6 +412,7 @@ bar with the icon and the name of its site, and stays there until it is brought 
   narrow phone, and at that side it moves in. Where the bar hides, the icon is in its place **(default)**.
 - **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
   do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
+  Parking a preview while typing in it closes the keyboard, so the pill is there at once.
 - **One is parked at a time**, for regular and for private browsing each. Opening another preview hides the pill for as long as that is open,
   and only parking that one replaces it: with links previewed when tapped, a tap in the page would otherwise lose what was put aside **(default)**.
 - **A private preview** is only ever shown in private browsing, and closes with the last private tab.

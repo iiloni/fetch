@@ -3,11 +3,14 @@ package org.iloni.fetch.ui.peek
 import android.os.Looper
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -78,6 +81,15 @@ class ParkedPeekScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
     private var window by mutableStateOf(PHONE)
+    private var keyboardSentAway = 0
+    private val softwareKeyboard =
+        object : SoftwareKeyboardController {
+            override fun show() = Unit
+
+            override fun hide() {
+                keyboardSentAway++
+            }
+        }
 
     @After
     fun stopController() {
@@ -97,7 +109,9 @@ class ParkedPeekScreenTest {
         val library = fakeLibrary()
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
-                BrowserScreen(controller, repository, window, shortcuts = shortcuts, library = library)
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides softwareKeyboard) {
+                    BrowserScreen(controller, repository, window, shortcuts = shortcuts, library = library)
+                }
             }
         }
     }
@@ -485,13 +499,27 @@ class ParkedPeekScreenTest {
         tap(PARKED_PILL_TAG)
         keyboard(300)
         assertTrue("above the keyboard", bounds(PEEK_PARK_TAG).bottom <= 914f - 300f)
+        keyboardSentAway = 0
         tap(PEEK_PARK_TAG)
+        assertTrue("the keyboard goes with it", keyboardSentAway > 0)
         assertFalse(exists(PEEK_WINDOW_TAG))
         assertFalse("it makes way for the page's keyboard", exists(PARKED_PILL_TAG))
         keyboard(0)
         assertEquals(rest, bounds(PARKED_PILL_TAG))
         tap(PARKED_PILL_TAG)
         assertSame(session, controller.peek.value?.session)
+    }
+
+    @Test
+    fun aDragTakesTheKeyboardAlongToo() {
+        show()
+        open("One")
+        peek()
+        keyboard(300)
+        keyboardSentAway = 0
+        dragSite(Offset(0f, 200f))
+        assertNotNull(controller.parkedPeek.value)
+        assertTrue(keyboardSentAway > 0)
     }
 
     /** One above Two, with the focus in One. */

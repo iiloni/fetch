@@ -1161,7 +1161,11 @@ fun BrowserScreen(
                 actions =
                     PeekActions(
                         onClose = controller::dismissPeek,
-                        onPark = controller::parkPeek,
+                        onPark = {
+                            // The keyboard was for its page. Left up, it would hide the pill as well as the page to look at.
+                            releaseKeyboard()
+                            controller.parkPeek()
+                        },
                         onKeep = { place ->
                             val opened = peek?.opened
                             if (opened != null) {
