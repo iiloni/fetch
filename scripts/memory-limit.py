@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import uuid
@@ -46,7 +47,7 @@ PREFIX = "fetch-limit-"
 # The limit is on a group for the command alone. Beside it stays a process that keeps the scope, and
 # with it the kernel's count of what it ended, until a while after the last process of the command.
 INSIDE = r"""
-import errno, os, sys, time
+import errno, os, signal, sys, time
 
 limit, swap, keeper, *command = sys.argv[1:]
 
@@ -96,6 +97,9 @@ try:
         pass  # Linux does not count swap here.
 except (OSError, StopIteration) as error:
     print(f"This runs without a memory limit, as Linux refused to set one: {error}", file=sys.stderr, flush=True)
+# Python ignores these two, and what it becomes would too.
+for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(ignored, signal.SIG_DFL)
 try:
     os.execvp(command[0], command)
 except OSError as error:
@@ -120,8 +124,12 @@ time.sleep(30)
 
 def limit_mb(usual: int) -> int:
     """[usual], or what FETCH_MEMORY_LIMIT_MB says. 0 is no limit."""
-    chosen = os.environ.get("FETCH_MEMORY_LIMIT_MB", "")
-    return int(chosen) if re.fullmatch(r"[0-9]+", chosen) else usual
+    chosen = os.environ.get("FETCH_MEMORY_LIMIT_MB")
+    if chosen is None:
+        return usual
+    if not re.fullmatch(r"[0-9]+", chosen):
+        raise SystemExit("FETCH_MEMORY_LIMIT_MB must be a number of megabytes; 0 is no limit.")
+    return int(chosen)
 
 
 def group_of(pid: int | str) -> str | None:
@@ -139,12 +147,14 @@ def limited_group_of(pid: int) -> str | None:
     return match[0] if match else None
 
 
-def scope_command(unit: str, what: str) -> list[str]:
+def scope_command(unit: str, what: str, has_oom_policy: bool = True) -> list[str]:
     """What starts a command in the scope [unit], which systemd lists as [what]."""
-    # In the slice that this was started from, which may have a limit for all agents together. The usual
-    # OOMPolicy would end everything in the scope, with a daemon that may still be of use.
+    # In the slice that this was started from, which may have a limit for all agents together.
     command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice-inherit"]
-    command += [f"--unit={unit}", f"--description=Fetch: {what}", "-p", "Delegate=memory", "-p", "OOMPolicy=continue"]
+    command += [f"--unit={unit}", f"--description=Fetch: {what}", "-p", "Delegate=memory"]
+    if has_oom_policy:
+        # The usual one would end everything in the scope, with a daemon that may still be of use.
+        command += ["-p", "OOMPolicy=continue"]
     # Since version 254 it would also replace ${these} in the command.
     told = subprocess.run(["systemd-run", "--help"], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout
     if "--expand-environment" in told:
@@ -211,20 +221,28 @@ class Limit:
         """[command] under this limit, or as it is where none can be set."""
         if self.megabytes == 0 or os.environ.get("GITHUB_ACTIONS") or not shutil.which("systemd-run"):
             return command
-        try:
-            # Under another name, which systemd may take a moment to forget.
-            trial = scope_command(self.unit.replace(PREFIX, f"{PREFIX}trial-"), self.what)
-            tried = subprocess.run([*trial, "true"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-            problem = "" if tried.returncode == 0 else " ".join(tried.stderr.split()) or "it gave no reason"
-        except (OSError, subprocess.TimeoutExpired) as error:
-            problem = str(error)
+        # Before version 253, scopes had no OOMPolicy, and went on after such an end.
+        for has_oom_policy in (True, False):
+            problem = self.try_scope(has_oom_policy)
+            if not problem:
+                break
         if problem:
             # No surprise without systemd, as in a container.
             if Path("/run/systemd/system").is_dir():
                 print(f"This runs without a memory limit, as systemd-run failed: {problem}", file=sys.stderr, flush=True)
             return command
         sizes = [str(megabytes * 2**20) for megabytes in (self.megabytes, SWAP_MB)]
-        return [*scope_command(self.unit, self.what), sys.executable, "-I", "-c", INSIDE, *sizes, KEEPER, *command]
+        return [*scope_command(self.unit, self.what, has_oom_policy), sys.executable, "-I", "-c", INSIDE, *sizes, KEEPER, *command]
+
+    def try_scope(self, has_oom_policy: bool) -> str:
+        """Why no command can be started in a scope, or nothing if one can."""
+        try:
+            # Under another name, which systemd may take a moment to forget.
+            command = scope_command(self.unit.replace(PREFIX, f"{PREFIX}trial-"), self.what, has_oom_policy)
+            tried = subprocess.run([*command, "true"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return str(error)
+        return "" if tried.returncode == 0 else " ".join(tried.stderr.split()) or "it gave no reason"
 
     def explain(self) -> str | None:
         """Says so if Linux ended something of the command, up to half a minute after it is over."""
@@ -247,7 +265,10 @@ class BuildLimit(Limit):
 
     def __init__(self):
         super().__init__("this build", BUILD_MB)
-        self.daemons = daemons() if self.megabytes else []
+        # Also for a build without a limit of its own.
+        self.daemons = daemons()
+        for daemon in self.daemons:
+            raise_limit(daemon["group"], self.megabytes)
 
     def save(self) -> str:
         return json.dumps({"unit": self.unit, "daemons": self.daemons})
@@ -284,9 +305,21 @@ def daemons() -> list[dict]:
         if len(arguments) < 3 or arguments[-2] != "org.gradle.launcher.daemon.bootstrap.GradleDaemon":
             continue
         log = GRADLE_HOME / "daemon" / arguments[-1] / f"daemon-{directory.name}.out.log"
-        if (group := limited_group_of(int(directory.name))) and log.exists():
-            found.append({"group": group, "count": count(group), "log": str(log), "size": log.stat().st_size})
+        if group := limited_group_of(int(directory.name)):
+            size = log.stat().st_size if log.exists() else 0
+            found.append({"group": group, "count": count(group), "log": str(log), "size": size})
     return found
+
+
+def raise_limit(group: str, megabytes: int):
+    """Gives the daemon of an earlier build, which this one may be given, at least this one's limit."""
+    file = CGROUPS / group.strip("/") / "memory.max"
+    try:
+        now = file.read_text().strip()
+        if now != "max" and int(now) < megabytes * 2**20:
+            file.write_text(str(megabytes * 2**20))
+    except (OSError, ValueError):
+        pass  # It has just ended.
 
 
 def has_built(daemon: dict) -> bool:
@@ -307,6 +340,9 @@ def main(arguments: list[str]) -> int:
         print(BuildLimit().save())
     elif step == "run":
         command = BuildLimit.load(rest[0]).wrap(rest[1:])
+        # Python ignores these two, and what it becomes would too.
+        for ignored in (signal.SIGPIPE, signal.SIGXFSZ):
+            signal.signal(ignored, signal.SIG_DFL)
         try:
             os.execvp(command[0], command)
         except OSError as error:

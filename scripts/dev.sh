@@ -10,11 +10,11 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 # daemon keeps for later builds (memory-limit.py).
 gradle() {
     local limit status=0
-    if [[ -n ${GITHUB_ACTIONS:-} ]] || ! command -v systemd-run >/dev/null || ! command -v python3 >/dev/null ||
-        ! limit=$(python3 -I "$repo_root/scripts/memory-limit.py" prepare); then
+    if [[ -n ${GITHUB_ACTIONS:-} ]] || ! command -v systemd-run >/dev/null || ! command -v python3 >/dev/null; then
         (cd "$repo_root" && exec "$repo_root/gradlew" -p "$repo_root" "$@")
         return
     fi
+    limit=$(python3 -I "$repo_root/scripts/memory-limit.py" prepare) || return
     # Each becomes the next, so a signal for the build reaches Gradle's client.
     (cd "$repo_root" && exec python3 -I "$repo_root/scripts/memory-limit.py" run "$limit" \
         "$repo_root/gradlew" -p "$repo_root" "$@") || status=$?

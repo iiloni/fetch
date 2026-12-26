@@ -101,12 +101,14 @@ The wait above goes by what runs usually come to. One that grows without end is 
   started from, so a limit on that slice still holds for all of them together. `systemctl --user list-units
   'fetch-limit-*'` lists them. A scope goes half a minute after its last process.
 - **Daemons keep the limit they were started with**, also for the builds of other worktrees that are given them later.
+  A build that starts with a higher limit first raises that of the daemons it may be given, and none is ever lowered.
   A daemon does one build at a time, so builds side by side have a daemon and a limit each, and
   the 12 GB have to be enough for every kind of build.
 - **What is not limited:** a daemon started by a worktree from before these limits, by `./gradlew` or by an IDE, and
   every build that is given it; and emulators that `e2e` did not start. Kotlin may give a build the
-  daemon that another one started, which then counts for that other one's limit.
-- **Settings:** `FETCH_MEMORY_LIMIT_MB` sets another limit for what a run starts, and 0 none. There is none either on
+  daemon that another one started, which then counts for that other one's limit. Should Linux end it for that, a build
+  that only borrowed it does not say so.
+- **Settings:** `FETCH_MEMORY_LIMIT_MB` sets another limit for what a run starts, and 0 none, though a daemon it is given keeps its own. There is none either on
   GitHub, on macOS, or where the user has no systemd to ask; a machine with systemd then says why.
 
 ### End-to-end runs

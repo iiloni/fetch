@@ -82,6 +82,7 @@ PIN = "core/engine/src/main/kotlin/org/iloni/fetch/core/engine/extensions/UBlock
 PORTS = range(5554, 5586, 2)
 # Its software graphics never give back what an app that was stopped had: a round of the tests adds
 # 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
+# Another round has to fit under its limit too (EMULATOR_MB and SWAP_MB in memory-limit.py).
 MAX_EMULATOR_MB = 5_000
 
 # How many runners GitHub splits the full set over (e2e.yml).
@@ -415,7 +416,8 @@ class Emulator:
         return self.pid is not None and started_at(self.pid) == self.started
 
     def is_bloated(self) -> bool:
-        return (memory_mb(f"{self.pid}/status", "VmRSS") or 0) > MAX_EMULATOR_MB
+        # With what was moved to swap, which its limit leaves only little of.
+        return sum(memory_mb(f"{self.pid}/status", held) or 0 for held in ("VmRSS", "VmSwap")) > MAX_EMULATOR_MB
 
     def is_booted(self) -> bool:
         self.fail_if_ended()

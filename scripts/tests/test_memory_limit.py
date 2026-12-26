@@ -162,6 +162,18 @@ class DevTest(MemoryLimitTest):
         self.assertIn("This build reached its memory limit (0.0625 GB)", ended.stderr)
         self.assertEqual((passed.returncode, passed.stderr), (0, ""))
 
+        os.environ["FETCH_MEMORY_LIMIT_MB"] = "12GB"
+        mistyped = gradle("ok")
+        self.assertNotEqual(mistyped.returncode, 0)
+        self.assertIn("FETCH_MEMORY_LIMIT_MB must be a number of megabytes", mistyped.stderr)
+
+    def test_the_command_ignores_no_signals_that_it_did_not_before(self):
+        for limit in ("0", "64"):
+            os.environ["FETCH_MEMORY_LIMIT_MB"] = limit
+            command = [sys.executable, "-I", str(SCRIPTS / "memory-limit.py"), "run", limits.BuildLimit().save()]
+            shown = subprocess.run([*command, "grep", "SigIgn", "/proc/self/status"], capture_output=True, text=True, timeout=30)
+            self.assertEqual(int(shown.stdout.split()[1], 16), 0, shown.stderr)
+
 
 class NoLimitTest(MemoryLimitTest):
     COMMAND = ["sh", "-c", "exit 7"]
@@ -194,6 +206,12 @@ class NoLimitTest(MemoryLimitTest):
         result = subprocess.run(command, capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 7)
         self.assertIn("without a memory limit, as Linux refused to set one", result.stderr)
+
+    def test_systemd_from_before_scopes_had_an_oom_policy_sets_the_limit_too(self):
+        self.stub("systemd-run", 'case "$*" in *OOMPolicy*) echo "Unknown assignment" >&2; exit 1 ;; esac')
+        command = limits.Limit("this build", 64).wrap(self.COMMAND)
+        self.assertEqual((command[0], command[-3:]), ("systemd-run", self.COMMAND))
+        self.assertNotIn("OOMPolicy=continue", command)
 
     def test_the_options_an_old_systemd_run_lacks_are_left_out(self):
         for told, expected in (("--scope", False), ("--expand-environment=BOOL", True)):
@@ -262,6 +280,23 @@ class ExplanationTest(MemoryLimitTest):
             more.write(self.asked(SCRIPTS.parent))
         self.assertIn("This build reached its memory limit (12 GB), so Linux ended one of its", build.explain())
 
+    def test_a_build_raises_the_limit_of_a_daemon_it_may_be_given_and_never_lowers_it(self):
+        self.count(0, 0)
+        self.daemon()
+        limit = self.tmp / "CGROUPS" / self.GROUP.strip("/") / "memory.max"
+        for before, chosen, after in (
+            (f"{2 * 2**30}", None, f"{12 * 2**30}"),
+            (f"{12 * 2**30}", "16384", f"{16 * 2**30}"),
+            (f"{12 * 2**30}", "2000", f"{12 * 2**30}"),
+            (f"{12 * 2**30}", "0", f"{12 * 2**30}"),
+            ("max", None, "max"),
+        ):
+            with self.subTest(before=before, chosen=chosen):
+                limit.write_text(f"{before}\n")
+                with mock.patch.dict(os.environ, {} if chosen is None else {"FETCH_MEMORY_LIMIT_MB": chosen}):
+                    self.assertEqual(len(limits.BuildLimit().daemons), 1)
+                self.assertEqual(limit.read_text().strip(), after)
+
     def test_a_daemon_without_a_limit_is_left_out(self):
         self.daemon("/user.slice/some.scope")
         self.assertEqual(limits.daemons(), [])
@@ -290,6 +325,15 @@ class EmulatorTest(MemoryLimitTest):
             except self.e2e.Failure as failure:
                 return str(failure)
         return None
+
+    def test_an_emulator_has_room_for_another_round_or_is_replaced(self):
+        self.assertLess(self.e2e.MAX_EMULATOR_MB + 3 * 1024, limits.EMULATOR_MB + limits.SWAP_MB)
+        self.emulator.pid = 4711
+        (self.tmp / "4711").mkdir()
+        with mock.patch.object(self.e2e, "PROC", self.tmp):
+            for swapped, expected in ((0, False), (2_000, True)):
+                (self.tmp / "4711/status").write_text(f"VmRSS: 4000000 kB\nVmSwap: {swapped * 1000} kB\n")
+                self.assertEqual(self.emulator.is_bloated(), expected)
 
     def test_a_run_ends_with_its_emulator_and_says_why(self):
         self.assertIsNone(self.failure(True, None))
