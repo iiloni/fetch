@@ -18,7 +18,7 @@ holds, update it in the same change rather than working around it.
 | `core/engine` | The engine adapter. The only module that may depend on GeckoView. |
 | `core/data` | Room and DataStore behind repository interfaces, with the exported Room schemas in `schemas`. |
 | `branding` | The brand source package. Never edited by hand. |
-| `scripts` | `dev.sh` (every build command), `worktree.sh`, `e2e.py`, `build-memory.py`, the icon generator, the CI gate, release and bump helpers, and their tests (`scripts/tests`). |
+| `scripts` | `dev.sh` (every build command), `worktree.sh`, `e2e.py`, `e2e-main.py` and `commit-runs.py` (the full runs on `main`), `build-memory.py`, the icon generator, the CI gate, release and bump helpers, and their tests (`scripts/tests`). |
 | `docs` | `spec.md` (the product), `decisions/` (ADRs, and the log of the overnight reviews), `code/` (where each feature's code is), `releases.md`, `bookmark-files.md` and user setup notes. |
 | `THIRD_PARTY_LICENSES` | Licenses of bundled third-party assets (the OFL fonts, Dark Reader). |
 
