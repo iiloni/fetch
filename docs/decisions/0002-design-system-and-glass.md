@@ -312,6 +312,16 @@ just over the keyboard; seldom-used actions stay at the top, out of the way. The
 show the page through the sheet instead of the rows under it, and the rows are gone just inside its top (`dissolvingEdges`,
 a mask, as a feather of tint would double the glass's own). The sheet's corners are 30 dp, concentric with the 22 dp pill
 inset 8 dp.
+
+**The dev console's rows are one group.** Its lists lie on the glass as the account and workspace do at the top of Throw's drawer: all rows on
+one thin wash (`glassGroup`), parted by hairlines that stop short of its sides, and none with a ground of its own but the rounded
+shape a press shows in. It first had one opaque slab of `background`, which read as paper stuck on the glass. The library's
+tiles would have been the next step, but a log is one run of short lines, not groups of things to open, move and swipe away: a tile for each line
+is a wall of boxes, and in a window this low they leave hardly any glass. What made tiles necessary there does not apply. The wash holds the rows together,
+and the page's colors behind the text are bounded by the thick glass: `FetchColorsTest` holds every text role, and a warning's amber, to 4.5:1 on the wash
+over any page. That is also why the wash is thinner than Throw's 4% on light, and darker than the glass on dark, and why an error is told by
+its red text and its sign alone: red on a wash of red falls below that. The rest is the library's: its motion, its dissolving ends, the glass of its dock.
+
 Going into a folder slides 56 dp and fades (`LibraryPlaces`), on `pane` and `quick`: enough to tell in from out without a
 screenful of text crossing another. What leaves takes no more taps and is gone for TalkBack at once. Tiles make room on `pane`,
 since tiles that overshot would run into each other.

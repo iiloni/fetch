@@ -59,16 +59,13 @@ internal fun ConsoleTab(
         val hasFilters = isFiltered || maxHeight >= ROOM_FOR_FILTERS
         Column(Modifier.fillMaxSize()) {
             if (hasFilters) ConsoleFilters(log)
-            DevConsoleGround {
-                val shown = log.shown()
-                DevConsolePlaces(state, shown.isEmpty(), shown, Modifier.fillMaxSize()) { isEmpty, items ->
-                    if (isEmpty) {
-                        DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
-                    } else {
-                        ConsoleList(state, items, page)
-                    }
-                }
-            }
+            DevConsoleItems(
+                state = state,
+                filter = log.filter,
+                shown = log.shown(),
+                modifier = Modifier.weight(1f),
+                empty = { DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY) },
+            ) { filter, shown -> ConsoleList(state, filter, shown, page) }
             ConsoleInput(
                 log = log,
                 canRun = page.host != null && state.status == DevConsoleStatus.Attached,
@@ -118,7 +115,7 @@ private fun ConsoleFilters(log: ConsoleLog) {
                     ConsoleFilter.Warnings -> R.string.devconsole_filter_warnings to log.warnings
                     ConsoleFilter.Logs -> R.string.devconsole_filter_logs to 0
                 }
-            DevConsoleChip(stringResource(name), log.filter == filter, { log.filter = filter }, count)
+            DevConsoleChip(stringResource(name), log.filter == filter, { log.filter = filter }, count = count)
         }
     }
 }

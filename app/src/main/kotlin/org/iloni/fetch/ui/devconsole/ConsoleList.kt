@@ -1,5 +1,7 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -33,18 +34,22 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ConsoleAction
 import org.iloni.fetch.core.engine.ConsoleLevel
+import org.iloni.fetch.ui.GlassGroupItemShape
+import org.iloni.fetch.ui.library.foldUp
+import org.iloni.fetch.ui.library.unfoldBelow
 
-/** The [shown] rows, the newest last. */
+/** The [shown] rows of a [filter], the newest last. */
 @Composable
 internal fun ConsoleList(
     state: DevConsoleState,
+    filter: ConsoleFilter,
     shown: List<ConsoleItem>,
     page: DevConsolePage,
 ) {
     val log = state.console
     DevConsoleList(
         state = state,
-        place = log.place,
+        place = log.places.of(filter),
         shown = shown,
         key = { it.id },
         newest = stringResource(R.string.devconsole_newest),
@@ -64,7 +69,6 @@ private data class RowLook(
     val sign: String,
     val name: String,
     val color: Color,
-    val isWashed: Boolean = false,
 )
 
 @Composable
@@ -74,7 +78,7 @@ private fun ConsoleItem.look(): RowLook {
         is ConsoleItem.Message -> {
             when (entry.level) {
                 ConsoleLevel.Error -> {
-                    RowLook("×", stringResource(R.string.devconsole_level_error), colors.destructive, isWashed = true)
+                    RowLook("×", stringResource(R.string.devconsole_level_error), colors.destructive)
                 }
 
                 ConsoleLevel.Warning -> {
@@ -82,7 +86,6 @@ private fun ConsoleItem.look(): RowLook {
                         "!",
                         stringResource(R.string.devconsole_level_warning),
                         colors.groups.amber,
-                        isWashed = true,
                     )
                 }
 
@@ -109,7 +112,6 @@ private fun ConsoleItem.look(): RowLook {
                 sign = "<",
                 name = stringResource(if (isThrown) R.string.devconsole_level_error else R.string.devconsole_answer),
                 color = if (isThrown) colors.destructive else colors.content,
-                isWashed = isThrown,
             )
         }
 
@@ -128,6 +130,7 @@ private fun ConsoleRow(
     onClick: () -> Unit,
 ) {
     val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
     val look = item.look()
     val message = item as? ConsoleItem.Message
     val style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr)
@@ -135,7 +138,7 @@ private fun ConsoleRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (look.isWashed) look.color.copy(alpha = WASH) else Color.Transparent)
+            .clip(GlassGroupItemShape)
             .clickable(onClick = onClick)
             .semantics { stateDescription = look.name }
             .testTag(DEV_CONSOLE_ROW_TAG)
@@ -152,11 +155,16 @@ private fun ConsoleRow(
                 color = look.color,
                 maxLines = if (isOpen) Int.MAX_VALUE else CLOSED_LINES,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .then(if (motion.reducedMotion) Modifier else Modifier.animateContentSize(motion.pane())),
             )
             if (message != null && message.count > 1) RowCount(message.count)
         }
-        if (isOpen) ConsoleRowFoot(item, isPrivate)
+        AnimatedVisibility(isOpen, enter = motion.unfoldBelow(), exit = motion.foldUp()) {
+            ConsoleRowFoot(item, isPrivate)
+        }
     }
 }
 

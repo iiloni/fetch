@@ -85,7 +85,7 @@ internal class ConsoleLog(
     override var query by mutableStateOf("")
     override var isSearching by mutableStateOf(false)
         private set
-    val place = ListPlace()
+    val places = ListPlaces()
 
     /** What is being typed, and what was run before, the newest last. */
     var draft by mutableStateOf(TextFieldValue())
@@ -216,7 +216,7 @@ internal class ConsoleLog(
         kept.clear()
         opened.clear()
         groups.clear()
-        place.follows = true
+        places.follow()
         onChange()
     }
 

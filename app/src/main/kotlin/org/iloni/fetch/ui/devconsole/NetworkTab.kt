@@ -3,7 +3,6 @@ package org.iloni.fetch.ui.devconsole
 import android.content.Context
 import android.text.format.Formatter
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
@@ -34,6 +34,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.NetworkStatus
 import org.iloni.fetch.core.engine.ResourceType
+import org.iloni.fetch.ui.GlassGroupItemShape
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.icons.FetchIcons
 
@@ -74,15 +75,13 @@ private fun ColumnScope.NetworkRequests(
     val log = state.network
     if (hasRoom || log.isSearching || log.filter != NetworkFilter.All) NetworkFilters(log)
     val shown = log.shown()
-    DevConsoleGround {
-        DevConsolePlaces(state, shown.isEmpty(), shown, Modifier.fillMaxSize()) { isEmpty, requests ->
-            if (isEmpty) {
-                DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
-            } else {
-                NetworkList(state, requests)
-            }
-        }
-    }
+    DevConsoleItems(
+        state = state,
+        filter = log.filter,
+        shown = shown,
+        modifier = Modifier.weight(1f),
+        empty = { DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY) },
+    ) { filter, requests -> NetworkList(state, filter, requests) }
     NetworkCount(log, shown)
 }
 
@@ -124,11 +123,12 @@ private fun NetworkFilters(log: NetworkLog) {
 @Composable
 private fun NetworkList(
     state: DevConsoleState,
+    filter: NetworkFilter,
     shown: List<NetworkItem>,
 ) {
     DevConsoleList(
         state = state,
-        place = state.network.place,
+        place = state.network.places.of(filter),
         shown = shown,
         key = { it.id },
         newest = stringResource(R.string.devconsole_network_newest),
@@ -156,7 +156,7 @@ private fun RequestRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (request.isError) colors.destructive.copy(alpha = WASH) else Color.Transparent)
+            .clip(GlassGroupItemShape)
             .clickable(onClick = onClick)
             .testTag(DEV_CONSOLE_REQUEST_TAG)
             .heightIn(min = spacing.touchTarget)
