@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -382,7 +383,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * strip and the Back / Forward pill staying away. The screen passes none while the bar edits or finds
  * ([addressStandIn]).
  *
- * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none.
+ * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none, and [parked] is
+ * a preview put aside, across from both. That one stays as the bar collapses.
  */
 @Composable
 fun BrowserBar(
@@ -411,6 +413,7 @@ fun BrowserBar(
     activities: BarActivities = BarActivities.None,
     standIn: AddressStandIn? = null,
     reopen: ReopenChrome = ReopenChrome(),
+    parked: ParkedChrome = ParkedChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -663,7 +666,7 @@ fun BrowserBar(
                 Modifier
                     .align(BiasAbsoluteAlignment(navSide, 1f))
                     .absoluteOffset { IntOffset((-navSide * besideNav.toPx()).roundToInt(), 0) }
-                    .widthIn(max = navSpan - navWidth),
+                    .widthIn(max = navSpan - navWidth - if (parked.peek != null) PARKED_MIN + spacing.sm else 0.dp),
             )
             NavigationPill(
                 visible = navigates,
@@ -677,6 +680,43 @@ fun BrowserBar(
                 behindSwitcher = navigation.behindSwitcher,
             )
         }
+        // Across from those, on a place of its own that comes down as the bar collapses.
+        val parkedLift by animateDpAsState(
+            parkedLift(
+                placement,
+                onRight = !navOnLeft,
+                rowWidth = navSpan,
+                overBar = barHeight + spacing.pillMargin,
+                overMini = spacing.touchTarget + spacing.pillMargin,
+            ),
+            motion.pane(),
+            label = "parkedLift",
+        )
+        val floatingBeside =
+            listOf(BarAction.Back, BarAction.Forward).count {
+                it !in shownButtons ||
+                    it in room.yielding
+            }
+        val besideParked =
+            (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
+                if (reopen.tab != null) REOPEN_ROOM else 0.dp
+        val parkedRoom = navSpan - besideParked
+        val isBrowsing = mode == BarMode.Browsing || mode == BarMode.Collapsed
+        ParkedPill(
+            if (isBrowsing && !hidden) parked else parked.hidden(),
+            ParkedPlace(
+                onRight = !navOnLeft,
+                isMini = mode == BarMode.Collapsed && !alone,
+                iconOnly = parkedRoom < PARKED_NAME_FROM,
+                maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),
+            ),
+            Modifier
+                .align(Alignment.BottomCenter)
+                .width(navSpan)
+                .padding(bottom = parkedLift.coerceAtLeast(0.dp))
+                .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) }
+                .wrapContentWidth(if (navOnLeft) AbsoluteAlignment.Right else AbsoluteAlignment.Left),
+        )
         Box(
             modifier =
                 Modifier
@@ -1014,7 +1054,7 @@ private fun <T> morphAcrossTiers(
 }
 
 /** The gesture for assistive technology, unless that has it already. */
-private fun GestureAction.accessibilityAction(): CustomAccessibilityAction? =
+internal fun GestureAction.accessibilityAction(): CustomAccessibilityAction? =
     label?.let {
         CustomAccessibilityAction(it) {
             onPerform()
@@ -1029,7 +1069,8 @@ private val URL_PILL_MIN = 240.dp
 private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
-private val MINI_PILL_HEIGHT = 36.dp
+internal val MINI_PILL_HEIGHT = 36.dp
+internal val MINI_PILL_MAX = 240.dp
 private val MINI_PILL_INSET = 14.dp
 
 /** The strip's stand-in tab before the browser has reported any. */
@@ -1471,7 +1512,7 @@ private fun MiniPill(
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = 240.dp)) {
+    Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = MINI_PILL_MAX)) {
         SlidingAddress(
             page,
             addresses,

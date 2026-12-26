@@ -24,7 +24,7 @@ import kotlin.math.abs
 /**
  * The [GeckoView] Fetch shows pages in. On top of GeckoView it switches the render backend
  * at runtime and reports pulls: a downward drag that starts while the page cannot
- * scroll up. The engine itself decides that, per gesture, so pages that handle touch
+ * scroll up, or an upward one ([pullsUp]) while it cannot scroll down. The engine itself decides that, per gesture, so pages that handle touch
  * themselves (maps, carousels) or scroll inside a frame are never pulled by accident.
  *
  * Login forms reach the user's password manager (Bitwarden, Google) through Android
@@ -45,6 +45,9 @@ internal class FetchGeckoView(
     }
 
     var pullListener: PullListener? = null
+
+    /** Whether a drag up at the page's end is a pull too. */
+    var pullsUp = false
 
     /** Android's floating toolbar for selected text, for the session to show in this view. */
     val selectionToolbar: GeckoSession.SelectionActionDelegate? =
@@ -189,14 +192,15 @@ internal class FetchGeckoView(
                 // busy page it takes longer, and the finger may be resting by then.
                 onTouchEventForDetailResult(event).accept { detail ->
                     if (detail != null) {
-                        val allowed =
-                            canPullToRefresh(
-                                detail.handledResult(),
-                                detail.scrollableDirections(),
-                                detail.overscrollDirections(),
-                                atTop,
-                            )
-                        tracker.allow(gesture, allowed)?.let { pull(it, downTime) }
+                        val handled = detail.handledResult()
+                        val scrollable = detail.scrollableDirections()
+                        val overscroll = detail.overscrollDirections()
+                        tracker
+                            .allow(
+                                gesture,
+                                down = canPullToRefresh(handled, scrollable, overscroll, atTop),
+                                up = pullsUp && canPullUp(handled, scrollable, overscroll),
+                            )?.let { pull(it, downTime) }
                     }
                 }
                 return true
@@ -296,25 +300,45 @@ internal fun canPullToRefresh(
     overscrollDirections: Int,
     atTop: Boolean,
 ): Boolean {
+    val canScrollUp = !atTop && scrollableDirections and PanZoomController.SCROLLABLE_FLAG_TOP != 0
+    return isLeftToBrowser(handledResult, overscrollDirections) && !canScrollUp
+}
+
+/** Whether a touch can pull the page up, in the same way: it cannot scroll further down. */
+internal fun canPullUp(
+    handledResult: Int,
+    scrollableDirections: Int,
+    overscrollDirections: Int,
+): Boolean =
+    isLeftToBrowser(handledResult, overscrollDirections) &&
+        scrollableDirections and PanZoomController.SCROLLABLE_FLAG_BOTTOM == 0
+
+private fun isLeftToBrowser(
+    handledResult: Int,
+    overscrollDirections: Int,
+): Boolean {
     val handledByBrowser =
         handledResult == PanZoomController.INPUT_RESULT_HANDLED ||
             handledResult == PanZoomController.INPUT_RESULT_UNHANDLED
-    val canScrollUp = !atTop && scrollableDirections and PanZoomController.SCROLLABLE_FLAG_TOP != 0
-    val canOverscrollVertically = overscrollDirections and PanZoomController.OVERSCROLL_FLAG_VERTICAL != 0
-    return handledByBrowser && !canScrollUp && canOverscrollVertically
+    return handledByBrowser && overscrollDirections and PanZoomController.OVERSCROLL_FLAG_VERTICAL != 0
 }
 
 /**
  * Follows one touch gesture and turns it into a pull once the engine allowed it and the
- * finger moved down past the touch slop, more down than sideways. Pure, so tested without a view.
+ * finger moved down past the touch slop, more down than sideways, or up in the same way. Pure, so tested
+ * without a view.
  */
 internal class PullGestureTracker(
     private val touchSlop: Float,
 ) {
     private var gesture = 0
     private var touching = false
-    private var allowed = false
-    private var pulling = false
+    private var allowedDown = false
+    private var allowedUp = false
+
+    /** Which way the page is pulled: 1 for down, -1 for up, and 0 while it is not. */
+    private var direction = 0
+    private val pulling get() = direction != 0
 
     /** Whether the pull has the gesture to itself, until the next one. */
     var isClaimed = false
@@ -342,8 +366,9 @@ internal class PullGestureTracker(
         time: Long = 0L,
     ): Int {
         gesture++
-        allowed = false
-        pulling = false
+        allowedDown = false
+        allowedUp = false
+        direction = 0
         touching = true
         isClaimed = false
         startX = x
@@ -358,15 +383,17 @@ internal class PullGestureTracker(
     }
 
     /**
-     * The engine's answer for [gesture]; answers for an earlier or finished one are ignored.
+     * The engine's answer for [gesture], for a pull [down] and one [up]; answers for an earlier or finished one are ignored.
      * Returns the pull if the finger is already pulling: at rest it sends no more moves.
      */
     fun allow(
         gesture: Int,
-        allowed: Boolean,
+        down: Boolean,
+        up: Boolean = false,
     ): PagePull? {
         if (gesture != this.gesture || !touching) return null
-        this.allowed = allowed
+        allowedDown = down
+        allowedUp = up
         return move(lastX, lastY, lastTime)
     }
 
@@ -379,18 +406,20 @@ internal class PullGestureTracker(
         lastX = x
         lastY = y
         lastTime = time
-        if (!allowed) return null
         val dy = y - startY
         if (!pulling) {
-            if (dy <= touchSlop || dy <= abs(x - startX)) return null
-            pulling = true
+            if (!(if (dy > 0f) allowedDown else allowedUp)) return null
+            if (abs(dy) <= touchSlop || abs(dy) <= abs(x - startX)) return null
+            direction = if (dy > 0f) 1 else -1
             pullX = x
         }
+        val far = (dy * direction - touchSlop).coerceAtLeast(0f)
         return PagePull(
-            down = (dy - touchSlop).coerceAtLeast(0f),
+            // Never -0, which is no 0 to compare with.
+            down = if (far == 0f) 0f else far * direction,
             across = x - pullX,
             grabX = pullX + toPageX,
-            grabY = startY + touchSlop + toPageY,
+            grabY = startY + touchSlop * direction + toPageY,
             timeMillis = time,
             downMillis = downTime,
         )
@@ -412,8 +441,9 @@ internal class PullGestureTracker(
     private fun end(): Boolean {
         val wasPulling = pulling
         touching = false
-        allowed = false
-        pulling = false
+        allowedDown = false
+        allowedUp = false
+        direction = 0
         return wasPulling
     }
 }

@@ -11,8 +11,8 @@ pages).
 - `BrowserEngine` (`GeckoBrowserEngine`) opens sessions and holds what is for all of them.
 - `EngineSession` (`GeckoEngineSession`) is one page: state, scroll and events as flows, and navigation, desktop mode and dynamic toolbar calls.
 - `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
-- `FetchGeckoView` is the view in it. It reports a finger pulling the page down (`PagePull`) and keeps the rest of the gesture from the page for
-  whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
+- `FetchGeckoView` is the view in it. It reports a finger pulling the page down at its top (`PagePull`), and up at its end where `EngineSurface`
+  asks for that (`pullsUp`), and keeps the rest of the gesture from the page for whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.
 
 ## Addresses and apps

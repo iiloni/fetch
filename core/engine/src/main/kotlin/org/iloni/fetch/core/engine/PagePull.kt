@@ -5,6 +5,9 @@ package org.iloni.fetch.core.engine
  * where the finger has gone far enough to be one, at [grabX] and [grabY] in the page's surface, and
  * the finger is now [down] below that and [across] to the right of it. It never is above it: a pull
  * taken back up rests at 0.
+ *
+ * Where pulls up are asked for ([EngineSurface]) a page at its end can be pulled up as well. All of such a
+ * pull is above where it started, so [down] is negative, or 0.
  */
 data class PagePull(
     val down: Float,

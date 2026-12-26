@@ -22,11 +22,13 @@ internal data class FloatingWindowPlan(
  * It takes nearly all the room a phone has, with enough of what is under it left at its edges to tell that it
  * floats and to be tapped, and keeps to a page's comfortable width on a wide screen. Its controls are a row
  * below it, where a thumb is. A screen too short to give up a row, a phone on its side, has them beside it, at its foot.
- * That goes by the [screen], so the keyboard never moves them from one place to the other.
+ * That goes by the [screen], so the keyboard never moves them from one place to the other. Beside it they take a row
+ * for what is not a button and [buttonRows] for the buttons.
  */
 internal fun Density.floatingWindowPlan(
     screen: DpSize,
     clear: Rect,
+    buttonRows: Int = 1,
 ): FloatingWindowPlan {
     val gap = GAP.toPx()
     val side = SIDE_MARGIN.toPx()
@@ -40,7 +42,7 @@ internal fun Density.floatingWindowPlan(
         val window = Rect(left, clear.top + gap, left + width, maxOf(bottom, clear.top + gap + 1f))
         val start = window.right + gap
         // No taller than they are: a tap over them is one outside the window.
-        val foot = maxOf(window.top, window.bottom - COLUMN_HEIGHT.toPx())
+        val foot = maxOf(window.top, window.bottom - (ROW_HEIGHT + (COLUMN_GAP + ROW_HEIGHT) * buttonRows).toPx())
         return FloatingWindowPlan(window, Rect(start, foot, start + column, window.bottom), true)
     }
     val row = ROW_HEIGHT.toPx()
@@ -67,8 +69,8 @@ private val ROW_HEIGHT = 48.dp
 private val MAX_ROW_WIDTH = 480.dp
 private val COLUMN_WIDTH = 164.dp
 
-/** Two rows of controls and what is between them. */
-private val COLUMN_HEIGHT = 104.dp
+/** Between the rows of controls in it. */
+private val COLUMN_GAP = 8.dp
 
 /** As wide as a page needs to be on a tablet. */
 private val MAX_WIDTH = 720.dp

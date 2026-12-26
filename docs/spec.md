@@ -368,7 +368,7 @@ A **peek preview** shows where a link leads without leaving the page:
 - It is a window floating over the page, which stays in sight, dimmed. It grows out of the link and shrinks
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
-- Its controls stand outside it, where a thumb is: close, the site's host with its security state, split
+- Its controls stand outside it, where a thumb is: close, park, the site's host with its security state, split
   view (Expanded tier) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
 - The page in it is live: it scrolls, and every link in it opens in it, those for a new tab too **(default)**.
@@ -388,13 +388,41 @@ A **peek preview** shows where a link leads without leaving the page:
     tab; when memory is short, it plays or records something, or the tab is closed for good, only its history is kept, and it loads again when gone back to. A
     sign-in window and its page stay open for each other, unless one records. Both pages
     are in the tab's own history once it has been suspended or restored, and that page then comes back at its top.
-- Close, a tap outside, Back, a drag on its controls in any direction or a pull on the page at its top dismisses
-  it. The window follows the finger, and springs back if it is let go early. A dismissed preview is in no tab
-  and not in History. The site itself has been visited, though:
+- **Close**, a tap outside, Back or a swipe to a side on its controls dismisses it. **Park**, a swipe up or down on its controls,
+  or a pull on the page where it cannot scroll any further, down at its top or up at its end, puts it aside (see *Parked
+  previews*). Only the button expands it. The window follows the finger, a haptic tells once letting go will do something, and it springs
+  back if it is let go early. Between up and sideways, a swipe parks, which loses nothing. A pull within half a second of the page scrolling
+  is left to the page **(default)**.
+- A dismissed preview is in no tab and not in History. The site itself has been visited, though:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
 - With reduced motion it only fades.
 - From a private tab the preview is private too. A link copied from a private tab is marked
   sensitive, so the system's clipboard preview hides it.
+
+#### Parked previews
+
+A preview can be put aside to read the page under it and come back to, without loading again. It shrinks into a glass pill above the
+bar with the icon and the name of its site, and stays there until it is brought back or closed.
+
+- **A tap brings it back** as it was: loaded, scrolled and filled in. It grows out of the pill, over whatever tab is on screen by then, and one
+  that is caught on its way into the pill turns around there. **A swipe to a side on the pill closes it**. A screen reader is offered both as
+  actions, and announces the pill once, as the preview is parked.
+- **Where it is**: across from Back and Forward on the same row, at the end of the bar on a phone and over the address unfolded, with split view
+  as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
+  controls are in the bar and take nothing from it **(default)**.
+- **Over a collapsed bar** it stays, as the icon alone, at the end of the mini-pill's row. Where the two could meet, on a narrow phone or with
+  the mini-pill on that side, it is above that, and where the bar hides, in its place **(default)**.
+- **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
+  do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
+- **One is parked at a time**, for regular and for private browsing each. Opening another preview hides the pill for as long as that is open,
+  and only parking that one replaces it: with links previewed when tapped, a tap in the page would otherwise lose what was put aside **(default)**.
+- **A private preview** is only ever shown in private browsing, and closes with the last private tab.
+- **Its page is out of sight** meanwhile. Sound and video pause and go on when it is back, but a call goes on. A question, a sign-in prompt or a
+  permission waits, with a dot on the pill to tell. It can open no window or tab and start no download, as a tab in the background cannot;
+  a link that turns out to be a file still downloads, and the pill goes **(default)**.
+- **It is not saved**: it is gone once Android or the user ends Fetch, and is not in History. While memory is short its page may close, as
+  a background tab's does, and then loads again as it comes back, where it was. That never happens to one that is open.
+- With reduced motion, window and pill only fade.
 
 **Preview links when tapped** (Settings, off **(default)**) has a tap open the preview too, for **Links to other
 sites** or **All links**. A site is its registrable domain, so `news.example.com` and `example.com` are one.

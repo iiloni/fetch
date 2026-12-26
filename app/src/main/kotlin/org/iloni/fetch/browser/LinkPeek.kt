@@ -1,5 +1,6 @@
 package org.iloni.fetch.browser
 
+import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -14,6 +15,7 @@ import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.PageHold
 
@@ -26,14 +28,21 @@ data class LinkMenuRequest(
 
 /** A link previewed over the page it is in, in a session that is no tab's until it is kept. */
 class LinkPeek internal constructor(
-    val sourceTabId: String,
+    sourceTabId: String,
     val isPrivate: Boolean,
     /** The link's own address; the session's state has where it led. */
     val url: String,
     val session: EngineSession,
-    /** Where the link is, in the window's pixels, for the preview to come out of; null when not known. */
-    val origin: Rect? = null,
+    origin: Rect? = null,
 ) {
+    /** The tab it is over, whose page has the link; or, for one that was [parked][PeekEnd.Parked], that it came back over. */
+    var sourceTabId: String = sourceTabId
+        internal set
+
+    /** Where the link is, in the window's pixels, for the preview to come out of; null when not known, or no longer. */
+    var origin: Rect? = origin
+        internal set
+
     /** How it ended, set before it is gone from the screen's state; null while it is open. */
     @Volatile
     var end: PeekEnd? = null
@@ -43,6 +52,24 @@ class LinkPeek internal constructor(
     @Volatile
     var opened: PeekOpened? = null
         internal set
+
+    /** Whether it was [parked][PeekEnd.Parked] and is back from there. */
+    var isReturned = false
+        internal set
+
+    /** What its page last looked like, to show when it comes back until the page has drawn; null for none. */
+    @Volatile
+    var picture: Bitmap? = null
+
+    /** What its page comes back from, if it closed while parked to give its memory back. */
+    internal var snapshot: EngineSessionSnapshot? = null
+
+    /** What hears its page, for as long as it is no tab's. */
+    internal var following: Job? = null
+
+    /** What has its page fall silent once it is parked and out of sight, and whether that is done. */
+    internal var settling: Job? = null
+    internal var isSettled = false
 
     /** Whether [session] shows what came of the preview: its page, or the window that opened. */
     fun ledTo(session: EngineSession?): Boolean =
@@ -77,6 +104,9 @@ enum class PeekEnd {
     /** Its page is a tab's now. */
     Kept,
 
+    /** The user has put it aside for later, its page as it is ([BrowserController.parkedPeek]). */
+    Parked,
+
     /** Its page went from under it, as when its tab closed. */
     Closed,
 }
@@ -92,7 +122,8 @@ enum class PeekEnd {
  * report back, needs that page to stay: [onWindow] is given it, to [take] the peek for a tab and open the window from there.
  *
  * One the user [dismisses][dismiss] is gone at once for everything but its own way out: its page is still
- * there to be seen for a moment, silenced, before its session closes.
+ * there to be seen for a moment, silenced, before its session closes. One they [park] is out of the way until they
+ * [bring it back][unpark], over whichever tab they are at by then.
  */
 internal class LinkPeeks(
     private val engine: BrowserEngine,
@@ -109,7 +140,10 @@ internal class LinkPeeks(
     private val mutablePeek = MutableStateFlow<LinkPeek?>(null)
     val peek: StateFlow<LinkPeek?> = mutablePeek.asStateFlow()
 
-    private var following: Job? = null
+    private val parkedPeeks = ParkedPeeks(scope)
+
+    /** The preview put aside in the browsing mode on screen. */
+    val parked: StateFlow<LinkPeek?> = parkedPeeks.shown
 
     /** The last one dismissed, and what closes it. */
     private var leaving: Pair<LinkPeek, Job>? = null
@@ -142,22 +176,96 @@ internal class LinkPeeks(
         dismissMenu()
         if (LinkKind.of(url) != LinkKind.Web) return
         close()
-        val session = engine.createSession(isPrivate = isPrivate, desktopMode = desktopMode(isPrivate, url))
-        session.setDesktopModePolicy(desktopModePolicy(isPrivate))
-        session.setKeepsTabLinks(true)
-        session.setOpensWindows(true)
+        val session = newSession(url, isPrivate)
+        val peek = LinkPeek(sourceTabId, isPrivate, url, session, origin)
         // Subscribed before the load can report anything.
-        following =
-            scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                session.events.collect { event -> onEvent(session, isPrivate, event) }
-            }
-        mutablePeek.value = LinkPeek(sourceTabId, isPrivate, url, session, origin)
+        follow(peek)
+        mutablePeek.value = peek
         session.loadLink(url, from, sendsReferrer)
+    }
+
+    private fun newSession(
+        url: String,
+        isPrivate: Boolean,
+    ): EngineSession =
+        engine.createSession(isPrivate = isPrivate, desktopMode = desktopMode(isPrivate, url)).apply {
+            setDesktopModePolicy(desktopModePolicy(isPrivate))
+            setKeepsTabLinks(true)
+            setOpensWindows(true)
+        }
+
+    private fun follow(peek: LinkPeek) {
+        peek.following =
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                peek.session.events.collect { event -> onEvent(peek, event) }
+            }
+    }
+
+    /**
+     * Puts the peek aside with its page as it is, in the place of one put aside before. Until it is back its page
+     * opens nothing, and what it asks for waits.
+     */
+    fun park() {
+        val peek = remove(PeekEnd.Parked, isFollowed = true) ?: return
+        finishLeaving()
+        peek.session.setOpensWindows(false)
+        parkedPeeks.put(peek)?.closeNow()
+    }
+
+    /** Has the parked peek be open again, over [tabId], the tab on screen. */
+    fun unpark(tabId: String) {
+        if (mutablePeek.value != null) return
+        val parked = parkedPeeks.takeShown() ?: return
+        dismissMenu()
+        finishLeaving()
+        mutablePeek.value =
+            parked.snapshot?.let { reopened(parked, tabId, it) }
+                ?: parked.apply {
+                    end = null
+                    sourceTabId = tabId
+                    origin = null
+                    isReturned = true
+                    isSettled = false
+                    session.setShelved(false)
+                    session.setOpensWindows(true)
+                }
+    }
+
+    private fun reopened(
+        parked: LinkPeek,
+        tabId: String,
+        snapshot: EngineSessionSnapshot,
+    ): LinkPeek {
+        val url =
+            parked.session.state.value.url
+                .ifEmpty { parked.url }
+        val session = newSession(url, parked.isPrivate)
+        return LinkPeek(tabId, parked.isPrivate, parked.url, session).also {
+            it.isReturned = true
+            follow(it)
+            if (!session.restore(snapshot)) session.loadLink(url, from = null)
+        }
+    }
+
+    /** Closes the parked peek: the user is done with it. */
+    fun dismissParked() {
+        val taken = parkedPeeks.takeShown() ?: return
+        // It may still be on its way to where it waits, its page in sight.
+        if (!taken.isSettled) {
+            taken.following?.cancel()
+            letLeave(taken)
+        } else {
+            taken.closeNow()
+        }
+        taken.end = PeekEnd.Dismissed
     }
 
     /** Closes the peek the user is done with, its page staying in sight for as long as it takes to leave. */
     fun dismiss() {
-        val taken = remove(PeekEnd.Dismissed) ?: return
+        letLeave(remove(PeekEnd.Dismissed) ?: return)
+    }
+
+    private fun letLeave(taken: LinkPeek) {
         finishLeaving()
         taken.session.setOpensWindows(false)
         taken.session.stop()
@@ -186,19 +294,31 @@ internal class LinkPeeks(
     /** Hands the peek over with its session still open: whoever takes it closes it. */
     fun take(): LinkPeek? = remove(PeekEnd.Kept)
 
-    private fun remove(end: PeekEnd): LinkPeek? {
+    private fun LinkPeek.closeNow() {
+        end = PeekEnd.Closed
+        following?.cancel()
+        session.close()
+    }
+
+    private fun remove(
+        end: PeekEnd,
+        isFollowed: Boolean = false,
+    ): LinkPeek? {
         val taken = mutablePeek.value ?: return null
         taken.end = end
-        following?.cancel()
-        following = null
+        if (!isFollowed) taken.following?.cancel()
         mutablePeek.value = null
         return taken
     }
 
-    /** [tabId] is the active tab now; a menu or a peek over another one's page goes. */
-    fun onShown(tabId: String?) {
+    /** [tabId] is the active tab now, in private browsing or not; a menu or a peek over another one's page goes. */
+    fun onShown(
+        tabId: String?,
+        isPrivate: Boolean,
+    ) {
         if (mutableMenu.value?.tabId != tabId) dismissMenu()
         if (mutablePeek.value?.sourceTabId != tabId) close()
+        parkedPeeks.onModeShown(isPrivate)
     }
 
     fun onTabClosed(tabId: String) {
@@ -206,15 +326,28 @@ internal class LinkPeeks(
         if (mutablePeek.value?.sourceTabId == tabId || leaving?.first?.sourceTabId == tabId) close()
     }
 
+    /** The last private tab closed, and nothing private may outlive it. */
+    fun endPrivateBrowsing() {
+        parkedPeeks.take(isPrivate = true)?.closeNow()
+        if (leaving?.first?.isPrivate == true) finishLeaving()
+    }
+
+    /** Memory is short: a parked peek can do without its page. */
+    suspend fun giveMemoryBack() = parkedPeeks.giveMemoryBack()
+
     private fun onEvent(
-        session: EngineSession,
-        isPrivate: Boolean,
+        peek: LinkPeek,
         event: EngineEvent,
     ) {
+        val session = peek.session
+        val isParked = peek.end == PeekEnd.Parked
         when (event) {
             is EngineEvent.OpenInNewTab -> {
                 val window = event.session
                 when {
+                    // Asked for as it was being parked. A page nobody is looking at opens nothing.
+                    isParked -> window?.close()
+
                     window != null -> onWindow(event, window)
 
                     // The engine opened none, as while the page is off the screen.
@@ -234,9 +367,22 @@ internal class LinkPeeks(
             }
 
             is EngineEvent.DownloadRequested -> {
-                onDownload(event.request, isPrivate)
-                // The link was a file, not a page: there is nothing to preview.
-                if (!session.state.value.hasPainted) close()
+                when {
+                    // The link was a file, not a page: there is nothing to preview.
+                    !session.state.value.hasPainted -> {
+                        onDownload(event.request, peek.isPrivate)
+                        if (isParked) parkedPeeks.take(peek.isPrivate)?.closeNow() else close()
+                    }
+
+                    // As from a tab in the background.
+                    isParked -> {
+                        event.request.close()
+                    }
+
+                    else -> {
+                        onDownload(event.request, peek.isPrivate)
+                    }
+                }
             }
 
             is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
@@ -251,7 +397,7 @@ internal class LinkPeeks(
         pageUrl: String?,
     ) = loadLink(url, from = this, sendsReferrer = pageUrl != null)
 
-    private companion object {
+    companion object {
         /** Longer than any way out takes (`PeekWindow`). */
         const val LEAVING_MS = 800L
     }

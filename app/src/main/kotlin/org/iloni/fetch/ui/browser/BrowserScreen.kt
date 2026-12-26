@@ -91,6 +91,7 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekPlace
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
@@ -118,6 +119,7 @@ import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.design.rememberFetchPopover
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFindState
+import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.PageSelection
@@ -151,6 +153,7 @@ import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.NavigationChrome
 import org.iloni.fetch.ui.bar.PageChrome
 import org.iloni.fetch.ui.bar.PageSecurity
+import org.iloni.fetch.ui.bar.ParkedChrome
 import org.iloni.fetch.ui.bar.ReopenChrome
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.SelectionActions
@@ -176,6 +179,7 @@ import org.iloni.fetch.ui.peek.ImageMenuActions
 import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
+import org.iloni.fetch.ui.peek.PeekDock
 import org.iloni.fetch.ui.peek.PeekHandover
 import org.iloni.fetch.ui.peek.PeekInSight
 import org.iloni.fetch.ui.peek.PeekWindow
@@ -266,6 +270,8 @@ fun BrowserScreen(
     val openPeek by controller.peek.collectAsStateWithLifecycle()
     val peekInSight = remember { PeekInSight() }
     val peek = peekInSight.of(openPeek, mayStay = !pictureInPicture)
+    val parkedPeek by controller.parkedPeek.collectAsStateWithLifecycle()
+    val peekDock = remember { PeekDock() }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
@@ -1092,6 +1098,7 @@ fun BrowserScreen(
                 actions =
                     PeekActions(
                         onClose = controller::dismissPeek,
+                        onPark = controller::parkPeek,
                         onKeep = { place ->
                             val opened = peek?.opened
                             if (opened != null) {
@@ -1131,6 +1138,7 @@ fun BrowserScreen(
                     ),
                 tooltips = tooltips,
                 bar = barAnchor,
+                dock = peekDock,
                 backend = renderBackend,
             )
             // Under the bar, so its shadow never falls on the pill it grows out of.
@@ -1300,6 +1308,9 @@ fun BrowserScreen(
             val reopenable =
                 rememberReopenableTab(controller)
                     ?.takeIf { chromeAtRest && mode == BarMode.Browsing && !tabs.isPrivate && !switcherPull.isHeld }
+            // The two flows change one after the other: never one of the other browsing mode, not even for a frame.
+            val parked = parkedPeek?.takeIf { it.isPrivate == tabs.isPrivate }
+            val parkedShown = parked != null && chromeAtRest && !switcherPull.isHeld
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -1404,10 +1415,19 @@ fun BrowserScreen(
                                 controller.reopenTab()
                             },
                         ),
+                    parked =
+                        ParkedChrome(
+                            peek = parked,
+                            shown = parkedShown,
+                            dock = peekDock,
+                            isAsking = parked?.isAsking(session) == true,
+                            onOpen = controller::unparkPeek,
+                            onClose = controller::dismissParkedPeek,
+                        ),
                 )
             }
-            // Above Back / Forward and a closed tab's pill while they show, so they never overlap.
-            val pillShown = navigationShown || reopenable != null
+            // Above Back / Forward, a closed tab's pill and a parked preview while they show, so they never overlap.
+            val pillShown = navigationShown || reopenable != null || (parkedShown && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
                 if (pillShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
                 FetchTheme.motion.bar(),
@@ -1777,6 +1797,17 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
         onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
+
+/** Whether the page of a parked preview waits for an answer. What all sessions ask for together, [shown] has as well. */
+@Composable
+private fun LinkPeek.isAsking(shown: EngineSession?): Boolean {
+    val prompt by session.prompt.collectAsStateWithLifecycle()
+    val permission by session.permissionRequest.collectAsStateWithLifecycle()
+    val shared by key(shown) { (shown?.permissionRequest ?: NoPermissionRequest).collectAsStateWithLifecycle() }
+    return prompt != null || (permission != null && permission !== shared)
+}
+
+private val NoPermissionRequest = MutableStateFlow<EnginePermissionRequest?>(null)
 
 private val EngineSessionState.security: PageSecurity
     get() =

@@ -124,6 +124,15 @@ the highlights. The engine's side is `PageFinder`.
 - `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
   none. `rememberReopenableTab` (`ui/browser`) keeps its time: longer by Android's own setting or with a screen reader.
 
+## The parked preview
+
+- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, and `ReopenPill` leaves it room. `parkedLift` says how high it stands over each state
+  of the bar, and `ParkedPlace` whether it is the icon alone.
+- It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
+- `ParkedChrome.hold` and `moreActions` are for what else it may do one day.
+- The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.
+- The preview itself is in [links.md](links.md).
+
 ## The menu
 
 - `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on

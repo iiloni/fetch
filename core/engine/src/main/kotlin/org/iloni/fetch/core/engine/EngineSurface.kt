@@ -19,7 +19,8 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  *
  * [onPull] and [onPullEnd] report a pull: the finger dragging the page down while it cannot
  * scroll up, then lifting (`released`) or being cancelled. What a pull does is up to the caller. A
- * pull [onPull] answers true to has the gesture to itself, and the page is told no more of it.
+ * pull [onPull] answers true to has the gesture to itself, and the page is told no more of it. With
+ * [pullsUp], so is the finger dragging the page up while it cannot scroll down ([PagePull.down] is negative).
  *
  * A session without a native view (a test double) shows an empty box.
  */
@@ -30,9 +31,10 @@ fun EngineSurface(
     backend: RenderBackend = RenderBackend.Default,
     onPull: (PagePull) -> Boolean = { false },
     onPullEnd: (released: Boolean) -> Unit = {},
+    pullsUp: Boolean = false,
 ) {
     when (session) {
-        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, modifier)
+        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, modifier)
         else -> Box(modifier.testTag(ENGINE_SURFACE_TAG))
     }
 }
@@ -46,6 +48,7 @@ private fun GeckoEngineSurface(
     backend: RenderBackend,
     onPull: (PagePull) -> Boolean,
     onPullEnd: (Boolean) -> Unit,
+    pullsUp: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val currentOnPull by rememberUpdatedState(onPull)
@@ -82,7 +85,10 @@ private fun GeckoEngineSurface(
                 view.onSurfaceLost = null
                 session.detach(view)
             },
-            update = { view -> if (view.useBackend(backend)) session.onSurfaceReplaced() },
+            update = { view ->
+                view.pullsUp = pullsUp
+                if (view.useBackend(backend)) session.onSurfaceReplaced()
+            },
         )
     }
 }
