@@ -128,7 +128,7 @@ def evaluate(expression, github, needs=None, cancelled=False):
             value = (value or {}).get(name)
         return repr(value)
 
-    text = re.sub(r"\b(?:github|needs)(\.[\w-]+)+", lookup, text)
+    text = re.sub(r"\b(?:github|needs)(\.[\w-]+)+(?!\w)", lookup, text)
     labels = [label["name"] for label in github["event"].get("pull_request", {}).get("labels", [])]
     names = {"labels": labels, "contains": lambda values, wanted: wanted in values, "true": True, "false": False}
     names["format"] = lambda form, *values: form.format(*values)
@@ -150,10 +150,10 @@ class LabelTest(unittest.TestCase):
     def setUp(self):
         self.e2e, self.ci = load("e2e.yml"), load("ci.yml")
 
-    def runs(self, github, plan=None, cancelled=False):
+    def runs(self, github, plan=None, cancelled=False, mode="full"):
         """Whether the shards do. [plan] is what that job came to, where its own condition lets it run."""
         planned = evaluate(self.e2e["jobs"]["plan"]["if"], github)
-        needs = {"plan": {"result": (plan or "success") if planned else "skipped"}}
+        needs = {"plan": {"result": (plan or "success") if planned else "skipped", "outputs": {"mode": mode} if planned else {}}}
         return bool(evaluate(self.e2e["jobs"]["shard"]["if"], github, needs, cancelled))
 
     def group(self, workflow, github):
@@ -184,17 +184,54 @@ class LabelTest(unittest.TestCase):
     def test_a_push_without_the_label_leaves_a_run_that_has_begun(self):
         self.assertEqual(self.group(self.e2e, pull_request("synchronize", "maintenance")), "e2e-7")
 
-    def test_main_and_runs_by_hand_stay(self):
-        for name in ("push", "workflow_dispatch"):
-            github = {"event_name": name, "ref": "refs/heads/main", "sha": "abc", "run_id": 7, "event": {}}
-            self.assertTrue(self.runs(github))
-            self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/main")
+    def test_main_runs_twice_a_day_and_not_after_a_merge(self):
+        self.assertEqual(set(self.e2e["on"]), {"pull_request", "workflow_dispatch", "schedule"})
+        (schedule,) = self.e2e["on"]["schedule"]
+        minute, hours, *days = schedule["cron"].split()
+        first, second = map(int, hours.split(","))
+        self.assertEqual((second - first, days), (12, ["*", "*", "*"]))
+        self.assertNotEqual(int(minute), 0)
 
-    def test_only_a_run_by_hand_is_planned_and_none_goes_on_without_its_plan(self):
+    def test_no_run_on_main_or_a_tag_cancels_another(self):
+        for name, ref, kind in (
+            ("schedule", "refs/heads/main", "branch"),
+            ("workflow_dispatch", "refs/heads/main", "branch"),
+            ("workflow_dispatch", "refs/tags/v1.0.0", "tag"),
+        ):
+            github = {"event_name": name, "ref": ref, "ref_type": kind, "sha": "abc", "run_id": 7, "event": {}}
+            with self.subTest(name, ref=ref):
+                self.assertTrue(self.runs(github))
+                self.assertEqual(self.group(self.e2e, github), "e2e-7")
+
+    def test_a_run_by_hand_on_a_branch_replaces_the_one_before(self):
+        github = {"event_name": "workflow_dispatch", "ref": "refs/heads/x", "ref_type": "branch", "run_id": 7, "event": {}}
+        self.assertTrue(self.runs(github, mode="chosen"))
+        self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/x")
+
+    def test_a_scheduled_run_with_nothing_to_test_ends_with_its_plan(self):
+        github = {"event_name": "schedule", "ref": "refs/heads/main", "ref_type": "branch", "run_id": 7, "event": {}}
+        self.assertFalse(self.runs(github, mode="skip"))
+        needs = {"plan": {"result": "success", "outputs": {"mode": "skip"}}, "shard": {"result": "skipped"}}
+        self.assertFalse(evaluate(self.e2e["jobs"]["e2e"]["if"], github, needs))
+        # A plan that broke is no reason to skip: the run is red.
+        self.assertFalse(self.runs(github, plan="failure", mode=""))
+        needs["plan"] = {"result": "failure", "outputs": {}}
+        self.assertTrue(evaluate(self.e2e["jobs"]["e2e"]["if"], github, needs))
+
+    def test_only_a_full_run_repeats_what_failed_and_has_the_time_for_it(self):
+        shard = self.e2e["jobs"]["shard"]
+        run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
+        self.assertIn('${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"}', run["run"])
+        for mode, repeats, minutes in (("full", "10", 60), ("chosen", "", 45), (None, "", 45)):
+            needs = {"plan": {"outputs": {"mode": mode}}}
+            self.assertEqual(evaluate(run["env"]["REPEAT_FAILED"], pull_request("synchronize"), needs), repeats)
+            self.assertEqual(evaluate(shard["timeout-minutes"], pull_request("synchronize"), needs), minutes)
+
+    def test_a_pull_request_is_not_planned_and_none_goes_on_without_its_plan(self):
         by_hand = {"event_name": "workflow_dispatch", "ref": "refs/heads/x", "sha": "abc", "run_id": 7, "event": {}}
         condition = self.e2e["jobs"]["plan"]["if"]
         self.assertTrue(evaluate(condition, by_hand))
-        self.assertFalse(evaluate(condition, {**by_hand, "event_name": "push"}))
+        self.assertTrue(evaluate(condition, {**by_hand, "event_name": "schedule"}))
         self.assertFalse(evaluate(condition, pull_request("labeled", "run e2e", changed="run e2e")))
         for result in ("failure", "cancelled"):
             self.assertFalse(self.runs(by_hand, plan=result))
@@ -203,7 +240,13 @@ class LabelTest(unittest.TestCase):
     def test_the_plan_is_what_the_shards_run(self):
         plan, shard = self.e2e["jobs"]["plan"], self.e2e["jobs"]["shard"]
         step = next(step for step in plan["steps"] if step.get("id") == "plan")
-        self.assertEqual(plan["outputs"], {"shards": "${{ steps.plan.outputs.shards }}"})
+        self.assertEqual(
+            plan["outputs"], {"mode": "${{ steps.mode.outputs.mode }}", "shards": "${{ steps.plan.outputs.shards }}"}
+        )
+        mode = next(step for step in plan["steps"] if step.get("id") == "mode")
+        self.assertTrue(mode["run"].endswith("scripts/e2e-main.py plan"))
+        for name in ("FILTER", "UPGRADE"):
+            self.assertEqual(mode["env"][name], step["env"][name])
         self.assertIn("e2e.py plan ", step["run"])
         self.assertTrue(step["run"].endswith('>> "$GITHUB_OUTPUT"'))
         run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
@@ -231,11 +274,15 @@ class LabelTest(unittest.TestCase):
         for plan, shard, expected in (
             ("skipped", "skipped", "not asked for"),
             ("skipped", "success", "e2e"),
-            ("success", "failure", "e2e"),
+            ("chosen", "failure", "e2e"),
             ("failure", "skipped", "e2e"),
+            # What scripts/commit-runs.py looks for, and only for a full run on main or a tag.
+            ("full", "success", release.commit_runs.FULL_RUN_JOB),
+            ("full", "failure", release.commit_runs.FULL_RUN_JOB),
         ):
             with self.subTest(plan=plan, shard=shard):
-                needs = {"plan": {"result": plan}, "shard": {"result": shard}}
+                outputs = {"mode": plan} if plan in ("full", "chosen") else {}
+                needs = {"plan": {"result": "success" if outputs else plan, "outputs": outputs}, "shard": {"result": shard}}
                 self.assertEqual(evaluate(name, pull_request("synchronize"), needs), expected)
         self.assertIn("${{", self.e2e["jobs"]["shard"]["name"])
 
@@ -256,7 +303,10 @@ class LabelTest(unittest.TestCase):
         self.assertTrue(reports("failure", "skipped"))
         self.assertFalse(reports("skipped", "skipped"))
         self.assertFalse(reports("success", "cancelled", cancelled=True))
-        (step,) = result["steps"]
+        *verdict, step = result["steps"]
+        self.assertNotIn("if", step)
+        self.assertTrue(all("needs.plan.outputs.mode == 'full'" in each["if"] for each in verdict))
+        self.assertTrue(any("scripts/e2e-main.py verdict outcomes" in each.get("run", "") for each in verdict))
         self.assertEqual(step["env"], {"RESULT": "${{ needs.shard.result }}"})
         self.assertEqual(step["run"], 'test "$RESULT" = success')
 
@@ -272,13 +322,14 @@ class LabelTest(unittest.TestCase):
         upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
         self.assertIn("${{ matrix.shard }}", upload["with"]["name"])
         # A job whose time is up is cancelled, and then its reports are all there is to go by.
-        self.assertEqual(upload["if"], "${{ failure() || cancelled() }}")
+        self.assertTrue(upload["if"].startswith("${{ failure() || cancelled() || ("))
 
     def test_a_pull_request_from_a_fork_gets_nothing_to_misuse(self):
         self.assertNotIn("pull_request_target", self.e2e["on"])
         self.assertEqual(self.e2e["permissions"], {"contents": "read"})
-        for job in self.e2e["jobs"].values():
-            self.assertNotIn("permissions", job)
+        self.assertNotIn("permissions", self.e2e["jobs"]["shard"])
+        for name in ("plan", "e2e"):
+            self.assertEqual(self.e2e["jobs"][name]["permissions"], {"contents": "read", "actions": "read"})
         self.assertNotIn("secrets", (WORKFLOWS / "e2e.yml").read_text(encoding="utf-8"))
         checkout = next(step for _, step in steps(self.e2e) if step.get("uses", "").startswith("actions/checkout@"))
         self.assertIs(checkout["with"]["persist-credentials"], False)
@@ -308,11 +359,23 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_nothing_builds_until_releases_are_enabled(self):
         self.assertEqual(self.jobs["checks"]["if"], "needs.version.outputs.enabled == 'true'")
-        self.assertEqual(self.jobs["android"]["needs"], ["version", "checks"])
+        self.assertEqual(self.jobs["emulator-tests"]["if"], "needs.version.outputs.enabled == 'true'")
+        self.assertEqual(self.jobs["android"]["needs"], ["version", "checks", "emulator-tests"])
         self.assertEqual(self.jobs["publish"]["needs"], ["version", "android"])
         gate = next(step for _, step in steps(self.release) if step.get("id") == "gate")
         self.assertEqual(gate["env"]["ENABLED"], "${{ vars.RELEASES_ENABLED }}")
         self.assertIn('if [[ "$ENABLED" == true ]]', gate["run"])
+
+    def test_waits_for_the_end_to_end_tests_for_as_long_as_they_may_take(self):
+        job, e2e = self.jobs["emulator-tests"], load("e2e.yml")["jobs"]
+        checkout, wait = job["steps"]
+        self.assertEqual(checkout["with"]["fetch-depth"], 0)
+        self.assertTrue(wait["run"].endswith("scripts/release.py wait-for-e2e"))
+        longest = int(re.search(r"&& (\d+) \|\|", e2e["shard"]["timeout-minutes"])[1])
+        longest += e2e["plan"]["timeout-minutes"] + e2e["e2e"]["timeout-minutes"]
+        # And at least a quarter of an hour in the queue.
+        self.assertGreaterEqual(release.E2E_TIMEOUT / 60, longest + 15)
+        self.assertGreater(job["timeout-minutes"], release.E2E_TIMEOUT / 60)
 
     def test_releases_only_commits_on_the_default_branch(self):
         names = [step.get("name") for step in self.jobs["version"]["steps"]]
@@ -338,6 +401,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_permissions_are_least_privilege(self):
         self.assertNotIn("permissions", self.jobs["version"])
         self.assertEqual(self.jobs["checks"]["permissions"], {"contents": "read", "actions": "write"})
+        self.assertEqual(self.jobs["emulator-tests"]["permissions"], {"contents": "read", "actions": "write"})
         self.assertNotIn("permissions", self.jobs["android"])
         self.assertEqual(self.jobs["publish"]["permissions"], {"contents": "write"})
 
@@ -372,7 +436,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn('--title "Fetch $VERSION"', publish[names.index("Create or resume draft release")]["run"])
 
     def test_helper_commands_exist(self):
-        commands = {"tag", "changelog", "metadata", "promotion", "wait-for-ci", "require-tag", "package", "keytool-sha256"}
+        commands = {"tag", "changelog", "metadata", "promotion", "wait-for-ci", "wait-for-e2e", "require-tag", "package", "keytool-sha256"}
         for name in ("release.yml", "tag-release.yml"):
             for match in re.findall(r"scripts/release\.py\"? ([a-z0-9-]+)", (WORKFLOWS / name).read_text()):
                 self.assertIn(match, commands)

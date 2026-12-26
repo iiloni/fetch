@@ -104,6 +104,8 @@ INSTALL_TIMEOUT = 300
 SDK_TIMEOUT = 600
 ADB_TIMEOUT = 60
 TEST_TIMEOUT = 480
+# How long the repeats of failed tests may take, before e2e.yml's limit ends the job without a result.
+REPEATS_TIMEOUT = float(os.environ.get("FETCH_E2E_REPEATS") or 20 * 60)
 CLEANUP_TIMEOUT = 60
 
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
@@ -868,6 +870,41 @@ def write_report(results: list[Result]):
     ElementTree.ElementTree(suite).write(REPORTS / "results.xml", encoding="utf-8", xml_declaration=True)
 
 
+class Outcome:
+    """What a run came to, in outcome.json: scripts/e2e-main.py makes one verdict of all shards'."""
+
+    def __init__(self, shard: tuple[int, int] | None, planned: int, repeat_failed: int | None):
+        self.shard = shard or (1, 1)
+        self.planned = planned
+        self.repeat_failed = repeat_failed or 0
+        self.results: list[Result] = []
+        # By failed test, the error of each repeat, or null where it passed.
+        self.repeats: dict[str, list[str | None]] = {}
+        self.finished = False
+
+    def write(self):
+        failures = {}
+        for result in self.results:
+            if result.problem:
+                failures.setdefault(result.test, shorten(result.problem))
+        content = {
+            "shard": self.shard,
+            "planned": self.planned,
+            "ran": len(self.results),
+            "repeatFailed": self.repeat_failed,
+            # False until the last repeat is over, so that a run which breaks off is no pass.
+            "finished": self.finished,
+            "failed": [
+                {"test": test, "error": error, "repeats": self.repeats.get(test, [])} for test, error in failures.items()
+            ],
+        }
+        (REPORTS / "outcome.json").write_text(json.dumps(content, indent=2))
+
+
+def shorten(problem: str) -> str:
+    return "\n".join(problem.splitlines()[:12])[:2000]
+
+
 def bring_up(emulator: Emulator, build: Build):
     """Waits for the emulator and the build, if that still runs, and installs Fetch, its tests and their apps."""
     begun = time.monotonic()
@@ -902,7 +939,9 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
                 f"{expected} left theirs out. tests_in_sources in scripts/e2e.py has to find them all."
             )
         say(f"Shard {shard[0]} of {shard[1]} runs {len(runs)} of {total}.")
-    results = []
+    outcome = Outcome(shard, len(runs), options.repeat_failed)
+    outcome.write()
+    results = outcome.results
     for round_number, in_round in itertools.groupby(runs, key=lambda run: run[0]):
         if repeat > 1:
             say(f"Round {round_number} of {repeat}")
@@ -915,7 +954,45 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
             results.append(result)
             tell(result, label, REPORTS / folder)
             write_report(results)
-    return summary(results)
+            outcome.write()
+    passed = summary(results)
+    if not passed and options.repeat_failed:
+        passed = repeat_failed(emulator, build, options, outcome)
+    outcome.finished = True
+    outcome.write()
+    return passed
+
+
+def repeat_failed(emulator: Emulator, build: Build, options: argparse.Namespace, outcome: Outcome) -> bool:
+    """Repeats each failed test on a new emulator, and returns whether all of them passed every time.
+
+    In rounds of all of them, so that when a change broke many tests, each has failed again long before
+    the time is up. A test whose repeats did not all fit is no pass.
+    """
+    tests = list(dict.fromkeys(result.test for result in outcome.results if result.problem))
+    outcome.repeats = {test: [] for test in tests}
+    say(f"Repeating {len(tests)} failed, {options.repeat_failed} times each, on a new emulator.")
+    begun = time.monotonic()
+    emulator.stop()
+    emulator.start(keep=options.keep)
+    bring_up(emulator, build)
+    for number in range(1, options.repeat_failed + 1):
+        if number > 1:
+            restart_if_bloated(emulator, build, options.keep)
+        for test in tests:
+            if time.monotonic() - begun > REPEATS_TIMEOUT:
+                say(f"Stopped in round {number} of {options.repeat_failed}: no time is left for more.")
+                return False
+            label = test.removeprefix("org.iloni.fetch.e2e.")
+            evidence = REPORTS / f"{label.replace('#', '.')}.again.{number}"
+            result = run_test(emulator, test, evidence)
+            outcome.repeats[test].append(shorten(result.problem) if result.problem else None)
+            outcome.write()
+            tell(result, f"{label}, again {number} of {options.repeat_failed}", evidence)
+    for test, problems in outcome.repeats.items():
+        failed = len(problems) - problems.count(None)
+        say(f"{test}: " + (f"failed again, {failed} of {len(problems)} times" if failed else "passed every time, so it is flaky"))
+    return not any(problem for problems in outcome.repeats.values() for problem in problems)
 
 
 def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) -> bool:
@@ -1371,6 +1448,12 @@ def parse(arguments: list[str]) -> argparse.Namespace:
     parser.add_argument("--keep", action="store_true", help="leave the emulator up for the next run")
     parser.add_argument("--stop", action="store_true", help="stop an emulator left up by --keep, and run nothing")
     parser.add_argument("--repeat", type=positive, default=1, metavar="N", help="run the tests N times over")
+    parser.add_argument(
+        "--repeat-failed",
+        type=positive,
+        metavar="N",
+        help="run each test that failed N times more, and pass if it then passes every time",
+    )
     parser.add_argument("--shard", type=shard_of, metavar="I/N", help="run only the Ith of N equal parts of all that")
     parser.add_argument(
         "--ublock-upgrade",
@@ -1379,8 +1462,10 @@ def parse(arguments: list[str]) -> argparse.Namespace:
         "main pinned before to this checkout's",
     )
     options = parser.parse_args(arguments)
-    if options.ublock_upgrade and (options.filter or options.keep or options.shard not in (None, (1, 1))):
-        parser.error("--ublock-upgrade runs one test, on one runner: it takes no filter, --keep or --shard")
+    if options.ublock_upgrade and (
+        options.filter or options.keep or options.repeat_failed or options.shard not in (None, (1, 1))
+    ):
+        parser.error("--ublock-upgrade runs one test, on one runner: it takes no filter, --keep, --repeat-failed or --shard")
     return options
 
 
