@@ -610,6 +610,8 @@ fun BrowserScreen(
     // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
     val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
     val navigationFloats = NAVIGATION.any { it !in buttonsOnBar }
+    val pageKeyboard = rememberKeyboardHeight()
+    val overKeyboard by remember(pageKeyboard) { derivedStateOf { pageKeyboard.value > 0 } }
     for (visible in listOfNotNull(session, pairedSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
@@ -620,6 +622,7 @@ fun BrowserScreen(
                 mode = mode,
                 strategy = browserSettings.collapseStrategy,
                 hidden = barHidden,
+                overKeyboard = overKeyboard && !editing,
                 // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
                 navigation =
                     navigationFloats &&
@@ -1059,6 +1062,7 @@ fun BrowserScreen(
                     onFocusPane = controller::selectTab,
                     back = pageCue,
                     pull = switcherPull,
+                    isFinding = finding,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -1821,6 +1825,7 @@ private fun ToolbarGeometry(
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
+    overKeyboard: Boolean,
     navigation: Boolean,
 ) {
     if (session == null) return
@@ -1831,12 +1836,14 @@ private fun ToolbarGeometry(
     val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
     val full = bar + if (navigationFloats) navigationPill else 0
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
+    // The page then ends above the keyboard, and the system's navigation bar is under it.
+    val inPage = if (overKeyboard) 0 else navigationBar
     val visible =
         when {
-            hidden -> navigationBar
-            mode != BarMode.Collapsed -> bar + if (navigation) navigationPill else 0
-            strategy == CollapseStrategy.Hide -> navigationBar
-            else -> mini
+            hidden -> inPage
+            mode != BarMode.Collapsed -> bar - navigationBar + inPage + if (navigation) navigationPill else 0
+            strategy == CollapseStrategy.Hide -> inPage
+            else -> mini - navigationBar + inPage
         }
     LaunchedEffect(session, full) { session.setDynamicToolbarMaxHeight(full) }
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }

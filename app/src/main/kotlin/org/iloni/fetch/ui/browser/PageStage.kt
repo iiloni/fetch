@@ -48,6 +48,7 @@ import org.iloni.fetch.ui.tabs.SwitcherPull
 import org.iloni.fetch.ui.tabs.TabPictures
 import org.iloni.fetch.ui.tabs.pageInsets
 import org.iloni.fetch.ui.tabs.recordedFor
+import kotlin.math.roundToInt
 
 /**
  * The page area: the active tab's page and, for a moment after a switch, the one before it
@@ -64,6 +65,8 @@ import org.iloni.fetch.ui.tabs.recordedFor
  * [newTabPage] draws Fetch's own page over a blank one. While one [comes in][newTabArriving], the engine's
  * blank surface under it is left out: it would hide what the page grows over. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
+ *
+ * Every page in sight ends above the keyboard while one of them has the focus, or while [finding][isFinding] in the page.
  */
 @Composable
 internal fun PageStage(
@@ -82,12 +85,23 @@ internal fun PageStage(
     onFocusPane: (tabId: String) -> Unit = {},
     back: BackPreview? = null,
     pull: SwitcherPull? = null,
+    isFinding: Boolean = false,
 ) {
+    // The bar's own keyboard, and a sheet's, only cover the page. Find in page needs what it finds in sight.
+    var hasFocus by remember { mutableStateOf(false) }
+    val keyboardHeight by rememberKeyboardHeight()
+    val keyboard = if (hasFocus || isFinding) keyboardHeight else 0
     val layers = stack.layers
     val slide = stack.slide
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
     val motion = FetchTheme.motion
-    Box(modifier.splitArea(split).onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
+    Box(
+        modifier
+            .onFocusChanged {
+                hasFocus = it.hasFocus
+            }.splitArea(split)
+            .onSizeChanged { slide.measure(it.width.toFloat(), gap) },
+    ) {
         for (layer in layers.sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
             // stays as it is from one new tab to the next.
@@ -154,13 +168,20 @@ internal fun PageStage(
                         ) {
                             // Under Fetch's own page this one is blank, and not what the finger takes.
                             val isTaken = isActive && !content.showsNewTabPage
+                            val pageBottom = split.restOf(side, isActive)?.let { split.area.bounds(it).bottom }
+                            val below = pageBottom?.let { (split.area.height - it).roundToInt() } ?: 0
+                            val covered = keyboardOver(keyboard, below, area.height.roundToInt())
                             Box(if (isTaken && pull != null) blur.recordedFor(pull) else blur) {
                                 EngineSurface(
                                     session = session,
-                                    modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
+                                    modifier =
+                                        Modifier.fillMaxSize().onSizeChanged { area = it.toSize() }.shorterBy(
+                                            covered,
+                                        ),
                                     backend = backend,
                                     onPull = { isActive && onPull(it) },
                                     onPullEnd = { if (isActive) onPullEnd(it) },
+                                    keyboard = covered,
                                 )
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.
                                 if (layer.isRevealed) {

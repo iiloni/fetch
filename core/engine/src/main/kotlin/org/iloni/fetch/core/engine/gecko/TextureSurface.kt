@@ -25,6 +25,8 @@ internal class TextureSurface(
     private val onLost: () -> Unit,
     /** The engine is about to get a surface wider or taller than the page it has drawn. */
     private val onGrowing: () -> Unit = {},
+    /** The surface has another height and the same width, and still the frame from before. */
+    private val onNewHeight: (from: Int, to: Int) -> Unit = { _, _ -> },
 ) : TextureView.SurfaceTextureListener {
     private var surface: SurfaceTexture? = null
     private var width = 0
@@ -53,6 +55,7 @@ internal class TextureSurface(
         height: Int,
     ) {
         if (isGiven && (width > this.width || height > this.height)) onGrowing()
+        if (isGiven && width == this.width && height != this.height) onNewHeight(this.height, height)
         this.width = width
         this.height = height
         // Hidden, the engine gets the new size with the surface.
