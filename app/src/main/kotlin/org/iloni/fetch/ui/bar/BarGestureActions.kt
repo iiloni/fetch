@@ -34,7 +34,7 @@ class SideSwipes(
  */
 @Immutable
 class BarGestureActions(
-    /** Sideways on the Compact pill, collapsed or not. */
+    /** Sideways on the Compact pill, collapsed or not, or on the Expanded tier's collapsed one. */
     val side: SideSwipes? = null,
     /** Up on the pill, collapsed or not, or on the Expanded tier's tab strip. */
     val up: GestureAction? = null,

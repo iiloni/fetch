@@ -83,7 +83,9 @@
 
     <string name="settings_gestures_title">Gestures</string>
     <string name="settings_side_swipe">Swipe sideways</string>
-    <string name="settings_side_swipe_folded">While folded</string>
+    <string name="settings_side_swipe_both">While unfolded, only on the small bar.</string>
+    <string name="settings_side_swipe_folded">Only while folded.</string>
+    <string name="settings_side_swipe_small">On the small bar after it shrinks on scroll.</string>
     <string name="settings_side_swipe_tabs">Switch tabs</string>
     <string name="settings_side_swipe_history">Back and forward</string>
     <string name="settings_swipe_up">Swipe up</string>
