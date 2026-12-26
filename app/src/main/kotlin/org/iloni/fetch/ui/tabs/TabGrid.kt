@@ -389,7 +389,7 @@ private fun PlannedGrid(
 
 /**
  * What of [plan] is composed yet, or null for all of it. A finger that pulls the page in is waiting for
- * the first frame, which has only the card the page goes to. The others come over the next ones, the
+ * the first frame, which has only the card the page goes to, or both pages' in split view. The others come over the next ones, the
  * nearest first, before the page has shrunk enough to show them.
  */
 @Composable
@@ -397,18 +397,24 @@ private fun rememberArrivals(
     plan: SwitcherPlan,
     transition: TabSwitcherTransition?,
 ): Set<String>? {
+    val first = remember { transition?.onScreen.orEmpty() }
     val order =
         remember {
             if (transition?.pull?.isHeld != true) return@remember null
             val held = plan.places.firstOrNull { it is SwitcherPlace.Card && it.card.isActive }?.bounds
             held?.let {
-                plan.places.sortedBy { place ->
-                    (place.bounds.center - it.center).toOffset().getDistanceSquared()
-                }
+                plan.places.sortedWith(
+                    compareBy(
+                        { place -> place.key !in first },
+                        { place -> (place.bounds.center - it.center).toOffset().getDistanceSquared() },
+                    ),
+                )
             }
         }
     // Only as the grid comes in: a plan that changes meanwhile has places this never heard of.
-    var count by remember { mutableIntStateOf(if (order == null) Int.MAX_VALUE else 1) }
+    var count by remember {
+        mutableIntStateOf(order?.count { it.key in first }?.coerceAtLeast(1) ?: Int.MAX_VALUE)
+    }
     LaunchedEffect(order) {
         while (count < (order?.size ?: 0)) {
             withFrameNanos { }

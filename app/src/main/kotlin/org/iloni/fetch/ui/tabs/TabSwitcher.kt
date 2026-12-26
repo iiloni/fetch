@@ -48,6 +48,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -298,10 +299,27 @@ fun TabSwitcher(
                     )
                 }
                 if (transition != null && transition.flying) {
-                    val id = transition.heroTabId
-                    val privateCard = privateTabs.firstOrNull { it.id == id }
-                    val card = privateCard ?: normalTabs.firstOrNull { it.id == id }
-                    if (card != null) SwitcherHero(transition, card, isPrivate = privateCard != null)
+                    if (transition.heroes.size > 1) HandleStandIn(transition)
+                    for (hero in transition.heroes) {
+                        key(hero) {
+                            val id = hero.tabId
+                            val privateCard = privateTabs.firstOrNull { it.id == id }
+                            val card = privateCard ?: normalTabs.firstOrNull { it.id == id }
+                            if (card != null) {
+                                // One far out of sight is not there to have read it.
+                                val own = if (hero.card == null) rememberTabPicture(id, pictures).value else null
+                                SwitcherHero(
+                                    transition = transition,
+                                    hero = hero,
+                                    card = card,
+                                    isPrivate = privateCard != null,
+                                    isFocused = id == transition.heroTabId,
+                                    picture = own?.image ?: transition.pictures[id],
+                                    isAwaited = own?.isAwaited ?: (id in transition.awaited),
+                                )
+                            }
+                        }
+                    }
                 }
             }
             // Before the dock, so the bar slides out from behind it and back.

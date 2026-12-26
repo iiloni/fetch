@@ -69,7 +69,7 @@ internal class PullToTabs(
 }
 
 /**
- * Takes the page of [session] into the tab switcher through [state], by a swipe up on the bar. [onStart] comes before
+ * Takes the page of [session], and the one [beside] it in split view, into the tab switcher through [state], by a swipe up on the bar. [onStart] comes before
  * anything of the switcher is composed, and [onOpen] as the finger lets go of a page that opens it. While not
  * [enabled] no page can be taken, and one under way goes back. It also ends with its page, also one giving way to or
  * taking over from a [blank][isBlank] one, its [layout] (a fold) and as the app is left, at once: there is no page as
@@ -87,6 +87,7 @@ internal fun rememberPullToTabs(
     enabled: Boolean,
     onStart: () -> Unit,
     onOpen: () -> Unit,
+    beside: EngineSession? = null,
 ): PullToTabs {
     val haptics by rememberUpdatedState(FetchTheme.haptics)
     val currentEnabled by rememberUpdatedState(enabled)
@@ -110,7 +111,7 @@ internal fun rememberPullToTabs(
             )
         }
     LaunchedEffect(state, enabled) { if (!enabled && state.isHeld) state.callOff() }
-    LaunchedEffect(state, session, isBlank, layout) { if (state.isHeld) state.callOff(atOnce = true) }
+    LaunchedEffect(state, session, beside, isBlank, layout) { if (state.isHeld) state.callOff(atOnce = true) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (state.isHeld) state.callOff(atOnce = true) }
     return pull
 }

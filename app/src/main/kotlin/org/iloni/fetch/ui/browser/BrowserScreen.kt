@@ -592,6 +592,7 @@ fun BrowserScreen(
                 if (!switcherPull.canRecord) controller.refreshActiveThumbnail()
             },
             onOpen = ::openSwitcher,
+            beside = pairedSession,
         )
     // By then the page has left the status bar to the switcher.
     val pulledFromTop by remember(switcherPull) {
@@ -731,7 +732,14 @@ fun BrowserScreen(
     val newTabPageColor = with(FetchTheme.colors) { if (tabs.isPrivate) privateSurface else background }
     SideEffect {
         switcherPull.statusBarColor =
-            if (showNewTabPage) newTabPageColor else pageColors?.let { it.veryTop ?: it.background }
+            when {
+                // Above the split view's panes there is Fetch's own background already.
+                framed -> null
+
+                showNewTabPage -> newTabPageColor
+
+                else -> pageColors?.let { it.veryTop ?: it.background }
+            }
     }
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
@@ -1565,6 +1573,7 @@ fun BrowserScreen(
                     selection = tabSelection,
                     selectionBack = selectionBack,
                     pull = switcherPull,
+                    panes = { slot -> splitView.restOf(slot, isActive = false)?.let(splitView.area::bounds) },
                 )
             }
             // Gone with the group, should its last tab close meanwhile.

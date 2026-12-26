@@ -86,6 +86,9 @@ In `ui/tabs`:
 
 - `TabSwitcherHost` adds the hero transition (`TabSwitcherTransition`): the tab's picture is carried with its card between the page and the grid, on `FetchMotion.zoom`'s
   eased curve, while the grid zooms. The switcher grows from the pill instead when that card is out of view.
+- Each page in flight is a `FlownPage`, drawn by a `SwitcherHero`. In split view there are two (`heroes`), from where `panes` has them at rest, and
+  the grid goes as under a finger rather than zooming. One without a card in sight goes beside the other and fades (`heroAlpha`).
+  `HandleStandIn` is the divider's handle between them.
 - The page's surface stays mounted under it.
 - The bar's pill, lent through `BarAnchor`, morphs into the dock's toggle and back. Its face blurs away as the toggle's segments come into
   focus, and the dock's other controls grow in once the glass has passed them.
@@ -98,11 +101,13 @@ In `ui/tabs`:
 `SwipeUp.DragToTabs`, the default, takes the page into the switcher from the bar. `PullToTabs` (`ui/browser`) is its `SwipeUpFollower`, over `SwitcherPull`:
 
 - How far in the switcher is comes from the finger's way, and the page is drawn off the zoom's path to stay under the finger (`offsetOf`).
-- `TabSwitcherHost` lets it lead once the page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and
+- `TabSwitcherHost` lets it lead once the page's card is laid out (both pages', in split view), the others following two a frame (`rememberArrivals`), and takes over from the finger's place and
   speed on letting go.
 - The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. They keep to it until the
   flight ends, whichever way that is (`byFinger`). A flight without a finger zooms the grid with the hero.
-- The hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves.
+- In split view the page the finger is over leads, and the other stays on its side of it (`HeldPage.leader`, `Rect.beside`).
+  Two pages also fly to cards that are only partly in sight, one alone does not (`canFly`): on a phone on its side it stays, and the switcher grows out of the pill.
+- The hero is the live page, recorded by `PageStage` (`recordedFor`, by tab), with `HeldStatusBar` for what it leaves.
 - It ends at once with a fold, another page or the app being left.
 
 ## The new tab page

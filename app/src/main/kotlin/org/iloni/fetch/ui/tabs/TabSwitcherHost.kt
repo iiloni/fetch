@@ -1,6 +1,5 @@
 package org.iloni.fetch.ui.tabs
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.iloni.fetch.browser.BrowserTabsState
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.browser.groupsOf
@@ -84,7 +85,8 @@ data class TabSwitcherCallbacks(
  * menu's to reopen, from their state.
  *
  * A [pull], up from the bar, brings the switcher in under the finger, the page in the finger's hold, and hands it
- * over as it is let go: on into the switcher once [open], or back to the page.
+ * over as it is let go: on into the switcher once [open], or back to the page. In split view both pages go, from
+ * and to where [panes] has them at rest, in the switcher's pixels, and so they do without a finger.
  *
  * The [selection] is the caller's, who has Back end it ([selectionBack]) before it closes the switcher.
  */
@@ -105,6 +107,7 @@ fun TabSwitcherHost(
     selection: TabSelection = rememberTabSelection(),
     selectionBack: BackPreview? = null,
     pull: SwitcherPull = rememberSwitcherPull(),
+    panes: (SplitSlot) -> Rect? = { null },
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
@@ -117,7 +120,8 @@ fun TabSwitcherHost(
     transition.bar = bar
     transition.newTab = newTab
     transition.pull = pull
-    transition.pageIsSplit = tabs.split != null
+    transition.panes = panes
+    transition.onScreen = setOfNotNull(tabs.stageTabId, tabs.pairedTab?.id)
     transition.navigationFades = motion.reducedMotion
     // The tab picked in the switcher, which the hero carries back to the page.
     var picked by remember { mutableStateOf<String?>(null) }
@@ -138,6 +142,8 @@ fun TabSwitcherHost(
         if (closing.any { it.isPrivate }) latestCallbacks.onClose(ids) else pendingClose = closing
     }
 
+    fun pairOf(tabId: String?) = latestTabs.split?.takeIf { tabId != null && tabId in it }
+
     LaunchedEffect(open) {
         val progress = transition.progress
         // The progress it had taken the switcher to stays, for either way on.
@@ -156,20 +162,21 @@ fun TabSwitcherHost(
                 // where it lands, and its card loads the picture the hero covers the page with.
                 // Meanwhile nothing of the switcher shows.
                 if (progress.value == 0f) transition.awaitCard(id)
-                transition.startFlight(id, opening = true)
+                transition.startFlight(id, opening = true, pair = pairOf(id))
             }
             var spec = if (led) motion.pane(FetchMotion.FRACTION_THRESHOLD) else motion.zoom(1f - progress.value)
             snapshotFlow { back.isEngaged && !motion.reducedMotion }.collectLatest { engaged ->
                 if (engaged) {
                     val from = progress.value
                     // Still as on the way in: what the shell passes goes, and comes back behind it.
-                    transition.startFlight(latestTabs.stageTabId, opening = true)
+                    val id = latestTabs.stageTabId
+                    transition.startFlight(id, opening = true, pair = pairOf(id))
                     spec = motion.pane(FetchMotion.FRACTION_THRESHOLD)
                     snapshotFlow { back.progress }.collect { progress.snapTo(from * (1f - BACK_SHARE * it)) }
                 } else {
                     val started = velocity.also { velocity = 0f }
                     progress.animateTo(1f, spec, started)
-                    transition.drift.awaitRest()
+                    transition.awaitDrift()
                     transition.endFlight()
                     if (!arrived) haptics.sheetOpen()
                     arrived = true
@@ -182,11 +189,14 @@ fun TabSwitcherHost(
             val opened = newTab.flight?.takeIf { it.fromSwitcher }
             try {
                 if (progress.value == 0f) return@LaunchedEffect
-                transition.startFlight(if (opened != null) null else picked ?: latestTabs.stageTabId, opening = false)
+                val id = if (opened != null) null else picked ?: latestTabs.stageTabId
+                transition.startFlight(id, opening = false, pair = pairOf(id))
                 val zoom = motion.zoom<Float>(progress.value)
                 opened?.let { launch { it.progress.animateTo(1f, zoom) } }
                 // Turned back before it was all the way out of a finger's hold.
-                launch { transition.drift.animateTo(Offset.Zero, motion.zoom(progress.value)) }
+                for (hero in transition.heroes) {
+                    launch { hero.drift.animateTo(Offset.Zero, motion.zoom(progress.value)) }
+                }
                 progress.animateTo(0f, zoom)
                 transition.endFlight()
             } finally {
@@ -206,20 +216,20 @@ fun TabSwitcherHost(
                     leftWith = null
                     if (latestMotion.reducedMotion) return@collectLatest
                     val id = latestTabs.stageTabId
-                    transition.drift.snapTo(Offset.Zero)
                     transition.awaitHeldCard(id, showsPicture = !pull.canRecord)
-                    transition.startFlight(id, opening = true, byFinger = true)
+                    transition.startFlight(id, opening = true, byFinger = true, pair = pairOf(id))
                     pull.lead(latestMotion)
                 }
 
                 SwitcherPull.Phase.Returning -> {
                     if (pull.isLeading && !pull.isDropped) {
                         val velocity = takeOver(transition, pull, target = 0f, latestMotion)
-                        transition.startFlight(transition.heroTabId, opening = false)
+                        val id = transition.heroTabId
+                        transition.startFlight(id, opening = false, pair = pairOf(id))
                         pull.finish()
                         pull.goesOnWith(progress)
                         progress.animateTo(0f, latestMotion.pane(FetchMotion.FRACTION_THRESHOLD), velocity)
-                        transition.drift.awaitRest()
+                        transition.awaitDrift()
                     }
                     transition.endFlight()
                     pull.finish()
@@ -447,11 +457,15 @@ fun TabSwitcherHost(
     }
 }
 
-/** Waits for [tabId]'s card to be laid out and its picture loaded, but not for long. */
+/**
+ * Waits for [tabId]'s card to be laid out and its picture loaded, but not for long. In split view for those of both
+ * pages, which are laid out together if they are in sight at all.
+ */
 private suspend fun TabSwitcherTransition.awaitCard(tabId: String?) {
+    val shown = onScreen + setOfNotNull(tabId)
     for (frame in 0 until LAYOUT_FRAMES) {
         withFrameNanos { }
-        if (canFly(tabId) && tabId in pictures) break
+        if (canFly(shown) && shown.all { it in pictures }) break
     }
 }
 
@@ -464,14 +478,16 @@ private suspend fun TabSwitcherTransition.awaitHeldCard(
     tabId: String?,
     showsPicture: Boolean,
 ) {
+    val shown = onScreen + setOfNotNull(tabId)
     for (frame in 1..HELD_LAYOUT_FRAMES) {
         withFrameNanos { }
-        if (pageIsSplit || (canFly(tabId) && (!showsPicture || tabId in pictures || frame >= LAYOUT_FRAMES))) break
+        val isReady = !showsPicture || frame >= LAYOUT_FRAMES || shown.all { it in pictures }
+        if (isReady && canFly(shown)) break
     }
 }
 
 /**
- * Has [transition] go on from where the finger lets go of [pull], the page drifting back onto its way at
+ * Has [transition] go on from where the finger lets go of [pull], each page drifting back onto its way at
  * the speed it had. Returns how fast the switcher itself goes, toward or away from its [target].
  */
 private suspend fun CoroutineScope.takeOver(
@@ -482,18 +498,22 @@ private suspend fun CoroutineScope.takeOver(
 ): Float {
     val from = transition.letGo(pull)
     transition.progress.snapTo(from.fraction)
-    transition.drift.snapTo(from.offset)
-    // The faster of the two would throw the page far off its way.
-    val speed = from.offsetVelocity.getDistance()
-    val drifts = if (speed > MAX_DRIFT_SPEED) from.offsetVelocity * (MAX_DRIFT_SPEED / speed) else from.offsetVelocity
-    launch { transition.drift.animateTo(Offset.Zero, motion.pane(), drifts) }
+    for (dropped in from.pages) {
+        val drift = dropped.page.drift
+        drift.snapTo(dropped.offset)
+        // The faster of the two would throw the page far off its way.
+        val speed = dropped.velocity.getDistance()
+        val drifts = if (speed > MAX_DRIFT_SPEED) dropped.velocity * (MAX_DRIFT_SPEED / speed) else dropped.velocity
+        launch { drift.animateTo(Offset.Zero, motion.pane(), drifts) }
+    }
     // Any faster, and even a critically damped spring swings past its end.
     val fastest = sqrt(motion.pane.stiffness) * abs(target - from.fraction)
     return from.velocity.coerceIn(-fastest, fastest)
 }
 
-private suspend fun Animatable<*, *>.awaitRest() {
-    snapshotFlow { isRunning }.first { !it }
+/** Waits until every page is back on its way. */
+private suspend fun TabSwitcherTransition.awaitDrift() {
+    snapshotFlow { heroes.any { it.drift.isRunning } }.first { !it }
 }
 
 /** Another finger on the switcher lets go of what the first one holds, and does nothing else. */

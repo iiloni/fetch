@@ -31,6 +31,11 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
   pane's tab still open.
 - While a split view is on screen, or a neighboring tab would open one, `rememberPageSwipes` slides the addresses alone ([bar.md](bar.md)).
 
+## To and from the tab switcher
+
+`BrowserScreen` tells `TabSwitcherHost` where the `panes` rest, and `PageStage` records both live pages for a swipe up. The flight itself, for a
+page alone and for two, is in [tabs.md](tabs.md).
+
 ## Dragging a tab out of the strip
 
 - `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), the page leans away from the side

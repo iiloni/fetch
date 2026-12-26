@@ -200,7 +200,7 @@ internal fun Modifier.splitPane(
             )
         }
         outline(1.dp.toPx(), colors.border, motion.poseIn(view, target()).card.coerceIn(0f, 1f))
-        if (ring.value > 0f) outline(RING_WIDTH.toPx(), ringColor, ring.value)
+        if (ring.value > 0f) outline(PANE_RING.toPx(), ringColor, ring.value)
     }.then(
         if (rest == null) {
             Modifier
@@ -314,7 +314,8 @@ private class PaneShape(
     override fun hashCode(): Int = clip.hashCode()
 }
 
-private val RING_WIDTH = 2.dp
+/** The ring of the pane with the focus. */
+internal val PANE_RING = 2.dp
 
 /** Enough that a page's text becomes color alone. */
 private val MAX_BLUR = 24.dp
