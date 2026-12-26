@@ -201,13 +201,17 @@ engine opened for a page, as with closing, and only while the page that opened i
 A page must never pull the user away from another tab, so when in doubt nothing moves. What GeckoView 162 reports, seen on the real engine:
 
 - **A name used again** (`window.open(url, name)`, or a link into it) is a load in the window, with the user's gesture and the opener's address in it
-  (`triggerUri`), and then the focus request, without the page calling `focus()`. The two together name the opener.
-- **`focus()` from the opener** is the request alone. Gecko lets it through only for about five seconds after a touch on the page.
-- **`focus()` a window calls on itself** is the very same request, but comes at any time, without a touch. So a request alone counts only for two seconds after a tap
-  on the opener's page, since that page was last shown (`WindowCalls`). A window that asks when no page could have called it asks for itself, and none of its
-  requests alone counts from then on. One that asks for the first time just as the user taps its opener still comes up.
+  (`triggerUri`), and then the focus request, without the page calling `focus()`. The two together name the opener, until the window has its new page. If
+  the address did not load, as for an app's, the request is ignored.
+- **`focus()` from the opener** is the request alone. Gecko lets it through only for about five seconds after the user's input on that page.
+- **`focus()` a window calls on itself** is the very same request, but comes at any time. So a request alone counts only for two seconds after a tap
+  on the opener's page, since that page was last shown (`WindowCalls`). A window that asks when its opener could not have called it asks for itself, and none of
+  its requests alone counts from then on.
 - **`window.open('', name)`, and an address given to the window's `location`**, are no request for it to be shown, and Fetch makes none of them. A click
   that only steers a window, as for slides, would otherwise take the user there.
+
+What cannot be told apart: a window that asks for itself for the first time just as the user taps its opener, or in the moment after its opener has sent it
+on, still comes up. A `focus()` that follows a key or a screen reader's click, rather than a finger's tap, leaves the window where it is.
 
 A window cannot call its opener up: closing itself leads back there already.
 

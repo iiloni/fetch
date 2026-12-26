@@ -49,7 +49,7 @@ class ReusedWindowTest {
 
     /** The window that the page in [opener] opened at a tap long ago. The user is back at that page. */
     private fun TestScope.windowOf(opener: Opened): Opened {
-        opener.session.emit(EngineEvent.PageTapped)
+        opener.session.emit(EngineEvent.PageInput(isTap = true))
         val window = FakeEngineSession(isPrivate = opener.session.isPrivate)
         opener.session.openInNewTab("https://accounts.example/", window = window)
         runCurrent()
@@ -61,7 +61,7 @@ class ReusedWindowTest {
     }
 
     private fun TestScope.tap(tab: Opened) {
-        tab.session.emit(EngineEvent.PageTapped)
+        tab.session.emit(EngineEvent.PageInput(isTap = true))
         runCurrent()
     }
 
@@ -172,6 +172,53 @@ class ReusedWindowTest {
 
             call(window, sentFrom = "https://news.example/")
             assertEquals("its page may still", window.id, state.activeTabId)
+        }
+
+    /** What the user does in the window, or elsewhere, says nothing of who calls it. */
+    @Test
+    fun aWindowThatCallsItselfIsKnownByItsOwnPage() =
+        runTest {
+            start()
+            val opener = open("news")
+            val window = windowOf(opener)
+            controller.selectTab(window.id)
+            tap(window)
+            controller.selectTab(opener.id)
+            call(window)
+            tap(opener)
+            call(window)
+            assertEquals(opener.id, state.activeTabId)
+        }
+
+    /** The page may call its window after a key as well. That is not taken for a tap, nor for the window's own doing. */
+    @Test
+    fun aKeyCountsAgainstNobody() =
+        runTest {
+            start()
+            val opener = open("news")
+            val window = windowOf(opener)
+            opener.session.emit(EngineEvent.PageInput(isTap = false))
+            call(window)
+            assertEquals(opener.id, state.activeTabId)
+            tap(opener)
+            call(window)
+            assertEquals(window.id, state.activeTabId)
+        }
+
+    /** The engine goes by the address that the page came with. */
+    @Test
+    fun aPageThatChangedItsOwnAddressStillCallsItsWindow() =
+        runTest {
+            start()
+            val opener = open("news")
+            val window = windowOf(opener)
+            call(window, sentFrom = "https://news.example/before")
+            assertEquals(window.id, state.activeTabId)
+
+            controller.selectTab(opener.id)
+            window.session.sendTo("https://news.example/window")
+            call(window, sentFrom = "https://news.example/window")
+            assertEquals("a window of the same site, sent on by itself", opener.id, state.activeTabId)
         }
 
     @Test

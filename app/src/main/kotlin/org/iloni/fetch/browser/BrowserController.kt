@@ -57,6 +57,7 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
+import java.lang.ref.WeakReference
 import java.util.UUID
 
 /**
@@ -1243,7 +1244,7 @@ class BrowserController(
         var isPagesWindow = false
 
         /** The page that opened it, while [isPagesWindow]. */
-        var openedBy: EngineSession? = null
+        var openedBy: WeakReference<EngineSession>? = null
 
         /** Whether this page, or one before it that is still open, [isPagesWindow]. */
         val hasPagesWindow: Boolean get() = isPagesWindow || before?.live?.hasPagesWindow == true
@@ -1484,8 +1485,8 @@ class BrowserController(
                 Unit
             }
 
-            EngineEvent.PageTapped -> {
-                calls.onTap(tabId)
+            is EngineEvent.PageInput -> {
+                live[tabId]?.let { calls.onInput(it.session, tabId, event.isTap) }
             }
 
             is EngineEvent.WindowCalled -> {
@@ -1509,7 +1510,9 @@ class BrowserController(
         window.setDesktopMode(desktopModeFor(tab.isPrivate, siteOrigin(url)))
         adopt(tab, window).let {
             it.isPagesWindow = true
-            it.openedBy = live[parentId]?.session
+            val opener = live[parentId]?.session ?: return@let
+            it.openedBy = WeakReference(opener)
+            calls.onOpened(opener)
         }
         captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
@@ -1525,11 +1528,10 @@ class BrowserController(
         sentFrom: String?,
     ) {
         val window = live[tabId]?.takeIf { it.isPagesWindow } ?: return
-        if (tabId == mutableTabs.value.activeTabId) return
         val openerId = mutableTabs.value.find(tabId)?.parentId ?: return
         // Another page may have taken its place in the tab.
-        val opener = live[openerId]?.session?.takeIf { it === window.openedBy } ?: return
-        if (calls.isFromOpener(window.session, openerId, opener.state.value.url, sentFrom)) {
+        val opener = live[openerId]?.session?.takeIf { it === window.openedBy?.get() } ?: return
+        if (calls.isFromOpener(window.session, opener, openerId, sentFrom)) {
             mutableWindowCalls.tryEmit(WindowCall(tabId, openerId))
         }
     }

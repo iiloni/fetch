@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -113,6 +114,12 @@ class ReusedWindowScreenTest {
     @Test
     fun notOverAPreview() =
         assertStaysUnder("a preview") { compose.runOnIdle { controller.peekAt("https://story.example/") } }
+
+    @Test
+    fun notWhileThePageWaitsForAnAnswer() =
+        assertStaysUnder("a question") {
+            compose.runOnIdle { page.showPrompt(EnginePromptRequest.Alert("", "Wait", onDismiss = {})) }
+        }
 
     private companion object {
         const val PAGE = "https://news.example/"

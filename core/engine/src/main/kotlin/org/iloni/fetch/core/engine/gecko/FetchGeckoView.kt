@@ -62,8 +62,8 @@ internal class FetchGeckoView(
     /** A finger went down on the page (true), or the last one left it. */
     var onTouch: ((down: Boolean) -> Unit)? = null
 
-    /** A finger tapped the page: it neither moved nor stayed. */
-    var onTap: (() -> Unit)? = null
+    /** A finger left the page, after a tap (true) or anything else, or a key went down. The page has yet to hear of it. */
+    var onInput: ((isTap: Boolean) -> Unit)? = null
 
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
@@ -87,7 +87,7 @@ internal class FetchGeckoView(
             context,
             object : GestureDetector.SimpleOnGestureListener() {
                 override fun onSingleTapUp(event: MotionEvent): Boolean {
-                    onTap?.invoke()
+                    onInput?.invoke(true)
                     return false
                 }
             },
@@ -190,7 +190,7 @@ internal class FetchGeckoView(
 
     @SuppressLint("ClickableViewAccessibility") // GeckoView provides the page's accessibility.
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // Before the engine has it: what the page does at the tap comes after.
+        if (event.actionMasked == MotionEvent.ACTION_UP) onInput?.invoke(false)
         taps.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -278,6 +278,7 @@ internal class FetchGeckoView(
         event: KeyEvent,
     ): Boolean {
         onUserInput?.invoke()
+        onInput?.invoke(false)
         return super.onKeyDown(keyCode, event)
     }
 }

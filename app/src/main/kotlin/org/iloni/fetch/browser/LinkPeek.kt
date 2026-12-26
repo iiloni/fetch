@@ -240,7 +240,7 @@ internal class LinkPeeks(
             }
 
             is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested,
-            EngineEvent.PageTapped, is EngineEvent.WindowCalled,
+            is EngineEvent.PageInput, is EngineEvent.WindowCalled,
             -> {
                 Unit
             }

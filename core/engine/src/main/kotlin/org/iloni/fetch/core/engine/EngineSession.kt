@@ -444,8 +444,11 @@ sealed interface EngineEvent {
         val hold: PageHold,
     ) : EngineEvent
 
-    /** The user tapped the page, whatever it makes of it. */
-    data object PageTapped : EngineEvent
+    /** The user touched the page or pressed a key in it, whatever it makes of that. Neither scrolling by wheel nor hovering. */
+    data class PageInput(
+        /** A finger that neither moved nor stayed. */
+        val isTap: Boolean,
+    ) : EngineEvent
 
     /**
      * This page is a window that is to come to the front: another page has sent it to an address by its name, or
@@ -453,7 +456,7 @@ sealed interface EngineEvent {
      * `focus()` on itself, at any time. The engine does not say which.
      */
     data class WindowCalled(
-        /** The page that has just sent the window on at the user's touch, or null when none has. */
+        /** The page that has just sent the window on at the user's touch, while its own is still to come; null when none has. */
         val sentFrom: String? = null,
     ) : EngineEvent
 }

@@ -1,5 +1,6 @@
 package org.iloni.fetch.e2e
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
@@ -93,9 +94,12 @@ class ReusedWindowTest {
             "First<script>setInterval(() => { window.focus(); fetch('/asked') }, 500)</script>",
         )
         val page = openWindow("fetch('/tapped')", first = there(site.url("/first")))
+        val opened = SystemClock.uptimeMillis()
         returnTo(page)
+        // For so long the engine would let the page call it, after the tap that opened it.
+        fetch.await("that tap is long ago") { SystemClock.uptimeMillis() - opened > 7_000 }
         val asked = site.requestsFor("/asked").size
-        fetch.await("the window goes on asking") { site.requestsFor("/asked").size > asked + 2 }
+        fetch.await("the window goes on asking") { site.requestsFor("/asked").size > asked + 1 }
         fetch.tapPage(0.5f, 0.3f)
         fetch.await("the page has the tap") { site.requestsFor("/tapped").isNotEmpty() }
         assertStays(page, asks = "/asked")

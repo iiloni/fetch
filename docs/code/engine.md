@@ -29,8 +29,8 @@ pages).
 - A link that asks for a new tab gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked. It comes from a session
   that `setOpensWindows`, as tabs' and a preview's do, while it is on screen. Whoever hears of it makes it a tab's or closes it.
 - One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
-- `EngineEvent.WindowCalled` is GeckoView's `onFocusRequest`, with the page that has just sent the window on, if one has. `EngineEvent.PageTapped` is a finger's
-  tap on the page (`FetchGeckoView.onTap`).
+- `EngineEvent.WindowCalled` is GeckoView's `onFocusRequest`, with the page that has just sent the window on, if one has. `EngineEvent.PageInput` is the
+  user's touch or key on the page (`FetchGeckoView.onInput`), and says which are taps.
 - `EngineSessionState.isCloseRequested` is a page's `window.close()`. Who heeds it is in [tabs.md](tabs.md).
 
 ## State and painting

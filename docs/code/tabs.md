@@ -26,7 +26,7 @@ What it does with sites' choices is in [sites.md](sites.md), and with links in [
 window is kept open.
 
 **Windows that are used again.** `EngineEvent.WindowCalled` is a request for a window to be shown, from its opener or from itself. The controller passes it on (`windowCalls`)
-only from a window of the active tab's page. `WindowCalls` tells who asked, by the address the window was just sent to or by the last `EngineEvent.PageTapped`.
+only from a window of the active tab's page. `WindowCalls` tells who asked, by the address the window was just sent to or by the last `EngineEvent.PageInput`.
 `BrowserScreen` answers with `showCalledWindow` while nothing is over the page, and otherwise drops it.
 
 **A page replaced by a preview.** The tab changes sessions, since a session's history cannot take in another's while its page is live. The last one

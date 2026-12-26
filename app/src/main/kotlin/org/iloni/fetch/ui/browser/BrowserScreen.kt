@@ -839,7 +839,12 @@ fun BrowserScreen(
             val pageInFront =
                 !editing && !finding && !menuOpen && !switcherOpen && !switcherPull.isHeld && !isCovered &&
                     (librarySheet == null || sheetParked) &&
+                    editedGroup == null && !selectionMenuOpen &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
+                    controller.pendingAppLink.value == null &&
+                    controller.session.value.let {
+                        it?.prompt?.value == null && it?.permissionRequest?.value == null
+                    } &&
                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
             if (pageInFront) controller.showCalledWindow(call)
         }

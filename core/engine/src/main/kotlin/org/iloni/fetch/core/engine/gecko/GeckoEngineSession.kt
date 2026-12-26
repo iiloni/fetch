@@ -219,8 +219,8 @@ internal class GeckoEngineSession(
     /** The last web address Gecko asked about and was let load, which a redirect comes from. */
     private var lastRequest: String? = null
 
-    /** The page that last sent this one on at the user's touch, and when: itself, or one that has it as a window. */
-    private var sentFrom: Pair<String?, Long>? = null
+    /** The user's touch just had this page sent on, by itself or by one that has it as a window. */
+    private var sentOn: SentOn? = null
 
     private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
 
@@ -325,8 +325,8 @@ internal class GeckoEngineSession(
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
 
-    fun onTap() {
-        mutableEvents.tryEmit(EngineEvent.PageTapped)
+    fun onInput(isTap: Boolean) {
+        mutableEvents.tryEmit(EngineEvent.PageInput(isTap))
     }
 
     override fun loadUrl(url: String) = load(url, GeckoSession.Loader(), isLink = false)
@@ -873,6 +873,8 @@ internal class GeckoEngineSession(
             hasUserGesture: Boolean,
         ) {
             if (!firstPage.admitsLocation(url.orEmpty())) return
+            // Whatever asks from here on may be the new page.
+            sentOn = null
             val isSamePage = !pageLoad.isUnderWay && state.value.hasPage
             mutableState.update { pageLoad.moved(it, url.orEmpty()) }
             layoutMode.moved(url.orEmpty(), state.value.hasPage)
@@ -907,9 +909,15 @@ internal class GeckoEngineSession(
                     isRedirect = request.isRedirect,
                 )
             heldBy?.let { return it.onEmptyWindowSent(link) }
-            if (link.hasUserGesture && !link.isRedirect) sentFrom = link.triggerUri to SystemClock.elapsedRealtime()
             val signingIn = signInAfter(link)
-            return when (val decision = loadDecision(link, externalApps, signingIn)) {
+            val decision = loadDecision(link, externalApps, signingIn)
+            if (link.hasUserGesture && !link.isRedirect &&
+                link.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
+            ) {
+                sentOn =
+                    SentOn(link.triggerUri, isAllowed = decision == LoadDecision.Allow, SystemClock.elapsedRealtime())
+            }
+            return when (decision) {
                 LoadDecision.Allow -> {
                     beginAt(link.uri, signingIn)
                     chooseMode(link)
@@ -1055,8 +1063,11 @@ internal class GeckoEngineSession(
 
         override fun onFocusRequest(session: GeckoSession) {
             if (closed) return
-            val sent = sentFrom?.takeIf { (_, at) -> SystemClock.elapsedRealtime() - at < SENT_JUST_NOW_MS }
-            mutableEvents.tryEmit(EngineEvent.WindowCalled(sentFrom = sent?.first))
+            val sent = sentOn?.takeIf { SystemClock.elapsedRealtime() - it.at < SENT_JUST_NOW_MS }
+            sentOn = sent?.takeUnless { it.isAllowed }
+            // For an address that did not load, as an app's: there is nothing new to see here.
+            if (sent?.isAllowed == false) return
+            mutableEvents.tryEmit(EngineEvent.WindowCalled(sentFrom = sent?.from))
         }
 
         override fun onCloseRequest(session: GeckoSession) {
@@ -1351,6 +1362,13 @@ internal data class LinkRequest(
     val isDirectNavigation: Boolean = false,
     /** The server at the address before sent the navigation on to this one. */
     val isRedirect: Boolean = false,
+)
+
+/** A page sent to an address at the user's touch, which [isAllowed] or not, by the page at [from]. */
+private class SentOn(
+    val from: String?,
+    val isAllowed: Boolean,
+    val at: Long,
 )
 
 /**
