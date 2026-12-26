@@ -40,7 +40,7 @@ OUTSIDE_THE_APP = re.compile(
     docs/.* | branding/.* | \.claude/.* | [^/]+\.md | LICENSE
     | scripts/tests/.*
     | scripts/(ci-reuse\.py | ci-validation\.sh | commit-runs\.py | darkreader-bump\.py | e2e-main\.py | geckoview-bump\.py
-        | generate-launcher-icons\.py | release\.(py|sh) | ublock-bump\.py | update-public-suffixes\.py
+        | generate-launcher-icons\.py | release\.(py|sh) | script-tests\.py | ublock-bump\.py | update-public-suffixes\.py
         | watch-sources\.py | worktree\.sh)
     | \.github/pull_request_template\.md
     | \.github/workflows/(ai-review | ci | darkreader-bump | geckoview-bump | promote-release | release
@@ -89,7 +89,7 @@ class Commits:
 
 # The jobs of ci.yml that test a commit's content. Another one goes here, in the gate's CHECK_RESULTS, and
 # needs the step TESTED too; test_ci_validation.py fails until they agree.
-CONTENT_JOBS = ("check",)
+CONTENT_JOBS = ("check", "script-tests")
 GATE_JOB = "validation"
 REQUIRED_CI_JOBS = (*CONTENT_JOBS, GATE_JOB)
 # The step in each of them that names the commit it has checked out. A pull request's run is listed under

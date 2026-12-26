@@ -103,7 +103,8 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
           restore-keys: robolectric-
-      - run: ./scripts/dev.sh check --console=plain
+      # The scripts' tests have the job below.
+      - run: ./scripts/dev.sh check --without-script-tests --console=plain
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
         with:
@@ -113,13 +114,58 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
+  # The tests of scripts/ (scripts/script-tests.py). The slow ones only if something they read may have
+  # changed; the job itself always runs, as one that is skipped does not count as passed.
+  script-tests:
+    needs: [gate-name]
+    if: needs.gate-name.outputs.tested != 'true' && !needs.gate-name.outputs.source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Reads whether main's CI has passed.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # With main as it was before this change.
+          fetch-depth: 2
+      - name: Test commit ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      # Before anything of this commit runs, and with main's scripts from before it, as in gate-name.
+      # Without an answer, the slow tests run.
+      - name: Look for changes to what the slow tests read
+        id: plan
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/before" HEAD^1
+          python3 -I "$RUNNER_TEMP/before/scripts/script-tests.py" plan
+      # dev.sh, which some of them start, asks for it.
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run the quick tests
+        run: ./scripts/dev.sh script-tests quick
+      - name: Hide what the slow tests are said not to read
+        if: steps.plan.outputs.slow != 'false'
+        run: python3 -I scripts/script-tests.py hide
+      - name: Run the slow tests
+        if: steps.plan.outputs.slow != 'false'
+        run: ./scripts/dev.sh script-tests slow
+
   # Require `validation` in branch protection. A skipped job of that name would count as a
   # passing required check, so a run for an unrelated label names it differently, and a missing
   # name is `validation`, which then fails without approval. Before approval, a run that was
   # cancelled, as a newer one took its place, reports nothing. `validation` always reports.
   gate:
     name: ${{ needs.gate-name.result == 'skipped' && 'Unrelated label' || needs.gate-name.outputs.name || 'validation' }}
-    needs: [check, gate-name]
+    needs: [check, script-tests, gate-name]
     if: ${{ always() && needs.gate-name.result != 'skipped' && (!cancelled() || needs.gate-name.outputs.name != 'checks before approval') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -149,7 +195,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           GATE_NAME: ${{ needs.gate-name.outputs.name }}
           # Each job that tests the content, as `name=result`.
-          CHECK_RESULTS: ${{ format('check={0}', needs.check.result) }}
+          CHECK_RESULTS: ${{ format('check={0} script-tests={1}', needs.check.result, needs.script-tests.result) }}
           SOURCE: ${{ needs.gate-name.outputs.source }}
           MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
           PR_APPROVED_NOW: ${{ steps.approval.outputs.current }}

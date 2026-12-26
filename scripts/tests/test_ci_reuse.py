@@ -105,7 +105,8 @@ class Case(unittest.TestCase):
         }
 
     def add_run(self, id, jobs, conclusion="success", **changed):
-        self.jobs[id] = jobs
+        # The scripts' tests end as `check` does. That each job counts by itself has a test of its own.
+        self.jobs[id] = [*jobs, *({**job, "name": "script-tests"} for job in jobs if job["name"] == "check")]
         self.runs[id] = {
             "id": id, "head_sha": self.head, "event": "pull_request", "path": ".github/workflows/ci.yml",
             "status": "completed", "conclusion": conclusion, "run_attempt": 1,
