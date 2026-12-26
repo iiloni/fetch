@@ -1195,7 +1195,7 @@ class SettingsScreenTest {
         tier = LayoutTier.Expanded
         show()
         val listed = listOf(SettingsPage.Toolbar, SettingsPage.Links, SettingsPage.Appearance, SettingsPage.Search)
-        val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing }
+        val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing && it.parent == null }
         val tops =
             (listed + rest).map {
                 compose

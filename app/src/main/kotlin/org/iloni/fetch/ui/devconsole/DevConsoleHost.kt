@@ -325,7 +325,10 @@ private fun DevConsoleHeader(
                     { state.isAcross = !state.isAcross },
                 ).takeIf { window.edge.isSide },
             )
-        LibraryMenuButton(consoleMenuItems(state.console, page) + items)
+        LibraryMenuButton(
+            consoleMenuItems(state.console, page) + items,
+            contentDescription = stringResource(R.string.devconsole_more),
+        )
         LibraryIconButton(
             FetchIcons.ChevronUp,
             park,

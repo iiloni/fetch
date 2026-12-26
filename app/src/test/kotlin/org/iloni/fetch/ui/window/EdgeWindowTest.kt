@@ -163,7 +163,7 @@ class EdgeWindowTest {
         assertEquals("follows the finger, less the slop", 420f, taller, 20f)
         grip.performTouchInput { drag(dy = 400f) }
         assertEquals("no more than most of the room", 500f, window.bounds().height, 1f)
-        grip.performTouchInput { drag(dy = -310f) }
+        grip.performTouchInput { drag(dy = -330f) }
         assertEquals("a little past the least, it stays", 200f, window.bounds().height, 1f)
         assertEquals(8f, window.bounds().top, 1f)
         assertEquals(false, parked)

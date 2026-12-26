@@ -6,6 +6,7 @@
         <item quantity="one">Dev console, %1$d error</item>
         <item quantity="other">Dev console, %1$d errors</item>
     </plurals>
+    <string name="devconsole_more">Dev console options</string>
     <string name="devconsole_other_side">Move to the other side</string>
     <string name="devconsole_reload">Reload page</string>
     <string name="devconsole_preserve">Preserve log</string>

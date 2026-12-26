@@ -2,17 +2,24 @@ package org.iloni.fetch.ui.devconsole
 
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -20,9 +27,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -190,6 +197,23 @@ class DevConsoleScreenTest {
         settle()
     }
 
+    /** As a field in the page does, which is a view of its own to Compose. */
+    private fun focusThePage() {
+        compose.runOnUiThread {
+            val page = View(compose.activity).apply { isFocusableInTouchMode = true }
+            compose.activity.findViewById<ViewGroup>(android.R.id.content).addView(page, 1, 1)
+            assertTrue(page.requestFocus())
+        }
+        settle()
+    }
+
+    /** The first row in sight, and where it is. */
+    private fun SemanticsNodeInteraction.topRow(): Pair<String, Float> =
+        fetchSemanticsNode()
+            .children
+            .minBy { it.boundsInRoot.top }
+            .let { it.config[SemanticsProperties.Text].first().text to it.positionInRoot.y }
+
     @Test
     fun withEitherSwitchOffThereIsNothingOfIt() {
         for (off in listOf(BrowserSettings(developerMode = true), BrowserSettings(devConsoleEnabled = true))) {
@@ -314,7 +338,7 @@ class DevConsoleScreenTest {
     fun itMovesToTheOtherSideForAPaneBehindIt() {
         showOpen(INNER)
         val before = bounds(DEV_CONSOLE_TAG)
-        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithContentDescription("Dev console options").performClick()
         compose.onNodeWithText("Move to the other side").performClick()
         settle()
         val after = bounds(DEV_CONSOLE_TAG)
@@ -542,7 +566,7 @@ class DevConsoleScreenTest {
 
         giveAKeyboard(0.dp)
         assertOpen()
-        compose.runOnUiThread { compose.activity.currentFocus?.clearFocus() }
+        focusThePage()
         giveAKeyboard(600.dp)
         assertGone()
         giveAKeyboard(0.dp)
@@ -578,11 +602,13 @@ class DevConsoleScreenTest {
         log("line 200")
         compose.onNodeWithText("line 200").assertIsDisplayed()
 
-        compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performScrollToIndex(20)
+        compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeDown() }
         settle()
-        compose.onNodeWithText("line 20").assertIsDisplayed()
+        compose.onNodeWithText("line 200").assertIsNotDisplayed()
+        val before = compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).topRow()
         log("line 201")
-        compose.onNodeWithText("line 20").assertIsDisplayed()
+        assertEquals(before, compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).topRow())
+        compose.onNodeWithText("line 201").assertIsNotDisplayed()
         compose.onNodeWithContentDescription("Go to the newest message").performClick()
         settle()
         compose.onNodeWithText("line 201").assertIsDisplayed()
@@ -595,7 +621,7 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
         assertOpen()
-        compose.onNodeWithText("example.com").performTouchInput { swipeUp(startY = centerY, endY = centerY - 400) }
+        compose.onNode(hasText("example.com") and inConsole).performTouchInput { swipeUp(startY = centerY, endY = centerY - 400) }
         settle()
         assertParked()
     }
@@ -611,6 +637,7 @@ class DevConsoleScreenTest {
     }
 
     private companion object {
+        val inConsole = hasAnyAncestor(hasTestTag(DEV_CONSOLE_TAG))
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 960f)
         val INNER =
             WindowGeometry(

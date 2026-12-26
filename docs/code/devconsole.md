@@ -52,7 +52,8 @@ it shows is one composable in `DevConsolePanel`, with its own items for the wind
 | `page.js` | Each document of a page | Wraps the console, listens for errors and blocked content, and lets go of it all |
 | `describe.js` | Both | Turns a value into a small picture of it, without running the page's code |
 
-- **Which tab a session is**, neither side is told. The extension asks to update every tab, and only the attached session allows it.
+- **Which tab a session is**, neither side is told. The extension asks to update every tab, and only the attached session allows it. While none has, it asks again, at
+  first after a quarter of a second and in the end every four: a busy app can take longer to answer than the extension waits.
 - **Other tabs' documents** that open meanwhile start `page.js` as well, as a content script cannot be registered for one tab. They are told to stop
   and do, before anything they logged has left them.
 - **Typed code** is tried as an expression first, handed to a function that `page.js` puts on the window under a random name and takes off again before the code
