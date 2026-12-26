@@ -29,7 +29,7 @@ What is worth knowing about each page:
 
 | Page | Code |
 | --- | --- |
-| Toolbar | `GestureSettings`, a `SettingsDropdownRow` for each gesture (Swipe down has no unfolded choice), with a foldable's Unfolded gestures below. Scroll collapse, with Expand only on tap muted under Hide. The Expanded URL pill side |
+| Toolbar | `GestureSettings`, a `SettingsDropdownRow` for each gesture (Swipe down and Swipe sideways have no unfolded choice; the latter's detail says which bar it is for), with a foldable's Unfolded gestures below. Scroll collapse, with Expand only on tap muted under Hide. The Expanded URL pill side |
 | Links | Whether tapped links open in a preview, and what expanding one does (`PreviewExpansion`) |
 | Appearance | Theme, Pure black and dark web pages (both muted under the Light theme), live blur, which Settings' own glass follows, Site tint, and `AppIconPicker`, only where the channel has a choice |
 | Ad blocker | `AdBlockerStatusCard`, with retry and a forced update check followed through `ExtensionManager.isRunning` |

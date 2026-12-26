@@ -58,8 +58,9 @@ class GateTest(unittest.TestCase):
         env.update(extra)
         return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
 
-    def run_ci(self, github, check="success", cancelled=False, before=(), failures=0, approved_now=None, source=""):
-        """`check` is how that job ends if it runs, `before` the conclusions of the `validation`
+    def run_ci(self, github, check="success", cancelled=False, before=(), failures=0, approved_now=None, source="",
+               script_tests="success"):
+        """`check` and `script_tests` are how those jobs end if they run, `before` the conclusions of the `validation`
         runs its commit already has, `failures` how often GitHub fails to list them, and `source`
         the earlier run that scripts/ci-reuse.py found."""
         if github["event_name"] == "pull_request":
@@ -80,6 +81,8 @@ class GateTest(unittest.TestCase):
         # Without a status function in its condition, a job also needs those before it to succeed.
         self.checks = needs["gate-name"]["result"] == "success" and evaluate(self.jobs["check"]["if"], github, needs)
         needs["check"] = {"result": check if self.checks else "skipped"}
+        self.assertEqual(self.jobs["script-tests"]["needs"], ["gate-name"])
+        needs["script-tests"] = {"result": script_tests if self.checks else "skipped"}
         gate = self.jobs["gate"]
         name = evaluate(gate["name"], github, needs)
         if not evaluate(gate["if"], github, needs, cancelled):
@@ -187,8 +190,44 @@ class GateTest(unittest.TestCase):
                     self.assertGate(self.run_ci(other_event("workflow_dispatch", ref), check), BEFORE_APPROVAL, passed)
 
     def test_releases_require_the_names_ci_reports(self):
-        self.assertEqual(workflows.release.commit_runs.REQUIRED_CI_JOBS, ("check", "validation"))
-        self.assertNotIn("name", self.jobs["check"])
+        self.assertEqual(workflows.release.commit_runs.REQUIRED_CI_JOBS, ("check", "script-tests", "validation"))
+        for job in ("check", "script-tests"):
+            self.assertNotIn("name", self.jobs[job])
+
+    def test_failed_script_tests_fail_the_gate_like_check(self):
+        for github, name in (
+            (pull_request("synchronize"), BEFORE_APPROVAL),
+            (pull_request("labeled", APPROVAL, changed=APPROVAL), "validation"),
+            (other_event("push"), "validation"),
+        ):
+            for ended in ("failure", "cancelled", "skipped", ""):
+                with self.subTest(event=github["event_name"], name=name, ended=ended):
+                    gate = self.run_ci(github, script_tests=ended)
+                    self.assertGate(gate, name, False)
+                    self.assertIn("'script-tests' must pass", gate.output)
+
+    def test_the_scripts_tests_run_in_their_own_job(self):
+        """Quick ones always. Slow ones unless the plan, by main's scripts and before anything of the change runs, says
+        otherwise, and then without the files that the plan goes by them not reading."""
+        self.assertIn("./scripts/dev.sh check --without-script-tests --console=plain", [step.get("run") for step in self.jobs["check"]["steps"]])
+        job = self.jobs["script-tests"]
+        checkout, _, plan, java, quick, hide, slow = job["steps"]
+        self.assertEqual(checkout["with"], {"persist-credentials": False, "fetch-depth": 2})
+        self.assertEqual(
+            plan["run"].splitlines(),
+            ['git worktree add --quiet --detach "$RUNNER_TEMP/before" HEAD^1', 'python3 -I "$RUNNER_TEMP/before/scripts/script-tests.py" plan'],
+        )
+        self.assertTrue(plan["continue-on-error"])
+        self.assertLess(plan["timeout-minutes"], job["timeout-minutes"])
+        self.assertEqual((plan["id"], plan["if"]), ("plan", "github.event_name == 'pull_request'"))
+        self.assertIn("setup-java", java["uses"])
+        self.assertEqual((quick["run"], quick.get("if")), ("./scripts/dev.sh script-tests quick", None))
+        self.assertEqual(hide["run"], "python3 -I scripts/script-tests.py hide")
+        self.assertEqual(slow["run"], "./scripts/dev.sh script-tests slow")
+        for step in (hide, slow):
+            self.assertEqual(step["if"], "steps.plan.outputs.slow != 'false'")
+            self.assertNotIn("continue-on-error", step)
+        self.assertEqual(set(job["permissions"].values()), {"read"})
 
     def test_an_earlier_pass_of_the_same_files_is_not_repeated(self):
         for github in (other_event("push"), pull_request("labeled", APPROVAL, changed=APPROVAL)):
@@ -215,7 +254,8 @@ class GateTest(unittest.TestCase):
             ("", "success", True),
         ):
             with self.subTest(source=source, result=result):
-                needs = {"gate-name": {"result": "success", "outputs": {"name": "validation", "source": source}}, "check": {"result": result}}
+                needs = {"gate-name": {"result": "success", "outputs": {"name": "validation", "source": source}},
+                         "check": {"result": result}, "script-tests": {"result": result}}
                 self.assertEqual(self.script(step, github, needs).returncode == 0, passed)
 
     def test_every_job_that_tests_the_content_is_required(self):

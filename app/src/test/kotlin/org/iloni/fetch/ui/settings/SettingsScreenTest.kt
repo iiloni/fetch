@@ -293,8 +293,7 @@ class SettingsScreenTest {
         val off = BarShortcut.Off
         for ((tag, chosen) in listOf(
             SETTINGS_SIDE_SWIPE_TAG to "Switch tabs",
-            SETTINGS_SWIPE_UP_TAG to "Show all tabs",
-            SETTINGS_SWIPE_UP_HOLD_TAG to "Off",
+            SETTINGS_SWIPE_UP_TAG to "Drag to all tabs",
             SETTINGS_SWIPE_DOWN_TAG to "Off",
             SETTINGS_HOLD_TAB_COUNT_TAG to "New tab",
             SETTINGS_HOLD_ADDRESS_TAG to "Off",
@@ -305,12 +304,13 @@ class SettingsScreenTest {
         )) {
             row(tag).assertIsEnabled().assertTextContains(chosen)
         }
+        row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains("Off")
 
         for (choice in SideSwipe.entries.reversed()) {
             choose(SETTINGS_SIDE_SWIPE_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.sideSwipe) }
         }
-        for (choice in SwipeUp.entries.reversed()) {
+        for (choice in SwipeUp.entries) {
             choose(SETTINGS_SWIPE_UP_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUp) }
         }
@@ -319,6 +319,7 @@ class SettingsScreenTest {
             choose(SETTINGS_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeUpHold) }
         }
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
         for (choice in SwipeDown.entries.reversed()) {
             choose(SETTINGS_SWIPE_DOWN_TAG, choice)
             compose.runOnIdle { assertEquals(choice, current.gestures.swipeDown) }
@@ -349,16 +350,6 @@ class SettingsScreenTest {
             choose(SETTINGS_PULL_DOWN_TAG, choice)
             compose.runOnIdle { assertEquals(BarGestures(pullDown = choice), current.gestures) }
         }
-    }
-
-    @Test
-    fun theTwoGesturesThatDragThePageToTheTabsAreCalledTheSame() {
-        show()
-        page(SettingsPage.Toolbar)
-        choose(SETTINGS_PULL_DOWN_TAG, PullDown.TabSwitcher)
-        row(SETTINGS_PULL_DOWN_TAG).assertTextContains("Drag to all tabs")
-        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
-        row(SETTINGS_SWIPE_UP_TAG).assertTextContains("Drag to all tabs")
     }
 
     @Test
@@ -402,8 +393,14 @@ class SettingsScreenTest {
         tier = LayoutTier.Expanded
         show()
         page(SettingsPage.Toolbar)
-        // The unfolded bar switches tabs in its strip, and starts without a tab count.
-        compose.onNodeWithTag(SETTINGS_SIDE_SWIPE_TAG).assertDoesNotExist()
+        // The unfolded bar switches tabs in its strip while it is not small, and starts without a tab count.
+        row(
+            SETTINGS_SIDE_SWIPE_TAG,
+        ).assertIsEnabled().assertTextContains("On the small bar after it shrinks on scroll.")
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(
+            SETTINGS_SIDE_SWIPE_TAG,
+        ).assertIsNotEnabled().assertTextContains("Make the bar shrink on scroll to use this.")
         row(SETTINGS_SWIPE_UP_TAG).assertIsEnabled()
         row(SETTINGS_HOLD_TAB_COUNT_TAG).assertIsNotEnabled()
 
@@ -422,28 +419,32 @@ class SettingsScreenTest {
         folds = true
         show()
         page(SettingsPage.Toolbar)
-        row(SETTINGS_SIDE_SWIPE_TAG).assertTextContains("While folded")
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(SETTINGS_SIDE_SWIPE_TAG).assertIsEnabled().assertTextContains("Only while folded.")
+        row(collapseTag(CollapseStrategy.Center)).performClick()
+        row(SETTINGS_SIDE_SWIPE_TAG).assertIsEnabled().assertTextContains("While unfolded, only on the small bar.")
         row(SETTINGS_SWIPE_UP_TAG).performClick()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.ToggleRows)).assertExists()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)).performClick()
+        val shown = BarGestures(swipeUp = SwipeUp.TabSwitcher)
 
         compose.onNodeWithText("Unfolded gestures").performScrollTo().assertIsDisplayed()
         row(SETTINGS_UNFOLDED_SWIPE_UP_TAG).assertTextContains("Same as above")
         row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertTextContains("Same as above")
         for (choice in SwipeUp.entries + null) {
             choose(SETTINGS_UNFOLDED_SWIPE_UP_TAG, choice)
-            compose.runOnIdle { assertEquals(BarGestures(unfoldedSwipeUp = choice), current.gestures) }
+            compose.runOnIdle { assertEquals(shown.copy(unfoldedSwipeUp = choice), current.gestures) }
             if (choice == SwipeUp.DragToTabs) continue
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, choice)
             compose.runOnIdle {
                 assertEquals(
-                    BarGestures(unfoldedSwipeUp = choice, unfoldedSwipeUpHold = choice),
+                    shown.copy(unfoldedSwipeUp = choice, unfoldedSwipeUpHold = choice),
                     current.gestures,
                 )
             }
             choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
         }
-        compose.runOnIdle { assertEquals(BarGestures(), current.gestures) }
+        compose.runOnIdle { assertEquals(shown, current.gestures) }
     }
 
     @Test
@@ -452,6 +453,7 @@ class SettingsScreenTest {
         show()
         page(SettingsPage.Toolbar)
         val reason = "Unavailable while Swipe up is Drag to all tabs."
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.NewTab)
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
         row(
@@ -482,7 +484,11 @@ class SettingsScreenTest {
         row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled()
         compose.runOnIdle {
             assertEquals(
-                BarGestures(swipeUpHold = SwipeUp.NewTab, unfoldedSwipeUp = SwipeUp.DragToTabs),
+                BarGestures(
+                    swipeUp = SwipeUp.TabSwitcher,
+                    swipeUpHold = SwipeUp.NewTab,
+                    unfoldedSwipeUp = SwipeUp.DragToTabs,
+                ),
                 current.gestures,
             )
         }
@@ -494,6 +500,7 @@ class SettingsScreenTest {
         show()
         page(SettingsPage.Toolbar)
         compose.onNodeWithTag(SETTINGS_UNFOLDED_SWIPE_UP_TAG).assertDoesNotExist()
+        choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.ToggleRows)
         compose.runOnIdle { assertEquals(SwipeUp.ToggleRows, current.gestures.swipeUpHold) }
     }

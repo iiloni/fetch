@@ -12,6 +12,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -32,7 +33,6 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.MenuHold
-import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -47,6 +47,7 @@ import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
@@ -87,7 +88,7 @@ class DragToTabsScreenTest {
     }
 
     private fun show(
-        gestures: BarGestures = BarGestures(swipeUp = SwipeUp.DragToTabs),
+        gestures: BarGestures = BarGestures(),
         geometry: WindowGeometry = PHONE,
         reducedMotion: Boolean = false,
         style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
@@ -230,6 +231,27 @@ class DragToTabsScreenTest {
     }
 
     @Test
+    fun theOtherTabsStandStillAsThePageGoesSideways() {
+        show()
+        threeTabs()
+        lift(up = 140)
+
+        fun places() =
+            compose
+                .onAllNodesWithTag(TAB_CARD_TAG)
+                .fetchSemanticsNodes()
+                .filter { it.config.getOrNull(SemanticsProperties.Selected) != true }
+                .map { it.positionInRoot }
+        val before = places()
+        val page = hero()!!
+        node(BAR_TAG).performTouchInput { repeat(5) { moveBy(Offset(-20.dp.toPx(), 0f), delayMillis = 40) } }
+        assertTrue(hero()!!.left < page.left - 50f)
+        assertEquals(2, before.size)
+        for ((was, now) in before zip places()) assertTrue("$was, $now", (now - was).getDistance() < 0.5f)
+        letGo()
+    }
+
+    @Test
     fun aSwipeThatWentSidewaysFirstChangesTabsHoweverFarUpItGoes() {
         show()
         val ids = threeTabs()
@@ -306,7 +328,13 @@ class DragToTabsScreenTest {
 
     @Test
     fun theChoiceForTheUnfoldedBarIsNotThePhones() {
-        show(BarGestures(unfoldedSwipeUp = SwipeUp.DragToTabs, swipeUpHold = SwipeUp.NewTab))
+        show(
+            BarGestures(
+                swipeUp = SwipeUp.TabSwitcher,
+                swipeUpHold = SwipeUp.NewTab,
+                unfoldedSwipeUp = SwipeUp.DragToTabs,
+            ),
+        )
         threeTabs()
         node(BAR_TAG).performTouchInput {
             down(center)
@@ -383,8 +411,8 @@ class DragToTabsScreenTest {
     }
 
     @Test
-    fun byDefaultNothingFollows() {
-        show(BarGestures())
+    fun whereASwipeUpOnlyShowsTheTabsNothingFollows() {
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher))
         threeTabs()
         assertOnlyLettingGoOpens()
     }
@@ -514,7 +542,7 @@ class DragToTabsScreenTest {
                 .getOrNull(SemanticsActions.CustomActions)
                 .orEmpty()
                 .map { it.label }
-        show(BarGestures())
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher))
         threeTabs()
         val before = offered()
         compose.runOnIdle {
@@ -525,14 +553,6 @@ class DragToTabsScreenTest {
         window = TABLET
         compose.waitForIdle()
         assertTrue("Show all tabs" in offered())
-    }
-
-    @Test
-    fun itNeedsNoPullDownThePage() {
-        show(BarGestures(swipeUp = SwipeUp.DragToTabs, pullDown = PullDown.Off))
-        threeTabs()
-        lift(up = 160)
-        assertNotNull(hero())
     }
 
     private companion object {

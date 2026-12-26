@@ -31,7 +31,9 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -65,7 +67,7 @@ import kotlin.math.abs
 /**
  * The Back / Forward pill through the tab switcher's transition, frame by frame: it flies past the screen
  * edge as the switcher comes in and back as it goes, never jumping, and lands as the page's own pill.
- * A pull on the page is in `TabSwitcherPullTest`, as only the engine's own surface reports one.
+ * With a page in the finger's hold it is in `TabSwitcherPullTest`.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
@@ -220,8 +222,8 @@ class NavigationPillSwitcherTest {
     }
 
     @Test
-    fun aSwipeUpSendsItOutFromWhereTheFingerLiftedItTo() {
-        show()
+    fun aPlainSwipeUpSendsItOutFromWhereTheFingerLiftedItTo() {
+        show(settings = BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.TabSwitcher)))
         open("One")
         val rest = pill()!!
         compose.onNodeWithTag(BAR_TAG).performTouchInput {
@@ -403,7 +405,8 @@ class NavigationPillSwitcherTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
     fun inTheExpandedTierItTakesTheEdgeAwayFromTheUrlPill() {
-        show(TABLET, BrowserSettings(urlPillSide = UrlPillSide.Left))
+        val plain = BarGestures(swipeUp = SwipeUp.TabSwitcher)
+        show(TABLET, BrowserSettings(urlPillSide = UrlPillSide.Left, gestures = plain))
         open("One")
         val rest = pill()!!
         assertTrue("on the right: $rest", rest.left > rootWidth() / 2)
