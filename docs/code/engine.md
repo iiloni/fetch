@@ -101,7 +101,7 @@ Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and t
 
 **Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
 unless its session `setOffersLinkPreviews`, as tabs' do. A preview's `setKeepsTabLinks` instead: whatever the setting, its pages and their own
-frames report only links for a new tab. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
+frames report only links for a new tab. For the length of a tap on a link or its card, `watchOpen` in `links.js` also looks at what the page asks `window.open` for. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
 `scripts/tests/link_previews.test.mjs` tests it.
 
 ## uBlock Origin

@@ -3,6 +3,7 @@ package org.iloni.fetch.e2e
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -77,6 +78,17 @@ class SignInWindowTest {
             signInFromPreview()
             fetch.goBack()
             fetch.awaitPage(under)
+        }
+    }
+
+    /** The page opens the link itself, as others do with a link that is only to be read, but goes on with the window. */
+    @Test
+    fun aSignInThatIsALinkIsNoPreview() {
+        for (way in listOf("window.open('$start')", "window.open('$start', 'sign-in', 'width=500,height=600')")) {
+            fetch.open(page(way, "<a class='all' id='button' target='_blank' href='$start'>Sign in</a>"))
+            fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+            signIn()
+            assertReturned()
         }
     }
 
@@ -178,7 +190,10 @@ class SignInWindowTest {
     private val account get() = there("/account")
 
     /** A page whose [open] script runs at a tap, and which turns green once a window has answered it. */
-    private fun page(open: String): String {
+    private fun page(
+        open: String,
+        button: String = "<button class='all' id='button'>Sign in</button>",
+    ): String {
         site.serve("/start") { redirect(there("/hop")) }
         site.serve("/hop") { redirect(account) }
         site.page("/account", "Account", "<button class='all' onclick=\"location = '/chosen'\">Go on</button>", STYLE)
@@ -187,8 +202,11 @@ class SignInWindowTest {
         return site.page(
             "/",
             "Signed out",
-            "<button class='all' id='button'>Sign in</button><script>" +
-                "document.getElementById('button').onclick = () => { ${open.replace("</", "<\\/")} };" +
+            "$button<script>" +
+                "document.getElementById('button').onclick = event => { event.preventDefault(); ${open.replace(
+                    "</",
+                    "<\\/",
+                )} };" +
                 "addEventListener('message', ({ data }) => { document.title = 'Hello ' + data;" +
                 "document.getElementById('button').remove(); document.body.style.background = '#0A0' })</script>",
             STYLE,
