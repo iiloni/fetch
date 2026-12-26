@@ -494,16 +494,17 @@ class DevConsoleTest {
                 "a pull" to { fetch.dragPage(IN_STATUS_BAR, 0.5f) },
             )
         for ((what, act) in back) {
-            assertTrue(fetch.showsStatusBar)
+            fetch.await("the status bar has its touches") { !fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
             fetch.tap(fetch.described(R.string.devconsole_more))
             fetch.tap(fetch.labelled(R.string.library_park))
             fetch.awaitShown(handle)
-            fetch.await("the status bar is out of the way") { !fetch.showsStatusBar }
+            fetch.await("the status bar is out of the way") { fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
             act()
             fetch.await("$what brings the console back") {
-                fetch.shows(fetch.described(R.string.devconsole_input)) && fetch.showsStatusBar
+                fetch.shows(fetch.described(R.string.devconsole_input))
             }
         }
+        fetch.await("the status bar is back") { !fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
         assertEquals("Strict", fetch.page.title)
     }
 

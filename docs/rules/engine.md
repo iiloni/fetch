@@ -11,6 +11,9 @@ paths:
   session; never start it from a test.
 - Leave no `GeckoResult` pending: what a page waits on goes through `EngineRequestQueue`, which ends with its session.
 - A page's link goes through `EngineSession.loadLink`, never as the user's own, which only `loadUrl` is.
+- Never listen to the insets of the window's root view (`setOnApplyWindowInsetsListener` on the decor), nor let GeckoView: it has room for one listener, so of several
+  pages only the last one attached would hear of the keyboard. Tell each page its share through `EngineSurface(keyboard = …)`, and make the surface as much
+  shorter (`docs/code/pages.md`).
 
 ## Responses and downloads
 
