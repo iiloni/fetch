@@ -17,7 +17,7 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `ConsoleText` turns values into text. **`visibleText` is what every text of a page goes through** on its way to the screen or the clipboard.
 - `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
   when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
-- `ConsoleTab` is the filters, `ConsoleList` and the input line. At the top each tab ends in an `EdgeWindowGrip`, which alone resizes the window.
+- `ConsoleTab` is the filters, `ConsoleList` and the input line. Below the tabs the panel has an `EdgeWindowGrip` at the top, which alone resizes the window.
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
   window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
@@ -33,8 +33,11 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - a composable in `DevConsolePanel` and, for the window's menu, a function like `networkMenuItems`. *Preserve log* and *Reload page* are the window's own;
 - what Back closes in it before the window parks: `hasInnerStep` and `closeInner`.
 
-`DevConsoleParts` is what they are made of: the filters with their search (`ListSearch`), the list that stays with the newest (`ListPlace` keeps where it is), what an empty one says, and
-`DevConsoleFoot`, which every tab ends with, as it resizes the window at the top.
+`DevConsoleParts` is what they are made of: the filters with their search (`ListSearch`), the list that stays with the newest (`ListPlace` keeps where it is), and what an empty one says.
+
+`DevConsolePlaces` goes from a list to what is opened from it, and between other places that are given what they show. What is on its way out goes on showing it, so all of
+it goes at once when the console turns to another page (`DevConsoleState.turns`). **`LibraryPlaces` by itself would show one tab's data over another**; the header's tabs may
+use it, as they are given nothing.
 
 - `NetworkLog` is the Network tab's list: 300 requests by their id. One that was let go of does not come back when more is told of it. `navigated` keeps what brought the new page
   and what that asked for since. `opened` is the request whose details show.
@@ -42,6 +45,7 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `NetworkText` lays out JSON without parsing it, as it may be cut short, and writes the cURL command. **Everything in that command is the page's**, so all of it goes through `shellQuoted`.
 - `StorageState` is one area of the page's storage as it was when last read. Nobody tells when it changes, so `StorageTab` has it read (`readStorage`) as it comes into sight, once the page has
   loaded and after each change. `turn` goes up with every page and area, and what was read for an earlier one is dropped.
+  `ShownStorage` is what its list or empty state is given, so that one on its way out never shows the next area's.
 - `StorageEditor` is the open entry, on screen `StorageEntry`. **It holds the page's own text, never `visibleText`'s**, which would be saved with its marks. It names the `document` it was read from and
   outlives it: what was typed can then be copied but not saved. A value that did not come whole cannot be saved either, and one that
   did not come at all can be asked for again (`StoredValue`). Nothing can be typed while a save is under way (`edit`).

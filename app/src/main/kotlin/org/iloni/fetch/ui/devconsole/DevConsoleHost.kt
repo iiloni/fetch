@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -39,7 +42,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -85,7 +87,9 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
+import org.iloni.fetch.ui.library.LibraryPlaces
 import org.iloni.fetch.ui.window.EdgeWindow
+import org.iloni.fetch.ui.window.EdgeWindowGrip
 import org.iloni.fetch.ui.window.EdgeWindowSizes
 import org.iloni.fetch.ui.window.EdgeWindowSizing
 import org.iloni.fetch.ui.window.EdgeWindowState
@@ -277,11 +281,16 @@ private fun DevConsolePanel(
             .testTag(DEV_CONSOLE_TAG),
     ) {
         DevConsoleHeader(state, window, page)
-        when (state.tab) {
-            DevConsoleTab.Console -> ConsoleTab(state, window, page, Modifier.weight(1f))
-            DevConsoleTab.Network -> NetworkTab(state, window, page, Modifier.weight(1f))
-            DevConsoleTab.Storage -> StorageTab(state, window, page, Modifier.weight(1f))
+        // Its tabs show what the state has now, so one on its way out keeps nothing of the last page.
+        LibraryPlaces(state.tab, Unit, Modifier.weight(1f).fillMaxWidth()) { tab, _ ->
+            when (tab) {
+                DevConsoleTab.Console -> ConsoleTab(state, page)
+                DevConsoleTab.Network -> NetworkTab(state, page)
+                DevConsoleTab.Storage -> StorageTab(state, page)
+            }
         }
+        // Here rather than in the tabs, so that it is still while they change.
+        if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
     }
 }
 
@@ -298,7 +307,7 @@ private fun DevConsoleHeader(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = spacing.lg, end = spacing.xs),
+            .padding(start = spacing.lg - TAB_PADDING, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -383,11 +392,21 @@ private fun DevConsoleTabs(state: DevConsoleState) {
             .then(if (overflows) Modifier.keepsSidewaysDrags().fadingEnds(scroll) else Modifier)
             .horizontalScroll(scroll, enabled = overflows)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xxs),
     ) {
         for (tab in DevConsoleTab.entries) {
             val isSelected = state.tab == tab
             val touches = remember { MutableInteractionSource() }
+            val fill by animateColorAsState(
+                if (isSelected) colors.accentSubtle else colors.accentSubtle.copy(alpha = 0f),
+                motion.quick(),
+                label = "tab fill",
+            )
+            val name by animateColorAsState(
+                if (isSelected) colors.content else colors.contentMuted,
+                motion.quick(),
+                label = "tab name",
+            )
             Box(
                 Modifier
                     .onPlaced { middles[tab] = it.positionInParent().x + it.size.width / 2f }
@@ -401,28 +420,18 @@ private fun DevConsoleTabs(state: DevConsoleState) {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                // Rounded by itself, as those corners would cut the ends of the line under the name.
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .clip(FetchTheme.shapes.pillInnerSmall)
-                        .indication(touches, LocalIndication.current),
-                )
                 Text(
                     stringResource(tab.label),
                     style = FetchTheme.typography.label,
-                    color = if (isSelected) colors.content else colors.contentMuted,
+                    color = name,
                     maxLines = 1,
                     modifier =
                         Modifier
-                            .padding(vertical = TAB_LINE)
-                            .drawBehind {
-                                if (!isSelected) return@drawBehind
-                                val line = TAB_LINE.toPx()
-                                drawRect(colors.accent, Offset(0f, size.height - line), Size(size.width, line))
-                            }
-                            // As much over it as the line takes below, so that the name stays in the middle.
-                            .padding(vertical = TAB_LINE_ROOM),
+                            .clip(FetchTheme.shapes.control)
+                            .background(fill)
+                            // In the shape that is seen, which is lower than what takes the touch.
+                            .indication(touches, LocalIndication.current)
+                            .padding(horizontal = TAB_PADDING, vertical = FetchTheme.spacing.sm),
                 )
             }
         }
@@ -472,8 +481,7 @@ private const val TOP_MOST_SHARE = 0.72f
 /** How much of the page is to be seen over its keyboard. */
 private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
-private val TAB_LINE = 2.dp
-private val TAB_LINE_ROOM = 6.dp
+private val TAB_PADDING = 10.dp
 
 /** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
 private val FADE = 40.dp

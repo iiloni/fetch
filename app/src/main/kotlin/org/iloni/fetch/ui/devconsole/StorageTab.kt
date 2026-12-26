@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -43,13 +45,11 @@ import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.prompts.ActionEmphasis
 import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.prompts.PromptDialog
-import org.iloni.fetch.ui.window.EdgeWindowState
 
-/** What the [page] has stored, or one entry of it to change in its place. In a low [window] the areas give their room to the list. */
+/** What the [page] has stored, or one entry of it to change in its place. In a low window the areas give their room to the list. */
 @Composable
 internal fun StorageTab(
     state: DevConsoleState,
-    window: EdgeWindowState,
     page: DevConsolePage,
     modifier: Modifier = Modifier,
 ) {
@@ -59,21 +59,22 @@ internal fun StorageTab(
         if (state.isInFront && state.status == DevConsoleStatus.Attached) state.readStorage()
     }
     BoxWithConstraints(modifier) {
-        val editor = storage.editor
         val room = maxHeight
-        Column(Modifier.fillMaxSize()) {
-            if (editor != null) {
-                StorageEntry(state, editor, page)
-                DevConsoleFoot(window) { StorageEntryFoot(state, editor) }
-            } else {
-                val isElsewhere = storage.isSearching || storage.area != StorageArea.Cookies
-                if (isElsewhere || room >= ROOM_FOR_FILTERS) StorageAreas(storage)
-                storage.clearProblem?.let { DevConsoleNote(storageProblem(it, storage.kept?.host.orEmpty())) }
-                val shown = storage.shown()
-                DevConsoleGround {
-                    if (shown.isEmpty()) StorageEmpty(state, page) else StorageList(state, shown)
+        DevConsolePlaces<Any, StorageEditor?>(
+            state = state,
+            // Each is a place of its own, as two of them can have the same name.
+            key = storage.editor ?: LIST,
+            value = storage.editor,
+            modifier = Modifier.fillMaxSize(),
+            depth = { if (it == LIST) 0 else 1 },
+        ) { _, editor ->
+            Column(Modifier.fillMaxSize()) {
+                if (editor != null) {
+                    StorageEntry(state, editor, page)
+                    StorageEntryFoot(state, editor)
+                } else {
+                    StoredEntries(state, page, hasRoom = room >= ROOM_FOR_FILTERS)
                 }
-                DevConsoleFoot(window) { StorageFoot(storage, shown.size) }
             }
         }
     }
@@ -85,6 +86,39 @@ internal fun StorageTab(
             onClear = state::clearStorage,
         )
     }
+}
+
+/** All that the list or what stands in for it shows, which it keeps while it is on its way out. */
+private data class ShownStorage(
+    val area: StorageArea,
+    val read: StorageRead?,
+    val entries: List<StoredEntry>,
+    val isPartlySearched: Boolean,
+    val list: LazyListState,
+)
+
+@Composable
+private fun ColumnScope.StoredEntries(
+    state: DevConsoleState,
+    page: DevConsolePage,
+    hasRoom: Boolean,
+) {
+    val storage = state.storage
+    if (hasRoom || storage.isSearching || storage.area != StorageArea.Cookies) StorageAreas(storage)
+    storage.clearProblem?.let { DevConsoleNote(storageProblem(it, storage.kept?.host.orEmpty())) }
+    val shown =
+        ShownStorage(storage.area, storage.read, storage.shown(), storage.isPartlySearched, storage.list)
+    DevConsoleGround {
+        DevConsolePlaces(
+            state = state,
+            key = shown.area to shown.entries.isEmpty(),
+            value = shown,
+            modifier = Modifier.fillMaxSize(),
+        ) { (_, isEmpty), its ->
+            if (isEmpty) StorageEmpty(state, page, its) else StorageList(state, its)
+        }
+    }
+    StorageFoot(storage, shown.entries.size)
 }
 
 /** What the Storage tab adds to the window's menu: it deletes the area that is showing, once the user has confirmed it. */
@@ -123,17 +157,16 @@ private fun StorageAreas(storage: StorageState) {
 @Composable
 private fun StorageList(
     state: DevConsoleState,
-    shown: List<StoredEntry>,
+    shown: ShownStorage,
 ) {
-    val storage = state.storage
-    val omitted = storage.kept?.omitted ?: 0
+    val omitted = (shown.read as? StorageRead.Kept)?.omitted ?: 0
     LazyColumn(
         Modifier.fillMaxSize().testTag(DEV_CONSOLE_STORAGE_TAG),
-        state = storage.list,
+        state = shown.list,
         contentPadding = PaddingValues(vertical = FetchTheme.spacing.xs),
     ) {
-        items(shown) { entry ->
-            StoredRow(entry, onClick = { storage.open(entry) })
+        items(shown.entries) { entry ->
+            StoredRow(entry, onClick = { state.storage.open(entry) })
             HorizontalDivider(color = FetchTheme.colors.border.copy(alpha = LINE_ALPHA))
         }
         if (omitted > 0) {
@@ -252,10 +285,11 @@ private fun StorageFoot(
 private fun StorageEmpty(
     state: DevConsoleState,
     page: DevConsolePage,
+    shown: ShownStorage,
 ) {
     val storage = state.storage
     val again = stringResource(R.string.devconsole_retry) to storage::refresh
-    val read = storage.read
+    val read = shown.read
     when {
         page.host == null -> {
             DevConsoleSays(R.string.devconsole_no_page, R.string.devconsole_storage_no_page)
@@ -274,7 +308,7 @@ private fun StorageEmpty(
                 read.entries.isNotEmpty() -> {
                     DevConsoleSays(
                         R.string.devconsole_no_match,
-                        if (storage.isPartlySearched) {
+                        if (shown.isPartlySearched) {
                             R.string.devconsole_storage_no_match_in_part
                         } else {
                             R.string.devconsole_storage_no_match
@@ -290,7 +324,7 @@ private fun StorageEmpty(
                 }
 
                 else -> {
-                    StorageHasNone(storage)
+                    StorageHasNone(shown.area, storage::add)
                 }
             }
         }
@@ -324,10 +358,13 @@ private fun StorageEmpty(
 }
 
 @Composable
-private fun StorageHasNone(storage: StorageState) {
-    val isCookies = storage.area == StorageArea.Cookies
+private fun StorageHasNone(
+    area: StorageArea,
+    onAdd: () -> Unit,
+) {
+    val isCookies = area == StorageArea.Cookies
     DevConsoleSays(
-        when (storage.area) {
+        when (area) {
             StorageArea.Cookies -> R.string.devconsole_storage_no_cookies
             StorageArea.Local -> R.string.devconsole_storage_no_local
             StorageArea.Session -> R.string.devconsole_storage_no_session
@@ -335,7 +372,7 @@ private fun StorageHasNone(storage: StorageState) {
         null,
         stringResource(
             if (isCookies) R.string.devconsole_storage_add_cookie else R.string.devconsole_storage_add_item,
-        ) to storage::add,
+        ) to onAdd,
     )
 }
 
@@ -379,6 +416,7 @@ private const val LINE_ALPHA = 0.5f
 private const val SLOW_MS = 400L
 private const val MAX_SEEN = 200
 private const val MAX_PLACE = 40
+private const val LIST = ""
 
 const val DEV_CONSOLE_STORAGE_TAG = "dev_console_storage"
 const val DEV_CONSOLE_STORED_TAG = "dev_console_stored"

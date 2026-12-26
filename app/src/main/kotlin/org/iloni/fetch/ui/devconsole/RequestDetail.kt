@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,18 +40,25 @@ import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
-/** All that is known of one [request], in the place of the list. Whatever it says is text, and nothing in it can be followed. */
+/** A request with what came back for it, as far as that is known, which it keeps while it is on its way out. */
+internal data class OpenedRequest(
+    val request: NetworkItem.Request,
+    val body: ResponseBody?,
+)
+
+/** All that is known of the one that is [opened], in the place of the list. Whatever it says is text, and nothing in it can be followed. */
 @Composable
 internal fun ColumnScope.RequestDetail(
     state: DevConsoleState,
-    request: NetworkItem.Request,
+    opened: OpenedRequest,
     page: DevConsolePage,
     hasTitle: Boolean,
 ) {
     val log = state.network
+    val (request, body) = opened
     val entry = request.entry
     LaunchedEffect(entry.id, entry.hasResponseBody) {
-        if (entry.hasResponseBody && log.body == null) state.readBody(entry.id)
+        if (entry.hasResponseBody && body == null) state.readBody(entry.id)
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.xs).keepsSidewaysDrags(),
@@ -71,7 +77,7 @@ internal fun ColumnScope.RequestDetail(
             }
         }
         LibraryMenuButton(
-            copyItems(log, request, page.isPrivate),
+            copyItems(opened, page.isPrivate),
             contentDescription = stringResource(R.string.devconsole_copy),
             icon = FetchIcons.Copy,
         )
@@ -93,12 +99,23 @@ internal fun ColumnScope.RequestDetail(
     }
     DevConsoleGround {
         // Each begins at its top.
-        key(entry.id, log.section) {
-            when (log.section) {
-                NetworkSection.Summary -> RequestSummary(request)
-                NetworkSection.Headers -> RequestHeaders(request)
-                NetworkSection.Payload -> entry.payload?.let { CapturedLines(log, it, R.string.devconsole_payload_cut) }
-                NetworkSection.Response -> RequestResponse(log, request)
+        DevConsolePlaces(state, log.section, opened, Modifier.fillMaxSize()) { section, (request, body) ->
+            when (section) {
+                NetworkSection.Summary -> {
+                    RequestSummary(request)
+                }
+
+                NetworkSection.Headers -> {
+                    RequestHeaders(request)
+                }
+
+                NetworkSection.Payload -> {
+                    request.entry.payload?.let { CapturedLines(log, it, R.string.devconsole_payload_cut) }
+                }
+
+                NetworkSection.Response -> {
+                    RequestResponse(log, request, body)
+                }
             }
         }
     }
@@ -116,14 +133,13 @@ private val NetworkSection.label: Int
 
 @Composable
 private fun copyItems(
-    log: NetworkLog,
-    request: NetworkItem.Request,
+    opened: OpenedRequest,
     isPrivate: Boolean,
 ): List<MenuItem> {
     val context = LocalContext.current
     val haptics = FetchTheme.haptics
-    val entry = request.entry
-    val body = (log.body as? ResponseBody.Kept)?.body
+    val entry = opened.request.entry
+    val body = (opened.body as? ResponseBody.Kept)?.body
 
     fun copy(text: String) {
         haptics.confirm()
@@ -268,8 +284,8 @@ private fun LazyListScope.headers(
 private fun RequestResponse(
     log: NetworkLog,
     request: NetworkItem.Request,
+    body: ResponseBody?,
 ) {
-    val body = log.body
     when {
         body is ResponseBody.Kept && body.body.text.isEmpty() -> {
             DevConsoleSays(R.string.devconsole_response_empty, null)

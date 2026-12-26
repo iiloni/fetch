@@ -871,7 +871,8 @@ the next time.
 - **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
   one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
 - **Tabs**: the header has the Console, Network and Storage beside the menu and the cross, and no name of the page, which the browser's bar shows. Where large text leaves them too little room they
-  scroll, and fade at that end. The first two listen whichever is showing **(default)**, and *Preserve log* is for them. *Clear* is for the one showing.
+  scroll, and fade at that end. One fades into the other, while a request or a stored entry slides in from the end, and back; with reduced motion it only fades. The first two listen whichever is
+  showing **(default)**, and *Preserve log* is for them. *Clear* is for the one showing.
 - **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
 - **Network** shows the newest 300 requests in the order they began: status, method, address, type, and size and time where they are known. They can be shown by kind (Fetch/XHR, Doc, JS/CSS,
   Media) or errors alone, and searched by address. Errors are answers from 400 on, failures and what Tracking Protection blocked; what was cancelled is none, as the ad blocker's blocks cannot be told

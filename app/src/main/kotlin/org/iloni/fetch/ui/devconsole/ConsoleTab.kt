@@ -44,14 +44,12 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.copyText
 import org.iloni.fetch.ui.icons.FetchIcons
-import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
-/** What the [page] logs, and a line to run code in it. In a [window] too low for more, the filters give their room to the list. */
+/** What the [page] logs, and a line to run code in it. In a window too low for more, the filters give their room to the list. */
 @Composable
 internal fun ConsoleTab(
     state: DevConsoleState,
-    window: EdgeWindowState,
     page: DevConsolePage,
     modifier: Modifier = Modifier,
 ) {
@@ -63,19 +61,19 @@ internal fun ConsoleTab(
             if (hasFilters) ConsoleFilters(log)
             DevConsoleGround {
                 val shown = log.shown()
-                if (shown.isEmpty()) {
-                    DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
-                } else {
-                    ConsoleList(state, shown, page)
+                DevConsolePlaces(state, shown.isEmpty(), shown, Modifier.fillMaxSize()) { isEmpty, items ->
+                    if (isEmpty) {
+                        DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
+                    } else {
+                        ConsoleList(state, items, page)
+                    }
                 }
             }
-            DevConsoleFoot(window) {
-                ConsoleInput(
-                    log = log,
-                    canRun = page.host != null && state.status == DevConsoleStatus.Attached,
-                    onRun = state::run,
-                )
-            }
+            ConsoleInput(
+                log = log,
+                canRun = page.host != null && state.status == DevConsoleStatus.Attached,
+                onRun = state::run,
+            )
         }
     }
 }
