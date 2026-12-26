@@ -25,8 +25,8 @@ import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.bar.barForm
 
 /**
- * What the gestures on the bar and the page do (spec: Gestures), a line to each. Swiping sideways is
- * only there on a device that [hasPhoneBar]. Holding the tab count is muted while no bar the device has
+ * What the gestures on the bar and the page do (spec: Gestures), a line to each. Swiping sideways is for the
+ * small bar alone where the device has no phone's bar ([hasPhoneBar]), and muted there while the bar hides instead. Holding the tab count is muted while no bar the device has
  * ([hasUnfoldedBar] too) shows one, holding the small bar while the bar hides instead of shrinking, and a swipe up
  * that is held while the same bar's swipe up has the page follow the finger. A foldable, with both bars, has a second group below for what a swipe up does unfolded, which starts as the same.
  */
@@ -51,17 +51,23 @@ internal fun GestureSettings(
     val holdsUnfolded =
         hasUnfoldedBar && gestures.unfoldedSwipeUpHold == null && gestures.hasSwipeUpHold(unfolded = true)
     SettingsGroup(title = stringResource(R.string.settings_gestures_title)) {
-        if (hasPhoneBar) {
-            GestureRow(
-                title = R.string.settings_side_swipe,
-                options = SideSwipe.entries,
-                selected = gestures.sideSwipe,
-                label = { it.label },
-                tag = SETTINGS_SIDE_SWIPE_TAG,
-                detail = R.string.settings_side_swipe_folded.takeIf { hasUnfoldedBar },
-            ) { choice -> onChange { it.copy(sideSwipe = choice) } }
-            SettingsDivider()
-        }
+        GestureRow(
+            title = R.string.settings_side_swipe,
+            options = SideSwipe.entries,
+            selected = gestures.sideSwipe,
+            label = { it.label },
+            tag = SETTINGS_SIDE_SWIPE_TAG,
+            detail =
+                when {
+                    !hasUnfoldedBar -> null
+                    hasPhoneBar && shrinks -> R.string.settings_side_swipe_both
+                    hasPhoneBar -> R.string.settings_side_swipe_folded
+                    shrinks -> R.string.settings_side_swipe_small
+                    else -> R.string.settings_hold_mini_pill_none
+                },
+            enabled = hasPhoneBar || shrinks,
+        ) { choice -> onChange { it.copy(sideSwipe = choice) } }
+        SettingsDivider()
         GestureRow(
             title = R.string.settings_swipe_up,
             options = SwipeUp.entries,
@@ -265,8 +271,8 @@ private val SideSwipe.label: Int
 private val SwipeUp.label: Int
     get() =
         when (this) {
-            SwipeUp.TabSwitcher -> R.string.bar_show_tabs
             SwipeUp.DragToTabs -> R.string.settings_drag_to_tabs
+            SwipeUp.TabSwitcher -> R.string.bar_show_tabs
             SwipeUp.NewTab -> R.string.menu_new_tab
             SwipeUp.EditAddress -> R.string.settings_swipe_up_edit
             SwipeUp.ToggleRows -> R.string.settings_swipe_up_rows
@@ -320,7 +326,6 @@ private val PullDown.label: Int
         when (this) {
             PullDown.Off -> R.string.settings_gesture_off
             PullDown.Refresh -> R.string.pull_refresh
-            PullDown.TabSwitcher -> R.string.settings_drag_to_tabs
         }
 
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"

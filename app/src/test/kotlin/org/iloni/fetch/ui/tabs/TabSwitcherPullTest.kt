@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,10 +29,10 @@ import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -92,26 +94,13 @@ class TabSwitcherPullTest {
 
     private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
 
-    /** The finger at [down] and [across], in dp, from where it took the page at [GRAB]. */
-    private fun pullTo(
-        down: Int,
-        across: Int = 0,
-        after: Long = 200,
-    ) {
-        now += after
-        compose.runOnUiThread {
-            pull.onPull(PagePull(px(down), px(across), px(GRAB_X), px(GRAB_Y), now))
-        }
-        advance(FRAME_MS)
-    }
-
-    /** A pull whose page has caught up with the finger. */
+    /** A lift whose page has caught up with the finger. */
     private fun hold(
-        down: Int,
+        up: Int,
         across: Int = 0,
     ) {
-        pullTo(1)
-        pullTo(down, across)
+        liftTo(1)
+        liftTo(up, across)
         advance(CAUGHT_UP_MS)
     }
 
@@ -153,37 +142,7 @@ class TabSwitcherPullTest {
     private fun present(tag: String) =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** The point of the page the finger took, where the hero has it. */
-    private fun grabbed(
-        hero: Rect,
-        page: Rect,
-    ): Offset = hero.topLeft + Offset(px(GRAB_X), px(GRAB_Y)) * (hero.width / page.width)
-
     private fun page(): Rect = compose.onNodeWithTag(TAB_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
-
-    @Test
-    fun theGrabbedPointStaysUnderTheFingerAsThePageShrinks() {
-        show()
-        pullTo(1)
-        var last = Float.MAX_VALUE
-        for ((down, across) in listOf(60 to 0, 140 to 30, 240 to -60, 380 to 90)) {
-            pullTo(down, across)
-            advance(CAUGHT_UP_MS)
-            val hero = hero()!!
-            val point = grabbed(hero, page())
-            assertEquals("across at $down", px(GRAB_X + across), point.x, 2f)
-            assertEquals("down at $down", px(GRAB_Y + down), point.y, 2f)
-            assertTrue("it shrinks", hero.width < last - 1f)
-            last = hero.width
-        }
-        // Back up at the top it is the page again, wherever the finger is sideways.
-        pullTo(0, across = 90)
-        advance(CAUGHT_UP_MS)
-        val hero = hero()!!
-        assertEquals(page().left, hero.left, 1f)
-        assertEquals(page().width, hero.width, 1f)
-        assertFalse("not open", open)
-    }
 
     @Test
     fun liftedByItsEndThePageKeepsItUnderTheFinger() {
@@ -212,33 +171,10 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aLiftedPageGoesOnFromTheFingerBothWays() {
-        show()
-        liftTo(1)
-        liftTo(70, across = 40)
-        advance(CAUGHT_UP_MS)
-        var held = hero()!!
-        assertFalse(letGo())
-        assertPathWithoutJumps(held)
-        settle()
-        assertFalse(present(TAB_SWITCHER_TAG))
-
-        liftTo(1)
-        liftTo(200, across = 40)
-        advance(CAUGHT_UP_MS)
-        held = hero()!!
-        assertTrue(letGo())
-        assertPathWithoutJumps(held)
-        settle()
-        assertTrue(present(TAB_SWITCHER_TAG))
-        assertFalse("the hero has landed", present(TAB_HERO_TAG))
-    }
-
-    @Test
     fun thePageCatchesUpWithAFingerThatIsAheadRatherThanJumping() {
         show()
-        pullTo(1)
-        pullTo(150)
+        liftTo(1)
+        liftTo(150)
         val first = hero()
         advance(FRAME_MS)
         val tops = mutableListOf((first ?: hero()!!).top)
@@ -246,6 +182,7 @@ class TabSwitcherPullTest {
             advance(FRAME_MS)
             tops += hero()!!.top
         }
+        // The page's foot is what the finger has, so its top goes down as it shrinks.
         val rest = tops.last()
         assertTrue("it starts near the top: $tops", tops.first() < rest * 0.7f)
         assertTrue("it only goes down: $tops", tops.zipWithNext().all { (a, b) -> b >= a - 0.5f })
@@ -268,7 +205,7 @@ class TabSwitcherPullTest {
     @Test
     fun calledOffItGoesBackToThePageWithoutAJump() {
         show()
-        hold(100, across = 40)
+        hold(80, across = 40)
         val held = hero()!!
         assertFalse(letGo())
         assertPathWithoutJumps(held)
@@ -277,7 +214,7 @@ class TabSwitcherPullTest {
         assertFalse(open)
         assertEquals(SwitcherPull.Phase.Idle, pull.phase)
 
-        // And can be pulled again.
+        // And can be taken again.
         hold(200)
         assertTrue(letGo())
         settle()
@@ -288,9 +225,9 @@ class TabSwitcherPullTest {
     fun aFlickOverBeforeTheCardsAreLaidOutOpensAllTheSame() {
         show()
         val touched = now
-        for (down in listOf(1, 30, 60)) {
+        for (up in listOf(1, 30, 60)) {
             now += 10
-            compose.runOnUiThread { pull.onPull(PagePull(px(down), timeMillis = now, downMillis = touched)) }
+            compose.runOnUiThread { pull.lift(Offset(0f, -px(up)), Offset(px(LIFT_X), px(LIFT_Y)), now, touched) }
         }
         compose.runOnUiThread { open = pull.onPullEnd(released = true, timeMillis = now + 5) }
         assertTrue(open)
@@ -365,7 +302,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aPrivateTabIsPulledIntoThePrivateTabs() {
+    fun aPrivateTabIsTakenIntoThePrivateTabs() {
         tabs =
             tabs.copy(
                 privateTabs = listOf(TabModel("p", isPrivate = true, url = "https://p.example/", title = "P")),
@@ -397,7 +334,7 @@ class TabSwitcherPullTest {
     fun withReducedMotionNothingFollowsAndLettingGoStillOpens() {
         reducedMotion = true
         show()
-        hold(100)
+        hold(80)
         assertFalse(present(TAB_SWITCHER_TAG))
         assertFalse(letGo())
         settle()
@@ -413,7 +350,7 @@ class TabSwitcherPullTest {
     fun theFirstFrameHasOnlyTheCardThePageGoesTo() {
         tabs = state((1..8).map { "t$it" }, active = "t7")
         show()
-        pullTo(1)
+        liftTo(1)
         val first = cards()
         advance(FRAME_MS * 3)
         val then = cards()
@@ -423,7 +360,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aTabJustOpenedFromTheSwitcherIsPulledToItsOwnCard() {
+    fun aTabJustOpenedFromTheSwitcherIsTakenToItsOwnCard() {
         show()
         compose.runOnUiThread { open = true }
         settle()
@@ -442,7 +379,7 @@ class TabSwitcherPullTest {
         settle()
         compose.onNodeWithTag(TAB_NEW_TAG).performClick()
         settle()
-        hold(100)
+        hold(80)
         val held = hero()!!
         assertFalse(letGo())
         assertPathWithoutJumps(held)
@@ -468,7 +405,7 @@ class TabSwitcherPullTest {
     @Test
     fun thePageIsSaidToBeAwayUntilItIsBack() {
         show()
-        hold(100)
+        hold(80)
         val held = pull.pageAway
         assertTrue(held > 0f)
         letGo()
@@ -476,6 +413,145 @@ class TabSwitcherPullTest {
         assertTrue("on its way back", pull.pageAway > 0f && pull.pageAway < held)
         settle()
         assertEquals(0f, pull.pageAway, 0f)
+    }
+
+    @Test
+    fun theOtherCardsDoNotFollowTheFinger() {
+        show()
+        liftTo(1)
+        liftTo(140)
+        advance(CAUGHT_UP_MS)
+        val before = others()
+        val page = hero()!!
+        liftTo(140, across = 90)
+        advance(CAUGHT_UP_MS)
+        assertTrue("the page does", hero()!!.left > page.left + px(80))
+        assertStill("sideways", before, others(), within = 0.5f)
+        letGo(released = false)
+        settle()
+    }
+
+    @Test
+    fun theOtherCardsAreAtRestWellBeforeThePageIs() {
+        show()
+        // 77% in.
+        hold(490)
+        val held = others()
+        assertTrue(letGo())
+        settle()
+        assertStill("to rest", others(), held, within = 0.5f)
+    }
+
+    @Test
+    fun theOtherCardsGoOnWithoutAJumpHoweverTheDragEnds() = assertOthersNeverJump()
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun norDoTheyJumpUnfolded() = assertOthersNeverJump()
+
+    @Test
+    fun norDoTheyJumpWithThePagesCardAtEitherEndOfALongGrid() {
+        val ids = (1..30).map { "t$it" }
+        tabs = state(ids, active = ids.first())
+        show()
+        for (id in listOf(ids.first(), ids.last())) {
+            tabs = state(ids, active = id)
+            // Composed before the finger comes down, as it always is.
+            settle()
+            assertOthersNeverJump(isShown = true)
+        }
+    }
+
+    @Test
+    fun theOnlyTabIsTakenInAndBackAsWell() {
+        tabs = state(listOf("t1"), active = "t1")
+        show()
+        hold(80, across = 40)
+        val held = hero()!!
+        assertTrue(others().isEmpty())
+        assertFalse(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+        hold(200)
+        assertTrue(letGo())
+        settle()
+        assertEquals(1, cards())
+    }
+
+    @Test
+    fun openedWithoutAFingerTheGridZoomsWithThePage() {
+        show()
+        compose.runOnUiThread { open = true }
+        advance(FRAME_MS * 4)
+        val early = others()
+        settle()
+        val rest = others()
+        val way = early.maxOf { (id, at) -> (at - rest.getValue(id)).getDistance() }
+        assertTrue("$way", way > px(60))
+    }
+
+    /** Let go to open, let go to return and turned back under the finger. */
+    private fun assertOthersNeverJump(isShown: Boolean = false) {
+        if (!isShown) show()
+        for (up in listOf(70, 250)) {
+            liftTo(1)
+            liftTo(up, across = 60)
+            advance(CAUGHT_UP_MS)
+            val held = hero()
+            assertNotNull("from $up, ${tabs.activeTabId} in hand", held)
+            assertTrue("it shrinks", held!!.width < page().width)
+            assertEquals(up > 100, letGo())
+            assertOthersMoveSmoothly("from $up")
+            settle()
+            if (open) {
+                compose.runOnUiThread { open = false }
+                settle()
+            }
+            assertFalse(present(TAB_SWITCHER_TAG))
+        }
+        liftTo(1)
+        liftTo(250)
+        advance(CAUGHT_UP_MS)
+        var last = others()
+        for (up in 240 downTo 0 step 10) {
+            liftTo(up, after = 16)
+            last = others().also { assertStill("back at $up", last, it, within = px(OTHERS_MAX_STEP)) }
+        }
+        letGo()
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+    }
+
+    private fun assertOthersMoveSmoothly(what: String) {
+        var last = others()
+        assertTrue("$what: nothing to see", last.isNotEmpty())
+        repeat(40) {
+            advance(FRAME_MS)
+            if (!present(TAB_HERO_TAG)) return
+            last = others().also { assertStill("$what, frame $it", last, it, within = px(OTHERS_MAX_STEP)) }
+        }
+    }
+
+    /** Where the cards of the tabs that are not on screen are, by what is on them. */
+    private fun others(): Map<String, Offset> =
+        compose
+            .onAllNodes(hasTestTag(TAB_CARD_TAG))
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.Selected) != true }
+            .associate { it.config[SemanticsProperties.Text].joinToString { text -> text.text } to it.positionInRoot }
+
+    /** None of the cards there both times is further than [within] from where it was. */
+    private fun assertStill(
+        what: String,
+        before: Map<String, Offset>,
+        after: Map<String, Offset>,
+        within: Float,
+    ) {
+        for ((id, at) in after) {
+            val step = (at - (before[id] ?: continue)).getDistance()
+            assertTrue("$what: $id went $step", step <= within)
+        }
     }
 
     /** Between two that both let some through, the page would show sharp under a finger that rests there. */
@@ -490,7 +566,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun openedWithoutAPullTheCardsComeTogether() {
+    fun openedWithoutAFingerTheCardsComeTogether() {
         show()
         compose.runOnUiThread { open = true }
         advance(FRAME_MS)
@@ -503,10 +579,10 @@ class TabSwitcherPullTest {
         bar = pillBar(pill)
         show()
         assertNull(navigation())
-        val lefts = listOf(1, 40, 80, 120).map { pullTo(it).also { advance(CAUGHT_UP_MS) }.let { navigation()!!.left } }
+        val lefts = listOf(1, 40, 80, 120).map { liftTo(it).also { advance(CAUGHT_UP_MS) }.let { navigation()!!.left } }
         assertEquals("from its place", pill.left, lefts.first(), 2f)
         assertTrue("out with the finger: $lefts", lefts.zipWithNext().all { (a, b) -> b < a - 2f })
-        pullTo(40)
+        liftTo(40)
         advance(CAUGHT_UP_MS)
         assertEquals("and back with it", lefts[1], navigation()!!.left, 1f)
 
@@ -517,7 +593,7 @@ class TabSwitcherPullTest {
         assertEquals(pill.left, home.last(), 2f)
         settle()
 
-        // Let go further down, it goes on out.
+        // Let go further up, it goes on out.
         hold(200)
         val held = navigation()!!.left
         assertTrue(letGo())
@@ -587,12 +663,13 @@ class TabSwitcherPullTest {
     private companion object {
         const val FRAME_MS = 16L
         const val CAUGHT_UP_MS = 500L
-        const val GRAB_X = 250
-        const val GRAB_Y = 300
         const val LIFT_X = 200
         const val LIFT_Y = 860
 
         /** In dp, in a frame: the whole way is some 400. */
         const val MAX_STEP = 60
+
+        /** The same for the other cards, whose whole way is some 60. */
+        const val OTHERS_MAX_STEP = 12
     }
 }

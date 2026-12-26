@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.os.SystemClock
+import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
@@ -66,6 +67,9 @@ internal class FetchGeckoView(
     /** A finger went down on the page (true), or the last one left it. */
     var onTouch: ((down: Boolean) -> Unit)? = null
 
+    /** A finger tapped the page: it neither moved nor stayed. The page has yet to hear of it. */
+    var onTap: (() -> Unit)? = null
+
     /** A new frame of the page is on screen, while the view [reportsFrames]. */
     var onFrame: (() -> Unit)? = null
 
@@ -83,6 +87,16 @@ internal class FetchGeckoView(
     val reportsFrames: Boolean get() = texture != null
 
     private val tracker = PullGestureTracker(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+    private val taps =
+        GestureDetector(
+            context,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(event: MotionEvent): Boolean {
+                    onTap?.invoke()
+                    return false
+                }
+            },
+        ).apply { setOnDoubleTapListener(null) }
     private var backend: RenderBackend? = null
 
     /** What GeckoView draws into with the `TextureView` backend. */
@@ -249,6 +263,7 @@ internal class FetchGeckoView(
 
     @SuppressLint("ClickableViewAccessibility") // GeckoView provides the page's accessibility.
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        taps.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 onUserInput?.invoke()

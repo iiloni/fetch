@@ -2,6 +2,7 @@
 paths:
   - "app/src/androidTest/**"
   - "scripts/e2e.py"
+  - "scripts/e2e-main.py"
   - ".github/workflows/e2e.yml"
 ---
 
@@ -18,12 +19,16 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
 - **Which to run.** Run the tests for what changed before a PR that touches the engine adapter, a page's surface or cover,
   tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these tests but does not run
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
+- **On `main`** the full set runs twice a day and before a release, and repeats what failed 10 times (`docs/ci.md`, "The full run on `main`").
+  `python3 scripts/e2e-main.py latest` prints the last result.
 - **Options.** `filter` picks tests by part of their `Class#name`, or by any of several such names separated by commas. A name that matches no
   test fails the run before it builds. `--repeat <n>` runs them n times. `--shard 2/4` runs the second of four parts
   of all that, as GitHub's runners do for the full set (fewer share a small run, see `docs/ci.md`); without it everything runs.
+  `--repeat-failed <n>` runs each test that failed n times more on a new emulator, and passes if it then passes every time.
 - **It builds first and then queues for the emulator**, and tests what it built: you can go on changing and building the
   checkout meanwhile.
-- **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`.
+- **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`. Those of a repeat are in a folder
+  that ends in `.again.<n>`.
 
 ## uBlock Origin's upgrade
 

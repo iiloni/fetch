@@ -63,5 +63,5 @@ Every page on screen makes room for the keyboard by itself, whichever view got t
 - `rememberPullToRefresh` (`PullToRefresh.kt`) works over the plain `PullRefreshState`. Held armed for 600 ms, counted by a ring around the
   glass disc, the pull becomes a hard refresh, `reload(bypassCache = true)`. Its own haptic and a "Hard refresh" pill of accent-washed
   glass say so before the finger lifts, and pulling back drops it.
-- By the user's choice (`PullDown`) the pull takes the page into the tab switcher instead (`PullToTabs`, in [tabs.md](tabs.md)).
+- By the user's choice (`PullDown`) it does nothing instead.
 - The pull itself is reported by the engine's view as `PagePull` ([engine.md](engine.md)).

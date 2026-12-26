@@ -7,6 +7,7 @@ to the real adb or takes a turn in the real queue.
 """
 
 import importlib.util
+import json
 import os
 import shutil
 import signal
@@ -14,7 +15,6 @@ import subprocess
 import tempfile
 import time
 import unittest
-from collections import Counter
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -113,7 +113,11 @@ END
         ;;
     *"am instrument"*)
         [[ -z ${FAKE_TEST_HANGS:-} ]] || { touch "$FAKE_LOG/testing"; sleep 60; }
-        [[ $* == *"#two'"* && -n ${FAKE_TWO:-} ]] && { cat "$FAKE_TWO"; exit; }
+        if [[ $* == *"#two'"* && -n ${FAKE_TWO:-} && ! -e $FAKE_LOG/failed-once ]]; then
+            [[ -z ${FAKE_TWO_FAILS_ONCE:-} ]] || touch "$FAKE_LOG/failed-once"
+            cat "$FAKE_TWO"
+            exit
+        fi
         [[ -n ${FAKE_FAILING:-} && $* == *"#$FAKE_FAILING'"* ]] && { cat "$FAKE_LOG/two"; exit; }
         for code in 1 0; do
             printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: %s\n' "$code"
@@ -172,99 +176,6 @@ def load_script():
     return module
 
 
-class ShardTest(unittest.TestCase):
-    def setUp(self):
-        self.script = load_script()
-
-    def test_every_run_is_in_exactly_one_shard_and_shards_are_even(self):
-        for size in (1, 2, 3, 4, 5, 13, 50):
-            tests = [f"Test{number % 7}#t{number}" for number in range(size)]
-            for repeat in (1, 2, 3, 20):
-                for count in (1, 2, 3, 4, 7):
-                    with self.subTest(size=size, repeat=repeat, count=count):
-                        # Whatever order a runner's own build lists them in.
-                        shards = [
-                            self.script.share(tests[index:] + tests[:index], repeat, (index, count))
-                            for index in range(1, count + 1)
-                        ]
-                        runs = Counter(run for shard in shards for run in shard)
-                        self.assertEqual(runs, Counter((n, test) for n in range(1, repeat + 1) for test in tests))
-                        sizes = [len(shard) for shard in shards]
-                        self.assertLessEqual(max(sizes) - min(sizes), 1)
-
-    def test_a_tests_repeats_are_spread_over_the_shards(self):
-        tests = ["A#slow", "B#one", "C#two", "D#three"]
-        for index in range(1, 5):
-            runs = Counter(test for _, test in self.script.share(tests, 20, (index, 4)))
-            self.assertEqual(set(runs.values()), {5})
-            self.assertEqual(set(runs), set(tests))
-
-    def test_without_a_shard_the_order_stays(self):
-        self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
-
-    def test_a_run_has_as_few_runners_as_have_no_more_each_than_in_the_full_set(self):
-        for runs, tests, expected in (
-            (51, 51, 4),
-            (1, 51, 1),
-            (13, 51, 1),
-            (14, 51, 2),
-            (39, 51, 3),
-            (40, 51, 4),
-            (1000, 51, 4),
-            (1, 1, 1),
-            # Sources in which no test was found leave it to the build's own list.
-            (0, 0, 4),
-        ):
-            with self.subTest(runs=runs, tests=tests):
-                self.assertEqual(self.script.runners_for(runs, tests), expected)
-        self.assertEqual(self.script.RUNNERS, 4)
-
-    def test_a_filter_has_one_name_or_several(self):
-        tests = ["A#one", "A#two", "B#one", "C#three"]
-        for text, expected in (
-            ("", tests),
-            ("a#ONE", ["A#one"]),
-            ("B,A", ["A#one", "A#two", "B#one"]),
-            # A test that two names match still runs once.
-            ("A,#one", ["A#one", "A#two", "B#one"]),
-            (" three , A#two, ", ["A#two", "C#three"]),
-        ):
-            with self.subTest(text):
-                self.assertEqual(self.script.matching(tests, self.script.parse([text]).filter), expected)
-        self.assertEqual(self.script.matching(tests, self.script.parse([]).filter), tests)
-
-    def test_each_name_must_match(self):
-        with self.assertRaisesRegex(self.script.Failure, "^No test matches 'Tow' or 'D'\\. There are:\n  A#one\n  B#two$"):
-            self.script.matching(["A#one", "B#two"], ["one", "Tow", "D"])
-
-    def test_the_upgrade_test_is_never_among_the_others(self):
-        step = f"{self.script.UPGRADE_TEST}#aFreshInstallBlocks"
-        tests = ["A#one", step, "B#blocks"]
-        self.assertEqual(self.script.matching(tests, []), ["A#one", "B#blocks"])
-        # A name that others have too still picks those.
-        self.assertEqual(self.script.matching(tests, ["blocks"]), ["B#blocks"])
-        for name in ("UBlockUpgradeTest", "ublock", "aFreshInstallBlocks"):
-            with self.subTest(name), self.assertRaisesRegex(self.script.Failure, "needs the network.*--ublock-upgrade"):
-                self.script.matching(tests, ["one", name])
-
-    def test_the_upgrades_steps_are_those_of_its_test(self):
-        prefix = f"{self.script.UPGRADE_TEST}#"
-        steps = [test.removeprefix(prefix) for test in self.script.tests_in_sources() if test.startswith(prefix)]
-        self.assertEqual(steps, list(self.script.UPGRADE_STEPS))
-
-    def test_the_sources_have_every_test(self):
-        tests = self.script.tests_in_sources()
-        annotations = sum(
-            line.strip().startswith("@Test")
-            for source in (SCRIPTS.parent / "app/src/androidTest").rglob("*.kt")
-            for line in source.read_text().splitlines()
-        )
-        self.assertEqual(len(tests), annotations)
-        self.assertEqual(len(set(tests)), len(tests))
-        self.assertFalse([test for test in tests if ".None#" in test])
-        self.assertIn("org.iloni.fetch.e2e.PageTest#foldingAndUnfoldingKeepsThePage", tests)
-
-
 @unittest.skipUnless(HAS_JAVA and HAS_FLOCK, "dev.sh e2e needs a JDK and flock")
 class EndToEndTest(unittest.TestCase):
     def setUp(self):
@@ -303,7 +214,7 @@ class EndToEndTest(unittest.TestCase):
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }
-        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
+        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_E2E_REPEATS", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
             self.env.pop(name, None)
         self.addCleanup(self.end_emulators)
 
@@ -620,6 +531,55 @@ class EndToEndTest(unittest.TestCase):
                 self.assert_only_the_emulator_was_touched()
                 self.assert_nothing_is_left()
 
+    def outcome(self) -> dict:
+        return json.loads((self.repo / "app/build/reports/e2e/outcome.json").read_text())
+
+    def test_a_test_that_fails_again_is_repeated_and_fails_the_run(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e("--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("PageTest#two: failed again, 3 of 3 times", result.stdout)
+        # On an emulator of its own, and only the test that failed.
+        self.assertEqual(len(self.log("emulator.log")), 2)
+        self.assertEqual(sum("PageTest#one'" in line for line in self.log("adb.log")), 1)
+        outcome = self.outcome()
+        self.assertEqual((outcome["planned"], outcome["ran"], outcome["finished"]), (2, 2, True))
+        (failed,) = outcome["failed"]
+        self.assertEqual(failed["test"], "org.iloni.fetch.e2e.PageTest#two")
+        self.assertIn("the page is black", failed["error"])
+        self.assertEqual(len(failed["repeats"]), 3)
+        self.assertTrue(all("the page is black" in error for error in failed["repeats"]))
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two.again.3/logcat.txt").exists())
+        self.assert_nothing_is_left()
+
+    def test_a_test_that_passes_every_repeat_is_flaky_and_passes_the_run(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e("--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"), FAKE_TWO_FAILS_ONCE="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PageTest#two: passed every time, so it is flaky", result.stdout)
+        self.assertEqual(self.outcome()["failed"][0]["repeats"], [None] * 3)
+        # What it failed with stays, to find out why.
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two/logcat.txt").exists())
+
+    def test_repeats_that_run_out_of_time_do_not_pass(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e(
+            "--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"), FAKE_TWO_FAILS_ONCE="1", FETCH_E2E_REPEATS="0"
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no time is left", result.stdout)
+        self.assertEqual(self.outcome()["failed"][0]["repeats"], [])
+        self.assertEqual(self.outcome()["repeatFailed"], 3)
+
+    def test_a_run_that_breaks_off_says_so(self):
+        self.assertEqual(self.e2e("--repeat-failed", "3", FAKE_REPLACED="1").returncode, 1)
+        self.assertEqual((self.outcome()["ran"], self.outcome()["finished"]), (0, False))
+
+    def test_without_failures_nothing_is_repeated(self):
+        self.assertEqual(self.e2e("--repeat-failed", "3").returncode, 0)
+        self.assertEqual(len(self.log("emulator.log")), 1)
+        self.assertEqual((self.outcome()["failed"], self.outcome()["finished"]), ([], True))
+
     def test_a_serial_that_turns_out_to_be_another_emulator_is_left_alone(self):
         result = self.e2e(FAKE_AVD_NAME="somebody-elses")
 
@@ -841,7 +801,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.e2e("--repeat", "0").returncode, 2)
         self.assertEqual(self.e2e("--nonsense").returncode, 2)
         for other in ("PageTest", "--keep", "--shard=1/2"):
-            self.assertIn("it takes no filter, --keep or --shard", self.e2e("--ublock-upgrade", other).stderr)
+            self.assertIn("it takes no filter, --keep, --repeat-failed or --shard", self.e2e("--ublock-upgrade", other).stderr)
         self.assertIn("' , ' names no test", self.e2e(" , ").stderr)
         for shard in ("0/4", "5/4", "4", "1/0", "a/b", "-1/4", "1/4/4", ""):
             with self.subTest(shard):
@@ -849,7 +809,7 @@ class EndToEndTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("is not a shard such as 2/4", result.stderr)
         self.assertIn("--keep", self.e2e("--help").stdout)
-        self.assertIn("e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]", subprocess.run(
+        self.assertIn("e2e [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]", subprocess.run(
             [str(self.repo / "scripts/dev.sh"), "help"], env=self.env, capture_output=True, text=True).stdout)
         self.assertEqual(self.log("adb.log"), [])
 

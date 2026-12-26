@@ -1,5 +1,6 @@
 """Tests for scripts/release.py: versions, tags, changelogs, the CI gate and APK packaging."""
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -291,6 +292,7 @@ def run(id, conclusion="success", status="completed", event="push", branch="main
 
 GREEN_JOBS = [
     {"name": "check", "status": "completed", "conclusion": "success"},
+    {"name": "script-tests", "status": "completed", "conclusion": "success"},
     {"name": "validation", "status": "completed", "conclusion": "success"},
 ]
 
@@ -337,6 +339,45 @@ class WaitForCiTest(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
             self.wait([[run(1, event="pull_request"), run(2, branch="feature")]], start=False, timeout=30)
 
+    def test_a_run_on_main_may_go_by_the_pull_requests_checks(self):
+        step = lambda name: {"name": name, "status": "completed", "conclusion": "success"}  # noqa: E731
+        skipped = {"name": "check", "status": "completed", "conclusion": "skipped", "steps": []}
+        gate = {**step("validation"), "steps": [step("Set up job"), step("Require the checks of run 3")]}
+        tested = {**step("check"), "steps": [step(f"Test commit {'b' * 40}")]}
+        # The same for the other job.
+        beside = lambda jobs: [*jobs, *({**job, "name": "script-tests"} for job in jobs if job["name"] == "check")]  # noqa: E731
+        jobs = {5: beside([skipped, gate]), 3: beside([tested]), 6: GREEN_JOBS}
+        self.assertEqual(self.wait([[run(5)]], jobs=jobs.get), ("https://ci/5", []))
+
+        # Otherwise CI tests the commit itself, once.
+        requested = run(6, event="workflow_dispatch")
+        failed, unread = {**tested, "conclusion": "failure"}, None
+        for main, source in (
+            ([skipped, gate], [failed]),
+            ([skipped, gate], [skipped]),
+            ([skipped, gate], [tested, tested]),
+            ([skipped, gate], [step("check")]),
+            ([skipped, gate], []),
+            ([skipped, gate], unread),
+            # A renamed job or step, or a gate that did not pass.
+            ([gate], [tested]),
+            ([{**skipped, "name": "checks"}, gate], [tested]),
+            ([skipped, step("validation")], [tested]),
+            ([skipped, {**gate, "conclusion": "failure"}], [tested]),
+            ([skipped, {**gate, "name": "checks before approval"}], [tested]),
+            ([{**skipped, "conclusion": "failure"}, gate], [tested]),
+        ):
+            with self.subTest(main=main, source=source):
+                jobs = {5: beside(main), 3: source and beside(source), 6: GREEN_JOBS}
+                self.assertEqual(self.wait([[run(5)], [requested, run(5)]], jobs=jobs.get), ("https://ci/6", [0.0]))
+        # One of the two alone is not enough, on either side.
+        for main, source in (([skipped, gate], beside([tested])), (beside([skipped, gate]), [tested])):
+            jobs = {5: main, 3: source, 6: GREEN_JOBS}
+            self.assertEqual(self.wait([[run(5)], [requested, run(5)]], jobs=jobs.get), ("https://ci/6", [0.0]))
+        # Nor may a run by hand skip anything.
+        with self.assertRaisesRegex(release.ReleaseError, "https://ci/5"):
+            self.wait([[run(5, event="workflow_dispatch")]], jobs={5: beside([skipped, gate]), 3: beside([tested])}.get, start=False)
+
     def test_waits_for_a_running_ci(self):
         url, started = self.wait([[run(5, status="in_progress", conclusion=None)], [run(5)]])
         self.assertEqual((url, started), ("https://ci/5", []))
@@ -381,6 +422,82 @@ class WaitForCiTest(unittest.TestCase):
     def test_rejects_short_shas(self):
         with self.assertRaises(release.ReleaseError):
             release.wait_for_ci("abc", lambda: [], lambda _: [])
+
+
+class WaitForE2eTest(unittest.TestCase):
+    """The waiting. What decides is tested with scripts/commit-runs.py."""
+
+    def wait(self, *polls, timeout=release.E2E_TIMEOUT, refused=0):
+        clock, started, calls = Clock(), [], iter(polls)
+        self.requests = 0
+
+        def start():
+            self.requests += 1
+            if self.requests <= refused:
+                raise subprocess.TimeoutExpired("gh", 60)
+            started.append(clock.time)
+
+        last = []
+
+        def runs():
+            nonlocal last
+            last = next(calls, last)
+            if isinstance(last, Exception):
+                raise last
+            return last
+
+        commits = mock.Mock()
+        commits.have_the_same_app.side_effect = lambda one, other: one == other
+        commits.contains.side_effect = lambda commit, earlier: commit == earlier
+        self.printed = io.StringIO()
+        with contextlib.redirect_stdout(self.printed):
+            run = release.wait_for_e2e(
+                SHA, runs, commits, start, now=clock.now, sleep=clock.sleep, timeout=timeout
+            )
+        return run.id, len(started)
+
+    def full(self, id, state, sha=SHA):
+        return release.commit_runs.FullRun(id, sha, "main", "schedule", "", f"https://run/{id}", state)
+
+    def test_a_pass_releases_at_once(self):
+        self.assertEqual(self.wait([self.full(1, "passed")]), (1, 0))
+
+    def test_requests_one_run_and_waits_for_it(self):
+        other = self.full(1, "passed", "b" * 40)
+        polls = [[other], [other], [self.full(2, "running"), other], [self.full(2, "running"), other], [self.full(2, "passed"), other]]
+        self.assertEqual(self.wait(*polls), (2, 1))
+
+    def test_a_failure_ends_the_release_and_says_what_to_read(self):
+        with self.assertRaisesRegex(release.ReleaseError, "https://run/2[\\s\\S]*docs/releases.md"):
+            self.wait([], [self.full(2, "failed")])
+        with self.assertRaisesRegex(release.ReleaseError, "https://run/3"):
+            self.wait([self.full(3, "failed", "b" * 40), self.full(2, "passed")])
+
+    def test_waits_as_long_as_a_run_may_take_and_no_longer(self):
+        with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
+            self.wait([self.full(1, "running")])
+
+    def test_a_bad_answer_is_asked_again_but_not_for_ever(self):
+        error = subprocess.CalledProcessError(1, "gh")
+        self.assertEqual(self.wait(error, error, [self.full(1, "passed")]), (1, 0))
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
+            self.wait(error)
+
+    def test_a_request_without_an_answer_is_made_again_only_if_no_run_came_of_it(self):
+        self.assertEqual(self.wait([], [], [self.full(2, "passed")], refused=1), (2, 1))
+        self.assertEqual(self.requests, 2)
+        self.assertEqual(self.wait([], [self.full(2, "running")], [self.full(2, "passed")], refused=1), (2, 0))
+        self.assertEqual(self.requests, 1)
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
+            self.wait([], refused=9)
+
+    def test_its_own_run_gets_the_whole_time(self):
+        first = [[self.full(1, "running")]] * 100
+        self.assertEqual(self.wait(*first, *[[self.full(1, "unfinished")]] * 90, [self.full(2, "passed")]), (2, 1))
+
+    def test_rejects_short_shas(self):
+        with self.assertRaises(release.ReleaseError):
+            release.wait_for_e2e("abc", list, None, self.fail)
 
 
 class ApkVerificationTest(unittest.TestCase):
