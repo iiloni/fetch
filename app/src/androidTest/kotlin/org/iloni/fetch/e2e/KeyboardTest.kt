@@ -126,7 +126,8 @@ class KeyboardTest {
         fieldAtRest(SplitSlot.Second)
         val untouched = layout("/upper")
 
-        val before = typeIn("/lower", SplitSlot.Second, top = 0.35f)
+        // Raised, it begins at about 0.35 of the display, a little more or less with the system's navigation inset.
+        val before = typeIn("/lower", SplitSlot.Second, top = 0.4f)
         assertEquals("the page above is only covered", untouched, layout("/upper"))
         assertEquals("and its field still in sight", field, find(MAGENTA, SplitSlot.First))
         // Down again, it begins a little above the middle.
