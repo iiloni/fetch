@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.devconsole
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -73,9 +74,9 @@ internal class ConsoleLog(
 ) {
     var items by mutableStateOf<List<ConsoleItem>>(emptyList())
         private set
-    var errors by mutableStateOf(0)
+    var errors by mutableIntStateOf(0)
         private set
-    var warnings by mutableStateOf(0)
+    var warnings by mutableIntStateOf(0)
         private set
 
     /** Keeps what is there when the page asks for an empty console or another one takes its place. */
@@ -92,8 +93,8 @@ internal class ConsoleLog(
     private val typed = ArrayDeque<String>()
 
     /** Which of those [draft] is, counted from the newest; 0 for what is typed now. */
-    private var recalled by mutableStateOf(0)
-    private var recallable by mutableStateOf(0)
+    private var recalled by mutableIntStateOf(0)
+    private var recallable by mutableIntStateOf(0)
     val canRecallOlder: Boolean get() = recalled < recallable
     val canRecallNewer: Boolean get() = recalled > 0
 

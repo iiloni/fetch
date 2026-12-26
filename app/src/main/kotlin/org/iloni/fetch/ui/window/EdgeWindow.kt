@@ -71,10 +71,10 @@ internal fun EdgeWindow(
     sizing: EdgeWindowSizing,
     barRoom: Dp,
     onClose: () -> Unit,
+    handle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     handleShown: Boolean = true,
     handleShift: Dp = 0.dp,
-    handle: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val motion = FetchTheme.motion
@@ -103,7 +103,15 @@ internal fun EdgeWindow(
                     modifier =
                         Modifier
                             .align(edge.inner)
-                            .then(if (edge.isSide) Modifier.offset(y = handleShift) else Modifier.offset(x = -HANDLE_INSET)),
+                            .then(
+                                if (edge.isSide) {
+                                    Modifier.offset(
+                                        y = handleShift,
+                                    )
+                                } else {
+                                    Modifier.offset(x = -HANDLE_INSET)
+                                },
+                            ),
                     swipeModifier = Modifier.slidesAway(edge, onClose),
                     content = handle,
                 )
