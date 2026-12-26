@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -35,7 +36,6 @@ import org.iloni.fetch.core.engine.ResourceType
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.window.EdgeWindowState
-import java.util.Locale
 
 /** What the [page] asks the network for, or one request of it in its place. In a low [window] the filters give their room to the list. */
 @Composable
@@ -292,7 +292,14 @@ internal fun durationOf(ms: Long): String =
     if (ms < SECOND) {
         stringResource(R.string.devconsole_ms, ms)
     } else {
-        stringResource(R.string.devconsole_seconds, String.format(Locale.getDefault(), "%.2f", ms / SECOND.toFloat()))
+        stringResource(
+            R.string.devconsole_seconds,
+            String.format(
+                LocalLocale.current.platformLocale,
+                "%.2f",
+                ms / SECOND.toFloat(),
+            ),
+        )
     }
 
 private val EMPTY =
