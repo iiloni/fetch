@@ -237,8 +237,8 @@ internal class DevConsoleState(
     suspend fun readStored(editor: StorageEditor) {
         val target = target ?: return
         val entry = editor.original ?: return
-        val text = bridge.readStoredValue(target.session, editor.document, editor.area, entry.name)
-        if (this.target === target) editor.took(text)
+        val read = bridge.readStoredValue(target.session, editor.document, editor.area, entry.name)
+        if (this.target === target) editor.took(read)
     }
 
     fun saveStored(editor: StorageEditor) {
@@ -271,8 +271,8 @@ internal class DevConsoleState(
         scope.launch {
             val outcome = bridge.changeStorage(target.session, document, change)
             if (this@DevConsoleState.target !== target) return@launch
-            if (editor != null || storage.turn == turn) storage.changed(editor, outcome)
             storage.refresh()
+            if (editor != null || storage.turn == turn) storage.changed(editor, outcome)
         }
     }
 

@@ -9,6 +9,7 @@ import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredEntry
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.json.JSONObject
 
 /**
@@ -42,13 +43,17 @@ internal object StorageMessages {
             document = answer.text("document", MAX_ID)?.ifEmpty { null } ?: return StorageRead.Unavailable,
             host = answer.text("host", MAX_NAME) ?: return StorageRead.Unavailable,
             entries = entries,
-            omitted = answer.optInt("omitted").coerceIn(0, Int.MAX_VALUE - listed.length()) + listed.length() - entries.size,
+            omitted =
+                answer.optInt("omitted").coerceIn(0, Int.MAX_VALUE - listed.length()) + listed.length() - entries.size,
         )
     }
 
-    fun value(answer: JSONObject?): CapturedText? {
-        val text = answer?.opt("text") as? String ?: return null
-        return CapturedText(text.take(MAX_VALUE), answer.optBoolean("isCut") || text.length > MAX_VALUE)
+    fun value(answer: JSONObject?): StoredValueRead {
+        if (answer == null) return StoredValueRead.Gone
+        val text = answer.opt("text") as? String ?: return StoredValueRead.Deleted
+        return StoredValueRead.Found(
+            CapturedText(text.take(MAX_VALUE), answer.optBoolean("isCut") || text.length > MAX_VALUE),
+        )
     }
 
     fun outcome(answer: JSONObject?): StorageOutcome =
@@ -100,7 +105,15 @@ internal object StorageMessages {
             isSecure = cookie.opt("isSecure") as? Boolean ?: return null,
             isHttpOnly = cookie.opt("isHttpOnly") as? Boolean ?: return null,
             sameSite = SAME_SITE.entries.firstOrNull { it.value == cookie.opt("sameSite") }?.key ?: return null,
-            expiresAt = if (cookie.isNull("expires")) null else (cookie.opt("expires") as? Number ?: return null).toLong(),
+            expiresAt =
+                if (cookie.isNull(
+                        "expires",
+                    )
+                ) {
+                    null
+                } else {
+                    (cookie.opt("expires") as? Number ?: return null).toLong()
+                },
             isPartitioned = cookie.opt("isPartitioned") as? Boolean ?: return null,
         )
 

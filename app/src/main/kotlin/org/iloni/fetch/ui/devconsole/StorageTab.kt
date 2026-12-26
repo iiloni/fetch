@@ -64,19 +64,27 @@ internal fun StorageTab(
         Column(Modifier.fillMaxSize()) {
             if (editor != null) {
                 StorageEntry(state, editor, page)
-                DevConsoleFoot(window) {}
+                DevConsoleFoot(window) { hold -> StorageEntryFoot(state, editor, hold) }
             } else {
                 val isElsewhere = storage.isSearching || storage.area != StorageArea.Cookies
                 if (isElsewhere || room >= ROOM_FOR_FILTERS) StorageAreas(storage)
+                storage.clearProblem?.let { DevConsoleNote(storageProblem(it, storage.kept?.host.orEmpty())) }
                 val shown = storage.shown()
                 DevConsoleGround {
-                    if (shown.isEmpty()) StorageEmpty(state, page) else StorageList(storage, shown)
+                    if (shown.isEmpty()) StorageEmpty(state, page) else StorageList(state, shown)
                 }
                 DevConsoleFoot(window) { hold -> StorageFoot(storage, shown.size, hold) }
             }
         }
     }
-    storage.clearing?.let { ClearDialog(storage.area, it, onCancel = storage::endClearing, onClear = state::clearStorage) }
+    storage.clearing?.let {
+        ClearDialog(
+            storage.area,
+            it,
+            onCancel = storage::endClearing,
+            onClear = state::clearStorage,
+        )
+    }
 }
 
 /** What the Storage tab adds to the window's menu: it deletes the area that is showing, once the user has confirmed it. */
@@ -114,18 +122,16 @@ private fun StorageAreas(storage: StorageState) {
 
 @Composable
 private fun StorageList(
-    storage: StorageState,
+    state: DevConsoleState,
     shown: List<StoredEntry>,
 ) {
+    val storage = state.storage
     val omitted = storage.kept?.omitted ?: 0
     LazyColumn(
         Modifier.fillMaxSize().testTag(DEV_CONSOLE_STORAGE_TAG),
         state = storage.list,
         contentPadding = PaddingValues(vertical = FetchTheme.spacing.xs),
     ) {
-        storage.clearProblem?.let { problem ->
-            item { DevConsoleNote(storageProblem(problem, storage.kept?.host.orEmpty())) }
-        }
         items(shown) { entry ->
             StoredRow(entry, onClick = { storage.open(entry) })
             HorizontalDivider(color = FetchTheme.colors.border.copy(alpha = LINE_ALPHA))
@@ -133,6 +139,7 @@ private fun StorageList(
         if (omitted > 0) {
             item { DevConsoleNote(pluralStringResource(R.plurals.devconsole_storage_omitted, omitted, omitted)) }
         }
+        if (state.status == DevConsoleStatus.Ended) item { DevConsoleEnded(onRetry = state::retry) }
     }
 }
 
@@ -264,10 +271,28 @@ private fun StorageEmpty(
         }
 
         read is StorageRead.Kept -> {
-            if (read.entries.isNotEmpty()) {
-                DevConsoleSays(R.string.devconsole_no_match, R.string.devconsole_storage_no_match)
-            } else {
-                StorageHasNone(storage)
+            when {
+                read.entries.isNotEmpty() -> {
+                    DevConsoleSays(
+                        R.string.devconsole_no_match,
+                        if (storage.isPartlySearched) {
+                            R.string.devconsole_storage_no_match_in_part
+                        } else {
+                            R.string.devconsole_storage_no_match
+                        },
+                    )
+                }
+
+                read.omitted > 0 -> {
+                    DevConsoleSays(
+                        R.string.devconsole_storage_all_omitted,
+                        R.string.devconsole_storage_all_omitted_detail,
+                    )
+                }
+
+                else -> {
+                    StorageHasNone(storage)
+                }
             }
         }
 

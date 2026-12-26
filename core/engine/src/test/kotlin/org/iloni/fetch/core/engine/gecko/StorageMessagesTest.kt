@@ -8,10 +8,10 @@ import org.iloni.fetch.core.engine.StorageOutcome
 import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,7 +77,11 @@ class StorageMessagesTest {
                 ).put("omitted", 3),
             ) as StorageRead.Kept
         assertEquals(
-            listOf(StoredItem("a", "1"), StoredItem("", "of no name"), StoredItem("long", "x".repeat(1024), isCut = true)),
+            listOf(
+                StoredItem("a", "1"),
+                StoredItem("", "of no name"),
+                StoredItem("long", "x".repeat(1024), isCut = true),
+            ),
             read.entries,
         )
         assertEquals(5, read.omitted)
@@ -96,9 +100,10 @@ class StorageMessagesTest {
             StorageMessages.read(StorageArea.Local, listed().put("document", "")),
         )
         assertEquals(StorageRead.Blocked, StorageMessages.read(StorageArea.Local, JSONObject().put("isBlocked", true)))
-        assertNull(StorageMessages.value(JSONObject()))
+        assertEquals(StoredValueRead.Gone, StorageMessages.value(null))
+        assertEquals(StoredValueRead.Deleted, StorageMessages.value(JSONObject()))
         assertEquals(
-            CapturedText("x".repeat(64 * 1024), isCut = true),
+            StoredValueRead.Found(CapturedText("x".repeat(64 * 1024), isCut = true)),
             StorageMessages.value(JSONObject().put("text", "x".repeat(70_000))),
         )
         assertEquals(StorageOutcome.Unknown, StorageMessages.outcome(null))
@@ -108,11 +113,16 @@ class StorageMessagesTest {
 
     @Test
     fun aChangeSaysWhatItIsFor() {
-        val put = StorageMessages.change(StorageChange.Put(StorageArea.Local, StoredItem("b", "2"), StoredItem("a", "1")))
+        val put =
+            StorageMessages.change(
+                StorageChange.Put(StorageArea.Local, StoredItem("b", "2"), StoredItem("a", "1")),
+            )
         assertEquals("put", put.getString("change"))
         assertEquals("b", put.getJSONObject("entry").getString("name"))
         assertEquals("a", put.getJSONObject("replaced").getString("name"))
-        assertTrue(StorageMessages.change(StorageChange.Put(StorageArea.Local, StoredItem("b", "2"))).isNull("replaced"))
+        assertTrue(
+            StorageMessages.change(StorageChange.Put(StorageArea.Local, StoredItem("b", "2"))).isNull("replaced"),
+        )
         val clear = StorageMessages.change(StorageChange.Clear(StorageArea.Session))
         assertEquals("""{"change":"clear"}""", clear.toString())
     }

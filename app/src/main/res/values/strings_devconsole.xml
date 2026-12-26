@@ -171,6 +171,9 @@
     <string name="devconsole_storage_no_page">Open a page to see what it stores.</string>
     <string name="devconsole_storage_ended">The page\'s storage can\'t be read now.</string>
     <string name="devconsole_storage_no_match">Nothing here fits this search.</string>
+    <string name="devconsole_storage_no_match_in_part">Nothing here fits this search. Long values were searched only at their beginning, and what is not shown was not.</string>
+    <string name="devconsole_storage_all_omitted">Nothing that can be shown</string>
+    <string name="devconsole_storage_all_omitted_detail">What is stored here has names that are too long.</string>
     <string name="devconsole_storage_no_cookies">No cookies</string>
     <string name="devconsole_storage_no_local">Local storage is empty</string>
     <string name="devconsole_storage_no_session">Session storage is empty</string>
@@ -228,6 +231,7 @@
     <!-- The text with what can't be seen in it written out, as in "a<U+200B>b". -->
     <string name="devconsole_storage_hidden">Has hidden characters: %1$s</string>
     <string name="devconsole_storage_value_cut">Only the first 64 KB are shown, so it can\'t be edited here.</string>
+    <string name="devconsole_storage_value_unread">Only the beginning is shown, as the page didn\'t give the rest.</string>
 
     <string name="devconsole_storage_problem_no_name">It needs a name.</string>
     <string name="devconsole_storage_problem_name">A cookie\'s name can\'t have = or ; or line breaks in it.</string>
@@ -240,6 +244,8 @@
     <string name="devconsole_storage_problem_refused">The browser didn\'t accept this.</string>
     <string name="devconsole_storage_problem_full">The site has no room left for it.</string>
     <string name="devconsole_storage_problem_gone">The page has changed, so nothing can be saved from here. Go back to the list to see the new one.</string>
+    <string name="devconsole_storage_problem_deleted">The page has deleted this since. Go back to the list to see what is there.</string>
+    <string name="devconsole_storage_problem_unavailable">The console isn\'t connected to the page now. Nothing was changed.</string>
     <string name="devconsole_storage_problem_busy">The page is too busy. Nothing was changed.</string>
     <string name="devconsole_storage_problem_unknown">The page didn\'t answer. This may not have been saved.</string>
 </resources>

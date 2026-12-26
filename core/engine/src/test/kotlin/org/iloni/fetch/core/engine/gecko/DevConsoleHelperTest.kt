@@ -23,6 +23,7 @@ import org.iloni.fetch.core.engine.StorageChange
 import org.iloni.fetch.core.engine.StorageOutcome
 import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -327,8 +328,8 @@ class DevConsoleHelperTest {
             attached()
             val other = GeckoSession()
             assertEquals(StorageRead.Unavailable, helper.readStorage(other, StorageArea.Local))
-            assertNull(helper.readStoredValue(other, "d1", StorageArea.Local, "a"))
-            assertEquals(StorageOutcome.Gone, helper.changeStorage(other, "d1", clear))
+            assertEquals(StoredValueRead.NoAnswer, helper.readStoredValue(other, "d1", StorageArea.Local, "a"))
+            assertEquals(StorageOutcome.Unavailable, helper.changeStorage(other, "d1", clear))
             assertTrue(extension.told.none { it.getString("type") == "storage" })
 
             val reading = async { helper.readStorage(session, StorageArea.Local) }
@@ -365,9 +366,12 @@ class DevConsoleHelperTest {
             val clear = StorageChange.Clear(StorageArea.Cookies)
             assertEquals(StorageRead.TimedOut, helper.readStorage(session, StorageArea.Cookies))
             assertEquals(StorageOutcome.Unknown, helper.changeStorage(session, "d1", clear))
+            assertEquals(StoredValueRead.NoAnswer, helper.readStoredValue(session, "d1", StorageArea.Local, "a"))
+            val reading = async { helper.readStoredValue(session, "d1", StorageArea.Local, "a") }
             val changing = async { helper.changeStorage(session, "d1", clear) }
             runCurrent()
             job.cancel()
             assertEquals(StorageOutcome.Unknown, changing.await())
+            assertEquals("the page may well be there", StoredValueRead.NoAnswer, reading.await())
         }
 }

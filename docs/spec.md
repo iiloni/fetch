@@ -856,13 +856,13 @@ the next time.
   from the page's own **(default)**. A new page keeps the requests that brought it.
 - **A tap on a request** opens it in the list's place: a summary, the headers, what was sent (up to 16 KB) and the response, as text of up to 64 KB, with JSON laid out unless asked otherwise. It stays open
   while the page moves on. Its address, its response and a cURL command for bash or zsh can be copied; the command has the request's cookies and sign-in headers, and the menu says so **(default)**.
-- **Storage** shows the page's cookies, its local storage or its session storage, the first 500 by name, and searches names and values. It is read as it is opened, once a page has loaded, after a change
+- **Storage** shows the page's cookies, its local storage or its session storage, the first 500 by name, and searches names and values, as far as they are in the list. It is read as it is opened, once a page has loaded, after a change
   and with *Refresh*, as pages don't tell when they store something **(default)**. Cookies are all those of the page's host and the domains above it, HttpOnly ones and other paths' too; what the
   host keeps while embedded in other sites is not there.
 - **A tap on an entry** opens it in the list's place, to copy, change or delete; *Add* makes a new one. A cookie has its domain, path, expiry, SameSite, Secure and HttpOnly there, and keeps whatever is
   not changed. Whether it is partitioned can only be seen **(default)**. A name that is taken is never overwritten, and an item of more than 64 KB can't be edited **(default)**. *Clear* deletes the whole area
   that is showing, found by the search or not, and asks first.
-- **A change is only ever made in the page it was typed for.** After a move to another page, or a reload, the open entry says so, and can be copied but not saved. With another tab it is gone.
+- **A change is only ever made in the page it was typed for.** After a move to another page, or a reload, the open entry says so, and can be copied but not saved. With another tab it is gone. A copy is the text as the page has it, with what is hidden in it written out beside the field **(default)**.
 - **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, requests, storage, code and drafts never show in
   another tab, whose copies are marked sensitive, and where the keyboard is asked not to learn.
 - **What a page logs or stores or a server sends is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.

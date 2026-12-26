@@ -59,6 +59,22 @@ sealed interface StorageRead {
     data object TimedOut : StorageRead
 }
 
+/** What came of reading one item's value. */
+sealed interface StoredValueRead {
+    data class Found(
+        val text: CapturedText,
+    ) : StoredValueRead
+
+    /** The page has no such item any more. */
+    data object Deleted : StoredValueRead
+
+    /** The page is not there any more. */
+    data object Gone : StoredValueRead
+
+    /** The page is too busy to say, or not attached. It may answer another time. */
+    data object NoAnswer : StoredValueRead
+}
+
 /** What the user has changed of an [area] in the storage of a page. */
 sealed interface StorageChange {
     val area: StorageArea
@@ -97,6 +113,9 @@ enum class StorageOutcome {
 
     /** The page is not there any more, so nothing was changed. */
     Gone,
+
+    /** The page is not attached, so nothing was changed. */
+    Unavailable,
 
     /** The page was too busy, so nothing was changed. */
     TooBusy,

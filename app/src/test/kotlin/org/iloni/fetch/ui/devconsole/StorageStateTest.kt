@@ -19,6 +19,7 @@ import org.iloni.fetch.core.engine.StorageOutcome
 import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +51,7 @@ class StorageStateTest {
             document: String,
             area: StorageArea,
             name: String,
-        ): CapturedText? = bridge.readStoredValue(session, document, area, name).also { answer.await() }
+        ): StoredValueRead = bridge.readStoredValue(session, document, area, name).also { answer.await() }
 
         override suspend fun changeStorage(
             session: EngineSession,
@@ -213,7 +214,11 @@ class StorageStateTest {
             runCurrent()
             assertNull("done", state.storage.editor)
             val saved = twin.copy(value = "new")
-            assertEquals("all but its value is as it was", StorageChange.Put(StorageArea.Cookies, saved, twin), bridge.storageChanges.last())
+            assertEquals(
+                "all but its value is as it was",
+                StorageChange.Put(StorageArea.Cookies, saved, twin),
+                bridge.storageChanges.last(),
+            )
             assertEquals(listOf(id, saved), cookies)
 
             state.readStorage()
@@ -256,6 +261,8 @@ class StorageStateTest {
             state.clearStorage()
             runCurrent()
             assertEquals(StorageProblem.Refused, state.storage.clearProblem)
+            state.storage.refresh()
+            assertNull(state.storage.clearProblem)
         }
 
     @Test
@@ -281,7 +288,49 @@ class StorageStateTest {
             state.storage.open(cut)
             val editor = checkNotNull(state.storage.editor)
             state.readStored(editor)
-            assertEquals(StorageProblem.Gone, editor.problem)
+            assertEquals(StorageProblem.Deleted, editor.problem)
+            assertFalse("only its beginning is here", editor.canCopyValue)
+            state.storage.open(cut)
+            bridge.document = "document-2"
+            state.readStored(checkNotNull(state.storage.editor))
+            assertEquals(StorageProblem.Gone, state.storage.editor?.problem)
+        }
+
+    @Test
+    fun aLongValueThatDidNotComeCanBeAskedForAgain() {
+        val text = CapturedText("begin and end", isCut = false)
+        val editor =
+            StorageEditor(StorageArea.Local, "document-1", "example.com", StoredItem("long", "begin", isCut = true))
+        editor.took(StoredValueRead.NoAnswer)
+        assertNull("the page is still there", editor.problem)
+        assertFalse(editor.canCopyValue || editor.canSave)
+        assertTrue(editor.canDelete)
+        editor.readAgain()
+        assertEquals(StoredValue.Loading, editor.stored)
+        editor.took(StoredValueRead.Found(text))
+        assertEquals("begin and end", editor.value)
+        assertTrue(editor.canCopyValue)
+    }
+
+    /** It would be lost as the save is done and the entry closes. */
+    @Test
+    fun nothingIsTypedWhileASaveIsUnderWay() =
+        runTest {
+            cookies += id
+            val slow = Slow()
+            val state = stateOf(slow)
+            follow(state, one)
+            state.storage.took(bridge.readStorage(one, StorageArea.Cookies), state.storage.turn)
+            state.storage.open(id)
+            val editor = checkNotNull(state.storage.editor)
+            editor.edit { value = "2" }
+            state.saveStored(editor)
+            editor.edit { value = "3" }
+            assertEquals("2", editor.value)
+            slow.answer.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(id.copy(value = "2")), cookies)
+            assertNull(state.storage.editor)
         }
 
     @Test
@@ -363,6 +412,8 @@ class StorageStateTest {
             assertEquals(problem, editor.problem)
             assertEquals(problem == null, editor.canSave)
         }
+        val long = StoredCookie("x".repeat(1_500), "1", "www.example.com")
+        assertTrue("the engine took it as it is", editor(long) { value = "2" }.canSave)
         assertNull("not before anything is typed", editor {}.problem)
         assertFalse(editor {}.canSave)
     }

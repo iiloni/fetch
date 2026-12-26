@@ -51,13 +51,13 @@ interface DevConsoleBridge {
         area: StorageArea,
     ): StorageRead
 
-    /** The value of the item called [name] in the [area] of the page [document], up to 64 KB. Null when either is gone. */
+    /** The value of the item called [name] in the [area] of the page [document], up to 64 KB. */
     suspend fun readStoredValue(
         session: EngineSession,
         document: String,
         area: StorageArea,
         name: String,
-    ): CapturedText?
+    ): StoredValueRead
 
     /**
      * Makes a [change] the user asked for, in the very page they were looking at: [document] is the one from

@@ -10,6 +10,7 @@ import org.iloni.fetch.core.engine.StorageArea
 import org.iloni.fetch.core.engine.StorageOutcome
 import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredEntry
+import org.iloni.fetch.core.engine.StoredItem
 
 /**
  * What the Storage tab shows of one page: one [area] of it as it was when it was last [read], in memory alone. The page
@@ -56,7 +57,9 @@ internal class StorageState : ListSearch {
         startAnew()
     }
 
+    /** Reads it once more. What went wrong before is no news then. */
     fun refresh() {
+        clearProblem = null
         refreshes++
     }
 
@@ -74,12 +77,19 @@ internal class StorageState : ListSearch {
         editor?.pageHasGone()
     }
 
+    /** Whether some of what is there could not be searched: it is not in the list, or not all of its value is. */
+    val isPartlySearched: Boolean
+        get() = kept?.let { it.omitted > 0 || it.entries.any { entry -> entry is StoredItem && entry.isCut } } == true
+
     /** What is shown with this [query]. */
     fun shown(): List<StoredEntry> {
         val entries = kept?.entries.orEmpty()
         val query = query.trim()
         if (query.isEmpty()) return entries
-        return entries.filter { it.name.contains(query, ignoreCase = true) || it.value.contains(query, ignoreCase = true) }
+        return entries.filter {
+            it.name.contains(query, ignoreCase = true) ||
+                it.value.contains(query, ignoreCase = true)
+        }
     }
 
     fun open(entry: StoredEntry) {
@@ -159,6 +169,10 @@ internal enum class StorageProblem {
     Refused,
     Full,
     Gone,
+
+    /** The page has deleted it since it was listed. */
+    Deleted,
+    Unavailable,
     TooBusy,
     Unknown,
 }
@@ -171,6 +185,7 @@ private val StorageOutcome.problem: StorageProblem?
             StorageOutcome.Refused -> StorageProblem.Refused
             StorageOutcome.Full -> StorageProblem.Full
             StorageOutcome.Gone -> StorageProblem.Gone
+            StorageOutcome.Unavailable -> StorageProblem.Unavailable
             StorageOutcome.TooBusy -> StorageProblem.TooBusy
             StorageOutcome.Unknown -> StorageProblem.Unknown
         }
@@ -180,8 +195,11 @@ internal enum class StoredValue {
     Loading,
     Whole,
 
-    /** There is more than could be read, so saving it would cut the page's own short. */
+    /** There is more than is ever read, so saving it would cut the page's own short. */
     Cut,
+
+    /** Only what the list had of it is here, as the page did not give the rest. */
+    Unread,
 }
 
 /** How long a cookie is kept. */

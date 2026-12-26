@@ -15,6 +15,7 @@ import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredEntry
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 
 /** A dev console whose page the test plays: [tell] is what it does, and [answers] and [bodies] what it gives when asked. */
 class FakeDevConsoleBridge : DevConsoleBridge {
@@ -123,14 +124,20 @@ class FakeDevConsoleBridge : DevConsoleBridge {
         document: String,
         area: StorageArea,
         name: String,
-    ): CapturedText? = storedValues[name].takeIf { attached === session && document == this.document }
+    ): StoredValueRead =
+        when {
+            attached !== session -> StoredValueRead.NoAnswer
+            document != this.document -> StoredValueRead.Gone
+            else -> storedValues[name]?.let(StoredValueRead::Found) ?: StoredValueRead.Deleted
+        }
 
     override suspend fun changeStorage(
         session: EngineSession,
         document: String,
         change: StorageChange,
     ): StorageOutcome {
-        if (attached !== session || document != this.document) return StorageOutcome.Gone
+        if (attached !== session) return StorageOutcome.Unavailable
+        if (document != this.document) return StorageOutcome.Gone
         storageChanges += change
         storageOutcome?.let { return it }
         val entries = stored.getValue(change.area)

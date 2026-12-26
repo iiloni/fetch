@@ -55,6 +55,8 @@ import org.iloni.fetch.core.engine.EvalResult
 import org.iloni.fetch.core.engine.HttpHeader
 import org.iloni.fetch.core.engine.NetworkEntry
 import org.iloni.fetch.core.engine.StorageArea
+import org.iloni.fetch.core.engine.StorageOutcome
+import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredItem
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -865,6 +867,9 @@ class DevConsoleScreenTest {
         tap(DEV_CONSOLE_SAVE_TAG)
         settle()
         assertEquals(listOf(StoredItem("b", "x\u200By")), items)
+        compose.onNodeWithText("b").performClick()
+        settle()
+        assertEquals("as the page has it", "x\u200By", copied("Copy value"))
     }
 
     @Test
@@ -916,7 +921,7 @@ class DevConsoleScreenTest {
     @Test
     fun aPrivateTabsStorageIsMarkedSensitiveAndNotLearnt() {
         cookies += StoredCookie("id", "1", "example.com")
-        show()
+        show(INNER)
         load()
         compose.runOnIdle {
             controller.openTab("https://private.example/", isPrivate = true)
@@ -928,12 +933,42 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithText("id").performClick()
         settle()
-        copied("Copy value")
-        val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClipDescription!!
-        assertTrue(clip.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
         compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performClick()
         settle()
         assertFalse(compose.keyboardMayLearn())
+        copied("Copy value")
+        val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClipDescription!!
+        assertTrue(clip.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+    }
+
+    @Test
+    fun storageSaysSoWhenTheConsoleHasEnded() {
+        cookies += StoredCookie("id", "1", "example.com")
+        showStorage()
+        compose.runOnIdle { bridge.setEnabled(false) }
+        settle()
+        compose.onNodeWithText("id").assertIsDisplayed()
+        compose.runOnIdle { bridge.setEnabled(true) }
+        compose.onNodeWithText("Try again").performClick()
+        settle()
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+    }
+
+    @Test
+    fun whatIsLeftOutOrCouldNotBeClearedIsSaidWithoutAnyEntries() {
+        bridge.storageRead = StorageRead.Kept("document-1", "example.com", emptyList(), omitted = 1)
+        bridge.storageOutcome = StorageOutcome.Refused
+        showStorage()
+        compose.onNodeWithText("No cookies").assertDoesNotExist()
+        compose.onNodeWithText("Nothing that can be shown").assertIsDisplayed()
+        press("Dev console options")
+        compose.onNodeWithText("Clear").performClick()
+        settle()
+        tap(DEV_CONSOLE_CLEAR_TAG)
+        settle()
+        compose.onNodeWithText("The browser didn't accept this.").assertIsDisplayed()
+        press("Refresh")
+        compose.onNodeWithText("The browser didn't accept this.").assertDoesNotExist()
     }
 
     private companion object {

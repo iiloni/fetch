@@ -4,12 +4,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.SameSite
 import org.iloni.fetch.core.engine.StorageArea
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredEntry
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 
 /**
  * One entry of the [area] of the page [document], as the user is changing it: [original], or a new one. It holds what the
@@ -38,7 +38,15 @@ internal class StorageEditor(
     var expiry by mutableStateOf(firstExpiry)
     val isPartitioned: Boolean = cookie?.isPartitioned == true
 
-    var stored by mutableStateOf(if ((original as? StoredItem)?.isCut == true) StoredValue.Loading else StoredValue.Whole)
+    var stored by mutableStateOf(
+        if ((original as? StoredItem)?.isCut ==
+            true
+        ) {
+            StoredValue.Loading
+        } else {
+            StoredValue.Whole
+        },
+    )
         private set
 
     /** The value that the page has, all of it once it [is there][stored]. */
@@ -48,14 +56,17 @@ internal class StorageEditor(
     var isBusy by mutableStateOf(false)
         private set
 
-    /** Whether the page it is for is gone: nothing can be done to it from here. */
-    var isStale by mutableStateOf(false)
-        private set
+    /** Why nothing can be done to it from here any more: its page is gone, or the page has deleted it. */
+    private var end by mutableStateOf<StorageProblem?>(null)
+    val isStale: Boolean get() = end != null
+
+    /** Whether it can't be changed right now. What is typed while a save is under way would be lost with it. */
+    val isLocked: Boolean get() = isBusy || isStale
     private var failure by mutableStateOf<StorageProblem?>(null)
 
     /** Why it can't be saved as it is now, or was not. A new one is not found fault with before anything is typed. */
     val problem: StorageProblem?
-        get() = if (isStale) StorageProblem.Gone else failure ?: check().takeIf { it != StorageProblem.NoName || value != "" }
+        get() = end ?: failure ?: check().takeIf { it != StorageProblem.NoName || value != "" }
 
     private val isChanged: Boolean
         get() =
@@ -63,21 +74,40 @@ internal class StorageEditor(
                 (cookie != null && entry(now = 0) != cookie)
 
     val canSave: Boolean
-        get() = !isBusy && !isStale && stored == StoredValue.Whole && isChanged && check() == null
-    val canDelete: Boolean get() = original != null && !isBusy && !isStale
+        get() = !isLocked && stored == StoredValue.Whole && isChanged && check() == null
+    val canDelete: Boolean get() = original != null && !isLocked
 
-    /** All of the value has come, or null if it is no longer there. */
-    fun took(text: CapturedText?) {
+    /** Whether [value] is what the page has, or as much of it as is ever read. */
+    val canCopyValue: Boolean get() = stored == StoredValue.Whole || stored == StoredValue.Cut
+
+    /** What came of reading all of the value. */
+    fun took(read: StoredValueRead) {
         if (stored != StoredValue.Loading) return
-        if (text == null) {
-            failure = StorageProblem.Gone
-            isStale = true
-            stored = StoredValue.Cut
-            return
+        stored = StoredValue.Unread
+        when (read) {
+            is StoredValueRead.Found -> {
+                value = read.text.text
+                firstValue = value
+                stored = if (read.text.isCut) StoredValue.Cut else StoredValue.Whole
+            }
+
+            StoredValueRead.Deleted -> {
+                end = end ?: StorageProblem.Deleted
+            }
+
+            StoredValueRead.Gone -> {
+                pageHasGone()
+            }
+
+            StoredValueRead.NoAnswer -> {
+                Unit
+            }
         }
-        value = text.text
-        firstValue = text.text
-        stored = if (text.isCut) StoredValue.Cut else StoredValue.Whole
+    }
+
+    /** Asks for the value again, which did not come. */
+    fun readAgain() {
+        if (stored == StoredValue.Unread && !isLocked) stored = StoredValue.Loading
     }
 
     fun begin() {
@@ -87,17 +117,23 @@ internal class StorageEditor(
 
     fun failed(problem: StorageProblem) {
         isBusy = false
-        if (problem == StorageProblem.Gone) isStale = true else failure = problem
+        if (problem == StorageProblem.Gone) end = problem else failure = problem
     }
 
-    /** What was wrong may no longer be. */
+    /** Makes a [change] of the user's, which may mend what was wrong. */
+    inline fun edit(change: StorageEditor.() -> Unit) {
+        if (isLocked) return
+        forgetFailure()
+        change()
+    }
+
     fun forgetFailure() {
         failure = null
     }
 
     fun pageHasGone() {
         isBusy = false
-        isStale = true
+        end = StorageProblem.Gone
     }
 
     /** What is to be saved. */
@@ -127,15 +163,25 @@ internal class StorageEditor(
         return when {
             // The page may have one without a name, but hardly anybody means to add one.
             entry.name.isEmpty() && original?.name != "" -> StorageProblem.NoName
-            entry.name.length > MAX_NAME || entry.value.length > MAX_VALUE -> StorageProblem.TooLong
+
+            (!isCookie && entry.name.length > MAX_NAME) || entry.value.length > MAX_VALUE -> StorageProblem.TooLong
+
             entry !is StoredCookie -> null
+
             entry.name.any { it in "=;" || it.isControl() } -> StorageProblem.BadName
+
             entry.value.any { it == ';' || it.isControl() } -> StorageProblem.BadValue
+
             host != entry.domain && !host.endsWith(".${entry.domain}") -> StorageProblem.BadDomain
+
             entry.domain.isEmpty() -> StorageProblem.BadDomain
+
             !entry.path.startsWith("/") || entry.path.any { it == ';' || it.isControl() } -> StorageProblem.BadPath
+
             entry.sameSite == SameSite.None && !entry.isSecure -> StorageProblem.NeedsSecure
+
             entry.isPartitioned && !entry.isSecure -> StorageProblem.NeedsSecure
+
             else -> null
         }
     }
@@ -143,7 +189,7 @@ internal class StorageEditor(
     private fun Char.isControl() = this < ' ' || this == '\u007F'
 
     private companion object {
-        /** One with a longer name would not be in the list. */
+        /** An item with a longer name would not be in the list. Of cookies the engine says itself what is too long. */
         const val MAX_NAME = 1024
         const val MAX_VALUE = 64 * 1024
     }

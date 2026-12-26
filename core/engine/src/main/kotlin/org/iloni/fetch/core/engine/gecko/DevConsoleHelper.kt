@@ -24,6 +24,7 @@ import org.iloni.fetch.core.engine.StorageArea
 import org.iloni.fetch.core.engine.StorageChange
 import org.iloni.fetch.core.engine.StorageOutcome
 import org.iloni.fetch.core.engine.StorageRead
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.iloni.fetch.core.engine.gecko.StorageMessages.word
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
@@ -228,18 +229,19 @@ internal class DevConsoleHelper(
         document: String,
         area: StorageArea,
         name: String,
-    ): CapturedText? = readStoredValue(session.gecko, document, area, name)
+    ): StoredValueRead = readStoredValue(session.gecko, document, area, name)
 
     suspend fun readStoredValue(
         session: GeckoSession,
         document: String,
         area: StorageArea,
         name: String,
-    ): CapturedText? {
-        if (!isAttachedTo(session)) return null
-        return StorageMessages.value(
-            askStorage("value", area) { put("document", document).put("name", name) }.getOrNull(),
-        )
+    ): StoredValueRead {
+        if (!isAttachedTo(session)) return StoredValueRead.NoAnswer
+        val answer = askStorage("value", area) { put("document", document).put("name", name) }
+        // Questions still open as an attachment ends come to nothing too, with the page still there.
+        if (answer.isFailure || !isAttachedTo(session)) return StoredValueRead.NoAnswer
+        return StorageMessages.value(answer.getOrNull())
     }
 
     override suspend fun changeStorage(
@@ -253,7 +255,7 @@ internal class DevConsoleHelper(
         document: String,
         change: StorageChange,
     ): StorageOutcome {
-        if (!isAttachedTo(session)) return StorageOutcome.Gone
+        if (!isAttachedTo(session)) return StorageOutcome.Unavailable
         val answer =
             askStorage("change", change.area) {
                 put("document", document).put("change", StorageMessages.change(change))

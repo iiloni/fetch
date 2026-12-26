@@ -39,7 +39,8 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `StorageState` is one area of the page's storage as it was when last read. Nobody tells when it changes, so `StorageTab` has it read (`readStorage`) as it comes into sight, once the page has
   loaded and after each change. `turn` goes up with every page and area, and what was read for an earlier one is dropped.
 - `StorageEditor` is the open entry, on screen `StorageEntry`. **It holds the page's own text, never `visibleText`'s**, which would be saved with its marks. It names the `document` it was read from and
-  outlives it: what was typed can then be copied but not saved. A value that did not come whole cannot be saved either.
+  outlives it: what was typed can then be copied but not saved. A value that did not come whole cannot be saved either, and one that
+  did not come at all can be asked for again (`StoredValue`). Nothing can be typed while a save is under way (`edit`).
 
 ## From the app's side
 

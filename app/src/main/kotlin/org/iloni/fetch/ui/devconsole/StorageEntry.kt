@@ -61,8 +61,7 @@ internal fun ColumnScope.StorageEntry(
     editor: StorageEditor,
     page: DevConsolePage,
 ) {
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(editor) { if (editor.stored == StoredValue.Loading) state.readStored(editor) }
+    LaunchedEffect(editor, editor.stored) { if (editor.stored == StoredValue.Loading) state.readStored(editor) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -98,6 +97,40 @@ internal fun ColumnScope.StorageEntry(
                 )
             }
         }
+    }
+    DevConsoleGround {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
+        ) {
+            NameAndValue(editor)
+            if (editor.isCookie) CookieAttributes(editor)
+        }
+    }
+}
+
+/** Saves what [StorageEntry] shows, or says why it can't be. */
+@Composable
+internal fun StorageEntryFoot(
+    state: DevConsoleState,
+    editor: StorageEditor,
+    modifier: Modifier = Modifier,
+) {
+    val focusManager = LocalFocusManager.current
+    Row(
+        modifier.fillMaxWidth().padding(start = FetchTheme.spacing.lg, end = FetchTheme.spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            editor.problem?.let { storageProblem(it, editor.host) }.orEmpty(),
+            style = FetchTheme.typography.caption,
+            color = FetchTheme.colors.destructive,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
         PromptAction(
             text = stringResource(R.string.devconsole_storage_save),
             onClick = {
@@ -109,27 +142,6 @@ internal fun ColumnScope.StorageEntry(
             modifier = Modifier.testTag(DEV_CONSOLE_SAVE_TAG),
         )
     }
-    DevConsoleGround {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
-        ) {
-            // First, where it is seen whatever is being typed and however low the window is.
-            editor.problem?.let {
-                Text(
-                    storageProblem(it, editor.host),
-                    style = FetchTheme.typography.caption,
-                    color = FetchTheme.colors.destructive,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            NameAndValue(editor)
-            if (editor.isCookie) CookieAttributes(editor)
-        }
-    }
 }
 
 @Composable
@@ -140,53 +152,50 @@ private fun copyItems(
     val context = LocalContext.current
     val haptics = FetchTheme.haptics
 
+    // As the page has it, to be used elsewhere as it is. What is hidden in it is written out below its field.
     fun copy(text: String) {
         haptics.confirm()
-        copyConsoleText(context, visibleText(text), isPrivate)
+        copyConsoleText(context, text, isPrivate)
     }
     return listOf(
         MenuItem(
             stringResource(R.string.devconsole_copy_value),
             null,
             { copy(editor.value) },
-            enabled = editor.stored != StoredValue.Loading,
+            enabled = editor.canCopyValue,
         ),
         MenuItem(stringResource(R.string.devconsole_copy_name), null, { copy(editor.name) }),
     )
 }
 
-/** What the user does to the [editor] may mend what was wrong. */
-private inline fun StorageEditor.edit(change: StorageEditor.() -> Unit) {
-    forgetFailure()
-    change()
-}
-
 @Composable
-private fun NameAndValue(editor: StorageEditor) {
+private fun ColumnScope.NameAndValue(editor: StorageEditor) {
     StorageField(
         name = if (editor.isCookie) R.string.devconsole_storage_name else R.string.devconsole_storage_key,
         text = editor.name,
         onChange = { editor.edit { name = it } },
-        isReadOnly = editor.isStale,
+        isReadOnly = editor.isLocked,
         tag = DEV_CONSOLE_NAME_TAG,
     )
-    if (editor.stored == StoredValue.Cut && !editor.isStale) {
-        StorageCaption(stringResource(R.string.devconsole_storage_value_cut))
+    if (editor.stored == StoredValue.Cut) StorageCaption(stringResource(R.string.devconsole_storage_value_cut))
+    if (editor.stored == StoredValue.Unread) {
+        StorageCaption(stringResource(R.string.devconsole_storage_value_unread))
+        if (!editor.isStale) DevConsoleTextButton(stringResource(R.string.devconsole_retry), editor::readAgain)
     }
     StorageField(
         name = R.string.devconsole_storage_value,
         text = editor.value,
         // A cookie has no lines, and one pasted with its line's end is meant without.
         onChange = { editor.edit { value = if (isCookie) it.filterNot { char -> char in "\r\n" } else it } },
-        isReadOnly = editor.isStale || editor.stored != StoredValue.Whole,
+        isReadOnly = editor.isLocked || editor.stored != StoredValue.Whole,
         tag = DEV_CONSOLE_VALUE_TAG,
         isSingleLine = false,
     )
 }
 
 @Composable
-private fun CookieAttributes(editor: StorageEditor) {
-    val isReadOnly = editor.isStale
+private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
+    val isReadOnly = editor.isLocked
     StorageField(
         name = R.string.devconsole_storage_domain,
         text = editor.domain,
@@ -224,8 +233,10 @@ private fun CookieAttributes(editor: StorageEditor) {
             )
         }
     }
-    StorageSwitch(R.string.devconsole_storage_secure, editor.isSecure) { editor.edit { isSecure = it } }
-    StorageSwitch(R.string.devconsole_storage_http_only, editor.isHttpOnly) { editor.edit { isHttpOnly = it } }
+    StorageSwitch(R.string.devconsole_storage_secure, editor.isSecure, !isReadOnly) { editor.edit { isSecure = it } }
+    StorageSwitch(R.string.devconsole_storage_http_only, editor.isHttpOnly, !isReadOnly) {
+        editor.edit { isHttpOnly = it }
+    }
     if (editor.isPartitioned) StorageCaption(stringResource(R.string.devconsole_storage_partitioned_detail))
 }
 
@@ -316,6 +327,7 @@ private fun StorageChoice(
 private fun StorageSwitch(
     @StringRes name: Int,
     isOn: Boolean,
+    isEnabled: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
     val colors = FetchTheme.colors
@@ -323,7 +335,7 @@ private fun StorageSwitch(
         Modifier
             .fillMaxWidth()
             .heightIn(min = FetchTheme.spacing.touchTarget)
-            .toggleable(value = isOn, role = Role.Switch, onValueChange = onChange),
+            .toggleable(value = isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -367,6 +379,8 @@ internal fun storageProblem(
         StorageProblem.Refused -> stringResource(R.string.devconsole_storage_problem_refused)
         StorageProblem.Full -> stringResource(R.string.devconsole_storage_problem_full)
         StorageProblem.Gone -> stringResource(R.string.devconsole_storage_problem_gone)
+        StorageProblem.Deleted -> stringResource(R.string.devconsole_storage_problem_deleted)
+        StorageProblem.Unavailable -> stringResource(R.string.devconsole_storage_problem_unavailable)
         StorageProblem.TooBusy -> stringResource(R.string.devconsole_storage_problem_busy)
         StorageProblem.Unknown -> stringResource(R.string.devconsole_storage_problem_unknown)
     }

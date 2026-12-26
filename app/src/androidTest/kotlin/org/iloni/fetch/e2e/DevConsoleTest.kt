@@ -30,6 +30,7 @@ import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredEntry
 import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -315,7 +316,12 @@ class DevConsoleTest {
     @Test
     fun cookiesAreChangedOneAtATimeAndKeepWhatElseTheyHave() {
         // The same host has some inside another site too, which are not this page's.
-        val embedded = cookiePage("/embedded", "embedded=1; Secure; SameSite=None", "both=1; Secure; SameSite=None; Partitioned")
+        val embedded =
+            cookiePage(
+                "/embedded",
+                "embedded=1; Secure; SameSite=None",
+                "both=1; Secure; SameSite=None; Partitioned",
+            )
         val around = cookiePage("/around", body = "<iframe src='$embedded'></iframe>")
         fetch.open(around.replace("localhost", "127.0.0.1"))
         fetch.await("the frame has its cookies") { site.requestsFor("/embedded").isNotEmpty() }
@@ -349,7 +355,10 @@ class DevConsoleTest {
         assertEquals("script=1; id=root".split("; ").toSet(), watching.value("document.cookie").split("; ").toSet())
 
         // The engine's own way of removing one takes the first of that name, which is the other.
-        assertEquals(StorageOutcome.Done, watching.change(StorageChange.Delete(StorageArea.Cookies, watching.cookie("id"))))
+        assertEquals(
+            StorageOutcome.Done,
+            watching.change(StorageChange.Delete(StorageArea.Cookies, watching.cookie("id"))),
+        )
         assertEquals("deep", watching.cookie("id", "/deep").value)
         val script = watching.cookie("script")
         assertEquals(StorageOutcome.Exists, watching.replace(script, script.copy(name = "session")))
@@ -394,7 +403,11 @@ class DevConsoleTest {
         assertEquals(listOf("who=regular"), open.kept().entries.map { "${it.name}=${it.value}" })
         assertEquals(StorageOutcome.Done, open.replace(open.cookie("who"), open.cookie("who").copy(value = "changed")))
         assertEquals(StorageOutcome.Done, open.change(StorageChange.Clear(StorageArea.Cookies)))
-        assertEquals("no more for the private one", StorageRead.Unavailable, onMain { console.readStorage(hidden.session, StorageArea.Cookies) })
+        assertEquals(
+            "no more for the private one",
+            StorageRead.Unavailable,
+            onMain { console.readStorage(hidden.session, StorageArea.Cookies) },
+        )
         assertEquals(setOf("who=edited", "new=1"), watch(hidden.session).sentTo("/ask/again"))
     }
 
@@ -403,8 +416,9 @@ class DevConsoleTest {
         // It would have the console believe other things, and has items called as the methods are.
         fetch.open(
             strictPage(
-                "if (!localStorage.length) { localStorage.setItem('getItem', 'a'); localStorage.setItem('long', 'x'.repeat(70000));" +
-                    "sessionStorage.setItem('step', '1') } Storage.prototype.getItem = Storage.prototype.key = () => 'LIE';",
+                "if (!localStorage.length) { localStorage.setItem('getItem', 'a');" +
+                    "localStorage.setItem('long', 'x'.repeat(70000)); sessionStorage.setItem('step', '1') }" +
+                    "Storage.prototype.getItem = Storage.prototype.key = () => 'LIE';",
             ),
         )
         val watching = watch()
@@ -415,16 +429,27 @@ class DevConsoleTest {
         )
         assertEquals(listOf(StoredItem("step", "1")), watching.kept(StorageArea.Session).entries)
         val long = onMain { console.readStoredValue(watching.session, local.document, StorageArea.Local, "long") }
-        assertEquals(CapturedText("x".repeat(64 * 1024), isCut = true), long)
+        assertEquals(StoredValueRead.Found(CapturedText("x".repeat(64 * 1024), isCut = true)), long)
+        val none = onMain { console.readStoredValue(watching.session, local.document, StorageArea.Local, "none") }
+        assertEquals(StoredValueRead.Deleted, none)
 
         val put = StorageChange.Put(StorageArea.Local, StoredItem("length", "7"), StoredItem("getItem", "a"))
         assertEquals(StorageOutcome.Done, watching.change(put))
-        assertEquals(listOf("length" to "7"), watching.kept(StorageArea.Local).entries.map { it.name to it.value }.take(1))
+        assertEquals(
+            listOf("length" to "7"),
+            watching.kept(StorageArea.Local).entries.map { it.name to it.value }.take(1),
+        )
         val big = StorageChange.Put(StorageArea.Local, StoredItem("big", "x".repeat(6_000_000)))
         assertEquals(StorageOutcome.Full, watching.change(big))
 
         reload(watching)
-        assertEquals("the same address, but another page", StorageOutcome.Gone, watching.change(StorageChange.Clear(StorageArea.Local), local.document))
+        val gone = onMain { console.readStoredValue(watching.session, local.document, StorageArea.Local, "long") }
+        assertEquals(StoredValueRead.Gone, gone)
+        assertEquals(
+            "the same address, but another page",
+            StorageOutcome.Gone,
+            watching.change(StorageChange.Clear(StorageArea.Local), local.document),
+        )
         assertEquals(StorageOutcome.Gone, watching.change(StorageChange.Clear(StorageArea.Cookies), local.document))
         assertEquals(listOf("length", "long"), watching.kept(StorageArea.Local).entries.map { it.name })
         assertEquals(StorageOutcome.Done, watching.change(StorageChange.Clear(StorageArea.Local)))
