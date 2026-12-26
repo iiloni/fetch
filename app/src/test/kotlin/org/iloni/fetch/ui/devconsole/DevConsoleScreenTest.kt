@@ -921,7 +921,7 @@ class DevConsoleScreenTest {
     @Test
     fun aPrivateTabsStorageIsMarkedSensitiveAndNotLearnt() {
         cookies += StoredCookie("id", "1", "example.com")
-        show(INNER)
+        show()
         load()
         compose.runOnIdle {
             controller.openTab("https://private.example/", isPrivate = true)
@@ -933,6 +933,8 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithText("id").performClick()
         settle()
+        // An entry opens at its top, however low the window.
+        compose.onNodeWithTag(DEV_CONSOLE_NAME_TAG).assertIsDisplayed()
         compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performClick()
         settle()
         assertFalse(compose.keyboardMayLearn())

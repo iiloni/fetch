@@ -121,7 +121,9 @@ internal fun StorageEntryFoot(
 ) {
     val focusManager = LocalFocusManager.current
     Row(
-        modifier.fillMaxWidth().padding(start = FetchTheme.spacing.lg, end = FetchTheme.spacing.sm),
+        modifier
+            .fillMaxWidth()
+            .padding(start = FetchTheme.spacing.lg, top = FetchTheme.spacing.xs, end = FetchTheme.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -214,7 +216,12 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
     StorageChoice(R.string.devconsole_storage_expires) {
         val choices = listOf(CookieExpiry.Session, editor.firstExpiry) + EXPIRY_DAYS.map(CookieExpiry::In)
         for (expiry in choices.distinct()) {
-            DevConsoleChip(expiry.label(), editor.expiry == expiry, { editor.edit { this.expiry = expiry } })
+            DevConsoleChip(
+                expiry.label(),
+                editor.expiry == expiry,
+                { editor.edit { this.expiry = expiry } },
+                comesIntoView = false,
+            )
         }
     }
     StorageChoice(R.string.devconsole_storage_same_site) {
@@ -230,6 +237,7 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
                 stringResource(name),
                 editor.sameSite == sameSite,
                 { editor.edit { this.sameSite = sameSite } },
+                comesIntoView = false,
             )
         }
     }

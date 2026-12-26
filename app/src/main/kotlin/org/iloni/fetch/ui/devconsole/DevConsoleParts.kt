@@ -140,17 +140,21 @@ internal fun DevConsoleChips(
     )
 }
 
-/** One of several to choose from, with how many it would show if there are any. */
+/**
+ * One of several to choose from, with how many it would show if there are any. While selected it [comesIntoView], also by
+ * scrolling whatever its row is in: not for a row further down a form, which would open there.
+ */
 @Composable
 internal fun DevConsoleChip(
     label: String,
     isSelected: Boolean,
     onSelect: () -> Unit,
     count: Int = 0,
+    comesIntoView: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val intoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(isSelected) { if (isSelected) intoView.bringIntoView() }
+    LaunchedEffect(isSelected) { if (isSelected && comesIntoView) intoView.bringIntoView() }
     Box(
         Modifier
             .bringIntoViewRequester(intoView)
