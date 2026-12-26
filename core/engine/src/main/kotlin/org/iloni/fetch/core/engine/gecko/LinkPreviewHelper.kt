@@ -16,8 +16,10 @@ import org.mozilla.geckoview.WebExtension
  * tap is the only safe place to tell.
  *
  * Every page connects to its session over a port, and is told which links to hand over: none, unless the
- * session [offers][setOffered] previews. The helper is installed only while previews are on; pages open by
- * then take part at once. Methods run on the main thread.
+ * session [offers][setOffered] previews. A preview's own session [keeps][setKeepsTabLinks] the links for a new
+ * tab, and those are told from windows the page may stay in touch with by the same means. The helper is installed only
+ * while previews are on, or from the first preview on for as long as the app runs, as it would be too late for a tap
+ * once one is open. Pages open by then take part at once. Methods run on the main thread.
  */
 internal class LinkPreviewHelper(
     private val extension: Extension,
@@ -45,6 +47,10 @@ internal class LinkPreviewHelper(
     /** Null until known: Gecko keeps extensions, so one can be left by a run that ended before removing it. */
     private var isInstalled: Boolean? = null
     private var isChanging = false
+
+    /** A session has had links to [keep][setKeepsTabLinks], as the next preview will. */
+    private var hasKept = false
+    private val isNeeded: Boolean get() = hasKept || wanted != LinkPreviews.Off
     private val pages = mutableMapOf<GeckoSession, SessionPages>()
 
     /** Which links to hand over, in every session that offers previews, at once. */
@@ -75,13 +81,28 @@ internal class LinkPreviewHelper(
         pages.tell()
     }
 
+    /** Whether [session] is handed the links for a new tab, and only those, whichever are previewed elsewhere. */
+    fun setKeepsTabLinks(
+        session: GeckoSession,
+        keeps: Boolean,
+    ) {
+        val pages = pages[session] ?: return
+        if (pages.keepsTabLinks == keeps) return
+        pages.keepsTabLinks = keeps
+        pages.tell()
+        if (keeps) {
+            hasKept = true
+            settle()
+        }
+    }
+
     fun detach(session: GeckoSession) {
         if (pages.remove(session) != null && isInstalled == true) extension.listen(session, null)
     }
 
     /** Installs the helper or removes it, one after the other however quickly the setting changes. */
     private fun settle() {
-        val needed = wanted != LinkPreviews.Off
+        val needed = isNeeded
         if (isChanging || needed == isInstalled) return
         isChanging = true
         if (needed) {
@@ -97,7 +118,7 @@ internal class LinkPreviewHelper(
             extension.find { found ->
                 isChanging = false
                 // Wanted by now, it is installed as ever, which also brings it up to date.
-                isInstalled = found && wanted == LinkPreviews.Off
+                isInstalled = found && !isNeeded
                 settle()
             }
         } else {
@@ -116,7 +137,16 @@ internal class LinkPreviewHelper(
     ) : WebExtension.MessageDelegate,
         WebExtension.PortDelegate {
         var isOffered = false
+        var keepsTabLinks = false
         private val ports = mutableSetOf<WebExtension.Port>()
+
+        private val links: String
+            get() =
+                when {
+                    keepsTabLinks -> TAB_LINKS
+                    isOffered -> wanted.wire
+                    else -> LinkPreviews.Off.wire
+                }
 
         override fun onConnect(port: WebExtension.Port) {
             port.setDelegate(this)
@@ -132,7 +162,7 @@ internal class LinkPreviewHelper(
             message: Any,
             port: WebExtension.Port,
         ) {
-            if (port in ports && isOffered && wanted != LinkPreviews.Off) reportedTap(message)?.let(onTap)
+            if (port in ports && links != LinkPreviews.Off.wire) reportedTap(message)?.let(onTap)
         }
 
         fun tell() = ports.forEach(::tell)
@@ -140,7 +170,7 @@ internal class LinkPreviewHelper(
         fun forget() = ports.clear()
 
         private fun tell(port: WebExtension.Port) {
-            port.postMessage(JSONObject().put("links", (if (isOffered) wanted else LinkPreviews.Off).wire))
+            port.postMessage(JSONObject().put("links", links))
         }
     }
 
@@ -201,6 +231,9 @@ internal class LinkPreviewHelper(
         const val LOCATION = "resource://android/assets/extensions/linkpreviews/"
         const val NATIVE_APP = "org.iloni.fetch.linkpreviews"
         private const val LOG_TAG = "FetchLinkPreviews"
+
+        /** What links.js calls the links for a new tab. */
+        const val TAB_LINKS = "tabs"
 
         /** What links.js calls each. */
         val LinkPreviews.wire: String

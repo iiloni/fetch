@@ -2,8 +2,10 @@ package org.iloni.fetch.e2e
 
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,6 +60,38 @@ class SignInWindowTest {
             signIn()
             assertReturned()
         }
+    }
+
+    /** The preview becomes a tab as its page opens the window, so that there still is a page to tell. */
+    @Test
+    fun aSignInFromAPreviewReturnsToItsPage() {
+        val ways =
+            listOf(
+                "window.open('$start', 'sign-in', 'width=500,height=600')",
+                "const w = window.open(''); setTimeout(() => w.location = '$start', 1000)",
+            )
+        for (way in ways) {
+            page(way)
+            val under = site.page("/under", "Under", PREVIEWED, STYLE)
+            fetch.open(under)
+            signInFromPreview()
+            fetch.goBack()
+            fetch.awaitPage(under)
+        }
+    }
+
+    @Test
+    fun aSignInFromAPrivatePreviewStaysPrivate() {
+        page("window.open('$start')")
+        fetch.open(site.page("/regular", "Regular", "Regular"))
+        fetch.openPrivateTab()
+        fetch.goTo(site, site.page("/under", "Under", PREVIEWED, STYLE))
+        signInFromPreview()
+        assertTrue(fetch.page.isPrivate)
+        assertTrue(
+            browser.tabs.value.normalTabs
+                .none { it.url == here },
+        )
     }
 
     /** Nobody would see it, and the page waits for the answer. */
@@ -173,6 +207,30 @@ class SignInWindowTest {
         fetch.tapPage(0.5f, 0.3f)
     }
 
+    /** Previews the page that signs in, a link in the one showing, and signs in there. */
+    private fun signInFromPreview() {
+        val under = browser.tabs.value.activeTabId
+        val before = tabs.size
+        val asked = site.requestsFor("/").size
+        fetch.holdPage(0.5f, 0.3f, fetch.labelled(R.string.link_peek))
+        fetch.tap(fetch.labelled(R.string.link_peek))
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        val previewed = checkNotNull(browser.peek.value).session
+        fetch.await("the preview's page is there") {
+            previewed.state.value.title == "Signed out" && previewed.surfacePainted.value
+        }
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(account)
+        assertNull(browser.peek.value)
+        assertEquals("the preview's page and the sign-in are tabs", before + 2, tabs.size)
+        opener = checkNotNull(browser.tabs.value.activeTab).parentId
+        assertEquals(under, tabs.single { it.id == opener }.parentId)
+        fetch.tapPage(0.5f, 0.3f)
+        assertReturned()
+        assertSame("the very page that was previewed", previewed, fetch.session)
+        assertEquals("nothing loads again", asked + 1, site.requestsFor("/").size)
+    }
+
     private fun assertReturned() {
         fetch.await("the page is back") { browser.tabs.value.activeTabId == opener }
         fetch.await("the page has heard who it is") { fetch.page.title == "Hello ada" }
@@ -194,6 +252,7 @@ class SignInWindowTest {
 
     private companion object {
         val GREEN = Color.rgb(0, 0xAA, 0)
+        const val PREVIEWED = "<a class='all' href='/'>Previewed</a>"
         const val STYLE =
             ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD; font-size: 32px }"
     }

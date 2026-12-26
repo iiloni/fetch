@@ -9,6 +9,11 @@
 // The app says which links to preview, for each page and at any time. Until it has, and once it is
 // gone, links work as ever. It treats what this sends as the page's word, not as trusted input.
 //
+// In a preview itself the app asks for "tabs": the links for a new tab, which open in the preview. A window
+// that the page may stay in touch with is no such link, and GeckoView does not say which of the two it is
+// asked for. So whatever this leaves alone there is taken for such a window. Only then do frames take part, and only
+// the page's own: what follows a link here leads the whole preview on, which a frame may not be allowed to.
+//
 // Bump the manifest's version with any change in this directory, or installed copies stay.
 (() => {
   const APP = "org.iloni.fetch.linkpreviews";
@@ -16,6 +21,11 @@
   /** Controls that keep a tap to themselves although a link is around them. */
   const CONTROLS = "button, input, select, textarea, label, summary, audio, video";
   const HERE = ["", "_self", "_top", "_parent"];
+
+  const isFrame = window !== window.top;
+  if (isFrame && !isPagesOwn()) {
+    return;
+  }
 
   let port = null;
   let links = "off";
@@ -62,6 +72,23 @@
     return host === site || host.endsWith(`.${site}`);
   }
 
+  /**
+   * Whether this frame is of the page's origin, as are those around it, with no sandbox to keep it from opening windows.
+   * One of another site's cannot tell whether it has one: that is the engine's to say.
+   */
+  function isPagesOwn() {
+    try {
+      for (let view = window; view !== view.top; view = view.parent) {
+        if (view.parent.origin !== window.origin || view.frameElement.hasAttribute("sandbox")) {
+          return false;
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** All of `link`, or where the tap was if it has no box of its own, as with `display: contents` and image maps. */
   function placeOf(link, { clientX, clientY }) {
     const box = link.getBoundingClientRect();
@@ -72,6 +99,7 @@
 
   /** What to tell the app of `link`, or null to leave it to the engine. */
   function previewOf(link, event) {
+    const inPreview = links === "tabs";
     if (link.hasAttribute("download")) {
       return null;
     }
@@ -80,19 +108,26 @@
       return null;
     }
     // Within the document, or the document over again.
-    if (url.href.split("#")[0] === location.href.split("#")[0]) {
+    if (!inPreview && url.href.split("#")[0] === location.href.split("#")[0]) {
       return null;
     }
     // A link with a policy of its own is only sure to be kept to by saying nothing. Without its page the load is
     // no longer one within the site, whose strictest cookies would stay behind: there the engine follows it.
-    const referrer = !link.relList.contains("noreferrer") && !link.hasAttribute("referrerpolicy");
-    if ((links === "other" || !referrer) && isSameSite(url.hostname)) {
+    let referrer = !link.relList.contains("noreferrer") && !link.hasAttribute("referrerpolicy");
+    if (inPreview) {
+      // The engine would open a window instead, so here such a link says where it was rather than lose them.
+      referrer ||= isSameSite(url.hostname);
+    } else if ((links === "other" || !referrer) && isSameSite(url.hostname)) {
       return null;
     }
     const base = document.querySelector("base[target]");
     const target = (link.hasAttribute("target") ? link.target : (base?.target ?? "")).toLowerCase();
     // A window by name is one the page goes on with, as is one that can reach back to it.
     if ((target !== "_blank" && !HERE.includes(target)) || link.relList.contains("opener")) {
+      return null;
+    }
+    // The engine follows any other in its place.
+    if (inPreview && target !== "_blank") {
       return null;
     }
     const view = window.visualViewport;
@@ -116,7 +151,7 @@
   }
 
   function onTap(event) {
-    if (event.defaultPrevented || !port || links === "off") {
+    if (event.defaultPrevented || !port || links === "off" || (isFrame && links !== "tabs")) {
       return;
     }
     const link = tappedLink(event);

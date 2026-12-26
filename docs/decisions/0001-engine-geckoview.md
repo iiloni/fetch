@@ -115,8 +115,8 @@ the method nor what caused it: a form, a script and a link with a finger on it l
 lost once its load is refused. So another small extension (`assets/extensions/linkpreviews`) listens in the page
 itself, after the page's own handlers, for a trusted tap on a web link. It holds back only that, and tells
 the app the address, where the link is, and whether it asked for a new tab or no referrer. It can see every page,
-but is installed only while the setting is on, reads nothing but the tapped link, and passes nothing on
-from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
+but is installed only while the setting is on, or from the first preview on until Fetch ends (below), reads nothing but the
+tapped link, and passes nothing on from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
 then loads with the page's session as its referrer (`Loader.referrer`), so the site is told, and its cookies are
 sent, as if the link had been followed. A link that keeps its page to itself (`noreferrer`, or a policy of its own)
 cannot load that way, and a load without any referrer counts as the user's own, which would give a page's link the
@@ -158,7 +158,7 @@ gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one 
   makes it a tab, just as if it had been opened there, an app's link goes to the app, and any other document is refused and the
   window closed. So no page can put up a document of its own making without an address, and one that goes nowhere closes unseen.
 - **From the page's session** (`EngineSession.loadLink`), for what Fetch opens itself: held links and images, links for a new
-  window in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
+  tab in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
   policy from whatever that session shows by then, so the controller first checks that it is still the link's page
   (`LinkSource`), or, for a link within a site, another page of the same origin. Failing that, or for a link in another site's frame
   (told by `triggerUri`, or a held link's `baseUri`), it loads with a referrer that is no website, as above.
@@ -167,6 +167,26 @@ GeckoView 162 does not say that a link is `noreferrer`: not in `LoadRequest`, wh
 `ContextElement`. On the second way the site may therefore learn the page's origin, as the page's own policy has it, from
 a link that meant to hide it. A held link's `baseUri` is the frame's word, which a `<base>` can change. Saved tabs do
 not record whose address they have, so one restored without an engine state loads as no website's.
+
+**A preview becomes a tab when its page opens a window it may stay in touch with.** The window can only answer a page that is still there, so
+loading it in the preview, over the page, loses a sign-in. As a tab the page stays, session and all, and the window is one like any other's:
+it closes, is kept open and is suspended by the rules below. A second window over the preview would have needed all of that again for
+a page that is no tab. The preview's page is always a tab of its own, never put in the place of the page under it, which the user has not left.
+
+Ordinary links for a new tab should not do that, but GeckoView asks the same about both (`TARGET_WINDOW_NEW`), and drops the flag that says
+whether the window has an opener. The page knows: a plain `target="_blank"` link has none by the web's own rules. So in a preview the
+extension above holds back just those, in the page's own frames too, after the page's own handlers, and Fetch loads them in place. What is left to the
+engine is a window. That errs on the side of a tab, which costs the user a tap where the other mistake costs the sign-in:
+
+- `window.open` with `noopener`, and a form for a new window, count as windows, though nothing can come back from them.
+- So does a link whose tap the page keeps from the extension (`stopPropagation`), one in another site's frame, and one
+  tapped before the extension is there. It is installed with the first preview, and stays, as installing it takes a moment.
+- Another site's frame cannot tell whether its page has it sandboxed. Followed by Fetch, its link would lead the whole preview on even where the
+  frame may open nothing, so only the engine decides on it.
+- A window for an address that an app owns, and that is not known for a sign-in (`SignIn`), still loads in place, as all links to apps do in a
+  preview.
+
+Gecko only lets a page open a window at the user's touch, in a preview as in a tab.
 
 **Whether a page may close its tab is Fetch's to say.** GeckoView only passes `window.close()` on
 (`onCloseRequest`). Gecko lets it through from a window that a script opened, but also from any with a single document in

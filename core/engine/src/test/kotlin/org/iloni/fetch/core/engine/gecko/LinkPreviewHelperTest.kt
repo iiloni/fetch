@@ -155,6 +155,41 @@ class LinkPreviewHelperTest {
     }
 
     @Test
+    fun aPreviewKeepsLinksForANewTabWhateverIsPreviewed() {
+        helper.attach(session) { taps += it }
+        helper.set(LinkPreviews.Off)
+        extension.found(false)
+        helper.setKeepsTabLinks(session, true)
+        extension.installed()
+        val page = page()
+        helper.set(LinkPreviews.All)
+        assertEquals(listOf("tabs", "tabs"), page.told)
+        page.page.onPortMessage(tap(), page)
+        assertEquals(LINK, taps.single().url)
+
+        // Kept as a tab, it goes by the setting.
+        helper.setOffered(session, true)
+        helper.setKeepsTabLinks(session, false)
+        assertEquals("all", page.told.last())
+        helper.set(LinkPreviews.Off)
+        assertEquals("off", page.told.last())
+        page.page.onPortMessage(tap(), page)
+        assertEquals(1, taps.size)
+        assertEquals("it stays for the next one", listOf("find", "install"), extension.asked)
+    }
+
+    @Test
+    fun aPreviewOpenedWhileOneIsLookedForKeepsIt() {
+        helper.attach(session) { taps += it }
+        helper.set(LinkPreviews.Off)
+        helper.setKeepsTabLinks(session, true)
+        extension.found(true)
+        assertEquals("brought up to date, never removed", listOf("find", "install"), extension.asked)
+        extension.installed()
+        assertEquals(listOf("tabs"), page().told)
+    }
+
+    @Test
     fun aQuickChangeOfMindEndsWhereItShould() {
         attach()
         helper.set(LinkPreviews.All)

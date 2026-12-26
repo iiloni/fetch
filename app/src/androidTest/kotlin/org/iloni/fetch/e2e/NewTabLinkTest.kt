@@ -129,7 +129,7 @@ class NewTabLinkTest {
         assertCameFromAnotherSite(referrer = null)
     }
 
-    /** It leads on inside the preview, which opens no windows. */
+    /** It leads on inside the preview, the very first of a run too: Fetch's helper is there by the time of a tap. */
     @Test
     fun aLinkInAPreviewIsOneOfItsPage() {
         signIn()
