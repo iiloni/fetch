@@ -29,7 +29,6 @@ import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,26 +100,13 @@ class TabSwitcherPullTest {
 
     private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
 
-    /** The finger at [down] and [across], in dp, from where it took the page at [GRAB]. */
-    private fun pullTo(
-        down: Int,
-        across: Int = 0,
-        after: Long = 200,
-    ) {
-        now += after
-        compose.runOnUiThread {
-            pull.onPull(PagePull(px(down), px(across), px(GRAB_X), px(GRAB_Y), now))
-        }
-        advance(FRAME_MS)
-    }
-
-    /** A pull whose page has caught up with the finger. */
+    /** A lift whose page has caught up with the finger. */
     private fun hold(
-        down: Int,
+        up: Int,
         across: Int = 0,
     ) {
-        pullTo(1)
-        pullTo(down, across)
+        liftTo(1)
+        liftTo(up, across)
         advance(CAUGHT_UP_MS)
     }
 
@@ -162,37 +148,7 @@ class TabSwitcherPullTest {
     private fun present(tag: String) =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    /** The point of the page the finger took, where the hero has it. */
-    private fun grabbed(
-        hero: Rect,
-        page: Rect,
-    ): Offset = hero.topLeft + Offset(px(GRAB_X), px(GRAB_Y)) * (hero.width / page.width)
-
     private fun page(): Rect = compose.onNodeWithTag(TAB_SWITCHER_TAG).fetchSemanticsNode().boundsInRoot
-
-    @Test
-    fun theGrabbedPointStaysUnderTheFingerAsThePageShrinks() {
-        show()
-        pullTo(1)
-        var last = Float.MAX_VALUE
-        for ((down, across) in listOf(60 to 0, 140 to 30, 240 to -60, 380 to 90)) {
-            pullTo(down, across)
-            advance(CAUGHT_UP_MS)
-            val hero = hero()!!
-            val point = grabbed(hero, page())
-            assertEquals("across at $down", px(GRAB_X + across), point.x, 2f)
-            assertEquals("down at $down", px(GRAB_Y + down), point.y, 2f)
-            assertTrue("it shrinks", hero.width < last - 1f)
-            last = hero.width
-        }
-        // Back up at the top it is the page again, wherever the finger is sideways.
-        pullTo(0, across = 90)
-        advance(CAUGHT_UP_MS)
-        val hero = hero()!!
-        assertEquals(page().left, hero.left, 1f)
-        assertEquals(page().width, hero.width, 1f)
-        assertFalse("not open", open)
-    }
 
     @Test
     fun liftedByItsEndThePageKeepsItUnderTheFinger() {
@@ -221,33 +177,10 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aLiftedPageGoesOnFromTheFingerBothWays() {
-        show()
-        liftTo(1)
-        liftTo(70, across = 40)
-        advance(CAUGHT_UP_MS)
-        var held = hero()!!
-        assertFalse(letGo())
-        assertPathWithoutJumps(held)
-        settle()
-        assertFalse(present(TAB_SWITCHER_TAG))
-
-        liftTo(1)
-        liftTo(200, across = 40)
-        advance(CAUGHT_UP_MS)
-        held = hero()!!
-        assertTrue(letGo())
-        assertPathWithoutJumps(held)
-        settle()
-        assertTrue(present(TAB_SWITCHER_TAG))
-        assertFalse("the hero has landed", present(TAB_HERO_TAG))
-    }
-
-    @Test
     fun thePageCatchesUpWithAFingerThatIsAheadRatherThanJumping() {
         show()
-        pullTo(1)
-        pullTo(150)
+        liftTo(1)
+        liftTo(150)
         val first = hero()
         advance(FRAME_MS)
         val tops = mutableListOf((first ?: hero()!!).top)
@@ -255,6 +188,7 @@ class TabSwitcherPullTest {
             advance(FRAME_MS)
             tops += hero()!!.top
         }
+        // The page's foot is what the finger has, so its top goes down as it shrinks.
         val rest = tops.last()
         assertTrue("it starts near the top: $tops", tops.first() < rest * 0.7f)
         assertTrue("it only goes down: $tops", tops.zipWithNext().all { (a, b) -> b >= a - 0.5f })
@@ -277,7 +211,7 @@ class TabSwitcherPullTest {
     @Test
     fun calledOffItGoesBackToThePageWithoutAJump() {
         show()
-        hold(100, across = 40)
+        hold(80, across = 40)
         val held = hero()!!
         assertFalse(letGo())
         assertPathWithoutJumps(held)
@@ -286,7 +220,7 @@ class TabSwitcherPullTest {
         assertFalse(open)
         assertEquals(SwitcherPull.Phase.Idle, pull.phase)
 
-        // And can be pulled again.
+        // And can be taken again.
         hold(200)
         assertTrue(letGo())
         settle()
@@ -297,9 +231,9 @@ class TabSwitcherPullTest {
     fun aFlickOverBeforeTheCardsAreLaidOutOpensAllTheSame() {
         show()
         val touched = now
-        for (down in listOf(1, 30, 60)) {
+        for (up in listOf(1, 30, 60)) {
             now += 10
-            compose.runOnUiThread { pull.onPull(PagePull(px(down), timeMillis = now, downMillis = touched)) }
+            compose.runOnUiThread { pull.lift(Offset(0f, -px(up)), Offset(px(LIFT_X), px(LIFT_Y)), now, touched) }
         }
         compose.runOnUiThread { open = pull.onPullEnd(released = true, timeMillis = now + 5) }
         assertTrue(open)
@@ -374,7 +308,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aPrivateTabIsPulledIntoThePrivateTabs() {
+    fun aPrivateTabIsTakenIntoThePrivateTabs() {
         tabs =
             tabs.copy(
                 privateTabs = listOf(TabModel("p", isPrivate = true, url = "https://p.example/", title = "P")),
@@ -406,7 +340,7 @@ class TabSwitcherPullTest {
     fun withReducedMotionNothingFollowsAndLettingGoStillOpens() {
         reducedMotion = true
         show()
-        hold(100)
+        hold(80)
         assertFalse(present(TAB_SWITCHER_TAG))
         assertFalse(letGo())
         settle()
@@ -422,7 +356,7 @@ class TabSwitcherPullTest {
     fun theFirstFrameHasOnlyTheCardThePageGoesTo() {
         tabs = state((1..8).map { "t$it" }, active = "t7")
         show()
-        pullTo(1)
+        liftTo(1)
         val first = cards()
         advance(FRAME_MS * 3)
         val then = cards()
@@ -432,7 +366,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun aTabJustOpenedFromTheSwitcherIsPulledToItsOwnCard() {
+    fun aTabJustOpenedFromTheSwitcherIsTakenToItsOwnCard() {
         show()
         compose.runOnUiThread { open = true }
         settle()
@@ -451,7 +385,7 @@ class TabSwitcherPullTest {
         settle()
         compose.onNodeWithTag(TAB_NEW_TAG).performClick()
         settle()
-        hold(100)
+        hold(80)
         val held = hero()!!
         assertFalse(letGo())
         assertPathWithoutJumps(held)
@@ -477,7 +411,7 @@ class TabSwitcherPullTest {
     @Test
     fun thePageIsSaidToBeAwayUntilItIsBack() {
         show()
-        hold(100)
+        hold(80)
         val held = pull.pageAway
         assertTrue(held > 0f)
         letGo()
@@ -546,7 +480,7 @@ class TabSwitcherPullTest {
     fun theOnlyTabIsTakenInAndBackAsWell() {
         tabs = state(listOf("t1"), active = "t1")
         show()
-        hold(100, across = 40)
+        hold(80, across = 40)
         val held = hero()!!
         assertTrue(others().isEmpty())
         assertFalse(letGo())
@@ -665,7 +599,7 @@ class TabSwitcherPullTest {
     }
 
     @Test
-    fun openedWithoutAPullTheCardsComeTogether() {
+    fun openedWithoutAFingerTheCardsComeTogether() {
         show()
         compose.runOnUiThread { open = true }
         advance(FRAME_MS)
@@ -678,10 +612,10 @@ class TabSwitcherPullTest {
         bar = pillBar(pill)
         show()
         assertNull(navigation())
-        val lefts = listOf(1, 40, 80, 120).map { pullTo(it).also { advance(CAUGHT_UP_MS) }.let { navigation()!!.left } }
+        val lefts = listOf(1, 40, 80, 120).map { liftTo(it).also { advance(CAUGHT_UP_MS) }.let { navigation()!!.left } }
         assertEquals("from its place", pill.left, lefts.first(), 2f)
         assertTrue("out with the finger: $lefts", lefts.zipWithNext().all { (a, b) -> b < a - 2f })
-        pullTo(40)
+        liftTo(40)
         advance(CAUGHT_UP_MS)
         assertEquals("and back with it", lefts[1], navigation()!!.left, 1f)
 
@@ -692,7 +626,7 @@ class TabSwitcherPullTest {
         assertEquals(pill.left, home.last(), 2f)
         settle()
 
-        // Let go further down, it goes on out.
+        // Let go further up, it goes on out.
         hold(200)
         val held = navigation()!!.left
         assertTrue(letGo())
@@ -762,8 +696,6 @@ class TabSwitcherPullTest {
     private companion object {
         const val FRAME_MS = 16L
         const val CAUGHT_UP_MS = 500L
-        const val GRAB_X = 250
-        const val GRAB_Y = 300
         const val LIFT_X = 200
         const val LIFT_Y = 860
 

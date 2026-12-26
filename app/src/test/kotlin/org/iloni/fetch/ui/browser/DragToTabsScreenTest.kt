@@ -33,7 +33,6 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.MenuHold
-import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -89,7 +88,7 @@ class DragToTabsScreenTest {
     }
 
     private fun show(
-        gestures: BarGestures = BarGestures(swipeUp = SwipeUp.DragToTabs),
+        gestures: BarGestures = BarGestures(),
         geometry: WindowGeometry = PHONE,
         reducedMotion: Boolean = false,
         style: ExpandedBarStyle = ExpandedBarStyle.OneRow,
@@ -329,7 +328,13 @@ class DragToTabsScreenTest {
 
     @Test
     fun theChoiceForTheUnfoldedBarIsNotThePhones() {
-        show(BarGestures(unfoldedSwipeUp = SwipeUp.DragToTabs, swipeUpHold = SwipeUp.NewTab))
+        show(
+            BarGestures(
+                swipeUp = SwipeUp.TabSwitcher,
+                swipeUpHold = SwipeUp.NewTab,
+                unfoldedSwipeUp = SwipeUp.DragToTabs,
+            ),
+        )
         threeTabs()
         node(BAR_TAG).performTouchInput {
             down(center)
@@ -406,8 +411,8 @@ class DragToTabsScreenTest {
     }
 
     @Test
-    fun byDefaultNothingFollows() {
-        show(BarGestures())
+    fun whereASwipeUpOnlyShowsTheTabsNothingFollows() {
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher))
         threeTabs()
         assertOnlyLettingGoOpens()
     }
@@ -537,7 +542,7 @@ class DragToTabsScreenTest {
                 .getOrNull(SemanticsActions.CustomActions)
                 .orEmpty()
                 .map { it.label }
-        show(BarGestures())
+        show(BarGestures(swipeUp = SwipeUp.TabSwitcher))
         threeTabs()
         val before = offered()
         compose.runOnIdle {
@@ -548,14 +553,6 @@ class DragToTabsScreenTest {
         window = TABLET
         compose.waitForIdle()
         assertTrue("Show all tabs" in offered())
-    }
-
-    @Test
-    fun itNeedsNoPullDownThePage() {
-        show(BarGestures(swipeUp = SwipeUp.DragToTabs, pullDown = PullDown.Off))
-        threeTabs()
-        lift(up = 160)
-        assertNotNull(hero())
     }
 
     private companion object {
