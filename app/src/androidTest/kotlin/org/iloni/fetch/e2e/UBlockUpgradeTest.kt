@@ -33,7 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(AndroidJUnit4::class)
 class UBlockUpgradeTest {
     private val site = FixtureSite()
-    private val fetch = FetchDriver()
+    private val fetch = FetchDriver(installsAdBlocker = true)
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @get:Rule

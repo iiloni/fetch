@@ -51,7 +51,6 @@ class KeyboardTest {
     @Test
     fun aFieldAtTheFootOfALongPageIsAboveTheKeyboard() {
         fetch.open(page("/"))
-        dismissBanner()
         val before = typeIn("/")
         val typing = layout("/")
         assertEquals("the page keeps its layout: $typing", before.getValue("client"), typing["client"])
@@ -66,7 +65,6 @@ class KeyboardTest {
     @Test
     fun aTabOpenedAfterAnotherMakesRoomToo() {
         fetch.open(site.page("/other", "Other", "Another tab"))
-        dismissBanner()
         fetch.open(page("/"))
         typeIn("/")
     }
@@ -75,7 +73,6 @@ class KeyboardTest {
     fun aPageMakesRoomAfterOthersHaveLeft() {
         val url = page("/", body = LINK)
         fetch.open(url)
-        dismissBanner()
         fetch.open(site.page("/other", "Other", "Another tab"))
         val other = activeTab()
         onMain { browser.closeTab(other) }
@@ -98,7 +95,6 @@ class KeyboardTest {
     @Test
     fun bothPanesOfASplitViewMakeRoom() {
         fetch.open(page("/left"))
-        dismissBanner()
         val left = activeTab()
         fetch.open(page("/right"))
         unfold()
@@ -116,7 +112,6 @@ class KeyboardTest {
     @Test
     fun theLowerOfTwoPanesRisesForItsFieldAndTheUpperOneStaysAsItIs() {
         fetch.open(page("/lower", staysAtItsFoot = true))
-        dismissBanner()
         val lower = activeTab()
         fetch.open(page("/upper", staysAtItsFoot = true))
         val upper = activeTab()
@@ -166,7 +161,6 @@ class KeyboardTest {
     fun aPreviewParkedWhileTypingTakesTheKeyboardAlongAndComesBackWithItsRoom() {
         page("/form", foot = 100)
         fetch.open(site.page("/", "First", LINK))
-        dismissBanner()
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         fetch.tapPage(0.5f, 0.1f)
         fetch.awaitShown(fetch.described(R.string.peek_close))
@@ -185,7 +179,6 @@ class KeyboardTest {
     fun aPreviewClosedWhileTypingTakesTheKeyboardAlong() {
         page("/form", foot = 100)
         fetch.open(site.page("/", "First", LINK))
-        dismissBanner()
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         val close = fetch.described(R.string.peek_close)
         val menu = fetch.described(R.string.bar_menu)
@@ -212,7 +205,6 @@ class KeyboardTest {
     fun aPreviewExpandedWhileTypingKeepsItsKeyboard() {
         page("/form", foot = 100)
         fetch.open(site.page("/", "First", LINK))
-        dismissBanner()
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         val tab = activeTab()
         fetch.tapPage(0.5f, 0.1f)
@@ -226,7 +218,6 @@ class KeyboardTest {
     @Test
     fun aPageThatAsksForItIsResizedAndItsBarStandsOnTheKeyboard() {
         fetch.open(site.page("/other", "Other", "Another tab"))
-        dismissBanner()
         fetch.open(page("/", widget = "resizes-content"))
         val before = typeIn("/")
         telling("/") {
@@ -240,7 +231,6 @@ class KeyboardTest {
     @Test
     fun theKeyboardStaysOutOfTheWayOverAFold() {
         fetch.open(page("/"))
-        dismissBanner()
         typeIn("/")
         unfold()
         awaitRoom("/", null)
@@ -249,7 +239,6 @@ class KeyboardTest {
     @Test
     fun whatIsFoundIsAboveTheKeyboard() {
         fetch.open(page("/", field = "<div id='field' style='margin-top: 2500px'>needle</div>"))
-        dismissBanner()
         fetch.tap(fetch.described(R.string.bar_menu))
         fetch.tap(fetch.described(R.string.menu_find))
         fetch.await("the keyboard is up") { keyboardHeight() > 0 }
@@ -260,7 +249,6 @@ class KeyboardTest {
     @Test
     fun editingTheAddressLeavesThePageAsItIs() {
         fetch.open(page("/"))
-        dismissBanner()
         val before = layout("/")
         fetch.tap(fetch.labelled("localhost"))
         fetch.await("the keyboard is up") { keyboardHeight() > 0 }
@@ -403,12 +391,6 @@ class KeyboardTest {
     private fun unfold() {
         fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
         fetch.await("the window is Expanded") { browser.desktopSite.value.effectiveDesktopMode }
-    }
-
-    private fun dismissBanner() {
-        val close = fetch.described(R.string.adblock_dismiss)
-        fetch.tap(close)
-        fetch.await("the banner is gone") { !fetch.shows(close) }
     }
 
     private fun activeTab(): String = checkNotNull(browser.tabs.value.activeTabId)
