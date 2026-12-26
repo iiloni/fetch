@@ -21,11 +21,14 @@ internal class PageLoad(
     private var asked: String? = null
 
     /** A load has started, and its page is still to come. */
-    private var isUnderWay = false
+    var isUnderWay = false
+        private set
 
-    /** The layout the page on its way is loaded in, and that of the page on screen. */
     private var loadingMode = desktopMode
-    private var pageMode = desktopMode
+
+    /** The layout the page on screen was loaded in; [loadingMode] is that of the page on its way. */
+    var pageMode = desktopMode
+        private set
 
     /** The title from before the address changed during a load, until it is known whether another page came. */
     private var replacedTitle: String? = null
