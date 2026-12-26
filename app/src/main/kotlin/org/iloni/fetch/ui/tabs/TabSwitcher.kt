@@ -156,6 +156,8 @@ data class TabSwitcherActions(
     val onCloseSelected: (List<String>) -> Unit = {},
     val onGroupSelected: (List<String>) -> Unit = {},
     val onBookmarkSelected: (List<String>) -> Unit = {},
+    /** Shows two tabs in split view; null where there is no room for it. */
+    val onSplitSelected: ((first: String, second: String) -> Unit)? = null,
     /** Folds a group away, or unfolds it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},

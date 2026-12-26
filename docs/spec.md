@@ -360,7 +360,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 
 Holding a link in a page opens a thick-glass menu at the finger, under the link's own address:
 **Peek preview**, **Open in new tab** (behind the page, with a note that says so), **Open in split
-view** (Expanded tier), **Copy link** and **Share link**. A link that is no web page (`mailto:`) can
+view** (wherever two pages fit), **Copy link** and **Share link**. A link that is no web page (`mailto:`) can
 only be copied or shared **(default)**.
 
 A **peek preview** shows where a link leads without leaving the page:
@@ -369,7 +369,7 @@ A **peek preview** shows where a link leads without leaving the page:
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
 - Its controls stand outside it, where a thumb is: close, the site's host with its security state, split
-  view (Expanded tier) and expand. They are a row under the window, or a column beside it on a phone held
+  view (wherever two pages fit) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
 - The page in it is live: it scrolls, and every link in it opens in it, those for a new tab too **(default)**.
 - **A page that opens a window of its own**, as for signing in, needs to stay for it to report back to. So the preview becomes a new
@@ -377,7 +377,7 @@ A **peek preview** shows where a link leads without leaving the page:
   the preview was over stays, one Back further. Only a tap on the page does it, never the page alone.
 - **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
   loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
-  view** (Expanded tier) keeps the page beside the one it came from: the window makes way for it, and the bar stays with the page
+  view** keeps the page beside or below the one it came from: the window makes way for it, and the bar stays with the page
   the link was in.
 - Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
   does the other one, and the button and its hold are named after what each does.
@@ -510,8 +510,10 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
   ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
-  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet) and Close. Back ends
-  the selection before it closes the switcher.
+  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet), Split view and Close. **Split view** takes
+  exactly two tabs, in the order they were chosen or, for those of one drag, in the tabs' order. It is dimmed otherwise, and where two pages do
+  not fit **(default)**. The switcher closes into the two panes, which take the place of the pair the set had; no tab moves and groups stay
+  as they are. Back ends the selection before it closes the switcher.
 - **Tab groups** gather tabs of one set under a color and, if wanted, a name
   ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
   name on a colored tag and its tabs' cards on it. It takes the grid's whole width, on
@@ -660,7 +662,7 @@ from Jetpack WindowManager's `FoldingFeature`
 - **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
   of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
-- **Split view** puts two tabs side by side (below).
+- **Split view** puts two tabs side by side (below), and on a phone one above the other.
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
@@ -677,9 +679,17 @@ from Jetpack WindowManager's `FoldingFeature`
 
 ### Split view
 
-In the Expanded tier two tabs of the same set can be on screen side by side, both live:
+Two tabs of the same set can be on screen together, both live, on every screen:
 
-- **Drag a tab out of the strip.** Held, a tab lifts out with a haptic as a glass card with its
+- **Side by side or one above the other.** In the Expanded tier and on a phone on its side they are left and right, on a
+  phone held upright one is above the other. The two have a first and a second place: left is upper, and right is lower.
+- **Folding, unfolding or turning the device keeps them**, and reloads neither: they only change from one arrangement to the
+  other, and keep their shares as far as the least sizes allow **(default)**. A window with no room for two, such as half of a phone in Android's own
+  split screen, shows the page with the focus alone, and the other is back beside it once there is room.
+- **Ways in, on every screen**: a held link's menu, a link preview's controls, and two selected tabs in the tab switcher.
+  A link or a preview opens second and leaves the focus with the page it came from. Of two selected tabs, the one chosen first
+  comes first and has the focus.
+- **Drag a tab out of the strip**, in the Expanded tier. Held, a tab lifts out with a haptic as a glass card with its
   icon, title and picture, and follows the finger. As it nears the left or right side, the page on
   screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
   the finger is on shows where the tab will land. Let go there and the card grows into its pane, passing under the
@@ -698,16 +708,22 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   controls back. Picking a third tab shows it alone; going back to either of the two brings the
   split view back **(default)**.
 - **The divider** is a slim handle between the panes, clear of both. Dragging it resizes them, with a light hold at
-  the middle. No pane stays narrower than 280 dp; one pushed well past that leaves the split view,
-  its tab still open **(default)**. Tapped, it grows into an upright glass pill with two icons, **Swap
-  sides** and **Exit split view**; holding one shows its name.
+  the middle. No pane stays narrower than 280 dp, or 240 dp on a phone on its side, nor shows less than 180 dp of its height one
+  above the other; one pushed well past that leaves the split view, its tab still open **(default)**. Tapped, it grows into a glass
+  pill along the divider with two icons, **Swap sides** (**Swap panes** one above the other) and **Exit split view**; holding one
+  shows its name.
+- **One above the other**, the bar stays at the bottom and the lower page runs on under it, as a single page does. Even panes show
+  the same height of each page above the bar. Neither is scaled or blurred as the divider moves: a page is cut off at its foot and laid
+  out once, when the divider is let go.
+- **The keyboard**: side by side, both pages end above it. One above the other, a field in the lower page has that pane
+  rise over the upper one until both show half of what is above the keyboard, or 200 dp of the lower one. The upper page is only
+  covered meanwhile, and the divider is away. For a field in the upper page nothing moves **(default)**.
+- **A swipe on the pill** to or from a split view changes the tab without sliding the pages **(default)**.
 - **Closing either tab** leaves the other on the whole screen.
-- **Folding ends it without a reload**: in the Compact tier the focused tab has the screen, and the
-  other stays open in its set. Unfolding does not bring the split view back **(default)**.
 - **Regular and private tabs never share it**, each set has its own, and it is not saved: after a
   restart the tabs are back, each alone **(default)**.
 - **Without dragging**: the strip's tabs have "Open in split view" on the left and right as
-  accessibility actions, and the divider can be moved as a slider.
+  accessibility actions, and the divider can be moved as a slider and has its pill's actions.
 - With reduced motion the panes change place at once and nothing blurs; without live blur the pages
   fade toward Fetch's background instead.
 

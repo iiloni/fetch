@@ -68,7 +68,7 @@ internal class LinkMenuActions(
     /** The preview comes out of the finger, [at] in the window. */
     val onPeek: (PageLink, at: Offset) -> Unit,
     val onOpenTab: (PageLink) -> Unit,
-    /** Null outside the Expanded tier, which has no split view. */
+    /** Null where there is no room for two pages. */
     val onOpenSplit: ((PageLink) -> Unit)?,
     val onCopy: (PageLink) -> Unit,
     val onShare: (PageLink) -> Unit,

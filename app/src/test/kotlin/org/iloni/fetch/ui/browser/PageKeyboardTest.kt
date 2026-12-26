@@ -14,8 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -25,16 +27,25 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.ui.split.SPLIT_FIRST_TAG
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
+import org.iloni.fetch.ui.split.SplitAxis
+import org.iloni.fetch.ui.split.SplitRoom
+import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.tabs.TabPictures
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** Which keyboard a page makes room for, and how much. */
 @RunWith(AndroidJUnit4::class)
@@ -84,6 +95,96 @@ class PageKeyboardTest {
         assertEquals("one not laid out yet", 0, keyboardOver(keyboard = 300, below = 0, height = 0))
     }
 
+    @Test
+    @Config(qualifiers = "w412dp-h892dp")
+    fun theLowerPaneRisesOverTheUpperOneForItsField() {
+        showPanes(focused = SplitSlot.Second)
+        val (upper, lower) = panes()
+        keyboard(300)
+        assertEquals("nobody is typing in it", listOf(upper, lower), panes())
+        focus(inPage)
+        val (covered, raised) = panes()
+        val height =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInRoot.height
+        assertEquals("the upper page is not laid out again", upper, covered)
+        assertTrue("over it: $covered $raised", raised.top < covered.bottom)
+        assertEquals(
+            "both show half of what is above the keyboard",
+            raised.top - upper.top,
+            height - 300 - raised.top,
+            14f,
+        )
+        assertEquals("its page ends above the keyboard", 300, missing())
+        assertTrue(split.isRaised)
+
+        keyboard(0)
+        assertEquals(listOf(upper, lower), panes())
+        assertFalse(split.isRaised)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp")
+    fun aFieldInTheUpperPaneMovesNothing() {
+        showPanes(focused = SplitSlot.First)
+        val before = panes()
+        focus(inPage)
+        keyboard(300)
+        assertEquals(before, panes())
+        assertFalse(split.isRaised)
+        val surfaces =
+            compose.onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).fetchSemanticsNodes().map {
+                it.boundsInRoot.height
+            }
+        assertEquals("nor is either page shorter", before.map { it.height }.toSet(), surfaces.toSet())
+    }
+
+    private val split =
+        SplitView().apply {
+            room =
+                SplitRoom(
+                    SplitAxis.Down,
+                    0.25f,
+                    margin = 4f,
+                    gap = 12f,
+                    foot = 40f,
+                )
+        }
+
+    private fun panes(): List<Rect> =
+        listOf(SPLIT_FIRST_TAG, SPLIT_SECOND_TAG).map {
+            compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        }
+
+    private fun showPanes(focused: SplitSlot) {
+        fun page(id: String) =
+            PageContent(id, FakeEngineSession(), isPrivate = false, showsNewTabPage = true, opening = false)
+        val active = page("a")
+        val beside = SplitBeside(page("b"), activeSide = focused, ratio = 0.5f)
+        compose.setContent {
+            FetchTheme {
+                PageStage(
+                    stack = rememberPageStack(active, cut = false, beside = beside),
+                    pictures = NoPictures,
+                    backend = RenderBackend.Default,
+                    edge = rememberFetchPageEdge(),
+                    pictureInPicture = false,
+                    onPull = { false },
+                    onPullEnd = {},
+                    onCover = {},
+                    newTabPage = { _, isActive ->
+                        val requester = if (isActive) Modifier.focusRequester(inPage) else Modifier
+                        Box(Modifier.fillMaxSize().then(requester).focusable())
+                    },
+                    split = split,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
     private fun show() {
         val content =
             PageContent("a", FakeEngineSession(), isPrivate = false, showsNewTabPage = true, opening = false)
@@ -118,8 +219,8 @@ class PageKeyboardTest {
     /** How much shorter the page is than the room it has. */
     private fun missing(): Int {
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val page = compose.onNodeWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        return (root.bottom - page.bottom).toInt()
+        val pages = compose.onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        return (root.bottom - pages.maxOf { it.boundsInRoot.bottom }).toInt()
     }
 
     private fun keyboard(height: Int) {

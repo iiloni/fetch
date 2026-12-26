@@ -8,34 +8,34 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import org.iloni.fetch.browser.SplitPair
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import kotlin.math.abs
 
 /**
- * Where a page stands across the page area: between [left] and [right], as shares of its width, and
- * how much of a [card] it is, from 0 for a page that fills the screen to 1 for a pane.
+ * Where a page stands along the page area's axis: between [start] and [end], as shares of its width or
+ * height, and how much of a [card] it is, from 0 for a page that fills the screen to 1 for a pane.
  */
 @Immutable
 internal data class PanePose(
-    val left: Float,
-    val right: Float,
+    val start: Float,
+    val end: Float,
     val card: Float,
 ) {
     companion object {
         val Full = PanePose(0f, 1f, 0f)
 
-        /** The pane on [side], where the left one has [ratio] of the width. */
+        /** The pane in [slot], where the first one has [ratio] of the area. */
         fun pane(
-            side: SplitSide,
+            slot: SplitSlot,
             ratio: Float,
-        ): PanePose = if (side == SplitSide.Left) PanePose(0f, ratio, 1f) else PanePose(ratio, 1f, 1f)
+        ): PanePose = if (slot == SplitSlot.First) PanePose(0f, ratio, 1f) else PanePose(ratio, 1f, 1f)
 
         /** A pane that has not come in from its edge of the screen yet, or has gone back to it. */
-        fun closed(side: SplitSide): PanePose = pane(side, if (side == SplitSide.Left) 0f else 1f)
+        fun closed(slot: SplitSlot): PanePose = pane(slot, if (slot == SplitSlot.First) 0f else 1f)
 
         val Converter =
             TwoWayConverter<PanePose, AnimationVector3D>(
-                convertToVector = { AnimationVector3D(it.left, it.right, it.card) },
+                convertToVector = { AnimationVector3D(it.start, it.end, it.card) },
                 convertFromVector = { PanePose(it.v1, it.v2, it.v3) },
             )
     }
@@ -47,8 +47,8 @@ internal fun lerp(
     fraction: Float,
 ): PanePose =
     PanePose(
-        left = mix(from.left, to.left, fraction),
-        right = mix(from.right, to.right, fraction),
+        start = mix(from.start, to.start, fraction),
+        end = mix(from.end, to.end, fraction),
         card = mix(from.card, to.card, fraction),
     )
 
@@ -83,35 +83,77 @@ internal data class PaneArea(
     /** Between the two panes. */
     val gap: Float = 0f,
     val corner: Float = 0f,
+    val axis: SplitAxis = SplitAxis.Across,
+    /**
+     * What the bar covers at the foot of panes one above the other. A share counts what is in sight, so even
+     * is even in sight; the foot comes on top of the last of them, for the lower pane to end where the area does.
+     */
+    val foot: Float = 0f,
 ) {
-    private val inner get() = (width - insetLeft - insetRight).coerceAtLeast(0f)
+    /** Where panes begin: the status bar is margin enough, and without one there is the margin. */
+    private val paneTop get() = maxOf(insetTop, margin)
+    private val origin get() = if (axis == SplitAxis.Across) insetLeft else paneTop
+    private val inner: Float
+        get() {
+            val space = if (axis == SplitAxis.Across) width - insetLeft - insetRight else height - paneTop - foot
+            return space.coerceAtLeast(0f)
+        }
+    private val beyond get() = if (axis == SplitAxis.Across) 0f else foot
 
     /** Where a page in [pose] is. In [PanePose.Full], all of the area clear of the system's bars. */
     fun bounds(pose: PanePose): Rect {
-        val left = xOf(pose.left) + edge(pose.left) * pose.card
-        val right = xOf(pose.right) - edge(1f - pose.right) * pose.card
-        val top = insetTop + (margin - insetTop).coerceAtLeast(0f) * pose.card
-        val bottom = height - margin * pose.card
-        // Narrower than the space around it, a pane is a line in the middle of that space.
-        if (right <= left) return Rect((left + right) / 2, top, (left + right) / 2, bottom)
-        return Rect(left, top, right, bottom)
+        val card = pose.card
+        val top = mix(insetTop, paneTop, card)
+        val bottom = height - margin * card
+        if (axis == SplitAxis.Across) {
+            val left = along(pose.start) + edge(pose.start, margin) * card
+            val right = along(pose.end) - edge(1f - pose.end, margin) * card
+            // Narrower than the space around it, a pane is a line in the middle of that space.
+            if (right <= left) return Rect((left + right) / 2, top, (left + right) / 2, bottom)
+            return Rect(left, top, right, bottom)
+        }
+        val left = insetLeft + margin * card
+        val right = (width - insetRight - margin * card).coerceAtLeast(left)
+        // A page that is no card yet begins right below the status bar, or at the edge of the screen.
+        val upper = along(pose.start) + edge(pose.start, 0f) * card - (paneTop - insetTop) * (1f - card)
+        val lower = along(pose.end) - edge(1f - pose.end, margin) * card
+        if (lower <= upper) return Rect(left, (upper + lower) / 2, right, (upper + lower) / 2)
+        return Rect(left, upper, right, lower)
     }
 
-    fun xOf(share: Float): Float = insetLeft + inner * share
+    /** Where [share] of the area ends, in pixels along its axis. */
+    fun along(share: Float): Float =
+        origin + inner * share + beyond * ((share - FOOT_FROM) / (1f - FOOT_FROM)).coerceAtLeast(0f)
 
-    fun shareOf(x: Float): Float = if (inner > 0f) ((x - insetLeft) / inner).coerceIn(0f, 1f) else 0f
+    /** The share that ends at [position], in pixels along the axis: [along] the other way around. */
+    fun shareOf(position: Float): Float {
+        if (inner <= 0f) return 0f
+        val at = position - origin
+        val straight = inner * FOOT_FROM
+        val past = (at - straight) / (inner + beyond / (1f - FOOT_FROM))
+        val share = if (at <= straight) at / inner else FOOT_FROM + past
+        return share.coerceIn(0f, 1f)
+    }
 
-    /** The space at an edge [share] of the width from the screen's: its margin, then half the gap. */
-    private fun edge(share: Float): Float = mix(margin, gap / 2, (share / EDGE_SHARE).coerceIn(0f, 1f))
+    /** The space at an edge [share] of the area from the screen's: [atScreen] there, then half the gap. */
+    private fun edge(
+        share: Float,
+        atScreen: Float,
+    ): Float = mix(atScreen, gap / 2, (share / EDGE_SHARE).coerceIn(0f, 1f))
 
     private companion object {
         const val EDGE_SHARE = 0.1f
+
+        /** From here on a share takes in the foot, past where a divider rests ([SplitRoom.leastShare]). */
+        const val FOOT_FROM = 0.85f
     }
 }
 
 /**
  * How a page laid out in one place is drawn in another: scaled as a whole to cover it, never
- * stretched, moved there and cut to its round corners.
+ * stretched, moved there and cut to its round corners. Panes one above the other are as wide as each
+ * other and are not scaled to a new height: there the page hangs from its top, and is cut off, or ends
+ * before its pane does.
  */
 @Immutable
 internal data class PaneFrame(
@@ -133,18 +175,18 @@ internal fun PaneArea.frame(
     val from = bounds(rest ?: PanePose.Full)
     val to = bounds(pose)
     val origin = if (rest == null) Offset.Zero else from.topLeft
-    val scale =
-        maxOf(
-            if (from.width > 0f) to.width / from.width else 1f,
-            if (from.height > 0f) to.height / from.height else 1f,
-        ).coerceAtLeast(MIN_SCALE)
-    val pivot = from.center - origin
+    val hangs = axis == SplitAxis.Down
+    val wider = if (from.width > 0f) to.width / from.width else 1f
+    val taller = if (from.height > 0f) to.height / from.height else 1f
+    val scale = (if (hangs) wider else maxOf(wider, taller)).coerceAtLeast(MIN_SCALE)
+    val pivot = (if (hangs) from.topCenter else from.center) - origin
+    val top = if (hangs) pivot.y else pivot.y - to.height / 2 / scale
     val cut =
         Rect(
             left = pivot.x - to.width / 2 / scale,
-            top = pivot.y - to.height / 2 / scale,
+            top = top,
             right = pivot.x + to.width / 2 / scale,
-            bottom = pivot.y + to.height / 2 / scale,
+            bottom = top + to.height / scale,
         )
     val whole = if (rest == null) Rect(0f, 0f, width, height) else Rect(Offset.Zero, from.size)
     // A page that fills the screen also reaches under the system's bars, until it is a card.
@@ -152,9 +194,9 @@ internal fun PaneArea.frame(
     return PaneFrame(
         scale = scale,
         pivot = pivot,
-        shift = to.center - from.center,
+        shift = if (hangs) to.topCenter - from.topCenter else to.center - from.center,
         clip = RoundRect(shown, CornerRadius(corner * pose.card.coerceIn(0f, 1f) / scale)),
-        strain = if (from.width > 0f) (abs(to.width - from.width) / from.width / FULL_STRAIN).coerceIn(0f, 1f) else 0f,
+        strain = if (hangs) 0f else (abs(wider - 1f) / FULL_STRAIN).coerceIn(0f, 1f),
     )
 }
 
@@ -169,20 +211,14 @@ internal sealed interface DividerEnd {
         val ratio: Float,
     ) : DividerEnd
 
-    /** The pane on [side] was pushed out over its edge. */
+    /** The pane in [slot] was pushed out over its edge. */
     data class Dismiss(
-        val side: SplitSide,
+        val slot: SplitSlot,
     ) : DividerEnd
 }
 
-/** The least share of the width a pane may have: [minPane] pixels, but never more than two fit. */
-internal fun minPaneShare(
-    width: Float,
-    minPane: Float,
-): Float = if (width > 0f) (minPane / width).coerceAtMost(MAX_MIN_SHARE) else MAX_MIN_SHARE
-
 /**
- * Where a divider let go with [ratio] of the width on its left goes. Neither pane stays narrower
+ * Where a divider let go with [ratio] of the area before it goes. Neither pane stays smaller
  * than [minShare]; one dragged to less than half of that closes; and near the middle, it is the middle.
  */
 internal fun settleDivider(
@@ -190,20 +226,19 @@ internal fun settleDivider(
     minShare: Float,
 ): DividerEnd =
     when {
-        ratio < minShare * DISMISS_SHARE -> DividerEnd.Dismiss(SplitSide.Left)
-        1f - ratio < minShare * DISMISS_SHARE -> DividerEnd.Dismiss(SplitSide.Right)
+        ratio < minShare * DISMISS_SHARE -> DividerEnd.Dismiss(SplitSlot.First)
+        1f - ratio < minShare * DISMISS_SHARE -> DividerEnd.Dismiss(SplitSlot.Second)
         abs(ratio - SplitPair.EVEN) < EVEN_REACH -> DividerEnd.Keep(SplitPair.EVEN)
         else -> DividerEnd.Keep(ratio.coerceIn(minShare, 1f - minShare))
     }
 
-private const val MAX_MIN_SHARE = 0.4f
 private const val DISMISS_SHARE = 0.5f
 private const val EVEN_REACH = 0.03f
 
 /** A tab dragged toward a side of the screen: 0 in the middle, 1 well inside the side's zone. */
 @Immutable
 internal data class SplitApproach(
-    val side: SplitSide,
+    val side: SplitSlot,
     val amount: Float,
 )
 
@@ -224,7 +259,7 @@ internal fun splitApproach(
     val raised = if (reach > 0f) ((liftedFrom - finger.y) / reach).coerceIn(0f, 1f) else 1f
     val amount = sideways * raised
     if (amount <= 0f) return null
-    return SplitApproach(if (fromMiddle < 0f) SplitSide.Left else SplitSide.Right, amount)
+    return SplitApproach(if (fromMiddle < 0f) SplitSlot.First else SplitSlot.Second, amount)
 }
 
 /** Whether letting go at [amount] opens the split; [armed] already, it takes a little more to undo. */
