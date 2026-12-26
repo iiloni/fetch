@@ -92,8 +92,9 @@ class TabsTest {
         fetch.open(site.page("/first", "First", "First page", style = "html { background: #1E8C50; height: 100% }"))
         fetch.awaitPageShows(GREEN)
         fetch.resizeDisplay(width = 2400, height = 1080, density = 420)
-        fetch.await("the page fills the screen on its side") { widthOf(GREEN) > 2_000 }
-        val whole = widthOf(GREEN)
+        // All of it: the page is nearly as wide for a moment while the display still turns.
+        val whole = 2_400
+        fetch.await("the page fills the screen on its side") { widthOf(GREEN) == whole }
 
         fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.1f) {
             fetch.await("the page follows the finger") { widthOf(GREEN) in whole / 4..whole * 95 / 100 }
