@@ -32,6 +32,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.net.ServerSocket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
@@ -250,6 +251,8 @@ class DevConsoleTest {
         }
         fetch.open(strictPage("", body = ""))
         val watching = watch()
+        // One that nobody listens at any more; the engine asks for nothing at a port it knows to be another service's.
+        val closedPort = ServerSocket(0).use { it.localPort }
         val script =
             """
             (async () => {
@@ -257,7 +260,7 @@ class DevConsoleTest {
                 got.api = (await (await fetch('/api')).json()).name;
                 got.long = (await (await fetch('/long')).text()).length;
                 got.moved = (await fetch('/moved', {method: 'POST', body: 'hello'})).url;
-                await fetch('http://localhost:1/refused').catch(() => {});
+                await fetch('http://localhost:$closedPort/refused').catch(() => {});
                 await fetch('https://itisatracker.org/a.js', {mode: 'no-cors'}).catch(() => {});
                 const stop = new AbortController();
                 const stopped = fetch('/slow?stopped', {signal: stop.signal}).catch(() => {});
@@ -307,11 +310,11 @@ class DevConsoleTest {
 
     @Test
     fun onlyTheAttachedTabIsToldOfBesideAnotherAndInPrivate() {
-        text("/who", "x".toByteArray())
+        listOf("left", "right", "private").forEach { text("/who/$it", "x".toByteArray()) }
 
         fun page(name: String) =
             strictPage(
-                "console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who?$name').catch(() => {}) }, 200)",
+                "console.log('I am $name'); setInterval(() => { console.log('$name'); fetch('/who/$name').catch(() => {}) }, 200)",
                 "/$name",
             )
         val left = page("left")
@@ -335,7 +338,7 @@ class DevConsoleTest {
         ) {
             reload(watching)
             watching.awaitText("I am $name")
-            fetch.await("its requests are told") { watching.requests.count { it.url.endsWith("/who?$name") } >= 5 }
+            fetch.await("its requests are told") { watching.requests.count { it.url.endsWith("/who/$name") } >= 5 }
             assertEquals(emptyList<String>(), watching.texts.filterNot { it.endsWith(name) })
             assertEquals(emptyList<String>(), watching.requests.map { it.url }.filterNot { it.endsWith(name) })
         }
@@ -348,8 +351,8 @@ class DevConsoleTest {
         fetch.openPrivateTab()
         val hidden = page("private")
         fetch.goTo(site, hidden)
-        val seen = onRight.events.size
-        fetch.await("the regular one goes on") { onRight.events.size > seen + 5 }
+        fetch.await("the private page is at work") { site.requestsFor("/who/private").size >= 5 }
+        assertEquals("the regular one is still attached", "2", onRight.value("1 + 1"))
         assertTrue(onRight.requests.none { "private" in it.url } && onRight.texts.none { "private" in it })
         assertOnly(watch(), "private")
     }
