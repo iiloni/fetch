@@ -185,7 +185,7 @@ class GateTest(unittest.TestCase):
                     self.assertGate(self.run_ci(other_event("workflow_dispatch", ref), check), BEFORE_APPROVAL, passed)
 
     def test_releases_require_the_names_ci_reports(self):
-        self.assertEqual(workflows.release.REQUIRED_CI_JOBS, ("check", "validation"))
+        self.assertEqual(workflows.release.commit_runs.REQUIRED_CI_JOBS, ("check", "validation"))
         self.assertNotIn("name", self.jobs["check"])
 
     def test_marking_ready_starts_no_run_to_cancel_the_approved_one(self):

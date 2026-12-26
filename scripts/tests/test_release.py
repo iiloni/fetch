@@ -1,5 +1,6 @@
 """Tests for scripts/release.py: versions, tags, changelogs, the CI gate and APK packaging."""
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -381,6 +382,82 @@ class WaitForCiTest(unittest.TestCase):
     def test_rejects_short_shas(self):
         with self.assertRaises(release.ReleaseError):
             release.wait_for_ci("abc", lambda: [], lambda _: [])
+
+
+class WaitForE2eTest(unittest.TestCase):
+    """The waiting. What decides is tested with scripts/commit-runs.py."""
+
+    def wait(self, *polls, timeout=release.E2E_TIMEOUT, refused=0):
+        clock, started, calls = Clock(), [], iter(polls)
+        self.requests = 0
+
+        def start():
+            self.requests += 1
+            if self.requests <= refused:
+                raise subprocess.TimeoutExpired("gh", 60)
+            started.append(clock.time)
+
+        last = []
+
+        def runs():
+            nonlocal last
+            last = next(calls, last)
+            if isinstance(last, Exception):
+                raise last
+            return last
+
+        commits = mock.Mock()
+        commits.have_the_same_app.side_effect = lambda one, other: one == other
+        commits.contains.side_effect = lambda commit, earlier: commit == earlier
+        self.printed = io.StringIO()
+        with contextlib.redirect_stdout(self.printed):
+            run = release.wait_for_e2e(
+                SHA, runs, commits, start, now=clock.now, sleep=clock.sleep, timeout=timeout
+            )
+        return run.id, len(started)
+
+    def full(self, id, state, sha=SHA):
+        return release.commit_runs.FullRun(id, sha, "main", "schedule", "", f"https://run/{id}", state)
+
+    def test_a_pass_releases_at_once(self):
+        self.assertEqual(self.wait([self.full(1, "passed")]), (1, 0))
+
+    def test_requests_one_run_and_waits_for_it(self):
+        other = self.full(1, "passed", "b" * 40)
+        polls = [[other], [other], [self.full(2, "running"), other], [self.full(2, "running"), other], [self.full(2, "passed"), other]]
+        self.assertEqual(self.wait(*polls), (2, 1))
+
+    def test_a_failure_ends_the_release_and_says_what_to_read(self):
+        with self.assertRaisesRegex(release.ReleaseError, "https://run/2[\\s\\S]*docs/releases.md"):
+            self.wait([], [self.full(2, "failed")])
+        with self.assertRaisesRegex(release.ReleaseError, "https://run/3"):
+            self.wait([self.full(3, "failed", "b" * 40), self.full(2, "passed")])
+
+    def test_waits_as_long_as_a_run_may_take_and_no_longer(self):
+        with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
+            self.wait([self.full(1, "running")])
+
+    def test_a_bad_answer_is_asked_again_but_not_for_ever(self):
+        error = subprocess.CalledProcessError(1, "gh")
+        self.assertEqual(self.wait(error, error, [self.full(1, "passed")]), (1, 0))
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
+            self.wait(error)
+
+    def test_a_request_without_an_answer_is_made_again_only_if_no_run_came_of_it(self):
+        self.assertEqual(self.wait([], [], [self.full(2, "passed")], refused=1), (2, 1))
+        self.assertEqual(self.requests, 2)
+        self.assertEqual(self.wait([], [self.full(2, "running")], [self.full(2, "passed")], refused=1), (2, 0))
+        self.assertEqual(self.requests, 1)
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
+            self.wait([], refused=9)
+
+    def test_its_own_run_gets_the_whole_time(self):
+        first = [[self.full(1, "running")]] * 100
+        self.assertEqual(self.wait(*first, *[[self.full(1, "unfinished")]] * 90, [self.full(2, "passed")]), (2, 1))
+
+    def test_rejects_short_shas(self):
+        with self.assertRaises(release.ReleaseError):
+            release.wait_for_e2e("abc", list, None, self.fail)
 
 
 class ApkVerificationTest(unittest.TestCase):
