@@ -748,7 +748,7 @@ class DevConsoleScreenTest {
 
     private fun makeItSmallest() {
         compose.onNodeWithTag(WINDOW_GRIP_TAG).performTouchInput {
-            swipeUp(startY = centerY, endY = centerY - 100, durationMillis = 2_000)
+            swipeUp(startY = centerY, endY = centerY - 100.dp.toPx(), durationMillis = 2_000)
         }
         settle()
         assertOpen()
@@ -1020,6 +1020,8 @@ class DevConsoleScreenTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w411dp-h960dp-xhdpi")
     fun aSwipeUpParksStorageWhereNothingIsLeftToScroll() {
         val items = bridge.stored.getValue(StorageArea.Local)
         items += StoredItem("draft", "hello")
@@ -1048,6 +1050,8 @@ class DevConsoleScreenTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w411dp-h960dp-xhdpi")
     fun aCookiesFormScrollsToItsEndBeforeASwipeUpParksIt() {
         cookies += StoredCookie("id", "1", "example.com")
         showStorage()
@@ -1058,11 +1062,16 @@ class DevConsoleScreenTest {
         assertOpen()
         val end = compose.onNodeWithText("HttpOnly")
         end.performScrollTo()
+        // What is left below it takes one more, which stays with the form.
+        end.performTouchInput { swipeUp(startY = centerY, endY = centerY - 400) }
         settle()
+        assertOpen()
         assertSwipeUpParks(end)
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w411dp-h960dp-xhdpi")
     fun atItsSmallestStorageStillShowsSeveralEntriesAndAForm() {
         cookies += List(20) { StoredCookie("cookie $it", "1", "example.com") }
         showStorage()
