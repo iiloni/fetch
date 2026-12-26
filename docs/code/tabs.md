@@ -109,6 +109,10 @@ In `ui/tabs`:
 - In split view the page the finger is over leads, and the other stays on its side of it (`HeldPage.leader`, `Rect.beside`).
 - The hero is the live page, recorded by `PageStage` (`recordedFor`, by tab), with `HeldStatusBar` for what it leaves.
 - It ends at once with a fold, another page or the app being left.
+- **The upper half of a phone** is a `DropTarget`: `SwitcherPull.target`, by the finger's share of `splitHeight`, which `BrowserScreen` sets only where
+  there is one. A finger as fast as a flick only passes (`passedAt`) until it slows down or `rest`s. `aim` is how far the page has drawn in for it.
+- `DropTarget.kt` draws it: `DropZone` under the page and `DropName` over it. Let go there, the pull is `Landing`, `onLand` begins the
+  `TabPicker`, and the hero flies on into the half with what each of its edges had left to go (`FlownPage.land`; [split-view.md](split-view.md)).
 
 ## The new tab page
 

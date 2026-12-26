@@ -88,7 +88,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
-site, Dark page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+site, Dark page, Split view, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
 - **Each form of the bar has its own buttons**: the phone's pill and its two rows, the unfolded row and the unfolded two-row card
@@ -197,7 +197,7 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Site settings and Settings, each an icon over its name |
+| **Settings** | Split view (Exit split view in one), Site settings and Settings, each an icon over its name |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
@@ -211,6 +211,7 @@ From top to bottom:
   comes and goes is above what stays **(default)**.
 - **A new tab page has no page to act on**, so the page's icons and the switches are left out and Site settings is dimmed; the
   others are where they were **(default)**.
+- **Split view** is dimmed where two pages do not fit (see *Split view*).
 - **On a phone on its side** the switches and settings share a row, so that all of it fits. In another **short window** what is
   between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
   part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
@@ -323,6 +324,14 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
     finger has the page it is over; of two above each other, the upper slides in under the lower where the screen ends. Let go
     early, both return to their panes. A page whose card is out of sight
     leaves the screen toward where that card is in the grid, and comes back from there **(default)**.
+  - **On a phone held upright the upper half of the screen is split view.** As the finger, not the page, nears the middle,
+    the half shows in outline. Once the finger is over it, that is thick glass with a line in the accent, the page
+    in hand draws in to 132 dp wide with **Split view** on a small glass pill over it, the cards dim and sink a little, and a
+    haptic says so. Let go there, the page lands in that half, and the tab to go beside it is chosen (see *Split
+    view*). Back below 54% of the height it is the switcher again, and further down the page returns, with a haptic
+    as the half lets go. A flick is always the switcher, however far it goes: a fast finger is only taken once it slows down or
+    rests. A new tab page can go there too. There is no such half on a phone on its side, on a large screen, in a split
+    view, or with reduced motion **(default)**.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
@@ -535,7 +544,8 @@ it, and until a newer one is there; only a tab without a picture shows its site'
 that is still being read, as after Android ended the app, leaves its place plain for that moment **(default)**, and so does a site's icon that Fetch let go of to free memory.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
 the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Dragging a page
-up from the bar opens it with the page under the finger all the way (see *Gestures*).
+up from the bar opens it with the page under the finger all the way (see *Gestures*). It also has the cards to choose from for a
+split view (see *Split view*).
 
 **Back and Forward** fly out past their screen edge as the switcher opens and back in as it closes, in step with it:
 under a finger that has the page or a Back gesture, and turning back with it midway **(default)**. A plain swipe up sends them off
@@ -726,9 +736,21 @@ Two tabs of the same set can be on screen together, both live, on every screen:
 - **Folding, unfolding or turning the device keeps them**, and reloads neither: they only change from one arrangement to the
   other, and keep their shares as far as the least sizes allow **(default)**. A window with no room for two, such as half of a phone in Android's own
   split screen, shows the page with the focus alone, and the other is back beside it once there is room.
-- **Ways in, on every screen**: a held link's menu, a link preview's controls, and two selected tabs in the tab switcher.
+- **Ways in, on every screen**: a held link's menu, a link preview's controls, two selected tabs in the tab switcher, and
+  **Split view** in the menu, which can stand on the bar too. In a split view that is **Exit split view**.
   A link or a preview opens second and leaves the focus with the page it came from. Of two selected tabs, the one chosen first
   comes first and has the focus.
+- **Choosing the other tab.** On a phone, Split view in the menu, or the page dragged into the upper half (see *Choices*),
+  puts the page in the first half, and the other tabs' cards show in the second, as if they had been under it. In the
+  dock's place it says "Choose the other tab", with New tab and a cancel button.
+  - The one chosen grows from its card into its pane and has the focus. A new tab opens there, ready for its address,
+    and with no other tab it does so at once **(default)**.
+  - Nothing changes among the tabs before that. The cancel button, Back or a tap on the page has the page fill the screen
+    again, and so does whatever else becomes of it: another app's link, Settings, or its tab closing. A fold only moves
+    the two halves, and one onto a screen without room for two ends it.
+  - The cards are those of the page's own set, without its own, and can only be chosen: not closed, held or swiped.
+  - On a large screen the menu's Split view puts the tab shown last beside the page at once, without a choice, and the
+    page keeps the focus **(default)**.
 - **Drag a tab out of the strip**, in the Expanded tier. Held, a tab lifts out with a haptic as a glass card with its
   icon, title and picture, and follows the finger. As it nears the left or right side, the page on
   screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
@@ -765,7 +787,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
 - **Regular and private tabs never share it**, each set has its own, and it is not saved: after a
   restart the tabs are back, each alone **(default)**.
 - **Without dragging**: the strip's tabs have "Open in split view" on the left and right as
-  accessibility actions, and the divider can be moved as a slider and has its pill's actions.
+  accessibility actions, the menu's Split view does what a drag into the upper half does, and the divider can be moved as a
+  slider and has its pill's actions.
 - With reduced motion the panes change place at once and nothing blurs; without live blur the pages
   fade toward Fetch's background instead.
 

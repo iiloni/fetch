@@ -7,6 +7,11 @@
     <string name="split_swap">Swap sides</string>
     <string name="split_swap_down">Swap panes</string>
     <string name="split_exit">Exit split view</string>
+    <string name="split_exit_short">Exit split</string>
+    <string name="split_pick_title">Choose the other tab</string>
+    <string name="split_pick_tab">Open in split view</string>
+    <string name="split_pick_cancel">Cancel split view</string>
+    <string name="split_pick_page">Back to the full page</string>
     <string name="split_drop_here">Open here</string>
     <string name="split_open_left">Open in split view on the left</string>
     <string name="split_open_right">Open in split view on the right</string>

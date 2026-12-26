@@ -157,6 +157,96 @@ class SplitViewTest {
         assertNothingLoadedAgain()
     }
 
+    /** The page stays live on its way: cut off, with the cards beside it, and with another page under it. */
+    @Test
+    fun aPageDraggedIntoTheUpperHalfStaysThereForAnotherToBeChosen() {
+        openBlueThenRed()
+        val whole = atRest(RED)
+        fetch.alwaysShows("the page is in sight", {
+            dragIntoTheUpperHalf(whole)
+            fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+            fetch.await("it has the upper half") { isUpperHalf(find(RED), whole) }
+        }) { it.find(RED) != null }
+        assertEquals("nothing is among the tabs yet", null, pair())
+
+        fetch.goBack()
+        fetch.await("it has the screen again") { isAt(whole, RED) }
+        tapIn(RED)
+        awaitTaps("/red", 1)
+
+        dragIntoTheUpperHalf(whole)
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        val upper = atRest(RED)
+        fetch.alwaysShows("the page above stays", {
+            fetch.tap(fetch.labelled("/blue 0"))
+            awaitOrder("the one chosen is below", RED, BLUE) { a, b ->
+                a.bottom < b.top &&
+                    b.width() > whole.width() * 0.9f
+            }
+        }) { screen -> screen.find(RED)?.let { it.height() > upper.height() * 0.9f } == true }
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 2)
+        assertNothingLoadedAgain()
+    }
+
+    @Test
+    fun theMenuOpensAndEndsASplitView() {
+        openBlueThenRed()
+        val whole = atRest(RED)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        fetch.await("the page has the upper half") { isUpperHalf(find(RED), whole) }
+        fetch.tap(fetch.described(R.string.split_pick_page))
+        fetch.await("a tap on it brings it back") { isAt(whole, RED) }
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        // Only the two halves change places, and a page is laid out for its own.
+        fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
+        fetch.await("on its side it has the left half") {
+            find(RED)?.let { it.right < 1300 && it.height() > 700 } == true
+        }
+        fetch.tap(fetch.labelled("/blue 0"))
+        awaitOrder("the one chosen is beside it", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        fetch.resizeDisplay(width = 1080, height = 2400, density = DENSITY)
+        awaitOrder("upright again", RED, BLUE) { a, b -> a.bottom < b.top }
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_exit_short))
+        fetch.await("the focused page has the screen") { find(RED) == null && height(BLUE) > fetch.height * 0.7f }
+        assertNothingLoadedAgain()
+    }
+
+    /** Not before the half has the page, which it never has of a finger as fast as this one, before it rests. */
+    private fun dragIntoTheUpperHalf(whole: Rect) =
+        fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.5f) {
+            fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() * 2 / 5 } == true }
+        }
+
+    private fun openBlueThenRed() {
+        fetch.open(page("/blue", "#0000FF"))
+        fetch.open(page("/red", "#FF0000"))
+        val banner = fetch.described(R.string.adblock_dismiss)
+        if (fetch.shows(banner)) fetch.tap(banner)
+        fetch.await("the banner is gone") { !fetch.shows(banner) }
+        fetch.await("the page is drawn") { height(RED) > fetch.height * 0.7f }
+    }
+
+    private fun isUpperHalf(
+        now: Rect?,
+        whole: Rect,
+    ): Boolean =
+        now != null && now.top < whole.top + fetch.height * 0.05f &&
+            now.height() in whole.height() * 3 / 10..whole.height() * 6 / 10
+
     private fun bothInSight(action: () -> Unit) =
         fetch.alwaysShows("both pages are in sight", action) { it.find(RED) != null && it.find(BLUE) != null }
 

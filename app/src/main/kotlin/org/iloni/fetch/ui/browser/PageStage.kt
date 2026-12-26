@@ -101,6 +101,7 @@ internal fun PageStage(
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
     split.clear(keyboard, stack.current?.side, least = with(LocalDensity.current) { LEAST_OVER_KEYBOARD.toPx() })
     val motion = FetchTheme.motion
+    val insets = pageInsets()
     Box(
         modifier
             .onFocusChanged {
@@ -124,7 +125,14 @@ internal fun PageStage(
                 if (isLive) kept.cover = latest
                 val cover = kept.cover
                 var area by remember { mutableStateOf(Size.Zero) }
-                val hasPicture = cover.picture?.let { pictureFits(it.width, it.height, area) } ?: false
+                // One above the other, panes are as wide as the whole page area, and show the top of what it would.
+                val whole =
+                    if (layer.side == null || split.room.axis == SplitAxis.Across) {
+                        Size.Zero
+                    } else {
+                        split.area.run { Size(width - insets.left - insets.right, height - insets.top) }
+                    }
+                val hasPicture = cover.picture?.fits(area, whole) ?: false
                 SideEffect {
                     // A picture stands in at once for a page still to load; one that is loaded is
                     // worth the wait for its first frame, rather than going soft and sharp again.
@@ -170,8 +178,16 @@ internal fun PageStage(
                         // settle together; the one in the other pane has no part in it.
                         .pageBack(back.takeUnless { layer === stack.companion }, inPane = side != null)
                         .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
-                        .splitPane(split, pane, side, isActive, layer.isClosing, content.isPrivate, ground = { ground })
-                        .focusesPane(
+                        .splitPane(
+                            view = split,
+                            motion = pane,
+                            side = side,
+                            isActive = isActive,
+                            isClosing = layer.isClosing,
+                            isPrivate = content.isPrivate,
+                            ground = { ground },
+                            isPaired = stack.companion != null,
+                        ).focusesPane(
                             // Not before the pane is in sight: a touch then is for what is over it.
                             side = side.takeIf { isLive && layer.isRevealed },
                             isActive = isActive,
@@ -208,7 +224,7 @@ internal fun PageStage(
                                 )
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.
                                 if (layer.isRevealed) {
-                                    PageCover(cover, isPrivate = content.isPrivate, modifier = Modifier.fillMaxSize())
+                                    PageCover(cover, content.isPrivate, Modifier.fillMaxSize(), whole)
                                 }
                             }
                         }

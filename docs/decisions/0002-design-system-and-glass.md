@@ -271,7 +271,7 @@ actions) goes above what does not, and a menu too tall for the window starts at 
 Its look comes from Throw's navigation drawer, by way of versions that did not hold up: all of it straight on the glass between
 lines, where everything weighed the same, and every action on a tile of its own, where it did again, only heavier. What makes
 the drawer clear is that each kind of thing has one form of its own. So here the page's icons have words (`menuActions`), switches share a
-ground (`MenuBlock.Switches`, on the group colors' slate, as the drawer's account and workspace do), the two settings stand on the glass (`Icons`),
+ground (`MenuBlock.Switches`, on the group colors' slate, as the drawer's account and workspace do), split view and the two settings stand on the glass (`Icons`),
 only the places are washed in color (`Tiles`), and the tab actions are icons alone (`menuTabActions`), which people know from the
 bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. Muted text or the accent on that ground would fall
 under 4.5:1 over some pages, so a switch's state is in the text color, and its icon on the accent says that it is on. The
@@ -347,6 +347,15 @@ gap at the same scale. Each held by the finger on its own, they would drift apar
 amounts on the way to their cards. There the grid never zooms, as it has no one page to zoom out of.
 Of two tabs far apart only one has its card in sight. The other's page heads for its own card all the same, whose place the grid's plan has,
 but only as far as the screen's edge: with a long list to cross at the same time it would be gone in a frame.
+
+**A target is reached by the finger, and a flick never takes one.** On a phone held upright the upper half of the screen puts the dragged
+page in split view (`DropTarget`). It is the finger that has to be there: the page shrinks around the finger and trails below it, so where the page is
+says less about what is meant. A long flick crosses the middle as well, and was the way to all tabs first, so only a finger
+slower than a flick is taken. The haptic, the glass and the smaller page come together, and the cards give way (35% and
+24 dp down) to say that they are not what letting go leads to. The page then lands with its live picture, each edge with
+what was left of its own way, and the cards that were behind it are the ones to choose from: nothing is replaced on the way.
+Choosing is therefore a state of the switcher (`TabPicker`), not a screen of its own, drawn around the page, which stays
+live and laid out as it was. **Revisit trigger:** a second target.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp

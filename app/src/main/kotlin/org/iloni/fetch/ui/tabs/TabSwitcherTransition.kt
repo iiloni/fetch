@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.boundingRect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlurEffect
@@ -92,6 +93,10 @@ import kotlin.math.roundToInt
  * In split view both pages fly ([heroes]), each between its pane and its own card, and the cards go their own way whatever
  * began it: there is no one page to zoom out of. One of the two cards in sight is enough. The other page then leaves the
  * screen toward where its own card lies, which the grid's plan says ([cardOf]).
+ *
+ * While a tab is chosen to go beside the page on screen ([picker]), the page is no hero but itself: it draws back to its
+ * half as [fraction] runs, and the switcher is drawn around it ([pageInSight]), the cards as if they lay under it. Only
+ * out of a finger's hold it flies there ([land]). The tab chosen flies from its card into the other half.
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -103,6 +108,15 @@ class TabSwitcherTransition internal constructor() {
     /** The pages in flight, from the bottom up: [heroTabId]'s and, in split view, the one beside it. */
     internal var heroes by mutableStateOf(emptyList<FlownPage>())
         private set
+
+    /** What the switcher is there to choose a tab for, if anything. */
+    internal var picker: TabPicker? by mutableStateOf(null)
+
+    /** Whether it is that rather than all the tabs, on its way in or out too. */
+    internal val picks: Boolean get() = picker?.isShown == true
+
+    /** Where the picker's New tab button rests, in the root's pixels. */
+    internal var pickNewTabButton: Rect? = null
 
     /** Where the split view's panes rest, in the switcher's coordinates. Read while laying out. */
     internal var panes: (SplitSlot) -> Rect? = { null }
@@ -193,7 +207,12 @@ class TabSwitcherTransition internal constructor() {
     internal val fraction: Float get() = pull?.fraction ?: progress.value
 
     /** The switcher's chrome (the other cards and the dock) during a hero flight or for a new tab. */
-    internal val chromeAlpha: Float get() = if (flying || makesWay) ramp(fraction, CHROME_FADE) else 1f
+    internal val chromeAlpha: Float
+        get() {
+            // Around a page that draws back they only come in sight.
+            val comes = !flying && picker?.let { it.isShown && it.choice == null && !it.isAtOnce } == true
+            return if (!comes && (flying || makesWay || picks)) ramp(fraction, CHROME_FADE) else 1f
+        }
 
     /** The size of the cards as they fall back under a new tab's page. */
     internal val fallBackScale: Float
@@ -218,9 +237,9 @@ class TabSwitcherTransition internal constructor() {
      */
     internal val backdropAlpha: Float
         get() =
-            if (flying && !opening) {
+            if (!opening && (flying || picker?.choice is TabPicker.Choice.Tab)) {
                 // Off its way, the hero does not lie on the page yet.
-                val drift = heroes.maxOfOrNull { it.drift.value.getDistance() } ?: 0f
+                val drift = heroes.maxOfOrNull { it.drift.value.reach() } ?: 0f
                 maxOf(ramp(fraction, CLOSE_BACKDROP_FADE), ramp(drift, DRIFT_IN_SIGHT))
             } else {
                 1f
@@ -233,7 +252,7 @@ class TabSwitcherTransition internal constructor() {
     internal fun hides(tabId: String): Boolean = flying && heroes.any { it.tabId == tabId }
 
     /** The cards do not zoom with the page, which is on its card only at the very end. */
-    private val goesAlone: Boolean get() = byFinger || heroes.size > 1
+    private val goesAlone: Boolean get() = byFinger || picks || heroes.size > 1
 
     /**
      * The hero's own card (its title, close button and frame) comes in only as the hero lands
@@ -298,6 +317,51 @@ class TabSwitcherTransition internal constructor() {
         return led
     }
 
+    /** The page on screen draws back by itself, with no hero for it. */
+    internal fun startPicking() {
+        opening = true
+        heroes = emptyList()
+        endFlight()
+    }
+
+    /** [tabId], just chosen, flies into the pane beside the page, or a new tab without one; or the page goes back. */
+    internal fun endPicking(tabId: String?) {
+        opening = false
+        // One still on its way out of a finger's hold gets there all the same.
+        val landing = if (flying) heroes.filter { it.lands } else emptyList()
+        val chosen = tabId?.let { id -> cardOf(id)?.let { FlownPage(id, SplitSlot.Second, it) } }
+        heroTabId = tabId
+        heroes = landing + listOfNotNull(chosen.takeIf { panes(SplitSlot.Second) != null })
+        flying = heroes.isNotEmpty()
+        byFinger = landing.isNotEmpty()
+        if (!byFinger) pull?.stopRecording()
+    }
+
+    /**
+     * Where the page shows through the switcher while a tab is chosen to go beside it. Null once that is over, and while
+     * a hero has the page.
+     */
+    internal fun pageInSight(): RoundRect? {
+        val picker = picker?.takeIf { it.isShown } ?: return null
+        if (flying && heroes.any { it.lands }) return null
+        return picker.pageAt(picker.madeRoom)
+    }
+
+    /** How much of what is at [bounds] has the switcher behind it, rather than the page it draws around. */
+    private fun backgroundAt(bounds: Rect?): Float {
+        if (!picks) return backgroundAlpha
+        val page = pageInSight()?.boundingRect ?: return 1f
+        if (bounds == null || bounds.isEmpty || !page.overlaps(bounds)) return 1f
+        val over = page.intersect(bounds)
+        return 1f - (over.width * over.height) / (bounds.width * bounds.height)
+    }
+
+    /** How much of the shell has the switcher behind it. */
+    internal val shellBackground: Float get() = backgroundAt(shellBounds())
+
+    /** And of the Back / Forward pill. */
+    internal val navigationBackground: Float get() = backgroundAt(navigationBounds())
+
     // The pages keep their cards till they have gone, for the heroes' last layout ([heroBounds]).
     internal fun endFlight() {
         flying = false
@@ -308,7 +372,8 @@ class TabSwitcherTransition internal constructor() {
     /** What the finger leaves behind of one [page]. */
     internal class Dropped(
         val page: FlownPage,
-        val offset: Offset,
+        /** How far its edges are off its way. */
+        val offset: Rect,
         val velocity: Offset,
     )
 
@@ -319,26 +384,41 @@ class TabSwitcherTransition internal constructor() {
         val pages: List<Dropped>,
     )
 
-    /** How [pull] stands as it is let go. */
-    internal fun letGo(pull: SwitcherPull): LetGo {
+    /** How [pull] stands as it is let go, for the page to go on to its card, or if it [lands] to its half. */
+    internal fun letGo(
+        pull: SwitcherPull,
+        lands: Boolean = false,
+    ): LetGo {
         val fraction = pull.fraction ?: 0f
         val page = switcher?.takeIf { it.isAttached }?.size?.let { page(it.width.toFloat(), it.height.toFloat()) }
         if (page == null || !flying) return LetGo(fraction, pull.fractionVelocity(), emptyList())
         val pages =
             heroes.map { hero ->
-                val held = held(hero, page)
-                Dropped(hero, pull.offsetOf(held), pull.offsetVelocity(held))
+                val now = heroBounds(hero, page)
+                if (lands) {
+                    hero.land(from = now.from(wayToHalf(fraction)).reach())
+                    val ahead = fraction + pull.fractionVelocity() * VELOCITY_STEP
+                    val way = (wayToHalf(ahead).topLeft - wayToHalf(fraction).topLeft) / VELOCITY_STEP
+                    Dropped(hero, now.from(wayToHalf(fraction)), pull.fingerVelocity() - way)
+                } else {
+                    val offset = now.from(heroOnItsWay(hero, page, fraction))
+                    Dropped(hero, offset, pull.offsetVelocity(held(hero, page)))
+                }
             }
         return LetGo(fraction, pull.fractionVelocity(), pages)
     }
 
-    /** How far off its way [hero] is: under the finger, or on from there once let go. */
-    private fun heroOffset(
-        hero: FlownPage,
-        page: Rect,
-    ): Offset {
-        val pull = pull?.takeIf { it.fraction != null } ?: return hero.drift.value
-        return pull.offsetOf(held(hero, page))
+    /** Where the page that draws back to its half is, [fraction] of the way there. */
+    private fun wayToHalf(fraction: Float): Rect = picker?.pageAt(fraction.coerceIn(0f, 1f))?.boundingRect ?: Rect.Zero
+
+    /** Drawn smaller about the [finger][SwitcherPull.finger] that has it, by as much as it is over a target. */
+    private fun Rect.aimed(pull: SwitcherPull): Rect {
+        val aim = pull.aim.value
+        val aimed = with(pull.density) { SwitcherPull.AIMED_WIDTH.toPx() }
+        if (aim <= 0f || width <= aimed) return this
+        val scale = 1f + (aimed / width - 1f) * aim
+        val finger = pull.finger
+        return Rect(finger + (topLeft - finger) * scale, finger + (bottomRight - finger) * scale)
     }
 
     private fun held(
@@ -373,14 +453,14 @@ class TabSwitcherTransition internal constructor() {
         page: Rect,
         density: Density,
     ): Zoom? {
-        if (!flying) return null
+        if (!flying && (!picks || makesWay)) return null
         val fraction = fraction.coerceIn(0f, 1f)
         if (goesAlone) return OtherCards.UnderAPage.zoom(page, fraction, density)
         val hero = heroes.firstOrNull() ?: return null
         val zoom = zoomInto(page, hero.card, fraction) ?: return null
         // A page turned back before it was all the way out of a finger's hold is still off its way. The grid goes
         // along as the page fills the screen, so nothing comes between the two, and not at all while at rest.
-        val offset = heroOffset(hero, page) * (1f - fraction)
+        val offset = hero.drift.value.topLeft * (1f - fraction)
         return Zoom(zoom.scale, zoom.translationX + offset.x, zoom.translationY + offset.y)
     }
 
@@ -406,7 +486,17 @@ class TabSwitcherTransition internal constructor() {
     internal fun heroBounds(
         hero: FlownPage,
         page: Rect,
-    ): Rect = heroOnItsWay(hero, page, fraction.coerceIn(0f, 1f)).translate(heroOffset(hero, page))
+    ): Rect {
+        val way = heroOnItsWay(hero, page, fraction.coerceIn(0f, 1f))
+        val pull = pull?.takeIf { it.fraction != null && !hero.lands } ?: return way.moved(hero.drift.value)
+        return way.translate(pull.offsetOf(held(hero, page))).aimed(pull)
+    }
+
+    /** Where the page is that the finger has, or null without one. */
+    internal fun heldBounds(size: Size): Rect? =
+        heroes.lastOrNull()?.takeIf { flying && pull?.isHeld == true }?.let {
+            heroBounds(it, page(size.width, size.height))
+        }
 
     /** Where [hero] is at [fraction] with no finger to follow. */
     private fun heroOnItsWay(
@@ -414,6 +504,7 @@ class TabSwitcherTransition internal constructor() {
         page: Rect,
         fraction: Float,
     ): Rect {
+        if (hero.lands) return wayToHalf(picker?.madeRoom ?: fraction)
         val place = hero.place(page)
         val rest = hero.card
         val zoom = zoomInto(place, rest, fraction) ?: return place
@@ -434,9 +525,19 @@ class TabSwitcherTransition internal constructor() {
         paneRadius: Dp,
     ): Dp =
         when {
-            hero.slot != null -> lerp(paneRadius, radius, fraction)
-            byFinger -> lerp(0.dp, lerp(HELD_CORNER, radius, fraction), ramp(fraction, HELD_ROUNDED))
-            else -> lerp(0.dp, radius, fraction)
+            hero.slot != null -> {
+                lerp(paneRadius, radius, fraction)
+            }
+
+            byFinger -> {
+                val held = lerp(0.dp, lerp(HELD_CORNER, radius, fraction), ramp(fraction, HELD_ROUNDED))
+                val half = lerp(0.dp, paneRadius, ramp(fraction, HELD_ROUNDED))
+                if (hero.lands) lerp(half, held, hero.leftToLand) else held
+            }
+
+            else -> {
+                lerp(0.dp, radius, fraction)
+            }
         }
 
     /** The middle of the gap between two [heroes], and which way they lie; null for a page alone. */
@@ -494,14 +595,20 @@ class TabSwitcherTransition internal constructor() {
      * Where the dock's glass shows now, in the switcher's coordinates: on the bar's pill at 0,
      * on the toggle at 1. A bar off screen (in fullscreen, or with the keyboard up) has no pill
      * to grow from, so the toggle rises from below the screen instead. While tabs are being
-     * selected it widens on, into the bar of what can be done with them.
+     * selected it widens on, into the bar of what can be done with them, or while one is chosen for split view.
      */
     internal fun shellBounds(): Rect? {
-        val rest = toggleShell() ?: return null
+        val fraction = fraction.coerceIn(0f, 1f)
+        val toggle = toggleBounds ?: return null
+        val root = switcher?.takeIf { it.isAttached } ?: return null
         val bulk = dock?.fraction ?: 0f
         val bar = bulkBounds
-        return if (bar == null || bulk == 0f) rest else lerp(rest, bar, bulk)
+        val rest = if (bar == null || bulk == 0f) toggle else lerp(toggle, bar, bulk)
+        return lerp(pillIn(root, toggle), rest, fraction)
     }
+
+    /** Where the bar that the dock turns into rests, in the switcher's coordinates. */
+    internal val bulk: Rect? get() = bulkBounds
 
     /** [shellBounds] on its way between the pill and the toggle alone, which the segments follow. */
     internal fun toggleShell(): Rect? {
@@ -523,6 +630,10 @@ class TabSwitcherTransition internal constructor() {
             ?.takeIf { it != Rect.Zero }
             ?.translate(-root.positionInRoot())
             ?: toggle.translate(0f, root.size.height - toggle.top)
+
+    /** [bounds] in the switcher's coordinates, in the root's pixels. */
+    internal fun inRoot(bounds: Rect): Rect? =
+        switcher?.takeIf { it.isAttached }?.let { bounds.translate(it.positionInRoot()) }
 
     /** [coordinates]' bounds in the switcher's coordinates, once both are placed. */
     internal fun placedInSwitcher(coordinates: LayoutCoordinates): Rect? {
@@ -636,8 +747,9 @@ class TabSwitcherTransition internal constructor() {
         picture: LayoutCoordinates,
     ) {
         // In flight every frame moves them on screen, but not where they rest. One that comes in
-        // meanwhile, as the others do behind a finger's, is still to be measured: it can be picked.
-        if (flying && tabId in cardBounds) return
+        // meanwhile, as the others do behind a finger's, is still to be measured: it can be picked. So are all of them
+        // as the page's own card leaves them for its half.
+        if (flying && !picks && tabId in cardBounds) return
         val root = cards ?: switcher ?: return
         if (!root.isAttached || !picture.isAttached) return
         cardBounds[tabId] = root.localBoundingBoxOf(picture, clipBounds = false)
@@ -716,7 +828,7 @@ internal fun Modifier.switcherTransition(transition: TabSwitcherTransition?): Mo
         this
     } else {
         graphicsLayer {
-            if (transition.flying || transition.makesWay) return@graphicsLayer
+            if (transition.flying || transition.makesWay || transition.picks) return@graphicsLayer
             val fraction = transition.fraction
             alpha = transition.backgroundAlpha
             val scale = PILL_SCALE + (1f - PILL_SCALE) * fraction
@@ -805,6 +917,20 @@ internal fun Modifier.dockArrival(
 internal fun Modifier.dockSegments(
     transition: TabSwitcherTransition?,
     radius: Dp,
+): Modifier = inShell(transition, radius, { it.toggleShell() }, { it.toggle })
+
+/** The same for the bar that is there from the start while a tab is chosen for split view. */
+internal fun Modifier.pickBarFace(
+    transition: TabSwitcherTransition?,
+    radius: Dp,
+): Modifier = inShell(transition, radius, { it.shellBounds() }, { it.bulk })
+
+/** What the glass shows where it [rests], wherever [glass] is by now. */
+private fun Modifier.inShell(
+    transition: TabSwitcherTransition?,
+    radius: Dp,
+    glass: (TabSwitcherTransition) -> Rect?,
+    rests: (TabSwitcherTransition) -> Rect?,
 ): Modifier =
     if (transition?.bar == null) {
         this
@@ -812,8 +938,8 @@ internal fun Modifier.dockSegments(
         graphicsLayer {
             val segments = transition.segmentsAlpha
             alpha = segments
-            val shell = transition.toggleShell()
-            val toggle = transition.toggle
+            val shell = glass(transition)
+            val toggle = rests(transition)
             if (shell == null || toggle == null || segments >= 1f) {
                 translationX = 0f
                 translationY = 0f
@@ -865,18 +991,21 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
         this
     } else {
         graphicsLayer {
-            alpha = transition.chromeAlpha
+            val aim = transition.pull?.aim?.value ?: 0f
+            alpha = transition.chromeAlpha * (1f - aim * (1f - AIMED_CARDS_ALPHA))
+            val lower = aim * AIMED_CARDS_DROP.toPx()
             val zoom = transition.zoom(transition.page(size.width, size.height), density = this)
             if (zoom == null) {
                 scaleX = transition.fallBackScale
                 scaleY = transition.fallBackScale
+                translationY = lower
                 return@graphicsLayer
             }
             transformOrigin = TransformOrigin(0f, 0f)
             scaleX = zoom.scale
             scaleY = zoom.scale
             translationX = zoom.translationX
-            translationY = zoom.translationY
+            translationY = zoom.translationY + lower
         }
     }
 
@@ -927,7 +1056,8 @@ internal fun SwitcherHero(
                     clip = true
                 }.drawWithContent {
                     val page = if (transition.byFinger) transition.pull?.page(hero.tabId) else null
-                    val live = 1f - ramp(transition.fraction - LIVE_UNTIL, 1f - LIVE_UNTIL)
+                    val live =
+                        if (hero.lands) 1f else 1f - ramp(transition.fraction - LIVE_UNTIL, 1f - LIVE_UNTIL)
                     val drawsLive = page != null && page.size.width > 0 && live > 0f
                     if (!drawsLive || live < 1f) drawContent()
                     if (page != null && drawsLive) {
@@ -999,11 +1129,13 @@ internal fun HeldStatusBar(
  * [BarAnchor.face]) at first, morphing into the toggle's glass as [TabSwitcherTransition.fraction]
  * runs, and back again. Between the two the pill's face fades out and the toggle's segments,
  * drawn over this, fade in: one surface changing what it shows, as Catch's dock turns into a
- * note's toolbar.
+ * note's toolbar. Where the page is still behind it, drawing back for another tab to be chosen, it is the glass of the
+ * bar, [pageGlass].
  */
 @Composable
 internal fun DockShell(
     transition: TabSwitcherTransition,
+    pageGlass: FetchGlass,
     modifier: Modifier = Modifier,
 ) {
     val glass = FetchTheme.glass
@@ -1017,16 +1149,24 @@ internal fun DockShell(
             // The toggle over it says what it is; the shell is only its glass.
             .clearAndSetSemantics { testTag = TAB_DOCK_SHELL_TAG },
     ) {
+        if (transition.picks) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .fetchGlassFade { 1f - transition.shellBackground }
+                    .fetchGlass(pageGlass, shape),
+            )
+        }
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { transition.shellThinness }
+                .fetchGlassFade { transition.shellThinness * transition.shellBackground }
                 .fetchGlass(glass, shape),
         )
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { transition.shellThickness }
+                .fetchGlassFade { transition.shellThickness * transition.shellBackground }
                 .fetchGlassThick(glass, shape),
         )
         Box(
@@ -1103,13 +1243,13 @@ internal fun NavigationStandIn(
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { transition.navigationAlpha * (1f - transition.backgroundAlpha) }
+                .fetchGlassFade { transition.navigationAlpha * (1f - transition.navigationBackground) }
                 .fetchGlass(pageGlass, shape),
         )
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { transition.navigationAlpha * transition.backgroundAlpha }
+                .fetchGlassFade { transition.navigationAlpha * transition.navigationBackground }
                 .fetchGlass(glass, shape),
         )
         Box(
@@ -1178,6 +1318,13 @@ private val HELD_BORDER = 1.dp
 
 /** The Expanded tier's tab strip has left by here as a finger pulls the page in. */
 private const val HELD_STRIP_GONE = 0.3f
+
+/** What the other cards draw back to while the page in hand is over a target, and how far down. */
+private const val AIMED_CARDS_ALPHA = 0.35f
+private val AIMED_CARDS_DROP = 24.dp
+
+/** Between two looks at a page's way, in seconds. */
+private const val VELOCITY_STEP = 0.001f
 
 /** The ring of the pane with the focus has gone by here. */
 private const val PANE_RING_GONE = 0.3f

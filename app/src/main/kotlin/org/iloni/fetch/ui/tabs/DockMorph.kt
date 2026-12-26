@@ -34,11 +34,18 @@ import kotlin.math.roundToInt
  * The switcher's dock turning into the bar of what can be done with the selected tabs, and back: one
  * piece of glass, the toggle's, widens over New tab and Done, which make way, while the toggle's face
  * blurs away and the bar's comes into focus on it. A Back gesture, which would end the selection, takes it
- * part of the way back.
+ * part of the way back. The bar for choosing the other tab of a split view ([PickBar]) comes in the same way.
  */
 @Stable
-internal class DockMorph {
-    val progress = Animatable(0f, FetchMotion.FRACTION_THRESHOLD).apply { updateBounds(lowerBound = 0f) }
+internal class DockMorph(
+    /** The bar is there from the start, not on its way in. */
+    isBar: Boolean = false,
+) {
+    val progress =
+        Animatable(
+            if (isBar) 1f else 0f,
+            FetchMotion.FRACTION_THRESHOLD,
+        ).apply { updateBounds(lowerBound = 0f) }
 
     var selecting by mutableStateOf(false)
     var back: BackPreview? by mutableStateOf(null)
@@ -65,7 +72,7 @@ internal fun rememberDockMorph(
     back: BackPreview?,
 ): DockMorph {
     val motion = FetchTheme.motion
-    val morph = remember { DockMorph() }
+    val morph = remember { DockMorph(isBar = selecting) }
     morph.selecting = selecting
     // With reduced motion it stays put until Back goes through.
     morph.back = back.takeUnless { motion.reducedMotion }

@@ -18,6 +18,7 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
 
 - `SplitView` has the panes' places. `PageStack.companion` is the page beside the active one. Both pages stay in the layers
   and views they had.
+- A pane one above the other shows the top of a picture of the whole page as its cover (`ImageBitmap.fits`).
 - `Modifier.splitPane` lays a page out for its resting pane and draws it anywhere else as a scaled, rounded picture. `paneBlur`
   blurs that by how far off its width is. Each pane is on a `PaneMotion`, which is in place at once in another `SplitRoom`.
 - `Down`, `PaneArea.frame` hangs a page from its top and only cuts it off. Where the page ends first, `splitPane` fills in its
@@ -35,6 +36,20 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
 
 `BrowserScreen` tells `TabSwitcherHost` where the `panes` rest, and `PageStage` records both live pages for a swipe up. The flight itself, for a
 page alone and for two, is in [tabs.md](tabs.md).
+
+## Choosing the other tab
+
+- `TabPicker` (`ui/tabs`) is the state: the page it is for, whether there is still a tab to choose, and the choice until both pages are in place.
+  `BrowserScreen` begins it from the menu (`toggleSplitView`) or as a drag lands, and ends it at once (`drop`) when the page is no
+  longer on screen or there is no room. None of it is in `BrowserTabsState` before `openInSplit`.
+- `TabSwitcherHost` shows it as a mode of the switcher: the grid without the page's card and beside it (`besidePage`), `PickBar` in the dock, and a hole
+  where the page is (`aroundPage`). One fraction runs the cards, the dock's glass and the page (`madeRoom`), under Back too.
+- `SplitView.drawnBack` takes the page to its half by that fraction, and `drawnBackBy` says where it is. One above the other it is only cut off. Side by side, or in a
+  `SurfaceView`, `PageStack.show` lays it out for the pane (`side`) from the start.
+- The tab chosen flies from its card into the second pane as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
+- A new tab grows out of the bar's button into the pane (`NewTabEntrance`).
+
+The drag into the upper half is in [tabs.md](tabs.md).
 
 ## Dragging a tab out of the strip
 
