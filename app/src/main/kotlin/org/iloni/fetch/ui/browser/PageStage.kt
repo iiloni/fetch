@@ -47,6 +47,7 @@ import org.iloni.fetch.ui.split.focusesPane
 import org.iloni.fetch.ui.split.paneBlur
 import org.iloni.fetch.ui.split.splitArea
 import org.iloni.fetch.ui.split.splitPane
+import org.iloni.fetch.ui.tabs.PageInsets
 import org.iloni.fetch.ui.tabs.SwitcherPull
 import org.iloni.fetch.ui.tabs.TabPictures
 import org.iloni.fetch.ui.tabs.pageInsets
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
  * and a touch in the companion gives its tab the focus ([onFocusPane]) before the page sees it.
  *
  * The page gives way to a [back] gesture that will take a step in its tab ([pageBack]), and is recorded for the tab
- * switcher to show under the finger while a [pull] takes it there.
+ * switcher to show under the finger while a [pull] takes it there, as is the one beside it.
  *
  * [newTabPage] draws Fetch's own page over a blank one. While one [comes in][newTabArriving], the engine's
  * blank surface under it is left out: it would hide what the page grows over. [onCover] tells, for the active tab,
@@ -187,13 +188,13 @@ internal fun PageStage(
                             edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
                             // Under Fetch's own page this one is blank, and not what the finger takes.
-                            val isTaken = isActive && !content.showsNewTabPage
+                            val isTaken = isLive && !content.showsNewTabPage
                             val pageBottom = split.restOf(side, isActive)?.let { split.area.bounds(it).bottom }
                             val below = pageBottom?.let { (split.area.height - it).roundToInt() } ?: 0
                             // The upper pane stays as it is under the lower one, which the keyboard is for.
                             val gives = isActive || side == null || split.room.axis == SplitAxis.Across
                             val covered = if (gives) keyboardOver(keyboard, below, area.height.roundToInt()) else 0
-                            Box(if (isTaken && pull != null) blur.recordedFor(pull) else blur) {
+                            Box(if (isTaken && pull != null) blur.recordedFor(pull, content.tabId) else blur) {
                                 EngineSurface(
                                     session = session,
                                     modifier =
@@ -213,7 +214,9 @@ internal fun PageStage(
                         }
                     }
                     if (content.showsNewTabPage) {
-                        Box(if (isActive && pull != null) blur.recordedFor(pull, beyond = pageInsets()) else blur) {
+                        // In a pane it is clear of the system's bars.
+                        val beyond = if (side == null) pageInsets() else PageInsets()
+                        Box(if (isLive && pull != null) blur.recordedFor(pull, content.tabId, beyond) else blur) {
                             newTabPage(content, isActive)
                         }
                     }

@@ -71,12 +71,12 @@ class SwitcherPull internal constructor(
     /** Whether the live page can be drawn a second time, which a `SurfaceView`'s cannot. */
     internal var canRecord = false
 
-    /** The live page as it was last drawn, for the hero to show. */
-    internal var page: GraphicsLayer? = null
-        get() = field?.takeUnless { it.isReleased }
+    /** The live pages as they were last drawn, by their tabs. */
+    private val pages = HashMap<String?, GraphicsLayer>()
 
-    /** The page is to be recorded into [page]. */
+    /** The pages on screen are to be recorded for [page]. */
     internal var recordsPage by mutableStateOf(false)
+        private set
 
     /** What fills the status bar above the page, which gives way as the page leaves the top. */
     internal var statusBarColor by mutableStateOf<Color?>(null)
@@ -109,6 +109,9 @@ class SwitcherPull internal constructor(
     private val flickFrom get() = with(density) { FLICK_FROM.toPx() }
     private val sidewaysFrom get() = with(density) { SIDEWAYS_FROM.toPx() }
 
+    /** Where the finger took the page, in the switcher's pixels. */
+    internal val grabbedAt: Offset get() = grab
+
     val isHeld: Boolean get() = phase == Phase.Held
 
     /** Neither held nor on its way anywhere. */
@@ -122,6 +125,22 @@ class SwitcherPull internal constructor(
 
     /** How far the page is on its way into the switcher, under the finger or going back after it. */
     val pageAway: Float get() = fraction ?: goingBack?.value ?: 0f
+
+    /** [tabId]'s live page as it was last drawn, for the hero to show. */
+    internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased }
+
+    internal fun recorded(
+        tabId: String?,
+        page: GraphicsLayer,
+    ) {
+        pages[tabId] = page
+    }
+
+    /** No hero shows a live page any more. */
+    internal fun stopRecording() {
+        recordsPage = false
+        pages.clear()
+    }
 
     private fun fractionAt(way: Float): Float = 1f - exp(-way.coerceAtLeast(0f) / reach)
 
@@ -236,7 +255,7 @@ class SwitcherPull internal constructor(
     internal fun drop() {
         callOff(atOnce = true)
         finish()
-        recordsPage = false
+        stopRecording()
     }
 
     /** How fast [fraction] goes as the finger lets go, in a second. */
@@ -249,27 +268,34 @@ class SwitcherPull internal constructor(
         return Offset(across + now.x * VELOCITY_STEP, way + now.y * VELOCITY_STEP)
     }
 
-    /**
-     * How far the page is to be drawn from where [pageAt] has it for a fraction, for the point the finger
-     * took to stay under it. [page] is where it stands at 0.
-     */
-    internal fun offsetOf(
-        page: Rect,
-        pageAt: (fraction: Float) -> Rect,
-    ): Offset = offsetOf(page, pageAt, Offset(across, way) * catchUp.value)
+    /** How far [held] is to be drawn from its way, for the point the finger took to stay under it. */
+    internal fun offsetOf(held: HeldPage): Offset = offsetOf(held, Offset(across, way) * catchUp.value)
 
     /** How fast that goes as the finger lets go, in pixels a second. */
-    internal fun offsetVelocity(
-        page: Rect,
-        pageAt: (fraction: Float) -> Rect,
-    ): Offset = (offsetOf(page, pageAt, ahead()) - offsetOf(page, pageAt, Offset(across, way))) / VELOCITY_STEP
+    internal fun offsetVelocity(held: HeldPage): Offset =
+        (offsetOf(held, ahead()) - offsetOf(held, Offset(across, way))) / VELOCITY_STEP
 
     private fun offsetOf(
-        page: Rect,
-        pageAt: (fraction: Float) -> Rect,
+        held: HeldPage,
         finger: Offset,
     ): Offset {
-        val natural = pageAt(fractionAt(finger.y))
+        val natural = held.wayAt(fractionAt(finger.y))
+        val own = offsetUnder(finger, held.place, natural)
+        val leader = held.leader ?: return own
+        val lead = leader.wayAt(fractionAt(finger.y)).translate(offsetOf(leader, finger))
+        val beside = natural.translate(own).beside(lead, held.place, leader.place)
+        // Above the page in hand there is only so much of the screen: from there on it slides in under that page.
+        val isAbove = held.place.bottom <= leader.place.top
+        val top = if (isAbove) maxOf(beside.top, held.place.top) else beside.top
+        return Offset(beside.left, top) - natural.topLeft
+    }
+
+    /** What brings [natural], where a page from [page] would be, under the [finger] as it took it. */
+    private fun offsetUnder(
+        finger: Offset,
+        page: Rect,
+        natural: Rect,
+    ): Offset {
         val scale = if (page.width > 0f) natural.width / page.width else 1f
         // The page loses its end to the card's shape on the way. A finger that has it by that end stays there.
         val scaleY = if (page.height > 0f) natural.height / page.height else scale
@@ -324,12 +350,13 @@ internal fun rememberSwitcherPull(): SwitcherPull {
 }
 
 /**
- * Keeps a recording of the page inside for the hero of a [pull] to show, while there is one. The hero stands where a
+ * Keeps a recording of [tabId]'s page inside for its hero to show, while a [pull] has it. The hero stands where a
  * web page does, so a page that runs on under the system's bars is recorded without its [beyond].
  */
 @Composable
 internal fun Modifier.recordedFor(
     pull: SwitcherPull,
+    tabId: String?,
     beyond: PageInsets = PageInsets(),
 ): Modifier {
     val layer = rememberGraphicsLayer()
@@ -338,14 +365,14 @@ internal fun Modifier.recordedFor(
         if (pull.recordsPage) {
             layer.record { this@drawWithContent.drawContent() }
             if (beyond == PageInsets()) {
-                pull.page = layer
+                pull.recorded(tabId, layer)
             } else {
                 val width = layer.size.width - beyond.left - beyond.right
                 val height = layer.size.height - beyond.top
                 within.record(size = IntSize(width.coerceAtLeast(0), height.coerceAtLeast(0))) {
                     translate(-beyond.left.toFloat(), -beyond.top.toFloat()) { drawLayer(layer) }
                 }
-                pull.page = within
+                pull.recorded(tabId, within)
             }
             drawLayer(layer)
         } else {

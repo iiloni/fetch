@@ -468,20 +468,27 @@ class FetchDriver : TestWatcher() {
      * Fails if any of the places [pageShows] looks at was plain white at any time during [action], as
      * far as screenshots taken one after the other tell.
      */
-    fun neverShowsWhite(action: () -> Unit) {
-        val whites = AtomicInteger()
+    fun neverShowsWhite(action: () -> Unit) =
+        alwaysShows("no white in the page", action) { screen ->
+            PAGE_POINTS.none { (x, y) ->
+                screen.getPixel((screen.width * x).toInt(), (screen.height * y).toInt()) == Color.WHITE
+            }
+        }
+
+    /** Fails if any screenshot during [action], taken one after the other, is not as [isSo] has it. */
+    fun alwaysShows(
+        what: String,
+        action: () -> Unit,
+        isSo: (Bitmap) -> Boolean,
+    ) {
+        val others = AtomicInteger()
         val isOver = AtomicBoolean()
         val camera =
             thread(name = "camera") {
                 while (!isOver.get()) {
                     // None can be taken at the moment the display changes.
                     val shot = instrumentation.uiAutomation.takeScreenshot() ?: continue
-                    val screen = shot.copy(Bitmap.Config.ARGB_8888, false)
-                    val isWhite =
-                        PAGE_POINTS.any { (x, y) ->
-                            screen.getPixel((screen.width * x).toInt(), (screen.height * y).toInt()) == Color.WHITE
-                        }
-                    if (isWhite) whites.incrementAndGet()
+                    if (!isSo(shot.copy(Bitmap.Config.ARGB_8888, false))) others.incrementAndGet()
                 }
             }
         try {
@@ -490,7 +497,7 @@ class FetchDriver : TestWatcher() {
             isOver.set(true)
             camera.join()
         }
-        if (whites.get() > 0) throw AssertionError("The page showed white in ${whites.get()} screenshots. $page")
+        if (others.get() > 0) throw AssertionError("Not so in ${others.get()} screenshots: $what. $page")
     }
 
     fun awaitPageShows(color: Int) = await("the page is drawn in #%06X".format(color and 0xFFFFFF)) { pageShows(color) }

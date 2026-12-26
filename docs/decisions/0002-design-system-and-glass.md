@@ -342,6 +342,9 @@ live one, recorded once more for the hero, since the 480 px picture shows its si
 picture takes over as it lands. A `SurfaceView` cannot be recorded, and shows the picture throughout. The first
 frame of a drag has only the card the page goes to; the others follow two a frame, while the page still hides them. The page
 starts to move when that is laid out, and catches up with the finger on `quick` rather than jumping to it.
+The two pages of a split view are held as one: only the page under the finger is held by its point, and the other keeps its side and its
+gap at the same scale. Each held by the finger on its own, they would drift apart or run into each other, as their shapes change by different
+amounts on the way to their cards. There the grid never zooms, as it has no one page to zoom out of.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp

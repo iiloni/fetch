@@ -79,6 +79,61 @@ class SplitViewTest {
         assertNothingLoadedAgain()
     }
 
+    /** Both are live all the way: a page that lost its surface, or its picture, would be gone from a screenshot. */
+    @Test
+    fun aSwipeUpTakesBothPagesIntoTheSwitcherAndTheyComeBackLive() {
+        openLinkBelow()
+        awaitOrder("the link's page is below", RED, BLUE) { a, b -> a.bottom < b.top }
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        val (upper, lower) = checkNotNull(find(RED)) to checkNotNull(find(BLUE))
+
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.06f) {
+                awaitOrder("both follow the finger", RED, BLUE) { a, b ->
+                    a.width() < upper.width() * 0.95f && b.width() < lower.width() * 0.95f && a.bottom < b.top
+                }
+            }
+            fetch.await("let go early, both are back in place") { find(RED) == upper && find(BLUE) == lower }
+        }
+        tapIn(RED)
+        awaitTaps("/red", 2)
+
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.2f) {
+                fetch.await("both follow the finger") { height(BLUE) in 1 until lower.height() * 8 / 10 }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.tap(fetch.labelled("/blue 1"))
+            fetch.await("one picked, both are back in place") { find(RED) == upper && find(BLUE) == lower }
+        }
+        tapIn(BLUE)
+        awaitTaps("/blue", 2)
+
+        fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
+        awaitOrder("unfolded, they are side by side", RED, BLUE) { a, b -> a.right < b.left }
+        val width = checkNotNull(find(RED)).width()
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.2f) {
+                awaitOrder("side by side in hand, too", RED, BLUE) { a, b ->
+                    a.right < b.left &&
+                        a.width() < width * 0.9f
+                }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.goBack()
+            fetch.await("back from the switcher") { !fetch.shows(fetch.described(R.string.tabs_done)) }
+        }
+        tapIn(RED)
+        awaitTaps("/red", 3)
+        assertNothingLoadedAgain()
+    }
+
+    private fun bothInSight(action: () -> Unit) =
+        fetch.alwaysShows("both pages are in sight", action) { it.find(RED) != null && it.find(BLUE) != null }
+
     /** Holds the link on a page and opens it in split view, as on any phone. A tap on the link goes nowhere. */
     private fun openLinkBelow() {
         page("/blue", "#0000FF")
