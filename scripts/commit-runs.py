@@ -149,14 +149,18 @@ def newest_test(head: str, repository: str, own: int, api: Callable = gh_api) ->
             raise Unclear(f"{url} is not a run of this pull request's CI.")
         if (run.get("head_repository") or {}).get("full_name") != repository:
             raise Unclear(f"{url} is from a fork.")
-        if run["status"] != "completed":
-            raise Unclear(f"{url} has not ended.")
+        has_ended, is_first = run["status"] == "completed", run.get("run_attempt") == 1
+        if not has_ended and not is_first:
+            raise Unclear(f"{url} is being run again.")
         jobs = read_jobs(repository, run["id"], api)
         ended = {name: [job.get("conclusion") for job in jobs if job.get("name") == name] for name in CONTENT_JOBS}
-        # A run for another label, or one that reused an earlier pass itself: it tested nothing.
+        # A run for another label, or one that reused an earlier pass itself: it tested nothing. That is
+        # known before it ends, and one for another label often starts together with the approval's.
         if all(results and set(results) == {"skipped"} for results in ended.values()):
             continue
-        if run.get("run_attempt") != 1:
+        if not has_ended:
+            raise Unclear(f"{url} has not ended.")
+        if not is_first:
             raise Unclear(f"{url} was run again.")
         try:
             return run, tested_commit(jobs)
