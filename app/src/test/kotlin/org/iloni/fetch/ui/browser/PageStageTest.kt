@@ -10,14 +10,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.ui.split.SPLIT_FIRST_TAG
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
+import org.iloni.fetch.ui.split.SplitAxis
+import org.iloni.fetch.ui.split.SplitRoom
+import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.tabs.TabPictures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,6 +97,87 @@ class PageStageTest {
         assertTrue("$taps", taps.isEmpty())
     }
 
+    // Two panes
+
+    private val split = SplitView()
+
+    private fun showPanes(focused: SplitSlot) {
+        val pages = listOf(tapped("a"), tapped("b"))
+        val (active, other) = if (focused == SplitSlot.First) pages else pages.reversed()
+        compose.setContent {
+            FetchTheme {
+                val beside = SplitBeside(other, activeSide = focused, ratio = split.ratio)
+                stack = rememberPageStack(active, cut = false, beside = beside)
+                PageStage(
+                    stack = stack,
+                    pictures = NoPictures,
+                    backend = RenderBackend.Default,
+                    edge = rememberFetchPageEdge(),
+                    pictureInPicture = false,
+                    onPull = { false },
+                    onPullEnd = {},
+                    onCover = {},
+                    newTabPage = { page, _ -> Box(Modifier.fillMaxSize().clickable { taps += page.tabId }) },
+                    split = split,
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun pane(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun oneAboveTheOtherThePagesAreAsWideAsEachOtherAndEachHasItsTaps() {
+        split.room = UPRIGHT
+        showPanes(SplitSlot.First)
+        val upper = pane(SPLIT_FIRST_TAG)
+        val lower = pane(SPLIT_SECOND_TAG)
+        assertEquals(upper.width, lower.width, 1f)
+        assertTrue("$upper $lower", upper.bottom < lower.top)
+        compose.onRoot().performTouchInput { click(upper.center) }
+        compose.onRoot().performTouchInput { click(lower.center) }
+        compose.waitForIdle()
+        assertEquals(listOf("a", "b"), taps)
+    }
+
+    @Test
+    fun aDraggedDividerLaysNoPageOutUntilItIsLetGo() {
+        split.room = UPRIGHT
+        showPanes(SplitSlot.First)
+        val before = pane(SPLIT_FIRST_TAG)
+        compose.runOnIdle { split.divide(0.7f) }
+        compose.waitForIdle()
+        assertEquals("only cut off elsewhere", before, pane(SPLIT_FIRST_TAG))
+        compose.runOnIdle {
+            split.settle(0.7f)
+            split.follow(0.7f)
+        }
+        compose.waitForIdle()
+        assertTrue(pane(SPLIT_FIRST_TAG).height > before.height)
+        assertTrue("without the haze of a page that changes its lines", stack.layers.all { it.pane.haze == 0f })
+    }
+
+    @Test
+    fun aTurnPutsThePagesInPlaceAtOnce() {
+        split.room = UPRIGHT
+        showPanes(SplitSlot.First)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            split.room = SplitRoom()
+            split.follow(0.6f)
+        }
+        compose.waitForIdle()
+        frames(2)
+        val left = pane(SPLIT_FIRST_TAG)
+        assertTrue("$left", left.right < pane(SPLIT_SECOND_TAG).left)
+        for (layer in stack.layers) {
+            val target = split.targetOf(layer.side, isActive = layer === stack.current, isClosing = false)
+            assertEquals("its share changed too, but it does not travel", target, layer.pane.poseIn(split, target))
+            assertTrue(layer.pane.isAtRest && layer.pane.haze == 0f)
+        }
+    }
+
     private fun fadeHalfwayTo(page: PageContent) {
         select(page)
         frames(1)
@@ -121,6 +209,7 @@ class PageStageTest {
 
     private companion object {
         const val MANY = 100
+        val UPRIGHT = SplitRoom(axis = SplitAxis.Down, leastShare = 0.25f, margin = 4f, gap = 12f, foot = 40f)
 
         /** Fetch's own page, which tells of its taps. */
         fun tapped(tab: String) = plain(tab).copy(showsNewTabPage = true)

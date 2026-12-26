@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSession
@@ -43,7 +43,7 @@ internal data class PageContent(
 internal data class SplitBeside(
     val content: PageContent,
     /** The active tab's side. */
-    val activeSide: SplitSide,
+    val activeSide: SplitSlot,
     val ratio: Float,
     /** Whether a new pane is simply in its place: a tab dropped there is on its way into it. */
     val inPlace: Boolean = false,
@@ -74,7 +74,7 @@ internal class PageLayer(
     var isArriving by mutableStateOf(false)
 
     /** Its pane in the split view; null for a page that fills the screen. */
-    var side by mutableStateOf<SplitSide?>(null)
+    var side by mutableStateOf<SplitSlot?>(null)
 
     /** True for the pane that goes out over its edge as the other one takes the whole screen. */
     var isClosing by mutableStateOf(false)
@@ -238,7 +238,7 @@ internal class PageStack(
 
         fun pane(
             content: PageContent,
-            side: SplitSide,
+            side: SplitSlot,
         ): PageLayer {
             val known =
                 layers.firstOrNull {

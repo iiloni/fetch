@@ -22,7 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.tabs.TabGroupColor
@@ -246,7 +246,7 @@ class TabReturnTest {
                 controller.tabs.value.tabs
                     .first()
                     .id,
-                SplitSide.Left,
+                SplitSlot.First,
             )
         }
         compose.waitForIdle()

@@ -181,7 +181,7 @@ internal class PageSwipes(
 ) : PillSwipeFollower {
     var enabled = false
 
-    /** Whether two pages are on screen, side by side. */
+    /** Whether two pages are on screen. */
     var inSplit = false
     var motion = FetchMotion()
 

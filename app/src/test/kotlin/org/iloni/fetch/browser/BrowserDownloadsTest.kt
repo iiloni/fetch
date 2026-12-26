@@ -71,7 +71,7 @@ class BrowserDownloadsTest {
             val session = engine.session
             val second = controller.openTab("https://second.example/")
             runCurrent()
-            controller.openInSplit(first, SplitSide.Left)
+            controller.openInSplit(first, SplitSlot.First)
             controller.selectTab(second)
 
             session.requestDownload(request)

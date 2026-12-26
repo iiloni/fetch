@@ -9,7 +9,7 @@ import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,6 +30,9 @@ class KeyboardTest {
     private val site = FixtureSite()
     private val fetch = FetchDriver()
     private val browser get() = fetch.container.browser
+
+    /** Two panes are one above the other. */
+    private var isStacked = false
 
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
@@ -99,15 +102,44 @@ class KeyboardTest {
         val left = activeTab()
         fetch.open(page("/right"))
         unfold()
-        onMain { check(browser.openInSplit(left, SplitSide.Left)) }
+        onMain { check(browser.openInSplit(left, SplitSlot.First)) }
         fetch.await("both panes are there") { browser.pairedSession.value != null }
         for ((path, side) in listOf(
-            "/right" to SplitSide.Right,
-            "/left" to SplitSide.Left,
-            "/right" to SplitSide.Right,
+            "/right" to SplitSlot.Second,
+            "/left" to SplitSlot.First,
+            "/right" to SplitSlot.Second,
         )) {
             closeKeyboard(path, typeIn(path, side), side)
         }
+    }
+
+    @Test
+    fun theLowerOfTwoPanesRisesForItsFieldAndTheUpperOneStaysAsItIs() {
+        fetch.open(page("/lower", staysAtItsFoot = true))
+        dismissBanner()
+        val lower = activeTab()
+        fetch.open(page("/upper", staysAtItsFoot = true))
+        val upper = activeTab()
+        onMain { check(browser.openPair(upper, lower)) }
+        isStacked = true
+        val field = fieldAtRest(SplitSlot.First)
+        fieldAtRest(SplitSlot.Second)
+        val untouched = layout("/upper")
+
+        // Raised, it begins at about 0.35 of the display, a little more or less with the system's navigation inset.
+        val before = typeIn("/lower", SplitSlot.Second, top = 0.4f)
+        assertEquals("the page above is only covered", untouched, layout("/upper"))
+        assertEquals("and its field still in sight", field, find(MAGENTA, SplitSlot.First))
+        // Down again, it begins a little above the middle.
+        closeKeyboard("/lower", before, SplitSlot.Second, top = 0.5f)
+
+        awaitKeyboard("/upper", SplitSlot.First) { field }
+        fetch.await("the upper field has the focus") { layout("/upper")["focus"] == "true" }
+        fetch.staysTrue("nothing moves for a field above the keyboard", 2_000) {
+            find(MAGENTA, SplitSlot.First) == field
+        }
+        val size = listOf("client", "visual", "scroll")
+        assertEquals(size.map(untouched::get), size.map(layout("/upper")::get))
     }
 
     @Test
@@ -181,7 +213,7 @@ class KeyboardTest {
     }
 
     /** Where the field is, once it has been there for a while: a page still being laid out or shown anew misses a tap. */
-    private fun fieldAtRest(side: SplitSide? = null): Rect {
+    private fun fieldAtRest(side: SplitSlot? = null): Rect {
         var field: Rect? = null
         var since = 0L
         fetch.await("the field is drawn, and at rest") {
@@ -196,27 +228,15 @@ class KeyboardTest {
     /** Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. */
     private fun typeIn(
         path: String,
-        side: SplitSide? = null,
+        side: SplitSlot? = null,
         top: Float = 0.1f,
     ): Map<String, String> {
-        // A pane may still have been on its way, and now and then the engine gives a field the focus on a page
-        // that has just come back without asking for the keyboard. The user would tap again.
-        var at = Rect()
         var before = emptyMap<String, String>()
-        for (tap in 1..TAPS) {
-            at = fieldAtRest(side)
-            before = layout(path)
-            fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
-            try {
-                telling(
-                    path,
-                    side,
-                ) { fetch.await("the keyboard is up after a tap on $at", 5_000) { keyboardHeight() > 0 } }
-                break
-            } catch (e: AssertionError) {
-                if (tap == TAPS) throw e
+        val at =
+            awaitKeyboard(path, side) {
+                // A pane may still have been on its way.
+                fieldAtRest(side).also { before = layout(path) }
             }
-        }
         check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
         awaitRoom(path, side, top)
@@ -225,7 +245,7 @@ class KeyboardTest {
 
     private fun awaitRoom(
         path: String,
-        side: SplitSide?,
+        side: SplitSlot?,
         top: Float = 0.1f,
     ) = telling(path, side) {
         awaitInSight(side)
@@ -235,7 +255,7 @@ class KeyboardTest {
     /** Puts what the page has said of its layout into what a failure of [check] says. */
     private fun telling(
         path: String,
-        side: SplitSide? = null,
+        side: SplitSlot? = null,
         check: () -> Unit,
     ) = try {
         check()
@@ -253,9 +273,33 @@ class KeyboardTest {
         )
     }
 
+    /**
+     * Taps the field that [find] has until the keyboard is up, and says where it was. Now and then the engine gives a
+     * field the focus on a page that has just come back without asking for the keyboard. The user would tap again.
+     */
+    private fun awaitKeyboard(
+        path: String,
+        side: SplitSlot?,
+        find: () -> Rect,
+    ): Rect {
+        for (tap in 1..TAPS) {
+            val at = find()
+            fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
+            try {
+                telling(path, side) {
+                    fetch.await("the keyboard is up after a tap on $at", 5_000) { keyboardHeight() > 0 }
+                }
+                return at
+            } catch (e: AssertionError) {
+                if (tap == TAPS) throw e
+            }
+        }
+        error("No tap")
+    }
+
     /** The page is drawn from the [top] of its place, as a part of the display, down to the field: nothing is left blank. */
     private fun awaitPainted(
-        side: SplitSide?,
+        side: SplitSlot?,
         top: Float = 0.1f,
     ) {
         fetch.await("the page is drawn down to the field", 15_000) {
@@ -269,7 +313,8 @@ class KeyboardTest {
     private fun closeKeyboard(
         path: String,
         before: Map<String, String>,
-        side: SplitSide? = null,
+        side: SplitSlot? = null,
+        top: Float = 0.1f,
     ) {
         fetch.goBack()
         fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
@@ -280,11 +325,11 @@ class KeyboardTest {
                 abs(now.number("client") - before.number("client")) < 20 &&
                     now.number("visual") > before.number("visual") - 60
             }
-            awaitPainted(side)
+            awaitPainted(side, top)
         }
     }
 
-    private fun awaitInSight(side: SplitSide?) {
+    private fun awaitInSight(side: SplitSlot?) {
         // As tall as at first, and not only just: it is not cut off by the keyboard, nor covered by the bar.
         fetch.await("the field is above the keyboard", 15_000) {
             val field = find(MAGENTA, side)
@@ -326,19 +371,26 @@ class KeyboardTest {
     /** Where the display shows [color], in one pane or anywhere. */
     private fun find(
         color: Int,
-        side: SplitSide? = null,
+        side: SplitSlot? = null,
     ): Rect? {
         val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val (middle, foot) = (screen.width / 2) to (screen.height * UPPER_FIELD).toInt()
         val columns =
-            when (side) {
+            when (side.takeUnless { isStacked }) {
                 null -> 0 until screen.width
-                SplitSide.Left -> 0 until screen.width / 2
-                SplitSide.Right -> screen.width / 2 until screen.width
+                SplitSlot.First -> 0 until middle
+                SplitSlot.Second -> middle until screen.width
+            }
+        val rows =
+            when (side.takeIf { isStacked }) {
+                null -> 0 until screen.height
+                SplitSlot.First -> 0 until foot
+                SplitSlot.Second -> foot until screen.height
             }
         val pixels = IntArray(screen.width * screen.height)
         screen.getPixels(pixels, 0, screen.width, 0, 0, screen.width, screen.height)
         var found: Rect? = null
-        for (y in 0 until screen.height step 2) {
+        for (y in rows step 2) {
             for (x in columns step 4) {
                 if (pixels[y * screen.width + x].isCloseTo(color)) {
                     found = found?.apply { union(x, y) } ?: Rect(x, y, x, y)
@@ -374,9 +426,13 @@ class KeyboardTest {
         body: String = "",
         field: String = "<input id='field'>",
         foot: Int = 220,
+        staysAtItsFoot: Boolean = false,
     ): String {
         val interactive = widget?.let { ", interactive-widget=$it" }.orEmpty()
         val scrolls = if ("<input" in field) "scrollTo(0, 1e6);" else ""
+        // In a pane there is less of it: scrolled to its foot again, unless that is for the keyboard.
+        val toFoot = "() => { if (document.activeElement !== field) scrollTo(0, 1e6) }"
+        val again = if (staysAtItsFoot) "addEventListener('resize', $toFoot);" else ""
         val html =
             """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -391,6 +447,7 @@ class KeyboardTest {
             const field = document.getElementById('field');
             let resizes = 0;
             visualViewport.addEventListener('resize', () => { resizes++ });
+            $again
             const say = () => fetch('$path-layout', { method: 'POST', body: [
               'client=' + document.documentElement.clientHeight, 'inner=' + innerHeight,
               'visual=' + Math.round(visualViewport.height), 'offset=' + Math.round(visualViewport.offsetTop),
@@ -408,6 +465,9 @@ class KeyboardTest {
     private companion object {
         const val DENSITY = 420
         const val FIELD_HEIGHT = 48
+
+        /** Below the field of an upper pane, and above the lower one as it rises, as a part of the display. */
+        const val UPPER_FIELD = 0.3f
         const val TAPS = 3
         const val MAGENTA = 0xFFFF00FF.toInt()
         const val CYAN = 0xFF00FFFF.toInt()
