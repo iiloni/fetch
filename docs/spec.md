@@ -390,6 +390,7 @@ A **peek preview** shows where a link leads without leaving the page:
   previews*). Only the button expands it. The window follows the finger, a haptic tells once letting go will do something, and it springs
   back if it is let go early. Between up and sideways, a swipe parks, which loses nothing. A pull within half a second of the page scrolling
   is left to the page **(default)**.
+- Closing a preview while typing in it closes the keyboard, so the bar is back at once. Expanding it leaves the keyboard up.
 - A dismissed preview is in no tab and not in History. The site itself has been visited, though:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
 - With reduced motion it only fades.

@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -133,6 +134,8 @@ internal class PeekActions(
     val onPark: () -> Unit,
     /** Keeps the page, live, in a tab of its own, in the place of the page it is over or beside that. */
     val onKeep: (PeekPlace) -> Unit,
+    /** Told when it is gone, and no tab has its page, while that had the focus: any keyboard that is up was for it. */
+    val onFocusLeft: () -> Unit = {},
     /** Which of the first two the expand button does. Held, it does the other. */
     val expansion: PreviewExpansion = PreviewExpansion.NewTab,
     /** Whether there is room for it in a split view with the page. */
@@ -298,6 +301,13 @@ private fun PeekContent(
     fun land() {
         morph.end()
         latestHandover.onLanded()
+    }
+
+    var hasFocus by remember { mutableStateOf(false) }
+    // As it was when it ended: a page that went from under it takes its surface, and the focus, along at once.
+    val hadFocus = remember(isOpen) { hasFocus }
+    LaunchedEffect(isOpen) {
+        if (!isOpen && hadFocus && peek.end != PeekEnd.Kept) latestActions.onFocusLeft()
     }
 
     BackPreviewSurface(back, isOpen)
@@ -477,6 +487,7 @@ private fun PeekContent(
                     .placedAt(plan.window)
                     .graphicsLayer { drawFloating(window, WINDOW_RADIUS) }
                     .testTag(PEEK_WINDOW_TAG)
+                    .onFocusChanged { hasFocus = it.hasFocus }
                     .then(if (isOpen) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {})
                     .consumeTaps()
                     .background(ground)
