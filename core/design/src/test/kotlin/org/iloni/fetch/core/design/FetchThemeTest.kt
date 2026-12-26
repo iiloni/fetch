@@ -180,6 +180,29 @@ class FetchThemeTest {
     }
 
     @Test
+    fun aShadeOfItsOwnHasItsGlassAndTheOtherOneNoTintOfTheSite() {
+        val wash = mutableStateOf(Color.Red)
+        var dark by mutableStateOf(true)
+        lateinit var theme: FetchGlass
+        lateinit var glass: FetchGlass
+        compose.setContent {
+            CompositionLocalProvider(LocalFetchGlassWash provides wash) {
+                FetchTheme(darkTheme = true, pureBlack = true) {
+                    theme = FetchTheme.glass
+                    FetchShade(dark) { glass = FetchTheme.glass }
+                }
+            }
+        }
+        compose.runOnIdle { assertEquals("as the theme has it", theme, glass) }
+        dark = false
+        compose.runOnIdle {
+            assertEquals(LightFetchColors, glass.colors)
+            assertNotEquals(theme.styles, glass.styles)
+            assertEquals(null, glass.wash)
+        }
+    }
+
+    @Test
     fun glassFailsSafeToItsTintUntilAScreenOptsIntoBlur() {
         lateinit var glass: FetchGlass
         compose.setContent {

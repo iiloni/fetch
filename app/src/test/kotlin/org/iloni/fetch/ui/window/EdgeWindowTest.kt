@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.window
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -32,6 +33,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.design.FetchTheme
@@ -45,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /** A window at an edge of the screen: where it stands, how it is resized and parked, and what stays in use around it. */
 @RunWith(AndroidJUnit4::class)
@@ -64,7 +69,8 @@ class EdgeWindowTest {
 
     /** How many rows the window's list has, of which it shows about eight. */
     private var rows by mutableIntStateOf(0)
-    private var cutouts by mutableStateOf(emptyList<Rect>())
+    private var isHandleDark by mutableStateOf(false)
+    private var isDarkOnHandle: Boolean? = null
     private val list = LazyListState()
 
     private fun show(
@@ -88,8 +94,11 @@ class EdgeWindowTest {
                         closes++
                         open = false
                     },
-                    handle = { for (part in PARTS) Box(Modifier.size(20.dp).testTag(part)) },
-                    cutouts = cutouts,
+                    handle = {
+                        isDarkOnHandle = FetchTheme.colors.isDark
+                        for (part in PARTS) Box(Modifier.size(20.dp).testTag(part))
+                    },
+                    isHandleDark = isHandleDark,
                 ) {
                     Column(
                         Modifier
@@ -189,15 +198,15 @@ class EdgeWindowTest {
         grip.performTouchInput { drag(dy = -240f) }
         assertParked()
         val tab = handle.bounds()
-        assertEquals("in the status bar's place", 0f, tab.top, 1f)
+        assertEquals("from the edge", 0f, tab.top, 1f)
         assertEquals("in the middle", 400f, tab.center.x, 1f)
         assertTrue("no harder to hit than any other control", tab.height >= 48f)
-        assertTrue(state.isInStatusBar)
+        assertTrue(state.isParkedAtTop)
 
         handle.performClick()
         compose.waitForIdle()
         assertEquals(Rect(80f, 8f, 720f, 328f), window.bounds())
-        assertFalse(state.isInStatusBar)
+        assertFalse(state.isParkedAtTop)
     }
 
     @Test
@@ -290,30 +299,58 @@ class EdgeWindowTest {
         assertEquals(420f, window.bounds().height, 20f)
     }
 
+    /** The status bar's icons go on over it, so its own signs are below them, and a finger there has the bar. */
     @Test
-    fun theHandleStandsAroundACameraInTheMiddle() {
+    fun theHandleHangsFromTheTopOfTheScreenWithItsSignsBelowTheStatusBar() {
         fun part(name: String) = compose.onNodeWithTag(name, useUnmergedTree = true).bounds()
-        val density = compose.density.density
-
-        fun hole(x: Float) = Rect((x - 15f) * density, 0f, (x + 15f) * density, 36f * density)
         show(ScreenEdge.Top)
+        giveTheWindowAStatusBar()
+        assertEquals("the window stands clear of it", STATUS_BAR + 8f, window.bounds().top, 1f)
         parked = true
         assertParked()
-        val (icon, count) = PARTS
-        assertEquals("beside each other", 6f, part(count).left - part(icon).right, 1f)
-
-        cutouts = listOf(hole(40f))
-        compose.waitForIdle()
-        assertEquals("one elsewhere is not in the way", 6f, part(count).left - part(icon).right, 1f)
-
-        for (x in listOf(400f, 392f)) {
-            cutouts = listOf(hole(x))
-            compose.waitForIdle()
-            assertTrue("to the left", part(icon).right <= x - 15f)
-            assertTrue("to the right", part(count).left >= x + 15f)
-            assertEquals("still in the middle", 400f, handle.bounds().center.x, 1f)
-            assertTrue(part(icon).left > handle.bounds().left && part(count).right < handle.bounds().right)
+        val tab = handle.bounds()
+        assertEquals(0f, tab.top, 1f)
+        assertEquals("a target of its own below the bar", STATUS_BAR + 48f, tab.bottom, 1f)
+        assertEquals("in the middle", 400f, tab.center.x, 1f)
+        val (icon, count) = PARTS.map(::part)
+        assertEquals("beside each other", 6f, count.left - icon.right, 1f)
+        assertEquals("in its middle", 400f, (icon.left + count.right) / 2, 1f)
+        for (sign in listOf(icon, count)) {
+            assertEquals("in the middle of what shows below the bar", STATUS_BAR + 16f, sign.center.y, 1f)
         }
+        edge = ScreenEdge.Right
+        compose.waitForIdle()
+        assertEquals("one below the other at a side", 6f, part(PARTS[1]).top - part(PARTS[0]).bottom, 1f)
+        assertEquals(part(PARTS[0]).center.x, part(PARTS[1]).center.x, 1f)
+    }
+
+    /** They suit the page, which can be light in the dark theme and the other way round. */
+    @Test
+    fun theHandleSuitsTheStatusBarsIconsWhateverTheTheme() {
+        show(ScreenEdge.Top)
+        parked = true
+        for (dark in listOf(true, false)) {
+            isHandleDark = dark
+            assertParked()
+            assertEquals(dark, isDarkOnHandle)
+        }
+    }
+
+    private fun giveTheWindowAStatusBar() {
+        compose.runOnUiThread {
+            val bar = Insets.of(0, (STATUS_BAR * compose.density.density).roundToInt(), 0, 0)
+            val type = WindowInsetsCompat.Type.statusBars()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(type, bar)
+                    .setInsetsIgnoringVisibility(type, bar)
+                    .setVisible(type, true)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
     }
 
     @Test
@@ -403,7 +440,7 @@ class EdgeWindowTest {
             compose.waitForIdle()
             window.assertDoesNotExist()
             handle.assertDoesNotExist()
-            assertFalse(state.isInStatusBar)
+            assertFalse(state.isParkedAtTop)
             aside = false
             compose.waitForIdle()
             if (each) handle.assertIsDisplayed() else window.assertIsDisplayed()
@@ -471,5 +508,8 @@ class EdgeWindowTest {
         const val HEADER = "header"
         const val LIST = "list"
         val PARTS = listOf("icon", "count")
+
+        /** In dp. */
+        const val STATUS_BAR = 36f
     }
 }

@@ -123,7 +123,7 @@ internal fun copyConsoleText(
 private fun ConsoleFilters(log: ConsoleLog) {
     val spacing = FetchTheme.spacing
     Row(
-        Modifier.fillMaxWidth().padding(start = spacing.sm, end = spacing.xs).keepsSidewaysDrags(),
+        Modifier.fillMaxWidth().padding(start = DEV_CONSOLE_FILL_INSET, end = spacing.xs).keepsSidewaysDrags(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (log.isSearching) {

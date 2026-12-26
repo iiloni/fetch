@@ -30,7 +30,6 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -208,7 +207,6 @@ import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberSplitRoom
 import org.iloni.fetch.ui.split.rememberTabDrag
-import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
@@ -219,6 +217,7 @@ import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
@@ -651,7 +650,7 @@ fun BrowserScreen(
             )
         }
     }
-    HiddenSystemBars(page.isFullScreen, statusBar = devConsole.window?.isInStatusBar == true)
+    FullScreenSystemBars(page.isFullScreen)
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     RunNewTabEntrance(newTab, showing = tabs.stageTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
@@ -756,8 +755,9 @@ fun BrowserScreen(
             atPageTop -> pageColors?.veryTop
             else -> pageColors?.background
         }
+    val hasDarkStatusIcons = topColor.takeIf { pageBehindBars }?.isLight() ?: !FetchTheme.colors.isDark
     SystemBarIcons(
-        overStatusBar = topColor.takeIf { pageBehindBars },
+        darkStatusIcons = hasDarkStatusIcons,
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
         overNavigationBar =
             bottomColor.takeIf {
@@ -1123,7 +1123,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
-            val safeArea = WindowInsets.steadyDrawing
+            val safeArea = WindowInsets.safeDrawing
             PullRefreshIndicator(
                 pull.state,
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
@@ -1134,8 +1134,13 @@ fun BrowserScreen(
                     val liesDown = splitRoom.axis == SplitAxis.Down
                     val x = if (pane == null || liesDown) 0f else pane.center.x - area.width / 2
                     val y = if (pane == null || !liesDown) 0f else pane.top - area.insetTop
-                    // Out from under the dev console, as from under the top of the screen, which it keeps clear of itself.
-                    val covered = devConsole.coversFromTop - safeArea.getTop(this)
+                    // Out from under the dev console or its handle, as from under the top of the screen, which it keeps clear of itself.
+                    val covered =
+                        if (devConsole.window?.isParkedAtTop == true) {
+                            PARK_HANDLE_DEPTH.toPx()
+                        } else {
+                            devConsole.coversFromTop - safeArea.getTop(this)
+                        }
                     IntOffset(x.roundToInt(), maxOf(y, covered, 0f).roundToInt())
                 },
             )
@@ -1616,6 +1621,7 @@ fun BrowserScreen(
                     pictureInPicture || page.isFullScreen || covered || switcherOpen || switcherPull.isHeld ||
                         editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
                 handleShown = chromeAtRest,
+                hasDarkStatusIcons = hasDarkStatusIcons,
                 parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
             )
             LibrarySheetHost(
@@ -1902,45 +1908,18 @@ private fun ToolbarGeometry(
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }
 }
 
-/**
- * A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. The [statusBar] alone hides
- * while something of Fetch's stands in its place, which only then is told of the touches there, and is back as Fetch is left.
- */
+/** A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. */
 @Composable
-private fun HiddenSystemBars(
-    fullScreen: Boolean,
-    statusBar: Boolean,
-) {
+private fun FullScreenSystemBars(fullScreen: Boolean) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
-        .collectAsState()
-    val hidden =
-        when {
-            fullScreen -> WindowInsetsCompat.Type.systemBars()
-            statusBar && lifecycle.isAtLeast(Lifecycle.State.RESUMED) -> WindowInsetsCompat.Type.statusBars()
-            else -> 0
-        }
-    val bars = remember(activity, view) { HiddenBars(WindowCompat.getInsetsController(activity.window, view)) }
-    LaunchedEffect(bars, hidden) { bars.hide(hidden) }
-    DisposableEffect(bars) { onDispose { bars.hide(0) } }
-}
-
-/** Which of the system's bars are hidden, so that going from some to others leaves alone what both have. */
-private class HiddenBars(
-    private val insets: WindowInsetsControllerCompat,
-) {
-    private var hidden = 0
-
-    fun hide(types: Int) {
-        val back = hidden and types.inv()
-        val gone = types and hidden.inv()
-        hidden = types
-        if (back != 0) insets.show(back)
-        if (gone != 0) {
+    DisposableEffect(activity, view, fullScreen) {
+        val insets = WindowCompat.getInsetsController(activity.window, view)
+        if (fullScreen) {
             insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            insets.hide(gone)
+            insets.hide(WindowInsetsCompat.Type.systemBars())
         }
+        onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
 
@@ -2070,20 +2049,19 @@ private fun rememberStatusBarCovered(session: EngineSession?): FloatState {
 }
 
 /**
- * Each system bar's icons dark over a light color and light over a dark one, or as the theme has
- * them without one. The navigation bar's also decides the shade Android puts behind its buttons.
+ * The system bars' icons: dark over a light color and light over a dark one, or as the theme has
+ * them without one, which [darkStatusIcons] settled for the status bar. The navigation bar's also decides the shade Android puts behind its buttons.
  * Keyed on the configuration too: the activity picks the system bars' style again on every
  * configuration change it handles.
  */
 @Composable
 private fun SystemBarIcons(
-    overStatusBar: Color?,
+    darkStatusIcons: Boolean,
     overNavigationBar: Color?,
 ) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
     val themeDark = FetchTheme.colors.isDark
-    val darkStatusIcons = overStatusBar?.isLight() ?: !themeDark
     val darkNavigationIcons = overNavigationBar?.isLight() ?: !themeDark
     val configuration = LocalConfiguration.current
     DisposableEffect(activity, view, darkStatusIcons, darkNavigationIcons, themeDark, configuration) {

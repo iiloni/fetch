@@ -974,9 +974,7 @@ private fun clearArea(
     size: Size,
     keyboard: Int,
 ): Rect {
-    // The status bar's room is kept while that is hidden, as by a window parked in its place.
-    val top = WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Top)
-    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).union(top)
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     return Rect(

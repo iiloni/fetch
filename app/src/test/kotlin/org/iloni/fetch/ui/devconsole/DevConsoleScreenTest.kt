@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -723,58 +722,20 @@ class DevConsoleScreenTest {
     }
 
     @Test
-    fun parkedAtTheTopItHasTheStatusBarsPlaceAndNoLonger() {
+    fun parkedItLeavesTheStatusBarWhichOnlyAVideoHides() {
         fun assertStatusBar(isAskedFor: Boolean) = assertEquals(isAskedFor, statusBarAskedFor())
         val session = showOpen()
         assertStatusBar(true)
         tap(DEV_CONSOLE_PARK_TAG)
         assertParked()
-        assertStatusBar(false)
-        tap(MENU_BUTTON_TAG)
-        assertStatusBar(false)
-        compose.onNodeWithTag(PARK_HANDLE_TAG).assertIsDisplayed()
-        back()
-
-        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        compose.waitForIdle()
         assertStatusBar(true)
-        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.waitForIdle()
-        assertStatusBar(false)
-
-        compose.runOnIdle { covered = true }
-        settle()
-        assertStatusBar(true)
-        compose.runOnIdle { covered = false }
-        settle()
-        assertStatusBar(false)
-
-        compose.runOnIdle { window = INNER }
-        settle()
-        assertParked()
-        assertStatusBar(true)
-        compose.runOnIdle { window = PHONE }
-        settle()
-        assertStatusBar(false)
-
-        // A video has all of them, and leaves this one as it was.
         compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
         settle()
+        compose.onNodeWithTag(PARK_HANDLE_TAG).assertDoesNotExist()
         assertStatusBar(false)
         compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
         settle()
-        assertStatusBar(false)
-
-        tap(PARK_HANDLE_TAG)
-        assertStatusBar(true)
-        tap(DEV_CONSOLE_PARK_TAG)
-        assertStatusBar(false)
-        toggle()
-        settle()
-        assertOpen()
-        toggle()
-        settle()
-        assertGone()
+        assertParked()
         assertStatusBar(true)
     }
 
