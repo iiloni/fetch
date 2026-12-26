@@ -85,12 +85,8 @@ class FetchDriver : TestWatcher() {
         e: Throwable,
         description: Description,
     ) {
-        val directory = checkNotNull(context.getExternalFilesDir(EVIDENCE)).apply { mkdirs() }
-        runCatching {
-            File(directory, "screenshot.png").outputStream().use {
-                screenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-        }
+        val directory = evidence()
+        runCatching { keep(screenshot(), "screenshot.png") }
         runCatching { device.dumpWindowHierarchy(File(directory, "screen.xml")) }
         runCatching {
             File(directory, "state.txt").writeText(
@@ -98,6 +94,14 @@ class FetchDriver : TestWatcher() {
             )
         }
     }
+
+    /** What is in it is kept if the test fails. */
+    private fun evidence(): File = checkNotNull(context.getExternalFilesDir(EVIDENCE)).apply { mkdirs() }
+
+    private fun keep(
+        shot: Bitmap,
+        name: String,
+    ) = File(evidence(), name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
     // Getting around
 
@@ -475,7 +479,10 @@ class FetchDriver : TestWatcher() {
             }
         }
 
-    /** Fails if any screenshot during [action], taken one after the other, is not as [isSo] has it. */
+    /**
+     * Fails if any screenshot during [action], taken one after the other, is not as [isSo] has it. The first of those
+     * is kept, and the one before it.
+     */
     fun alwaysShows(
         what: String,
         action: () -> Unit,
@@ -485,10 +492,17 @@ class FetchDriver : TestWatcher() {
         val isOver = AtomicBoolean()
         val camera =
             thread(name = "camera") {
+                var last: Bitmap? = null
                 while (!isOver.get()) {
                     // None can be taken at the moment the display changes.
                     val shot = instrumentation.uiAutomation.takeScreenshot() ?: continue
-                    if (!isSo(shot.copy(Bitmap.Config.ARGB_8888, false))) others.incrementAndGet()
+                    if (!isSo(shot.copy(Bitmap.Config.ARGB_8888, false)) && others.getAndIncrement() == 0) {
+                        runCatching {
+                            keep(shot, "not-so.png")
+                            last?.let { keep(it, "before-not-so.png") }
+                        }
+                    }
+                    last = shot
                 }
             }
         try {
