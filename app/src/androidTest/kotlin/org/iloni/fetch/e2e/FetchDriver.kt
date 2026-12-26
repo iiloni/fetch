@@ -194,16 +194,23 @@ class FetchDriver : TestWatcher() {
         check(browser.peek.value != null) { "Tapped links are not previewed" }
         tap(described(R.string.peek_close))
         await("the probe is gone") { browser.peek.value == null && !shows(described(R.string.peek_close)) }
+        closeTabsBut(own)
+        awaitPage(url)
+    }
+
+    /** Closes all tabs but the one showing, whose pages would otherwise go on taking memory. */
+    fun closeOtherTabs() = closeTabsBut(checkNotNull(container.browser.tabs.value.activeTabId))
+
+    private fun closeTabsBut(kept: String) =
         instrumentation.runOnMainSync {
+            val browser = container.browser
             browser.closeTabs(
                 browser.tabs.value.tabs
                     .map { it.id }
-                    .filter { it != own }
+                    .filter { it != kept }
                     .toSet(),
             )
         }
-        awaitPage(url)
-    }
 
     /** Leaves Fetch for the home screen. */
     fun leave() {

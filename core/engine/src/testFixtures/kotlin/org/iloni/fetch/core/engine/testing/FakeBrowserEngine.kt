@@ -123,6 +123,8 @@ class FakeBrowserEngine(
         linkPreviews = previews
     }
 
+    override val devConsole = FakeDevConsoleBridge()
+
     override val sitePermissions = FakeSitePermissions()
 
     override val siteData = FakeSiteDataStore()

@@ -7,7 +7,7 @@ Decision: ADR 0002, which has the reasons, the measures and what was tried and d
 | What | Where |
 | --- | --- |
 | Colors | `FetchPalette` holds raw colors. `FetchColors` holds the roles, including glass, destructive, private-mode and tab group colors, in light, dark and pure black schemes picked by `fetchColors`. `contrastRatio` is for their tests |
-| Type | `FetchFonts` (Figtree and Bricolage Grotesque, bundled in `res/font`) and `FetchTypography` |
+| Type | `FetchFonts` (Figtree and Bricolage Grotesque, bundled in `res/font`) and `FetchTypography`, whose `code` is the device's own monospace |
 | Shape and space | `FetchRadii`, `FetchShapes`, `FetchSpacing` |
 | Haptics | `FetchHaptics` |
 

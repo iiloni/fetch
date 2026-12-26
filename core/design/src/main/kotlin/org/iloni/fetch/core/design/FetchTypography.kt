@@ -59,6 +59,8 @@ data class FetchTypography(
     val label: TextStyle,
     /** Badges, counts and timestamps. */
     val caption: TextStyle,
+    /** Code, and what pages and servers say, in the dev console: the device's own monospace. */
+    val code: TextStyle,
 ) {
     /** The same scale mapped onto Material 3's roles, for Material components. */
     fun toMaterialTypography(): Typography =
@@ -127,6 +129,14 @@ data class FetchTypography(
                 bodySmall = figtree(FontWeight.Normal, size = 14, lineHeight = 20, letterSpacing = 0.005f),
                 label = figtree(FontWeight.SemiBold, size = 14, lineHeight = 20, letterSpacing = 0.005f),
                 caption = figtree(FontWeight.Medium, size = 12, lineHeight = 16, letterSpacing = 0.02f),
+                code =
+                    TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        lineHeightStyle = centered,
+                    ),
             )
     }
 }
