@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -113,6 +116,7 @@ class DevConsoleScreenTest {
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository(BrowserSettings(developerMode = true, devConsoleEnabled = true))
     private var window by mutableStateOf(PHONE)
+    private var accent = Color.Unspecified
     private var covered by mutableStateOf(false)
 
     @After
@@ -130,6 +134,7 @@ class DevConsoleScreenTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FetchTheme {
+                    accent = FetchTheme.colors.accent
                     BrowserScreen(
                         controller = controller,
                         settings = settings,
@@ -730,6 +735,17 @@ class DevConsoleScreenTest {
             }
         assertTrue("${name.size}", name.size.height >= line)
         assertEquals(name.size.height.toFloat(), name.boundsInRoot.height, 1f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun theLineUnderATabIsWhole() {
+        endOfTabs(fontScale = 2f)
+        settle()
+        val tab = compose.onNodeWithText("Console").captureToImage().toPixelMap()
+        val line = (0 until tab.height).count { y -> (0 until tab.width).all { x -> tab[x, y] == accent } }
+        assertTrue("$line rows of ${tab.height}", line >= 3)
     }
 
     @Test

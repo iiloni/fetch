@@ -1,8 +1,11 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -367,15 +370,28 @@ private fun DevConsoleTabs(state: DevConsoleState) {
         for (tab in DevConsoleTab.entries) {
             val isSelected = state.tab == tab
             val intoView = remember { BringIntoViewRequester() }
+            val touches = remember { MutableInteractionSource() }
             LaunchedEffect(isSelected, overflows) { if (isSelected) intoView.bringIntoView() }
             Box(
                 Modifier
                     .bringIntoViewRequester(intoView)
                     .heightIn(min = FetchTheme.spacing.touchTarget)
-                    .clip(FetchTheme.shapes.pillInnerSmall)
-                    .selectable(isSelected, role = Role.Tab, onClick = { state.tab = tab }),
+                    .selectable(
+                        selected = isSelected,
+                        interactionSource = touches,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { state.tab = tab },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
+                // Rounded by itself, as those corners would cut the ends of the line under the name.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(FetchTheme.shapes.pillInnerSmall)
+                        .indication(touches, LocalIndication.current),
+                )
                 Text(
                     stringResource(tab.label),
                     style = FetchTheme.typography.label,
@@ -383,6 +399,7 @@ private fun DevConsoleTabs(state: DevConsoleState) {
                     maxLines = 1,
                     modifier =
                         Modifier
+                            .padding(vertical = TAB_LINE)
                             .drawBehind {
                                 if (!isSelected) return@drawBehind
                                 val line = TAB_LINE.toPx()
