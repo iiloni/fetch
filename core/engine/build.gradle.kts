@@ -56,6 +56,8 @@ dependencies {
     api(platform(libs.compose.bom))
     api(libs.compose.ui)
     implementation(libs.compose.foundation)
+    // The types of GeckoView's listener for the keyboard, which its own metadata leaves out.
+    implementation(libs.androidx.core.ktx)
 
     testFixturesApi(libs.kotlinx.coroutines.core)
 
