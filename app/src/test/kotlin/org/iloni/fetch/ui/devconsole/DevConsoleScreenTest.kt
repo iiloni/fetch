@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -74,6 +75,7 @@ import org.iloni.fetch.ui.window.WINDOW_GRIP_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -643,8 +645,19 @@ class DevConsoleScreenTest {
         }
         compose.runOnIdle { bridge.tell(DevConsoleEvent.Logged(List(200) { entry("line $it") })) }
         settle()
+        // It stands at the newest, with nowhere further to go.
+        compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeDown() }
+        settle()
+        val back = compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).topRow()
         compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
+        settle()
+        assertNotEquals(back, compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).topRow())
         assertOpen()
+        compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performScrollToIndex(199)
+        compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
+        settle()
+        assertParked()
+        tap(PARK_HANDLE_TAG)
         compose.onNode(hasText("example.com") and inConsole).performTouchInput {
             swipeUp(
                 startY = centerY,
