@@ -150,20 +150,29 @@ class FetchDriver : TestWatcher() {
         listOfNotNull(this as? RootForTest) +
             (this as? ViewGroup)?.children.orEmpty().flatMap { it.composeRoots() }
 
+    /** Opens a private tab, which has its address field open and the keyboard on its way. */
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))
         tap(described(R.string.menu_new_private_tab))
         awaitShown(labelled(R.string.new_tab_private_title))
+        awaitShown(focusedField(described(R.string.address_field)))
     }
 
-    /** Types [url], a page of [site], into the address bar of the tab showing. */
+    /**
+     * Types [url], a page of [site], into the address bar of the tab showing. A field that is open already is
+     * not tapped: the bar may be leaving with the keyboard, and a tap where it was is one on the page, which
+     * closes the field.
+     */
     fun goTo(
         site: FixtureSite,
         url: String,
     ) {
         val visits = site.requests.size
-        tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
-        type(described(R.string.address_field), url)
+        val field = described(R.string.address_field)
+        if (!shows(focusedField(field))) {
+            tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
+        }
+        type(field, url)
         tap(described(R.string.address_go))
         await("$url is asked for") { site.requests.size > visits }
         awaitPage(url)
@@ -395,15 +404,17 @@ class FetchDriver : TestWatcher() {
         label: BySelector,
         text: String,
     ) {
-        // Compose describes a field on a node inside the one that can be typed in.
-        val field = By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
         await("$label takes text") {
-            val found = device.findObject(field)
+            val found = device.findObject(focusedField(label))
             found?.text = text
             found != null
         }
         awaitKeyboard()
     }
+
+    /** The field called [label], ready to type in. Compose describes it on a node inside that one. */
+    private fun focusedField(label: BySelector): BySelector =
+        By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
 
     /** The keyboard comes a while after a field has the focus, and what is under it moves out of its way. */
     fun awaitKeyboard() = awaitShown(keyboard)
