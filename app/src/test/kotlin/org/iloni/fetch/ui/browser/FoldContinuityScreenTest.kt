@@ -17,6 +17,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -67,6 +69,9 @@ import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.split.SPLIT_FIRST_TAG
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
+import org.iloni.fetch.ui.split.SplitAxis
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
@@ -262,6 +267,78 @@ class FoldContinuityScreenTest {
     }
 
     @Test
+    fun aSplitViewStaysOpenAndItsPanesOnlyTurn() {
+        show()
+        val (one, two) =
+            compose.runOnIdle {
+                listOf("One", "Two").map { title ->
+                    controller.openTab("https://${title.lowercase()}.example/").also {
+                        engine.session.finishLoading(title = title)
+                    }
+                }
+            }
+        unfold()
+        compose.runOnIdle {
+            controller.openPair(one, two)
+            controller.setSplitRatio(0.6f)
+        }
+        compose.waitForIdle()
+        val pair = SplitPair(one, two, 0.6f)
+        assertPanesAre(SplitAxis.Across)
+        val surfaces = surfaceIds()
+
+        fold()
+        assertEquals("left is upper, right is lower", pair, tabs.split)
+        assertPanesAre(SplitAxis.Down)
+        assertEquals("the same surfaces", surfaces, surfaceIds())
+        moveTo(SIDEWAYS)
+        assertPanesAre(SplitAxis.Across)
+        fold()
+        unfold()
+        assertEquals(pair, tabs.split)
+        assertPanesAre(SplitAxis.Across)
+        assertEquals(surfaces, surfaceIds())
+        assertEquals(one, tabs.activeTabId)
+        for (session in engine.sessions.filter { it.loadedUrls.isNotEmpty() }) {
+            assertEquals(1, session.loadedUrls.size)
+            assertEquals(0, session.reloads + session.desktopReloads)
+            assertFalse(session.isClosed)
+        }
+    }
+
+    @Test
+    fun aShareTooSmallForOneScreenIsBackOnTheOther() {
+        show()
+        compose.runOnIdle {
+            val ids = listOf("one", "two").map { controller.openTab("https://$it.example/") }
+            controller.openPair(ids[0], ids[1])
+            // As low as the upper pane may be on the cover screen: too narrow for the inner one.
+            controller.setSplitRatio(0.25f)
+        }
+        compose.waitForIdle()
+        unfold()
+        val left = compose.onNodeWithTag(SPLIT_FIRST_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("at its least width: $left", left.width >= 260f)
+        fold()
+        assertEquals(0.25f, tabs.split!!.ratio)
+    }
+
+    private fun assertPanesAre(axis: SplitAxis) {
+        val (first, second) =
+            listOf(SPLIT_FIRST_TAG, SPLIT_SECOND_TAG).map {
+                compose.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            }
+        val isApart = if (axis == SplitAxis.Down) first.bottom < second.top else first.right < second.left
+        assertTrue("$axis: $first $second", isApart)
+    }
+
+    private fun surfaceIds(): Set<Int> =
+        compose
+            .onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .mapTo(mutableSetOf()) { it.id }
+
+    @Test
     fun theTabSwitcherStaysOpen() {
         show()
         load()
@@ -433,6 +510,7 @@ class FoldContinuityScreenTest {
     private companion object {
         /** The Galaxy Z Fold 7's screens at the default display size (see LayoutTierPolicyTest). */
         val COVER = WindowGeometry(widthDp = 411f, heightDp = 960f)
+        val SIDEWAYS = WindowGeometry(widthDp = 960f, heightDp = 411f)
         val INNER =
             WindowGeometry(
                 widthDp = 750f,

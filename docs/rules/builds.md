@@ -9,6 +9,12 @@ paths:
 
 # Gradle, versions and packaging
 
+## Memory
+
+- What builds hold with the JVM options in `gradle.properties` is set aside for them by `scripts/build-memory.py` (`LIGHT` and
+  `HEAVY`, `WORKTREES.md`). Measure both kinds again when changing those options, with daemons that have already built: they
+  hold more with every heavy build.
+
 ## Versions
 
 - Versions live only in `gradle/libs.versions.toml`.

@@ -96,7 +96,7 @@ import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.PeekPlace
 import org.iloni.fetch.browser.SplitPair
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.splitOf
@@ -191,11 +191,13 @@ import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.split.SplitActions
+import org.iloni.fetch.ui.split.SplitAxis
 import org.iloni.fetch.ui.split.SplitDivider
 import org.iloni.fetch.ui.split.SplitDropZone
 import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
+import org.iloni.fetch.ui.split.rememberSplitRoom
 import org.iloni.fetch.ui.split.rememberTabDrag
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
@@ -444,9 +446,9 @@ fun BrowserScreen(
     }
 
     // After the effect above, which asks what was in sight before the change.
-    LaunchedEffect(session, pairedSession, tabs.activeTabId, tabs.split) {
+    LaunchedEffect(session, pairedSession, tabs.stageTabId, tabs.split) {
         inSight.clear()
-        inSight.addAll(listOfNotNull(session ?: tabs.activeTabId, pairedSession ?: tabs.pairedTab?.id))
+        inSight.addAll(listOfNotNull(session ?: tabs.stageTabId, pairedSession ?: tabs.pairedTab?.id))
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
@@ -592,6 +594,14 @@ fun BrowserScreen(
 
     val barForm = browserSettings.barForm(tier, window.isRoomForTwoRows)
     val barHeight = FetchTheme.spacing.barHeight(barForm)
+    val splitView = remember { SplitView() }
+    val windowRoom = rememberSplitRoom(tier, window, barHeight)
+    // Picture-in-picture is no window to lay two panes out for: they stay as they were behind it.
+    val splitRoom = if (pictureInPicture) splitView.room else windowRoom
+    splitView.room = splitRoom
+    LaunchedEffect(controller, splitRoom.fits, pictureInPicture) {
+        if (!pictureInPicture) controller.onRoomForTwo(splitRoom.fits)
+    }
     // For the new tab page and the page's blurred foot, which go with the bar as it grows and shrinks. Read there
     // alone, as it changes each frame. Starting over once the settings are read, it is there at once at launch.
     val barRoom =
@@ -600,16 +610,24 @@ fun BrowserScreen(
     // Until the bar says which have room, all of them: the engine should not hear of a pill that never comes.
     val buttonsOnBar = barAnchor.buttons(barForm) ?: browserSettings.barButtons(barForm)
     val navigationFloats = NAVIGATION.any { it !in buttonsOnBar }
+    val pageKeyboard = rememberKeyboardHeight()
+    val overKeyboard by remember(pageKeyboard) { derivedStateOf { pageKeyboard.value > 0 } }
+    val focusedPane = tabs.stageTabId?.let { tabs.split?.slotOf(it) }
     for (visible in listOfNotNull(session, pairedSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
             ToolbarGeometry(
                 session = visible,
+                // The upper of two panes ends above the bar.
+                isUnderBar =
+                    splitRoom.axis == SplitAxis.Across || (page.isFullScreen && visible === session) ||
+                        (if (visible === session) focusedPane else focusedPane?.opposite) != SplitSlot.First,
                 barHeight = barHeight,
                 navigationFloats = navigationFloats,
                 mode = mode,
                 strategy = browserSettings.collapseStrategy,
                 hidden = barHidden,
+                overKeyboard = overKeyboard && !editing,
                 // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
                 navigation =
                     navigationFloats &&
@@ -619,24 +637,23 @@ fun BrowserScreen(
     }
     FullScreenSystemBars(page.isFullScreen)
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
-    RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
+    RunNewTabEntrance(newTab, showing = tabs.stageTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
     // stacked: the new page then shows at once, under its cover until it has drawn.
     var switcherWasOpen by remember { mutableStateOf(false) }
     SideEffect { switcherWasOpen = switcherOpen }
     val cutsPages =
         switcherOpen || switcherWasOpen || pictureInPicture || !renderBackend.supportsBackdropBlur
-    val splitView = remember { SplitView() }
-    val split = tabs.split?.takeIf { tier == LayoutTier.Expanded || pictureInPicture }
+    val split = tabs.split?.takeIf { splitRoom.fits || pictureInPicture }
     val tabDrag =
         rememberTabDrag(
             view = splitView,
             target = rememberTabDragTarget(controller),
             enabled = tier == LayoutTier.Expanded && !cutsPages && !barHidden && !covered && mode == BarMode.Browsing,
         )
-    splitView.isStill = cutsPages || tier != LayoutTier.Expanded || FetchTheme.motion.reducedMotion
+    splitView.isStill = cutsPages || !splitRoom.fits || FetchTheme.motion.reducedMotion
     splitView.isMaximized = split != null && (page.isFullScreen || pictureInPicture)
-    if (split != null) splitView.follow(split.ratio) else splitView.release()
+    if (split != null) splitView.follow(splitRoom.clamp(split.ratio)) else splitView.release()
     val pairedTab = tabs.pairedTab.takeIf { split != null }
     val beside =
         pairedTab?.let { tab ->
@@ -649,7 +666,7 @@ fun BrowserScreen(
                         showsNewTabPage = pairedPage.isBlank && tab.isBlank,
                         opening = pairedPage.isBlank && !tab.isBlank,
                     ),
-                activeSide = split?.sideOf(tab.id)?.opposite ?: SplitSide.Left,
+                activeSide = split?.slotOf(tab.id)?.opposite ?: SplitSlot.First,
                 ratio = splitView.ratio,
                 inPlace = tabDrag.isLanding,
             )
@@ -657,14 +674,14 @@ fun BrowserScreen(
     val pageStack =
         rememberPageStack(
             PageContent(
-                tabId = tabs.activeTabId,
+                tabId = tabs.stageTabId,
                 session = session,
                 isPrivate = tabs.isPrivate,
                 showsNewTabPage = showNewTabPage,
                 opening = openingUrl != null,
             ),
             cut = cutsPages,
-            arriving = newTab.bringsIn(tabs.activeTabId),
+            arriving = newTab.bringsIn(tabs.stageTabId),
             beside = beside,
             still = splitView.isStill,
         )
@@ -933,7 +950,7 @@ fun BrowserScreen(
             showsNewTabPage = tab.isBlank,
             card = TabCard(tab.id, item.title, item.host, isActive = false, url = tab.url),
             topColor = knownColors[tab.id]?.takeIf { it.url == tab.url }?.background,
-            opensSplit = tier == LayoutTier.Expanded && tabs.splitOf(tab.isPrivate)?.contains(tab.id) == true,
+            opensSplit = splitRoom.fits && tabs.splitOf(tab.isPrivate)?.contains(tab.id) == true,
         )
     }
     val pageSwipes =
@@ -1029,6 +1046,9 @@ fun BrowserScreen(
                             splash = splash.takeIf { isActive },
                             entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
                             barHeight = barRoom.value.coerceAtLeast(0.dp),
+                            isUnderBar =
+                                splitRoom.axis == SplitAxis.Across ||
+                                    content.tabId?.let { split?.slotOf(it) } != SplitSlot.First,
                         )
                     },
                     modifier =
@@ -1044,6 +1064,7 @@ fun BrowserScreen(
                     onFocusPane = controller::selectTab,
                     back = pageCue,
                     pull = switcherPull,
+                    isFinding = finding,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -1086,8 +1107,21 @@ fun BrowserScreen(
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
                     // Over the pane it refreshes, whose side is the same in every layout direction.
                     val side = pageStack.current?.side.takeUnless { splitView.isMaximized }
-                    val pane = side?.let { splitView.area.bounds(PanePose.pane(it, splitView.liveRatio)) }
-                    IntOffset(pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0, 0)
+                    val area = splitView.area
+                    val pane = side?.let { area.bounds(PanePose.pane(it, splitView.liveRatio)) }
+                    when {
+                        pane == null -> {
+                            IntOffset.Zero
+                        }
+
+                        splitRoom.axis == SplitAxis.Down -> {
+                            IntOffset(0, (pane.top - area.insetTop).roundToInt().coerceAtLeast(0))
+                        }
+
+                        else -> {
+                            IntOffset((pane.center.x - area.width / 2).roundToInt(), 0)
+                        }
+                    }
                 },
             )
             HistorySwipeCue(historySwipes, Modifier.fillMaxSize())
@@ -1095,9 +1129,10 @@ fun BrowserScreen(
             SplitDivider(
                 view = splitView,
                 visible =
-                    split != null && !splitView.isMaximized && !switcherOpen && !covered && !sheetOpen &&
+                    split != null && !splitView.isMaximized && !splitView.isRaised && !switcherOpen && !covered &&
+                        !sheetOpen &&
                         !tabDrag.isLanding,
-                focused = split?.sideOf(tabs.activeTabId.orEmpty()) ?: SplitSide.Left,
+                focused = focusedPane ?: SplitSlot.First,
                 actions =
                     SplitActions(
                         onRatio = controller::setSplitRatio,
@@ -1131,7 +1166,7 @@ fun BrowserScreen(
                             }
                         },
                         expansion = browserSettings.previewExpansion,
-                        canSplit = tier == LayoutTier.Expanded,
+                        canSplit = splitRoom.fits,
                     ),
                 back = peekBack,
                 handover =
@@ -1477,6 +1512,11 @@ fun BrowserScreen(
                             onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
                             onToggleGroup = { id -> controller.toggleGroup(id) },
                             onEditGroup = { id -> editedGroup = id },
+                            onSplit =
+                                { first: String, second: String ->
+                                    controller.openPair(first, second)
+                                    Unit
+                                }.takeIf { splitRoom.fits },
                             onBookmark = { ids ->
                                 val pages = ids.mapNotNull(tabs::find).map { it.url to it.title }
                                 write {
@@ -1568,14 +1608,15 @@ fun BrowserScreen(
                 },
                 handleShown = chromeAtRest,
             )
-            val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
             val openHeld = { url: String, pageUrl: String? ->
                 controller.openLinkInNewTab(url, pageUrl)
                 haptics.confirm()
-                if (!splits) Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
+                if (tier != LayoutTier.Expanded) {
+                    Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
+                }
             }
-            ImageHandoverHost(images, shownTabIds = setOfNotNull(tabs.activeTabId, tabs.pairedTab?.id))
+            ImageHandoverHost(images, shownTabIds = setOfNotNull(tabs.stageTabId, tabs.pairedTab?.id))
             LinkMenu(
                 request = linkMenu.takeUnless { covered || pictureInPicture },
                 actions =
@@ -1589,7 +1630,7 @@ fun BrowserScreen(
                         onPeek = { link, at -> controller.peekAt(link.url, Rect(at, at), link.pageUrl) },
                         onOpenTab = { openHeld(it.url, it.pageUrl) },
                         onOpenSplit =
-                            if (splits) {
+                            if (splitRoom.fits) {
                                 { link ->
                                     haptics.confirm()
                                     controller.openLinkInSplit(link.url, link.pageUrl)
@@ -1689,12 +1730,12 @@ private fun rememberTabDragTarget(controller: BrowserController): TabDragTarget 
     // The stack is composed after the drag that reads it, so the page is awaited by its session.
     return remember(controller) {
         object : TabDragTarget {
-            override val activeTabId: String? get() = controller.tabs.value.activeTabId
+            override val stageTabId: String? get() = controller.tabs.value.stageTabId
             override val split: SplitPair? get() = controller.tabs.value.split
 
             override fun drop(
                 tabId: String,
-                side: SplitSide,
+                side: SplitSlot,
             ): Boolean = controller.openInSplit(tabId, side)
 
             override suspend fun awaitPage(tabId: String) {
@@ -1762,16 +1803,19 @@ private fun shareLink(
  * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
  * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
  * above it while that shows ([navigation]), less while collapsed. With both on the bar there is no
- * such pill ([navigationFloats]), and the page need never leave room for it.
+ * such pill ([navigationFloats]), and the page need never leave room for it. A page that is not
+ * [under the bar][isUnderBar] has nothing to stay above.
  */
 @Composable
 private fun ToolbarGeometry(
     session: EngineSession?,
+    isUnderBar: Boolean,
     barHeight: Dp,
     navigationFloats: Boolean,
     mode: BarMode,
     strategy: CollapseStrategy,
     hidden: Boolean,
+    overKeyboard: Boolean,
     navigation: Boolean,
 ) {
     if (session == null) return
@@ -1780,14 +1824,17 @@ private fun ToolbarGeometry(
     val navigationBar = WindowInsets.navigationBars.getBottom(density)
     val bar = navigationBar + with(density) { (barHeight + spacing.pillMargin * 2).roundToPx() }
     val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
-    val full = bar + if (navigationFloats) navigationPill else 0
+    val full = if (isUnderBar) bar + if (navigationFloats) navigationPill else 0 else 0
     val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
+    // The page then ends above the keyboard, and the system's navigation bar is under it.
+    val inPage = if (overKeyboard) 0 else navigationBar
     val visible =
         when {
-            hidden -> navigationBar
-            mode != BarMode.Collapsed -> bar + if (navigation) navigationPill else 0
-            strategy == CollapseStrategy.Hide -> navigationBar
-            else -> mini
+            !isUnderBar -> 0
+            hidden -> inPage
+            mode != BarMode.Collapsed -> bar - navigationBar + inPage + if (navigation) navigationPill else 0
+            strategy == CollapseStrategy.Hide -> inPage
+            else -> mini - navigationBar + inPage
         }
     LaunchedEffect(session, full) { session.setDynamicToolbarMaxHeight(full) }
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }

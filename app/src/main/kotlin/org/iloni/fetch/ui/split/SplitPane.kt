@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
@@ -36,23 +37,61 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.tier.WindowGeometry
 import kotlin.math.roundToInt
+
+/** What [window] in [tier] gives two panes, over a bar [barHeight] tall. */
+@Composable
+internal fun rememberSplitRoom(
+    tier: LayoutTier,
+    window: WindowGeometry,
+    barHeight: Dp,
+): SplitRoom {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bars = WindowInsets.systemBarsIgnoringVisibility
+    val sides = bars.union(WindowInsets.displayCutout)
+    val left = sides.getLeft(density, direction)
+    val right = sides.getRight(density, direction)
+    val top = bars.getTop(density)
+    val foot = with(density) { bars.getBottom(this).toDp() } + barHeight + FetchTheme.spacing.pillMargin * 2
+    return remember(tier, window, density, left, right, top, foot) {
+        with(density) {
+            SplitRoom.of(
+                tier,
+                SplitWindow(
+                    width = window.widthDp,
+                    height = window.heightDp,
+                    insetLeft = left.toDp().value,
+                    insetTop = top.toDp().value,
+                    insetRight = right.toDp().value,
+                    foot = foot.value,
+                ),
+            )
+        }
+    }
+}
 
 /** Tells [view] how large the page area is, and what is around the panes in it. */
 @Composable
 internal fun Modifier.splitArea(view: SplitView): Modifier {
+    val room = view.room
     val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
     val top = WindowInsets.systemBarsIgnoringVisibility
     val corner = FetchTheme.shapes.radii.card
@@ -64,9 +103,11 @@ internal fun Modifier.splitArea(view: SplitView): Modifier {
                 insetLeft = insets.getLeft(this, layoutDirection).toFloat(),
                 insetTop = top.getTop(this).toFloat(),
                 insetRight = insets.getRight(this, layoutDirection).toFloat(),
-                margin = PANE_MARGIN.toPx(),
-                gap = PANE_GAP.toPx(),
+                margin = room.margin.dp.toPx(),
+                gap = room.gap.dp.toPx(),
                 corner = corner.toPx(),
+                axis = room.axis,
+                foot = room.foot.dp.toPx(),
             )
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -77,16 +118,18 @@ internal fun Modifier.splitArea(view: SplitView): Modifier {
  * Lays the page out in its pane of [view] and draws it where [motion] has it: scaled, cut to round
  * corners, and veiled in Fetch's background while it is not at the width it was laid out for, unless
  * [paneBlur] blurs it. The focused pane is ringed in the accent. A page on [side] null fills the
- * screen, untouched unless a tab is dragged over it.
+ * screen, untouched unless a tab is dragged over it. Where a page ends before its pane does, [ground] goes on
+ * below it until it is laid out anew.
  */
 @Composable
 internal fun Modifier.splitPane(
     view: SplitView,
     motion: PaneMotion,
-    side: SplitSide?,
+    side: SplitSlot?,
     isActive: Boolean,
     isClosing: Boolean,
     isPrivate: Boolean,
+    ground: () -> Color? = { null },
 ): Modifier {
     val colors = FetchTheme.colors
     val blurs = FetchTheme.glass.mode == FetchGlassMode.Blur
@@ -127,8 +170,13 @@ internal fun Modifier.splitPane(
             }
         }
     }.drawWithContent {
+        val frame = frame()
+        if (frame != null && frame.clip.bottom > size.height) {
+            val below = Size(size.width, frame.clip.bottom - size.height)
+            drawRect(ground() ?: veil, topLeft = Offset(0f, size.height), size = below)
+        }
         drawContent()
-        val frame = frame() ?: return@drawWithContent
+        if (frame == null) return@drawWithContent
         val soft = if (blurs || reduced) 0f else motion.softness(frame)
         if (soft > 0f) drawRect(veil, alpha = soft * VEIL_ALPHA)
         val clip = frame.clip
@@ -157,12 +205,20 @@ internal fun Modifier.splitPane(
         if (rest == null) {
             Modifier
         } else {
-            // A pane is clear of the system's bars already: a page of Fetch's own in it is, too.
-            Modifier.consumeWindowInsets(
-                WindowInsets.systemBarsIgnoringVisibility
-                    .union(WindowInsets.displayCutout)
-                    .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
+            // A pane is clear of the system's bars already: a page of Fetch's own in it is, too. The upper one
+            // ends above those at the window's foot, and the keyboard.
+            val isAbove = view.room.axis == SplitAxis.Down && side == SplitSlot.First
+            val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            Modifier
+                .consumeWindowInsets(
+                    WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).only(sides),
+                ).then(
+                    if (isAbove) {
+                        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    } else {
+                        Modifier
+                    },
+                )
         },
     )
 }
@@ -175,7 +231,7 @@ internal fun Modifier.splitPane(
 internal fun Modifier.paneBlur(
     view: SplitView,
     motion: PaneMotion,
-    side: SplitSide?,
+    side: SplitSlot?,
     isActive: Boolean,
     isClosing: Boolean,
 ): Modifier {
@@ -190,7 +246,7 @@ internal fun Modifier.paneBlur(
 /** Null for a page that simply fills the screen: there is nothing to do to it. */
 private fun PaneMotion.frameIn(
     view: SplitView,
-    side: SplitSide?,
+    side: SplitSlot?,
     isActive: Boolean,
     isClosing: Boolean,
 ): PaneFrame? {
@@ -209,7 +265,7 @@ private fun PaneMotion.softness(frame: PaneFrame?): Float =
  */
 @Composable
 internal fun Modifier.focusesPane(
-    side: SplitSide?,
+    side: SplitSlot?,
     isActive: Boolean,
     title: String,
     onFocus: () -> Unit,
@@ -221,7 +277,7 @@ internal fun Modifier.focusesPane(
     val isWaiting by rememberUpdatedState(waiting)
     var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) { if (waiting && hasFocus) focus.clearFocus(force = true) }
-    val tag = if (side == SplitSide.Left) SPLIT_LEFT_TAG else SPLIT_RIGHT_TAG
+    val tag = if (side == SplitSlot.First) SPLIT_FIRST_TAG else SPLIT_SECOND_TAG
     return onFocusChanged {
         val gained = it.hasFocus && !hasFocus
         hasFocus = it.hasFocus
@@ -258,13 +314,11 @@ private class PaneShape(
     override fun hashCode(): Int = clip.hashCode()
 }
 
-private val PANE_MARGIN = 8.dp
-private val PANE_GAP = 16.dp
 private val RING_WIDTH = 2.dp
 
 /** Enough that a page's text becomes color alone. */
 private val MAX_BLUR = 24.dp
 private const val VEIL_ALPHA = 0.88f
 
-const val SPLIT_LEFT_TAG = "split_left"
-const val SPLIT_RIGHT_TAG = "split_right"
+const val SPLIT_FIRST_TAG = "split_first"
+const val SPLIT_SECOND_TAG = "split_second"

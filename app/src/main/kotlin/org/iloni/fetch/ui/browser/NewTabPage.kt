@@ -108,6 +108,8 @@ fun NewTabPage(
     splash: SplashHandoff? = null,
     entrance: NewTabEntrance? = null,
     barHeight: Dp = FetchTheme.spacing.pillHeight,
+    /** False in the upper of two panes, which ends above the bar. */
+    isUnderBar: Boolean = true,
 ) {
     val source: Flow<List<PinnedShortcut>> =
         remember(shortcuts, isPrivate) { if (isPrivate) flowOf(emptyList()) else shortcuts.shortcuts() }
@@ -131,6 +133,7 @@ fun NewTabPage(
         splash = splash,
         entrance = entrance,
         barHeight = barHeight,
+        isUnderBar = isUnderBar,
     )
 }
 
@@ -150,6 +153,8 @@ internal fun NewTabPageContent(
     splash: SplashHandoff? = null,
     entrance: NewTabEntrance? = null,
     barHeight: Dp = FetchTheme.spacing.pillHeight,
+    /** False in the upper of two panes, which ends above the bar. */
+    isUnderBar: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -171,7 +176,7 @@ internal fun NewTabPageContent(
                 .newTabContent(entrance)
                 .safeDrawingPadding()
                 // The floating bar sits over the bottom of the page.
-                .padding(bottom = barHeight + spacing.pillMargin * 2)
+                .padding(bottom = if (isUnderBar) barHeight + spacing.pillMargin * 2 else 0.dp)
                 .shortcutDragArea(drag)
                 .testTag(NEW_TAB_TAG),
     ) {
