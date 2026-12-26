@@ -195,7 +195,7 @@ class PillSwipeScreenTest {
     }
 
     @Test
-    fun theExpandedTierSwipesUpButNotSideways() {
+    fun theExpandedTiersFullBarSwipesUpButNotSideways() {
         show(window = TABLET)
         val ids = threeTabs()
 

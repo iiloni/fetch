@@ -154,15 +154,48 @@ overwrites a tag.
 branches, and tags on commits that are not on the default branch. It validates the version and the four signing secrets, then waits for CI's **check**
 and **validation** jobs to have passed on that exact commit, as a push to the default branch or a dispatch.
 A dispatch reports **validation** only on `main` or a tag.
-A PR run does not count. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
-minutes; failed CI needs an explicit rerun. Then it builds `assemble<Channel>Release` through
+A PR run does not count by itself. A run on `main` that [went by its PR's checks](ci.md#the-same-content-is-checked-once) does, as
+long as the PR's run still shows that **check** passed there. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
+minutes; failed CI needs an explicit rerun. At the same time it waits for the
+[end-to-end tests](#the-end-to-end-tests-before-a-release). Then it builds `assemble<Channel>Release` through
 `./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before
 naming it: `apksigner` verifies a single v2+ signer whose certificate is the keystore's (never
 a debug key), `aapt2` shows the channel's package, version name and code, and the APK holds
 exactly its ABIs. It writes the checksums and `fetch-release.json`.
 
-A release build takes its dependencies from the Gradle cache that CI's **check** writes on `main`,
-which it only reads. `check` builds no release, so it also runs `downloadPublishedDependencies`
+### The end-to-end tests before a release
+
+The job `emulator-tests` (`release.py wait-for-e2e`) lets a commit be released once a
+[full end-to-end run](ci.md#the-full-run-on-main) has passed for it, or for a commit that differs from it only in files the
+app doesn't contain. `scripts/commit-runs.py` decides (`may_release`):
+
+| The full runs | The release |
+| --- | --- |
+| One passed for this app, and none on `main` has failed since | Goes on at once |
+| One is in progress for this app | Waits for it |
+| None has tested this app | Requests one on the tag, once, and waits: about 20 minutes, at most two hours with the queue and repeats |
+| The last one on `main` failed and is being run again | Waits for it |
+| The last one on `main` failed, and this commit contains no later change to the app | Stops, also for an older commit that had passed |
+| The last one on `main` failed, and this commit has a later change | Requests one on the tag. If it passes, that also settles the failure |
+
+A flaky test, which passed all of its repeats, stops nothing. A run that was cancelled counts neither way.
+
+**Before tagging**, run `python3 scripts/e2e-main.py latest`: a release that stops here leaves its tag behind, and its version is used up unless the
+same commit passes later.
+
+**An urgent release** takes about 20 minutes longer if no full run has tested its commit yet. To save them, start
+`gh workflow run e2e.yml --ref main` as soon as the fix is merged. If `main` is red, there is no switch to release anyway:
+
+- `failed`: merge a fix, or revert the change that broke it, and tag that commit. If the test itself is wrong, a PR that corrects or
+  removes it does the same, in the open.
+- `unclear`: `gh run rerun <run> --failed`, and rerun Release once it is green.
+
+A tag on a commit from before December 2026's change to this (FET-170) follows its own older workflow, without these tests.
+
+### Building and publishing
+
+A release build takes its dependencies from the Gradle cache that CI's **check** writes on `main`
+(after every change to the build's own files, and otherwise when it is over 12 hours old), which it only reads. `check` builds no release, so it also runs `downloadPublishedDependencies`
 (`app/build.gradle.kts`), which downloads the files that only a release build needs. Whatever is
 missing from the cache is downloaded during the build. When a repository refuses a download for
 now (429, 408 or 5xx), Gradle tries it again for about two minutes (`gradle.properties`) before

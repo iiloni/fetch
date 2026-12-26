@@ -70,9 +70,10 @@ the user's buttons).
   `ExpandedBarStyle` of the bar it is used on (`SettingsWriter`, shared with Settings).
 - **Swipe down** is `SwipeDown`, the same on every form. `CollapseBar` is `BarCollapse.collapse`, null without a page and on a
   collapsed bar.
-- **Swipe sideways** in Compact has a `PillSwipeFollower` move the pages with the finger ([pages.md](pages.md)), with rubber-band ends. The pill
+- **Swipe sideways**, in Compact and on the Expanded mini-pill, has a `PillSwipeFollower` move the pages with the finger ([pages.md](pages.md)), with rubber-band ends. The pill
   stays put while the tabs' addresses slide through it (`AddressSlide`, off the pages' own strip). It has "Next tab" and
-  "Previous tab" accessibility actions, and the Expanded pill has "Show all tabs".
+  "Previous tab" accessibility actions, and the Expanded pill has "Show all tabs". To and from a split view the pages stay put and
+  `AddressTurn` moves the addresses alone (`PageNeighbor.opensSplit`).
 - **Swipe through the history** has `HistorySwipes` lean the page through system Back's `BackPreview`, with an arrow, `HistorySwipeCue`, from the edge
   it leaves.
 - **Holds and double taps**: the tab count opens a new tab in the mode showing by default. The address, held or
@@ -111,6 +112,8 @@ the highlights. The engine's side is `PageFinder`.
 - `BarCollapse` follows `ScrollCollapse` on every frame. Its only snapshot state is whether the bar is collapsed.
 - `ScrollCollapsePolicy.of` turns Expand only on tap into a policy whose upward scrolls never expand the bar, except under `Hide`.
 - `ScrollCollapse.byHand` tells a bar swiped away from one collapsed by scrolling: a page put at its place late (`placedAt`) leaves it be.
+- `BarCollapse.keep` holds the Expanded mini-pill small through a sideways swipe: new pages and their requests for the bar don't bring it back until
+  `BrowserScreen` calls `settled`, once the page has loaded. Compact expands instead.
 - `Modifier.recallsBar` (`ui/browser/BarRecall.kt`), on the page while the bar is hidden, brings it back by a drag down at the page's
   top, where no scroll may ever be reported.
 - The bar expands without a haptic. `movedTo` leaves it as it is when the focus moves between split view's panes.

@@ -1385,7 +1385,7 @@ class GestureChoicesScreenTest {
             it.copy(expandedBarStyle = style, collapseStrategy = CollapseStrategy.Side)
         }
         val session = collapsedPage()
-        // Unfolded there is no sideways swipe, but a drag that way is no hold either.
+        // A drag too short to be a swipe is no hold either.
         mini().performTouchInput {
             down(center)
             repeat(8) { moveBy(Offset(4.dp.toPx(), 0f)) }

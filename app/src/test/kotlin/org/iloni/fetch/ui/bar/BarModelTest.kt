@@ -113,6 +113,40 @@ class BarModelTest {
     }
 
     @Test
+    fun aBarKeptForAnotherPageStaysSmallUntilThatHasSettled() {
+        val policy = ScrollCollapsePolicy()
+        val bar = BarCollapse()
+        bar.keep()
+        assertEquals("a full bar has nothing to keep", 0, bar.kept)
+        bar.scrolledTo(400, policy)
+        bar.keep()
+        bar.reset(0)
+        bar.placedAt(0)
+        bar.requested()
+        bar.movedTo(0, policy)
+        assertTrue(bar.collapsed)
+        bar.settled()
+        // Put where it was left, a moment after its load.
+        bar.placedAt(900)
+        assertTrue(bar.collapsed)
+        bar.placedAt(0)
+        assertFalse("the next page is a new one", bar.collapsed)
+    }
+
+    @Test
+    fun aKeptBarStillComesBackByScrollingUpOrATap() {
+        val policy = ScrollCollapsePolicy()
+        for (recall in listOf<(BarCollapse) -> Unit>({ it.scrolledTo(300, policy) }, { it.expand() })) {
+            val bar = BarCollapse()
+            bar.scrolledTo(400, policy)
+            bar.keep()
+            recall(bar)
+            assertFalse(bar.collapsed)
+            assertEquals(0, bar.kept)
+        }
+    }
+
+    @Test
     fun aHiddenBarComesBackOverTheTopOfAPageThatMayHaveNowhereToScroll() {
         val hide = ScrollCollapsePolicy.of(CollapseStrategy.Hide, expandOnlyOnTap = false)
         val hidden = ScrollCollapse(collapsed = true, scrollY = 900)
