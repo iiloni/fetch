@@ -34,6 +34,7 @@ import org.iloni.fetch.ui.bar.BarAnchor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -535,7 +536,8 @@ class TabSwitcherPullTest {
         show()
         for (id in listOf(ids.first(), ids.last())) {
             tabs = state(ids, active = id)
-            compose.waitForIdle()
+            // Composed before the finger comes down, as it always is.
+            settle()
             assertOthersNeverJump(isShown = true)
         }
     }
@@ -594,7 +596,9 @@ class TabSwitcherPullTest {
                 liftTo(1)
                 liftTo(up, across = 60)
                 advance(CAUGHT_UP_MS)
-                assertTrue("in hand", hero()!!.width < page().width)
+                val held = hero()
+                assertNotNull("$choice from $up, ${tabs.activeTabId} in hand", held)
+                assertTrue("it shrinks", held!!.width < page().width)
                 assertEquals(up > 100, letGo())
                 assertOthersMoveSmoothly("$choice from $up")
                 settle()
