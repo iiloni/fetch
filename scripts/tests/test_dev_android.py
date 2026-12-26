@@ -114,7 +114,7 @@ class Harness:
         test.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.repo = self.tmp / "repo"
         (self.repo / "scripts").mkdir(parents=True)
-        for name in ("dev.sh", "watch-sources.py"):
+        for name in ("dev.sh", "memory-limit.py", "watch-sources.py"):
             shutil.copy2(SCRIPTS / name, self.repo / "scripts" / name)
         self.source = self.repo / "app/src/main/kotlin/Main.kt"
         self.source.parent.mkdir(parents=True)
@@ -132,6 +132,8 @@ class Harness:
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
             "ANDROID_HOME": str(self.tmp / "sdk"),
             "DEV_TURN_DIR": str(self.tmp / "turn"),
+            # Only test_memory_limit.py asks systemd for anything.
+            "FETCH_MEMORY_LIMIT_MB": "0",
             "FETCH_TEST_SLOTS": "1",
             "FAKE_ADB_LOG": str(self.tmp / "adb.log"),
             "FAKE_ADB_DEVICES": "phone-1",

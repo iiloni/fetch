@@ -119,6 +119,41 @@ class PullGestureTrackerTest {
     }
 
     @Test
+    fun aPageAtItsEndCanBePulledUp() {
+        val vertical = OVERSCROLL_FLAG_VERTICAL or OVERSCROLL_FLAG_HORIZONTAL
+        assertTrue(canPullUp(INPUT_RESULT_HANDLED, SCROLLABLE_FLAG_TOP, vertical))
+        assertTrue("one that does not scroll", canPullUp(INPUT_RESULT_UNHANDLED, 0, vertical))
+        assertFalse(canPullUp(INPUT_RESULT_HANDLED, SCROLLABLE_FLAG_TOP or SCROLLABLE_FLAG_BOTTOM, vertical))
+        assertFalse(canPullUp(INPUT_RESULT_HANDLED_CONTENT, SCROLLABLE_FLAG_TOP, vertical))
+        assertFalse(canPullUp(INPUT_RESULT_HANDLED, SCROLLABLE_FLAG_TOP, OVERSCROLL_FLAG_NONE))
+    }
+
+    @Test
+    fun aPullUpIsAllAboveWhereItStarted() {
+        val tracker = PullGestureTracker(slop)
+        tracker.allow(tracker.down(100f, 300f, pageY = 200f, time = 8L), down = false, up = true)
+        assertNull(tracker.move(100f, 295f, 12L))
+        assertNull("sideways", tracker.move(160f, 260f, 12L))
+        assertEquals(
+            PagePull(down = -30f, across = 0f, grabX = 102f, grabY = 190f, timeMillis = 16L, downMillis = 8L),
+            tracker.move(102f, 260f, 16L),
+        )
+        assertEquals("taken back down it rests", 0f, tracker.move(102f, 400f, 24L)?.down)
+        assertTrue(tracker.up())
+    }
+
+    @Test
+    fun aPageThatDoesNotScrollGoesTheWayItIsPulledFirst() {
+        val tracker = PullGestureTracker(slop)
+        tracker.allow(tracker.down(0f, 0f), down = true, up = true)
+        assertEquals(20f, tracker.move(0f, 30f)?.down)
+        assertEquals(0f, tracker.move(0f, -80f)?.down)
+        assertTrue(tracker.up())
+        tracker.allow(tracker.down(0f, 0f), down = true, up = true)
+        assertEquals(-70f, tracker.move(0f, -80f)?.down)
+    }
+
+    @Test
     fun cancellingAPullReportsIt() {
         val tracker = PullGestureTracker(slop)
         tracker.allow(tracker.down(0f, 0f), true)

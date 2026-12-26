@@ -153,6 +153,9 @@ class BrowserController(
     /** The link being previewed over the page, if any. */
     val peek: StateFlow<LinkPeek?> get() = links.peek
 
+    /** The preview put aside for later in the browsing mode on screen, if any ([parkPeek]). */
+    val parkedPeek: StateFlow<LinkPeek?> get() = links.parked
+
     private val mutablePendingAppLink = MutableStateFlow<AppLinkRequest?>(null)
 
     /** A link the active tab wants opened in another app, until [finishAppLink]. */
@@ -838,6 +841,16 @@ class BrowserController(
     /** The user is done with the peek: as [closePeek], but its page can be seen leaving. */
     fun dismissPeek() = links.dismiss()
 
+    /** Puts the peek aside with its page as it is, until the user brings it back or closes it. */
+    fun parkPeek() = links.park()
+
+    /** Has the parked peek be open again, over the active tab. */
+    fun unparkPeek() {
+        links.unpark(mutableTabs.value.activeTab?.id ?: return)
+    }
+
+    fun dismissParkedPeek() = links.dismissParked()
+
     /**
      * Has the peek's page be a tab's from now on, live and as it is: nothing loads again. Which tab is up to
      * [place]; it shows at once, or beside the active tab in split view. Returns the tab's id.
@@ -1231,6 +1244,8 @@ class BrowserController(
             scope.launch { keepStateOnly(before) }
         }
         scope.launch { suspendBackgroundTabs(pressure.sessionsKept) }
+        // The user has it in sight, so it stays for longer than any tab in the background.
+        if (pressure.sessionsKept == 0) scope.launch { links.giveMemoryBack() }
     }
 
     // Sessions
@@ -1586,7 +1601,7 @@ class BrowserController(
             shownOrder -= shown.id
             shownOrder += shown.id
         }
-        links.onShown(tab?.id)
+        links.onShown(tab?.id, mutableTabs.value.isPrivate)
         calls.onShown(tab?.id)
         mutableSession.value = tab?.let(::sessionToShow)
         mutablePairedSession.value = paired?.let(::sessionToShow)
@@ -1682,6 +1697,7 @@ class BrowserController(
     private fun endPrivateBrowsing() {
         listOf(desktopChoices, darkChoices, cameraChoices, microphoneChoices).forEach { it.endPrivateBrowsing() }
         favicons.clearPrivate()
+        links.endPrivateBrowsing()
     }
 
     // Suspending background tabs

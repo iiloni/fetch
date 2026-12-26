@@ -7,6 +7,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SwipeDown
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -65,19 +66,33 @@ class PageTest {
         fetch.tap(fetch.labelled("localhost"))
         fetch.awaitShown(menu)
 
-        // The page has more room without the bar, which must not pass for scrolling up.
+        // Its title says whether it has more room than the full bar leaves it.
+        val tellRoom =
+            "visualViewport.onresize = () => " +
+                "{ document.title = visualViewport.height > innerHeight + 1 ? 'More' : 'Less' }"
         fetch.open(
             site.page(
                 "/end",
                 "End",
-                // Text where the page ends up: without any in view, the engine never says that it has painted.
-                "<p>End</p><script>onload = () => scrollTo(0, 1e6)</script>",
-                style = "body { height: 3000px; background: #1E8C50 } p { position: absolute; top: 2600px }",
+                "<p>End</p><script>$tellRoom</script>",
+                // Less to scroll than one drag does, with the text in view all the way.
+                style =
+                    "body { height: calc(100vh + ${TO_THE_END}px); background: #1E8C50 } " +
+                        "p { margin: 0; padding-top: 300px }",
             ),
         )
-        fetch.await("the page is at its end") { fetch.scrollY > 0 }
+        // A finger takes it there: a page may load before its view has a size, and one that scrolls itself then
+        // ends up elsewhere, or is moved to its end a while later, which passes for the user's scrolling.
+        fetch.dragPage(from = 0.55f, to = 0.2f)
+        fetch.await("the page is at its end, with a small bar") { isAtItsEnd() && !fetch.shows(menu) }
+        fetch.tap(fetch.labelled("localhost"))
+        fetch.await("the full bar takes its room") { fetch.shows(menu) && fetch.page.title == "Less" }
+        assertTrue("the page is still at its end", isAtItsEnd())
+
+        // The page has more room without the bar, which must not pass for scrolling up.
         swipeBarAway()
-        fetch.staysTrue("the bar is small at the end", durationMs = 2_000) { !fetch.shows(menu) }
+        fetch.await("the page has the bar's room") { fetch.page.title == "More" }
+        fetch.staysTrue("the bar is small at the end", durationMs = 2_000) { !fetch.shows(menu) && isAtItsEnd() }
     }
 
     @Test
@@ -97,6 +112,9 @@ class PageTest {
             fetch.awaitShown(menu)
         }
     }
+
+    /** Of a page [TO_THE_END] longer than the screen, give or take what rounding leaves. */
+    private fun isAtItsEnd(): Boolean = fetch.scrollY >= TO_THE_END - 1
 
     private fun collapseBySwipe(strategy: CollapseStrategy) {
         fetch.open(site.page("/first", "First", "<p>First</p>"))
@@ -190,6 +208,9 @@ class PageTest {
     private companion object {
         val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
         val BLUE = Color.rgb(0x28, 0x50, 0xC8)
+
+        /** How far a page scrolls to its end, in its own pixels. */
+        const val TO_THE_END = 200
 
         const val TAP_FOR_BLUE =
             "<p>Text, so the page is not one flat color</p>" +

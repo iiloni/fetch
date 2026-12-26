@@ -124,6 +124,24 @@ site's `SameSite=Strict` cookies. So it loads with a referrer that is no website
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
+**A link that the page opens itself is told by its call.** Some sites call a tap on a link off and open its address with
+`window.open(link.href, "_blank", "noopener")`. A sign-in opens the same way but for `noopener`, with which `window.open` returns null and the new page has no
+`opener`. That is what tells the two apart, and only the call has it: Gecko hands GeckoView the flag (`createContentWindow`), which drops it. A
+look at the new page's `opener` would come once the window is a tab, and a page can clear its own. So for the length of a tap on a link, or on a card with one in it, the
+same extension puts a Proxy in the place of the page's `window.open`:
+
+- **It takes a call for the link** only if that is the tap's first, for the very address of the link, for `_blank`, and asks for `noopener` or `noreferrer` and nothing else.
+  Without a link of that address it is a tab, also in a preview, as a button could be a sign-in that asks its server how it went.
+- **A card** is what is around the finger up to three quarters of the screen's height, but for buttons and forms. In a preview it does not count: following the link there takes
+  the page away, while over a tab the page stays. The path leaves shadow roots out, so a card made as a web component opens a tab.
+- **The page notices nothing of the preview.** It gets the null it would get anyway, and is still in sight: no window is made, so there is none to turn
+  into a preview, and nothing to undo.
+- **Any other call goes on to the engine as it was made.** Compared in Gecko 162 with and without the Proxy: the return value and errors, `opener`, messages, name, referrer,
+  `SameSite=Strict` cookies, `Sec-Fetch-*` and the origin of empty windows are the same. Taps on buttons and in forms are not watched at all.
+- **It counts for as long as the page has the tap** (`eventPhase`), and is taken away by a timer right after, or by the next tap. A page that kept it has one that does what the original does, as with the console below. A page can tell
+  it from the original only by looking at `window.open` around the tap.
+- **A `window.open` that is no longer the engine's** stays as it is, so that an ad blocker's is asked first. Such a page's links open tabs.
+
 **The dev console reads pages through a built-in extension.** GeckoView tells an app nothing of what a page logs or requests, and offers
 two ways to it. One is remote debugging, Gecko's own DevTools server (`remoteDebuggingEnabled`), which knows everything. But it is a switch for the
 whole engine, private tabs included. It opens a socket on the device that a desktop Firefox can then use for as long as it is on, and speaks a protocol
@@ -178,7 +196,7 @@ whether the window has an opener. The page knows: a plain `target="_blank"` link
 extension above holds back just those, in the page's own frames too, after the page's own handlers, and Fetch loads them in place. What is left to the
 engine is a window. That errs on the side of a tab, which costs the user a tap where the other mistake costs the sign-in:
 
-- `window.open` with `noopener`, and a form for a new window, count as windows, though nothing can come back from them.
+- `window.open` with `noopener` for anything but a tapped link (above), and a form for a new window, count as windows, though nothing can come back from them.
 - So does a link whose tap the page keeps from the extension (`stopPropagation`), one in another site's frame, and one
   tapped before the extension is there. It is installed with the first preview, and stays, as installing it takes a moment.
 - Another site's frame cannot tell whether its page has it sandboxed. Followed by Fetch, its link would lead the whole preview on even where the
