@@ -93,17 +93,26 @@ class ReusedWindowTest {
         assertStays(page, asks = "/asked")
     }
 
-    /** The tap was real, but by the time the page asks the user is elsewhere. */
+    /**
+     * The tap was real, but by the time the page asks the user is elsewhere: at another window of the page, as the engine
+     * may put a page to sleep that has nothing on screen.
+     */
     @Test
     fun aPageBehindAnotherTabBringsNothingUp() {
-        val again = "try { window.open('$second', 'sign-in'); w.focus() } finally { fetch('/used') }"
-        val page = openWindow("fetch('/tapped'); setTimeout(() => { $again }, 3000)")
+        val other = there(site.page("/other", "Other window", "Other"))
+        val use = "try { window.open('$second', 'sign-in'); w.focus() } finally { fetch('/used') }"
+        val page =
+            openWindow(
+                "if (!window.other) { window.other = window.open('$other', 'other') } " +
+                    "else { fetch('/tapped'); setTimeout(() => { $use }, 4000) }",
+            )
+        returnTo(page)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(other)
         returnTo(page)
         fetch.tapPage(0.5f, 0.3f)
         fetch.await("the page has the tap") { site.requestsFor("/tapped").isNotEmpty() }
-        // A link from another app, as the quickest way there: the engine heeds the page for five seconds.
-        val other = site.page("/other", "Other", "Other")
-        fetch.open(other)
+        returnTo(other)
         fetch.await("the page has used its window again") { site.requestsFor("/used").isNotEmpty() }
         fetch.staysTrue("the user stays where they went", 2_000) { fetch.page.url == other }
     }
