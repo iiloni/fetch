@@ -55,6 +55,7 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SwipeDown
+import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -556,7 +557,7 @@ class ExpandedBarScreenTest {
             compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeRight() }
             assertEquals("Two", tabs.activeTab?.title)
 
-            compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
+            compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
             compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
             back()
             compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
@@ -611,7 +612,8 @@ class ExpandedBarScreenTest {
 
     @Test
     fun theStripSlidesOffTheBottomEdgeWithTheSwitcherAndBackUpAsItCloses() {
-        show()
+        // Dragged, it would be on its way with the finger already.
+        show(BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.TabSwitcher)))
         openTabs("One", "Two")
         val rest = compose.onNodeWithTag(TAB_STRIP_TAG).getBoundsInRoot()
         val screenBottom = compose.onRoot().getBoundsInRoot().bottom

@@ -81,7 +81,7 @@ data class TabSwitcherCallbacks(
  * once and never come back, so closing several asks first. Once really closed, the regular ones are the
  * menu's to reopen, from their state.
  *
- * A [pull] on the page brings the switcher in under the finger, the page in the finger's hold, and hands it
+ * A [pull], up from the bar, brings the switcher in under the finger, the page in the finger's hold, and hands it
  * over as it is let go: on into the switcher once [open], or back to the page.
  *
  * The [selection] is the caller's, who has Back end it ([selectionBack]) before it closes the switcher.

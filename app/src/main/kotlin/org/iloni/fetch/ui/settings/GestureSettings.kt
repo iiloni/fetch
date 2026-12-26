@@ -271,8 +271,8 @@ private val SideSwipe.label: Int
 private val SwipeUp.label: Int
     get() =
         when (this) {
-            SwipeUp.TabSwitcher -> R.string.bar_show_tabs
             SwipeUp.DragToTabs -> R.string.settings_drag_to_tabs
+            SwipeUp.TabSwitcher -> R.string.bar_show_tabs
             SwipeUp.NewTab -> R.string.menu_new_tab
             SwipeUp.EditAddress -> R.string.settings_swipe_up_edit
             SwipeUp.ToggleRows -> R.string.settings_swipe_up_rows
@@ -326,7 +326,6 @@ private val PullDown.label: Int
         when (this) {
             PullDown.Off -> R.string.settings_gesture_off
             PullDown.Refresh -> R.string.pull_refresh
-            PullDown.TabSwitcher -> R.string.settings_drag_to_tabs
         }
 
 internal const val SETTINGS_SIDE_SWIPE_TAG = "settings_side_swipe"
