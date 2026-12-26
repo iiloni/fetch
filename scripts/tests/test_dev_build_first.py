@@ -109,11 +109,11 @@ class BuildFirstTest(CheckoutsTest):
         building = self.c.build(**slots)
         self.builds(building)
 
-        # Enough for an emulator, but not beside the 7 GB that the build may come to.
-        self.set_available(15)
+        # Enough for an emulator, but not beside the 9 GB that the build may come to.
+        self.set_available(17)
         self.passes(testing)
         self.says(queued, "This emulator would have 8.0 of 9.0 GB:")
-        self.assertIn(f"7.0 GB will go to test in {self.c.root} since ", queued.output)
+        self.assertIn(f"9.0 GB will go to test in {self.c.root} since ", queued.output)
         self.assertEqual(self.started(), ["a"])
         self.passes(building)
         self.passes(queued)
@@ -122,16 +122,16 @@ class BuildFirstTest(CheckoutsTest):
     def test_a_build_does_not_start_on_the_memory_of_an_emulator(self):
         testing = self.a.e2e(gated=True)
         self.reaches_tests(testing)
-        self.set_available(15)
+        self.set_available(17)
         building = self.b.run("test")
-        self.says(building, "This test would have 8.0 of 9.0 GB:")
+        self.says(building, "This test would have 10.0 of 11.0 GB:")
         self.assertIn("7.0 GB may yet go to the emulator fetch-e2e-", building.output)
         self.passes(testing)
         self.passes(building)
 
     def test_a_build_that_waits_ends_a_forgotten_emulator(self):
         self.passes(self.a.e2e("--keep"))
-        self.set_available(15)
+        self.set_available(17)
         building = self.b.run("test", **SHORT)
         self.passes(building)
         self.assertIn("Stopped an emulator that no run was using", building.output)
@@ -139,7 +139,7 @@ class BuildFirstTest(CheckoutsTest):
 
     def test_a_kept_emulator_makes_room_for_its_own_checkouts_build(self):
         self.passes(self.a.e2e("--keep"))
-        self.set_available(15)
+        self.set_available(17)
         run = self.a.e2e()
         self.passes(run)
         self.assertIn("Stopped the emulator kept by an earlier run: this build needs its memory.", run.output)

@@ -26,7 +26,10 @@ memory = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = memory
 spec.loader.exec_module(memory)
 
-NEED = memory.NEED_MB
+# Made up, so that measuring again changes only the test of the real ones.
+REAL_LIGHT, REAL_HEAVY = memory.LIGHT, memory.HEAVY
+LIGHT = memory.Size(9 * 1024, 4 * 1024)
+HEAVY = memory.Size(11 * 1024, 7 * 1024)
 
 
 @unittest.skipUnless(sys.platform == "linux", "only Linux has /proc")
@@ -48,7 +51,7 @@ class BuildMemoryTest(unittest.TestCase):
         self.turn.mkdir()
         self.machine = FakeMachine(self.tmp / "machine", available_gb=8)
         environment = {"JAVA_HOME": "/jdk", "FETCH_TURN_DIR": str(self.turn), "FETCH_SLOT_LOCK": ""}
-        for name in ("GRADLE_OPTS", "FETCH_BUILD_MEMORY_MB"):
+        for name in ("GRADLE_OPTS", "FETCH_BUILD_MEMORY_MB", "FETCH_RUN_SIZE"):
             os.environ.pop(name, None)
         for patch in (
             mock.patch.dict(os.environ, environment),
@@ -57,6 +60,8 @@ class BuildMemoryTest(unittest.TestCase):
             mock.patch.object(memory, "ROOT", self.here),
             mock.patch.object(memory, "GRADLE_HOME", self.machine.gradle_home),
             mock.patch.object(memory, "POLL", 0.01),
+            mock.patch.object(memory, "LIGHT", LIGHT),
+            mock.patch.object(memory, "HEAVY", HEAVY),
         ):
             patch.start()
             self.addCleanup(patch.stop)
@@ -67,10 +72,11 @@ class BuildMemoryTest(unittest.TestCase):
         (root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         return root
 
-    def have(self, *arguments: str, for_emulator: bool = False) -> float:
+    def have(self, *arguments: str, for_emulator: bool = False, size: str = "heavy") -> float:
         """What a build here, or an emulator, would have, in GB."""
         settings = memory.Settings(list(arguments))
-        return round(memory.count(memory.Machine(), settings, NEED, for_emulator).have / 1024, 1)
+        with mock.patch.dict(os.environ, FETCH_RUN_SIZE=size):
+            return round(memory.count(memory.Machine(), settings, HEAVY.need, for_emulator).have / 1024, 1)
 
     def emulator(self, pid: int, gb: float, checkout: Path):
         args = ["/sdk/emulator/qemu/qemu-system-x86_64-headless", "-avd", memory.e2e.avd_name(checkout)]
@@ -319,21 +325,61 @@ class BuildMemoryTest(unittest.TestCase):
             with self.subTest(chosen), mock.patch.dict(os.environ, FETCH_BUILD_MEMORY_MB=chosen):
                 self.assertEqual(self.run_main("check", "check")[0], status)
 
-    def test_waiting_for_more_sets_no_more_aside_for_others(self):
+    def test_what_builds_need_covers_what_they_were_measured_to_hold(self):
+        # In MB, with the settings in gradle.properties.
+        for size, measured in ((REAL_LIGHT, 5584), (REAL_HEAVY, 8875)):
+            self.assertGreater(size.run, measured)
+            self.assertGreaterEqual(size.need - size.run, 2 * 1024)
+
+    def test_a_light_run_needs_less(self):
+        self.machine.set_available(10)
+        self.assertEqual(self.run_main("check", "test")[0], memory.NOT_ENOUGH)
+        with mock.patch.dict(os.environ, FETCH_RUN_SIZE="light"):
+            self.assertEqual(self.run_main("check", "test"), (0, ""))
+
+    def test_a_light_run_has_less_set_aside(self):
+        self.machine.set_available(20)
+        lock = self.take_slot(1, f"test (light) in {self.other} since 00:10")
+        self.assertEqual(self.have(), 16)
+        # Also once it builds, whatever its daemon held before.
+        self.machine.gradle(100, 3, self.other, state="busy")
+        self.assertEqual(self.have(), 19)
+        self.machine.gradle(100, 6, self.other, state="busy")
+        self.assertEqual(self.have(), 20)
+        # One that does not say so, as those of older scripts, is counted in full.
+        Path(lock.name).write_text(f"test in {self.other} since 00:10\n")
+        self.assertEqual(self.have(), 19)
+
+    def test_a_light_run_counts_on_no_more_of_a_daemon_than_it_grows_to(self):
+        self.machine.gradle(100, 6, self.here)
+        self.assertEqual((self.have(), self.have(size="light")), (14, 12))
+
+    def test_the_run_that_grows_less_may_be_given_the_larger_daemon(self):
+        self.machine.set_available(20)
+        self.machine.gradle(100, 2, self.other)
+        self.machine.gradle(101, 6, self.other)
+        lock = self.take_slot(1, f"test (light) in {self.other} since 00:10")
+        # The light one has its 4 GB in the larger one, and this one takes over 2.
+        self.assertEqual(self.have(), 22)
+        self.assertEqual(self.have(for_emulator=True), 18)
+        # The other way round: 1 GB more for the heavy one, and 2 to take over.
+        Path(lock.name).write_text(f"check in {self.other} since 00:10\n")
+        self.assertEqual(self.have(size="light"), 19)
+
+    def test_a_chosen_need_changes_nothing_for_others(self):
         self.machine.set_available(20)
         self.take_slot(1, f"check in {self.other} since 00:10")
-        for need, have in ((memory.NEED_MB, 13), (2 * memory.NEED_MB, 13), (memory.NEED_MB // 2, 16.5)):
-            with self.subTest(need):
-                counted = memory.count(memory.Machine(), memory.Settings([]), need).have
-                self.assertEqual(round(counted / 1024, 1), have)
+        for chosen in ("5000", "20000"):
+            with mock.patch.dict(os.environ, FETCH_BUILD_MEMORY_MB=chosen):
+                self.assertEqual(self.have(), 13)
 
     def test_waiting_reminds_and_gives_up(self):
         with mock.patch.object(memory, "REMIND", 0):
             status, output = self.run_main("wait", str(memory.LIMIT - 1), "check")
         self.assertEqual(status, 1)
-        self.assertIn("This check would have 8.0 of 9.0 GB:\n  8.0 GB is available", output)
+        self.assertIn("This check would have 8.0 of 11.0 GB:\n  8.0 GB is available", output)
         self.assertIn("Still waiting for memory after 60 minutes", output)
-        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 9.0 GB):", output)
+        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 11.0 GB):", output)
 
     # --- Stopping daemons ---
 

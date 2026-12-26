@@ -4,14 +4,15 @@
     build-memory.py check <command> [its arguments]
 
 FETCH_TURN_DIR is the shared queue's directory, and FETCH_SLOT_LOCK the slot this run holds, if any.
+FETCH_RUN_SIZE is `light` for a run that dev.sh knows to need less.
 `wait` returns once there is enough, and gives up with status 1 after LIMIT. `check` looks once, and
 answers with status 75 if there is not. WORKTREES.md says when dev.sh calls which.
 
-A build needs NEED_MB: what it grows to (RUN_MB), and a margin. Counted towards that is what is
+A build needs what it grows to, and a margin (LIGHT, HEAVY). Counted towards that is what is
 available, and what an idle Gradle daemon and Kotlin daemon hold that the run will take over, since
 its build grows into that memory instead of asking for more. Runs that are already building have
-RUN_MB each set aside, less what their daemons hold by now, so nobody counts on memory that a build
-that has just begun is about to take, nor on a daemon that it will be given.
+what they grow to set aside, less what their daemons hold by now, so nobody counts on memory that a
+build that has just begun is about to take, nor on a daemon that it will be given.
 
 An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
 (wait_for_emulator, for e2e.py), which can take over nothing. The emulators of all checkouts have
@@ -42,10 +43,24 @@ import e2e  # noqa: E402
 PROC = e2e.PROC
 GRADLE_HOME = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle")
 
-# What a build needs with nothing to take over, and how much of that it may come to hold. The rest is
-# a margin for everything else on the machine.
-NEED_MB = 9 * 1024
-RUN_MB = 7 * 1024
+
+@dataclass(frozen=True)
+class Size:
+    """What a build needs with nothing to take over, and how much of that it may come to hold, in MB.
+
+    The rest is a margin for everything else on the machine.
+    """
+
+    need: int
+    run: int
+
+
+# A debug APK or a few test classes: measured at up to 5.5 GB.
+LIGHT = Size(9 * 1024, 6 * 1024)
+# Release builds, lint and whole modules' tests: up to 8.7 GB, one after the other in the same daemons.
+HEAVY = Size(11 * 1024, 9 * 1024)
+# What dev.sh puts after the command in the note of a light run's slot. Any other counts as heavy.
+LIGHT_MARK = "(light)"
 # The same for an emulator, which grows for as long as its run tests.
 EMULATOR_NEED_MB = 9 * 1024
 EMULATOR_MB = 7 * 1024
@@ -325,14 +340,14 @@ def held_slots() -> list[tuple[Path, str, str, str]]:
     return found
 
 
-def building() -> dict[Path, str]:
-    """The Fetch runs that hold a slot of the shared queue and will build, or do: their notes by checkout."""
+def building() -> dict[Path, tuple[str, Size]]:
+    """The Fetch runs that hold a slot of the shared queue and will build, or do, by checkout: note and size."""
     found = {}
     for lock, note, command, directory in held_slots():
         root = fetch_root(directory) if directory else None
         # Older versions of e2e.py keep their slot for the emulator, and say when their build is done.
         if root and lock.name != e2e.EMULATOR_SLOT and not command.endswith(e2e.BUILT):
-            found[root] = note
+            found[root] = (note, LIGHT if command.endswith(LIGHT_MARK) else HEAVY)
     return found
 
 
@@ -376,20 +391,27 @@ def at_most_a_share(need: int) -> int:
     return need if total is None else min(need, int(total * MAX_SHARE))
 
 
+def grows_to(size: Size) -> int:
+    """What a build may come to hold: on a smaller machine, less by as much as it waits for less."""
+    return at_most_a_share(size.need) * size.run // size.need
+
+
+def own_size() -> Size:
+    return LIGHT if os.environ.get("FETCH_RUN_SIZE") == "light" else HEAVY
+
+
 def needed() -> int:
-    """What a build needs."""
+    """What this run's build needs."""
     chosen = os.environ.get("FETCH_BUILD_MEMORY_MB")
     if chosen is not None:
         if not re.fullmatch(r"\d+", chosen):
             raise e2e.Failure("FETCH_BUILD_MEMORY_MB must be a number of megabytes; 0 turns the check off.")
         return int(chosen)
-    return at_most_a_share(NEED_MB)
+    return at_most_a_share(own_size().need)
 
 
 def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = False) -> Count:
-    """What there is for a build that needs [need], or for an emulator where builds need that."""
-    # Less on a smaller machine, but waiting for more makes no build grow further.
-    run = min(RUN_MB, need * RUN_MB // NEED_MB)
+    """What there is for this run's build, which needs [need], or for an emulator."""
     have = machine.available
     lines = [f"  {gb(have)} GB is available"]
     # One Kotlin daemon to a build, those that build first.
@@ -399,7 +421,7 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
     if any(not d.is_idle and d.root is None for d in machine.daemons):
         kotlin = []
 
-    def held(daemon: Daemon | None) -> int:
+    def held(run: int, daemon: Daemon | None) -> int:
         """What a build's daemons hold of what it may come to: no more than that is ever given back."""
         return min(run, (daemon.memory if daemon else 0) + (kotlin.pop().memory if kotlin else 0))
 
@@ -407,17 +429,25 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
     for daemon in machine.daemons:
         root = daemon.root
         if root and not daemon.is_idle:
-            note = ahead.pop(root, None) or f"a build in {root}"
-            still = run - held(daemon)
+            # One without a slot is not known to be light.
+            note, size = ahead.pop(root, None) or (f"a build in {root}", HEAVY)
+            still = grows_to(size) - held(grows_to(size), daemon)
             have -= still
             lines.append(f"  - {gb(still)} GB may yet go to {note}")
-    # The smallest first: Gradle does not say which one it will give out.
+    # Gradle does not say which one it will give out, so the smallest are, and the larger of those to the
+    # runs that grow the least, which leaves the others the most to grow.
     idle = sorted(
         (d for d in machine.daemons if d.is_idle and settings.fit_gradle(d.process) and all(d.users())),
         key=lambda daemon: daemon.memory,
     )
-    for note in ahead.values():
-        still = run - held(idle.pop(0) if idle else None)
+    own = grows_to(own_size())
+    runs = [(grows_to(size), root) for root, (_, size) in ahead.items()]
+    if not for_emulator:
+        runs.append((own, None))
+    runs.sort(key=lambda run: run[0])
+    given = {root: daemon for (_, root), daemon in zip(runs, reversed(idle[: len(runs)]))}
+    for root, (note, size) in ahead.items():
+        still = grows_to(size) - held(grows_to(size), given.get(root))
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
     for emulator, still in emulators().items():
@@ -425,12 +455,12 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         lines.append(f"  - {gb(still)} GB may yet go to {emulator}")
     if for_emulator:
         return Count(at_most_a_share(EMULATOR_NEED_MB), have, lines)
-    own = idle.pop(0) if idle else None
+    daemon = given.get(None)
     # Nor does one that something is connected to now.
     kotlin = [process for process in kotlin if not is_connected(process.pid)]
-    if taken := held(own):
+    if taken := held(own, daemon):
         have += taken
-        who = f"Gradle's idle daemon ({own.process.pid})" if own else "Kotlin's idle daemon"
+        who = f"Gradle's idle daemon ({daemon.process.pid})" if daemon else "Kotlin's idle daemon"
         lines.append(f"  + {gb(taken)} GB is held by {who}, which this run will take over")
     return Count(need, have, lines)
 

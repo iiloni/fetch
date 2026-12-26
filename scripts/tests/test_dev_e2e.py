@@ -716,7 +716,7 @@ class EndToEndTest(unittest.TestCase):
         (self.proc / "meminfo").write_text("MemAvailable:   8000000 kB\n")
         process = self.start()
         output = self.tmp / "output.log"
-        self.wait_until(lambda: "This e2e would have 7.6 of 9.0 GB:" in output.read_text(), "it waits")
+        self.wait_until(lambda: "This e2e would have 7.6 of 11.0 GB:" in output.read_text(), "it waits")
         self.assertEqual((self.log("emulator.log"), self.log("gradle.log")), ([], []))
         self.assertFalse((self.turn / "slot-1.lock").exists())
 
