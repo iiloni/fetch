@@ -131,6 +131,28 @@ class TextureSurfaceTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun aNewHeightAtTheSameWidthIsToldBeforeTheEngineHasIt() {
+        val surface =
+            TextureSurface(gecko, onFrame = {}, onLost = {}, onNewHeight = {
+                from,
+                to,
+                ->
+                gecko.calls += "$from to $to"
+            })
+        surface.onSurfaceTextureAvailable(texture, 100, 200)
+        surface.onSurfaceTextureSizeChanged(texture, 100, 120)
+        surface.onSurfaceTextureSizeChanged(texture, 90, 200)
+        surface.onSurfaceTextureSizeChanged(texture, 90, 200)
+        surface.onHidden()
+        surface.onSurfaceTextureSizeChanged(texture, 90, 100)
+        assertEquals(
+            listOf("available 100x200", "200 to 120", "size 100x120", "size 90x200", "size 90x200"),
+            gecko.calls.take(5),
+        )
+        assertEquals("hidden, nothing is told", 1, gecko.calls.count { " to " in it })
+    }
+
+    @Test
     fun comingBackThePageIsCoveredUntilItIsDrawnAgain() =
         runTest {
             val gate = SurfacePaintGate(backgroundScope)

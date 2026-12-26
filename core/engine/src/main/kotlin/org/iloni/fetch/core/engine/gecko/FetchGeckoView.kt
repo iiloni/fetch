@@ -4,12 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Matrix
 import android.graphics.PointF
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
+import android.view.inputmethod.EditorInfo
 import androidx.annotation.OptIn
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
@@ -92,16 +94,20 @@ internal class FetchGeckoView(
     private var keyboardListener: KeyboardListener? = null
 
     /**
-     * How many pixels of its own height the page has given up to the keyboard: the view is that much shorter than
-     * without one. The engine adds them again to lay the page out, unless the page asks to be resized
-     * (`interactive-widget`), and scrolls the field being typed in into what is left.
+     * How many pixels of its own height the page has given up to the keyboard: the view is to be that much shorter
+     * than without one. The engine adds them again to lay the page out, unless the page asks to be resized
+     * (`interactive-widget`). To be set before the view gets its new size ([askForField]).
      */
     var keyboardHeight = 0
         set(value) {
             if (field == value) return
             field = value
             tellKeyboardHeight()
+            if (value > 0) askForField()
         }
+
+    /** How tall the frame on screen is while it is from before the view changed its height ([keepFrameInPlace]), or 0. */
+    private var lastFrameHeight = 0
 
     init {
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
@@ -142,9 +148,16 @@ internal class FetchGeckoView(
         val gecko = texture.surfaceTextureListener ?: return null
         return TextureSurface(
             gecko,
-            onFrame = { onFrame?.invoke() },
+            onFrame = {
+                if (lastFrameHeight > 0) {
+                    lastFrameHeight = 0
+                    texture.setTransform(null)
+                }
+                onFrame?.invoke()
+            },
             onLost = { onSurfaceLost?.invoke() },
             onGrowing = ::clearToPageColor,
+            onNewHeight = { from, to -> keepFrameInPlace(texture, from, to) },
         ).also { texture.surfaceTextureListener = it }
     }
 
@@ -169,6 +182,29 @@ internal class FetchGeckoView(
                 .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
                 .build()
         keyboardListener?.onApplyWindowInsets(this, insets)
+    }
+
+    /**
+     * Has the engine scroll the field being typed in into view at the view's next size. It does so by itself only if that comes within
+     * half a second of the field asking for the keyboard, which a keyboard may take longer to be up. It starts over
+     * whenever Android asks for a connection to the field, and nothing else comes of asking.
+     */
+    private fun askForField() {
+        if (hasFocus()) session?.textInput?.onCreateInputConnection(EditorInfo())
+    }
+
+    /**
+     * A `TextureView` stretches the frame it has to its new size until there is another. At the same width, as when the
+     * keyboard comes or goes, that frame is right as it is: only its foot is cut off, or missing.
+     */
+    private fun keepFrameInPlace(
+        texture: TextureView,
+        from: Int,
+        to: Int,
+    ) {
+        if (from <= 0 || to <= 0) return
+        if (lastFrameHeight == 0) lastFrameHeight = from
+        texture.setTransform(Matrix().apply { setScale(1f, lastFrameHeight.toFloat() / to) })
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
