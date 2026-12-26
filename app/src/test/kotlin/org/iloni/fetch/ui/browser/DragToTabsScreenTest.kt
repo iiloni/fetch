@@ -12,6 +12,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -47,6 +48,7 @@ import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
@@ -227,6 +229,27 @@ class DragToTabsScreenTest {
         letGo()
         assertTrue(exists(TAB_SWITCHER_TAG))
         assertEquals(ids[1], activeTab)
+    }
+
+    @Test
+    fun theOtherTabsStandStillAsThePageGoesSideways() {
+        show()
+        threeTabs()
+        lift(up = 140)
+
+        fun places() =
+            compose
+                .onAllNodesWithTag(TAB_CARD_TAG)
+                .fetchSemanticsNodes()
+                .filter { it.config.getOrNull(SemanticsProperties.Selected) != true }
+                .map { it.positionInRoot }
+        val before = places()
+        val page = hero()!!
+        node(BAR_TAG).performTouchInput { repeat(5) { moveBy(Offset(-20.dp.toPx(), 0f), delayMillis = 40) } }
+        assertTrue(hero()!!.left < page.left - 50f)
+        assertEquals(2, before.size)
+        for ((was, now) in before zip places()) assertTrue("$was, $now", (now - was).getDistance() < 0.5f)
+        letGo()
     }
 
     @Test

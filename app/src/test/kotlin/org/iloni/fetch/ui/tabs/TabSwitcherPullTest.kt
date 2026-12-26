@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +31,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.ui.bar.BarAnchor
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,6 +57,11 @@ class TabSwitcherPullTest {
     private var now = 1_000L
     private var bar: BarAnchor? = null
     private var density by mutableStateOf<Float?>(null)
+
+    @After
+    fun forgetTheChoice() {
+        OtherCardsTrial.choice = OtherCardsChoice.Grow
+    }
 
     private fun show() {
         compose.setContent {
@@ -478,6 +486,169 @@ class TabSwitcherPullTest {
         assertEquals(0f, pull.pageAway, 0f)
     }
 
+    @Test
+    fun theOtherCardsDoNotFollowTheFinger() {
+        show()
+        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
+            OtherCardsTrial.choice = choice
+            liftTo(1)
+            liftTo(140)
+            advance(CAUGHT_UP_MS)
+            val before = others()
+            val page = hero()!!
+            liftTo(140, across = 90)
+            advance(CAUGHT_UP_MS)
+            assertTrue("the page does", hero()!!.left > page.left + px(80))
+            assertStill("$choice", before, others(), within = 0.5f)
+            letGo(released = false)
+            settle()
+        }
+    }
+
+    @Test
+    fun theOtherCardsAreAtRestWellBeforeThePageIs() {
+        show()
+        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
+            OtherCardsTrial.choice = choice
+            // 77% in.
+            hold(490)
+            val held = others()
+            assertTrue(letGo())
+            settle()
+            assertStill("$choice", others(), held, within = 0.5f)
+            compose.runOnUiThread { open = false }
+            settle()
+        }
+    }
+
+    @Test
+    fun theOtherCardsGoOnWithoutAJumpHoweverTheDragEnds() = assertOthersNeverJump()
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun norDoTheyJumpUnfolded() = assertOthersNeverJump()
+
+    @Test
+    fun norDoTheyJumpWithThePagesCardAtEitherEndOfALongGrid() {
+        val ids = (1..30).map { "t$it" }
+        tabs = state(ids, active = ids.first())
+        show()
+        for (id in listOf(ids.first(), ids.last())) {
+            tabs = state(ids, active = id)
+            compose.waitForIdle()
+            assertOthersNeverJump(isShown = true)
+        }
+    }
+
+    @Test
+    fun theOnlyTabIsTakenInAndBackAsWell() {
+        tabs = state(listOf("t1"), active = "t1")
+        show()
+        hold(100, across = 40)
+        val held = hero()!!
+        assertTrue(others().isEmpty())
+        assertFalse(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+        hold(200)
+        assertTrue(letGo())
+        settle()
+        assertEquals(1, cards())
+    }
+
+    @Test
+    fun anotherMotionChosenMeanwhileWaitsForTheNextDrag() {
+        show()
+        hold(60)
+        val before = others()
+        compose.runOnUiThread { OtherCardsTrial.choice = OtherCardsChoice.Today }
+        advance(FRAME_MS * 2)
+        assertStill("this one", before, others(), within = 0.5f)
+        letGo()
+        settle()
+        hold(60)
+        val left = before.minOf { (id, at) -> abs(others().getValue(id).x - at.x) }
+        assertTrue("the next one zooms with the page: $left", left > px(40))
+    }
+
+    @Test
+    fun openedWithoutAFingerTheGridZoomsWithThePageWhateverTheChoice() {
+        show()
+        OtherCardsTrial.choice = OtherCardsChoice.Still
+        compose.runOnUiThread { open = true }
+        advance(FRAME_MS * 4)
+        val early = others()
+        settle()
+        val rest = others()
+        val way = early.maxOf { (id, at) -> (at - rest.getValue(id)).getDistance() }
+        assertTrue("$way", way > px(60))
+    }
+
+    /** Let go to open, let go to return and turned back under the finger, with every choice. */
+    private fun assertOthersNeverJump(isShown: Boolean = false) {
+        if (!isShown) show()
+        for (choice in OtherCardsChoice.entries - OtherCardsChoice.Today) {
+            OtherCardsTrial.choice = choice
+            for (up in listOf(70, 250)) {
+                liftTo(1)
+                liftTo(up, across = 60)
+                advance(CAUGHT_UP_MS)
+                assertTrue("in hand", hero()!!.width < page().width)
+                assertEquals(up > 100, letGo())
+                assertOthersMoveSmoothly("$choice from $up")
+                settle()
+                if (open) {
+                    compose.runOnUiThread { open = false }
+                    settle()
+                }
+                assertFalse(present(TAB_SWITCHER_TAG))
+            }
+            liftTo(1)
+            liftTo(250)
+            advance(CAUGHT_UP_MS)
+            var last = others()
+            for (up in 240 downTo 0 step 10) {
+                liftTo(up, after = 16)
+                last = others().also { assertStill("$choice back at $up", last, it, within = px(OTHERS_MAX_STEP)) }
+            }
+            letGo()
+            settle()
+            assertFalse(present(TAB_SWITCHER_TAG))
+        }
+    }
+
+    private fun assertOthersMoveSmoothly(what: String) {
+        var last = others()
+        assertTrue("$what: nothing to see", last.isNotEmpty())
+        repeat(40) {
+            advance(FRAME_MS)
+            if (!present(TAB_HERO_TAG)) return
+            last = others().also { assertStill("$what, frame $it", last, it, within = px(OTHERS_MAX_STEP)) }
+        }
+    }
+
+    /** Where the cards of the tabs that are not on screen are, by what is on them. */
+    private fun others(): Map<String, Offset> =
+        compose
+            .onAllNodes(hasTestTag(TAB_CARD_TAG))
+            .fetchSemanticsNodes()
+            .filter { it.config.getOrNull(SemanticsProperties.Selected) != true }
+            .associate { it.config[SemanticsProperties.Text].joinToString { text -> text.text } to it.positionInRoot }
+
+    /** None of the cards there both times is further than [within] from where it was. */
+    private fun assertStill(
+        what: String,
+        before: Map<String, Offset>,
+        after: Map<String, Offset>,
+        within: Float,
+    ) {
+        for ((id, at) in after) {
+            val step = (at - (before[id] ?: continue)).getDistance()
+            assertTrue("$what: $id went $step", step <= within)
+        }
+    }
+
     /** Between two that both let some through, the page would show sharp under a finger that rests there. */
     @Test
     fun theBarsGlassIsWholeAllTheWayIntoTheDock() {
@@ -594,5 +765,8 @@ class TabSwitcherPullTest {
 
         /** In dp, in a frame: the whole way is some 400. */
         const val MAX_STEP = 60
+
+        /** The same for the other cards, whose whole way is some 60. */
+        const val OTHERS_MAX_STEP = 12
     }
 }

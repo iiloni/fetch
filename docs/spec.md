@@ -340,7 +340,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Pull down the page**: `Refresh` **(default)**, `Drag to all tabs` or `Off`. With **Drag to all tabs** the page itself goes into
   the tab switcher in the finger's hold:
   - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
-    other tabs' cards come in around it and the pill turns into the switcher's dock.
+    other tabs' cards come in around it and the pill turns into the switcher's dock. The cards go by how far the drag has
+    come, never by where the finger is, and stand still well before the page is in **(default)**.
   - Letting go past 132 dp, marked by a haptic, or with a flick, lands it in its card. Short of that, on the way back up, or
     called off by a second finger, it goes back to where it was. Either way it goes on from where the finger left it, at
     the finger's speed **(default)**.

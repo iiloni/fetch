@@ -32,6 +32,7 @@ import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.ui.extensions.AdBlockerStatusCard
 import org.iloni.fetch.ui.sites.SiteDataListState
+import org.iloni.fetch.ui.tabs.OtherCardsTrial
 
 /** What a page of Settings shows, beyond the settings themselves. */
 internal class SettingsPageState(
@@ -232,6 +233,7 @@ private fun ToolbarPage(
         )
     }
     GestureSettings(settings, actions.onGestures, hasPhoneBar, hasUnfoldedBar)
+    if (OtherCardsTrial.IS_OFFERED) OtherCardsTrialRow()
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->

@@ -81,8 +81,8 @@ import kotlin.math.roundToInt
  * grows out of the pill and settles back into it, as it did before the hero.
  *
  * While a finger pulls the page into the switcher ([pull]) it has the [fraction], and the hero is
- * the live page, off its way by whatever keeps it under the finger ([heroOffset]). The grid goes along,
- * less the further in it is. Let go, both go on from where they are ([letGo]).
+ * the live page, off its way by whatever keeps it under the finger ([heroOffset]). The other cards go by how far
+ * in the switcher is alone, on a short way of their own ([OtherCards]). Let go, both go on from where they are ([letGo]).
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -170,6 +170,9 @@ class TabSwitcherTransition internal constructor() {
     internal var byFinger by mutableStateOf(false)
         private set
 
+    /** The other cards' own way for this flight, or null while they zoom with the hero. */
+    private var otherCards: OtherCards? = null
+
     /** How far off its way the hero still is after a finger let go of it, in pixels. */
     internal val drift = Animatable(Offset.Zero, Offset.VectorConverter, DRIFT_THRESHOLD)
 
@@ -249,6 +252,12 @@ class TabSwitcherTransition internal constructor() {
         restBounds = tabId?.takeIf(::canFly)?.let(cardBounds::get)
         flying = restBounds != null
         this.byFinger = held && flying
+        // Kept until the flight is over: another way halfway through would be a jump.
+        if (!this.byFinger) {
+            otherCards = null
+        } else if (byFinger) {
+            otherCards = OtherCardsTrial.cards
+        }
         if (!this.byFinger) pull?.recordsPage = false
     }
 
@@ -256,6 +265,7 @@ class TabSwitcherTransition internal constructor() {
     internal fun endFlight() {
         flying = false
         byFinger = false
+        otherCards = null
         pull?.recordsPage = false
     }
 
@@ -293,10 +303,16 @@ class TabSwitcherTransition internal constructor() {
      * of the tab. At [fraction] 0 the hero's card is as wide as the page with its top at the
      * page's top, and the rest of the grid lies around it, mostly off screen; by 1 it is at rest.
      * The scale eases geometrically, so the pull-back reads as steady rather than slowing.
+     *
+     * In a flight that began under a finger the grid has a way of its own instead ([OtherCards]).
      */
-    internal fun zoom(page: Rect): Zoom? {
+    internal fun zoom(
+        page: Rect,
+        density: Density,
+    ): Zoom? {
         if (!flying) return null
         val fraction = fraction.coerceIn(0f, 1f)
+        otherCards?.let { return it.zoom(page, fraction, density) }
         val zoom = zoomInto(page, fraction) ?: return null
         // All the way with the hero at first, so nothing comes between it and its neighbors, and not at
         // all once in: a finger that goes on down takes the page alone, not the settled grid.
@@ -726,7 +742,7 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
     } else {
         graphicsLayer {
             alpha = transition.chromeAlpha
-            val zoom = transition.zoom(transition.page(size.width, size.height))
+            val zoom = transition.zoom(transition.page(size.width, size.height), density = this)
             if (zoom == null) {
                 scaleX = transition.fallBackScale
                 scaleY = transition.fallBackScale

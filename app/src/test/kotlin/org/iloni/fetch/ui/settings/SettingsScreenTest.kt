@@ -96,6 +96,8 @@ import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
 import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.sites.SiteDataListState
+import org.iloni.fetch.ui.tabs.OtherCardsChoice
+import org.iloni.fetch.ui.tabs.OtherCardsTrial
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -496,6 +498,22 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SETTINGS_UNFOLDED_SWIPE_UP_TAG).assertDoesNotExist()
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.ToggleRows)
         compose.runOnIdle { assertEquals(SwipeUp.ToggleRows, current.gestures.swipeUpHold) }
+    }
+
+    @Test
+    fun theOtherCardsMotionIsForTheNextDragAndNotStored() {
+        show()
+        page(SettingsPage.Toolbar)
+        val stored = current
+        try {
+            row(SETTINGS_OTHER_CARDS_TAG).assertTextContains("Grow").performClick()
+            compose.onNodeWithTag(otherCardsTag(OtherCardsChoice.Rise)).performClick()
+            row(SETTINGS_OTHER_CARDS_TAG).assertTextContains("Rise")
+            compose.runOnIdle { assertEquals(OtherCardsChoice.Rise, OtherCardsTrial.choice) }
+            assertEquals(stored, current)
+        } finally {
+            OtherCardsTrial.choice = OtherCardsChoice.Grow
+        }
     }
 
     /** Picks [choice] from the options of the gesture's [row]. */
