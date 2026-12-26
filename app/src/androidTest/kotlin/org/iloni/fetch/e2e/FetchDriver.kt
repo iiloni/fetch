@@ -187,8 +187,8 @@ class FetchDriver : TestWatcher() {
     /**
      * Types [url], a page of [site], into the address bar of the tab showing. A field that is open already is
      * not tapped: the bar may be leaving with the keyboard, and a tap where it was is one on the page, which
-     * closes the field. Enter sends it, wherever the bar is by then and whether or not the keyboard has come:
-     * Android can drop the request for one, right after the last one went away.
+     * closes the field. It is sent without the keyboard ([send]): Android can drop the request for one, right
+     * after the last one went away.
      */
     fun goTo(
         site: FixtureSite,
@@ -200,7 +200,7 @@ class FetchDriver : TestWatcher() {
             tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
         }
         fill(field, url)
-        device.pressEnter()
+        send(field)
         await("$url is asked for") { site.requests.size > visits }
         awaitPage(url)
     }
@@ -504,6 +504,19 @@ class FetchDriver : TestWatcher() {
         found?.text = text
         found != null
     }
+
+    /**
+     * Sends what is in the field called [label], as the keyboard's own key for it does, but through accessibility.
+     * A press of Enter goes to the keyboard first, which can still take the text from before [fill] for selected
+     * and delete that much of the new one.
+     */
+    private fun send(label: BySelector) =
+        await("$label is sent") {
+            shows(focusedField(label)) &&
+                instrumentation.uiAutomation
+                    .findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) == true
+        }
 
     /** The field called [label], ready to type in. Compose describes it on a node inside that one. */
     private fun focusedField(label: BySelector): BySelector =
