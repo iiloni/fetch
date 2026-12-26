@@ -319,7 +319,8 @@ shape a press shows in. It first had one opaque slab of `background`, which read
 tiles would have been the next step, but a log is one run of short lines, not groups of things to open, move and swipe away: a tile for each line
 is a wall of boxes, and in a window this low they leave hardly any glass. What made tiles necessary there does not apply. The wash holds the rows together,
 and the page's colors behind the text are bounded by the thick glass: `FetchColorsTest` holds every text role, and a warning's amber, to 4.5:1 on the wash
-over any page. That is also why the wash is thinner than Throw's 4% on light, and darker than the glass on dark, and why an error is told by
+over any page and with any site's tint on the glass. On light the wash is therefore a warm grey rather than ink: it shades the white glass over a light page, more
+than Throw's 4% of ink does, and hardly the glass over a black one, where muted text has no contrast to spare. On dark it is darker than the glass. It is also why an error is told by
 its red text and its sign alone: red on a wash of red falls below that. The rest is the library's: its motion, its dissolving ends, the glass of its dock.
 
 Going into a folder slides 56 dp and fades (`LibraryPlaces`), on `pane` and `quick`: enough to tell in from out without a

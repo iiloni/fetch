@@ -28,6 +28,9 @@ object FetchPalette {
     val InkLight = Color(0xFF241E17)
     val MutedInkLight = Color(0xFF665F58)
 
+    /** A wash that shades white glass, and hardly darkens the glass over a black page, where text has no contrast to spare. */
+    val StoneLight = Color(0xFFDAD7D1)
+
     /** Warm paper pulled toward the iris hue: private mode's background on light. */
     val IrisPaperLight = Color(0xFFECEAF5)
 
@@ -194,7 +197,7 @@ val LightFetchColors =
         glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassHighlight = Color.White.copy(alpha = 0.9f),
         glassField = FetchPalette.InkLight.copy(alpha = 0.08f),
-        glassGroup = FetchPalette.InkLight.copy(alpha = 0.025f),
+        glassGroup = FetchPalette.StoneLight.copy(alpha = 0.40f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
         scrim = FetchPalette.ShadowLight.copy(alpha = 0.42f),
         privateSurface = FetchPalette.IrisPaperLight,

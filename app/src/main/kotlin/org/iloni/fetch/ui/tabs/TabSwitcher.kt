@@ -108,7 +108,6 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberSiteIcon
-import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -339,7 +338,7 @@ fun TabSwitcher(
                     Modifier
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(
-                            WindowInsets.steadyDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                         ).padding(horizontal = spacing.gutter, vertical = spacing.sm)
                         .graphicsLayer { alpha = transition?.overlayAlpha ?: 1f },
             )

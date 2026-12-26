@@ -11,8 +11,8 @@ pages).
 - `BrowserEngine` (`GeckoBrowserEngine`) opens sessions and holds what is for all of them.
 - `EngineSession` (`GeckoEngineSession`) is one page: state, scroll and events as flows, and navigation, desktop mode and dynamic toolbar calls.
 - `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
-- `FetchGeckoView` is the view in it. It reports a finger pulling the page down (`PagePull`) and keeps the rest of the gesture from the page for
-  whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
+- `FetchGeckoView` is the view in it. It reports a finger pulling the page down at its top (`PagePull`), and up at its end where `EngineSurface`
+  asks for that (`pullsUp`), and keeps the rest of the gesture from the page for whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
 - **The keyboard.** `EngineSurface(keyboard = …)` tells its page how much of its own height the keyboard has, and whoever shows the page makes the surface that
   much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
   scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
@@ -106,7 +106,7 @@ Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and t
 
 **Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
 unless its session `setOffersLinkPreviews`, as tabs' do. A preview's `setKeepsTabLinks` instead: whatever the setting, its pages and their own
-frames report only links for a new tab. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
+frames report only links for a new tab. For the length of a tap on a link or its card, `watchOpen` in `links.js` also looks at what the page asks `window.open` for. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
 `scripts/tests/link_previews.test.mjs` tests it.
 
 ## uBlock Origin

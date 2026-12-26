@@ -19,13 +19,14 @@ In `ui/devconsole`, over the frame in `ui/window`:
   when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
 - `DevConsoleLook` is what every tab is made of: the chips, a list's rows (`DevConsoleListRow`) and the button to the newest row. A list lies on one `glassGroup` (`ui/GlassGroup.kt`, which knows nothing of the console; ADR 0002). With
   them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped.
+  Fills start `DEV_CONSOLE_FILL_INSET` from the window's side, in line with a group's rows and clear of its round corners.
 - `ConsoleTab` is the filters, `ConsoleList` and the input line. Below the tabs the panel has an `EdgeWindowGrip` at the top, which alone resizes the window.
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
   window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
-- `ParkHandle` rides on the window's inner edge, at the top as at the sides. At the top it ends up in the status bar's place, and `HandleParts` puts what is on it to both sides
-  of a camera in the way (`topCutouts`). `EdgeWindowState.isInStatusBar` says when, and `BrowserScreen` hides the bar for it (`HiddenSystemBars`, the one owner of hidden
-  bars, fullscreen's too). Android goes on showing the bar for a moment for a swipe from the edge, but Fetch has that finger as well, so a pull works.
+- `ParkHandle` rides on the window's inner edge, at the top as at the sides, and goes on under whatever the system has there. At the top that is the status bar, whose icons
+  can lie on it: `BrowserScreen` settles whether those are dark (`hasDarkStatusIcons`), and the handle is the other (`FetchShade`). While `EdgeWindowState.isParkedAtTop`,
+  the sign of pulling to refresh comes out below it.
 
 ### Its tabs
 

@@ -148,6 +148,8 @@ class TurnsTest(unittest.TestCase):
             "REAL_AWK": shutil.which("awk"),
             "ANDROID_HOME": str(self.tmp),
             "DEV_TURN_DIR": str(self.turn),
+            # Only test_memory_limit.py asks systemd for anything.
+            "FETCH_MEMORY_LIMIT_MB": "0",
             "FAKE_CPUS": "16",
         }
         # Memory for four builds, and nothing of the real machine but its locks.
@@ -167,7 +169,7 @@ class TurnsTest(unittest.TestCase):
         repo = self.tmp / name
         (repo / "scripts").mkdir(parents=True, exist_ok=True)
         if script is None:
-            for file in ("dev.sh", "build-memory.py", "e2e.py"):
+            for file in ("dev.sh", "build-memory.py", "e2e.py", "memory-limit.py"):
                 shutil.copy2(SCRIPTS / file, repo / "scripts" / file)
             (repo / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         else:

@@ -3,14 +3,17 @@ package org.iloni.fetch.ui.window
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
@@ -27,14 +30,9 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -43,17 +41,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.core.view.ViewCompat
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchShade
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.design.fetchGlassThick
-import kotlin.math.roundToInt
 
 /** The middle of a window's edge toward the page, which a [ParkHandle] sits on. */
 internal val UrlPillSide.inner: Alignment get() = edge.inner
@@ -73,9 +69,9 @@ internal val ScreenEdge.inner: Alignment
  * [swipeModifier] dismisses it. It rides on the window's side toward the page, coming out from under it as it goes. It
  * fades while not [shown].
  *
- * At a side it goes on under a bar or cutout there, out to the edge, and keeps the system's Back gesture off its own few
- * dp, as that starts where it is pulled from. At the top it comes to stand in the status bar's place, which its owner
- * hides meanwhile, with its content to both sides of the [cutouts] there.
+ * It goes on under a bar or cutout there, out to the edge, with its content clear of them. At a side it keeps the system's
+ * Back gesture off its own few dp, as that starts where it is pulled from. At the top the status bar's icons can lie on it,
+ * so there it is [dark][isDark] under light ones and light under dark ones, whatever the theme.
  */
 @Composable
 internal fun ParkHandle(
@@ -86,7 +82,7 @@ internal fun ParkHandle(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     swipeModifier: Modifier = Modifier,
-    cutouts: List<Rect> = emptyList(),
+    isDark: Boolean = FetchTheme.colors.isDark,
     content: @Composable () -> Unit,
 ) {
     val sight by animateFloatAsState(if (shown) 1f else 0f, FetchTheme.motion.quick(), label = "parkHandle")
@@ -97,16 +93,8 @@ internal fun ParkHandle(
     val pullOut = stringResource(R.string.library_pull_out)
     val close = stringResource(R.string.library_close)
     val inset = edgeInset(edge)
-    // What shows of it from the edge, and what a finger finds.
-    val depth =
-        if (edge.isSide) {
-            DEPTH + inset
-        } else if (inset >= STRIP_LEAST) {
-            inset
-        } else {
-            DEPTH
-        }
-    val touchDepth = if (edge.isSide) TOUCH_DEPTH + inset else maxOf(TOUCH_DEPTH, inset)
+    // What a finger finds of it, from the edge.
+    val touchDepth = TOUCH_DEPTH + inset
     val usable = shown && park.parked
     Box(
         modifier
@@ -156,31 +144,32 @@ internal fun ParkHandle(
                     ScreenEdge.Right -> AbsoluteRoundedCornerShape(topLeft = round, bottomLeft = round)
                 }
             }
-        // Under what covers the edge at a side. At the top there is nothing but the cutouts.
-        val covered = (if (edge.isSide) inset else 0.dp) + BLEED
-        Box(
-            Modifier
-                // On under the window, which is still fading in as the first of it comes over the screen's edge.
-                .offset { edge.toward(BLEED.toPx() * edge.outward).round() }
-                .then(
-                    if (edge.isSide) {
-                        Modifier.width(depth + BLEED).fillMaxHeight()
-                    } else {
-                        Modifier.height(depth + BLEED).widthIn(min = LENGTH)
-                    },
-                ).fetchGlassFade { sight * park.handleOut }
-                .fetchGlassThick(FetchTheme.glass, shape)
-                .absolutePadding(
-                    left = if (edge == ScreenEdge.Left) covered else 0.dp,
-                    top = if (edge == ScreenEdge.Top) covered else 0.dp,
-                    right = if (edge == ScreenEdge.Right) covered else 0.dp,
-                ),
-            contentAlignment = Alignment.Center,
-        ) { HandleParts(edge, cutouts, content) }
+        val covered = inset + BLEED
+        FetchShade(isDark) {
+            Box(
+                Modifier
+                    // On under the window, which is still fading in as the first of it comes over the screen's edge.
+                    .offset { edge.toward(BLEED.toPx() * edge.outward).round() }
+                    .then(
+                        if (edge.isSide) {
+                            Modifier.width(PARK_HANDLE_DEPTH + covered).fillMaxHeight()
+                        } else {
+                            Modifier.height(PARK_HANDLE_DEPTH + covered).widthIn(min = LENGTH)
+                        },
+                    ).fetchGlassFade { sight * park.handleOut }
+                    .fetchGlassThick(FetchTheme.glass, shape)
+                    .absolutePadding(
+                        left = if (edge == ScreenEdge.Left) covered else 0.dp,
+                        top = if (edge == ScreenEdge.Top) covered else 0.dp,
+                        right = if (edge == ScreenEdge.Right) covered else 0.dp,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) { HandleParts(edge, content) }
+        }
     }
 }
 
-/** How much the system's bars and cutouts cover at an [edge]. The status bar counts while it is hidden for the handle too. */
+/** How much the system's bars and cutouts cover at an [edge]. They count while hidden too, so that it stays as it is while it fades. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun edgeInset(edge: ScreenEdge): Dp {
@@ -195,88 +184,20 @@ private fun edgeInset(edge: ScreenEdge): Dp {
     }
 }
 
-/**
- * What is on a handle, one beside the other along its [edge]. If one of the [cutouts] is in the way at the top, the first
- * goes to one side of it and the rest to the other, with the handle still in the middle of the screen.
- */
+/** What is on a handle, one beside the other along its [edge]. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HandleParts(
     edge: ScreenEdge,
-    cutouts: List<Rect>,
     content: @Composable () -> Unit,
 ) {
-    val middle = LocalWindowInfo.current.containerSize.width / 2f
-    Layout(content) { measurables, constraints ->
-        val parts = measurables.map { it.measure(Constraints()) }
-        val apart = PARTS_APART.roundToPx()
-        val lengths = parts.map { if (edge.isSide) it.height else it.width }
-        val plain = lengths.sum() + apart * (parts.size - 1).coerceAtLeast(0)
-        if (edge.isSide) {
-            val width = parts.maxOfOrNull { it.width } ?: 0
-            return@Layout layout(width, plain) {
-                var at = 0
-                for (part in parts) {
-                    part.place((width - part.width) / 2, at)
-                    at += part.height + apart
-                }
-            }
-        }
-        val margin = PARTS_MARGIN.roundToPx()
-        val height = parts.maxOfOrNull { it.height } ?: 0
-        val width = maxOf(plain + margin * 2, LENGTH.roundToPx())
-        val half = clearHalf(cutouts, middle, width / 2f)
-        if (half == 0f) {
-            return@Layout layout(width, height) {
-                var at = (width - plain) / 2
-                for (part in parts) {
-                    part.placeRelative(at, (height - part.height) / 2)
-                    at += part.width + apart
-                }
-            }
-        }
-        val first = lengths.firstOrNull() ?: 0
-        val rest = (plain - first - apart).coerceAtLeast(0)
-        val lobe = maxOf(first, rest) + margin * 2
-        val split = ((half + lobe) * 2).roundToInt().coerceAtMost(constraints.maxWidth)
-        layout(split, height) {
-            parts.firstOrNull()?.let { it.placeRelative((lobe - first) / 2, (height - it.height) / 2) }
-            var at = split - lobe + (lobe - rest) / 2
-            for (part in parts.drop(1)) {
-                part.placeRelative(at, (height - part.height) / 2)
-                at += part.width + apart
-            }
-        }
-    }
-}
-
-/**
- * How far to either side of the [middle] of the screen the [cutouts] reach that are within [reach] of it, in pixels, or 0
- * if none is.
- */
-internal fun clearHalf(
-    cutouts: List<Rect>,
-    middle: Float,
-    reach: Float,
-): Float =
-    cutouts
-        .filter { it.right > middle - reach && it.left < middle + reach }
-        .maxOfOrNull { maxOf(middle - it.left, it.right - middle) } ?: 0f
-
-/** The cutouts of the display along the top of this window. */
-@Composable
-internal fun topCutouts(): List<Rect> {
-    val view = LocalView.current
-    val depth = WindowInsets.displayCutout.getTop(LocalDensity.current)
-    val size = LocalWindowInfo.current.containerSize
-    return remember(view, depth, size) {
-        ViewCompat
-            .getRootWindowInsets(view)
-            ?.displayCutout
-            ?.boundingRects
-            .orEmpty()
-            .map { it.toComposeRect() }
-            .filter { it.top < depth }
-    }
+    FlowRow(
+        modifier = if (edge.isSide) Modifier else Modifier.padding(horizontal = PARTS_MARGIN),
+        horizontalArrangement = Arrangement.spacedBy(PARTS_APART, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(PARTS_APART),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        maxItemsInEachRow = if (edge.isSide) 1 else Int.MAX_VALUE,
+    ) { content() }
 }
 
 /** The usual [content][ParkHandle] of a handle. */
@@ -303,12 +224,11 @@ private val ScreenEdge.outer: Alignment
             ScreenEdge.Right -> AbsoluteAlignment.CenterRight
         }
 
-/** From the edge, enough for a thumb, though only [DEPTH] of it shows. */
-private val TOUCH_DEPTH = 48.dp
-private val DEPTH = 32.dp
+/** What shows of a handle, from what the system has at the edge. */
+internal val PARK_HANDLE_DEPTH = 32.dp
 
-/** A status bar any lower than this has no room for a handle, which then is as deep as elsewhere. */
-private val STRIP_LEAST = 24.dp
+/** Enough for a thumb, though only [PARK_HANDLE_DEPTH] of it shows. */
+private val TOUCH_DEPTH = 48.dp
 
 /** Along the edge. */
 private val LENGTH = 88.dp

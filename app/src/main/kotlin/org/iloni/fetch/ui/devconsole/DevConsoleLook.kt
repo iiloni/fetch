@@ -135,3 +135,9 @@ internal fun DevConsoleNewestButton(
         }
     }
 }
+
+/**
+ * How far in from the window's side a fill starts, of what is selected or pressed: in line with the rows of a [glassGroup], and
+ * clear of the window's round corners.
+ */
+internal val DEV_CONSOLE_FILL_INSET = 12.dp

@@ -163,6 +163,25 @@ class KeyboardTest {
     }
 
     @Test
+    fun aPreviewParkedWhileTypingTakesTheKeyboardAlongAndComesBackWithItsRoom() {
+        page("/form", foot = 100)
+        fetch.open(site.page("/", "First", LINK))
+        dismissBanner()
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        fetch.tapPage(0.5f, 0.1f)
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        typeIn("/form", top = 0.3f)
+        fetch.tap(fetch.described(R.string.peek_park))
+        fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
+        val pill = fetch.described(R.string.peek_parked, "localhost")
+        fetch.awaitShown(pill)
+        fetch.tap(pill)
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        // Whether or not the keyboard is back with it.
+        awaitRoom("/form", null, top = 0.3f)
+    }
+
+    @Test
     fun aPageThatAsksForItIsResizedAndItsBarStandsOnTheKeyboard() {
         fetch.open(site.page("/other", "Other", "Another tab"))
         dismissBanner()

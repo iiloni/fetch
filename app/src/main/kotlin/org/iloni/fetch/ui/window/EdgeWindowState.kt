@@ -48,8 +48,8 @@ internal class EdgeWindowState(
     var isAside by mutableStateOf(false)
         internal set
 
-    /** Parked at the top, with its handle in the place of the status bar, which is to be hidden for that long. */
-    val isInStatusBar: Boolean get() = edge == ScreenEdge.Top && park.parked && presence.targetState
+    /** Whether its handle hangs from the top of the screen, down to [PARK_HANDLE_DEPTH] below the status bar. */
+    val isParkedAtTop: Boolean get() = edge == ScreenEdge.Top && park.parked && presence.targetState
 
     /** Where it stands, parked or not, in the pixels of the screen. */
     var rest by mutableStateOf(Rect.Zero)

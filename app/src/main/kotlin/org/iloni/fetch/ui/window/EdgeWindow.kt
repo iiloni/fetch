@@ -65,8 +65,8 @@ import kotlin.math.roundToInt
  * keyboard. At a side its inner edge resizes it; at the top its [content] has an [EdgeWindowGrip] at its foot.
  *
  * The handle keeps out of the way while not [handleShown], and [handleShift] along a side from the middle, for another
- * that is there. At the top it stands in the middle of the screen, around the [cutouts] there, in place of the status bar,
- * which the owner of the system's bars hides ([EdgeWindowState.isInStatusBar]). The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
+ * that is there. At the top it hangs from the middle of the screen's edge, under the status bar, and is [dark or not][isHandleDark]
+ * to suit the icons there. The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
  */
 @Composable
 internal fun EdgeWindow(
@@ -79,7 +79,7 @@ internal fun EdgeWindow(
     modifier: Modifier = Modifier,
     handleShown: Boolean = true,
     handleShift: Dp = 0.dp,
-    cutouts: List<Rect> = topCutouts(),
+    isHandleDark: Boolean = FetchTheme.colors.isDark,
     content: @Composable () -> Unit,
 ) {
     val motion = FetchTheme.motion
@@ -119,7 +119,7 @@ internal fun EdgeWindow(
                                 },
                             ),
                     swipeModifier = Modifier.slidesAway(edge, onClose),
-                    cutouts = cutouts,
+                    isDark = isHandleDark,
                     content = handle,
                 )
                 Box(Modifier.fillMaxSize().parkedAway(park.parked).fetchGlassFade { park.alpha }) { content() }

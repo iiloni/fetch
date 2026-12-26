@@ -115,6 +115,7 @@ internal data class DevConsolePage(
  * The dev console's window: at the top of a phone, and at a [side] of a wider screen ([devConsoleEdge]), with the [page]
  * in use around it. It makes way while something else has the screen ([aside]), and at the top for the page's own keyboard, but goes on
  * looking at the page meanwhile. [parkedSide] is where a library window is parked, whose handle it stands above.
+ * At the top its handle is under the status bar, and light if [icons there are dark][hasDarkStatusIcons].
  */
 @Composable
 internal fun DevConsoleHost(
@@ -125,6 +126,7 @@ internal fun DevConsoleHost(
     barRoom: Dp,
     aside: Boolean,
     handleShown: Boolean,
+    hasDarkStatusIcons: Boolean,
     modifier: Modifier = Modifier,
     parkedSide: UrlPillSide? = null,
 ) {
@@ -161,9 +163,10 @@ internal fun DevConsoleHost(
         barRoom = barRoom,
         onClose = state::close,
         modifier = modifier,
-        // At the top it is out of the way of all that comes up at the bottom, and there is no status bar in its place.
+        // At the top it is out of the way of all that comes up at the bottom.
         handleShown = handleShown || !edge.isSide,
         handleShift = if (parkedSide != null && parkedSide.edge == edge) -HANDLE_APART else 0.dp,
+        isHandleDark = if (edge.isSide) FetchTheme.colors.isDark else !hasDarkStatusIcons,
         handle = {
             ParkHandleIcon(FetchIcons.Terminal)
             if (errors > 0) ErrorCount(errors)
@@ -306,7 +309,7 @@ private fun DevConsoleHeader(
         modifier
             .fillMaxWidth()
             // Clear of the window's round corner, which the first tab's fill would cross.
-            .padding(start = FILL_INSET, top = spacing.xs, end = spacing.xs),
+            .padding(start = DEV_CONSOLE_FILL_INSET, top = spacing.xs, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -480,9 +483,6 @@ private const val TOP_MOST_SHARE = 0.72f
 private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
 private val TAB_PADDING = 10.dp
-
-/** From the window's side to a tab's fill, as to a list's rows. */
-private val FILL_INSET = 12.dp
 
 /** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
 private val FADE = 40.dp
