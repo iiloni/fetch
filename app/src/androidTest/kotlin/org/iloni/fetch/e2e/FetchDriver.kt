@@ -39,6 +39,7 @@ import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.ui.browser.LEAVING_PAGE_TAG
+import org.iloni.fetch.ui.browser.NEW_TAB_TAG
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
@@ -48,6 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Drives the installed Fetch as a user does: real touches on the real screen, found through
@@ -154,12 +156,31 @@ class FetchDriver : TestWatcher() {
         listOfNotNull(this as? RootForTest) +
             (this as? ViewGroup)?.children.orEmpty().flatMap { it.composeRoots() }
 
-    /** Opens a private tab, which has its address field open and the keyboard on its way. */
+    /**
+     * Opens a private tab, which has its address field open and the keyboard on its way. The field is there
+     * from the start, while the page still grows out of the bar and takes no taps where it has not got to.
+     */
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))
         tap(described(R.string.menu_new_private_tab))
         awaitShown(labelled(R.string.new_tab_private_title))
         awaitShown(focusedField(described(R.string.address_field)))
+        await("the new tab page is all over the screen") { isNewTabPageIn() }
+    }
+
+    /** Whether the new tab page has grown to its size: what is on it is drawn smaller until then. */
+    private fun isNewTabPageIn(): Boolean {
+        var isIn = false
+        instrumentation.runOnMainSync {
+            isIn =
+                WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }.any { root ->
+                    root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == NEW_TAB_TAG &&
+                            it.boundsInRoot.width.roundToInt() == it.size.width
+                    }
+                }
+        }
+        return isIn
     }
 
     /**
