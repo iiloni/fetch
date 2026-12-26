@@ -131,7 +131,8 @@ class SplitViewTest {
 
         // No card shows all of its picture there.
         fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
-        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b -> a.right < b.left }
+        // As they were unfolded, too, so not before they fill the wider screen.
+        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
         val (left, right) = atRest(RED) to atRest(BLUE)
         bothInSight {
             fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.3f) {
