@@ -81,8 +81,8 @@ import kotlin.math.roundToInt
  * grows out of the pill and settles back into it, as it did before the hero.
  *
  * While a finger pulls the page into the switcher ([pull]) it has the [fraction], and the hero is
- * the live page, off its way by whatever keeps it under the finger ([heroOffset]). The grid goes along,
- * less the further in it is. Let go, both go on from where they are ([letGo]).
+ * the live page, off its way by whatever keeps it under the finger ([heroOffset]). The other cards go by how far
+ * in the switcher is alone, on a short way of their own ([OtherCards]). Let go, both go on from where they are ([letGo]).
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -293,13 +293,19 @@ class TabSwitcherTransition internal constructor() {
      * of the tab. At [fraction] 0 the hero's card is as wide as the page with its top at the
      * page's top, and the rest of the grid lies around it, mostly off screen; by 1 it is at rest.
      * The scale eases geometrically, so the pull-back reads as steady rather than slowing.
+     *
+     * In a flight that began under a finger the grid has a way of its own instead ([OtherCards]).
      */
-    internal fun zoom(page: Rect): Zoom? {
+    internal fun zoom(
+        page: Rect,
+        density: Density,
+    ): Zoom? {
         if (!flying) return null
         val fraction = fraction.coerceIn(0f, 1f)
+        if (byFinger) return OtherCards.UnderAPage.zoom(page, fraction, density)
         val zoom = zoomInto(page, fraction) ?: return null
-        // All the way with the hero at first, so nothing comes between it and its neighbors, and not at
-        // all once in: a finger that goes on down takes the page alone, not the settled grid.
+        // A page turned back before it was all the way out of a finger's hold is still off its way. The grid goes
+        // along as the page fills the screen, so nothing comes between the two, and not at all while at rest.
         val offset = heroOffset(page) * (1f - fraction)
         return Zoom(zoom.scale, zoom.translationX + offset.x, zoom.translationY + offset.y)
     }
@@ -726,7 +732,7 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
     } else {
         graphicsLayer {
             alpha = transition.chromeAlpha
-            val zoom = transition.zoom(transition.page(size.width, size.height))
+            val zoom = transition.zoom(transition.page(size.width, size.height), density = this)
             if (zoom == null) {
                 scaleX = transition.fallBackScale
                 scaleY = transition.fallBackScale

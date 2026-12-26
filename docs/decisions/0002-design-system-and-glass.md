@@ -333,8 +333,11 @@ Android 13 to 15, where it is not the default for apps.
 **A pulled page is held, not scrubbed.** Where pulling down shows all tabs (`SwitcherPull`), the finger could have run the switcher's
 zoom like a slider, but the page would then slide out from under it, as its card is rarely where the finger is.
 So the way down only says how far in the switcher is, `1 - e^(-down / 330 dp)`, which never runs out, and the page
-is drawn as far off the zoom's own path as it takes for the grabbed point to stay under the finger. The grid shares that offset less and
-less as it comes to rest. Let go, both the zoom and the offset go on from there on `pane`, at the finger's speed. The page is the
+is drawn as far off the zoom's own path as it takes for the grabbed point to stay under the finger. The other
+cards share neither that offset nor the zoom: a grid that grows and swings with the finger is a lot of movement around something to aim
+at. They have a short way of their own (`OtherCards`), by how far in the switcher is alone, and stand still well before the page is in. Without a
+finger there is nothing to compete with, and the whole grid zooms with the page.
+Let go, both the page's way and its offset go on from there on `pane`, at the finger's speed. The page is the
 live one, recorded once more for the hero, since the 480 px picture shows its size when it is nearly full screen; the
 picture takes over as it lands. A `SurfaceView` cannot be recorded, and shows the picture throughout. The first
 frame of a pull has only the card the page goes to; the others follow two a frame, while the page still hides them. The page
