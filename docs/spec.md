@@ -265,12 +265,17 @@ editing pill, as wide as it is:
 
 What a gesture on the bar does can be changed in Settings › Toolbar. This is how they start:
 
-- **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier (the
-  Expanded tier has its tab strip) **(default)**. The pill stays put: the page's address slides
+- **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier and on the small bar of the
+  Expanded tier (whose full bar has the tab strip) **(default)**. The pill stays put: the page's address slides
   out of it and the next tab's slides in from the side that tab comes from. The pages slide side by side under the finger,
   as in a phone's app switcher: the open one live, the next one as its last picture until it has
   drawn, both a touch smaller with rounded corners while they move. A drag that stops short springs back, and past the last tab the page only stretches.
   With reduced motion the pages stay put and the new one replaces the old **(default)**.
+  - A phone's small bar is the full one again after the swipe. The Expanded tier's stays small, while the new page loads too, so
+    the next swipe can follow; a tap or scrolling up brings it back as ever **(default)**.
+  - In split view it goes from the focused pane's tab, in the strip's order, and does what picking that tab in the strip does: the one in the other
+    pane gets the focus where it is, any other shows alone, and going back to either of the two brings the pair
+    back. Only the addresses slide then, not the pages **(default)**.
 - **Swipe up on the pill** takes the page into the tab switcher under the finger, as does a swipe up anywhere on the
   Expanded tier's tab strip. A flick opens it at once (see *Choices*).
 - **Hold the tab count** for a new tab in the mode showing.
@@ -293,7 +298,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 
 #### Choices
 
-- **Swipe sideways**: `Switch tabs` **(default)**, `Back and forward` or `Off`. In a left-to-right layout a swipe to the right
+- **Swipe sideways**, one choice for the phone's bar and the unfolded small one: `Switch tabs` **(default)**, `Back and forward` or `Off`. In a left-to-right layout a swipe to the right
   goes back, and to the left forward, the other way around in a right-to-left one. Back takes the steps the
   floating Back does. No page slides in, as there is no picture of the one to come: the open page
   leans away with the finger as for system Back, and an arrow on a glass disc comes in from the edge it leaves,
@@ -409,6 +414,11 @@ searches for, and links other apps send, are the user's own.
   window a page opens can answer the page, as sign-ins use.
 - **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
   back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A window that is used again** comes to the front, as when the user taps "Sign in" a second time and the site sends its open window to another address or
+  asks for it to be shown. Only the page that opened it can do that, while the user is looking at that page with nothing over it, and right after their tap
+  there. When in doubt nothing moves **(default)**, as when a page only asks for another
+  site's window to be shown: that can't be told from the window asking for itself. A page never pulls the user away from another tab, the address they are typing, the switcher or a
+  preview. In split view the window comes up in the pane it is in. A window cannot bring up its page, but closing itself returns there.
 - **A preview that replaces such a window** is the user's own page. Back returns to the window, or, if it was done meanwhile,
   to the page that opened it.
 - **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
@@ -838,8 +848,9 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
 - **Gestures**: what a sideways swipe, a swipe up, one that is held, a swipe down, holding the tab count, the menu button or the small bar, holding or
-  double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
-  device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
+  double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is for the
+  small bar alone on a device without the phone's bar, and muted there while Scroll collapse is `Hide`; a foldable's row says that it is
+  only for the small bar while unfolded. Holding the tab count is muted while no bar of the device has one, and holding the
   small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.
 - **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.

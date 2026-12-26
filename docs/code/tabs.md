@@ -25,6 +25,10 @@ What it does with sites' choices is in [sites.md](sites.md), and with links in [
 (`LiveTab.isPagesWindow`), until the user types an address in it, and goes back to its opener. An opener is not suspended while its
 window is kept open.
 
+**Windows that are used again.** `EngineEvent.WindowCalled` is a request for a window to be shown, from its opener or from itself. The controller passes it on (`windowCalls`)
+only from a window of the active tab's page. `WindowCalls` tells who asked, by the address the window was just sent to or by the last `EngineEvent.PageTapped` and the sites of both.
+`BrowserScreen` answers with `showCalledWindow` while nothing is over the page, and otherwise drops it.
+
 **A page replaced by a preview.** The tab changes sessions, since a session's history cannot take in another's while its page is live. The last one
 stays open, `setShelved`, as `LiveTab.before`, at most one to a tab, for `backFromFirstPage` to return to (`TabModel.hasPageBefore`). Only its state is kept once it has media, records
 or memory is short, unless it is a page's window or may have one (`mayBeInTouch`) and does not record. `EngineSession.setHistoryBefore` has the tab's saved state hold both histories as one (`joinHistories`), so a tab
@@ -96,8 +100,8 @@ In `ui/tabs`:
 - How far in the switcher is comes from the finger's way, and the page is drawn off the zoom's path to stay under the finger (`offsetOf`).
 - `TabSwitcherHost` lets it lead once the page's card is laid out, the others following two a frame (`rememberArrivals`), and takes over from the finger's place and
   speed on letting go.
-- The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. It is fixed as the flight starts
-  (`startFlight`) and kept until it ends, whichever way that is. A flight without a finger zooms the grid with the hero.
+- The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. They keep to it until the
+  flight ends, whichever way that is (`byFinger`). A flight without a finger zooms the grid with the hero.
 - The hero is the live page, recorded by `PageStage` (`recordedFor`), with `HeldStatusBar` for what it leaves.
 - It ends at once with a fold, another page or the app being left.
 

@@ -148,6 +148,9 @@ data class ScrollCollapse(
             ScrollCollapse(scrollY = newScrollY)
         }
 
+    /** Another page is there, at [newScrollY], and the bar stays as it is, wherever that is. */
+    fun keptAt(newScrollY: Int): ScrollCollapse = copy(scrollY = newScrollY, travel = 0)
+
     /** Put away by the user, wherever the page is; it comes back as after scrolling. */
     fun collapsedByHand(): ScrollCollapse = copy(collapsed = true, travel = 0, byHand = true)
 

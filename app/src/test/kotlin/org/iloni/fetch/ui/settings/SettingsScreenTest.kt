@@ -96,8 +96,6 @@ import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeSiteOverrideRepository
 import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.sites.SiteDataListState
-import org.iloni.fetch.ui.tabs.OtherCardsChoice
-import org.iloni.fetch.ui.tabs.OtherCardsTrial
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -395,8 +393,14 @@ class SettingsScreenTest {
         tier = LayoutTier.Expanded
         show()
         page(SettingsPage.Toolbar)
-        // The unfolded bar switches tabs in its strip, and starts without a tab count.
-        compose.onNodeWithTag(SETTINGS_SIDE_SWIPE_TAG).assertDoesNotExist()
+        // The unfolded bar switches tabs in its strip while it is not small, and starts without a tab count.
+        row(
+            SETTINGS_SIDE_SWIPE_TAG,
+        ).assertIsEnabled().assertTextContains("On the small bar after it shrinks on scroll.")
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(
+            SETTINGS_SIDE_SWIPE_TAG,
+        ).assertIsNotEnabled().assertTextContains("Make the bar shrink on scroll to use this.")
         row(SETTINGS_SWIPE_UP_TAG).assertIsEnabled()
         row(SETTINGS_HOLD_TAB_COUNT_TAG).assertIsNotEnabled()
 
@@ -415,7 +419,10 @@ class SettingsScreenTest {
         folds = true
         show()
         page(SettingsPage.Toolbar)
-        row(SETTINGS_SIDE_SWIPE_TAG).assertTextContains("While folded")
+        row(collapseTag(CollapseStrategy.Hide)).performClick()
+        row(SETTINGS_SIDE_SWIPE_TAG).assertIsEnabled().assertTextContains("Only while folded.")
+        row(collapseTag(CollapseStrategy.Center)).performClick()
+        row(SETTINGS_SIDE_SWIPE_TAG).assertIsEnabled().assertTextContains("While unfolded, only on the small bar.")
         row(SETTINGS_SWIPE_UP_TAG).performClick()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.ToggleRows)).assertExists()
         compose.onNodeWithTag(gestureChoiceTag(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)).performClick()
@@ -496,22 +503,6 @@ class SettingsScreenTest {
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.ToggleRows)
         compose.runOnIdle { assertEquals(SwipeUp.ToggleRows, current.gestures.swipeUpHold) }
-    }
-
-    @Test
-    fun theOtherCardsMotionIsForTheNextDragAndNotStored() {
-        show()
-        page(SettingsPage.Toolbar)
-        val stored = current
-        try {
-            row(SETTINGS_OTHER_CARDS_TAG).assertTextContains("Grow").performClick()
-            compose.onNodeWithTag(otherCardsTag(OtherCardsChoice.Rise)).performClick()
-            row(SETTINGS_OTHER_CARDS_TAG).assertTextContains("Rise")
-            compose.runOnIdle { assertEquals(OtherCardsChoice.Rise, OtherCardsTrial.choice) }
-            assertEquals(stored, current)
-        } finally {
-            OtherCardsTrial.choice = OtherCardsChoice.Grow
-        }
     }
 
     /** Picks [choice] from the options of the gesture's [row]. */
