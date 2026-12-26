@@ -410,8 +410,9 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **Where it is**: across from Back and Forward on the same row, at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
-- **Over a collapsed bar** it stays, as the icon alone, at the end of the mini-pill's row. Where the two could meet, on a narrow phone or with
-  the mini-pill on that side, it is above that, and where the bar hides, in its place **(default)**.
+- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap, on
+  the side it has over the full bar. The mini-pill makes room: in the middle it stays there, with less of a long address on a
+  narrow phone, and at that side it moves in. Where the bar hides, the icon is in its place **(default)**.
 - **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
   do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
 - **One is parked at a time**, for regular and for private browsing each. Opening another preview hides the pill for as long as that is open,

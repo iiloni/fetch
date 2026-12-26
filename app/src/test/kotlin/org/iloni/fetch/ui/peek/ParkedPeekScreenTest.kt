@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -28,6 +29,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -324,34 +326,110 @@ class ParkedPeekScreenTest {
         compose.waitForIdle()
     }
 
+    private fun expand() {
+        compose.runOnIdle {
+            val session = controller.session.value as FakeEngineSession
+            for (y in listOf(1_000, 700, 300)) session.scrollTo(y)
+        }
+        compose.waitForIdle()
+    }
+
+    /** On the mini-pill's row, with the same gap to it whatever its address, its place or the window. */
+    private fun assertBesideTheMiniPill(onRight: Boolean = true): Rect {
+        val mini = bounds(BAR_TAG)
+        val pill = bounds(PARKED_PILL_TAG)
+        assertTrue("the bar is collapsed", exists(MINI_PILL_TAG))
+        assertEquals("on its row, $mini $pill", mini.bottom, pill.bottom, 1f)
+        assertEquals("beside it, $mini $pill", 8f, if (onRight) pill.left - mini.right else mini.left - pill.right, 1f)
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("$mini $pill in $screen", minOf(mini.left, pill.left) >= 0f)
+        assertTrue("$mini $pill in $screen", maxOf(mini.right, pill.right) <= screen.right)
+        return mini
+    }
+
     @Test
-    fun overACollapsedBarItIsAnIconAtItsSide() {
+    fun overACollapsedBarItIsAnIconBesideIt() {
         show()
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
         val full = bounds(PARKED_PILL_TAG)
         collapse()
-        val mini = bounds(MINI_PILL_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertEquals("the address stays in the middle", 411f / 2, mini.center.x, 1f)
         val pill = bounds(PARKED_PILL_TAG)
         assertTrue("$pill of $full", pill.width < full.width && pill.width >= 48f)
-        assertEquals("on the mini-pill's row", mini.bottom, pill.bottom, 1f)
-        assertTrue("$mini $pill", mini.right < pill.left)
+        expand()
+        assertEquals("back where it was", full, bounds(PARKED_PILL_TAG))
+        collapse()
         tap(PARKED_PILL_TAG)
         assertNotNull(controller.peek.value)
     }
 
     @Test
-    fun aMiniPillAtTheSideHasItAbove() {
-        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side))
+    @Config(qualifiers = "w300dp-h640dp")
+    fun aNarrowPhoneHasRoomForBothWithALongAddress() {
+        show(WindowGeometry(widthDp = 300f, heightDp = 640f))
+        // Without native graphics a letter is a pixel wide.
+        open("a-long-name.".repeat(20) + "site")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertTrue("$mini of $alone", mini.width < alone.width)
+        assertEquals(alone.center.x, mini.center.x, 1f)
+        swipePill(250f)
+        assertEquals("the row is the address's again", alone, bounds(BAR_TAG))
+    }
+
+    @Test
+    fun aMiniPillAtItsSideMovesInForIt() {
+        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right))
+        open("One")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertEquals(alone.width, mini.width, 1f)
+        assertTrue("$mini of $alone", mini.right < alone.right)
+        swipePill(-250f)
+        assertEquals(alone, bounds(BAR_TAG))
+    }
+
+    @Test
+    fun aMiniPillAcrossFromItStaysPut() {
+        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
+        open("One")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        assertEquals(alone, assertBesideTheMiniPill())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedItIsBesideTheMiniPillToo() {
+        show(TABLET)
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
         collapse()
-        val mini = bounds(MINI_PILL_TAG)
-        val pill = bounds(PARKED_PILL_TAG)
-        assertFalse("$mini $pill", mini.overlaps(pill))
-        assertTrue(pill.bottom <= mini.top)
+        assertBesideTheMiniPill()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedOnTheLeftItIsLeftOfTheMiniPill() {
+        show(TABLET, BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
+        open("One")
+        peek()
+        tap(PEEK_PARK_TAG)
+        assertEquals(bounds(BAR_TAG).left, bounds(PARKED_PILL_TAG).left, 1f)
+        collapse()
+        assertBesideTheMiniPill(onRight = false)
     }
 
     @Test

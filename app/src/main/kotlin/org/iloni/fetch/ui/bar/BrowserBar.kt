@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -50,7 +49,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +65,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,7 +94,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -129,6 +130,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.lerp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
@@ -680,18 +682,23 @@ fun BrowserBar(
                 behindSwitcher = navigation.behindSwitcher,
             )
         }
-        // Across from those, on a place of its own that comes down as the bar collapses.
+        // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill.
         val parkedLift by animateDpAsState(
-            parkedLift(
-                placement,
-                onRight = navOnLeft,
-                rowWidth = navSpan,
-                overBar = barHeight + spacing.pillMargin,
-                overMini = spacing.touchTarget + spacing.pillMargin,
-            ),
+            if (placement.mini || placement.hidden) 0.dp else barHeight + spacing.pillMargin,
             motion.pane(),
             label = "parkedLift",
         )
+        val parkedBeside = animateFractionAsState(if (placement.mini) 1f else 0f, motion.pane, label = "parkedBeside")
+        val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
+        val miniRoom = miniPillRoom(maxWidth, placement.bias, navOnLeft, takenByParked)
+        val miniMax by animateDpAsState(miniRoom.max, motion.bar(), label = "miniMax")
+        val miniShift by animateDpAsState(
+            if (placement.mini) miniRoom.shift else 0.dp,
+            motion.bar(),
+            label = "miniShift",
+        )
+        // As wide as it is at rest, also while the full bar still shrinks to it.
+        val miniWidth = remember { mutableIntStateOf(0) }
         val floatingBeside =
             listOf(BarAction.Back, BarAction.Forward).count {
                 it !in shownButtons ||
@@ -709,19 +716,35 @@ fun BrowserBar(
                 isMini = mode == BarMode.Collapsed && !alone,
                 iconOnly = parkedRoom < PARKED_NAME_FROM,
                 maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),
+                beside = parkedBeside,
             ),
             Modifier
                 .align(Alignment.BottomCenter)
-                .width(navSpan)
+                .fillMaxWidth()
                 .padding(bottom = parkedLift.coerceAtLeast(0.dp))
                 .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) }
-                .wrapContentWidth(if (navOnLeft) AbsoluteAlignment.Right else AbsoluteAlignment.Left),
+                .layout { measurable, constraints ->
+                    val pill = measurable.measure(constraints.copy(minWidth = 0))
+                    val row = constraints.maxWidth
+                    layout(row, pill.height) {
+                        val mini = miniWidth.intValue
+                        val miniLeft = (row - mini) * (1f + bias) / 2f + miniShift.toPx()
+                        val atEnd = (row - navSpan.toPx()) / 2f
+                        val x =
+                            if (navOnLeft) {
+                                lerp(row - atEnd - pill.width, miniLeft + mini + spacing.sm.toPx(), parkedBeside.value)
+                            } else {
+                                lerp(atEnd, miniLeft - spacing.sm.toPx() - pill.width, parkedBeside.value)
+                            }
+                        pill.place(x.roundToInt(), 0)
+                    }
+                },
         )
         Box(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
-                    .offset { IntOffset(0, hideOffset.roundToPx()) }
+                    .absoluteOffset { IntOffset(miniShift.roundToPx(), hideOffset.roundToPx()) }
                     // Before the drag's translation, so the finger is measured on a still element.
                     // On the card, ahead of the tab strip's list, as in the strip on its own.
                     .pillSwipes(
@@ -937,7 +960,14 @@ fun BrowserBar(
                         }
 
                         PillContent.Mini -> {
-                            MiniPill(page, addresses, activities, isPrivate)
+                            MiniPill(
+                                page,
+                                addresses,
+                                activities,
+                                isPrivate,
+                                Modifier.onSizeChanged { miniWidth.intValue = it.width },
+                                maxWidth = miniMax,
+                            )
                         }
 
                         // Keyed to the tier: after a fold the field takes the keyboard back.
@@ -1070,6 +1100,7 @@ private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
 internal val MINI_PILL_HEIGHT = 36.dp
+internal val MINI_PILL_MIN = 96.dp
 internal val MINI_PILL_MAX = 240.dp
 private val MINI_PILL_INSET = 14.dp
 
@@ -1511,8 +1542,9 @@ private fun MiniPill(
     activities: BarActivities,
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = MINI_PILL_MAX,
 ) {
-    Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = 96.dp, max = MINI_PILL_MAX)) {
+    Box(modifier.height(MINI_PILL_HEIGHT).widthIn(min = MINI_PILL_MIN, max = maxWidth)) {
         SlidingAddress(
             page,
             addresses,
