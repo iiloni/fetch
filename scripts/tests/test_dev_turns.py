@@ -415,12 +415,21 @@ class TurnsTest(unittest.TestCase):
             (False, ["test", "core/data"]),
             (False, ["test", "core/data", "FetchColors"]),
             (False, ["test", "TabGroups", "--rerun", "lintDevDebug"]),
+            (False, ["test", "TabGroups", "--tests=*"]),
+            # The name of a class, and in the names of many tests.
+            (False, ["test", "FetchColors"]),
+            (False, ["build", "dev", "debug", "-Dorg.gradle.jvmargs=-Xmx8g"]),
             (False, ["build", "dev", "release"]),
             (False, ["build", "dev", "debug", "lintDevDebug"]),
             (False, ["lint"]),
         )):
             with self.subTest(arguments), self.ending_its_runs():
-                run = self.start(self.with_tests(f"run-{number}"), *arguments)
+                name = self.with_tests(f"run-{number}")
+                if arguments == ["test", "FetchColors"]:
+                    for other in range(5):
+                        path = self.tmp / name / f"core/design/src/test/kotlin/Other{other}Test.kt"
+                        path.write_text(f"class Other{other}Test {{ @Test fun `shows FetchColors`() {{}} }}\n")
+                run = self.start(name, *arguments)
                 if is_light:
                     self.building(run)
                     note = f"{arguments[0]} (light) in {run.repo} since "
@@ -429,6 +438,17 @@ class TurnsTest(unittest.TestCase):
                     self.says(run, f"This {arguments[0]} would have 10.0 of 11.0 GB:")
         with self.ending_its_runs():
             self.says(self.start("many", "test", "Many"), "This test would have 10.0 of 11.0 GB:")
+
+    def test_a_light_run_is_not_marked_while_another_build_in_its_checkout_goes_on(self):
+        self.machine.set_available(60)
+        android = self.start(self.with_tests("first"), "android")
+        self.building(android)
+        light = self.again(android, "test", "TabGroups")
+        self.wait_until(lambda: BUILD_WAIT in light.output, "it waits for the other build")
+        slot = self.turn / "slot-1.lock"
+        self.assertIn(f"test in {android.repo} since ", slot.read_text())
+        self.assertEqual(android.finish(), 0)
+        self.wait_until(lambda: "test (light) in " in slot.read_text(), "it says so once it builds")
 
     def test_a_name_that_no_test_has_fails_before_any_waiting(self):
         self.machine.set_available(1)

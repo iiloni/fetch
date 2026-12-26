@@ -366,6 +366,15 @@ class BuildMemoryTest(unittest.TestCase):
         Path(lock.name).write_text(f"check in {self.other} since 00:10\n")
         self.assertEqual(self.have(size="light"), 19)
 
+    def test_the_run_that_grows_less_may_be_given_kotlins_daemon_too(self):
+        self.machine.set_available(20)
+        self.machine.gradle(100, 2, self.other)
+        self.machine.gradle(101, 6, self.other)
+        self.machine.kotlin(102, 2)
+        self.take_slot(1, f"check in {self.other} since 00:10")
+        # The heavy one still needs 5 beside Gradle's smaller daemon, and this one takes over its 4.
+        self.assertEqual(self.have(size="light"), 19)
+
     def test_a_chosen_need_changes_nothing_for_others(self):
         self.machine.set_available(20)
         self.take_slot(1, f"check in {self.other} since 00:10")

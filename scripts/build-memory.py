@@ -33,6 +33,7 @@ import signal
 import sys
 import time
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -421,9 +422,9 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
     if any(not d.is_idle and d.root is None for d in machine.daemons):
         kotlin = []
 
-    def held(run: int, daemon: Daemon | None) -> int:
+    def held(run: int, daemon: Daemon | None, compiler: Process | None) -> int:
         """What a build's daemons hold of what it may come to: no more than that is ever given back."""
-        return min(run, (daemon.memory if daemon else 0) + (kotlin.pop().memory if kotlin else 0))
+        return min(run, (daemon.memory if daemon else 0) + (compiler.memory if compiler else 0))
 
     ahead = building()
     for daemon in machine.daemons:
@@ -431,11 +432,11 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         if root and not daemon.is_idle:
             # One without a slot is not known to be light.
             note, size = ahead.pop(root, None) or (f"a build in {root}", HEAVY)
-            still = grows_to(size) - held(grows_to(size), daemon)
+            still = grows_to(size) - held(grows_to(size), daemon, kotlin.pop() if kotlin else None)
             have -= still
             lines.append(f"  - {gb(still)} GB may yet go to {note}")
-    # Gradle does not say which one it will give out, so the smallest are, and the larger of those to the
-    # runs that grow the least, which leaves the others the most to grow.
+    # Neither Gradle nor Kotlin says which daemon it will give out. The least is left if they are the
+    # smallest ones, and the larger of those go to the run that grows the least.
     idle = sorted(
         (d for d in machine.daemons if d.is_idle and settings.fit_gradle(d.process) and all(d.users())),
         key=lambda daemon: daemon.memory,
@@ -445,9 +446,10 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
     if not for_emulator:
         runs.append((own, None))
     runs.sort(key=lambda run: run[0])
-    given = {root: daemon for (_, root), daemon in zip(runs, reversed(idle[: len(runs)]))}
+    daemons, compilers = (list(reversed(found[: len(runs)])) for found in (idle, kotlin))
+    given = {root: pair for (_, root), *pair in zip_longest(runs, daemons, compilers)}
     for root, (note, size) in ahead.items():
-        still = grows_to(size) - held(grows_to(size), given.get(root))
+        still = grows_to(size) - held(grows_to(size), *given[root])
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
     for emulator, still in emulators().items():
@@ -455,10 +457,11 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         lines.append(f"  - {gb(still)} GB may yet go to {emulator}")
     if for_emulator:
         return Count(at_most_a_share(EMULATOR_NEED_MB), have, lines)
-    daemon = given.get(None)
+    daemon, compiler = given[None]
     # Nor does one that something is connected to now.
-    kotlin = [process for process in kotlin if not is_connected(process.pid)]
-    if taken := held(own, daemon):
+    if compiler and is_connected(compiler.pid):
+        compiler = None
+    if taken := held(own, daemon, compiler):
         have += taken
         who = f"Gradle's idle daemon ({daemon.process.pid})" if daemon else "Kotlin's idle daemon"
         lines.append(f"  + {gb(taken)} GB is held by {who}, which this run will take over")

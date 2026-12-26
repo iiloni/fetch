@@ -43,7 +43,6 @@ light_classes=5
 # waiter could still be locking the original inode.
 claim_slot() {
     local run=$1 pool=$2 slots=$3 name=$4 slot lock status announced=false holders=()
-    [[ $run_size != light ]] || run+=" (light)"
     exec 7>>"$turn_dir/${pool}queue.lock"
     if ! flock -n 7; then
         echo "Queued behind earlier runs for a $name."
@@ -190,6 +189,8 @@ wait_for_turn() {
     fi
     claim_slot_with_memory "$slots" "$@" || return
     lock_build
+    # Not before it builds: until then a build in progress here is another one, of any size (`android`).
+    [[ $run_size != light ]] || echo "$1 (light) in $repo_root since $(date +%H:%M)" >"$slot_lock"
 }
 
 # Waits on descriptor 4 for a build in progress in this checkout: two would write the same
@@ -594,11 +595,11 @@ e2e() {
 }
 
 # --- test ----------------------------------------------------------------------------------
-# Whether all of a run's further arguments are options, so that it runs no more tasks than dev.sh names.
-only_options() {
+# Whether a run's further arguments add no task or test to what dev.sh names, and no memory.
+adds_nothing() {
     local argument
     for argument; do
-        [[ $argument == -* ]] || return 1
+        [[ $argument == -* && $argument != --tests* && $argument != *jvmargs* ]] || return 1
     done
 }
 
@@ -632,8 +633,11 @@ select_tests() {
             echo "No test class has '$class' in its name, and it is no module." >&2
             return 2
         fi
-        found=$((found + ${#files[@]}))
         mapfile -t modules < <(printf '%s\n' "${files[@]}" | sed 's|/src/test/.*||' | sort -u)
+        # Gradle also takes the tests that have the name in their package or their own name.
+        mapfile -t files < <(cd "$repo_root" &&
+            grep -rlE --include='*.kt' "^package .*$class|\bclass +\w*$class|\bfun .*$class" "${modules[@]/%//src/test}")
+        found=$((found + ${#files[@]}))
         for module in "${modules[@]}"; do
             classes[$module]+="$name"$'\n'
         done
@@ -654,7 +658,7 @@ select_tests() {
         done
     done
     test_args+=("$@")
-    if ((found > 0 && found <= light_classes && ${#whole[@]} == 0)) && only_options "$@"; then
+    if ((found > 0 && found <= light_classes && ${#whole[@]} == 0)) && adds_nothing "$@"; then
         run_size=light
     fi
 }
@@ -696,7 +700,7 @@ case "$command" in
             exit 2
             ;;
         esac
-        if [[ $build_type == debug ]] && only_options "$@"; then
+        if [[ $build_type == debug ]] && adds_nothing "$@"; then
             run_size=light
         fi
         require_toolchain
