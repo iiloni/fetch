@@ -1,5 +1,7 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +52,12 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ConsoleAction
 import org.iloni.fetch.core.engine.ConsoleLevel
-import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.GLASS_GROUP_INSET
+import org.iloni.fetch.ui.GlassGroupItemShape
+import org.iloni.fetch.ui.glassGroup
+import org.iloni.fetch.ui.library.dissolvingEdges
+import org.iloni.fetch.ui.library.foldUp
+import org.iloni.fetch.ui.library.unfoldBelow
 
 /** The [shown] rows, the newest last. It stays with the newest as they come, unless the user has scrolled away from it. */
 @Composable
@@ -71,50 +76,41 @@ internal fun ConsoleList(
     LaunchedEffect(shown) {
         if (follows && !list.isScrollInProgress) list.requestScrollToItem(shown.lastIndex)
     }
-    Box(modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize().testTag(DEV_CONSOLE_LIST_TAG),
-            state = list,
-            contentPadding = PaddingValues(vertical = FetchTheme.spacing.xs),
-        ) {
-            items(shown, key = { it.id }, contentType = { it is ConsoleItem.Note }) { item ->
-                if (item is ConsoleItem.Note) {
-                    ConsoleNote(item)
-                } else {
-                    ConsoleRow(item, log.isOpen(item), page.isPrivate, onClick = { log.toggle(item) })
+    Box(modifier.fillMaxSize().padding(horizontal = FetchTheme.spacing.sm)) {
+        Box(Modifier.fillMaxWidth().glassGroup().padding(horizontal = GLASS_GROUP_INSET)) {
+            LazyColumn(
+                Modifier.fillMaxWidth().dissolvingEdges(list, hasDock = false).testTag(DEV_CONSOLE_LIST_TAG),
+                state = list,
+                contentPadding = PaddingValues(vertical = GLASS_GROUP_INSET),
+            ) {
+                itemsIndexed(
+                    shown,
+                    key = { _, item -> item.id },
+                    contentType = { _, item -> item is ConsoleItem.Note },
+                ) { index, item ->
+                    DevConsoleListRow(isFirst = index == 0) {
+                        if (item is ConsoleItem.Note) {
+                            ConsoleNote(item)
+                        } else {
+                            ConsoleRow(item, log.isOpen(item), page.isPrivate, onClick = { log.toggle(item) })
+                        }
+                    }
                 }
-                HorizontalDivider(color = FetchTheme.colors.border.copy(alpha = LINE_ALPHA))
-            }
-            if (state.status == DevConsoleStatus.Ended) {
-                item(key = "ended") { ConsoleEnded(onRetry = state::retry) }
+                if (state.status == DevConsoleStatus.Ended) {
+                    item(key = "ended") { DevConsoleListRow(isFirst = false) { ConsoleEnded(onRetry = state::retry) } }
+                }
             }
         }
         val isBehind by remember(list) { derivedStateOf { !follows && list.canScrollForward } }
-        if (isBehind) {
-            val label = stringResource(R.string.devconsole_newest)
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(FetchTheme.spacing.touchTarget)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) {
-                        follows = true
-                        list.requestScrollToItem(shown.lastIndex)
-                    }.semantics { contentDescription = label },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    FetchIcons.ChevronDown,
-                    contentDescription = null,
-                    tint = FetchTheme.colors.content,
-                    modifier =
-                        Modifier
-                            .background(FetchTheme.colors.secondary, CircleShape)
-                            .padding(FetchTheme.spacing.sm)
-                            .size(20.dp),
-                )
-            }
-        }
+        DevConsoleNewestButton(
+            isBehind = isBehind,
+            label = stringResource(R.string.devconsole_newest),
+            onClick = {
+                follows = true
+                list.requestScrollToItem(shown.lastIndex)
+            },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
     }
 }
 
@@ -123,7 +119,6 @@ private data class RowLook(
     val sign: String,
     val name: String,
     val color: Color,
-    val isWashed: Boolean = false,
 )
 
 @Composable
@@ -133,7 +128,7 @@ private fun ConsoleItem.look(): RowLook {
         is ConsoleItem.Message -> {
             when (entry.level) {
                 ConsoleLevel.Error -> {
-                    RowLook("×", stringResource(R.string.devconsole_level_error), colors.destructive, isWashed = true)
+                    RowLook("×", stringResource(R.string.devconsole_level_error), colors.destructive)
                 }
 
                 ConsoleLevel.Warning -> {
@@ -141,7 +136,6 @@ private fun ConsoleItem.look(): RowLook {
                         "!",
                         stringResource(R.string.devconsole_level_warning),
                         colors.groups.amber,
-                        isWashed = true,
                     )
                 }
 
@@ -168,7 +162,6 @@ private fun ConsoleItem.look(): RowLook {
                 sign = "<",
                 name = stringResource(if (isThrown) R.string.devconsole_level_error else R.string.devconsole_answer),
                 color = if (isThrown) colors.destructive else colors.content,
-                isWashed = isThrown,
             )
         }
 
@@ -187,6 +180,7 @@ private fun ConsoleRow(
     onClick: () -> Unit,
 ) {
     val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
     val look = item.look()
     val message = item as? ConsoleItem.Message
     val style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr)
@@ -194,7 +188,7 @@ private fun ConsoleRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(if (look.isWashed) look.color.copy(alpha = WASH) else Color.Transparent)
+            .clip(GlassGroupItemShape)
             .clickable(onClick = onClick)
             .semantics { stateDescription = look.name }
             .testTag(DEV_CONSOLE_ROW_TAG)
@@ -211,11 +205,16 @@ private fun ConsoleRow(
                 color = look.color,
                 maxLines = if (isOpen) Int.MAX_VALUE else CLOSED_LINES,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .then(if (motion.reducedMotion) Modifier else Modifier.animateContentSize(motion.pane())),
             )
             if (message != null && message.count > 1) RowCount(message.count)
         }
-        if (isOpen) ConsoleRowFoot(item, isPrivate)
+        AnimatedVisibility(isOpen, enter = motion.unfoldBelow(), exit = motion.foldUp()) {
+            ConsoleRowFoot(item, isPrivate)
+        }
     }
 }
 
@@ -303,7 +302,7 @@ private fun ConsoleNote(note: ConsoleItem.Note) {
         text = text,
         style = FetchTheme.typography.caption,
         color = FetchTheme.colors.contentMuted,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.md, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.sm, vertical = 6.dp),
     )
 }
 
@@ -410,8 +409,6 @@ private fun TextButton(
 }
 
 private const val CLOSED_LINES = 3
-private const val WASH = 0.08f
-private const val LINE_ALPHA = 0.5f
 private const val DEEPEST_INDENT = 6
 private const val SLOW_MS = 400L
 private val GROUP_INDENT = 12.dp

@@ -17,6 +17,8 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `ConsoleText` turns values into text. **`visibleText` is what every text of a page goes through** on its way to the screen or the clipboard.
 - `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
   when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
+- `DevConsoleLook` is what every tab is made of: the chips, a list's rows (`DevConsoleListRow`) and the button to the newest row. A list lies on one `glassGroup` (`ui/GlassGroup.kt`, which knows nothing of the console; ADR 0002). With
+  them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped.
 - `ConsoleTab` is the filters, `ConsoleList` and the input line. At the top each tab ends in an `EdgeWindowGrip`, which alone resizes the window.
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the

@@ -83,6 +83,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 import kotlin.math.roundToInt
 
@@ -692,7 +693,9 @@ class DevConsoleScreenTest {
         assertParked()
     }
 
+    /** With text as high as it is on a device, which it is not without the real graphics. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun atItsSmallestItStillShowsSeveralMessages() {
         showOpen()
         compose.runOnIdle { bridge.tell(DevConsoleEvent.Logged(List(50) { entry("line $it") })) }
@@ -702,11 +705,21 @@ class DevConsoleScreenTest {
         }
         settle()
         assertOpen()
-        val inSight =
-            compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG).fetchSemanticsNodes().count {
-                it.boundsInRoot.height >= it.size.height / 2
-            }
-        assertTrue("$inSight", inSight >= 3)
+        val rows = compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG).fetchSemanticsNodes()
+        val inSight = rows.count { it.boundsInRoot.height >= it.size.height / 2 }
+        val where = rows.map { "${it.boundsInRoot} of ${it.size}" }
+        assertTrue("$inSight in ${bounds(DEV_CONSOLE_LIST_TAG)}: $where", inSight >= 3)
+    }
+
+    @Test
+    fun aShortListIsOnlyAsHighAsItsRows() {
+        showOpen()
+        log("first")
+        val one = bounds(DEV_CONSOLE_LIST_TAG)
+        log("second")
+        val two = bounds(DEV_CONSOLE_LIST_TAG)
+        assertTrue("$one, then $two", two.height > one.height * 1.5f)
+        assertTrue("$two", two.bottom < bounds(DEV_CONSOLE_INPUT_TAG).top - one.height)
     }
 
     @Test

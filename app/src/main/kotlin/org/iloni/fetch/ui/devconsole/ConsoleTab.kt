@@ -1,7 +1,6 @@
 package org.iloni.fetch.ui.devconsole
 
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,6 +50,7 @@ import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.copyText
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
+import org.iloni.fetch.ui.library.LibraryPlaces
 import org.iloni.fetch.ui.library.SearchField
 import org.iloni.fetch.ui.window.EdgeWindowGrip
 import org.iloni.fetch.ui.window.EdgeWindowState
@@ -70,20 +70,9 @@ internal fun ConsoleTab(
         val hasFilters = isFiltered || maxHeight >= ROOM_FOR_FILTERS
         Column(Modifier.fillMaxSize()) {
             if (hasFilters) ConsoleFilters(log)
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = FetchTheme.spacing.sm)
-                    .clip(FetchTheme.shapes.pillInnerSmall)
-                    .background(FetchTheme.colors.background),
-            ) {
-                val shown = log.shown()
-                if (shown.isEmpty()) {
-                    ConsoleEmpty(state, page)
-                } else {
-                    ConsoleList(state, shown, page)
-                }
+            // Each filter has a list of its own, which stands at its newest.
+            LibraryPlaces(log.filter, log.shown(), Modifier.weight(1f).fillMaxWidth()) { _, shown ->
+                if (shown.isEmpty()) ConsoleEmpty(state, page) else ConsoleList(state, shown, page)
             }
             ConsoleInput(
                 log = log,
@@ -168,8 +157,6 @@ private fun FilterChip(
     log: ConsoleLog,
     filter: ConsoleFilter,
 ) {
-    val colors = FetchTheme.colors
-    val isSelected = log.filter == filter
     val (name, count) =
         when (filter) {
             ConsoleFilter.All -> R.string.devconsole_filter_all to 0
@@ -177,25 +164,7 @@ private fun FilterChip(
             ConsoleFilter.Warnings -> R.string.devconsole_filter_warnings to log.warnings
             ConsoleFilter.Logs -> R.string.devconsole_filter_logs to 0
         }
-    val label = stringResource(name)
-    Box(
-        Modifier
-            .heightIn(min = FetchTheme.spacing.touchTarget)
-            .clip(FetchTheme.shapes.control)
-            .selectable(isSelected, role = Role.Tab, onClick = { log.filter = filter }),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = if (count > 0) stringResource(R.string.devconsole_filter_count, label, count) else label,
-            style = FetchTheme.typography.caption,
-            color = if (isSelected) colors.onAccent else colors.content,
-            maxLines = 1,
-            modifier =
-                Modifier
-                    .background(if (isSelected) colors.accent else colors.glassField, FetchTheme.shapes.control)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-        )
-    }
+    DevConsoleChip(stringResource(name), log.filter == filter, onSelect = { log.filter = filter }, count = count)
 }
 
 /** Where code is typed. Up and down have what was run before. */
@@ -305,7 +274,7 @@ private fun ConsoleIconButton(
     Box(
         modifier
             .size(FetchTheme.spacing.touchTarget)
-            .clip(FetchTheme.shapes.control)
+            .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
