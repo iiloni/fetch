@@ -47,6 +47,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.engine.AddressResolver
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DesktopModePolicy
+import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineNavigation
@@ -178,6 +179,9 @@ class BrowserController(
 
     /** The engine's add-ons (uBlock Origin), for the ad blocker banner over the page. */
     val extensions: ExtensionManager get() = engine.extensions
+
+    /** What pages log, for the dev console. */
+    val devConsole: DevConsoleBridge get() = engine.devConsole
 
     /** Open sessions by tab id, each with the job that follows it. */
     private val live = mutableMapOf<String, LiveTab>()

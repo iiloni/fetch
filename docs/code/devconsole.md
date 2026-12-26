@@ -2,8 +2,33 @@
 
 [The index](README.md) says how paths are shortened.
 
-Decision: ADR 0001, "The dev console reads pages through a built-in extension". So far this is only what the console will read from:
-nothing in the app shows it or turns it on.
+Behavior: `docs/spec.md`, "Dev console". Decisions: ADR 0001, "The dev console reads pages through a built-in extension", and ADR 0003, "A window to use beside
+the page".
+
+## The window
+
+In `ui/devconsole`, over the frame in `ui/window`:
+
+- `DevConsoleState` (`rememberDevConsole`) is whether it is open or parked, and what it has of the page. `follow` collects `attach` for the active
+  session while the console is on and open or parked, tries again while the engine has not heard of the switch, and wipes everything for another session at once.
+  `forget` wipes the rest once the closed window is out of sight.
+- `ConsoleLog` is the Console's list: a ring of 500 rows that takes what comes at once and shows it when `publish` is called, every 100 ms at most
+  (`publishChanges`), so a flood costs a few recompositions a second. The filters, the search, the draft and the history of typed code are here too.
+- `ConsoleText` turns values into text. **`visibleText` is what every text of a page goes through** on its way to the screen or the clipboard.
+- `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
+  when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
+- `DevConsoleLook` is what every tab is made of: the chips, a list's rows (`DevConsoleListRow`) and the button to the newest row. A list lies on one `glassGroup` (`ui/GlassGroup.kt`, which knows nothing of the console; ADR 0002). With
+  them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped.
+- `ConsoleTab` is the filters, `ConsoleList` and the input line. At the top each tab ends in an `EdgeWindowGrip`, which alone resizes the window.
+- `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
+- `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
+  window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
+- `ParkHandle` rides on the window's inner edge, at the top as at the sides. At the top it ends up in the status bar's place, and `HandleParts` puts what is on it to both sides
+  of a camera in the way (`topCutouts`). `EdgeWindowState.isInStatusBar` says when, and `BrowserScreen` hides the bar for it (`HiddenSystemBars`, the one owner of hidden
+  bars, fullscreen's too). Android goes on showing the bar for a moment for a swipe from the edge, but Fetch has that finger as well, so a pull works.
+
+The Console is the only tab so far, so there is nothing to switch with. What it keeps is one property of the state (`console`), fed from `hear` and emptied by `wipe`; what
+it shows is one composable in `DevConsolePanel`, with its own items for the window's menu (`consoleMenuItems`). `Requested` ends in `hear`.
 
 ## From the app's side
 
@@ -33,7 +58,8 @@ nothing in the app shows it or turns it on.
 | `page.js` | Each document of a page | Wraps the console, listens for errors and blocked content, and lets go of it all |
 | `describe.js` | Both | Turns a value into a small picture of it, without running the page's code |
 
-- **Which tab a session is**, neither side is told. The extension asks to update every tab, and only the attached session allows it.
+- **Which tab a session is**, neither side is told. The extension asks to update every tab, and only the attached session allows it. While none has, it asks again, at
+  first after a quarter of a second and in the end every four: a busy app can take longer to answer than the extension waits.
 - **Other tabs' documents** that open meanwhile start `page.js` as well, as a content script cannot be registered for one tab. They are told to stop
   and do, before anything they logged has left them.
 - **Typed code** is tried as an expression first, handed to a function that `page.js` puts on the window under a random name and takes off again before the code
@@ -53,7 +79,8 @@ nothing in the app shows it or turns it on.
 
 ## Tests
 
+- `ConsoleLogTest`, `DevConsoleStateTest` and `DevConsoleScreenTest` have the console, and `EdgeWindowTest` the frame.
 - `scripts/tests/dev_console.test.mjs` runs the extension's scripts against stand-ins, through `scripts/tests/test_dev_console.py`.
 - `DevConsoleHelperTest` and `DevConsoleMessagesTest` have the Kotlin side.
 - `DevConsoleTest` (end-to-end) has what only the engine can answer: strict policies, frames, split view and private tabs, and that pages, downloads and sound go
-  on as they were.
+  on as they were. One of them uses the window.

@@ -30,6 +30,7 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -168,6 +169,10 @@ import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.isRoomForTwoRows
 import org.iloni.fetch.ui.bar.navigationPillVisible
+import org.iloni.fetch.ui.devconsole.DevConsoleHost
+import org.iloni.fetch.ui.devconsole.DevConsolePage
+import org.iloni.fetch.ui.devconsole.devConsoleMenuItem
+import org.iloni.fetch.ui.devconsole.rememberDevConsole
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.RunDownloadNotices
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
@@ -199,6 +204,7 @@ import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberSplitRoom
 import org.iloni.fetch.ui.split.rememberTabDrag
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
@@ -209,6 +215,7 @@ import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
 
@@ -274,6 +281,9 @@ fun BrowserScreen(
     val peek = peekInSight.of(openPeek, mayStay = !pictureInPicture)
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
+
+    val devConsole =
+        rememberDevConsole(controller.devConsole, storedSettings?.isDevConsoleOn, session, isPrivate = tabs.isPrivate)
 
     val tier = LayoutTierPolicy.tier(window)
     // The small window of picture-in-picture is not a fold: the tabs come back to the tier they left.
@@ -635,7 +645,7 @@ fun BrowserScreen(
             )
         }
     }
-    FullScreenSystemBars(page.isFullScreen)
+    HiddenSystemBars(page.isFullScreen, statusBar = devConsole.window?.isInStatusBar == true)
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     RunNewTabEntrance(newTab, showing = tabs.stageTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
@@ -823,6 +833,10 @@ fun BrowserScreen(
                 BackStep(fullScreenBack) { session?.exitFullScreen() }
             }
 
+            devConsole.isInFront -> {
+                devConsole.backStep()
+            }
+
             else -> {
                 tabBack?.let { goBack ->
                     BackStep(pageBack) {
@@ -853,6 +867,7 @@ fun BrowserScreen(
             stopFinding()
             menuOpen = false
             if (!sheetParked) librarySheet = null
+            devConsole.park()
             editedGroup = null
             switcherOpen = false
             tabSelection.end()
@@ -1102,6 +1117,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
+            val safeArea = WindowInsets.steadyDrawing
             PullRefreshIndicator(
                 pull.state,
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
@@ -1109,19 +1125,12 @@ fun BrowserScreen(
                     val side = pageStack.current?.side.takeUnless { splitView.isMaximized }
                     val area = splitView.area
                     val pane = side?.let { area.bounds(PanePose.pane(it, splitView.liveRatio)) }
-                    when {
-                        pane == null -> {
-                            IntOffset.Zero
-                        }
-
-                        splitRoom.axis == SplitAxis.Down -> {
-                            IntOffset(0, (pane.top - area.insetTop).roundToInt().coerceAtLeast(0))
-                        }
-
-                        else -> {
-                            IntOffset((pane.center.x - area.width / 2).roundToInt(), 0)
-                        }
-                    }
+                    val liesDown = splitRoom.axis == SplitAxis.Down
+                    val x = if (pane == null || liesDown) 0f else pane.center.x - area.width / 2
+                    val y = if (pane == null || !liesDown) 0f else pane.top - area.insetTop
+                    // Out from under the dev console, as from under the top of the screen, which it keeps clear of itself.
+                    val covered = devConsole.coversFromTop - safeArea.getTop(this)
+                    IntOffset(x.roundToInt(), maxOf(y, covered, 0f).roundToInt())
                 },
             )
             HistorySwipeCue(historySwipes, Modifier.fillMaxSize())
@@ -1130,8 +1139,7 @@ fun BrowserScreen(
                 view = splitView,
                 visible =
                     split != null && !splitView.isMaximized && !splitView.isRaised && !switcherOpen && !covered &&
-                        !sheetOpen &&
-                        !tabDrag.isLanding,
+                        !sheetOpen && !devConsole.isInFront && !tabDrag.isLanding,
                 focused = focusedPane ?: SplitSlot.First,
                 actions =
                     SplitActions(
@@ -1569,6 +1577,23 @@ fun BrowserScreen(
                     }
                 }
             }
+            DevConsoleHost(
+                state = devConsole,
+                page =
+                    DevConsolePage(
+                        host = pageLabel.pageName().takeUnless { showNewTabPage },
+                        isPrivate = tabs.isPrivate,
+                        onReload = { controller.reload() },
+                    ),
+                window = window,
+                side = if (tier == LayoutTier.Expanded) sheetSide else UrlPillSide.Right,
+                barRoom = barHeight + FetchTheme.spacing.pillMargin * 2,
+                aside =
+                    pictureInPicture || page.isFullScreen || covered || switcherOpen || switcherPull.isHeld ||
+                        editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
+                handleShown = chromeAtRest,
+                parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
+            )
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,
@@ -1606,7 +1631,7 @@ fun BrowserScreen(
                     if (parked) releaseKeyboard()
                     sheetParked = parked
                 },
-                handleShown = chromeAtRest,
+                handleShown = chromeAtRest && !devConsole.isInFrontAt(sheetSide.edge),
             )
             // The strip shows the new tab; the pill only counts it.
             val openHeld = { url: String, pageUrl: String? ->
@@ -1663,7 +1688,16 @@ fun BrowserScreen(
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
                     actions = menuActions(pageActions, closing),
-                    groups = menuGroups(pageActions, closing),
+                    groups =
+                        menuGroups(
+                            pageActions,
+                            closing,
+                            tools =
+                                listOfNotNull(
+                                    devConsoleMenuItem(devConsole, closing, hasPage = !showNewTabPage)
+                                        .takeIf { browserSettings.isDevConsoleOn },
+                                ),
+                        ),
                     foot = menuTabActions(pageActions, tabs, controller, closing),
                     tooltips = tooltips,
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
@@ -1748,15 +1782,19 @@ private fun rememberTabDragTarget(controller: BrowserController): TabDragTarget 
     }
 }
 
+/** What the pill would show, as plain text. */
+private fun AddressLabel.pageName(): String =
+    when (this) {
+        AddressLabel.Empty -> ""
+        is AddressLabel.Host -> host
+        is AddressLabel.Search -> query
+        is AddressLabel.Raw -> text
+    }
+
 /** A tab's name in the strip and the switcher: its title, else what the pill would show. */
 private fun TabModel.displayTitle(searchTemplate: String): String =
     title.ifBlank {
-        when (val label = addressLabel(url, searchTemplate)) {
-            AddressLabel.Empty -> ""
-            is AddressLabel.Host -> label.host
-            is AddressLabel.Search -> label.query
-            is AddressLabel.Raw -> label.text
-        }
+        addressLabel(url, searchTemplate).pageName()
     }
 
 /** Turns Dark web pages on, or off if they [are][on], and says so: a page dark by itself shows no difference. */
@@ -1840,18 +1878,45 @@ private fun ToolbarGeometry(
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }
 }
 
-/** A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. */
+/**
+ * A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. The [statusBar] alone hides
+ * while something of Fetch's stands in its place, which only then is told of the touches there, and is back as Fetch is left.
+ */
 @Composable
-private fun FullScreenSystemBars(fullScreen: Boolean) {
+private fun HiddenSystemBars(
+    fullScreen: Boolean,
+    statusBar: Boolean,
+) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
-    DisposableEffect(activity, view, fullScreen) {
-        val insets = WindowCompat.getInsetsController(activity.window, view)
-        if (fullScreen) {
-            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            insets.hide(WindowInsetsCompat.Type.systemBars())
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsState()
+    val hidden =
+        when {
+            fullScreen -> WindowInsetsCompat.Type.systemBars()
+            statusBar && lifecycle.isAtLeast(Lifecycle.State.RESUMED) -> WindowInsetsCompat.Type.statusBars()
+            else -> 0
         }
-        onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
+    val bars = remember(activity, view) { HiddenBars(WindowCompat.getInsetsController(activity.window, view)) }
+    LaunchedEffect(bars, hidden) { bars.hide(hidden) }
+    DisposableEffect(bars) { onDispose { bars.hide(0) } }
+}
+
+/** Which of the system's bars are hidden, so that going from some to others leaves alone what both have. */
+private class HiddenBars(
+    private val insets: WindowInsetsControllerCompat,
+) {
+    private var hidden = 0
+
+    fun hide(types: Int) {
+        val back = hidden and types.inv()
+        val gone = types and hidden.inv()
+        hidden = types
+        if (back != 0) insets.show(back)
+        if (gone != 0) {
+            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insets.hide(gone)
+        }
     }
 }
 

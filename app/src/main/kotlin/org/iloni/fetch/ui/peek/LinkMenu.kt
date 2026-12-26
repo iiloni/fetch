@@ -1,17 +1,11 @@
 package org.iloni.fetch.ui.peek
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
-import android.os.PersistableBundle
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -52,10 +46,12 @@ import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.browser.MenuRow
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.copyText
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.settings.SegmentedControl
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.roundToInt
 
 /**
@@ -117,7 +113,7 @@ internal fun LinkMenu(
     var chosen by remember(shown) { mutableStateOf(if (link != null) Held.Link else Held.Image) }
     val open = popover.isOpen
     BackPreviewSurface(back, open)
-    val insets = WindowInsets.safeDrawing
+    val insets = WindowInsets.steadyDrawing
     val title =
         stringResource(
             when {
@@ -319,21 +315,7 @@ internal fun copyLink(
     context: Context,
     url: String,
     isPrivate: Boolean,
-) {
-    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
-    val clip = ClipData.newPlainText(context.getString(R.string.link_clip_label), url)
-    if (isPrivate) {
-        clip.description.extras = PersistableBundle().apply { putBoolean(EXTRA_IS_SENSITIVE, true) }
-    }
-    clipboard.setPrimaryClip(clip)
-    // From Android 13 on, the system says so itself.
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        Toast.makeText(context, R.string.link_copied, Toast.LENGTH_SHORT).show()
-    }
-}
-
-/** `ClipDescription.EXTRA_IS_SENSITIVE`, which keyboards know on earlier versions too. */
-private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+) = copyText(context, url, label = R.string.link_clip_label, done = R.string.link_copied, isPrivate = isPrivate)
 
 private val MENU_WIDTH = 280.dp
 private val FINGER_CLEARANCE = 24.dp
