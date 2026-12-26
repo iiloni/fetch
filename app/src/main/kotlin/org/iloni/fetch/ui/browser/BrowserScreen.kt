@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -846,6 +848,24 @@ fun BrowserScreen(
             tabSelection.end()
             switcherPull.drop()
             switcherVisit++
+        }
+    }
+    // Never over anything else the user has open by then.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val isCovered by rememberUpdatedState(covered)
+    LaunchedEffect(controller, lifecycle) {
+        controller.windowCalls.collect { call ->
+            val pageInFront =
+                !editing && !finding && !menuOpen && !switcherOpen && !switcherPull.isHeld && !isCovered &&
+                    (librarySheet == null || sheetParked) &&
+                    editedGroup == null && !selectionMenuOpen &&
+                    controller.linkMenu.value == null && controller.peek.value == null &&
+                    controller.pendingAppLink.value == null &&
+                    controller.session.value.let {
+                        it?.prompt?.value == null && it?.permissionRequest?.value == null
+                    } &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (pageInFront) controller.showCalledWindow(call)
         }
     }
     LaunchedEffect(downloads) {
