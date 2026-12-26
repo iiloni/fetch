@@ -12,10 +12,13 @@ import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.engine.EngineSession
+import org.iloni.fetch.core.engine.KeyboardProbe
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.abs
 
 /** A probe, not a test yet: every case fails with what it saw. */
 @RunWith(AndroidJUnit4::class)
@@ -29,58 +32,158 @@ class KeyboardTest {
     val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
 
     @Test
-    fun firstPageFieldAtItsFoot() = probing { alone(foot = true) }
+    fun first0() = probing(0) { alone(foot = true) }
 
     @Test
-    fun firstPageFieldFurtherUp() = probing { alone(foot = false) }
+    fun first1() = probing(1) { alone(foot = true) }
 
     @Test
-    fun firstPageThatResizes() = probing { alone(foot = true, widget = "resizes-content") }
+    fun first2() = probing(2) { alone(foot = true) }
 
     @Test
-    fun secondTab() =
-        probing {
-            fetch.open(site.page("/first", "First", "First"))
+    fun mid0() = probing(0) { alone(foot = false) }
+
+    @Test
+    fun mid1() = probing(1) { alone(foot = false) }
+
+    @Test
+    fun mid2() = probing(2) { alone(foot = false) }
+
+    @Test
+    fun firstResizes0() = probing(0) { alone(foot = true, widget = "resizes-content") }
+
+    @Test
+    fun firstResizes1() = probing(1) { alone(foot = true, widget = "resizes-content") }
+
+    @Test
+    fun firstResizes2() = probing(2) { alone(foot = true, widget = "resizes-content") }
+
+    @Test
+    fun second0() =
+        probing(0) {
+            other()
             alone(foot = true)
         }
 
     @Test
-    fun secondTabThatResizes() =
-        probing {
-            fetch.open(site.page("/first", "First", "First"))
+    fun second1() =
+        probing(1) {
+            other()
+            alone(foot = true)
+        }
+
+    @Test
+    fun second2() =
+        probing(2) {
+            other()
+            alone(foot = true)
+        }
+
+    @Test
+    fun secondResizes0() =
+        probing(0) {
+            other()
             alone(foot = true, widget = "resizes-content")
         }
 
     @Test
-    fun afterAnotherTabHasLeft() =
-        probing {
-            val url = page("/", foot = true)
-            fetch.open(url)
-            fetch.open(site.page("/other", "Other", "Other"))
-            val other = checkNotNull(browser.tabs.value.activeTabId)
-            onMain { browser.closeTab(other) }
-            fetch.awaitPage(url)
-            type("/", fetch.session)
+    fun secondResizes1() =
+        probing(1) {
+            other()
+            alone(foot = true, widget = "resizes-content")
         }
 
     @Test
-    fun leftPane() = probing { split(field = SplitSide.Left) }
-
-    @Test
-    fun rightPane() = probing { split(field = SplitSide.Right) }
-
-    @Test
-    fun preview() =
-        probing {
-            page("/form", foot = true)
-            fetch.open(site.page("/", "First", LINK))
-            fetch.previewLinks(site, LinkPreviewMode.AllLinks)
-            fetch.tapPage(0.5f, 0.3f)
-            fetch.awaitShown(fetch.described(R.string.peek_close))
-            val session = checkNotNull(browser.peek.value).session
-            fetch.await("the preview is there") { session.state.value.title == "/form" }
-            type("/form", session)
+    fun secondResizes2() =
+        probing(2) {
+            other()
+            alone(foot = true, widget = "resizes-content")
         }
+
+    @Test
+    fun afterOther0() = probing(0) { afterOther() }
+
+    @Test
+    fun afterOther1() = probing(1) { afterOther() }
+
+    @Test
+    fun afterOther2() = probing(2) { afterOther() }
+
+    @Test
+    fun leftPane0() = probing(0) { split(field = SplitSide.Left) }
+
+    @Test
+    fun leftPane1() = probing(1) { split(field = SplitSide.Left) }
+
+    @Test
+    fun leftPane2() = probing(2) { split(field = SplitSide.Left) }
+
+    @Test
+    fun rightPane0() = probing(0) { split(field = SplitSide.Right) }
+
+    @Test
+    fun rightPane1() = probing(1) { split(field = SplitSide.Right) }
+
+    @Test
+    fun rightPane2() = probing(2) { split(field = SplitSide.Right) }
+
+    @Test
+    fun preview0() = probing(0) { preview() }
+
+    @Test
+    fun preview1() = probing(1) { preview() }
+
+    @Test
+    fun preview2() = probing(2) { preview() }
+
+    @Test
+    fun find0() = probing(0) { find() }
+
+    @Test
+    fun find1() = probing(1) { find() }
+
+    @Test
+    fun find2() = probing(2) { find() }
+
+    private fun other() = fetch.open(site.page("/first", "First", "First"))
+
+    private fun afterOther() {
+        val url = page("/", foot = true)
+        fetch.open(url)
+        fetch.open(site.page("/other", "Other", "Other"))
+        val other = checkNotNull(browser.tabs.value.activeTabId)
+        onMain { browser.closeTab(other) }
+        fetch.awaitPage(url)
+        type("/", fetch.session)
+    }
+
+    private fun preview() {
+        page("/form", foot = true)
+        fetch.open(site.page("/", "First", LINK))
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        val session = checkNotNull(browser.peek.value).session
+        fetch.await("the preview is there") { session.state.value.title == "/form" }
+        type("/form", session)
+    }
+
+    /** What is found is at the foot of the page's view, where the keyboard for the search comes. */
+    private fun find() {
+        fetch.open(page("/", foot = false))
+        dismissBanner()
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.described(R.string.menu_find))
+        fetch.type(fetch.described(R.string.find_field), "needle")
+        watch("/", fetch.session, null)
+    }
+
+    private fun dismissBanner() {
+        val close = fetch.described(R.string.adblock_dismiss)
+        runCatching { fetch.await("the banner is there", 5_000) { fetch.shows(close) } }
+        if (fetch.shows(close)) fetch.tap(close)
+        SystemClock.sleep(1_000)
+    }
 
     private fun alone(
         foot: Boolean,
@@ -92,6 +195,7 @@ class KeyboardTest {
 
     private fun split(field: SplitSide) {
         fetch.open(page("/left", foot = true))
+        dismissBanner()
         val left = checkNotNull(browser.tabs.value.activeTabId)
         fetch.open(page("/right", foot = true))
         fetch.resizeDisplay(width = 1840, height = 2208, density = 420)
@@ -113,15 +217,33 @@ class KeyboardTest {
         session: EngineSession?,
         side: SplitSide? = null,
     ) {
-        SystemClock.sleep(2_000)
-        note("setting: ${fetch.shell("settings get secure show_ime_with_hard_keyboard").trim()}")
+        if (browser.peek.value == null) dismissBanner()
+        SystemClock.sleep(1_500)
         note("before: ${state(path)}")
         val field = checkNotNull(find(side)) { "No field in sight" }
         note("field at $field of ${fetch.width}x${fetch.height}")
         fetch.tapPage(field.exactCenterX() / fetch.width, field.exactCenterY() / fetch.height)
-        repeat(8) {
-            SystemClock.sleep(500)
-            note("$it: keyboard ${keyboard()}, field ${find(side)}, heard ${heard(session)}, ${state(path)}")
+        watch(path, session, side)
+        val from = SystemClock.uptimeMillis()
+        fetch.goBack()
+        film("closing", from, 1_500)
+        SystemClock.sleep(1_000)
+        note("closed: keyboard ${keyboard()}, field ${find(side)}, heard ${heard(session)}, ${state(path)}")
+    }
+
+    private fun watch(
+        path: String,
+        session: EngineSession?,
+        side: SplitSide?,
+    ) {
+        film("opening", SystemClock.uptimeMillis(), 2_500)
+        repeat(3) {
+            SystemClock.sleep(700)
+            note(
+                "$it: keyboard ${keyboard()}, field ${find(
+                    side,
+                )}, bar ${find(side, CYAN)}, heard ${heard(session)}, ${state(path)}",
+            )
         }
         note(
             fetch
@@ -133,11 +255,37 @@ class KeyboardTest {
         )
     }
 
-    private fun probing(probe: () -> Unit) {
+    /** Small pictures of the screen, as fast as they come. */
+    private fun film(
+        name: String,
+        from: Long,
+        durationMs: Long,
+    ) {
+        val directory =
+            checkNotNull(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir("e2e"))
+        directory.mkdirs()
+        while (SystemClock.uptimeMillis() < from + durationMs) {
+            val at = SystemClock.uptimeMillis() - from
+            val shot = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+            val small = Bitmap.createScaledBitmap(shot, shot.width / 4, shot.height / 4, true)
+            File(directory, "$name-%05d.jpg".format(at)).outputStream().use {
+                small.compress(Bitmap.CompressFormat.JPEG, 80, it)
+            }
+        }
+    }
+
+    private fun probing(
+        mode: Int,
+        probe: () -> Unit,
+    ) {
+        KeyboardProbe.mode = mode
+        fetch.shell("settings put secure show_ime_with_hard_keyboard 1")
         try {
             probe()
         } catch (e: Throwable) {
             note("ended by $e")
+        } finally {
+            fetch.shell("settings put secure show_ime_with_hard_keyboard 0")
         }
         throw AssertionError(report.toString())
     }
@@ -178,7 +326,10 @@ class KeyboardTest {
                 .get(gecko)
         }.getOrElse { it.toString() }
 
-    private fun find(side: SplitSide?): Rect? {
+    private fun find(
+        side: SplitSide?,
+        color: Int = MAGENTA,
+    ): Rect? {
         val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
         val columns =
             when (side) {
@@ -192,7 +343,11 @@ class KeyboardTest {
         for (y in 0 until screen.height step 2) {
             for (x in columns step 2) {
                 val pixel = pixels[y * screen.width + x]
-                if (Color.red(pixel) > 200 && Color.blue(pixel) > 200 && Color.green(pixel) < 60) {
+                if (abs(
+                        Color.red(pixel) - Color.red(color),
+                    ) < 50 && abs(Color.green(pixel) - Color.green(color)) < 50 &&
+                    abs(Color.blue(pixel) - Color.blue(color)) < 50
+                ) {
                     found = (found ?: Rect(x, y, x + 1, y + 1)).apply { union(x, y) }
                 }
             }
@@ -207,8 +362,9 @@ class KeyboardTest {
         foot: Boolean,
         widget: String? = null,
     ): String {
-        val after = if (foot) "" else "<div style='height: 1500px'></div>"
-        val scroll = if (foot) "1e6" else "2000 + field.offsetHeight + 60 - innerHeight"
+        val after =
+            "<div style='height: 220px'>Under the needle</div>" + if (foot) "" else "<div style='height: 1500px'></div>"
+        val scroll = if (foot) "1e6" else "2000 + field.offsetHeight + 220 - innerHeight"
         val html =
             """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -219,7 +375,9 @@ class KeyboardTest {
               border-radius: 0; background: #F0F; color: #F0F; caret-color: #F0F; font-size: 20px; outline: 0 }
               #bar { position: fixed; bottom: 0; left: 0; width: 100%; height: 40px; background: #0FF; z-index: -1 }
               #dvh { position: absolute; top: 0; width: 1px; height: 100dvh; visibility: hidden }</style></head>
-            <body><div style="height: 2000px"></div><input id="field">$after<div id="bar"></div><div id="dvh"></div><script>
+            <body><div style="height: 2000px; white-space: pre; overflow: hidden">${(1..120).joinToString(
+                "\n",
+            ) { "Line $it of the page" }}</div><input id="field">$after<div id="bar"></div><div id="dvh"></div><script>
             const field = document.getElementById('field');
             const say = () => {
               const v = visualViewport, r = field.getBoundingClientRect();
@@ -228,10 +386,11 @@ class KeyboardTest {
                 'visual', v.width | 0, v.height | 0, 'x' + v.scale, 'offset', v.offsetTop | 0, 'scroll', scrollY | 0,
                 'dvh', document.getElementById('dvh').offsetHeight,
                 'bar', document.getElementById('bar').getBoundingClientRect().bottom | 0,
-                'field', r.top | 0, r.bottom | 0, 'focus', document.activeElement === field, 'resizes', resizes].join(' ') });
+                'field', r.top | 0, r.bottom | 0, 'focus', document.activeElement === field, 'resizes', resizes, 'heights', [...heights].join()].join(' ') });
             };
-            let resizes = 0;
+            let resizes = 0; const heights = new Set();
             visualViewport.addEventListener('resize', () => resizes++);
+            addEventListener('resize', () => heights.add(innerHeight + '/' + document.documentElement.clientHeight));
             setTimeout(() => { scrollTo(0, $scroll); document.title = '$path'; say(); setInterval(say, 200) }, 500);
             </script></body></html>
             """.trimIndent()
@@ -241,6 +400,8 @@ class KeyboardTest {
     }
 
     private companion object {
+        const val MAGENTA = 0xFFFF00FF.toInt()
+        const val CYAN = 0xFF00FFFF.toInt()
         const val LINK = "<a style='position: fixed; inset: 0; height: 60%; background: #DDD' href='/form'>Form</a>"
     }
 }

@@ -11,6 +11,9 @@ import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
 import androidx.annotation.OptIn
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import org.iloni.fetch.core.engine.KeyboardProbe
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.core.engine.pageSideColor
@@ -20,6 +23,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 import kotlin.math.abs
+import androidx.core.view.OnApplyWindowInsetsListener as KeyboardListener
 
 /**
  * The [GeckoView] Fetch shows pages in. On top of GeckoView it switches the render backend
@@ -84,6 +88,21 @@ internal class FetchGeckoView(
     private var texture: TextureView? = null
     private var textureSurface: TextureSurface? = null
 
+    /** GeckoView's own listener for the keyboard, kept from the window's root view ([addWindowInsetsListener]). */
+    private var keyboardListener: KeyboardListener? = null
+
+    /**
+     * How many pixels of its own height the page has given up to the keyboard: the view is that much shorter than
+     * without one. The engine adds them again to lay the page out, unless the page asks to be resized
+     * (`interactive-widget`), and scrolls the field being typed in into what is left.
+     */
+    var keyboardHeight = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            tellKeyboardHeight()
+        }
+
     init {
         importantForAutofill = IMPORTANT_FOR_AUTOFILL_YES
         // GeckoView's default, stated so a future change cannot silently drop autofill.
@@ -127,6 +146,29 @@ internal class FetchGeckoView(
             onLost = { onSurfaceLost?.invoke() },
             onGrowing = ::clearToPageColor,
         ).also { texture.surfaceTextureListener = it }
+    }
+
+    /**
+     * GeckoView would hear of the keyboard from the window's root view, which has room for one listener: the last view
+     * attached takes it from the others, and any that is detached takes it from whoever has it. So its listener stays
+     * here, and hears of [keyboardHeight] instead. Called as the view is attached, whatever its session heard before.
+     */
+    override fun addWindowInsetsListener(
+        key: String,
+        listener: KeyboardListener?,
+    ) {
+        if (KeyboardProbe.mode == 0) return super.addWindowInsetsListener(key, listener)
+        keyboardListener = listener
+        tellKeyboardHeight()
+    }
+
+    private fun tellKeyboardHeight() {
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
+                .build()
+        keyboardListener?.onApplyWindowInsets(this, insets)
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {

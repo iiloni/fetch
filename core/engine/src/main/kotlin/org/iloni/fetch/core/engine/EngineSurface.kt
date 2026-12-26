@@ -21,6 +21,10 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  * scroll up, then lifting (`released`) or being cancelled. What a pull does is up to the caller. A
  * pull [onPull] answers true to has the gesture to itself, and the page is told no more of it.
  *
+ * [keyboard] is how many pixels of its own height the page has given up to the keyboard. The caller makes this as much
+ * shorter, once as the keyboard comes and once as it goes rather than with every frame, since a page is laid out anew
+ * each time. The page then keeps its layout and has the field being typed in above the keyboard.
+ *
  * A session without a native view (a test double) shows an empty box.
  */
 @Composable
@@ -30,9 +34,10 @@ fun EngineSurface(
     backend: RenderBackend = RenderBackend.Default,
     onPull: (PagePull) -> Boolean = { false },
     onPullEnd: (released: Boolean) -> Unit = {},
+    keyboard: Int = 0,
 ) {
     when (session) {
-        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, modifier)
+        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, keyboard, modifier)
         else -> Box(modifier.testTag(ENGINE_SURFACE_TAG))
     }
 }
@@ -46,6 +51,7 @@ private fun GeckoEngineSurface(
     backend: RenderBackend,
     onPull: (PagePull) -> Boolean,
     onPullEnd: (Boolean) -> Unit,
+    keyboard: Int,
     modifier: Modifier = Modifier,
 ) {
     val currentOnPull by rememberUpdatedState(onPull)
@@ -82,7 +88,10 @@ private fun GeckoEngineSurface(
                 view.onSurfaceLost = null
                 session.detach(view)
             },
-            update = { view -> if (view.useBackend(backend)) session.onSurfaceReplaced() },
+            update = { view ->
+                view.keyboardHeight = keyboard
+                if (view.useBackend(backend)) session.onSurfaceReplaced()
+            },
         )
     }
 }
