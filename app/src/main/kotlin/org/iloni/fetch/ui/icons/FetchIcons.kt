@@ -306,6 +306,17 @@ object FetchIcons {
         }
     }
 
+    /** A prompt and its cursor: the dev console. */
+    val Terminal: ImageVector by lazy {
+        icon("Terminal") {
+            moveTo(4.5f, 6.5f)
+            lineTo(10f, 12f)
+            lineTo(4.5f, 17.5f)
+            moveTo(12.5f, 17.5f)
+            lineTo(19.5f, 17.5f)
+        }
+    }
+
     /** A globe with its equator and a meridian: a website. */
     val Site: ImageVector by lazy {
         icon("Site") {

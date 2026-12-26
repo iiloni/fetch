@@ -155,6 +155,8 @@ class SettingsActions(
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
+    val onDeveloperMode: (Boolean) -> Unit = {},
+    val onDevConsole: (Boolean) -> Unit = {},
 )
 
 /**
@@ -650,6 +652,9 @@ internal const val SETTINGS_CHANNEL_TAG = "settings_channel"
 internal const val SETTINGS_ENGINE_TAG = "settings_engine"
 internal const val SETTINGS_LICENSE_TAG = "settings_license"
 internal const val SETTINGS_SOURCE_TAG = "settings_source"
+internal const val SETTINGS_DEVELOPER_MODE_TAG = "settings_developer_mode"
+internal const val SETTINGS_DEVELOPER_TAG = "settings_developer"
+internal const val SETTINGS_DEV_CONSOLE_TAG = "settings_dev_console"
 internal const val SETTINGS_UPDATES_TAG = "settings_updates"
 
 internal fun settingsPageTag(page: SettingsPage) = "settings_page_${page.name}"
