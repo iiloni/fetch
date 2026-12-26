@@ -77,6 +77,10 @@ data class BrowserSettings(
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
+    /** Whether Fetch's tools for developers can be used. Each has a switch of its own, which this leaves as it is. */
+    val developerMode: Boolean = false,
+    /** The dev console's own switch, which counts only in [developerMode]: ask [isDevConsoleOn]. */
+    val devConsoleEnabled: Boolean = false,
     val expandedBarStyle: ExpandedBarStyle = ExpandedBarStyle.OneRow,
     val compactBarStyle: CompactBarStyle = CompactBarStyle.OneRow,
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
@@ -88,6 +92,8 @@ data class BrowserSettings(
     val barPosition: BarPosition get() = BarPosition.Bottom
 
     val searchEngine: SearchEngine get() = SearchEngines.byId(searchEngineId)
+
+    val isDevConsoleOn: Boolean get() = developerMode && devConsoleEnabled
 }
 
 interface SettingsRepository {
@@ -117,6 +123,10 @@ interface SettingsRepository {
     suspend fun setLinkPreviews(mode: LinkPreviewMode)
 
     suspend fun setPreviewExpansion(expansion: PreviewExpansion)
+
+    suspend fun setDeveloperMode(enabled: Boolean)
+
+    suspend fun setDevConsoleEnabled(enabled: Boolean)
 
     suspend fun setExpandedBarStyle(style: ExpandedBarStyle)
 
@@ -157,6 +167,8 @@ internal class DataStoreSettingsRepository(
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
+                    developerMode = prefs[DEVELOPER_MODE] ?: defaults.developerMode,
+                    devConsoleEnabled = prefs[DEV_CONSOLE] ?: defaults.devConsoleEnabled,
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
                     compactBarStyle = prefs[COMPACT_BAR_STYLE].toEnum(defaults.compactBarStyle),
                     customBarButtons =
@@ -214,6 +226,14 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         store.edit { it[PREVIEW_EXPANSION] = expansion.name }
+    }
+
+    override suspend fun setDeveloperMode(enabled: Boolean) {
+        store.edit { it[DEVELOPER_MODE] = enabled }
+    }
+
+    override suspend fun setDevConsoleEnabled(enabled: Boolean) {
+        store.edit { it[DEV_CONSOLE] = enabled }
     }
 
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
@@ -279,6 +299,8 @@ internal class DataStoreSettingsRepository(
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
+        val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
+        val DEV_CONSOLE = booleanPreferencesKey("dev_console")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
         val COMPACT_BAR_STYLE = stringPreferencesKey("compact_bar_style")
         val SIDE_SWIPE = stringPreferencesKey("gesture_side_swipe")

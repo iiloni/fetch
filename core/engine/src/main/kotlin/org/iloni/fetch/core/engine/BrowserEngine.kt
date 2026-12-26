@@ -63,6 +63,9 @@ interface BrowserEngine {
      */
     fun setLinkPreviews(previews: LinkPreviews)
 
+    /** What a session's page logs and asks the network for, for the dev console. Off until it is enabled. */
+    val devConsole: DevConsoleBridge
+
     /** What sites may do, as the engine remembers it, for Fetch's site settings. */
     val sitePermissions: SitePermissions
 

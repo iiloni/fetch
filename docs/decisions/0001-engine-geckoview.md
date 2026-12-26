@@ -124,6 +124,28 @@ site's `SameSite=Strict` cookies. So it loads with a referrer that is no website
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
+**The dev console reads pages through a built-in extension.** GeckoView tells an app nothing of what a page logs or requests, and offers
+two ways to it. One is remote debugging, Gecko's own DevTools server (`remoteDebuggingEnabled`), which knows everything. But it is a switch for the
+whole engine, private tabs included. It opens a socket on the device that a desktop Firefox can then use for as long as it is on, and speaks a protocol
+that is made for that Firefox and changes with it, for which Fetch would need a client. So it stays off. The other is a fifth
+extension (`assets/extensions/devconsole`), which is what Fetch does. Remote debugging would add breakpoints, the style inspector and what happened before the
+console was opened, and Fetch goes without those.
+
+The extension can see every page and change its scripts' console, so it is installed only while the setting is on, and looks at one tab, while the console is
+open. What GeckoView 162 does decided the rest:
+
+- **It is Manifest V3**, as only there an extension can run a string as the page's own script whatever the page's policy (`userScripts.execute`). An
+  extension may only ask for that permission later on, so Fetch grants it after installing. V3 ends an idle background page, but not one with a port to the app open.
+- **Which tab a session has** is told to neither side. The extension asks to update every tab, changing nothing, and only the attached session's
+  delegate allows it. No page has to be asked, so none can claim to be another.
+- **The page's console functions become Proxies made in the page's own world**, with the extension's function as their trap. Pages keep such functions for good, and a function of
+  an extension that is gone throws. Taking the trap out leaves a Proxy that does what the original did.
+- **Values are pictured, not copied**, and no getter or trap is run for it, so a page is not told that it is looked at. It can still find out: a wrapped `console.log` prints without its name.
+- **Response bodies are read with `filterResponseData`**, attached only once a response's headers say that it is text. The page gets each piece first. The text stays in the extension's process
+  until a request is opened.
+- **A content script cannot be registered for one tab.** While the console is open, a document that opens in another tab starts the script too, is told to stop, and has its console back with nothing told.
+- **An ad blocker's block looks like a request the page gave up**, as the engine reports both alike. Tracking Protection's has an error of its own.
+
 **A page's link never loads as the user's own.** A load Fetch asks for with no referrer counts as the user's: the site
 gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one of two ways:
 

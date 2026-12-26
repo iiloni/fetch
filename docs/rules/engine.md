@@ -21,8 +21,12 @@ paths:
 
 ## Built-in extensions
 
-- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all four in
-  `assets/extensions`: `favicons`, `darkpages`, `sitedata` and `linkpreviews`.
+- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all five in
+  `assets/extensions`: `favicons`, `darkpages`, `sitedata`, `linkpreviews` and `devconsole`.
+- What a page can keep a reference to, such as a wrapped `console.log`, must go on working once the extension is gone: a function
+  exported from a content script throws then.
+- Never log, store or act on what the dev console is told: it is the page's word, with cookies and sign-in headers in it. Only
+  what the user typed goes to `DevConsoleBridge.evaluate`.
 - Files in `assets/extensions/darkpages/darkreader` are Dark Reader's, unmodified and pinned by hash in `scripts/tests/test_dark_pages.py`. That engine replaces
   `runtime.sendMessage` for content scripts; use `bridge.js`'s copies beside it.
 - Never commit or package uBlock Origin's code or lists, in tests either (ADR 0004).
