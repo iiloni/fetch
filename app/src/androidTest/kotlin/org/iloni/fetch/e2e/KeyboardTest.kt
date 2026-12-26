@@ -81,6 +81,7 @@ class KeyboardTest {
 
         page("/form")
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        fieldAtRest()
         fetch.tapPage(0.5f, 0.1f)
         fetch.awaitShown(fetch.described(R.string.peek_close))
         fetch.tap(fetch.described(R.string.peek_close))
@@ -179,13 +180,8 @@ class KeyboardTest {
         }
     }
 
-    /** Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. */
-    private fun typeIn(
-        path: String,
-        side: SplitSide? = null,
-        top: Float = 0.1f,
-    ): Map<String, String> {
-        // For a while, as a page that is still being laid out anew, for a pane say, misses the tap.
+    /** Where the field is, once it has been there for a while: a page still being laid out or shown anew misses a tap. */
+    private fun fieldAtRest(side: SplitSide? = null): Rect {
         var field: Rect? = null
         var since = 0L
         fetch.await("the field is drawn, and at rest") {
@@ -194,7 +190,16 @@ class KeyboardTest {
             field = at
             at != null && SystemClock.uptimeMillis() - since > 1_000
         }
-        val at = checkNotNull(field)
+        return checkNotNull(field)
+    }
+
+    /** Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. */
+    private fun typeIn(
+        path: String,
+        side: SplitSide? = null,
+        top: Float = 0.1f,
+    ): Map<String, String> {
+        val at = fieldAtRest(side)
         val before = layout(path)
         fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
         telling(path, side) { fetch.await("the keyboard is up after a tap on $at", 15_000) { keyboardHeight() > 0 } }
@@ -370,14 +375,7 @@ class KeyboardTest {
             <div style="height: ${foot}px">The end</div><div id="bar"></div><script>
             const field = document.getElementById('field');
             let resizes = 0;
-            let height = visualViewport.height;
-            visualViewport.addEventListener('resize', () => {
-              resizes++;
-              // Without the keyboard it goes back to its foot, for the next time.
-              // The bar leaves the page room too, as it hides before the keyboard is up: that is no reason to scroll.
-              if (height < 620 && visualViewport.height > 620) setTimeout(() => { $scrolls }, 100);
-              height = visualViewport.height;
-            });
+            visualViewport.addEventListener('resize', () => { resizes++ });
             const say = () => fetch('$path-layout', { method: 'POST', body: [
               'client=' + document.documentElement.clientHeight, 'inner=' + innerHeight,
               'visual=' + Math.round(visualViewport.height), 'offset=' + Math.round(visualViewport.offsetTop),

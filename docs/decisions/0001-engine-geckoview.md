@@ -229,10 +229,13 @@ reasons that showed on the real engine (FET-161):
   already, as in a pane the user comes back to.
 
 So `FetchGeckoView` keeps GeckoView's listener to itself, by overriding the public `addWindowInsetsListener`. The app makes each page's view
-shorter by what the keyboard has of it, tells the view the same number, and the view then sends GeckoView's own message for the field once more
-(`scrollToFocusedField`). That message can only be sent from GeckoView's package, so that one function is in it: a GeckoView that changes the way there
-fails the build, and one that changes the message fails `KeyboardTest`. The page sees what it would
-in any browser: a smaller visual viewport over the same layout, or a smaller layout if it asks for one (`interactive-widget`).
+shorter by what the keyboard has of it, tells the view the same number, and the view then sends GeckoView's own message for the field
+(`scrollToFocusedField`): at once, and again with the first frame at the new height, as the engine may act on the first before it knows that
+height. The message can only be sent from GeckoView's package, so that one function is in it. A GeckoView that changes the way there
+fails the build, and one that changes the message fails `KeyboardTest`.
+
+The page sees what it would in any browser: a smaller visual viewport over the same layout, or a smaller layout if it asks for one
+(`interactive-widget`).
 
 The view changes its height once each way: when the keyboard is all the way up, and when it sets off to go. Resizing it on each frame would lay the page
 out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
