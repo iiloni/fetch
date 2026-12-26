@@ -3,6 +3,7 @@ package org.iloni.fetch.e2e
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.WindowInsets
 import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -184,19 +185,19 @@ class KeyboardTest {
         side: SplitSide? = null,
         top: Float = 0.1f,
     ): Map<String, String> {
+        // For a while, as a page that is still being laid out anew, for a pane say, misses the tap.
         var field: Rect? = null
+        var since = 0L
         fetch.await("the field is drawn, and at rest") {
-            find(MAGENTA, side).let { at ->
-                (at != null && at == field).also {
-                    field =
-                        at
-                }
-            }
+            val at = find(MAGENTA, side)
+            if (at == null || at != field) since = SystemClock.uptimeMillis()
+            field = at
+            at != null && SystemClock.uptimeMillis() - since > 1_000
         }
         val at = checkNotNull(field)
         val before = layout(path)
         fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
-        telling(path, side) { fetch.await("the keyboard is up", 15_000) { keyboardHeight() > 0 } }
+        telling(path, side) { fetch.await("the keyboard is up after a tap on $at", 15_000) { keyboardHeight() > 0 } }
         check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
         awaitRoom(path, side, top)
