@@ -134,7 +134,7 @@ internal class PeekActions(
     val onKeep: (PeekPlace) -> Unit,
     /** Which of the first two the expand button does. Held, it does the other. */
     val expansion: PreviewExpansion = PreviewExpansion.NewTab,
-    /** Whether there is room for it beside the page: only in the Expanded tier. */
+    /** Whether there is room for it in a split view with the page. */
     val canSplit: Boolean = false,
 )
 

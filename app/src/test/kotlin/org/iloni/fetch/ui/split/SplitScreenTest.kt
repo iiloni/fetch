@@ -30,7 +30,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitPair
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -149,7 +150,7 @@ class SplitScreenTest {
 
     private fun openSplit(vararg titles: String = arrayOf("One", "Two")): List<String> {
         val ids = openTabs(*titles)
-        compose.runOnIdle { controller.openInSplit(ids.first(), SplitSide.Left) }
+        compose.runOnIdle { controller.openInSplit(ids.first(), SplitSlot.First) }
         compose.waitForIdle()
         return ids
     }
@@ -160,11 +161,11 @@ class SplitScreenTest {
         val (one, two) = openTabs("One", "Two")
         drag("One", rightSide)
 
-        assertEquals(two, tabs.split?.leftId)
-        assertEquals(one, tabs.split?.rightId)
+        assertEquals(two, tabs.split?.firstId)
+        assertEquals(one, tabs.split?.secondId)
         assertEquals("the tab dropped has the focus", one, tabs.activeTabId)
-        val left = bounds(SPLIT_LEFT_TAG)
-        val right = bounds(SPLIT_RIGHT_TAG)
+        val left = bounds(SPLIT_FIRST_TAG)
+        val right = bounds(SPLIT_SECOND_TAG)
         assertTrue("$left $right", left.right < right.left)
         assertEquals(left.width, right.width, 2f)
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
@@ -205,8 +206,8 @@ class SplitScreenTest {
         val zone = bounds(SPLIT_DROP_ZONE_TAG)
         assertTrue("under the finger: $zone", zone.contains(leftSide))
         chipRoot { up() }
-        assertEquals(two, tabs.split?.leftId)
-        assertEquals(one, tabs.split?.rightId)
+        assertEquals(two, tabs.split?.firstId)
+        assertEquals(one, tabs.split?.secondId)
     }
 
     @Test
@@ -271,9 +272,9 @@ class SplitScreenTest {
         show(reducedMotion = true)
         val (one, two) = openTabs("One", "Two")
         drag("One", rightSide)
-        assertEquals(one, tabs.split?.rightId)
-        assertEquals(two, tabs.split?.leftId)
-        assertTrue(bounds(SPLIT_LEFT_TAG).right < bounds(SPLIT_RIGHT_TAG).left)
+        assertEquals(one, tabs.split?.secondId)
+        assertEquals(two, tabs.split?.firstId)
+        assertTrue(bounds(SPLIT_FIRST_TAG).right < bounds(SPLIT_SECOND_TAG).left)
     }
 
     @Test
@@ -282,7 +283,7 @@ class SplitScreenTest {
         openTabs("Open")
         val (one, two) = openTabs("Secret", "Hidden", isPrivate = true)
         drag("Secret", rightSide)
-        assertEquals(setOf(one, two), setOf(tabs.privateSplit?.leftId, tabs.privateSplit?.rightId))
+        assertEquals(setOf(one, two), setOf(tabs.privateSplit?.firstId, tabs.privateSplit?.secondId))
         assertNull(tabs.normalSplit)
     }
 
@@ -291,7 +292,7 @@ class SplitScreenTest {
         show()
         val (one, two) = openSplit()
         assertEquals(one, tabs.activeTabId)
-        compose.onNodeWithTag(SPLIT_RIGHT_TAG, useUnmergedTree = true).performTouchInput { click(center) }
+        compose.onNodeWithTag(SPLIT_SECOND_TAG, useUnmergedTree = true).performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(two, tabs.activeTabId)
         chip("Two").assertIsSelected()
@@ -303,12 +304,12 @@ class SplitScreenTest {
     fun theDividerResizesBothPanes() {
         show()
         openSplit()
-        val before = bounds(SPLIT_LEFT_TAG)
+        val before = bounds(SPLIT_FIRST_TAG)
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performTouchInput { swipeBy(root.width * 0.15f) }
         compose.waitForIdle()
         assertTrue("${tabs.split}", tabs.split!!.ratio in 0.6f..0.68f)
-        assertTrue(bounds(SPLIT_LEFT_TAG).width > before.width + 100)
-        assertTrue(bounds(SPLIT_LEFT_TAG).right < bounds(SPLIT_RIGHT_TAG).left)
+        assertTrue(bounds(SPLIT_FIRST_TAG).width > before.width + 100)
+        assertTrue(bounds(SPLIT_FIRST_TAG).right < bounds(SPLIT_SECOND_TAG).left)
     }
 
     @Test
@@ -329,7 +330,7 @@ class SplitScreenTest {
 
     private fun assertHalves() {
         assertEquals(0.5f, tabs.split!!.ratio)
-        val (left, right) = bounds(SPLIT_LEFT_TAG) to bounds(SPLIT_RIGHT_TAG)
+        val (left, right) = bounds(SPLIT_FIRST_TAG) to bounds(SPLIT_SECOND_TAG)
         assertEquals("$left $right", left.width, right.width, 2f)
         // The panes report where they are laid out; the handle, where they are drawn.
         assertEquals(root.center.x, bounds(SPLIT_DIVIDER_TAG).center.x, 2f)
@@ -342,9 +343,9 @@ class SplitScreenTest {
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).performTouchInput { swipeBy(-root.width * 0.46f) }
         compose.waitForIdle()
         assertNull(tabs.split)
-        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
+        compose.runOnIdle { controller.openInSplit(one, SplitSlot.First) }
         compose.waitForIdle()
-        assertEquals(two, tabs.split?.rightId)
+        assertEquals(two, tabs.split?.secondId)
         assertHalves()
     }
 
@@ -358,12 +359,13 @@ class SplitScreenTest {
         }
         window = PHONE
         compose.waitForIdle()
-        assertFalse(exists(SPLIT_DIVIDER_TAG))
-        compose.onRoot().performTouchInput { up() }
+        compose.onRoot().performTouchInput {
+            moveBy(Offset(0f, 90f))
+            up()
+        }
         window = TABLET
         compose.waitForIdle()
-        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
-        compose.waitForIdle()
+        assertEquals(one, tabs.split?.firstId)
         assertHalves()
     }
 
@@ -380,7 +382,7 @@ class SplitScreenTest {
         show()
         openSplit()
         val handle = 6 * compose.activity.resources.displayMetrics.density
-        val gap = bounds(SPLIT_RIGHT_TAG).left - bounds(SPLIT_LEFT_TAG).right
+        val gap = bounds(SPLIT_SECOND_TAG).left - bounds(SPLIT_FIRST_TAG).right
         assertTrue("$gap", gap >= handle * 2)
     }
 
@@ -396,7 +398,7 @@ class SplitScreenTest {
             assertFalse(exists(SPLIT_MENU_TAG))
         }
         choose(SPLIT_SWAP_TAG)
-        assertEquals(two, tabs.split?.leftId)
+        assertEquals(two, tabs.split?.firstId)
         assertEquals(one, tabs.activeTabId)
 
         choose(SPLIT_EXIT_TAG)
@@ -422,7 +424,7 @@ class SplitScreenTest {
         compose.mainClock.advanceTimeBy(3_000)
         assertFalse(exists(SPLIT_TOOLTIP_TAG))
         assertTrue("still open", exists(SPLIT_MENU_TAG))
-        assertEquals("nothing was swapped", one, tabs.split?.leftId)
+        assertEquals("nothing was swapped", one, tabs.split?.firstId)
     }
 
     @Test
@@ -466,14 +468,14 @@ class SplitScreenTest {
         scroll("One", 200, 400)
         assertFalse(exists(TAB_STRIP_TAG))
 
-        touch(SPLIT_RIGHT_TAG)
+        touch(SPLIT_SECOND_TAG)
         assertEquals(two, tabs.activeTabId)
         assertFalse("the other page is at its top, but nobody scrolled there", exists(TAB_STRIP_TAG))
         scroll("Two", 5, 60, 200)
         assertFalse("scrolling down", exists(TAB_STRIP_TAG))
         scroll("Two", 100)
         assertFalse("up, with Expand only on tap", exists(TAB_STRIP_TAG))
-        touch(SPLIT_LEFT_TAG)
+        touch(SPLIT_FIRST_TAG)
         assertEquals(one, tabs.activeTabId)
         assertFalse(exists(TAB_STRIP_TAG))
         scroll("One", 0)
@@ -484,7 +486,7 @@ class SplitScreenTest {
     fun anExpandedBarStaysExpandedAsTheFocusMoves() {
         show()
         openSplit()
-        touch(SPLIT_RIGHT_TAG)
+        touch(SPLIT_SECOND_TAG)
         assertTrue(exists(TAB_STRIP_TAG))
         scroll("Two", 200)
         assertFalse(exists(TAB_STRIP_TAG))
@@ -506,19 +508,25 @@ class SplitScreenTest {
     }
 
     @Test
-    fun foldingShowsTheFocusedTabAloneWithoutReloading() {
+    fun aWindowTooSmallForTwoShowsTheFocusedTabAloneWithoutReloading() {
         show()
-        val (one, _) = openSplit()
-        window = PHONE
+        val (one, two) = openSplit()
+        window = SMALL
         compose.waitForIdle()
         assertNull(tabs.split)
         assertEquals(one, tabs.activeTabId)
         assertEquals(2, tabs.normalTabs.size)
         assertFalse(exists(SPLIT_DIVIDER_TAG))
-        assertFalse(exists(SPLIT_LEFT_TAG))
+        assertFalse(exists(SPLIT_FIRST_TAG))
         assertEquals(root.width, bounds(ENGINE_SURFACE_TAG).width, 1f)
         assertTrue(engine.sessions.none { it.isClosed && it.loadedUrls.isNotEmpty() })
         assertTrue(engine.sessions.all { it.reloads == 0 && it.desktopReloads == 0 })
+
+        window = TABLET
+        compose.waitForIdle()
+        assertEquals("the pair waited", SplitPair(one, two), tabs.split)
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
+        assertHalves()
     }
 
     @Test
@@ -538,7 +546,7 @@ class SplitScreenTest {
         compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
         compose.waitForIdle()
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
-        assertTrue(bounds(SPLIT_LEFT_TAG).width < root.width / 2)
+        assertTrue(bounds(SPLIT_FIRST_TAG).width < root.width / 2)
     }
 
     @Test
@@ -548,7 +556,7 @@ class SplitScreenTest {
         val actions = chip("One").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle { assertTrue(actions.single { it.label == "Open in split view on the right" }.action()) }
         compose.waitForIdle()
-        assertEquals(one, tabs.split?.rightId)
+        assertEquals(one, tabs.split?.secondId)
         val states = chip("Two").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         assertEquals("In split view", states)
 
@@ -558,15 +566,15 @@ class SplitScreenTest {
         assertTrue("never narrower than a pane may be", tabs.split!!.ratio >= 0.2f)
         val swap = divider.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle { swap.single { it.label == "Swap sides" }.action() }
-        assertEquals(two, tabs.split?.rightId)
+        assertEquals(two, tabs.split?.secondId)
     }
 
     @Test
-    fun theCompactTierHasNoSidesToOpenOn() {
-        window = PHONE
+    fun aWindowTooSmallForTwoHasNoSidesToOpenOn() {
+        window = SMALL
         show()
         val (one, _) = openTabs("One", "Two")
-        compose.runOnIdle { assertFalse(controller.openInSplit(one, SplitSide.Left)) }
+        compose.runOnIdle { assertFalse(controller.openInSplit(one, SplitSlot.First)) }
         assertFalse(exists(SPLIT_DIVIDER_TAG))
     }
 
@@ -588,6 +596,9 @@ class SplitScreenTest {
         const val STEPS = 12
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+
+        /** Half of a phone, in Android's own split screen. */
+        val SMALL = WindowGeometry(widthDp = 411f, heightDp = 440f)
     }
 
     @Test
@@ -596,7 +607,7 @@ class SplitScreenTest {
         val (one) = openTabs("One")
         compose.runOnIdle {
             val blank = controller.openTab()
-            controller.openInSplit(blank, SplitSide.Right)
+            controller.openInSplit(blank, SplitSlot.Second)
             controller.selectTab(one)
         }
         compose.waitForIdle()

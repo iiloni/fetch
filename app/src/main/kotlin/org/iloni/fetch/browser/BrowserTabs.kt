@@ -50,6 +50,8 @@ data class BrowserTabsState(
     /** The tabs paired in split view, one pair to a set at most. Never saved. */
     val normalSplit: SplitPair? = null,
     val privateSplit: SplitPair? = null,
+    /** The window has room for two panes. Without it a pair waits: only its focused tab is on screen. */
+    val hasRoomForTwo: Boolean = true,
     /** The groups of each set, in no particular order; every one has a tab. Private ones are never saved. */
     val normalGroups: List<TabGroup> = emptyList(),
     val privateGroups: List<TabGroup> = emptyList(),
@@ -62,21 +64,27 @@ data class BrowserTabsState(
     /** The groups of the set that is showing. */
     val groups: List<TabGroup> get() = groupsOf(isPrivate)
 
-    val activeTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
+    /** The tab on the stage, the page under the bar: the focused pane in split view. */
+    val stageTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
+
+    /** The tab that the bar and everything else acts on. For now that is always the stage's. */
+    val activeTabId: String? get() = stageTabId
 
     val activeTab: TabModel? get() = activeTabId?.let(::find)
 
     /**
-     * The split view on screen: the showing set's pair while its active tab, the focused pane, is one
-     * of the two. Another tab shows alone, and the pair is back with either of its tabs.
+     * The split view on screen: the showing set's pair while the stage's tab, the focused pane, is one
+     * of the two and there is room for both. Another tab shows alone, and the pair is back with either
+     * of its tabs.
      */
-    val split: SplitPair? get() = splitOf(isPrivate)?.takeIf { pair -> activeTabId?.let { it in pair } == true }
+    val split: SplitPair?
+        get() = splitOf(isPrivate)?.takeIf { pair -> hasRoomForTwo && stageTabId?.let { it in pair } == true }
 
-    /** The tab in the other pane, beside the active one. */
-    val pairedTab: TabModel? get() = split?.let { pair -> activeTabId?.let(pair::other) }?.let(::find)
+    /** The tab in the other pane, beside the stage's. */
+    val pairedTab: TabModel? get() = split?.let { pair -> stageTabId?.let(pair::other) }?.let(::find)
 
     /** Whether [id]'s page is on screen, in either pane. */
-    fun isOnScreen(id: String): Boolean = id == activeTabId || split?.contains(id) == true
+    fun isOnScreen(id: String): Boolean = id == stageTabId || split?.contains(id) == true
 
     fun find(id: String): TabModel? = normalTabs.firstOrNull { it.id == id } ?: privateTabs.firstOrNull { it.id == id }
 

@@ -45,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
@@ -69,6 +69,7 @@ import org.iloni.fetch.ui.browser.MENU_BOOKMARKS_TAG
 import org.iloni.fetch.ui.browser.MENU_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.WINDOW_GRIP_TAG
@@ -400,7 +401,7 @@ class DevConsoleScreenTest {
             controller.openTab("https://second.example/")
             engine.session.finishLoading()
             second = controller.tabs.value.activeTabId!!
-            controller.openInSplit(first, SplitSide.Left)
+            controller.openInSplit(first, SplitSlot.First)
         }
         compose.waitForIdle()
         toggle()
@@ -412,6 +413,29 @@ class DevConsoleScreenTest {
         assertOpen()
         assertEquals(controller.session.value, bridge.attached)
         assertEquals(engine.sessions.first(), bridge.attached)
+    }
+
+    @Test
+    fun overTwoPanesOnAPhoneTheirHandleIsAwayWhileItIsOpen() {
+        show()
+        load()
+        compose.runOnIdle {
+            val first = controller.tabs.value.activeTabId!!
+            controller.openTab("https://second.example/")
+            engine.session.finishLoading()
+            controller.openPair(first, controller.tabs.value.activeTabId!!)
+        }
+        settle()
+        val between = bounds(SPLIT_DIVIDER_TAG)
+        toggle()
+        settle()
+        assertOpen()
+        compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertDoesNotExist()
+
+        tap(DEV_CONSOLE_PARK_TAG)
+        settle()
+        assertParked()
+        assertEquals(between, bounds(SPLIT_DIVIDER_TAG))
     }
 
     @Test

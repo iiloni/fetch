@@ -9,7 +9,7 @@ product should do is in [the spec](../spec.md) and the reasons are in [the decis
 | [pages.md](pages.md) | Showing a page: covers, tab switches, sliding between tabs, the status bar, blurred edges, Site tint, pulling down |
 | [bar.md](bar.md) | The bar in all its forms, the tab strip, buttons, gestures, what goes on beside the page, suggestions, find, collapse, the menu, Back and Forward, Reopen tab |
 | [tabs.md](tabs.md) | `BrowserController`: tabs, groups, saving, reopening, pictures, suspending; the tab switcher and the new tab page |
-| [split-view.md](split-view.md) | Two tabs side by side, and dragging a tab out of the strip |
+| [split-view.md](split-view.md) | Two tabs side by side or one above the other, and dragging a tab out of the strip |
 | [links.md](links.md) | Held links and images, the link preview, where a page's link loads, links to apps |
 | [library.md](library.md) | The Bookmarks, History and Downloads sheets |
 | [downloads.md](downloads.md) | Saving files, their notifications, media controls and picture-in-picture |
