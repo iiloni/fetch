@@ -402,6 +402,7 @@ A **peek preview** shows where a link leads without leaving the page:
   previews*). Only the button expands it. The window follows the finger, a haptic tells once letting go will do something, and it springs
   back if it is let go early. Between up and sideways, a swipe parks, which loses nothing. A pull within half a second of the page scrolling
   is left to the page **(default)**.
+- Closing a preview while typing in it closes the keyboard, so the bar is back at once. Expanding it leaves the keyboard up.
 - A dismissed preview is in no tab and not in History. The site itself has been visited, though:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
 - With reduced motion it only fades.
@@ -528,6 +529,9 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 **Expand only on tap** (off by default) keeps a collapsed mini-pill small while the page scrolls
 back up: only a tap, the top of the page or the page's own request brings Browsing back. A hidden
 bar (`Hide`) has nothing to tap, so it always comes back on an upward scroll.
+
+**A page that scrolls itself**, however long after it has loaded, leaves the bar as it is until the user has first touched the page or scrolled
+it in any other way.
 
 **Collapsed by a swipe down** (see *Gestures*), the bar goes the same way and comes back the same ways. It stays collapsed on a page at
 its top, until the page is scrolled down and up again. A page at its top may have nowhere to scroll, so there a drag down on the
