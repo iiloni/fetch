@@ -21,13 +21,12 @@ enum class SideSwipe(
 enum class SwipeUp(
     override val id: String,
 ) : GestureChoice {
-    TabSwitcher("tab_switcher"),
-
     /**
      * The page follows the finger into the tab switcher. Only for a swipe up that is let go: the finger has the
      * page for as long as it is down, so there is nothing left for holding it to do ([BarGestures.swipeUpHold]).
      */
     DragToTabs("drag_to_tabs"),
+    TabSwitcher("tab_switcher"),
 
     /** A new tab in the mode showing. */
     NewTab("new_tab"),
@@ -234,9 +233,6 @@ enum class PullDown(
 
     /** Reloads it, past the cache if the pull is held. */
     Refresh("refresh"),
-
-    /** The page follows the finger into the tab switcher. */
-    TabSwitcher("tab_switcher"),
 }
 
 /**
@@ -245,7 +241,7 @@ enum class PullDown(
  */
 data class BarGestures(
     val sideSwipe: SideSwipe = SideSwipe.Tabs,
-    val swipeUp: SwipeUp = SwipeUp.TabSwitcher,
+    val swipeUp: SwipeUp = SwipeUp.DragToTabs,
     /** Swiping up and keeping the finger there. */
     val swipeUpHold: SwipeUp = SwipeUp.Off,
     val unfoldedSwipeUp: SwipeUp? = null,

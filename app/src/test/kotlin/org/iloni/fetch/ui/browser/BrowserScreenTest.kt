@@ -48,9 +48,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
@@ -615,7 +617,8 @@ class BrowserScreenTest {
 
     @Test
     fun backAndForwardRiseWithThePillAsASwipeLiftsIt() {
-        show()
+        // Dragged to the tabs, the page leaves instead.
+        show(browserSettings = BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.TabSwitcher)))
         load()
         val navAtRest = bounds(NAV_PILL_TAG)
         val pillAtRest = bounds(BAR_TAG)

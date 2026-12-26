@@ -17,9 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.core.data.settings.BarGestures
-import org.iloni.fetch.core.data.settings.BrowserSettings
-import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.PageHold
@@ -256,7 +253,6 @@ class AppArrivalScreenTest {
 
     @Test
     fun aPageOnItsWayIntoTheSwitcherIsLetGoOf() {
-        settings.current.value = BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.DragToTabs))
         show()
         compose.onNodeWithTag(BAR_TAG).performTouchInput {
             down(center)

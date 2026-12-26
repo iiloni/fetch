@@ -8,7 +8,7 @@
 # `validation` is the check that merging and releases require. It fails closed: skipped,
 # cancelled or missing results never pass, and a PR passes only with the owner's `merge on pass`
 # approval on its head. A PR that waits for approval reports `checks before approval` instead,
-# which has the result of `check`, and so does a run by hand on a branch other than main.
+# which has the result of the jobs that test it, and so does a run by hand on a branch other than main.
 # If an earlier run has passed on the same files (SOURCE, from scripts/ci-reuse.py), the jobs that
 # test them are skipped, and only then may they be. The approval is required either way.
 set -euo pipefail

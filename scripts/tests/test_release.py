@@ -292,6 +292,7 @@ def run(id, conclusion="success", status="completed", event="push", branch="main
 
 GREEN_JOBS = [
     {"name": "check", "status": "completed", "conclusion": "success"},
+    {"name": "script-tests", "status": "completed", "conclusion": "success"},
     {"name": "validation", "status": "completed", "conclusion": "success"},
 ]
 
@@ -343,7 +344,9 @@ class WaitForCiTest(unittest.TestCase):
         skipped = {"name": "check", "status": "completed", "conclusion": "skipped", "steps": []}
         gate = {**step("validation"), "steps": [step("Set up job"), step("Require the checks of run 3")]}
         tested = {**step("check"), "steps": [step(f"Test commit {'b' * 40}")]}
-        jobs = {5: [skipped, gate], 3: [tested], 6: GREEN_JOBS}
+        # The same for the other job.
+        beside = lambda jobs: [*jobs, *({**job, "name": "script-tests"} for job in jobs if job["name"] == "check")]  # noqa: E731
+        jobs = {5: beside([skipped, gate]), 3: beside([tested]), 6: GREEN_JOBS}
         self.assertEqual(self.wait([[run(5)]], jobs=jobs.get), ("https://ci/5", []))
 
         # Otherwise CI tests the commit itself, once.
@@ -365,11 +368,15 @@ class WaitForCiTest(unittest.TestCase):
             ([{**skipped, "conclusion": "failure"}, gate], [tested]),
         ):
             with self.subTest(main=main, source=source):
-                jobs = {5: main, 3: source, 6: GREEN_JOBS}
+                jobs = {5: beside(main), 3: source and beside(source), 6: GREEN_JOBS}
                 self.assertEqual(self.wait([[run(5)], [requested, run(5)]], jobs=jobs.get), ("https://ci/6", [0.0]))
+        # One of the two alone is not enough, on either side.
+        for main, source in (([skipped, gate], beside([tested])), (beside([skipped, gate]), [tested])):
+            jobs = {5: main, 3: source, 6: GREEN_JOBS}
+            self.assertEqual(self.wait([[run(5)], [requested, run(5)]], jobs=jobs.get), ("https://ci/6", [0.0]))
         # Nor may a run by hand skip anything.
         with self.assertRaisesRegex(release.ReleaseError, "https://ci/5"):
-            self.wait([[run(5, event="workflow_dispatch")]], jobs={5: [skipped, gate], 3: [tested]}.get, start=False)
+            self.wait([[run(5, event="workflow_dispatch")]], jobs={5: beside([skipped, gate]), 3: beside([tested])}.get, start=False)
 
     def test_waits_for_a_running_ci(self):
         url, started = self.wait([[run(5, status="in_progress", conclusion=None)], [run(5)]])

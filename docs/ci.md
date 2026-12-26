@@ -7,16 +7,16 @@ mean.
 
 Fetch's [CI workflow](../.github/workflows/ci.yml) runs `./scripts/dev.sh check` on every push to a pull request and to `main`, unless it
 [has passed on the same files](#the-same-content-is-checked-once): brand
-validation, launcher icon drift, the scripts' tests (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit
+validation, launcher icon drift, shellcheck, ktlint (Spotless), Android lint, every module's unit
 tests and `assembleDevDebug`. It also compiles the end-to-end tests, and downloads what only release builds need, so that `main`'s CI
-caches it for them.
+caches it for them. The scripts' tests, which `check` includes on your own machine, have [a job of their own](#the-scripts-tests).
 
 Its gate job ([`scripts/ci-validation.sh`](../scripts/ci-validation.sh)) reports the result under one of two names:
 
 | Check | When | What it means |
 | --- | --- | --- |
-| `checks before approval` | The PR has no `merge on pass` | The result of `check`. Red means that something failed |
-| `validation` | `merge on pass` is on, and on `main` | Merging needs it. It passes when `check` did and the approval still holds for the tested commit |
+| `checks before approval` | The PR has no `merge on pass` | The result of `check` and `script-tests`. Red means that something failed |
+| `validation` | `merge on pass` is on, and on `main` | Merging needs it. It passes when both did and the approval still holds for the tested commit |
 
 Removing `merge on pass` fails `validation` until the next push or approval. A documentation-only change runs the same checks
 and needs the same approval.
@@ -25,25 +25,41 @@ and needs the same approval.
 method, `validation` is required, and `main` can be neither force-pushed nor deleted. No approving review is required, and a branch need not be up
 to date. Auto-merge is off, so whoever finishes the PR merges it.
 
+### The scripts' tests
+
+The job `script-tests` runs `scripts/tests` beside `check`. [`scripts/script-tests.py`](../scripts/script-tests.py) has two groups:
+
+- **The quick ones always run.** They read much of the repository, such as the workflows, `AGENTS.md`, `docs/rules`, the built-in extensions and the end-to-end
+  tests' sources, and take seconds.
+- **The slow ones** (`SLOW`: the five files that try out `dev.sh`) read only a few scripts. A pull request that changes nothing but files in the list `UNREAD` leaves
+  them out, if `main`'s CI has passed on the commit it is merged with. Everywhere else they run, also for a path that nobody has listed and without an answer from GitHub.
+
+How the rest is kept safe:
+
+- **A wrong entry in the list is loud:** before the slow tests run, the job makes every file in it unreadable, so a test that opens one fails. Only a script
+  that carries on without a file it cannot read would hide that.
+- **The job itself is never skipped** for this, as a skipped one does not count as passed.
+- **To have them run anyway,** run the whole run again, or `./scripts/dev.sh script-tests slow` on your machine.
+
 ### The same content is checked once
 
-If `check` has already passed on exactly the files a run is about to test, it is skipped, and the gate reports what the earlier run
+If `check` and `script-tests` have already passed on exactly the files a run is about to test, they are skipped, and the gate reports what the earlier run
 found. The gate's log and summary link that run. [`scripts/ci-reuse.py`](../scripts/ci-reuse.py) decides it, in the job `gate-name`, and only for two runs:
 
-| Run | `check` is skipped if | It runs all the same if |
+| Run | Both are skipped if | It runs all the same if |
 | --- | --- | --- |
-| A pull request's, above all when `merge on pass` is added | the pull request's newest `check` passed on the same merge with `main` | `main` has moved since |
-| `main`'s, after a merge | the pull request's newest `check` passed on the files `main` now has, as the branch's own or as its merge with `main` | the last Gradle cache that a passing run wrote is over 12 hours old, or a build file (`gradle/`, `*.gradle.kts`) has changed since |
+| A pull request's, above all when `merge on pass` is added | both passed in the pull request's newest run, on the same merge with `main` | `main` has moved since |
+| `main`'s, after a merge | both passed in the pull request's newest run, on the files `main` now has, as the branch's own or as its merge with `main` | the last Gradle cache that a passing run wrote is over 12 hours old, or a build file (`gradle/`, `*.gradle.kts`) has changed since |
 
-- **The approval is still checked each time.** An earlier pass stands in for `check`, never for `merge on pass`.
-- **Whatever is unclear runs everything:** a failed, cancelled or unfinished newest `check`, a run that was run again, a fork, no answer from
+- **The approval is still checked each time.** An earlier pass stands in for these two jobs, never for `merge on pass`.
+- **Whatever is unclear runs everything:** a failed, cancelled or unfinished newest run, a run that was run again, a fork, no answer from
   GitHub, or a change to the files that decide this (`DECIDING` in the script). If a name in the workflow no longer fits, the run also has a warning.
 - **No change decides about itself:** CI runs the script as `main` had it before the change, and goes only by what GitHub recorded about
   the earlier run, never by an output or artifact of it.
 - **To have it all tested anyway,** run the whole run again (`gh run rerun <run>`), or start CI by hand (`gh workflow run ci.yml --ref main`).
 - **To turn it off,** delete the step `earlier` from `ci.yml`, and `test_a_change_does_not_decide_whether_it_is_tested`, which expects it. The rest then does nothing.
 
-So let `check` finish before you add `merge on pass`, where there is a choice: the label cancels a `check` that is still running and starts it from the beginning.
+So let both finish before you add `merge on pass`, where there is a choice: the label cancels a run that has not ended and starts it from the beginning.
 
 **The Gradle cache.** Only runs on `main` write it, and now most of them build nothing. An older cache makes pull requests build again
 what others have changed since. Renewing it more often would cost more than that. By a simulation on the runs of 22 to 26 December 2026,

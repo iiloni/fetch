@@ -213,10 +213,6 @@ capitalize() {
 static_checks() {
     python3 -I "$repo_root/branding/validation/validate.py"
     python3 -I "$repo_root/scripts/generate-launcher-icons.py" --check
-    # The scripts' own tests, including `android` and `e2e` against a fake Gradle and adb. File by
-    # file and side by side, as they mostly wait for the processes they start.
-    (cd "$repo_root/scripts/tests" && printf '%s\0' test_*.py) |
-        xargs -0 -P 4 -I{} python3 -I -m unittest discover -q -s "$repo_root/scripts/tests" -p {}
     if command -v shellcheck >/dev/null; then
         shellcheck "$repo_root"/scripts/*.sh
     else
@@ -668,11 +664,21 @@ command=${1:-help}
 
 case "$command" in
     check)
+        # On GitHub, the scripts' tests have a job of their own beside this one (ci.yml).
+        script_tests=true
+        if [[ ${1:-} == --without-script-tests ]]; then
+            script_tests=false
+            shift
+        fi
         require_toolchain
         wait_for_turn check "$@"
         static_checks
+        ! $script_tests || python3 -I "$repo_root/scripts/script-tests.py" run
         gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
             compileDevDebugAndroidTestKotlin :linkapps:assembleDebug downloadPublishedDependencies "$@"
+        ;;
+    script-tests)
+        python3 -I "$repo_root/scripts/script-tests.py" run "$@"
         ;;
     test)
         select_tests "$@"
@@ -736,7 +742,14 @@ Usage: ./scripts/dev.sh <command>
                        Android lint, every module's unit tests and the devDebug APK. Also
                        downloads what only release builds need. GitHub runs it for every push
                        to a pull request, and must pass it there. Run it here only for a
-                       failure that targeted tests do not reproduce
+                       failure that targeted tests do not reproduce. There, with
+                       --without-script-tests as the first option, the script tests have a job
+                       of their own
+  script-tests [quick | slow | name]...
+                       The scripts' own tests (scripts/tests): all of them, or only the test files
+                       with one of these in their name (script-tests commit_runs dev_e2e). slow
+                       has those that take nearly all the time, and quick the others. Needs no
+                       build and never queues
   test [module | class]... [gradle args]
                        Unit tests of every module, or only of the ones named: modules (app,
                        core/data) and test classes, by a part of their name and in whatever
