@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +72,7 @@ import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 
@@ -183,7 +183,7 @@ private fun SuggestionPanel(
 ) {
     val spacing = FetchTheme.spacing
     val title = stringResource(R.string.suggestions_title)
-    val insets = WindowInsets.safeDrawing
+    val insets = WindowInsets.steadyDrawing
     val open = popover.isOpen
     // Where this layer sits in the root, which the anchor's bounds are measured in.
     val origin = remember { mutableStateOf(Offset.Zero) }

@@ -10,14 +10,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -61,6 +61,7 @@ import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSwipeAway
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.swipeToDismiss
 import org.iloni.fetch.ui.window.ParkHandle
 import org.iloni.fetch.ui.window.ParkHandleIcon
@@ -267,12 +268,13 @@ fun LibrarySheetHost(
 }
 
 /** The room a window at the side has: under the status bar and above the browser's bar, or above the keyboard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Modifier.windowRoom(barRoom: Dp): Modifier {
     val margin = FetchTheme.spacing.pillMargin
     val gutter = FetchTheme.spacing.gutter
     return windowInsetsPadding(
-        WindowInsets.systemBars
+        WindowInsets.systemBarsIgnoringVisibility
             .union(WindowInsets.displayCutout)
             .add(WindowInsets(bottom = barRoom))
             .union(WindowInsets.ime.add(WindowInsets(bottom = margin))),
@@ -283,7 +285,7 @@ private fun Modifier.windowRoom(barRoom: Dp): Modifier {
 /** The room a sheet at the bottom has, over the bar. */
 @Composable
 private fun Modifier.sheetRoom(): Modifier =
-    windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
+    windowInsetsPadding(WindowInsets.steadyDrawing.union(WindowInsets.ime))
         .padding(horizontal = FetchTheme.spacing.sm, vertical = FetchTheme.spacing.pillMargin)
 
 /** The size of a sheet at the bottom, or, if it [wraps] its content, the most of it. */
