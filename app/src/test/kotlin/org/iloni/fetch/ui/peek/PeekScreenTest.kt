@@ -31,7 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
@@ -163,8 +163,8 @@ class PeekScreenTest {
     }
 
     @Test
-    fun inTheCompactTierThereIsNoSplitToOpenIn() {
-        window = PHONE
+    fun aWindowTooSmallForTwoHasNoSplitToOpenIn() {
+        window = SMALL
         show()
         openTabs("One")
         hold()
@@ -788,7 +788,7 @@ class PeekScreenTest {
         chooses(PreviewExpansion.CurrentTab)
         show()
         val (one, two) = openTabs("One", "Two")
-        compose.runOnIdle { controller.openInSplit(one, SplitSide.Left) }
+        compose.runOnIdle { controller.openInSplit(one, SplitSlot.First) }
         compose.waitForIdle()
         val pair = tabs.split
         assertNotNull(pair)
@@ -810,7 +810,7 @@ class PeekScreenTest {
         val session = peek()
         compose.runOnIdle { session.finishLoading(title = "Beside") }
         choose(PEEK_SPLIT_TAG)
-        assertEquals(one, tabs.split?.leftId)
+        assertEquals(one, tabs.split?.firstId)
         assertEquals(one, tabs.activeTabId)
         assertSame(session, controller.pairedSession.value)
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
@@ -846,6 +846,10 @@ class PeekScreenTest {
         compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
         assertSame(session, controller.peek.value?.session)
         assertEquals(0, session.reloads)
+        assertTrue("above each other there is room for both", exists(PEEK_SPLIT_TAG))
+        window = SMALL
+        compose.waitForIdle()
+        assertSame(session, controller.peek.value?.session)
         assertFalse(exists(PEEK_SPLIT_TAG))
     }
 
@@ -854,6 +858,9 @@ class PeekScreenTest {
         const val IMAGE = "https://img.example/cat.png"
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+
+        /** Half of a phone, in Android's own split screen. */
+        val SMALL = WindowGeometry(widthDp = 411f, heightDp = 440f)
     }
 
     @Test

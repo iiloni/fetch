@@ -59,6 +59,8 @@
     <string name="tabs_bulk_group_description">Group selected tabs</string>
     <string name="tabs_bulk_bookmark">Bookmark</string>
     <string name="tabs_bulk_bookmark_description">Bookmark selected tabs</string>
+    <string name="tabs_bulk_split">Split view</string>
+    <string name="tabs_bulk_split_description">Open selected tabs in split view</string>
     <string name="tabs_bulk_close">Close</string>
     <string name="tabs_bulk_close_description">Close selected tabs</string>
     <plurals name="tabs_bookmarked">

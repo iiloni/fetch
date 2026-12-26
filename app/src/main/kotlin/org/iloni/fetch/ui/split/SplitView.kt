@@ -16,14 +16,14 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.iloni.fetch.browser.SplitPair
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchMotion
 
 /** The page making room for a tab on its way to a side of the screen. */
 @Immutable
 internal data class SplitLean(
     /** The side the page leaves free, or the one whose pane would be replaced. */
-    val vacates: SplitSide,
+    val vacates: SplitSlot,
     /** 0 is where it was, 1 the place it would have in the split view. */
     val amount: Float,
 )
@@ -33,16 +33,20 @@ internal data class SplitLean(
  * it comes to rest in, since a web page takes some frames to lay itself out anew, and everything in
  * between, a tab dragged over it or the divider, only moves the picture of it: scaled to cover its
  * place, cut to round corners, and blurred the further its width is from the one it was laid out for.
+ * One above the other, panes stay as wide as they are, and a page is only cut off ([frame]).
  */
 @Stable
 internal class SplitView {
     var area by mutableStateOf(PaneArea(0f, 0f))
 
-    /** The left pane's share as the tabs have it: what pages are laid out for. */
+    /** How the panes lie in the window. */
+    var room by mutableStateOf(SplitRoom())
+
+    /** The first pane's share as the tabs have it: what pages are laid out for. */
     var ratio by mutableFloatStateOf(SplitPair.EVEN)
         private set
 
-    /** The left pane's share under the finger, and until the tabs have it. */
+    /** The first pane's share under the finger, and until the tabs have it. */
     private var dragged by mutableStateOf<Float?>(null)
 
     /** Whether a finger is on the divider: the panes are then right where it is. */
@@ -57,7 +61,13 @@ internal class SplitView {
 
     var lean by mutableStateOf<SplitLean?>(null)
 
+    /** The most of the area that the upper pane keeps in sight while the lower one is raised over it; null when it is not. */
+    private var raisedTo by mutableStateOf<Float?>(null)
+
     val liveRatio: Float get() = dragged ?: ratio
+
+    /** Whether the lower pane stands over the upper one, clear of the keyboard. */
+    val isRaised: Boolean get() = raisedTo.let { it != null && it < ratio }
 
     /** The tabs' ratio, on the way into composition. */
     fun follow(committed: Float) {
@@ -84,15 +94,38 @@ internal class SplitView {
         dragged = null
     }
 
+    /**
+     * The [keyboard], in pixels from the window's foot, is up for the pane [focused]. One above the other, the
+     * lower pane then rises over the upper one, which stays as it is under it, until both show half of the
+     * room above the keyboard, or [least] pixels of it. The upper pane has its field in sight as it is.
+     */
+    fun clear(
+        keyboard: Int,
+        focused: SplitSlot?,
+        least: Float,
+    ) {
+        val rises = keyboard > 0 && focused == SplitSlot.Second && room.axis == SplitAxis.Down && !isMaximized
+        val above = area.height - keyboard
+        val height = maxOf((above - area.insetTop - area.gap) / 2, least)
+        val to = if (rises) area.shareOf(above - height - area.gap / 2) else null
+        if (to != raisedTo) raisedTo = to
+    }
+
+    /** The pane on [side], where the divider is at [ratio]. */
+    private fun paneOf(
+        side: SplitSlot,
+        ratio: Float,
+    ): PanePose = PanePose.pane(side, if (side == SplitSlot.Second) minOf(ratio, raisedTo ?: ratio) else ratio)
+
     /** What the page of a pane on [side] is laid out for; null is the whole area. */
     fun restOf(
-        side: SplitSide?,
+        side: SplitSlot?,
         isActive: Boolean,
-    ): PanePose? = if (side == null || (isMaximized && isActive)) null else PanePose.pane(side, ratio)
+    ): PanePose? = if (side == null || (isMaximized && isActive)) null else paneOf(side, ratio)
 
     /** Where the page on [side] goes, or without one the page that fills the screen. */
     fun targetOf(
-        side: SplitSide?,
+        side: SplitSlot?,
         isActive: Boolean,
         isClosing: Boolean,
     ): PanePose {
@@ -114,11 +147,11 @@ internal class SplitView {
             }
 
             else -> {
-                val pane = PanePose.pane(side, liveRatio)
+                val pane = paneOf(side, liveRatio)
                 if (lean?.vacates != side) return pane
                 // About to be replaced: it draws back under the tab held over it.
-                val inset = (pane.right - pane.left) * PRESSED_INSET * lean.amount
-                pane.copy(left = pane.left + inset, right = pane.right - inset)
+                val inset = (pane.end - pane.start) * PRESSED_INSET * lean.amount
+                pane.copy(start = pane.start + inset, end = pane.end - inset)
             }
         }
     }
@@ -142,6 +175,10 @@ internal class PaneMotion(
 
     private var holds by mutableIntStateOf(0)
     private var laidOutFor: PanePose? = null
+    private var laidOutIn: SplitRoom? = null
+
+    /** The room [pose] is of. In another one, after a fold or a turn, the page is in its place at once. */
+    private var movedIn by mutableStateOf<SplitRoom?>(null)
     private var isLaidOut = false
 
     val isAtRest: Boolean get() = !pose.isRunning && pose.value == pose.targetValue
@@ -149,18 +186,26 @@ internal class PaneMotion(
     fun poseIn(
         view: SplitView,
         target: PanePose,
-    ): PanePose = if (view.isStill || view.isDividing || view.isMaximized) target else pose.value
+    ): PanePose {
+        val moved = movedIn
+        val isElsewhere = moved != null && moved != view.room
+        return if (view.isStill || view.isDividing || view.isMaximized || isElsewhere) target else pose.value
+    }
 
-    /** On the way into composition: the page is laid out for [rest] from this frame on. */
+    /** On the way into composition: the page is laid out for [rest] in [view] from this frame on. */
     fun layOut(
         rest: PanePose?,
-        still: Boolean,
+        view: SplitView,
     ) {
-        if (isLaidOut && rest != laidOutFor && !still) {
+        val room = view.room
+        // One above the other a pane keeps its width, and its page its lines: only its foot comes and goes.
+        val reflows = room.axis == SplitAxis.Across || (rest == null) != (laidOutFor == null)
+        if (isLaidOut && rest != laidOutFor && reflows && room == laidOutIn && !view.isStill) {
             haze = 1f
             holds++
         }
         laidOutFor = rest
+        laidOutIn = room
         isLaidOut = true
     }
 
@@ -175,11 +220,19 @@ internal class PaneMotion(
         val latestTarget by rememberUpdatedState(target)
         val latestOnRest by rememberUpdatedState(onRest)
         LaunchedEffect(this, motion) {
-            snapshotFlow { latestTarget() to (view.isStill || view.isDividing || view.isMaximized) }
-                .collectLatest { (to, atOnce) ->
-                    if (atOnce || motion.reducedMotion) pose.snapTo(to) else pose.animateTo(to, motion.bar(SETTLED))
-                    latestOnRest()
+            snapshotFlow {
+                Triple(latestTarget(), view.isStill || view.isDividing || view.isMaximized, view.room)
+            }.collectLatest { (to, atOnce, room) ->
+                val isElsewhere = movedIn != null && movedIn != room
+                if (atOnce || isElsewhere || motion.reducedMotion) {
+                    pose.snapTo(to)
+                    movedIn = room
+                } else {
+                    movedIn = room
+                    pose.animateTo(to, motion.bar(SETTLED))
                 }
+                latestOnRest()
+            }
         }
         LaunchedEffect(this, holds) {
             if (haze == 0f) return@LaunchedEffect

@@ -538,7 +538,7 @@ class PredictiveBackScreenTest {
         assertEquals(2, rest.size)
         val focused =
             if (controller.tabs.value.split!!
-                    .leftId == controller.tabs.value.activeTabId
+                    .firstId == controller.tabs.value.activeTabId
             ) {
                 0
             } else {

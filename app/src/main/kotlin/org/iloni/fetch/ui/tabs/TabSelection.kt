@@ -231,6 +231,18 @@ internal fun BulkBar(
             modifier = Modifier.weight(1f).testTag(TAB_BULK_BOOKMARK_TAG),
         )
         BulkAction(
+            icon = FetchIcons.SplitView,
+            label = stringResource(R.string.tabs_bulk_split),
+            description = stringResource(R.string.tabs_bulk_split_description),
+            onClick = {
+                // The one chosen first is the first pane.
+                val pair = selection.inOrder.filter { it in ids }
+                if (pair.size == 2) actions.onSplitSelected?.invoke(pair.first(), pair.last())
+            },
+            enabled = ids.size == 2 && actions.onSplitSelected != null,
+            modifier = Modifier.weight(1f).testTag(TAB_BULK_SPLIT_TAG),
+        )
+        BulkAction(
             icon = FetchIcons.Close,
             label = stringResource(R.string.tabs_bulk_close),
             description = stringResource(R.string.tabs_bulk_close_description),
@@ -251,4 +263,5 @@ const val TAB_BULK_BAR_TAG = "tab_bulk_bar"
 const val TAB_SELECT_ALL_TAG = "tab_select_all"
 const val TAB_BULK_GROUP_TAG = "tab_bulk_group"
 const val TAB_BULK_BOOKMARK_TAG = "tab_bulk_bookmark"
+const val TAB_BULK_SPLIT_TAG = "tab_bulk_split"
 const val TAB_BULK_CLOSE_TAG = "tab_bulk_close"

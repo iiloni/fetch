@@ -318,8 +318,8 @@ class TwoRowBarScreenTest {
             up()
         }
         compose.waitForIdle()
-        assertEquals(two, tabs.split?.leftId)
-        assertEquals(one, tabs.split?.rightId)
+        assertEquals(two, tabs.split?.firstId)
+        assertEquals(one, tabs.split?.secondId)
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
         compose.onNodeWithTag(TAB_STRIP_TAG).assertIsDisplayed()
     }

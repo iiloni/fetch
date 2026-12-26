@@ -76,7 +76,7 @@ In `ui/tabs`:
 - `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
 - `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
-  (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Close).
+  (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
   tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the

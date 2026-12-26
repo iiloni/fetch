@@ -451,13 +451,12 @@ class ReopenTabTest {
         }
 
     @Test
-    fun itsSplitViewComesBackWhileThereIsRoomForOne() =
+    fun itsSplitViewComesBackAndWaitsWhereThereIsNoRoomForIt() =
         runTest {
             start()
-            controller.onTierChanged(LayoutTier.Expanded)
             val (one, _) = open("one")
             val (two, _) = open("two")
-            controller.openInSplit(one, SplitSide.Left)
+            controller.openInSplit(one, SplitSlot.First)
             val pair = state.split
             assertNotNull(pair)
 
@@ -468,9 +467,10 @@ class ReopenTabTest {
             assertEquals(one, state.activeTabId)
 
             controller.closeTab(one)
-            controller.onTierChanged(LayoutTier.Compact)
+            controller.onRoomForTwo(false)
             controller.reopenTab()
             assertNull(state.split)
+            assertEquals(pair, state.normalSplit)
             assertEquals(setOf(one, two), state.normalTabs.map { it.id }.toSet())
         }
 

@@ -2,7 +2,7 @@ package org.iloni.fetch.ui.split
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,27 +19,27 @@ class SplitGeometryTest {
 
     @Test
     fun thePanesShareTheWidthWithSpaceAroundAndBetweenThem() {
-        assertEquals(Rect(8f, 40f, 493f, 792f), area.bounds(PanePose.pane(SplitSide.Left, 0.5f)))
-        assertEquals(Rect(507f, 40f, 992f, 792f), area.bounds(PanePose.pane(SplitSide.Right, 0.5f)))
+        assertEquals(Rect(8f, 40f, 493f, 792f), area.bounds(PanePose.pane(SplitSlot.First, 0.5f)))
+        assertEquals(Rect(507f, 40f, 992f, 792f), area.bounds(PanePose.pane(SplitSlot.Second, 0.5f)))
     }
 
     @Test
     fun withoutAStatusBarThePanesStillStandClearOfTheTop() {
-        assertEquals(8f, area.copy(insetTop = 0f).bounds(PanePose.pane(SplitSide.Left, 0.5f)).top)
+        assertEquals(8f, area.copy(insetTop = 0f).bounds(PanePose.pane(SplitSlot.First, 0.5f)).top)
     }
 
     @Test
     fun aClosedPaneIsALineAtItsEdge() {
-        for (side in SplitSide.entries) {
+        for (side in SplitSlot.entries) {
             val closed = area.bounds(PanePose.closed(side))
             assertEquals(0f, closed.width)
-            assertTrue(if (side == SplitSide.Left) closed.left <= 8f else closed.left >= 992f)
+            assertTrue(if (side == SplitSlot.First) closed.left <= 8f else closed.left >= 992f)
         }
     }
 
     @Test
     fun aPageAtRestIsDrawnAsItIs() {
-        val pane = PanePose.pane(SplitSide.Right, 0.6f)
+        val pane = PanePose.pane(SplitSlot.Second, 0.6f)
         val frame = area.frame(rest = pane, pose = pane)
         assertEquals(1f, frame.scale)
         assertEquals(Offset.Zero, frame.shift)
@@ -50,7 +50,7 @@ class SplitGeometryTest {
     @Test
     fun aPageOnItsWayCoversItsPlaceWithoutBeingStretched() {
         val full = area.bounds(PanePose.Full)
-        val pose = PanePose.pane(SplitSide.Left, 0.5f)
+        val pose = PanePose.pane(SplitSlot.First, 0.5f)
         val frame = area.frame(rest = null, pose = pose)
         val at = area.bounds(pose)
         assertTrue(full.width * frame.scale >= at.width && full.height * frame.scale >= at.height)
@@ -62,21 +62,21 @@ class SplitGeometryTest {
 
     @Test
     fun theBlurGrowsWithTheDistanceFromTheLayout() {
-        val rest = PanePose.pane(SplitSide.Left, 0.5f)
+        val rest = PanePose.pane(SplitSlot.First, 0.5f)
         val strains =
             listOf(
                 0.5f,
                 0.52f,
                 0.56f,
                 0.62f,
-            ).map { area.frame(rest, PanePose.pane(SplitSide.Left, it)).strain }
+            ).map { area.frame(rest, PanePose.pane(SplitSlot.First, it)).strain }
         assertEquals(strains.sorted(), strains)
         assertEquals(4, strains.toSet().size)
     }
 
     @Test
     fun theDividerKeepsBothPanesWideEnough() {
-        val min = minPaneShare(width = 1000f, minPane = 280f)
+        val min = 0.28f
         assertEquals(DividerEnd.Keep(0.28f), settleDivider(0.2f, min))
         assertEquals(DividerEnd.Keep(0.62f), settleDivider(0.62f, min))
         assertEquals(1f - 0.28f, (settleDivider(0.8f, min) as DividerEnd.Keep).ratio, 0.001f)
@@ -85,15 +85,100 @@ class SplitGeometryTest {
 
     @Test
     fun pastTheEdgeThePaneThereIsDismissed() {
-        val min = minPaneShare(width = 1000f, minPane = 280f)
-        assertEquals(DividerEnd.Dismiss(SplitSide.Left), settleDivider(0.1f, min))
-        assertEquals(DividerEnd.Dismiss(SplitSide.Right), settleDivider(0.95f, min))
+        val min = 0.28f
+        assertEquals(DividerEnd.Dismiss(SplitSlot.First), settleDivider(0.1f, min))
+        assertEquals(DividerEnd.Dismiss(SplitSlot.Second), settleDivider(0.95f, min))
     }
 
     @Test
-    fun inANarrowWindowTwoPanesAlwaysFit() {
-        assertEquals(0.4f, minPaneShare(width = 500f, minPane = 280f))
-        assertEquals(DividerEnd.Keep(0.5f), settleDivider(0.5f, 0.4f))
+    fun aShareAndItsPlaceAreEachOthersWayBack() {
+        for (area in listOf(area, upright)) {
+            for (share in listOf(0f, 0.1f, 0.25f, 0.5f, 0.8f, 0.85f, 0.9f, 1f)) {
+                assertEquals(share, area.shareOf(area.along(share)), 0.0001f)
+            }
+            assertEquals(0f, area.shareOf(-50f))
+            assertEquals(1f, area.shareOf(5000f))
+        }
+    }
+
+    // One above the other
+
+    private val upright =
+        PaneArea(
+            width = 400f,
+            height = 900f,
+            insetTop = 30f,
+            margin = 4f,
+            gap = 12f,
+            corner = 16f,
+            axis = SplitAxis.Down,
+            foot = 100f,
+        )
+
+    @Test
+    fun aFullPageIsTheSameWhicheverWayPanesWouldLie() {
+        assertEquals(Rect(0f, 30f, 400f, 900f), upright.bounds(PanePose.Full))
+    }
+
+    @Test
+    fun evenPanesShowTheSameHeightAboveTheBar() {
+        val upper = upright.bounds(PanePose.pane(SplitSlot.First, 0.5f))
+        val lower = upright.bounds(PanePose.pane(SplitSlot.Second, 0.5f))
+        assertEquals(Rect(4f, 30f, 396f, 409f), upper)
+        assertEquals("under the bar to the window's foot", Rect(4f, 421f, 396f, 896f), lower)
+        assertEquals(upper.height, 900f - 100f - lower.top, 0.01f)
+    }
+
+    @Test
+    fun withoutAStatusBarEvenPanesAreStillEven() {
+        val bare = upright.copy(insetTop = 0f)
+        val upper = bare.bounds(PanePose.pane(SplitSlot.First, 0.5f))
+        val lower = bare.bounds(PanePose.pane(SplitSlot.Second, 0.5f))
+        assertEquals(4f, upper.top)
+        assertEquals(upper.height, 900f - 100f - lower.top, 0.01f)
+        assertEquals("a full page has all of it", 0f, bare.bounds(PanePose.Full).top)
+    }
+
+    @Test
+    fun aClosedPaneOneAboveTheOtherIsALineAtItsEdge() {
+        val upper = upright.bounds(PanePose.closed(SplitSlot.First))
+        val lower = upright.bounds(PanePose.closed(SplitSlot.Second))
+        assertEquals(0f, upper.height)
+        assertEquals(0f, lower.height)
+        assertTrue("$upper $lower", upper.top <= 34f && lower.top >= 896f)
+    }
+
+    @Test
+    fun aPaneOneAboveTheOtherIsCutOffAndNeverScaledOrBlurred() {
+        val rest = PanePose.pane(SplitSlot.First, 0.5f)
+        val laidOut = upright.bounds(rest)
+        for (ratio in listOf(0.3f, 0.7f)) {
+            val pose = PanePose.pane(SplitSlot.First, ratio)
+            val frame = upright.frame(rest, pose)
+            assertEquals(1f, frame.scale)
+            assertEquals(0f, frame.strain)
+            assertEquals("it hangs from its top", 0f, frame.clip.top)
+            assertEquals(upright.bounds(pose).height, frame.clip.height, 0.01f)
+            assertEquals("past its end with more room", ratio > 0.5f, frame.clip.bottom > laidOut.height)
+        }
+    }
+
+    @Test
+    fun theLowerPaneMovesWithItsTop() {
+        val rest = PanePose.pane(SplitSlot.Second, 0.5f)
+        val pose = PanePose.pane(SplitSlot.Second, 0.3f)
+        val frame = upright.frame(rest, pose)
+        assertEquals(upright.bounds(pose).top - upright.bounds(rest).top, frame.shift.y, 0.01f)
+        assertEquals(0f, frame.shift.x)
+        assertEquals(0f, frame.clip.top)
+    }
+
+    @Test
+    fun aPageOnItsWayToAPaneBelowTheOtherKeepsItsTopAndItsLines() {
+        val frame = upright.frame(rest = null, pose = PanePose.pane(SplitSlot.Second, 0.5f))
+        assertEquals("only as much narrower as a pane is", 392f / 400f, frame.scale, 0.001f)
+        assertEquals("below the status bar", 30f, frame.clip.top, 0.01f)
+        assertEquals(475f, frame.clip.height * frame.scale, 0.01f)
     }
 
     @Test
@@ -101,8 +186,8 @@ class SplitGeometryTest {
         val strip = 760f
         assertNull("still in the strip", splitApproach(Offset(950f, strip), area, strip, reach = 72f))
         assertNull("in the middle", splitApproach(Offset(500f, 300f), area, strip, reach = 72f))
-        assertEquals(SplitApproach(SplitSide.Right, 1f), splitApproach(Offset(950f, 300f), area, strip, reach = 72f))
-        assertEquals(SplitApproach(SplitSide.Left, 1f), splitApproach(Offset(20f, 300f), area, strip, reach = 72f))
+        assertEquals(SplitApproach(SplitSlot.Second, 1f), splitApproach(Offset(950f, 300f), area, strip, reach = 72f))
+        assertEquals(SplitApproach(SplitSlot.First, 1f), splitApproach(Offset(20f, 300f), area, strip, reach = 72f))
         val amounts = listOf(600f, 650f, 700f, 750f).map { splitApproach(Offset(it, 300f), area, strip, 72f)!!.amount }
         assertEquals("steadily nearer", amounts.sorted(), amounts)
     }
