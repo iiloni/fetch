@@ -196,6 +196,31 @@ class LinkPreviewTest {
         )
     }
 
+    /** As selfh.st's list of apps does: a card is one large link, and a script opens it. */
+    @Test
+    fun aLinkThePageOpensItselfIsPreviewed() {
+        val elsewhere = next("/elsewhere", body = "Elsewhere").replace("localhost", "127.0.0.1")
+        val name = "<a target='_blank' style='position: absolute; inset: 0 0 50% 0' href='$elsewhere'>Name</a>"
+        open(
+            "<div class='all'>$name</div><script>document.querySelector('div').onclick = event => {" +
+                "if (event.target.closest('a')) event.preventDefault();" +
+                "const opened = window.open(document.querySelector('a').href, '_blank', 'noopener');" +
+                "fetch('/opened-' + opened) }</script>",
+        )
+        val tabs = openTabs()
+        previewsAreOn(LinkPreviewMode.OtherSites)
+        for ((index, y) in listOf(0.15f, 0.45f).withIndex()) {
+            fetch.tapPage(0.5f, y)
+            fetch.awaitPageShows(GREEN)
+            assertEquals(elsewhere, peek?.url)
+            assertEquals("as with any link", site.url("/"), site.requestsFor("/elsewhere").last().headers["referer"])
+            assertEquals("no window is there to hear from", index + 1, site.requestsFor("/opened-null").size)
+            assertEquals(tabs, openTabs())
+            fetch.tap(fetch.described(R.string.peek_close))
+            fetch.await("the preview is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
+        }
+    }
+
     /** Whatever the setting says, and in the page's own frames too. `localhost` and `127.0.0.1` are two sites. */
     @Test
     fun aPreviewsLinksForANewTabOpenInIt() {
@@ -204,9 +229,12 @@ class LinkPreviewTest {
         // By then the frame has its part of Fetch's helper.
         val ready = "<script>setTimeout(() => fetch('/ready'), 500)</script>"
         val frame = site.page("/frame", "Frame", link + ready, style = STYLE)
+        val opensItself =
+            "<script>document.querySelector('a').onclick = event => { event.preventDefault();" +
+                "window.open(event.target.href, '_blank', 'noopener') }</script>"
         open("<a class='all' href='/previewed'>Previewed</a>")
         val tabs = openTabs()
-        for (body in listOf(link + ready, "<iframe class='all' src='$frame'></iframe>")) {
+        for (body in listOf(link + ready, link + opensItself + ready, "<iframe class='all' src='$frame'></iframe>")) {
             preview(body)
             tap()
             fetch.awaitPageShows(GREEN)

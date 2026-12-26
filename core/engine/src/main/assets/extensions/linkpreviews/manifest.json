@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Fetch link previews",
   "description": "Has Fetch preview the links the user taps, while that is turned on, and keep a preview's links in it.",
-  "version": "1.1",
+  "version": "1.2",
   "browser_specific_settings": {
     "gecko": {
       "id": "linkpreviews@fetch.iloni.org"

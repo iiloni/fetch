@@ -430,7 +430,11 @@ While it is on, the held link's menu starts with **Open link**, which follows it
 
 - **Counts as a tapped link**: a finger on an ordinary web link, once the page has had its say. That includes
   links that ask for a new tab, as many sites mark every link that leaves them so **(default)**.
-- **Goes through untouched**: forms, scripts, redirects, a tap the page handles itself, buttons inside a link, links to
+- **So does a link the page opens itself**, as sites do whose whole card works like its link: right at a tap on the link, or on the card around it,
+  a script opens the link's address in a new window that it says it wants nothing more from (`noopener`). No sign-in that reports back
+  opens like that. In a preview such a link stays in the preview, but there only a tap on the link itself counts, not one on its card **(default)**. In any doubt it is a tab: for a window with a size or a name, a tap on a button, in a
+  form or in something nearly as tall as the screen, a script that takes its time, and a page or an ad blocker with a `window.open` of its own.
+- **Goes through untouched**: forms, scripts, redirects, any other tap the page handles itself, buttons inside a link, links to
   another place in the same page, links within a site that hide the page they are on (`noreferrer`), downloads the page marks as such, links that belong to an app, and links into a
   window the page has named or stays in touch with, as sign-ins use. A link that turns out to be a file downloads, and its
   preview closes.
