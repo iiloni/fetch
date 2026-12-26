@@ -256,7 +256,7 @@ class TabSwitcherTransition internal constructor() {
         if (!this.byFinger) {
             otherCards = null
         } else if (byFinger) {
-            otherCards = OtherCardsTrial.cards
+            otherCards = if (OtherCardsTrial.IS_OFFERED) OtherCardsTrial.choice.cards else null
         }
         if (!this.byFinger) pull?.recordsPage = false
     }
