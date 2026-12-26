@@ -74,7 +74,10 @@ case "$*" in
     # What was installed, by what the build wrote.
     "install "*) cat "${!#}" >>"$FAKE_LOG/installed.log" ;;
     "shell pm path "*) echo "package:/data/app/${FAKE_REPLACED:+$RANDOM$RANDOM}/base.apk" ;;
-    "shell dumpsys connectivity") echo "Active default network: none" ;;
+    "shell cmd connectivity airplane-mode "*) mode=${!#}; echo "${mode##* }" >"$FAKE_LOG/airplane-mode" ;;
+    "shell dumpsys connectivity")
+        [[ $(<"$FAKE_LOG/airplane-mode") == enable ]] && echo "Active default network: none" || echo "Active default network: 100"
+        ;;
     # A dialog that is there until its app is stopped.
     "shell dumpsys window windows") [[ -e $FAKE_LOG/stopped ]] || echo "  Window{1 u0 Application Not Responding: com.example.launcher}" ;;
     # What the last test had open, for as many more looks as the file has lines. Other apps' tasks stay.
@@ -103,10 +106,15 @@ END
             printf 'INSTRUMENTATION_STATUS: class=org.iloni.fetch.e2e.PageTest\nINSTRUMENTATION_STATUS: test=%s\n' "$test"
             echo "INSTRUMENTATION_STATUS_CODE: 1"
         done
+        for step in ${FAKE_STEPS:-}; do
+            printf 'INSTRUMENTATION_STATUS: class=org.iloni.fetch.e2e.UBlockUpgradeTest\nINSTRUMENTATION_STATUS: test=%s\n' "$step"
+            echo "INSTRUMENTATION_STATUS_CODE: 1"
+        done
         ;;
     *"am instrument"*)
         [[ -z ${FAKE_TEST_HANGS:-} ]] || { touch "$FAKE_LOG/testing"; sleep 60; }
         [[ $* == *"#two'"* && -n ${FAKE_TWO:-} ]] && { cat "$FAKE_TWO"; exit; }
+        [[ -n ${FAKE_FAILING:-} && $* == *"#$FAKE_FAILING'"* ]] && { cat "$FAKE_LOG/two"; exit; }
         for code in 1 0; do
             printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: %s\n' "$code"
         done
@@ -228,6 +236,21 @@ class ShardTest(unittest.TestCase):
     def test_each_name_must_match(self):
         with self.assertRaisesRegex(self.script.Failure, "^No test matches 'Tow' or 'D'\\. There are:\n  A#one\n  B#two$"):
             self.script.matching(["A#one", "B#two"], ["one", "Tow", "D"])
+
+    def test_the_upgrade_test_is_never_among_the_others(self):
+        step = f"{self.script.UPGRADE_TEST}#aFreshInstallBlocks"
+        tests = ["A#one", step, "B#blocks"]
+        self.assertEqual(self.script.matching(tests, []), ["A#one", "B#blocks"])
+        # A name that others have too still picks those.
+        self.assertEqual(self.script.matching(tests, ["blocks"]), ["B#blocks"])
+        for name in ("UBlockUpgradeTest", "ublock", "aFreshInstallBlocks"):
+            with self.subTest(name), self.assertRaisesRegex(self.script.Failure, "needs the network.*--ublock-upgrade"):
+                self.script.matching(tests, ["one", name])
+
+    def test_the_upgrades_steps_are_those_of_its_test(self):
+        prefix = f"{self.script.UPGRADE_TEST}#"
+        steps = [test.removeprefix(prefix) for test in self.script.tests_in_sources() if test.startswith(prefix)]
+        self.assertEqual(steps, list(self.script.UPGRADE_STEPS))
 
     def test_the_sources_have_every_test(self):
         tests = self.script.tests_in_sources()
@@ -482,6 +505,107 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("No test matches 'nothing'", result.stderr)
 
+    STEPS = list(load_script().UPGRADE_STEPS)
+
+    def git(self, *args: str):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+        subprocess.run(["git", "-C", str(self.repo), *identity, *args], check=True, capture_output=True)
+
+    def pin(self, version: str):
+        """Commits a pin of uBlock Origin [version]."""
+        shutil.copy2(SCRIPTS / "ublock-bump.py", self.repo / "scripts")
+        path = self.repo / load_script().PIN
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            f'(\n    version = "{version}",\n    fileUrl = "https://addons.mozilla.org/firefox/downloads/file/1/'
+            f'ublock_origin-{version}.xpi",\n    sha256 = "{version[-1] * 64}",\n)\n'
+        )
+        self.git("add", str(path))
+        self.git("commit", "-qm", version)
+
+    def upgrade(self, *args: str, **env: str) -> subprocess.CompletedProcess:
+        return self.e2e("--ublock-upgrade", *args, **{"FAKE_STEPS": " ".join(self.STEPS), **env})
+
+    def test_the_upgrade_runs_its_steps_in_order_online_from_the_release_before(self):
+        self.pin("1.77.4")
+        self.pin("1.78.2")
+        result = self.upgrade("--shard", "1/1", "--repeat", "2")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("uBlock Origin 1.77.4 to 1.78.2, round 2 of 2", result.stdout)
+        self.assertIn("12 of 12 passed.", result.stdout)
+        sent = self.log("adb.log")
+        started = [line for line in sent if "-e class" in line]
+        self.assertEqual([line.split("#")[1].split("'")[0] for line in started], self.STEPS * 2)
+        for line in started:
+            self.assertIn("-e previousVersion '1.77.4' ", line)
+            self.assertIn(f"-e previousSha256 '{'4' * 64}' ", line)
+        # Cleared before all but the three that go on from the step before.
+        events = ["clear" if "pm clear" in line else "run" for line in sent if "pm clear" in line or "-e class" in line]
+        self.assertEqual(events, ["clear", "run", "clear", "run", "run", "run", "run", "clear", "run"] * 2)
+        self.assertTrue(any("airplane-mode disable" in line for line in sent))
+        self.assertFalse(any("airplane-mode enable" in line for line in sent))
+        self.assertIn("-dns-server", self.log("emulator.log")[0])
+        self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_all_other_runs_stay_offline_and_leave_the_upgrade_out(self):
+        result = self.e2e(FAKE_STEPS=" ".join(self.STEPS))
+        self.assertIn("2 of 2 passed.", result.stdout)
+        self.assertTrue(any("airplane-mode enable" in line for line in self.log("adb.log")))
+        self.assertFalse(any("airplane-mode disable" in line for line in self.log("adb.log")))
+        self.assertNotIn("-dns-server", self.log("emulator.log")[0])
+
+    def test_steps_after_a_failed_one_are_not_run_but_the_fresh_install_is(self):
+        self.pin("1.77.4")
+        self.pin("1.78.2")
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.upgrade(FAKE_FAILING="thePreviousReleaseBlocks")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("2 of 6 passed.", result.stdout)
+        self.assertEqual(result.stdout.count("Not run: it goes on from thePreviousReleaseBlocks, which failed."), 3)
+        self.assertIn("passed  aFreshInstallBlocks", result.stdout)
+        self.assertTrue((self.repo / "app/build/reports/e2e/UBlockUpgradeTest.thePreviousReleaseBlocks/logcat.txt").exists())
+        self.assert_nothing_is_left()
+
+    def test_the_upgrade_starts_from_what_main_has_on_a_branch_that_moves_the_pin(self):
+        self.pin("1.76.0")
+        self.pin("1.77.4")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        # A bump that was moved on before it was merged: main never had 1.78.0.
+        self.pin("1.78.0")
+        self.pin("1.78.2")
+        self.assertIn("uBlock Origin 1.77.4 to 1.78.2", self.upgrade().stdout)
+        # Once merged, it is in the history alone.
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertIn("uBlock Origin 1.78.0 to 1.78.2", self.upgrade().stdout)
+
+    def test_an_upgrade_from_nowhere_fails_before_any_waiting(self):
+        self.pin("1.78.2")
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No uBlock Origin older than 1.78.2", result.stderr)
+        self.assertFalse(self.turn.exists())
+        self.assertEqual((self.log("gradle.log"), self.log("emulator.log")), ([], []))
+
+    def test_a_pin_that_cannot_be_read_is_told_without_a_traceback(self):
+        self.pin("1.78.2")
+        path = self.repo / load_script().PIN
+        path.write_text(path.read_text().replace("ublock_origin-1.78.2", "ublock_origin-1.77.4"))
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("pins 1.78.2 with the file of another version", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_the_upgrade_does_not_take_up_a_kept_emulator(self):
+        self.pin("1.77.4")
+        self.pin("1.78.2")
+        self.assertEqual(self.e2e("--keep").returncode, 0)
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Stopping the emulator kept by an earlier run, which is offline.", result.stdout)
+        self.assertEqual(len(self.log("emulator.log")), 2)
+        self.assert_nothing_is_left()
+
     def test_a_failure_and_a_crash_fail_the_run_and_leave_evidence(self):
         for output, told in ((FAILED_TEST, "the page is black"), (CRASHED_TEST, "Process crashed."), ("", "did not finish")):
             with self.subTest(told):
@@ -625,7 +749,12 @@ class EndToEndTest(unittest.TestCase):
             command = ["python3", "-I", str(self.repo / "scripts/e2e.py"), "plan", *args]
             return subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=30)
 
-        for args, shards in (((), "1, 2, 3, 4"), (("--", "t10"), "1"), (("--repeat", "6", "--", "t10"), "1, 2")):
+        for args, shards in (
+            ((), "1, 2, 3, 4"),
+            (("--", "t10"), "1"),
+            (("--repeat", "6", "--", "t10"), "1, 2"),
+            (("--ublock-upgrade", "--repeat", "3", "--"), "1"),
+        ):
             with self.subTest(args):
                 self.assertEqual(plan(*args).stdout, f"shards=[{shards}]\n")
         for args, told in ((("--", "nope"), "No test matches 'nope'"), (("--repeat", "x", "--"), "not a positive number")):
@@ -711,6 +840,8 @@ class EndToEndTest(unittest.TestCase):
     def test_bad_arguments_and_help_start_nothing(self):
         self.assertEqual(self.e2e("--repeat", "0").returncode, 2)
         self.assertEqual(self.e2e("--nonsense").returncode, 2)
+        for other in ("PageTest", "--keep", "--shard=1/2"):
+            self.assertIn("it takes no filter, --keep or --shard", self.e2e("--ublock-upgrade", other).stderr)
         self.assertIn("' , ' names no test", self.e2e(" , ").stderr)
         for shard in ("0/4", "5/4", "4", "1/0", "a/b", "-1/4", "1/4/4", ""):
             with self.subTest(shard):

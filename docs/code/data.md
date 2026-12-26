@@ -33,3 +33,4 @@ Behavior: `docs/spec.md`, "Data stays local". Decisions: ADR 0003 (the bar's but
 | Search | the `SearchEngines` catalog |
 | Appearance | `ThemeMode`, pure black, dark web pages, live blur and site tint |
 | Privacy | `TrackingProtectionLevel` |
+| Developer | `developerMode`, and `devConsoleEnabled`, the console's own switch, which counts only with it: `isDevConsoleOn` |

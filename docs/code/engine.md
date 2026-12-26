@@ -83,7 +83,7 @@ pages).
 
 ## Built-in extensions
 
-GeckoView has no API for four things, so each has a small extension of Fetch's own in `assets/extensions`:
+GeckoView has no API for five things, so each has a small extension of Fetch's own in `assets/extensions`:
 
 | Extension | Installed by | What it does |
 | --- | --- | --- |
@@ -91,6 +91,7 @@ GeckoView has no API for four things, so each has a small extension of Fetch's o
 | `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
 | `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
 | `linkpreviews` | `LinkPreviewHelper`, only while previews are on | Hands tapped links over rather than have them followed |
+| `devconsole` | `DevConsoleHelper`, only while the dev console is on | Tells of one page's console and requests, and runs what the user types ([devconsole.md](devconsole.md)) |
 
 **Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
 color scheme while every page is darkened. Its `background.js` registers the content scripts only while needed, apart for regular and
@@ -119,5 +120,5 @@ Once a day it asks AMO's v5 API for newer releases without installing them. `scr
 
 ## Fakes for other modules' tests
 
-`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `startLoad` and `awaitPage` for a load whose page is still to come, `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions` and
-`FakeExtensionManager`. `EngineSurface` shows an empty tagged box for a fake session.
+`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `startLoad` and `awaitPage` for a load whose page is still to come, `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions`,
+`FakeDevConsoleBridge` (`tell` plays the page) and `FakeExtensionManager`. `EngineSurface` shows an empty tagged box for a fake session.

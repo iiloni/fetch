@@ -3,6 +3,7 @@ package org.iloni.fetch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,6 +65,23 @@ class EngineSettingsBindingTest {
             assertEquals(LinkPreviews.OtherSites, engine.linkPreviews)
             settings.setLinkPreviews(LinkPreviewMode.AllLinks)
             assertEquals(LinkPreviews.All, engine.linkPreviews)
+        }
+
+    @Test
+    fun theDevConsoleNeedsDeveloperModeAndItsOwnSwitch() =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = FakeSettingsRepository()
+            val engine = FakeBrowserEngine()
+            backgroundScope.bindDevConsole(settings.settings, engine)
+            assertFalse(engine.devConsole.isEnabled)
+
+            settings.setDevConsoleEnabled(true)
+            assertFalse("not without developer mode", engine.devConsole.isEnabled)
+            settings.setDeveloperMode(true)
+            assertTrue(engine.devConsole.isEnabled)
+            settings.setDeveloperMode(false)
+            assertFalse(engine.devConsole.isEnabled)
+            assertTrue("its switch stays for next time", settings.settings.first().devConsoleEnabled)
         }
 
     @Test
