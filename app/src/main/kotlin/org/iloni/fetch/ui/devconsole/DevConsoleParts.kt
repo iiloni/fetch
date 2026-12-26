@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +43,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,12 +57,29 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
+import org.iloni.fetch.ui.library.LibraryPlaces
 import org.iloni.fetch.ui.library.SearchField
-import org.iloni.fetch.ui.window.EdgeWindowGrip
-import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 // What the console's tabs are made of, each of them a list with filters over it and a foot below.
+
+/**
+ * One of several places in the console, by its [key], and the way from one to the next, as the library has it ([LibraryPlaces]).
+ * A place on its way out goes on showing what it had, so with the page the console looks at all of it goes at once: what was
+ * one tab's is not to be seen over another.
+ */
+@Composable
+internal fun <K : Any, T> DevConsolePlaces(
+    state: DevConsoleState,
+    key: K,
+    value: T,
+    modifier: Modifier = Modifier,
+    depth: (K) -> Int? = { null },
+    content: @Composable (key: K, value: T) -> Unit,
+) = key(state.turns) {
+    // It slides past its ends, where nothing else cuts it off.
+    LibraryPlaces(key, value, modifier.fillMaxWidth().clipToBounds(), depth, content = content)
+}
 
 /** What a tab's list is searched for. */
 @Stable
@@ -95,34 +113,36 @@ internal fun DevConsoleFilterRow(
     val spacing = FetchTheme.spacing
     // Not when it comes back into sight, where the keyboard would come up unasked.
     var isJustOpened by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(start = spacing.sm, end = spacing.xs).keepsSidewaysDrags(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (search.isSearching) {
-            SearchField(
-                query = search.query,
-                onQueryChange = { search.query = it },
-                hint = stringResource(hint),
-                modifier = Modifier.weight(1f),
-                ready = isJustOpened,
-            )
-            // The field has a cross of its own while there is something in it.
-            LibraryIconButton(
-                FetchIcons.ChevronUp,
-                stringResource(R.string.devconsole_search_close),
-                search::endSearch,
-            )
-        } else {
-            DevConsoleChips(Modifier.weight(1f), chips)
-            LibraryIconButton(
-                FetchIcons.Search,
-                stringResource(hint),
-                {
-                    isJustOpened = true
-                    search.startSearch()
-                },
-            )
+    LibraryPlaces(search.isSearching, Unit, Modifier.fillMaxWidth()) { isSearching, _ ->
+        Row(
+            Modifier.fillMaxWidth().padding(start = spacing.sm, end = spacing.xs).keepsSidewaysDrags(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isSearching) {
+                SearchField(
+                    query = search.query,
+                    onQueryChange = { search.query = it },
+                    hint = stringResource(hint),
+                    modifier = Modifier.weight(1f),
+                    ready = isJustOpened,
+                )
+                // The field has a cross of its own while there is something in it.
+                LibraryIconButton(
+                    FetchIcons.ChevronUp,
+                    stringResource(R.string.devconsole_search_close),
+                    search::endSearch,
+                )
+            } else {
+                DevConsoleChips(Modifier.weight(1f), chips)
+                LibraryIconButton(
+                    FetchIcons.Search,
+                    stringResource(hint),
+                    {
+                        isJustOpened = true
+                        search.startSearch()
+                    },
+                )
+            }
         }
     }
 }
@@ -182,16 +202,6 @@ internal fun ColumnScope.DevConsoleGround(content: @Composable () -> Unit) {
             .clip(FetchTheme.shapes.pillInnerSmall)
             .background(FetchTheme.colors.background),
     ) { content() }
-}
-
-/** The end of every tab: its [content], and below that what resizes a [window] at the top. */
-@Composable
-internal fun DevConsoleFoot(
-    window: EdgeWindowState,
-    content: @Composable () -> Unit,
-) {
-    content()
-    if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
 }
 
 /**
@@ -391,7 +401,7 @@ internal fun DevConsoleTextButton(
 /** How strongly a row is washed in the color of what went wrong. */
 internal const val WASH = 0.08f
 
-/** Of what is below the header: a list of a few lines with the filters, the foot and the grip around it. */
-internal val ROOM_FOR_FILTERS = 200.dp
+/** Of what a tab has: a list of a few lines with the filters and the foot around it. */
+internal val ROOM_FOR_FILTERS = 180.dp
 private const val LINE_ALPHA = 0.5f
 private const val SLOW_MS = 400L

@@ -85,6 +85,10 @@ internal class DevConsoleState(
     /** Keeps what is there when another page takes the place of this one, in every tab. */
     var isPreserved: Boolean by console::isPreserved
 
+    /** Goes up as it empties to turn to another page, or to none. */
+    var turns by mutableIntStateOf(0)
+        private set
+
     /** What it looks at, another one each time it turns to a page: an answer for the last has no place in the next. */
     private var target: Target? = null
 
@@ -244,6 +248,7 @@ internal class DevConsoleState(
 
     /** At once: what was one tab's is not to be seen in another. */
     private fun wipe() {
+        turns++
         console.clear()
         console.publish()
         network.clear()

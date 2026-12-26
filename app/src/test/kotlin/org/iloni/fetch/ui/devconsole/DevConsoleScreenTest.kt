@@ -117,7 +117,6 @@ class DevConsoleScreenTest {
     private val controller: BrowserController = testBrowserController(engine, scope)
     private val settings = FakeSettingsRepository(BrowserSettings(developerMode = true, devConsoleEnabled = true))
     private var window by mutableStateOf(PHONE)
-    private var accent = Color.Unspecified
     private var covered by mutableStateOf(false)
 
     @After
@@ -135,7 +134,6 @@ class DevConsoleScreenTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FetchTheme {
-                    accent = FetchTheme.colors.accent
                     BrowserScreen(
                         controller = controller,
                         settings = settings,
@@ -731,7 +729,7 @@ class DevConsoleScreenTest {
         val density = Density(compose.density.density, fontScale)
         val names = TextMeasurer(createFontFamilyResolver(compose.activity), density, LayoutDirection.Ltr)
         val storage = names.measure("Storage", FetchTypography.Default.label).size.width
-        val gap = with(density) { FetchSpacing().md.toPx() }
+        val gap = with(density) { FetchSpacing().xxs.toPx() }
         val network = compose.onNodeWithText("Network").fetchSemanticsNode().boundsInRoot
         val more = compose.onNodeWithContentDescription("Dev console options").fetchSemanticsNode().boundsInRoot
         return network.right + gap + storage to more.left
@@ -763,12 +761,26 @@ class DevConsoleScreenTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
-    fun theLineUnderATabIsWhole() {
-        endOfTabs(fontScale = 2f)
+    fun theFillOfTheChosenTabFadesToTheNext() {
+        endOfTabs(fontScale = 1f)
         settle()
-        val tab = compose.onNodeWithText("Console").captureToImage().toPixelMap()
-        val line = (0 until tab.height).count { y -> (0 until tab.width).all { x -> tab[x, y] == accent } }
-        assertTrue("$line rows of ${tab.height}", line >= 3)
+
+        // Left of the name, halfway up. How much of the accent it has, as the glass itself is not the same everywhere.
+        fun tintOf(tab: String): Float {
+            val picture = compose.onNodeWithText(tab).captureToImage().toPixelMap()
+            return picture[picture.width / 30, picture.height / 2].run { blue - red }
+        }
+        val chosen = tintOf("Console")
+        val other = tintOf("Network")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Network").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        val between = tintOf("Network")
+        compose.mainClock.autoAdvance = true
+        settle()
+        val then = tintOf("Network")
+        assertTrue("$other, $between, $then", between > other && then > between)
+        assertTrue("$chosen, ${tintOf("Console")}", tintOf("Console") < chosen / 2)
     }
 
     @Test
@@ -982,6 +994,46 @@ class DevConsoleScreenTest {
         assertOpen()
         back()
         assertParked()
+    }
+
+    @Test
+    fun aRequestAndTheListGiveWayToEachOtherWithAFade() {
+        showNetwork()
+        ask(request("a", "https://api.example/a", code = 200))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("GET /a").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertExists()
+        // On its way out, it is seen but no longer there for anything else.
+        compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).assertDoesNotExist()
+        val grip = bounds(WINDOW_GRIP_TAG)
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertEquals(grip, bounds(WINDOW_GRIP_TAG))
+        compose.onNodeWithText("https://api.example/a").assertIsDisplayed()
+    }
+
+    /** What is on its way out is kept by what draws it, which another tab's page must not come up behind. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun nothingOfATabFadesOutOverAnother() {
+        showNetwork()
+        ask(request("a", "https://api.example/a", code = 200))
+        compose.onNodeWithText("GET /a").performClick()
+        settle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            controller.openTab("https://second.example/")
+            engine.session.finishLoading()
+        }
+        // The turn to the new tab, and no more than the first frames after it.
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        val soon = compose.onNodeWithTag(DEV_CONSOLE_TAG).captureToImage().toPixelMap()
+        compose.mainClock.advanceTimeBy(300)
+        val later = compose.onNodeWithTag(DEV_CONSOLE_TAG).captureToImage().toPixelMap()
+        val rows = soon.height / 4 until soon.height / 2
+        val changed = rows.sumOf { y -> (0 until soon.width).count { x -> soon[x, y] != later[x, y] } }
+        assertEquals(0, changed)
     }
 
     @Test

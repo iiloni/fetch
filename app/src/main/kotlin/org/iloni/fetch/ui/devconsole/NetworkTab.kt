@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,39 +36,54 @@ import org.iloni.fetch.core.engine.NetworkStatus
 import org.iloni.fetch.core.engine.ResourceType
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.icons.FetchIcons
-import org.iloni.fetch.ui.window.EdgeWindowState
 
-/** What the [page] asks the network for, or one request of it in its place. In a low [window] the filters give their room to the list. */
+/** What the [page] asks the network for, or one request of it in its place. In a low window the filters give their room to the list. */
 @Composable
 internal fun NetworkTab(
     state: DevConsoleState,
-    window: EdgeWindowState,
     page: DevConsolePage,
     modifier: Modifier = Modifier,
 ) {
     val log = state.network
     BoxWithConstraints(modifier) {
-        val opened = log.opened
         val room = maxHeight
-        Column(Modifier.fillMaxSize()) {
-            if (opened != null) {
-                RequestDetail(state, opened, page, hasTitle = room >= ROOM_FOR_FILTERS)
-                DevConsoleFoot(window) {}
-            } else {
-                val isFiltered = log.isSearching || log.filter != NetworkFilter.All
-                if (isFiltered || room >= ROOM_FOR_NETWORK_FILTERS) NetworkFilters(log)
-                val shown = log.shown()
-                DevConsoleGround {
-                    if (shown.isEmpty()) {
-                        DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
-                    } else {
-                        NetworkList(state, shown)
-                    }
+        DevConsolePlaces(
+            state = state,
+            key = log.opened?.id ?: LIST,
+            value = log.opened?.let { OpenedRequest(it, log.body) },
+            modifier = Modifier.fillMaxSize(),
+            depth = { if (it == LIST) 0 else 1 },
+        ) { _, opened ->
+            Column(Modifier.fillMaxSize()) {
+                if (opened != null) {
+                    RequestDetail(state, opened, page, hasTitle = room >= ROOM_FOR_FILTERS)
+                } else {
+                    NetworkRequests(state, page, hasRoom = room >= ROOM_FOR_NETWORK_FILTERS)
                 }
-                DevConsoleFoot(window) { NetworkCount(log, shown) }
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.NetworkRequests(
+    state: DevConsoleState,
+    page: DevConsolePage,
+    hasRoom: Boolean,
+) {
+    val log = state.network
+    if (hasRoom || log.isSearching || log.filter != NetworkFilter.All) NetworkFilters(log)
+    val shown = log.shown()
+    DevConsoleGround {
+        DevConsolePlaces(state, shown.isEmpty(), shown, Modifier.fillMaxSize()) { isEmpty, requests ->
+            if (isEmpty) {
+                DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY)
+            } else {
+                NetworkList(state, requests)
+            }
+        }
+    }
+    NetworkCount(log, shown)
 }
 
 /** What the Network tab adds to the window's menu. */
@@ -315,8 +331,11 @@ private val SUCCESSES = 200..299
 private val REDIRECTS = 300..399
 private val STATUS_WIDTH = 28.dp
 
-/** Of what is below the header: two requests with the filters, the count and the grip around them. */
-private val ROOM_FOR_NETWORK_FILTERS = 180.dp
+/** Of what the tab has: two requests with the filters and the count around them. */
+private val ROOM_FOR_NETWORK_FILTERS = 160.dp
+
+/** The place of the list, among those of the requests by their id. */
+private const val LIST = ""
 
 const val DEV_CONSOLE_REQUESTS_TAG = "dev_console_requests"
 const val DEV_CONSOLE_REQUEST_TAG = "dev_console_request"
