@@ -1,5 +1,6 @@
 package org.iloni.fetch.core.engine
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +27,7 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  * shorter, once as the keyboard comes and once as it goes rather than with every frame, since a page is laid out anew
  * each time. The page then keeps its layout and has the field being typed in above the keyboard.
  *
- * A session without a native view (a test double) shows an empty box.
+ * A session without a native view (a test double) shows an empty box, which can have the focus as a page does.
  */
 @Composable
 fun EngineSurface(
@@ -40,7 +41,7 @@ fun EngineSurface(
 ) {
     when (session) {
         is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, keyboard, modifier)
-        else -> Box(modifier.testTag(ENGINE_SURFACE_TAG))
+        else -> Box(modifier.testTag(ENGINE_SURFACE_TAG).focusable())
     }
 }
 
