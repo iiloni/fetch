@@ -1,7 +1,6 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -114,9 +113,9 @@ internal fun DevConsoleHost(
             back = state.windowBack,
         )
     SideEffect { state.window = edgeWindow }
-    val isOut = state.isOpen && !state.isParked
-    LaunchedEffect(isOut) { if (isOut) haptics.sheetOpen() }
-    BackPreviewSurface(state.windowBack, open = isOut)
+    // As the library's windows have it: pulled back in, it gives the finger its own.
+    LaunchedEffect(state.isOpen) { if (state.isOpen && !state.isParked) haptics.sheetOpen() }
+    BackPreviewSurface(state.windowBack, open = state.isOpen && !state.isParked)
     val errors = state.console.errors
     EdgeWindow(
         state = edgeWindow,
@@ -130,9 +129,13 @@ internal fun DevConsoleHost(
         barRoom = barRoom,
         onClose = state::close,
         modifier = modifier,
-        handleShown = handleShown,
+        // At the top it is out of the way of all that comes up at the bottom, and there is no status bar in its place.
+        handleShown = handleShown || !edge.isSide,
         handleShift = if (parkedSide != null && parkedSide.edge == edge) -HANDLE_APART else 0.dp,
-        handle = { DevConsoleHandle(errors, isSide = edge.isSide) },
+        handle = {
+            ParkHandleIcon(FetchIcons.Terminal)
+            if (errors > 0) ErrorCount(errors)
+        },
     ) {
         DisposableEffect(Unit) { onDispose { hasFocus = false } }
         KeyboardPrivacy(page.isPrivate) {
@@ -165,7 +168,7 @@ internal val DevConsoleSizing: EdgeWindowSizing = { edge, clear ->
     } else {
         EdgeWindowSizes(
             least = TOP_LEAST,
-            first = (clear.height * TOP_FIRST_SHARE).coerceIn(TOP_FIRST_LEAST, TOP_FIRST_MOST),
+            first = (clear.height * TOP_FIRST_SHARE).coerceIn(TOP_LEAST, TOP_FIRST_MOST),
             most = clear.height * TOP_MOST_SHARE,
         )
     }
@@ -208,32 +211,6 @@ private fun EdgeWindowState.leavesTooLittle(
     density: Density,
 ): Boolean = keyboardTop - rest.bottom < with(density) { PAGE_LEAST.toPx() }
 
-/** What is on the parked console's handle: its icon, and how many errors there are. */
-@Composable
-private fun DevConsoleHandle(
-    errors: Int,
-    isSide: Boolean,
-) {
-    val spacing = FetchTheme.spacing
-    if (isSide) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
-            ParkHandleIcon(FetchIcons.Terminal)
-            if (errors > 0) ErrorCount(errors)
-        }
-    } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-        ) {
-            ParkHandleIcon(FetchIcons.Terminal)
-            if (errors > 0) ErrorCount(errors)
-        }
-    }
-}
-
 @Composable
 private fun ErrorCount(count: Int) {
     val colors = FetchTheme.colors
@@ -260,23 +237,17 @@ private fun DevConsolePanel(
     modifier: Modifier = Modifier,
 ) {
     val title = stringResource(R.string.devconsole_title)
-    val isSide = window.edge.isSide
     Column(
         modifier
             .fillMaxSize()
             .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.dockedSheet)
-            // At the top a list has the drags along it, so there the header alone pushes the window out.
-            .then(if (isSide) Modifier.parksWhenPushed(window.park) else Modifier)
+            // From anywhere, whichever tab is showing: its lists leave the window what they have no use for.
+            .parksWhenPushed(window.park)
             .consumeTaps()
             .semantics { paneTitle = title }
             .testTag(DEV_CONSOLE_TAG),
     ) {
-        DevConsoleHeader(
-            state = state,
-            window = window,
-            page = page,
-            modifier = if (isSide) Modifier else Modifier.parksWhenPushed(window.park),
-        )
+        DevConsoleHeader(state, window, page)
         ConsoleTab(state, window, page, Modifier.weight(1f))
     }
 }
@@ -353,9 +324,10 @@ private const val SIDE_FROM_WIDTH = 560f
 private val SIDE_LEAST = 320.dp
 private const val SIDE_MOST_SHARE = 0.6f
 private val SIDE_MOST = 640.dp
-private val TOP_LEAST = 180.dp
+
+/** The header, the filters, the line for code and the foot take a good half of this, which leaves room for three messages. */
+private val TOP_LEAST = 320.dp
 private const val TOP_FIRST_SHARE = 0.42f
-private val TOP_FIRST_LEAST = 220.dp
 private val TOP_FIRST_MOST = 460.dp
 private const val TOP_MOST_SHARE = 0.72f
 

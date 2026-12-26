@@ -30,6 +30,7 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -197,6 +200,7 @@ import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberTabDrag
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
@@ -611,7 +615,7 @@ fun BrowserScreen(
             )
         }
     }
-    FullScreenSystemBars(page.isFullScreen)
+    HiddenSystemBars(page.isFullScreen, statusBar = devConsole.window?.isInStatusBar == true)
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
@@ -1066,7 +1070,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
-            val safeArea = WindowInsets.safeDrawing
+            val safeArea = WindowInsets.steadyDrawing
             PullRefreshIndicator(
                 pull.state,
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
@@ -1810,18 +1814,45 @@ private fun ToolbarGeometry(
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }
 }
 
-/** A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. */
+/**
+ * A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. The [statusBar] alone hides
+ * while something of Fetch's stands in its place, which only then is told of the touches there, and is back as Fetch is left.
+ */
 @Composable
-private fun FullScreenSystemBars(fullScreen: Boolean) {
+private fun HiddenSystemBars(
+    fullScreen: Boolean,
+    statusBar: Boolean,
+) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
-    DisposableEffect(activity, view, fullScreen) {
-        val insets = WindowCompat.getInsetsController(activity.window, view)
-        if (fullScreen) {
-            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            insets.hide(WindowInsetsCompat.Type.systemBars())
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsState()
+    val hidden =
+        when {
+            fullScreen -> WindowInsetsCompat.Type.systemBars()
+            statusBar && lifecycle.isAtLeast(Lifecycle.State.RESUMED) -> WindowInsetsCompat.Type.statusBars()
+            else -> 0
         }
-        onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
+    val bars = remember(activity, view) { HiddenBars(WindowCompat.getInsetsController(activity.window, view)) }
+    LaunchedEffect(bars, hidden) { bars.hide(hidden) }
+    DisposableEffect(bars) { onDispose { bars.hide(0) } }
+}
+
+/** Which of the system's bars are hidden, so that going from some to others leaves alone what both have. */
+private class HiddenBars(
+    private val insets: WindowInsetsControllerCompat,
+) {
+    private var hidden = 0
+
+    fun hide(types: Int) {
+        val back = hidden and types.inv()
+        val gone = types and hidden.inv()
+        hidden = types
+        if (back != 0) insets.show(back)
+        if (gone != 0) {
+            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insets.hide(gone)
+        }
     }
 }
 

@@ -54,7 +54,6 @@ import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.SearchField
 import org.iloni.fetch.ui.window.EdgeWindowGrip
 import org.iloni.fetch.ui.window.EdgeWindowState
-import org.iloni.fetch.ui.window.draggedBy
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 /** What the [page] logs, and a line to run code in it. In a [window] too low for more, the filters give their room to the list. */
@@ -86,15 +85,12 @@ internal fun ConsoleTab(
                     ConsoleList(state, shown, page)
                 }
             }
-            val isAtTop = !window.edge.isSide
             ConsoleInput(
                 log = log,
                 canRun = page.host != null && state.status == DevConsoleStatus.Attached,
                 onRun = state::run,
-                // The whole foot is taken hold of, as the grip alone would be hard to hit.
-                modifier = if (isAtTop) Modifier.draggedBy(window.resizing) else Modifier,
             )
-            if (isAtTop) EdgeWindowGrip(window) else Spacer(Modifier.size(FetchTheme.spacing.sm))
+            if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
         }
     }
 }

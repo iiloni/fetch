@@ -833,12 +833,15 @@ the next time.
 
 - **Opening**: *Dev console* in the menu opens it, pulls it out when it is parked, and closes it when it is open. The icon has the accent
   while it is either. On a new tab page there is nothing to open it for **(default)**.
-- **On a phone it is at the top**, 42% as high as the room there **(default)**, with the page below and the bar at the foot as ever. Its foot makes it larger or smaller.
+- **On a phone it is at the top**, 42% as high as the room there **(default)** and never lower than 320 dp where there is room for that, with the page below and the bar at the foot as ever. The grip at its foot makes it larger or smaller.
   **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
   other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
-- **Parking**: pushed out over its edge, by its header, its foot at its smallest, or its button, it leaves a handle there with the number of errors. Parked it goes on
+- **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or by its button, it leaves a handle there with the number of errors, and moves as the
+  library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
+- **Parked at the top, the handle has the status bar's place**, in the middle and around a camera there. The clock and icons are away for as long, nothing on the page moves, and
+  they are back as the console opens, closes or makes way, and while Fetch is not in front. A swipe from the top edge shows them for a moment, as in fullscreen.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
   and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.
