@@ -127,6 +127,15 @@ parked at the edge (`EdgePark`). It stays composed there, out of reach of focus 
 shows needs saving, and `BrowserScreen` counts it as closed. Settings keeps the whole screen, with its list of pages
 beside the open one. **Revisit trigger:** a wish to use the page and an open list at the same time.
 
+**A window to use beside the page stands at the edge that leaves the page whole.** The dev console is read while the page is used, so
+unlike a sheet it has no scrim and closes for no tap outside. On an upright phone that is the top: the bar, the thumb and most fields
+are at the foot. Where the window is wider than tall, a phone on its side included, half of its height would leave no list at all, so there it is a side. `EdgeWindow` (`ui/window`) is
+the frame, and knows nothing of what is in it: it stands at a `ScreenEdge`, is resized from its inner side, and parks over its edge through the same `EdgePark`
+as the library's windows, which works along either axis. Resizing and parking are one drag, so pushing the foot past the smallest size
+goes on to park it, and it comes back at the size from before. A fold only changes the edge. Its size is kept as a share of the room, one for the top and one for the sides. What needs its place
+(fullscreen, the switcher, typing an address) sets it **aside**: it goes with its handle, is open all the while, and
+comes back by itself. **Revisit trigger:** a second such window; then decide who has the edge when both want it.
+
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change
 applies to each tab's next navigation rather than reloading it, so a fold never costs the

@@ -96,6 +96,8 @@ data class MenuItem(
     val state: String? = null,
     /** The color of its own that one of [MenuBlock.Tiles] is washed in. */
     val hue: ((FetchGroupColors) -> Color)? = null,
+    /** Drawn in the accent, as what one of [MenuBlock.Icons] opens is open. */
+    val active: Boolean = false,
 )
 
 /** Items of the overflow menu that are laid out alike. */
@@ -573,7 +575,7 @@ private fun MenuIcon(
             Icon(
                 imageVector = it,
                 contentDescription = null,
-                tint = FetchTheme.colors.content,
+                tint = if (item.active) FetchTheme.colors.accent else FetchTheme.colors.content,
                 modifier = Modifier.size(22.dp),
             )
         }

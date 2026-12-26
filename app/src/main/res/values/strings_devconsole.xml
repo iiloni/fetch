@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dev console: its window, its Console tab and its item in the menu. -->
+<resources>
+    <string name="devconsole_title">Dev console</string>
+    <plurals name="devconsole_title_errors">
+        <item quantity="one">Dev console, %1$d error</item>
+        <item quantity="other">Dev console, %1$d errors</item>
+    </plurals>
+    <string name="devconsole_other_side">Move to the other side</string>
+    <string name="devconsole_reload">Reload page</string>
+    <string name="devconsole_preserve">Preserve log</string>
+    <string name="devconsole_copy_all">Copy all</string>
+    <string name="devconsole_clear">Clear</string>
+    <string name="devconsole_copy">Copy</string>
+    <string name="devconsole_clip_label">Dev console</string>
+    <string name="devconsole_copied">Copied</string>
+
+    <string name="devconsole_connecting">Connecting to the page…</string>
+    <string name="devconsole_no_page">No web page open</string>
+    <string name="devconsole_no_page_detail">Open a page to see what it logs.</string>
+    <string name="devconsole_empty">No messages yet</string>
+    <string name="devconsole_empty_detail">Reload the page to see everything it logs.</string>
+    <string name="devconsole_no_match">No matches</string>
+    <string name="devconsole_no_match_detail">No message fits this filter.</string>
+    <string name="devconsole_ended">The console has stopped</string>
+    <string name="devconsole_ended_detail">New messages don\'t show here.</string>
+    <string name="devconsole_retry">Try again</string>
+
+    <string name="devconsole_filter_all">All</string>
+    <string name="devconsole_filter_errors">Errors</string>
+    <string name="devconsole_filter_warnings">Warnings</string>
+    <string name="devconsole_filter_logs">Logs</string>
+    <!-- A filter, and how many messages it would show. -->
+    <string name="devconsole_filter_count">%1$s %2$d</string>
+    <string name="devconsole_search">Search messages</string>
+    <string name="devconsole_search_close">Close search</string>
+    <string name="devconsole_newest">Go to the newest message</string>
+
+    <string name="devconsole_level_error">Error</string>
+    <string name="devconsole_level_warning">Warning</string>
+    <string name="devconsole_level_info">Info</string>
+    <string name="devconsole_level_log">Log</string>
+    <string name="devconsole_level_debug">Debug</string>
+    <string name="devconsole_typed">You ran</string>
+    <string name="devconsole_answer">Result</string>
+    <plurals name="devconsole_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <string name="devconsole_from_frame">in a frame from %1$s</string>
+
+    <string name="devconsole_note_navigated">Went to %1$s</string>
+    <plurals name="devconsole_note_dropped">
+        <item quantity="one">%1$d message left out, as they came too fast</item>
+        <item quantity="other">%1$d messages left out, as they came too fast</item>
+    </plurals>
+    <string name="devconsole_note_process">The page\'s process ended</string>
+    <string name="devconsole_note_clear">The page asked to clear the console</string>
+    <string name="devconsole_note_running">No result after 10 seconds. The code may still be running.</string>
+    <string name="devconsole_note_unavailable">There is no page to run this in</string>
+
+    <string name="devconsole_input">Run JavaScript</string>
+    <string name="devconsole_run">Run</string>
+    <string name="devconsole_older">Older code</string>
+    <string name="devconsole_newer">Newer code</string>
+</resources>

@@ -224,6 +224,25 @@ class DevConsoleTest {
         )
     }
 
+    @Test
+    fun theWindowShowsWhatThePageLogsAndRunsWhatIsTyped() {
+        fetch.open(strictPage("console.error('it broke'); window.greet = name => 'hi ' + name"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        // Nothing from before it was opened.
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        fetch.awaitShown(fetch.labelled("it broke"))
+        fetch.tap(fetch.described(R.string.devconsole_input))
+        fetch.type(fetch.described(R.string.devconsole_input), "greet('ada')")
+        fetch.tap(fetch.described(R.string.devconsole_run))
+        fetch.awaitShown(fetch.labelled("hi ada"))
+        fetch.tap(fetch.described(R.string.library_park))
+        val title = fetch.plural(R.plurals.devconsole_title_errors, 1)
+        fetch.awaitShown(fetch.described(R.string.library_parked, title))
+        assertEquals("Strict", fetch.page.title)
+    }
+
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {

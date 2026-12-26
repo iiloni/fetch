@@ -2,8 +2,27 @@
 
 [The index](README.md) says how paths are shortened.
 
-Decision: ADR 0001, "The dev console reads pages through a built-in extension". So far this is only what the console will read from:
-nothing in the app shows it or turns it on.
+Behavior: `docs/spec.md`, "Dev console". Decisions: ADR 0001, "The dev console reads pages through a built-in extension", and ADR 0003, "A window to use beside
+the page".
+
+## The window
+
+In `ui/devconsole`, over the frame in `ui/window`:
+
+- `DevConsoleState` (`rememberDevConsole`) is whether it is open or parked, and what it has of the page. `follow` collects `attach` for the active
+  session while the console is on and open or parked, tries again while the engine has not heard of the switch, and wipes everything for another session at once.
+  `forget` wipes the rest once the closed window is out of sight.
+- `ConsoleLog` is the Console's list: a ring of 500 rows that takes what comes at once and shows it when `publish` is called, every 100 ms at most
+  (`publishChanges`), so a flood costs a few recompositions a second. The filters, the search, the draft and the history of typed code are here too.
+- `ConsoleText` turns values into text. **`visibleText` is what every text of a page goes through** on its way to the screen or the clipboard.
+- `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
+  when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
+- `ConsoleTab` is the filters, `ConsoleList` and the input line, whose row is part of the foot that resizes the window at the top.
+- `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
+  At the top only what has `parksWhenPushed` pushes it out, and nothing with that may hold an `EdgeWindowGrip`: both take the same finger.
+
+The Console is the only tab so far, so there is nothing to switch with. What it keeps is one property of the state (`console`), fed from `hear` and emptied by `wipe`; what
+it shows is one composable in `DevConsolePanel`, with its own items for the window's menu (`consoleMenuItems`). `Requested` ends in `hear`.
 
 ## From the app's side
 
@@ -53,7 +72,8 @@ nothing in the app shows it or turns it on.
 
 ## Tests
 
+- `ConsoleLogTest`, `DevConsoleStateTest` and `DevConsoleScreenTest` have the console, and `EdgeWindowTest` the frame.
 - `scripts/tests/dev_console.test.mjs` runs the extension's scripts against stand-ins, through `scripts/tests/test_dev_console.py`.
 - `DevConsoleHelperTest` and `DevConsoleMessagesTest` have the Kotlin side.
 - `DevConsoleTest` (end-to-end) has what only the engine can answer: strict policies, frames, split view and private tabs, and that pages, downloads and sound go
-  on as they were.
+  on as they were. One of them uses the window.

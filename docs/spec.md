@@ -197,7 +197,7 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Site settings and Settings, each an icon over its name |
+| **Settings** | Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) between them once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
@@ -820,6 +820,36 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   added later without changing their callers. Android backup and device transfer exclude
   browsing data **(default)**.
 
+## Dev console
+
+For people who build websites: what a page logs, and a line to run code in it, in a window that leaves the page in use. It is
+hidden until it is turned on: **Developer mode**, in Settings › About and off by default, brings up a **Developer** page with a
+switch for each such tool, and the console's own is off too. Turning Developer mode off turns all of them off at once, and keeps their switches for
+the next time.
+
+- **Opening**: *Dev console* in the menu opens it, pulls it out when it is parked, and closes it when it is open. The icon has the accent
+  while it is either. On a new tab page there is nothing to open it for **(default)**.
+- **On a phone it is at the top**, 42% as high as the room there **(default)**, with the page below and the bar at the foot as ever. Its foot makes it larger or smaller.
+  **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
+  other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
+- **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
+- **Parking**: pushed out over its edge, by its header, its foot at its smallest, or its button, it leaves a handle there with the number of errors. Parked it goes on
+  following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
+- **Back** closes what is open in it, then parks it, and is the page's from then on.
+- **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
+  and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.
+  Split view's handle is away while the console is open at a side **(default)**. A link from another app parks it **(default)**.
+- **It follows the active tab**, or split view's focused pane. Another tab starts empty, and so does another page in the same one, unless *Preserve log* is on. A
+  move within the page keeps it.
+- **It listens only while it is open or parked.** What was logged before is not there, so an empty console offers to reload the page. If the page's process ends it
+  says so and goes on; if it stops itself it says so and offers to try again.
+- **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
+  one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
+- **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
+- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, code and drafts never show in
+  another tab, whose copies are marked sensitive, and where the keyboard is asked not to learn.
+- **What a page logs is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
+
 ## Design
 
 - **Palette**: warm graphite neutrals in the family of Catch, Throw and Bounce, with
@@ -865,12 +895,14 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
   Stable. It changes the home screen, the splash and the new tab page. Stable has only its own, so
   it shows no picker.
+- **Developer mode**: off **(default)** or on, which brings up the Developer page, and on that **Dev console**: off **(default)** or on (see
+  *Dev console*).
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
 for updates), every site's settings (**Sites**), **Clear browsing data**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
-version, release channel, engine version and license **(default)**. The Theme
+version, release channel, engine version and license **(default)**, with Developer mode below them. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
@@ -916,6 +948,8 @@ Updates page), and Updates downloads, verifies and installs it.
 
 **Later (v2 or after):**
 
+- In the dev console: breakpoints, an element inspector and what happened before it was opened, which only remote debugging has
+  ([ADR 0001](decisions/0001-engine-geckoview.md)).
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).
 - A top-anchored bar (`BarPosition.Top`).
 - Add-ons other than uBlock Origin **(default)**.

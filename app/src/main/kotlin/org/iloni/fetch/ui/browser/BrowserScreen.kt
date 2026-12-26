@@ -164,6 +164,10 @@ import org.iloni.fetch.ui.bar.barHeight
 import org.iloni.fetch.ui.bar.barMode
 import org.iloni.fetch.ui.bar.isRoomForTwoRows
 import org.iloni.fetch.ui.bar.navigationPillVisible
+import org.iloni.fetch.ui.devconsole.DevConsoleHost
+import org.iloni.fetch.ui.devconsole.DevConsolePage
+import org.iloni.fetch.ui.devconsole.devConsoleMenuItem
+import org.iloni.fetch.ui.devconsole.rememberDevConsole
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.RunDownloadNotices
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
@@ -202,6 +206,7 @@ import org.iloni.fetch.ui.tabs.newTabStage
 import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
 
@@ -265,6 +270,9 @@ fun BrowserScreen(
     val peek by controller.peek.collectAsStateWithLifecycle()
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
+
+    val devConsole =
+        rememberDevConsole(controller.devConsole, storedSettings?.isDevConsoleOn, session, isPrivate = tabs.isPrivate)
 
     val tier = LayoutTierPolicy.tier(window)
     // The small window of picture-in-picture is not a fold: the tabs come back to the tier they left.
@@ -786,6 +794,10 @@ fun BrowserScreen(
                 BackStep(fullScreenBack) { session?.exitFullScreen() }
             }
 
+            devConsole.isInFront -> {
+                devConsole.backStep()
+            }
+
             else -> {
                 tabBack?.let { goBack ->
                     BackStep(pageBack) {
@@ -816,6 +828,7 @@ fun BrowserScreen(
             stopFinding()
             menuOpen = false
             if (!sheetParked) librarySheet = null
+            devConsole.park()
             editedGroup = null
             switcherOpen = false
             tabSelection.end()
@@ -1045,13 +1058,17 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
+            val safeArea = WindowInsets.safeDrawing
             PullRefreshIndicator(
                 pull.state,
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
                     // Over the pane it refreshes, whose side is the same in every layout direction.
                     val side = pageStack.current?.side.takeUnless { splitView.isMaximized }
                     val pane = side?.let { splitView.area.bounds(PanePose.pane(it, splitView.liveRatio)) }
-                    IntOffset(pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0, 0)
+                    val x = pane?.let { (it.center.x - splitView.area.width / 2).roundToInt() } ?: 0
+                    // Out from under the dev console, as from under the top of the screen, which it keeps clear of itself.
+                    val covered = devConsole.coversFromTop.roundToInt() - safeArea.getTop(this)
+                    IntOffset(x, covered.coerceAtLeast(0))
                 },
             )
             HistorySwipeCue(historySwipes, Modifier.fillMaxSize())
@@ -1060,7 +1077,7 @@ fun BrowserScreen(
                 view = splitView,
                 visible =
                     split != null && !splitView.isMaximized && !switcherOpen && !covered && !sheetOpen &&
-                        !tabDrag.isLanding,
+                        !devConsole.isInFront && !tabDrag.isLanding,
                 focused = split?.sideOf(tabs.activeTabId.orEmpty()) ?: SplitSide.Left,
                 actions =
                     SplitActions(
@@ -1485,6 +1502,23 @@ fun BrowserScreen(
                     }
                 }
             }
+            DevConsoleHost(
+                state = devConsole,
+                page =
+                    DevConsolePage(
+                        host = pageLabel.pageName().takeUnless { showNewTabPage },
+                        isPrivate = tabs.isPrivate,
+                        onReload = { controller.reload() },
+                    ),
+                window = window,
+                side = if (tier == LayoutTier.Expanded) sheetSide else UrlPillSide.Right,
+                barRoom = barHeight + FetchTheme.spacing.pillMargin * 2,
+                aside =
+                    pictureInPicture || page.isFullScreen || covered || switcherOpen || switcherPull.isHeld ||
+                        editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
+                handleShown = chromeAtRest,
+                parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
+            )
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,
@@ -1522,7 +1556,7 @@ fun BrowserScreen(
                     if (parked) releaseKeyboard()
                     sheetParked = parked
                 },
-                handleShown = chromeAtRest,
+                handleShown = chromeAtRest && !devConsole.isInFrontAt(sheetSide.edge),
             )
             val splits = tier == LayoutTier.Expanded
             // The strip shows the new tab; the pill only counts it.
@@ -1578,7 +1612,16 @@ fun BrowserScreen(
                 val closing = MenuClosing(isOpen = { menuOpen }, onClose = { menuOpen = false })
                 OverflowMenu(
                     actions = menuActions(pageActions, closing),
-                    groups = menuGroups(pageActions, closing),
+                    groups =
+                        menuGroups(
+                            pageActions,
+                            closing,
+                            tools =
+                                listOfNotNull(
+                                    devConsoleMenuItem(devConsole, closing, hasPage = !showNewTabPage)
+                                        .takeIf { browserSettings.isDevConsoleOn },
+                                ),
+                        ),
                     foot = menuTabActions(pageActions, tabs, controller, closing),
                     tooltips = tooltips,
                     side = if (tier == LayoutTier.Expanded) browserSettings.urlPillSide else UrlPillSide.Right,
@@ -1663,15 +1706,19 @@ private fun rememberTabDragTarget(controller: BrowserController): TabDragTarget 
     }
 }
 
+/** What the pill would show, as plain text. */
+private fun AddressLabel.pageName(): String =
+    when (this) {
+        AddressLabel.Empty -> ""
+        is AddressLabel.Host -> host
+        is AddressLabel.Search -> query
+        is AddressLabel.Raw -> text
+    }
+
 /** A tab's name in the strip and the switcher: its title, else what the pill would show. */
 private fun TabModel.displayTitle(searchTemplate: String): String =
     title.ifBlank {
-        when (val label = addressLabel(url, searchTemplate)) {
-            AddressLabel.Empty -> ""
-            is AddressLabel.Host -> label.host
-            is AddressLabel.Search -> label.query
-            is AddressLabel.Raw -> label.text
-        }
+        addressLabel(url, searchTemplate).pageName()
     }
 
 /** Turns Dark web pages on, or off if they [are][on], and says so: a page dark by itself shows no difference. */
