@@ -30,7 +30,7 @@ was measured to come to, and a margin, or half of the memory on a smaller machin
 | Run | Set aside | Waits for |
 | --- | --- | --- |
 | Light: `build <channel> debug`, or `test` with names that up to 5 test classes match | 6 GB | 9 GB |
-| Heavy: all others, so `check`, `lint`, `e2e`, release builds and whole modules' tests | 9 GB | 11 GB |
+| Heavy: all others, so `check`, `lint`, `e2e`, release builds and whole modules' tests | 9 GB | 10 GB |
 
 A light run says so in its slot once it builds (`test (light) in …`). A further Gradle task, `--tests` or JVM
 options on its command line make it heavy. Counted towards what a run waits for is
@@ -56,7 +56,7 @@ The wait for a build:
   It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
-- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 or 11 GB a run waits for, and 0 turns the check off, also for emulators. Without
+- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 or 10 GB a run waits for, and 0 turns the check off, also for emulators. Without
   `/proc/meminfo` or `python3` there is no check.
 
 Gradle and Kotlin may give a light run the larger of two idle daemons and leave a heavy one the smaller. Each run

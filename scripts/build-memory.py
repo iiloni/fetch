@@ -58,8 +58,8 @@ class Size:
 
 # A debug APK or a few test classes: measured at up to 5.5 GB.
 LIGHT = Size(9 * 1024, 6 * 1024)
-# Release builds, lint and whole modules' tests: up to 8.7 GB, one after the other in the same daemons.
-HEAVY = Size(11 * 1024, 9 * 1024)
+# Release builds, lint and whole modules' tests: up to 8.8 GB, one after the other in the same daemons.
+HEAVY = Size(10 * 1024, 9 * 1024)
 # What dev.sh puts after the command in the note of a light run's slot. Any other counts as heavy.
 LIGHT_MARK = "(light)"
 # The same for an emulator, which grows for as long as its run tests.

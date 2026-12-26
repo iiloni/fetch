@@ -122,16 +122,16 @@ class BuildFirstTest(CheckoutsTest):
     def test_a_build_does_not_start_on_the_memory_of_an_emulator(self):
         testing = self.a.e2e(gated=True)
         self.reaches_tests(testing)
-        self.set_available(17)
+        self.set_available(16)
         building = self.b.run("test")
-        self.says(building, "This test would have 10.0 of 11.0 GB:")
+        self.says(building, "This test would have 9.0 of 10.0 GB:")
         self.assertIn("7.0 GB may yet go to the emulator fetch-e2e-", building.output)
         self.passes(testing)
         self.passes(building)
 
     def test_a_build_that_waits_ends_a_forgotten_emulator(self):
         self.passes(self.a.e2e("--keep"))
-        self.set_available(17)
+        self.set_available(16)
         building = self.b.run("test", **SHORT)
         self.passes(building)
         self.assertIn("Stopped an emulator that no run was using", building.output)
@@ -139,7 +139,7 @@ class BuildFirstTest(CheckoutsTest):
 
     def test_a_kept_emulator_makes_room_for_its_own_checkouts_build(self):
         self.passes(self.a.e2e("--keep"))
-        self.set_available(17)
+        self.set_available(16)
         run = self.a.e2e()
         self.passes(run)
         self.assertIn("Stopped the emulator kept by an earlier run: this build needs its memory.", run.output)

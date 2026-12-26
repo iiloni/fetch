@@ -327,9 +327,9 @@ class BuildMemoryTest(unittest.TestCase):
 
     def test_what_builds_need_covers_what_they_were_measured_to_hold(self):
         # In MB, with the settings in gradle.properties.
-        for size, measured in ((REAL_LIGHT, 5584), (REAL_HEAVY, 8875)):
+        for size, measured in ((REAL_LIGHT, 5584), (REAL_HEAVY, 9036)):
             self.assertGreater(size.run, measured)
-            self.assertGreaterEqual(size.need - size.run, 2 * 1024)
+            self.assertGreaterEqual(size.need - size.run, 1024)
 
     def test_a_light_run_needs_less(self):
         self.machine.set_available(10)

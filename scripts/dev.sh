@@ -796,7 +796,7 @@ it has built, and only then waits its turn for the emulator and for any other on
 tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
 nobody queues, its emulator is installed and boots while the app builds.
 Before they join the queue they wait, for up to an hour, until there is memory for a build: 9 GB for
-a debug APK or the tests of up to 5 classes, 11 GB for anything else, or half of a smaller machine's.
+a debug APK or the tests of up to 5 classes, 10 GB for anything else, or half of a smaller machine's.
 An idle Gradle daemon they can take over counts as available. An emulator waits for 9 GB of its own,
 or that half. FETCH_BUILD_MEMORY_MB sets another amount for builds, and 0 turns both off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
