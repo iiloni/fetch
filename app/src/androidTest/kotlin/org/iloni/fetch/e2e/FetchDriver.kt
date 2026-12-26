@@ -97,6 +97,8 @@ class FetchDriver : TestWatcher() {
                 "$page\n${session?.scroll?.value}\n${session?.findState?.value}\n${container.browser.tabs.value}\n",
             )
         }
+        // An open shade would take the next test's touches too.
+        runCatching { device.executeShellCommand("cmd statusbar collapse") }
     }
 
     // Getting around
@@ -322,6 +324,31 @@ class FetchDriver : TestWatcher() {
         return "InboundQueue: <empty>" in dispatcher &&
             "PendingEvent: <none>" in dispatcher &&
             "OutboundQueue: length=" !in dispatcher
+    }
+
+    /**
+     * Whether Android would hand Fetch a finger that comes down there, at shares of the screen. The status bar's window
+     * keeps those on it until it has slid away, which is some time after Fetch is told that the bar is hidden.
+     */
+    fun hasTouchesAt(
+        x: Float,
+        y: Float,
+    ): Boolean {
+        val windows = device.executeShellCommand("dumpsys input").lines().filter { "touchableRegion=" in it }
+        check(windows.isNotEmpty()) { "Unknown list of windows" }
+        // From the front to the back. Spies are told of a touch as well, but take none.
+        val taker =
+            windows.firstOrNull { window ->
+                val isPassedBy = PASSED_BY.any { it in window.substringAfter("inputConfig=").substringBefore(", ") }
+                val region = window.substringAfter("touchableRegion=").substringBefore(", owner")
+                !isPassedBy &&
+                    REGION.findAll(region).any { found ->
+                        val (left, top, right, bottom) = found.destructured
+                        (width * x).toInt() in left.toInt() until right.toInt() &&
+                            (height * y).toInt() in top.toInt() until bottom.toInt()
+                    }
+            }
+        return taker != null && context.packageName in taker.substringAfter("name=").substringBefore(", id=")
     }
 
     /** Holds a finger on the page, at shares of the screen, until [selector] is there for it. */
@@ -551,6 +578,10 @@ class FetchDriver : TestWatcher() {
         const val PREVIEW_ATTEMPTS = 5
         const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
+
+        /** Windows in Android's list that a touch goes past, and how it writes what they take of the screen. */
+        val PASSED_BY = listOf("NOT_VISIBLE", "NOT_TOUCHABLE", "SPY")
+        val REGION = Regex("""\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
 
         /**
          * Above the bar and the banner over it: offline, as the tests are, Fetch says that uBlock

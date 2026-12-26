@@ -64,6 +64,7 @@ import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
@@ -192,7 +193,7 @@ private fun PlannedGrid(
     changes.update(plan, metrics)
 
     // Clear of the controls in the top corners.
-    val topInset = WindowInsets.safeDrawing.getTop(density)
+    val topInset = WindowInsets.steadyDrawing.getTop(density)
     val topPadding = topInset + with(density) { (spacing.touchTarget + spacing.sm * 2).roundToPx() }
     val bottom = with(density) { bottomPadding.roundToPx() }
     val height = remember(metrics) { Animatable(plan.height.toFloat()) }

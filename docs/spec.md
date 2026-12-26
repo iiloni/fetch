@@ -197,7 +197,7 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Site settings and Settings, each an icon over its name |
+| **Settings** | Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) between them once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
@@ -842,6 +842,54 @@ Two tabs of the same set can be on screen together, both live, on every screen:
   added later without changing their callers. Android backup and device transfer exclude
   browsing data **(default)**.
 
+## Dev console
+
+For people who build websites: what a page logs, a line to run code in it, what it asks the network for and what it stores, in a window that leaves the page in use. It is
+hidden until it is turned on: **Developer mode**, in Settings › About and off by default, brings up a **Developer** page with a
+switch for each such tool, and the console's own is off too. Turning Developer mode off turns all of them off at once, and keeps their switches for
+the next time.
+
+- **Opening**: *Dev console* in the menu opens it, pulls it out when it is parked, and closes it when it is open. The icon has the accent
+  while it is either. On a new tab page there is nothing to open it for **(default)**.
+- **On a phone it is at the top**, 42% as high as the room there **(default)** and never lower than 320 dp where there is room for that, with the page below and the bar at the foot as ever. The grip at its foot makes it larger or smaller.
+  **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
+  other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
+- **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
+- **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
+  library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
+  following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
+- **Parked at the top, the handle has the status bar's place**, in the middle and around a camera there. The clock and icons are away for as long, nothing on the page moves, and
+  they are back as the console opens, closes or makes way, and while Fetch is not in front. A swipe from the top edge shows them for a moment, as in fullscreen.
+- **Back** closes what is open in it, then parks it, and is the page's from then on.
+- **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
+  and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.
+  Split view's handle is away while the console is open, and on a phone the console stands over the upper of two pages **(default)**. A link from another app parks it **(default)**.
+- **It follows the active tab**, or split view's focused pane. Another tab starts empty, and so does another page in the same one, unless *Preserve log* is on. A
+  move within the page keeps it.
+- **It listens only while it is open or parked.** What was logged before is not there, so an empty console offers to reload the page. If the page's process ends it
+  says so and goes on; if it stops itself it says so and offers to try again.
+- **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
+  one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
+- **Tabs**: the header has the Console, Network and Storage beside the menu and the cross, and no name of the page, which the browser's bar shows. Where large text leaves them too little room they
+  scroll, and fade at that end. One fades into the other, while a request or a stored entry slides in from the end, and back; with reduced motion it only fades. The first two listen whichever is
+  showing **(default)**, and *Preserve log* is for them. *Clear* is for the one showing.
+- **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
+- **Network** shows the newest 300 requests in the order they began: status, method, address, type, and size and time where they are known. They can be shown by kind (Fetch/XHR, Doc, JS/CSS,
+  Media) or errors alone, and searched by address. Errors are answers from 400 on, failures and what Tracking Protection blocked; what was cancelled is none, as the ad blocker's blocks cannot be told
+  from the page's own **(default)**. A new page keeps the requests that brought it.
+- **A tap on a request** opens it in the list's place: a summary, the headers, what was sent (up to 16 KB) and the response, as text of up to 64 KB, with JSON laid out unless asked otherwise. It stays open
+  while the page moves on. Its address, its response and a cURL command for bash or zsh can be copied; the command has the request's cookies and sign-in headers, and the menu says so **(default)**.
+- **Storage** shows the page's cookies, its local storage or its session storage, the first 500 by name, and searches names and values, as far as they are in the list. It is read as it is opened, once a page has loaded, after a change
+  and with *Refresh*, as pages don't tell when they store something **(default)**. Cookies are all those of the page's host and the domains above it, HttpOnly ones and other paths' too; what the
+  host keeps while embedded in other sites is not there.
+- **A tap on an entry** opens it in the list's place, to copy, change or delete; *Add* makes a new one. A cookie has its domain, path, expiry, SameSite, Secure and HttpOnly there, and keeps whatever is
+  not changed. Whether it is partitioned can only be seen **(default)**. A name that is taken is never overwritten, and an item of more than 64 KB can't be edited **(default)**. *Clear* deletes the whole area
+  that is showing, found by the search or not, and asks first.
+- **A change is only ever made in the page it was typed for.** After a move to another page, or a reload, the open entry says so, and can be copied but not saved. With another tab it is gone. A copy is the text as the page has it, with what is hidden in it written out beside the field **(default)**.
+- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, requests, storage, code and drafts never show in
+  another tab, whose copies are marked sensitive, and where the keyboard is asked not to learn.
+- **What a page logs or stores or a server sends is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
+
 ## Design
 
 - **Palette**: warm graphite neutrals in the family of Catch, Throw and Bounce, with
@@ -888,12 +936,14 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
   Stable. It changes the home screen, the splash and the new tab page. Stable has only its own, so
   it shows no picker.
+- **Developer mode**: off **(default)** or on, which brings up the Developer page, and on that **Dev console**: off **(default)** or on (see
+  *Dev console*).
 
 Settings is a full screen opened from the menu, over the browser, which keeps its tab and page
 underneath. Beside the settings above it shows uBlock Origin's status (with Retry and a check
 for updates), every site's settings (**Sites**), **Clear browsing data**, which opens History's dialog, with each site's cookies and site data below it, **Updates** (the self-updater: its status, a
 button for the next step, the release's notes and the installed version) and **About**: the
-version, release channel, engine version and license **(default)**. The Theme
+version, release channel, engine version and license **(default)**, with Developer mode below them. The Theme
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
@@ -939,6 +989,9 @@ Updates page), and Updates downloads, verifies and installs it.
 
 **Later (v2 or after):**
 
+- In the dev console: IndexedDB, Cache Storage and the storage of frames from other sites.
+- In the dev console: breakpoints, an element inspector and what happened before it was opened, which only remote debugging has
+  ([ADR 0001](decisions/0001-engine-geckoview.md)).
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).
 - A top-anchored bar (`BarPosition.Top`).
 - Add-ons other than uBlock Origin **(default)**.

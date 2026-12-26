@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -77,6 +76,7 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.dissolvingEdges
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.roundToInt
 
 /** One row of the overflow menu. */
@@ -96,6 +96,8 @@ data class MenuItem(
     val state: String? = null,
     /** The color of its own that one of [MenuBlock.Tiles] is washed in. */
     val hue: ((FetchGroupColors) -> Color)? = null,
+    /** Drawn in the accent, as what one of [MenuBlock.Icons] opens is open. */
+    val active: Boolean = false,
 )
 
 /** Items of the overflow menu that are laid out alike. */
@@ -204,7 +206,7 @@ fun OverflowMenu(
     arrangement: MenuLayout = MenuLayout.List,
 ) {
     val spacing = FetchTheme.spacing
-    val insets = WindowInsets.safeDrawing
+    val insets = WindowInsets.steadyDrawing
     // Where this layer sits in the root, which the anchor's bounds are measured in.
     val origin = remember { mutableStateOf(Offset.Zero) }
     val open = popover.isOpen
@@ -573,7 +575,7 @@ private fun MenuIcon(
             Icon(
                 imageVector = it,
                 contentDescription = null,
-                tint = FetchTheme.colors.content,
+                tint = if (item.active) FetchTheme.colors.accent else FetchTheme.colors.content,
                 modifier = Modifier.size(22.dp),
             )
         }

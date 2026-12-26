@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -28,7 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -109,6 +110,7 @@ import org.iloni.fetch.ui.library.ClearBrowsingDataDialog
 import org.iloni.fetch.ui.library.ClearBrowsingDataScope
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.sites.SiteDataListState
+import org.iloni.fetch.ui.steadyDrawing
 import kotlin.math.abs
 
 /** How the ad blocker's update check that Settings can start is going. */
@@ -155,6 +157,8 @@ class SettingsActions(
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
+    val onDeveloperMode: (Boolean) -> Unit = {},
+    val onDevConsole: (Boolean) -> Unit = {},
 )
 
 /**
@@ -274,7 +278,7 @@ internal fun SettingsScreen(
                                     .width(NAV_COLUMN_WIDTH)
                                     .fillMaxHeight()
                                     .windowInsetsPadding(
-                                        WindowInsets.safeDrawing.only(
+                                        WindowInsets.steadyDrawing.only(
                                             WindowInsetsSides.Start + WindowInsetsSides.Vertical,
                                         ),
                                     ).padding(
@@ -370,7 +374,7 @@ private fun CompactSettings(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(WindowInsets.steadyDrawing)
                     .padding(horizontal = spacing.gutter, vertical = spacing.pillMargin)
                     .widthIn(max = DOCK_MAX_WIDTH)
                     .fillMaxWidth(),
@@ -430,6 +434,7 @@ private fun CompactSettings(
  * in the first [columnWidth], with the glass running across it too: over the top edge, so its Back
  * pill stays crisp, and under the bottom one, which its list scrolls clear of by the reserve it is given.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsPages(
     page: SettingsPage,
@@ -458,7 +463,7 @@ private fun SettingsPages(
     val moreBelow by remember(scroll) { derivedStateOf { scroll.canScrollForward } }
     val topEdge by animateFloatAsState(if (underTop) 1f else 0f, motion.quick(), label = "topEdge")
     val bottomEdge by animateFloatAsState(if (moreBelow) 1f else 0f, motion.quick(), label = "bottomEdge")
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.union(WindowInsets.ime)
     val reserveOn: (SettingsPage) -> Dp = { on ->
         if (on == SettingsPage.BrowsingData && siteData.isSearchable) {
@@ -504,7 +509,7 @@ private fun SettingsPages(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(shownScroll)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Vertical))
+                        .windowInsetsPadding(WindowInsets.steadyDrawing.only(sides + WindowInsetsSides.Vertical))
                         .padding(
                             start = spacing.gutter,
                             end = spacing.gutter,
@@ -602,7 +607,7 @@ private fun TitlePill(
         visible = visible,
         modifier =
             modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Top))
+                .windowInsetsPadding(WindowInsets.steadyDrawing.only(sides + WindowInsetsSides.Top))
                 .padding(start = spacing.gutter, top = spacing.pillMargin),
         enter =
             fadeIn(motion.quick()) + scaleIn(motion.bar(), initialScale = TITLE_PILL_SCALE, transformOrigin = corner),
@@ -650,6 +655,9 @@ internal const val SETTINGS_CHANNEL_TAG = "settings_channel"
 internal const val SETTINGS_ENGINE_TAG = "settings_engine"
 internal const val SETTINGS_LICENSE_TAG = "settings_license"
 internal const val SETTINGS_SOURCE_TAG = "settings_source"
+internal const val SETTINGS_DEVELOPER_MODE_TAG = "settings_developer_mode"
+internal const val SETTINGS_DEVELOPER_TAG = "settings_developer"
+internal const val SETTINGS_DEV_CONSOLE_TAG = "settings_dev_console"
 internal const val SETTINGS_UPDATES_TAG = "settings_updates"
 
 internal fun settingsPageTag(page: SettingsPage) = "settings_page_${page.name}"

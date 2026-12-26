@@ -35,11 +35,19 @@ enum class SettingsPage(
     BrowsingData(R.string.settings_page_data, SettingsSection.Privacy),
     Updates(R.string.updates_title, SettingsSection.App),
     About(R.string.settings_page_about, SettingsSection.App),
+
+    /** The tools for developers, opened from [About] in developer mode. */
+    Developer(R.string.settings_page_developer, SettingsSection.App),
     ;
 
     /** The page this one is opened from, which Back goes to; null for those listed in Settings' navigation. */
     val parent: SettingsPage?
-        get() = if (this == ToolbarEditor) Toolbar else null
+        get() =
+            when (this) {
+                ToolbarEditor -> Toolbar
+                Developer -> About
+                else -> null
+            }
 
     val icon: ImageVector
         get() =
@@ -54,6 +62,7 @@ enum class SettingsPage(
                 BrowsingData -> FetchIcons.Delete
                 Updates -> FetchIcons.Update
                 About -> FetchIcons.Info
+                Developer -> FetchIcons.Terminal
             }
 
     companion object {

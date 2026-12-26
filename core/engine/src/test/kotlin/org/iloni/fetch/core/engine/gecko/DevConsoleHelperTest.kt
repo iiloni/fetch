@@ -18,6 +18,12 @@ import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.ConsoleValue
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EvalResult
+import org.iloni.fetch.core.engine.StorageArea
+import org.iloni.fetch.core.engine.StorageChange
+import org.iloni.fetch.core.engine.StorageOutcome
+import org.iloni.fetch.core.engine.StorageRead
+import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.core.engine.StoredValueRead
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -309,5 +315,63 @@ class DevConsoleHelperTest {
             attached()
             assertEquals(EvalResult.TimedOut, helper.evaluate(session, "await new Promise(() => {})"))
             assertNull(helper.readResponseBody("7.0"))
+        }
+
+    @Test
+    fun storageIsReadAndChangedForTheAttachedSessionAlone() =
+        test { helper ->
+            val clear = StorageChange.Clear(StorageArea.Local)
+            helper.setEnabled(true)
+            helper.start(extension)
+            attach(helper)
+            assertEquals("not attached yet", StorageRead.Unavailable, helper.readStorage(session, StorageArea.Local))
+            attached()
+            val other = GeckoSession()
+            assertEquals(StorageRead.Unavailable, helper.readStorage(other, StorageArea.Local))
+            assertEquals(StoredValueRead.NoAnswer, helper.readStoredValue(other, "d1", StorageArea.Local, "a"))
+            assertEquals(StorageOutcome.Unavailable, helper.changeStorage(other, "d1", clear))
+            assertTrue(extension.told.none { it.getString("type") == "storage" })
+
+            val reading = async { helper.readStorage(session, StorageArea.Local) }
+            runCurrent()
+            val asked = extension.last("storage")
+            assertEquals("list local", "${asked.getString("action")} ${asked.getString("area")}")
+            val item = JSONObject().put("name", "a").put("value", "1")
+            extension.say("answer") {
+                put("ask", asked.getInt("ask"))
+                put(
+                    "answer",
+                    JSONObject().put("document", "d1").put("host", "example.com").put("entries", JSONArray().put(item)),
+                )
+            }
+            assertEquals(StorageRead.Kept("d1", "example.com", listOf(StoredItem("a", "1"))), reading.await())
+
+            val changing = async { helper.changeStorage(session, "d1", clear) }
+            runCurrent()
+            assertEquals("for that page alone", "d1", extension.last("storage").getString("document"))
+            assertEquals("clear", extension.last("storage").getJSONObject("change").getString("change"))
+            extension.say("answer") {
+                put("ask", extension.last("storage").getInt("ask")).put("answer", JSONObject().put("outcome", "done"))
+            }
+            assertEquals(StorageOutcome.Done, changing.await())
+        }
+
+    @Test
+    fun aChangeWithoutAnAnswerIsNotSaidToBeMade() =
+        test { helper ->
+            helper.setEnabled(true)
+            helper.start(extension)
+            val job = attach(helper)
+            attached()
+            val clear = StorageChange.Clear(StorageArea.Cookies)
+            assertEquals(StorageRead.TimedOut, helper.readStorage(session, StorageArea.Cookies))
+            assertEquals(StorageOutcome.Unknown, helper.changeStorage(session, "d1", clear))
+            assertEquals(StoredValueRead.NoAnswer, helper.readStoredValue(session, "d1", StorageArea.Local, "a"))
+            val reading = async { helper.readStoredValue(session, "d1", StorageArea.Local, "a") }
+            val changing = async { helper.changeStorage(session, "d1", clear) }
+            runCurrent()
+            job.cancel()
+            assertEquals(StorageOutcome.Unknown, changing.await())
+            assertEquals("the page may well be there", StoredValueRead.NoAnswer, reading.await())
         }
 }

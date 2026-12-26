@@ -10,14 +10,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,8 @@ import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.SwipeAway
+import org.iloni.fetch.ui.actions.icon
+import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
@@ -58,14 +61,17 @@ import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSwipeAway
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.swipeToDismiss
 import org.iloni.fetch.ui.window.ParkHandle
+import org.iloni.fetch.ui.window.ParkHandleIcon
+import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.inner
 import org.iloni.fetch.ui.window.movedBy
 import org.iloni.fetch.ui.window.outward
 import org.iloni.fetch.ui.window.parkedAway
 import org.iloni.fetch.ui.window.parkingRoom
-import org.iloni.fetch.ui.window.parksSideways
+import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgePark
 import org.iloni.fetch.ui.window.sideWindowSize
 import kotlin.math.roundToInt
@@ -124,7 +130,7 @@ fun LibrarySheetHost(
     val siteGone = sheet == LibrarySheet.Site && site == null
     LaunchedEffect(siteGone) { if (siteGone) dismiss() }
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
-    val park = rememberEdgePark(parked, open = sheet != null, side = side, floats = floats, onPark = onPark)
+    val park = rememberEdgePark(parked, open = sheet != null, edge = side.edge, floats = floats, onPark = onPark)
     // A finger that has it across a fold no longer has the sheet it took.
     LaunchedEffect(floats) { swipe.drop() }
     LaunchedEffect(sheet) {
@@ -191,21 +197,20 @@ fun LibrarySheetHost(
                 val sheetModifier =
                     size
                         .swipeToDismiss(swipe)
-                        .parksSideways(park)
+                        .parksWhenPushed(park)
                         .consumeTaps()
                 // Around the sheet, so the handle rides on its edge.
                 Box(Modifier.movedBy(swipe).movedBy(park)) {
                     shown.sheet?.let {
                         ParkHandle(
-                            action = it.action,
+                            title = stringResource(it.action.title),
                             park = park,
-                            side = side,
                             shown = handleShown && sheet != null,
                             onPull = { onPark(false) },
                             onClose = onDismiss,
                             modifier = Modifier.align(side.inner),
                             swipeModifier = Modifier.swipeToDismiss(swipe),
-                        )
+                        ) { ParkHandleIcon(it.action.icon) }
                     }
                     Box(Modifier.parkedAway(parked && sheet != null).fetchGlassFade { park.alpha }) {
                         KeyboardPrivacy(isPrivate) {
@@ -263,12 +268,13 @@ fun LibrarySheetHost(
 }
 
 /** The room a window at the side has: under the status bar and above the browser's bar, or above the keyboard. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Modifier.windowRoom(barRoom: Dp): Modifier {
     val margin = FetchTheme.spacing.pillMargin
     val gutter = FetchTheme.spacing.gutter
     return windowInsetsPadding(
-        WindowInsets.systemBars
+        WindowInsets.systemBarsIgnoringVisibility
             .union(WindowInsets.displayCutout)
             .add(WindowInsets(bottom = barRoom))
             .union(WindowInsets.ime.add(WindowInsets(bottom = margin))),
@@ -279,7 +285,7 @@ private fun Modifier.windowRoom(barRoom: Dp): Modifier {
 /** The room a sheet at the bottom has, over the bar. */
 @Composable
 private fun Modifier.sheetRoom(): Modifier =
-    windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
+    windowInsetsPadding(WindowInsets.steadyDrawing.union(WindowInsets.ime))
         .padding(horizontal = FetchTheme.spacing.sm, vertical = FetchTheme.spacing.pillMargin)
 
 /** The size of a sheet at the bottom, or, if it [wraps] its content, the most of it. */

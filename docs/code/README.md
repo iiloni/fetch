@@ -15,7 +15,7 @@ product should do is in [the spec](../spec.md) and the reasons are in [the decis
 | [downloads.md](downloads.md) | Saving files, their notifications, media controls and picture-in-picture |
 | [sites.md](sites.md) | Choices per site, desktop sites, dark pages, permissions, site data, page prompts, site icons |
 | [settings.md](settings.md) | Settings, the toolbar editor and the ad blocker's status |
-| [devconsole.md](devconsole.md) | The dev console: what the engine tells of a page's console and requests |
+| [devconsole.md](devconsole.md) | The dev console: its window, its Console, Network and Storage tabs, the frame that windows beside the page share, and what the engine tells of a page |
 | [updates.md](updates.md) | The self-updater |
 | [engine.md](engine.md) | `:core:engine`: sessions, surfaces, requests, built-in extensions, uBlock Origin |
 | [design.md](design.md) | `:core:design`: tokens, glass, motion, haptics |

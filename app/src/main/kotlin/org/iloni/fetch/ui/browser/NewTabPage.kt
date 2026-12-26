@@ -14,13 +14,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,6 +81,7 @@ import org.iloni.fetch.ui.rememberFavicon
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.splash.splashFollowing
 import org.iloni.fetch.ui.splash.splashLanding
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.tabs.NewTabEntrance
 import org.iloni.fetch.ui.tabs.newTabContent
 import org.iloni.fetch.ui.tabs.newTabSurface
@@ -174,7 +176,7 @@ internal fun NewTabPageContent(
                 .background(if (isPrivate) colors.privateSurface else colors.background)
                 .pointerInput(Unit) { detectTapGestures { latestBackgroundTap() } }
                 .newTabContent(entrance)
-                .safeDrawingPadding()
+                .windowInsetsPadding(WindowInsets.steadyDrawing)
                 // The floating bar sits over the bottom of the page.
                 .padding(bottom = if (isUnderBar) barHeight + spacing.pillMargin * 2 else 0.dp)
                 .shortcutDragArea(drag)

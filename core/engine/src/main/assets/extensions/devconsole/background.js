@@ -1,7 +1,8 @@
 "use strict";
 
-// Shows the app what goes on in the one tab the user inspects (DevConsoleHelper.kt), and runs what they
-// type there. Without such a tab nothing is registered, and no page or request comes by here.
+// Shows the app what goes on in the one tab the user inspects (DevConsoleHelper.kt), runs what they
+// type there, and reads and changes what its page has stored. Without such a tab nothing is registered, and no
+// page or request comes by here.
 //
 // The app is the only one that is listened to: its port is the way in for everything asked, and out for
 // everything seen. Documents (page.js) tell what they logged over ports of their own, and are told no
@@ -17,6 +18,9 @@ const SCRIPTS = ["describe.js", "page.js"];
 const FLUSH_MS = 50;
 /** How long to wait for what normally takes no time: pages letting go, and tabs saying whose they are. */
 const PATIENCE_MS = 1000;
+/** After how long to look for the tab again, twice as long each time up to the last. */
+const FIRST_RETRY_MS = 250;
+const LAST_RETRY_MS = 4000;
 /** What the engine says of a script whose value cannot leave the page. */
 const UNCOPIED = /non-structured-clonable/;
 /** At most this many of each go to the app at a time. */
@@ -39,7 +43,11 @@ class Inspection {
     this.dropped = 0;
     this.requests = new Map();
     this.timer = 0;
+    this.retry = 0;
+    this.retryAfter = FIRST_RETRY_MS;
     this.answers = new Map();
+    /** Resolves once the page is there to be asked. */
+    this.arrived = Promise.withResolvers();
   }
 
   tell(message) {
@@ -49,11 +57,17 @@ class Inspection {
   }
 
   async start() {
+    clearTimeout(this.retry);
     const tabId = await tabOfApp();
-    if (this.isOver || tabId === null) {
+    if (this.isOver) {
+      return;
+    }
+    if (tabId === null) {
+      this.startLater();
       return;
     }
     this.tabId = tabId;
+    this.retryAfter = FIRST_RETRY_MS;
     this.network = new FetchNetwork(tabId, request => this.onRequest(request));
     await inTime(
       browser.scripting.registerContentScripts([
@@ -78,13 +92,29 @@ class Inspection {
     this.tell({ type: "attached" });
   }
 
+  /** The app is told nothing until there is a tab, and a busy one may only have been slow to say that it is the one. */
+  startLater() {
+    this.retry = setTimeout(
+      () =>
+        next(async () => {
+          if (inspected === this && this.tabId === null) {
+            await this.start();
+          }
+        }),
+      this.retryAfter,
+    );
+    this.retryAfter = Math.min(this.retryAfter * 2, LAST_RETRY_MS);
+  }
+
   async stop() {
+    clearTimeout(this.retry);
     this.network?.close();
     this.network = null;
     this.tabId = null;
     this.timer = clearTimeout(this.timer) || 0;
     this.entries = [];
     this.requests.clear();
+    this.arrived = Promise.withResolvers();
     const unregistered = browser.scripting.unregisterContentScripts();
     for (const port of documents.keys()) {
       port.postMessage({ type: "stop" });
@@ -96,6 +126,9 @@ class Inspection {
 
   onDocument(port) {
     port.postMessage({ type: "inspected" });
+    if (port.sender.frameId === 0) {
+      this.arrived.resolve();
+    }
     if (port.sender.frameId === 0 && port.name !== "open") {
       this.flush();
       const request = port.name === "new" ? this.network.takeDocument() : null;
@@ -216,6 +249,35 @@ class Inspection {
     }
   }
 
+  /** The page's own document, not one in a frame. The last to come, as the one before may still be on its way out. */
+  page() {
+    const pages = Array.from(documents.keys()).filter(({ sender }) => sender.tab.id === this.tabId && sender.frameId === 0);
+    return pages.at(-1)?.sender;
+  }
+
+  /**
+   * Reads what the page has stored, or changes it (storage.js). Whatever is asked of a `document` is for that one alone:
+   * once another has taken its place, nothing is done.
+   */
+  async storage({ action, area, document, name, change }) {
+    if (!document) {
+      // Right after attaching, the page may not have said yet that it is there.
+      await inTime(this.arrived.promise);
+    }
+    const page = this.page();
+    if (!page || !/^https?:/.test(page.url) || (document && page.documentId !== document)) {
+      return document && action === "change" ? { outcome: "gone" } : null;
+    }
+    switch (action) {
+      case "list":
+        return FetchStorage.list(page, area);
+      case "value":
+        return FetchStorage.value(page, area, name);
+      case "change":
+        return FetchStorage.change(page, area, change);
+    }
+  }
+
   /** What the document at `port` made of `code`: a `result` or an `error`. Null when it is gone. */
   async run({ sender }, code) {
     const target = { tabId: sender.tab.id, documentIds: [sender.documentId] };
@@ -272,6 +334,13 @@ app.onMessage.addListener(async message => {
       break;
     case "evaluate": {
       const answer = await inspected?.evaluate(message.code).catch(() => null);
+      app.postMessage({ type: "answer", ask: message.ask, answer: answer ?? null });
+      break;
+    }
+    case "storage": {
+      // Without a document to hold it to, a change could end up in any.
+      const isAimed = message.action !== "change" || message.document;
+      const answer = isAimed ? await inspected?.storage(message).catch(() => null) : null;
       app.postMessage({ type: "answer", ask: message.ask, answer: answer ?? null });
       break;
     }
