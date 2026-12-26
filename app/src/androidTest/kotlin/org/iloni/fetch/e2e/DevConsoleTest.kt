@@ -263,7 +263,7 @@ class DevConsoleTest {
                 await fetch('http://localhost:$closedPort/refused').catch(() => {});
                 await fetch('https://itisatracker.org/a.js', {mode: 'no-cors'}).catch(() => {});
                 const stop = new AbortController();
-                const stopped = fetch('/slow?stopped', {signal: stop.signal}).catch(() => {});
+                const stopped = fetch('/slow?stopped', {signal: stop.signal}).then(it => it.text()).catch(() => {});
                 setTimeout(() => stop.abort(), 500);
                 await stopped;
                 const reader = (await fetch('/slow')).body.getReader();
@@ -305,7 +305,7 @@ class DevConsoleTest {
         assertEquals(NetworkStatus.Redirected(site.url("/api")), moved.status)
         assertEquals(NetworkStatus.Failed("NS_ERROR_CONNECTION_REFUSED"), watching.awaitDone("/refused").status)
         assertEquals(NetworkStatus.BlockedAsTracker, watching.awaitDone("/a.js").status)
-        assertTrue(watching.requests.any { it.url.endsWith("?stopped") && it.status == NetworkStatus.Cancelled })
+        assertEquals(NetworkStatus.Cancelled, watching.requests.single { it.url.endsWith("?stopped") }.status)
     }
 
     @Test
