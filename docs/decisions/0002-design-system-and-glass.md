@@ -191,7 +191,8 @@ fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
 continues without a seam, blurred by 32 dp so text and pictures become color alone, and
-feathered out over the first 12 dp of the page so there is no hard line. The theme does not tint
+feathered out over the first 12 dp of the page so there is no hard line. Under the parked dev console's glass, which
+has an edge of its own there, the feather draws back as that comes down. The theme does not tint
 it: under `glassTint`, a dark theme laid brown bands over a white page. Instead the page's own
 background veils it at 80%: bare, a bold button nearing the top poured its color down the status
 bar, mirrored, against the scroll. That background is read from the sides of the top 32 dp of

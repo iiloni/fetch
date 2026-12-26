@@ -8,11 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -35,6 +37,7 @@ import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_CLOSE_TAG
 import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_PARK_TAG
 import org.iloni.fetch.ui.devconsole.MENU_DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -315,6 +318,40 @@ class StatusBarColorTest {
         load(color = LIGHT)
         compose.runOnIdle { controller.openInSplit(first, SplitSlot.First) }
         assertStrip(true, "over split view")
+    }
+
+    /** The strip has an edge of its own, which the page's fade under it would double. */
+    @Test
+    fun thePagesFadeBelowTheStatusBarGoesWithTheParkedConsoleAndComesBackAfterIt() {
+        fun below(): Float {
+            compose.runOnUiThread { host.invalidate() }
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            val density = compose.density.density
+            return pixels[(4 * density).toInt(), ((STATUS_BAR.value + 2) * density).toInt()].luminance()
+        }
+        settings.current.value = BrowserSettings(developerMode = true, devConsoleEnabled = true)
+        engine.devConsole.setEnabled(true)
+        show(darkTheme = true)
+        load(color = LIGHT)
+        // Down and a little up again, which has the bar whole.
+        scrollTo(400, 1_600, 900, 400)
+        val faded = below()
+        assertTrue("$faded", faded > 0.3f)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        tap(DEV_CONSOLE_PARK_TAG)
+        assertTrue("${below()}", below() < 0.05f)
+
+        // What needs its place has it fade away there, still parked.
+        compose.runOnIdle { covered = true }
+        settle()
+        compose.runOnIdle { covered = false }
+        settle()
+        assertTrue("${below()}", below() < 0.05f)
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_DEV_CONSOLE_TAG)
+        tap(DEV_CONSOLE_CLOSE_TAG)
+        assertEquals(faded, below(), 0.01f)
     }
 
     private fun tap(tag: String) {

@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -767,6 +768,12 @@ fun BrowserScreen(
     val isConsoleBehindBar by remember(devConsole) {
         derivedStateOf { devConsole.window?.isUnderStatusBar == true }
     }
+    val consoleSight =
+        animateFloatAsState(
+            if (devConsole.window?.presence?.targetState == true) 1f else 0f,
+            FetchTheme.motion.quick(),
+            label = "consoleSight",
+        )
     SystemBarIcons(
         overStatusBar = topColor.takeIf { pageBehindBars && !isConsoleBehindBar },
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
@@ -1113,6 +1120,8 @@ fun BrowserScreen(
                         pageColor = pageColors?.veryTop,
                         backgroundColor = pageColors?.background,
                         covered = { statusBarCovered.floatValue },
+                        // The parked console's glass has an edge there, and goes by fading where it does not go up.
+                        feather = { 1f - consoleSight.value * (devConsole.window?.shelf ?: 0f) },
                     )
                 }
             }
