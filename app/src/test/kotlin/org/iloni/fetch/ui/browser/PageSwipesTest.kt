@@ -44,6 +44,8 @@ class PageSwipesTest {
     private var blank by mutableStateOf(emptySet<String>())
     private var isPrivate by mutableStateOf(false)
     private var cut by mutableStateOf(false)
+    private var inSplit by mutableStateOf(false)
+    private var paired by mutableStateOf(emptySet<String>())
 
     private fun show(
         reducedMotion: Boolean = false,
@@ -62,6 +64,7 @@ class PageSwipesTest {
                             previous = tabs.getOrNull(index - 1)?.let(::neighbor),
                             next = tabs.getOrNull(index + 1)?.let(::neighbor),
                             enabled = !cut,
+                            inSplit = inSplit,
                         )
                 }
             }
@@ -82,6 +85,35 @@ class PageSwipesTest {
         }
         drag(150f)
         assertEquals("the other way, the previous one", -STEP + 150f, faceOffset("a"), SUBPIXEL)
+    }
+
+    @Test
+    fun towardASplitViewOnlyTheAddressesTurn() {
+        paired = setOf("c")
+        show()
+        drag(-60f)
+        assertEquals(0f, offset("b"))
+        assertEquals(emptyList<String>(), faces())
+        assertTrue("the address follows", swipes.addresses.offset < 0f)
+        // Over to the other side, whose tab is on its own, without letting go.
+        drag(150f)
+        assertEquals(0f, swipes.addresses.offset)
+        assertEquals("that page slides in", -STEP + 150f, faceOffset("a"), SUBPIXEL)
+    }
+
+    @Test
+    fun inASplitViewThePagesStayAndTheAddressGoesOnFromWhereItIs() {
+        inSplit = true
+        show()
+        drag(-60f)
+        assertEquals(0f, offset("b"))
+        val before = swipes.addresses.offset
+        assertTrue(before < 0f)
+        compose.runOnUiThread { swipes.onRelease(PillSwipe.Next, velocityX = 0f) }
+        assertEquals("the next tab's, as far out as it had come", before + 1f, swipes.addresses.offset, 0.001f)
+        frames(120)
+        assertEquals(0f, swipes.addresses.offset)
+        assertEquals(0f, offset("b"))
     }
 
     @Test
@@ -498,6 +530,7 @@ class PageSwipesTest {
             tabId = tab,
             isPrivate = isPrivate,
             showsNewTabPage = tab in blank,
+            opensSplit = tab in paired,
             card = TabCard(tab, title = tab, host = "$tab.example", isActive = false),
             topColor = null,
         )
