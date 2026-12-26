@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -37,32 +39,45 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Which way is out over this side: 1 to the right, -1 to the left. */
-internal val UrlPillSide.outward: Float get() = if (this == UrlPillSide.Left) -1f else 1f
+/** What a finger dragging along one axis moves ([draggedBy]). */
+internal interface EdgeDrag {
+    val isSideways: Boolean
+
+    /** Whether a drag of the finger that is down would move it. */
+    val isDraggable: Boolean
+
+    fun hold()
+
+    fun drag(delta: Float)
+
+    /** The finger let go at [velocity] pixels a second, to the right or down. */
+    fun release(velocity: Float)
+
+    /** Goes back to where it was taken from, and lets the finger have nothing more of it. */
+    fun callOff()
+}
 
 /**
- * Pushes a window at the screen's side out over that side and pulls it back in. Out there it is parked: still what it
- * was, scrolled where it was, with only a [ParkHandle] left at the edge. The window follows the finger either way, and
+ * Pushes a window at an [edge] of the screen out over that edge and pulls it back in. Out there it is parked: still what
+ * it was, scrolled where it was, with only a [ParkHandle] left at the edge. The window follows the finger either way, and
  * its owner is told as it is let go past the threshold ([onPark]), while it finishes its way by itself.
  */
 @Stable
 internal class EdgePark(
     private val scope: CoroutineScope,
     parked: Boolean,
-) {
+) : EdgeDrag {
     /** How far out it is, from 0 in its place to 1 parked: a share, so that it holds whatever the screen's size. */
     var out by mutableFloatStateOf(if (parked) 1f else 0f)
         private set
@@ -79,7 +94,10 @@ internal class EdgePark(
     /** Whether its owner has it parked. */
     var parked by mutableStateOf(parked)
     var enabled = false
-    var outward by mutableFloatStateOf(1f)
+    var edge by mutableStateOf(ScreenEdge.Right)
+
+    /** How far out something else has it lean, such as a Back gesture, as a share like [out]. */
+    var lean: () -> Float = { 0f }
     var motion = FetchMotion()
     var density = Density(1f)
     lateinit var haptics: FetchHaptics
@@ -91,11 +109,18 @@ internal class EdgePark(
     private var pastThreshold = false
     private var moving: Job? = null
 
-    /** Whether a drag of the finger that is down would move it. */
-    val isDraggable: Boolean get() = isHeld && enabled && (floats || parked)
+    override val isSideways: Boolean get() = edge.isSide
 
-    /** How far right of its place it is drawn, in pixels. */
-    val offset: Float get() = out * travel * outward
+    override val isDraggable: Boolean get() = isHeld && enabled && (floats || parked)
+
+    /** How far out it is drawn. */
+    val drawnOut: Float get() = maxOf(out, lean())
+
+    /** How far from its place it is drawn, in pixels. */
+    val offset: Offset get() = edge.toward(drawnOut * travel * edge.outward)
+
+    /** How far its inner side is drawn from the edge, in pixels. */
+    val reach: Float get() = (1f - drawnOut) * travel
 
     /** Fades the window in and out right at the screen's edge, where its shadow would otherwise tell of it. */
     val alpha: Float
@@ -103,9 +128,9 @@ internal class EdgePark(
             if (travel <=
                 0f
             ) {
-                1f - out
+                1f - drawnOut
             } else {
-                ((1f - out) * travel / with(density) { EDGE_FADE.toPx() }).coerceIn(0f, 1f)
+                (reach / with(density) { EDGE_FADE.toPx() }).coerceIn(0f, 1f)
             }
 
     fun onRoom(coordinates: LayoutCoordinates) {
@@ -115,33 +140,46 @@ internal class EdgePark(
     /** Measures the way out from the window's [place] at rest. */
     fun onPlace(place: LayoutCoordinates) {
         val room = room?.takeIf { it.isAttached } ?: return
-        val at = room.localPositionOf(place, Offset.Zero).x
-        travel = if (outward > 0f) room.size.width - at else at + place.size.width
+        val at = room.localPositionOf(place, Offset.Zero)
+        travel =
+            when (edge) {
+                ScreenEdge.Top -> at.y + place.size.height
+                ScreenEdge.Left -> at.x + place.size.width
+                ScreenEdge.Right -> room.size.width - at.x
+            }
     }
 
-    fun hold() {
+    override fun hold() {
         isHeld = true
         isDragged = false
         pastThreshold = false
     }
 
-    fun drag(delta: Float) {
+    override fun drag(delta: Float) {
         if (!isDraggable || travel <= 0f) return
         moving?.cancel()
         isDragged = true
-        out = (out + delta * outward / travel).coerceIn(0f, 1f)
+        out = (out + delta * edge.outward / travel).coerceIn(0f, 1f)
         val past = isPast()
         if (past && !pastThreshold) haptics.pillSnap()
         pastThreshold = past
     }
 
-    /** The finger let go at [velocity] pixels a second to the right. */
-    fun release(velocity: Float) {
-        val dragged = isDragged && isDraggable
+    override fun release(velocity: Float) = letGo(velocity, isDragged)
+
+    /** Whether letting go at [velocity] sends it out from wherever it is. */
+    fun isFlungOut(velocity: Float): Boolean = velocity * edge.outward >= with(density) { FLING_VELOCITY.toPx() }
+
+    /** Lets go of it, if the finger has [moved] it, or what it is part of. */
+    fun letGo(
+        velocity: Float,
+        moved: Boolean,
+    ) {
+        val dragged = moved && isDraggable
         isHeld = false
         isDragged = false
         if (!dragged) return
-        val speed = velocity * outward
+        val speed = velocity * edge.outward
         val fling = with(density) { FLING_VELOCITY.toPx() }
         val target =
             when {
@@ -156,8 +194,7 @@ internal class EdgePark(
         go(target, speed)
     }
 
-    /** Goes back to where it was taken from, and lets the finger have nothing more of it. */
-    fun callOff() {
+    override fun callOff() {
         val dragged = isDragged
         isHeld = false
         isDragged = false
@@ -174,6 +211,12 @@ internal class EdgePark(
         } else {
             go(parked, speed = 0f)
         }
+    }
+
+    /** Takes it over from what has it [lean], where that has it. */
+    fun takeOver() {
+        moving?.cancel()
+        out = drawnOut
     }
 
     /** Ready for the next window, once this one is no longer composed. */
@@ -227,12 +270,12 @@ internal class EdgePark(
     }
 }
 
-/** An [EdgePark] for a window that is [open] at a [side], and can be pushed out over it where it [floats]. */
+/** An [EdgePark] for a window that is [open] at an [edge], and can be pushed out over it where it [floats]. */
 @Composable
 internal fun rememberEdgePark(
     parked: Boolean,
     open: Boolean,
-    side: UrlPillSide,
+    edge: ScreenEdge,
     floats: Boolean,
     onPark: (Boolean) -> Unit,
 ): EdgePark {
@@ -245,14 +288,14 @@ internal fun rememberEdgePark(
         park.enabled = open
         park.parked = parked
         park.floats = floats
-        park.outward = side.outward
+        park.edge = edge
         park.motion = motion
         park.haptics = haptics
         park.density = density
         park.onPark = onPark
     }
     // A finger that has it across a fold no longer has the window it took.
-    LaunchedEffect(park, floats, side) { park.callOff() }
+    LaunchedEffect(park, floats, edge) { park.callOff() }
     // One dismissed goes from where it is.
     LaunchedEffect(park, parked, open) { if (open) park.follow(parked) }
     return park
@@ -265,58 +308,72 @@ internal fun Modifier.parkingRoom(park: EdgePark): Modifier = onPlaced(park::onR
 internal fun Modifier.movedBy(park: EdgePark): Modifier =
     this
         .onPlaced(park::onPlace)
-        .offset { IntOffset(park.offset.roundToInt(), 0) }
+        .offset { park.offset.round() }
         .then(EdgeParkElement(park))
 
-/** Lets a sideways drag from anywhere but what [keepsSidewaysDrags] push the window out, or pull it in. */
-internal fun Modifier.parksSideways(park: EdgePark): Modifier = pointerInput(park) { dragSideways(park) }
+/**
+ * Lets a drag toward the edge or away from it, from anywhere but what [keepsSidewaysDrags], push the window out, or pull
+ * it in.
+ */
+internal fun Modifier.parksWhenPushed(park: EdgePark): Modifier = draggedBy(park)
+
+/** Lets a finger move [drag] from here, along its axis. */
+internal fun Modifier.draggedBy(drag: EdgeDrag): Modifier = pointerInput(drag) { dragAlong(drag) }
 
 /**
- * Unlike `draggable`, leaves a finger [park] has no use for alone altogether: were its drag taken for nothing, a list
+ * Unlike `draggable`, leaves a finger [drag] has no use for alone altogether: were its drag taken for nothing, a list
  * scrolled a little askew would stand still.
  */
-private suspend fun PointerInputScope.dragSideways(park: EdgePark) =
+private suspend fun PointerInputScope.dragAlong(drag: EdgeDrag) =
     awaitEachGesture {
         // On its way in, so that a row under the finger has the last word (KeepsSidewaysDragsNode).
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        park.hold()
+        drag.hold()
         var released = false
         try {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (!park.isDraggable) return@awaitEachGesture
+            if (!drag.isDraggable) return@awaitEachGesture
+            val isSideways = drag.isSideways
             val tracker = VelocityTracker()
             // Added up from the moves: positions are relative to the window, which goes with the finger.
             var travelled = 0f
+            val onSlop = { change: PointerInputChange, over: Float ->
+                change.consume()
+                travelled = over
+                tracker.addPosition(change.uptimeMillis, Offset(over, 0f))
+                drag.drag(over)
+            }
             val start =
-                awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                    change.consume()
-                    travelled = over
-                    tracker.addPosition(change.uptimeMillis, Offset(over, 0f))
-                    park.drag(over)
-                } ?: return@awaitEachGesture
+                (
+                    if (isSideways) {
+                        awaitHorizontalTouchSlopOrCancellation(down.id, onSlop)
+                    } else {
+                        awaitVerticalTouchSlopOrCancellation(down.id, onSlop)
+                    }
+                ) ?: return@awaitEachGesture
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == start.id }
                 // Taken by something else, or by the system, which has it lift consumed.
                 if (change == null || change.isConsumed) break
-                val delta = change.positionChangeIgnoreConsumed().x
+                val delta = change.positionChangeIgnoreConsumed().let { if (isSideways) it.x else it.y }
                 travelled += delta
                 tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
-                if (delta != 0f) park.drag(delta)
+                if (delta != 0f) drag.drag(delta)
                 if (change.changedToUpIgnoreConsumed()) {
                     released = true
-                    park.release(tracker.calculateVelocity().x)
+                    drag.release(tracker.calculateVelocity().x)
                     break
                 }
                 change.consume()
             }
         } finally {
-            if (!released) park.callOff()
+            if (!released) drag.callOff()
         }
     }
 
 /**
  * Leaves sideways drags in here to the row this is, whether or not it has a use for them: none moves the window around
- * it ([parksSideways]).
+ * it ([parksWhenPushed]).
  */
 internal fun Modifier.keepsSidewaysDrags(): Modifier = this then KeepsSidewaysDragsElement
 
