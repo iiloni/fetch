@@ -61,9 +61,7 @@ class SplitViewTest {
 
         fetch.tap(divider)
         fetch.tap(fetch.described(R.string.split_exit))
-        fetch.await(
-            "the page with the focus has the screen",
-        ) { find(BLUE) == null && height(RED) > fetch.height * 0.7f }
+        fetch.await("the focused page has the screen") { find(BLUE) == null && height(RED) > fetch.height * 0.7f }
         tapIn(RED)
         awaitTaps("/red", 4)
         assertNothingLoadedAgain()
@@ -85,6 +83,10 @@ class SplitViewTest {
     private fun openLinkBelow() {
         page("/blue", "#0000FF")
         fetch.open(page("/red", "#FF0000", "<a href='/blue' onclick='event.preventDefault()'>Blue</a>"))
+        // It would lie over the lower page.
+        val banner = fetch.described(R.string.adblock_dismiss)
+        fetch.tap(banner)
+        fetch.await("the banner is gone") { !fetch.shows(banner) }
         val split = fetch.labelled(R.string.link_open_split)
         fetch.holdPage(0.5f, 0.35f, split)
         fetch.tap(split)
@@ -108,7 +110,8 @@ class SplitViewTest {
         site.page(
             path,
             "$path 0",
-            "$body<script>let taps = 0; addEventListener('click', () => { document.title = '$path ' + ++taps })</script>",
+            // With nothing but its color in sight, the engine never says that it has painted.
+            "<p>$path</p>$body<script>let taps = 0; addEventListener('click', () => { document.title = '$path ' + ++taps })</script>",
             style = "html { background: $color; height: 100% } a { position: fixed; inset: 0; opacity: 0 }",
         )
 
@@ -116,12 +119,9 @@ class SplitViewTest {
         // At rest: a pane on its way is not where it was seen.
         var last: Rect? = null
         fetch.await("the page is in its place") {
-            find(color).let { now ->
-                (now != null && now == last).also {
-                    last =
-                        now
-                }
-            }
+            val before = last
+            last = find(color)
+            last != null && last == before
         }
         val at = checkNotNull(last)
         fetch.tapPage(at.exactCenterX() / fetch.width, (at.top + at.height() * 0.4f) / fetch.height)

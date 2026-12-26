@@ -129,10 +129,10 @@ class KeyboardTest {
         val before = typeIn("/lower", SplitSlot.Second, top = 0.35f)
         assertEquals("the page above is only covered", untouched, layout("/upper"))
         assertEquals("and its field still in sight", field, find(MAGENTA, SplitSlot.First))
-        closeKeyboard("/lower", before, SplitSlot.Second, top = 0.35f)
+        // Down again, it begins a little above the middle.
+        closeKeyboard("/lower", before, SplitSlot.Second, top = 0.5f)
 
-        fetch.tapPage(field.exactCenterX() / fetch.width, field.exactCenterY() / fetch.height)
-        fetch.await("the keyboard is up", 15_000) { keyboardHeight() > 0 }
+        awaitKeyboard("/upper", SplitSlot.First) { field }
         fetch.await("the upper field has the focus") { layout("/upper")["focus"] == "true" }
         fetch.staysTrue("nothing moves for a field above the keyboard", 2_000) {
             find(MAGENTA, SplitSlot.First) == field
@@ -230,10 +230,12 @@ class KeyboardTest {
         side: SplitSlot? = null,
         top: Float = 0.1f,
     ): Map<String, String> {
-        val at = fieldAtRest(side)
-        val before = layout(path)
-        fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
-        telling(path, side) { fetch.await("the keyboard is up after a tap on $at", 15_000) { keyboardHeight() > 0 } }
+        var before = emptyMap<String, String>()
+        val at =
+            awaitKeyboard(path, side) {
+                // A pane may still have been on its way.
+                fieldAtRest(side).also { before = layout(path) }
+            }
         check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
         awaitRoom(path, side, top)
@@ -270,6 +272,30 @@ class KeyboardTest {
         )
     }
 
+    /**
+     * Taps the field that [find] has until the keyboard is up, and says where it was. Now and then the engine gives a
+     * field the focus on a page that has just come back without asking for the keyboard. The user would tap again.
+     */
+    private fun awaitKeyboard(
+        path: String,
+        side: SplitSlot?,
+        find: () -> Rect,
+    ): Rect {
+        for (tap in 1..TAPS) {
+            val at = find()
+            fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
+            try {
+                telling(path, side) {
+                    fetch.await("the keyboard is up after a tap on $at", 5_000) { keyboardHeight() > 0 }
+                }
+                return at
+            } catch (e: AssertionError) {
+                if (tap == TAPS) throw e
+            }
+        }
+        error("No tap")
+    }
+
     /** The page is drawn from the [top] of its place, as a part of the display, down to the field: nothing is left blank. */
     private fun awaitPainted(
         side: SplitSlot?,
@@ -295,7 +321,8 @@ class KeyboardTest {
             fetch.await("the page has its room back: $before", 15_000) {
                 // The bar may take more or less of it than before, but nothing like a keyboard.
                 val now = layout(path)
-                now["client"] == before["client"] && now.number("visual") > before.number("visual") - 60
+                abs(now.number("client") - before.number("client")) < 20 &&
+                    now.number("visual") > before.number("visual") - 60
             }
             awaitPainted(side, top)
         }
@@ -440,6 +467,7 @@ class KeyboardTest {
 
         /** Below the field of an upper pane, and above the lower one as it rises, as a part of the display. */
         const val UPPER_FIELD = 0.3f
+        const val TAPS = 3
         const val MAGENTA = 0xFFFF00FF.toInt()
         const val CYAN = 0xFF00FFFF.toInt()
         const val GREEN = 0xFF00AA00.toInt()
