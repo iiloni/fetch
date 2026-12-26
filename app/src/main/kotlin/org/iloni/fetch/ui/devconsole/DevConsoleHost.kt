@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -32,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,8 +50,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -95,6 +97,7 @@ import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
 import org.iloni.fetch.ui.window.sideWindowSize
+import kotlin.math.roundToInt
 
 /** The page the dev console is open for. */
 internal data class DevConsolePage(
@@ -363,6 +366,18 @@ private fun DevConsoleTabs(state: DevConsoleState) {
     val scroll = rememberScrollState()
     // With room for all of them, a sideways push here is one of the window like any other.
     val overflows = scroll.maxValue in 1 until Int.MAX_VALUE
+    val motion = FetchTheme.motion
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    // Where the middle of each is in the row.
+    val middles = remember { mutableStateMapOf<DevConsoleTab, Float>() }
+    val middle = middles[state.tab]
+    LaunchedEffect(middle, overflows, scroll.maxValue, scroll.viewportSize, isLtr) {
+        if (middle == null || !overflows) return@LaunchedEffect
+        // In the middle, with the names beside it under the fading ends rather than its own.
+        val fromStart = if (isLtr) middle else scroll.maxValue + scroll.viewportSize - middle
+        val target = (fromStart - scroll.viewportSize / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+        scroll.animateScrollTo(target, motion.quick())
+    }
     Row(
         Modifier
             .then(if (overflows) Modifier.keepsSidewaysDrags().fadingEnds(scroll) else Modifier)
@@ -372,12 +387,10 @@ private fun DevConsoleTabs(state: DevConsoleState) {
     ) {
         for (tab in DevConsoleTab.entries) {
             val isSelected = state.tab == tab
-            val intoView = remember { BringIntoViewRequester() }
             val touches = remember { MutableInteractionSource() }
-            LaunchedEffect(isSelected, overflows) { if (isSelected) intoView.bringIntoView() }
             Box(
                 Modifier
-                    .bringIntoViewRequester(intoView)
+                    .onPlaced { middles[tab] = it.positionInParent().x + it.size.width / 2f }
                     .heightIn(min = FetchTheme.spacing.touchTarget)
                     .selectable(
                         selected = isSelected,
@@ -461,7 +474,9 @@ private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
 private val TAB_LINE = 2.dp
 private val TAB_LINE_ROOM = 6.dp
-private val FADE = 20.dp
+
+/** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
+private val FADE = 40.dp
 
 /** From the middle of one parked window's handle to the next one's. */
 private val HANDLE_APART = 100.dp
