@@ -124,10 +124,7 @@ private fun SearchPage(
     settings: BrowserSettings,
     actions: SettingsActions,
 ) {
-    SettingsGroup(
-        title = stringResource(R.string.settings_search_title),
-        footer = stringResource(R.string.settings_search_footer),
-    ) {
+    SettingsGroup(title = stringResource(R.string.settings_search_title)) {
         SettingsChoices {
             SearchEngines.all.forEachIndexed { index, engine ->
                 if (index > 0) SettingsDivider()
@@ -157,7 +154,7 @@ private fun LinksPage(
                 if (index > 0) SettingsDivider()
                 SettingsChoiceRow(
                     title = stringResource(mode.titleRes),
-                    detail = stringResource(mode.detailRes),
+                    detail = mode.detailRes?.let { stringResource(it) },
                     selected = settings.linkPreviews == mode,
                     onSelect = { actions.onLinkPreviews(mode) },
                     modifier = Modifier.testTag(linkPreviewsTag(mode)),
@@ -175,7 +172,7 @@ private fun LinksPage(
                 if (index > 0) SettingsDivider()
                 SettingsChoiceRow(
                     title = stringResource(expansion.titleRes),
-                    detail = stringResource(expansion.detailRes),
+                    detail = expansion.detailRes?.let { stringResource(it) },
                     selected = settings.previewExpansion == expansion,
                     onSelect = { actions.onPreviewExpansion(expansion) },
                     modifier = Modifier.testTag(previewExpansionTag(expansion)),
@@ -192,10 +189,10 @@ private val PreviewExpansion.titleRes: Int
             PreviewExpansion.CurrentTab -> R.string.settings_preview_expansion_current
         }
 
-private val PreviewExpansion.detailRes: Int
+private val PreviewExpansion.detailRes: Int?
     get() =
         when (this) {
-            PreviewExpansion.NewTab -> R.string.settings_preview_expansion_new_detail
+            PreviewExpansion.NewTab -> null
             PreviewExpansion.CurrentTab -> R.string.settings_preview_expansion_current_detail
         }
 
@@ -207,11 +204,10 @@ private val LinkPreviewMode.titleRes: Int
             LinkPreviewMode.AllLinks -> R.string.settings_link_previews_all
         }
 
-private val LinkPreviewMode.detailRes: Int
+private val LinkPreviewMode.detailRes: Int?
     get() =
         when (this) {
-            LinkPreviewMode.Off -> R.string.settings_link_previews_off_detail
-            LinkPreviewMode.OtherSites -> R.string.settings_link_previews_other_detail
+            LinkPreviewMode.Off, LinkPreviewMode.OtherSites -> null
             LinkPreviewMode.AllLinks -> R.string.settings_link_previews_all_detail
         }
 

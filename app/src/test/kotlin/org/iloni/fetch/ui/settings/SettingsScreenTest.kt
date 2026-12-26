@@ -453,7 +453,7 @@ class SettingsScreenTest {
         folds = true
         show()
         page(SettingsPage.Toolbar)
-        val reason = "Not used while a swipe up drags to all tabs."
+        val reason = "Unavailable while Swipe up is Drag to all tabs."
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.NewTab)
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
         row(
@@ -473,7 +473,7 @@ class SettingsScreenTest {
         // That goes by the choice of the folded one, which can still be made there.
         row(SETTINGS_SWIPE_UP_HOLD_TAG)
             .assertIsEnabled()
-            .assertTextContains("Used only on the unfolded bar while a swipe up drags to all tabs.")
+            .assertTextContains("Only applies unfolded while Swipe up is Drag to all tabs.")
         choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, SwipeUp.Off)
         row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)
         choose(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG, null)
@@ -591,13 +591,13 @@ class SettingsScreenTest {
         page(SettingsPage.Appearance)
         row(themeTag(ThemeMode.Dark)).performClick()
         row(SETTINGS_DARK_PAGES_TAG).assertIsEnabled().performClick()
-        row(SETTINGS_DARK_PAGES_TAG).assertIsOn().assertTextContains("while Fetch is dark", substring = true)
+        row(SETTINGS_DARK_PAGES_TAG).assertIsOn().assertTextContains("without a dark theme", substring = true)
 
         row(themeTag(ThemeMode.Light)).performClick()
         row(SETTINGS_DARK_PAGES_TAG)
             .assertIsOff()
             .assertIsNotEnabled()
-            .assertTextContains("Only runs in dark mode", substring = true)
+            .assertTextContains("Only available in Dark or System theme", substring = true)
         compose.runOnIdle { assertTrue("the stored choice is kept", current.darkPages) }
 
         row(themeTag(ThemeMode.Dark)).performClick()
@@ -610,7 +610,7 @@ class SettingsScreenTest {
         page(SettingsPage.Appearance)
         row(SETTINGS_DARK_PAGES_TAG)
             .assertIsEnabled()
-            .assertTextContains("Paused while your device is in light mode", substring = true)
+            .assertTextContains("when your device is in dark mode", substring = true)
             .performClick()
         compose.runOnIdle { assertTrue(current.darkPages) }
         row(SETTINGS_DARK_PAGES_TAG).assertIsOn()
@@ -623,7 +623,7 @@ class SettingsScreenTest {
         page(SettingsPage.Appearance)
         row(SETTINGS_DARK_PAGES_TAG)
             .assertIsEnabled()
-            .assertTextContains("while Fetch is dark", substring = true)
+            .assertTextContains("without a dark theme", substring = true)
     }
 
     @Test
@@ -634,7 +634,7 @@ class SettingsScreenTest {
         row(SETTINGS_PURE_BLACK_TAG)
             .assertIsOff()
             .assertIsEnabled()
-            .assertTextContains("on true black", substring = true)
+            .assertTextContains("true black backgrounds", substring = true)
             .performClick()
         compose.runOnIdle { assertTrue(current.pureBlack) }
         row(SETTINGS_PURE_BLACK_TAG).assertIsOn()
@@ -644,7 +644,7 @@ class SettingsScreenTest {
         row(SETTINGS_PURE_BLACK_TAG)
             .assertIsOff()
             .assertIsNotEnabled()
-            .assertTextContains("Only applies in dark mode", substring = true)
+            .assertTextContains("Only available in Dark or System theme", substring = true)
         compose.runOnIdle { assertTrue("the stored choice is kept", current.pureBlack) }
         compose.onNodeWithTag(THEME_PROBE_TAG).assertTextEquals("light")
 
@@ -661,7 +661,7 @@ class SettingsScreenTest {
         page(SettingsPage.Appearance)
         row(SETTINGS_PURE_BLACK_TAG)
             .assertIsEnabled()
-            .assertTextContains("Your device is in light mode", substring = true)
+            .assertTextContains("when your device switches to dark mode", substring = true)
             .performClick()
         compose.runOnIdle { assertTrue(current.pureBlack) }
         row(SETTINGS_PURE_BLACK_TAG).assertIsOn()
@@ -786,7 +786,7 @@ class SettingsScreenTest {
     @Test
     fun theSiteSearchFloatsAboveTheDockAndFiltersFromTheTop() {
         showSearchable()
-        row(SETTINGS_CLEAR_DATA_TAG).assertTextContains("Clear browsing data and history")
+        row(SETTINGS_CLEAR_DATA_TAG).assertTextContains("Clear browsing data")
         val dock = compose.onNodeWithTag(SETTINGS_DOCK_TAG).getUnclippedBoundsInRoot()
         val field = searchField.assertIsDisplayed().getUnclippedBoundsInRoot()
         // The dock's tag is inside its 4 dp inset, so the glass is 8 dp apart.
@@ -1012,7 +1012,7 @@ class SettingsScreenTest {
         row(appIconTag(AppIcon.Stable)).performClick()
 
         row(appIconTag(AppIcon.Dev)).assertIsSelected()
-        assertEquals("Could not change the app icon", ShadowToast.getTextOfLatestToast())
+        assertEquals("Couldn’t change the app icon", ShadowToast.getTextOfLatestToast())
     }
 
     @Test
@@ -1025,7 +1025,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("Clear").performClick()
 
         compose.runOnIdle { assertTrue(history.state.value.isEmpty()) }
-        assertEquals("Some browsing data could not be cleared", ShadowToast.getTextOfLatestToast())
+        assertEquals("Couldn’t clear some browsing data", ShadowToast.getTextOfLatestToast())
     }
 
     @Test

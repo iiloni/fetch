@@ -230,14 +230,14 @@ class BarEditorScreenTest {
         settings.current.value = settings.current.value.copy(customBarButtons = mapOf(BarForm.Pill to full))
         show()
         drag(BarAction.History, Offset(20f, 28f), release = false)
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Remove a button first.")
         editor { up() }
         assertEquals(full, stored())
 
         // Also when a button's controls stand where it is said.
         tile(BarAction.Share).performClick()
         tile(BarAction.History).performClick()
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Remove a button first.")
         assertEquals(full, stored())
     }
 
@@ -358,14 +358,14 @@ class BarEditorScreenTest {
         )
         compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("10 of 10")
         tile(BarAction.Settings).performClick()
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Take a button off first.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bar is full. Remove a button first.")
     }
 
     @Test
     fun aFullRowSaysSoWhileTheOtherHasRoom() {
         showTwoRows(card.copy(after = listOf(BarAction.Reload, BarAction.Bookmark, BarAction.History)))
         drag(BarAction.Settings, Offset(20f, 28f), release = false)
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Take a button off it first.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Remove a button first.")
         editor { moveTo(Offset(20f, 80f)) }
         editor { up() }
         assertEquals(BarAction.Settings, stored(BarForm.PhoneCard).below?.first())
@@ -377,7 +377,7 @@ class BarEditorScreenTest {
         val full = BarButtons(after = listOf(BarAction.Reload), below = more + card.below.orEmpty())
         showTwoRows(full)
         drag(BarAction.Reload, Offset(20f, 80f), release = false)
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Take a button off it first.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("This row is full. Remove a button first.")
         editor { up() }
         assertEquals(full, stored(BarForm.PhoneCard))
         compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("8 of 10")
@@ -388,7 +388,7 @@ class BarEditorScreenTest {
         val last = BarButtons(after = ending, below = listOf(BarAction.Share))
         showTwoRows(last)
         drag(BarAction.Share, Offset(200f, 300f), release = false)
-        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The lower row keeps at least one button.")
+        compose.onNodeWithTag(BAR_EDITOR_HINT_TAG).assertTextEquals("The bottom row needs at least one button.")
         editor { up() }
         assertEquals(last, stored(BarForm.PhoneCard))
         tile(BarAction.Share).performClick()
@@ -402,7 +402,7 @@ class BarEditorScreenTest {
 
         fun place(action: BarAction) = tile(action).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         assertEquals("Beside the address, 1 of 1", place(BarAction.Reload))
-        assertEquals("In the lower row, 1 of 5", place(BarAction.Back))
+        assertEquals("In the bottom row, 1 of 5", place(BarAction.Back))
         customAction(BarAction.Back, "Move earlier")
         assertEquals("Beside the address, 2 of 2", place(BarAction.Back))
         customAction(BarAction.Back, "Move later")
@@ -442,7 +442,7 @@ class BarEditorScreenTest {
         assertEquals("On the bar, 1 of 4", config[SemanticsProperties.StateDescription])
         customAction(BarAction.Share, "Move later")
         assertEquals(listOf(BarAction.Reload, BarAction.Share) + ending, stored().after)
-        customAction(BarAction.Share, "Take off the bar")
+        customAction(BarAction.Share, "Remove from bar")
         assertEquals(listOf(BarAction.Reload) + ending, stored().after)
     }
 
@@ -458,7 +458,7 @@ class BarEditorScreenTest {
         compose.onNodeWithTag(barStyleTag(ExpandedBarStyle.TwoRows)).performScrollTo().performClick()
         assertEquals(ExpandedBarStyle.TwoRows, settings.current.value.expandedBarStyle)
         compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("5 of 11")
-        customAction(BarAction.Bookmark, "Take off the bar")
+        customAction(BarAction.Bookmark, "Remove from bar")
         assertEquals(listOf(BarAction.Menu), stored(BarForm.TwoRows).after)
         compose
             .onNodeWithTag(BAR_EDITOR_RESET_TAG)

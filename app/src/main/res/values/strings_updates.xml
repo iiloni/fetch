@@ -9,30 +9,29 @@
     <string name="updates_idle_title">Not checked yet</string>
     <string name="updates_idle_detail">Fetch checks GitHub Releases once a day.</string>
     <string name="updates_checking_title">Checking for updates…</string>
-    <string name="updates_checking_detail">Asking GitHub Releases for this channel’s newest version.</string>
     <string name="updates_up_to_date_title">Fetch is up to date</string>
     <!-- %1$s: the installed version, such as 0.1.0; %2$s: when it was checked, such as "2 minutes ago". -->
     <string name="updates_up_to_date_detail">Version %1$s · Checked %2$s</string>
     <!-- %1$s: a release version, such as 0.2.0 or 0.2.0-preview. -->
     <string name="updates_available_title">Version %1$s is available</string>
     <!-- %1$s: the download's size, such as 212 MB. -->
-    <string name="updates_available_detail">%1$s download, verified before it installs</string>
+    <string name="updates_available_detail">%1$s download · Verified before installing</string>
     <!-- %1$s: a release version. -->
     <string name="updates_downloading_title">Downloading %1$s</string>
     <!-- %1$s: what is downloaded so far; %2$s: the whole size; %3$d: how much, in percent. -->
     <string name="updates_downloading_detail">%1$s of %2$s · %3$d%%</string>
-    <string name="updates_verifying_title">Checking the download</string>
-    <string name="updates_verifying_detail">Matching its checksum, package, version and signature against the release.</string>
+    <string name="updates_verifying_title">Verifying download…</string>
+    <string name="updates_verifying_detail">Checking file integrity and signature.</string>
     <!-- %1$s: a release version. -->
     <string name="updates_ready_title">Version %1$s is ready to install</string>
     <string name="updates_ready_detail">Downloaded and verified.</string>
     <string name="updates_permission_title">Allow Fetch to install updates</string>
     <string name="updates_permission_detail">Android asks once. Turn on “Allow from this source”, then come back here to install.</string>
     <string name="updates_failed_title">Couldn’t check for updates</string>
-    <string name="updates_no_release_title">Nothing to update to yet</string>
+    <string name="updates_no_release_title">No releases yet</string>
     <string name="updates_signature_title">This build can’t update itself</string>
-    <string name="updates_download_failed_title">The update didn’t download</string>
-    <string name="updates_install_hint">Android asks you to confirm the install. Your tabs, bookmarks and settings stay as they are.</string>
+    <string name="updates_download_failed_title">Download failed</string>
+    <string name="updates_install_hint">Android will ask you to confirm. Your tabs, bookmarks and settings won’t change.</string>
 
     <!-- Buttons -->
     <string name="updates_check">Check for updates</string>
@@ -48,7 +47,7 @@
 
     <!-- What's new. %1$s: a release version. -->
     <string name="updates_notes_title">What’s new in %1$s</string>
-    <string name="updates_notes_empty">This release has no notes here. Its full notes are on GitHub.</string>
+    <string name="updates_notes_empty">No release notes here. View the release on GitHub.</string>
     <!-- %1$d: how many more changes the release lists than are shown. -->
     <plurals name="updates_notes_more">
         <item quantity="one">And %1$d more change</item>
@@ -62,15 +61,15 @@
     <string name="updates_all_releases">All releases</string>
 
     <string name="updates_problem_network">Couldn’t reach GitHub. Check your connection.</string>
-    <string name="updates_problem_rate_limited">GitHub is limiting requests. Try again in a while.</string>
+    <string name="updates_problem_rate_limited">GitHub is limiting requests. Try again later.</string>
     <string name="updates_problem_no_release">No release has been published on this channel yet.</string>
-    <string name="updates_problem_bad_release">The release on GitHub isn’t in the form Fetch expects, so it was skipped.</string>
-    <string name="updates_problem_checksum">The download didn’t match the published checksum, so it was discarded.</string>
-    <string name="updates_problem_package">The download isn’t this app, so it was discarded.</string>
-    <string name="updates_problem_version">The download isn’t a newer version of this app, so it was discarded.</string>
+    <string name="updates_problem_bad_release">The release on GitHub couldn’t be read.</string>
+    <string name="updates_problem_checksum">The downloaded file didn’t match the release and was discarded.</string>
+    <string name="updates_problem_package">The downloaded file isn’t for this app and was discarded.</string>
+    <string name="updates_problem_version">The downloaded file isn’t a newer version and was discarded.</string>
     <string name="updates_problem_signature">This build is signed with a different key from Fetch’s releases, so it can’t update itself.</string>
-    <string name="updates_problem_storage">Couldn’t keep the download. Free some space and try again.</string>
-    <string name="updates_problem_installer">Android’s installer couldn’t be opened.</string>
+    <string name="updates_problem_storage">Couldn’t save the download. Free some space and try again.</string>
+    <string name="updates_problem_installer">Couldn’t open Android’s installer.</string>
 
     <!-- The prompt over the browser after the daily check. -->
     <string name="updates_prompt_title">Update available</string>

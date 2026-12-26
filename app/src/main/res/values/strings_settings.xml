@@ -22,20 +22,16 @@
     <string name="settings_pages_hide">Hide settings pages</string>
 
     <string name="settings_search_title">Search engine</string>
-    <string name="settings_search_footer">Searches you type in the address bar go here.</string>
 
     <string name="settings_link_previews_title">Preview links when tapped</string>
-    <string name="settings_link_previews_footer">A preview floats over the page you are on. Hold a link to open it without one, or to preview it at any time.</string>
+    <string name="settings_link_previews_footer">Previews float over the current page. You can always hold a link to preview it or open it normally.</string>
     <string name="settings_link_previews_off">Off</string>
-    <string name="settings_link_previews_off_detail">Links open as usual</string>
     <string name="settings_link_previews_other">Links to other sites</string>
-    <string name="settings_link_previews_other_detail">Links within a site open as usual</string>
     <string name="settings_link_previews_all">All links</string>
     <string name="settings_link_previews_all_detail">Except those that open an app or a file</string>
     <string name="settings_preview_expansion_title">When you expand a preview</string>
-    <string name="settings_preview_expansion_footer">Hold the expand button to do the other one.</string>
+    <string name="settings_preview_expansion_footer">Hold the expand button to use the other option.</string>
     <string name="settings_preview_expansion_new">Open in new tab</string>
-    <string name="settings_preview_expansion_new_detail">The page you were on stays open in its own tab</string>
     <string name="settings_preview_expansion_current">Replace current tab</string>
     <string name="settings_preview_expansion_current_detail">Back returns to the page you were on</string>
 
@@ -45,41 +41,41 @@
     <string name="settings_collapse_hide">Hide</string>
     <string name="settings_expand_on_tap">Expand only on tap</string>
     <string name="settings_expand_on_tap_detail">Scrolling back up leaves the bar small until you tap it.</string>
-    <string name="settings_expand_on_tap_hidden">A hidden bar comes back when you scroll up, as there is nothing to tap.</string>
+    <string name="settings_expand_on_tap_hidden">A hidden bar always returns when you scroll up.</string>
 
-    <string name="settings_toolbar_editor_detail">Choose its buttons, what holding them does, and its layout</string>
+    <string name="settings_toolbar_editor_detail">Layout, buttons and hold actions</string>
     <string name="bar_editor_phone">Phone</string>
     <string name="bar_editor_unfolded">Unfolded</string>
     <string name="bar_editor_layout">Layout</string>
     <string name="bar_editor_layout_one">One row</string>
     <string name="bar_editor_layout_two">Two rows</string>
-    <string name="bar_editor_layout_one_detail">The address beside the tabs</string>
-    <string name="bar_editor_layout_two_detail">The tabs above a wide address bar</string>
+    <string name="bar_editor_layout_one_detail">Address beside the tabs</string>
+    <string name="bar_editor_layout_two_detail">Tabs above a wide address bar</string>
     <!-- The same two for a phone's bar, which has no tabs on it. -->
-    <string name="bar_editor_phone_one_detail">The address with a few buttons beside it</string>
-    <string name="bar_editor_phone_two_detail">The address above a row of buttons. With the phone on its side, the bar has one row.</string>
-    <string name="bar_editor_preview">Preview of the toolbar</string>
+    <string name="bar_editor_phone_one_detail">Address with buttons beside it</string>
+    <string name="bar_editor_phone_two_detail">Address above a row of buttons. Uses one row in landscape.</string>
+    <string name="bar_editor_preview">Toolbar preview</string>
     <string name="bar_editor_on_bar">On the bar</string>
     <string name="bar_editor_count">%1$d of %2$d</string>
     <string name="bar_editor_tray">More buttons</string>
-    <string name="bar_editor_hint">Hold and drag to arrange, or tap a button to add it or change its hold.</string>
-    <string name="bar_editor_full">The bar is full. Take a button off first.</string>
-    <string name="bar_editor_row_full">This row is full. Take a button off it first.</string>
-    <string name="bar_editor_row_stays">The lower row keeps at least one button.</string>
+    <string name="bar_editor_hint">Hold and drag to arrange. Tap a button to add it or change its hold.</string>
+    <string name="bar_editor_full">The bar is full. Remove a button first.</string>
+    <string name="bar_editor_row_full">This row is full. Remove a button first.</string>
+    <string name="bar_editor_row_stays">The bottom row needs at least one button.</string>
     <string name="bar_editor_menu_stays">The menu always stays on the bar.</string>
     <string name="bar_editor_address">Address</string>
-    <string name="bar_editor_add">Add to the bar</string>
-    <string name="bar_editor_remove">Take off the bar</string>
+    <string name="bar_editor_add">Add to bar</string>
+    <string name="bar_editor_remove">Remove from bar</string>
     <string name="bar_editor_earlier">Move earlier</string>
     <string name="bar_editor_later">Move later</string>
-    <string name="bar_editor_more">Show what it can do</string>
+    <string name="bar_editor_more">Show button options</string>
     <string name="bar_editor_place">On the bar, %1$d of %2$d</string>
     <string name="bar_editor_place_beside">Beside the address, %1$d of %2$d</string>
-    <string name="bar_editor_place_lower">In the lower row, %1$d of %2$d</string>
+    <string name="bar_editor_place_lower">In the bottom row, %1$d of %2$d</string>
     <!-- What holding the button that was tapped does, with the choices beside it. -->
     <string name="bar_editor_hold">Hold</string>
     <string name="bar_editor_hold_off">Holding it shows its name.</string>
-    <string name="bar_editor_hold_none">There is nothing to choose for this button. Holding it shows its name.</string>
+    <string name="bar_editor_hold_none">No hold actions. Holding it shows its name.</string>
     <string name="bar_editor_reset">Reset to default</string>
     <string name="bar_editor_sample_one">Recipes</string>
     <string name="bar_editor_sample_two">Example</string>
@@ -92,8 +88,8 @@
     <string name="settings_side_swipe_history">Back and forward</string>
     <string name="settings_swipe_up">Swipe up</string>
     <string name="settings_swipe_up_hold">Swipe up and hold</string>
-    <string name="settings_swipe_up_hold_none">Not used while a swipe up drags to all tabs.</string>
-    <string name="settings_swipe_up_hold_unfolded_only">Used only on the unfolded bar while a swipe up drags to all tabs.</string>
+    <string name="settings_swipe_up_hold_none">Unavailable while Swipe up is Drag to all tabs.</string>
+    <string name="settings_swipe_up_hold_unfolded_only">Only applies unfolded while Swipe up is Drag to all tabs.</string>
     <string name="settings_swipe_down">Swipe down</string>
     <string name="settings_drag_to_tabs">Drag to all tabs</string>
     <string name="settings_swipe_up_drag_detail">The page follows your finger.</string>
@@ -105,16 +101,16 @@
     <string name="settings_hold_tab_count_mode">Switch private mode</string>
     <string name="settings_hold_address">Hold the address</string>
     <string name="settings_double_tap_address">Double-tap the address</string>
-    <string name="settings_double_tap_delay">A single tap takes a moment longer to open it.</string>
+    <string name="settings_double_tap_delay">A single tap takes a moment longer to edit the address.</string>
     <string name="settings_gesture_off">Off</string>
     <string name="settings_unfolded_gestures_title">Unfolded gestures</string>
     <string name="settings_gesture_same">Same as above</string>
     <string name="settings_hold_menu">Hold the menu button</string>
     <string name="settings_hold_mini_pill">Hold the small bar</string>
-    <string name="settings_hold_mini_pill_detail">What the bar shrinks to as you scroll.</string>
+    <string name="settings_hold_mini_pill_detail">The bar after it shrinks on scroll.</string>
     <string name="settings_hold_mini_pill_none">Make the bar shrink on scroll to use this.</string>
     <string name="settings_pull_down">Pull down the page</string>
-    <string name="settings_pull_down_detail">From the very top of a page.</string>
+    <string name="settings_pull_down_detail">From the top of a page.</string>
     <!-- Fetch Dev only, until one is chosen (FET-162). -->
     <string name="settings_other_cards">Other tabs during a drag</string>
     <string name="settings_other_cards_detail">Only in Fetch Dev, to compare. Starts with your next drag to all tabs and is forgotten when Fetch restarts.</string>
@@ -123,34 +119,34 @@
     <string name="settings_other_cards_still">Still</string>
     <string name="settings_other_cards_today">Today</string>
 
-    <string name="settings_pill_side_title">Address Bar</string>
+    <string name="settings_pill_side_title">Address bar</string>
     <string name="settings_pill_side">Side</string>
     <string name="settings_pill_side_left">Left</string>
     <string name="settings_pill_side_right">Right</string>
-    <string name="settings_pill_side_footer">When the bar shrinks to the side, it goes to this one. On unfolded phones and tablets, the address sits on this side of the tabs.</string>
+    <string name="settings_pill_side_footer">Used when the bar shrinks to the side. On unfolded phones and tablets, places the address on this side of the tabs.</string>
 
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_pure_black">Pure black</string>
-    <string name="settings_pure_black_detail">Draws the dark theme on true black, which uses less power on an OLED screen.</string>
-    <string name="settings_pure_black_light">Only applies in dark mode. Set the theme to System or Dark to use it.</string>
-    <string name="settings_pure_black_system_light">Your device is in light mode. In dark mode, Fetch is drawn on true black.</string>
+    <string name="settings_pure_black_detail">Use true black backgrounds in dark mode.</string>
+    <string name="settings_pure_black_light">Only available in Dark or System theme.</string>
+    <string name="settings_pure_black_system_light">Applies when your device switches to dark mode.</string>
     <string name="settings_dark_pages">Dark web pages</string>
-    <string name="settings_dark_pages_detail">Gives light sites dark colors while Fetch is dark. Sites with their own dark theme use it. Change it for one site from the menu.</string>
-    <string name="settings_dark_pages_light">Only runs in dark mode. Set the theme to System or Dark to use it.</string>
-    <string name="settings_dark_pages_system_light">Paused while your device is in light mode. In dark mode, gives light sites dark colors.</string>
+    <string name="settings_dark_pages_detail">Darken light sites without a dark theme. Change per site in the menu.</string>
+    <string name="settings_dark_pages_light">Only available in Dark or System theme.</string>
+    <string name="settings_dark_pages_system_light">Darkens light sites when your device is in dark mode.</string>
     <string name="settings_live_blur">Live blur</string>
-    <string name="settings_live_blur_detail">Glass blurs the page behind it. Off, it is a plain tint that uses less power.</string>
+    <string name="settings_live_blur_detail">Blur the page behind the toolbar and menus. Turn off to save battery.</string>
     <string name="settings_site_tint">Site tint</string>
-    <string name="settings_site_tint_detail">The toolbar and menus take a hint of the open site\'s color. Private tabs keep their own.</string>
+    <string name="settings_site_tint_detail">Tint the toolbar and menus with the current site’s color. Not used in private tabs.</string>
     <string name="settings_app_icon">App icon</string>
     <!-- Describes the picture of the icon in use. %1$s: its name: Stable, Preview or Dev. -->
     <string name="settings_app_icon_preview">%1$s app icon</string>
-    <string name="settings_app_icon_failed">Could not change the app icon</string>
+    <string name="settings_app_icon_failed">Couldn’t change the app icon</string>
 
-    <string name="settings_tracking_footer">Tracking Protection applies to every tab, regular and private.</string>
+    <string name="settings_tracking_footer">Applies to regular and private tabs.</string>
     <string name="settings_tracking_standard">Standard</string>
     <string name="settings_tracking_standard_detail">Blocks known trackers without breaking sites</string>
     <string name="settings_tracking_strict">Strict</string>
@@ -160,20 +156,20 @@
     <string name="settings_adblock_check_checking">Checking…</string>
     <string name="settings_adblock_check_unavailable">Available once uBlock Origin is installed</string>
     <string name="settings_adblock_check_current">Fetch also checks addons.mozilla.org once a day</string>
-    <string name="settings_adblock_check_done">Checked just now. Fetch also checks once a day.</string>
+    <string name="settings_adblock_check_done">Checked just now</string>
     <!-- %1$s: a uBlock Origin version, such as 1.62.0. -->
-    <string name="settings_adblock_check_newer">Version %1$s is on addons.mozilla.org. Fetch moves to it once that release is verified.</string>
+    <string name="settings_adblock_check_newer">Version %1$s is on addons.mozilla.org. Fetch will update once that release is verified.</string>
 
-    <string name="settings_clear_data">Clear browsing data and history</string>
+    <string name="settings_clear_data">Clear browsing data</string>
     <string name="settings_clear_detail">Open tabs and pinned shortcuts are kept</string>
     <string name="settings_clearing">Clearing…</string>
     <string name="settings_cleared">Browsing data cleared</string>
-    <string name="settings_clear_failed">Some browsing data could not be cleared</string>
+    <string name="settings_clear_failed">Couldn’t clear some browsing data</string>
 
     <string name="settings_version">Version</string>
     <!-- %1$s: the version name, such as 0.1.0; %2$d: the build's version code. -->
     <string name="settings_version_value">%1$s (%2$d)</string>
-    <string name="settings_channel">Release channel</string>
+    <string name="settings_channel">Channel</string>
     <string name="settings_channel_stable">Stable</string>
     <string name="settings_engine">Engine</string>
     <!-- %1$s: the engine's name, such as GeckoView; %2$s: its version. -->
