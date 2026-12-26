@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.SplitPair
@@ -60,6 +62,7 @@ class TabSwitcherPullTest {
 
     /** Where the split view's panes are, in dp. */
     private var panes = emptyMap<SplitSlot, Rect>()
+    private val asked = AskedPictures()
 
     private fun show() {
         compose.setContent {
@@ -85,6 +88,7 @@ class TabSwitcherPullTest {
                                 ),
                             title = { it.title },
                             host = { it.url },
+                            pictures = asked,
                             pull = pull,
                             bar = bar,
                             panes = { slot -> panes[slot]?.let(::inPx) },
@@ -458,6 +462,22 @@ class TabSwitcherPullTest {
         val card = pictures().getValue("t39")
         assertTrue("${last[0]} to $card", (last[0].topLeft - card.topLeft).getDistance() < px(8))
         assertFalse(present(TAB_HERO_TAG))
+    }
+
+    @Test
+    fun aPageOfASplitViewWhoseCardIsOutOfSightComesBackWithItsPicture() {
+        tabs = state((1..40).map { "t$it" }, active = "t39")
+        split("t39", "t2", ABOVE_EACH_OTHER)
+        show()
+        compose.runOnUiThread { open = true }
+        settle()
+        assertFalse("it has a card to read it", "t2" in pictures())
+        asked.tabs.clear()
+        val picked = pictures().keys.sorted().indexOf("t39")
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[picked].performClick()
+        advance(FRAME_MS * 3)
+        assertEquals("both are on their way back", 2, heroes().size)
+        assertTrue("only ${asked.tabs} were read", "t2" in asked.tabs)
     }
 
     @Test
@@ -877,6 +897,17 @@ class TabSwitcherPullTest {
         normalTabs = ids.map { TabModel(it, isPrivate = false, url = "https://$it.example/", title = it) },
         activeNormalTabId = active,
     )
+
+    /** Has no pictures, and notes the [tabs] whose picture was asked for. */
+    private class AskedPictures : TabPictures {
+        val tabs = mutableSetOf<String>()
+        override val changes = MutableStateFlow(0L)
+
+        override suspend fun load(tabId: String): ImageBitmap? {
+            tabs += tabId
+            return null
+        }
+    }
 
     private companion object {
         const val FRAME_MS = 16L

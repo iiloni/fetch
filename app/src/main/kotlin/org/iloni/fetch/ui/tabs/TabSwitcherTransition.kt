@@ -865,7 +865,7 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
     }
 
 /**
- * A [hero]: [card]'s picture at [TabSwitcherTransition.heroBounds], from the page (the switcher's
+ * A [hero]: [card]'s [picture] at [TabSwitcherTransition.heroBounds], from the page (the switcher's
  * bounds below the status bar, where the page shows) to its card's picture as the grid's zoom
  * carries it, its corners rounding to the card's as it lands. Pulled by a finger it is the live page,
  * a card with round corners from the first of the way, which gives way to the picture as it lands. Out of a pane it is
@@ -878,6 +878,8 @@ internal fun SwitcherHero(
     card: TabCard,
     isPrivate: Boolean,
     isFocused: Boolean,
+    picture: ImageBitmap?,
+    isAwaited: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val radius = FetchTheme.shapes.radii.control
@@ -887,8 +889,8 @@ internal fun SwitcherHero(
     TabPictureContent(
         card = card,
         isPrivate = isPrivate,
-        picture = transition.pictures[card.id],
-        awaited = card.id in transition.awaited,
+        picture = picture,
+        awaited = isAwaited,
         modifier =
             modifier
                 .layout { measurable, constraints ->
