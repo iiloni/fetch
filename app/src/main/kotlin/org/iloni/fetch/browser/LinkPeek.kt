@@ -239,7 +239,9 @@ internal class LinkPeeks(
                 if (!session.state.value.hasPainted) close()
             }
 
-            is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
+            is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested,
+            EngineEvent.PageTapped, is EngineEvent.WindowCalled,
+            -> {
                 Unit
             }
         }
