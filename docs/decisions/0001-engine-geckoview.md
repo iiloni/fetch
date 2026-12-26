@@ -203,15 +203,15 @@ A page must never pull the user away from another tab, so when in doubt nothing 
 - **A name used again** (`window.open(url, name)`, or a link into it) is a load in the window, with the user's gesture and the opener's address in it
   (`triggerUri`), and then the focus request, without the page calling `focus()`. The two together name the opener, until the window has its new page. If
   the address did not load, as for an app's, the request is ignored.
-- **`focus()` from the opener** is the request alone. Gecko lets it through only for about five seconds after the user's input on that page.
-- **`focus()` a window calls on itself** is the very same request, but comes at any time. So a request alone counts only for two seconds after a tap
-  on the opener's page, since that page was last shown (`WindowCalls`). A window that asks when its opener could not have called it asks for itself, and none of
-  its requests alone counts from then on.
+- **`focus()`** is the request alone, a few seconds after the user's touch at most. It is the very same from the opener and from the window itself:
+  one that keeps calling itself is reported as soon as the user taps its opener. So a request alone counts only right after a tap, when page and window are of one site,
+  where it makes no difference which of them called.
+- **A frame in the opener**, as sign-in buttons are, sends its window on in its own name. That counts right after a tap on the page, unless the address is the window's own.
 - **`window.open('', name)`, and an address given to the window's `location`**, are no request for it to be shown, and Fetch makes none of them. A click
   that only steers a window, as for slides, would otherwise take the user there.
 
-What cannot be told apart: a window that asks for itself for the first time just as the user taps its opener, or in the moment after its opener has sent it
-on, still comes up. A `focus()` that follows a key or a screen reader's click, rather than a finger's tap, leaves the window where it is.
+So a page that only calls `focus()` on another site's window leaves it behind. Telling who called would take a script in every such window, which could see to it that the window
+does not call itself. A window that calls itself in the moment after its opener has sent it on still comes up.
 
 A window cannot call its opener up: closing itself leads back there already.
 

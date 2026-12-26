@@ -48,10 +48,14 @@ class ReusedWindowTest {
     }
 
     /** The window that the page in [opener] opened at a tap long ago. The user is back at that page. */
-    private fun TestScope.windowOf(opener: Opened): Opened {
-        opener.session.emit(EngineEvent.PageInput(isTap = true))
+    private fun TestScope.windowOf(
+        opener: Opened,
+        url: String = "https://news.example/sign-in",
+    ): Opened {
+        opener.session.emit(EngineEvent.PageTapped)
         val window = FakeEngineSession(isPrivate = opener.session.isPrivate)
-        opener.session.openInNewTab("https://accounts.example/", window = window)
+        opener.session.openInNewTab(url, window = window)
+        window.loadUrl(url)
         runCurrent()
         window.finishLoading(title = "Sign in")
         val id = checkNotNull(state.activeTabId)
@@ -61,7 +65,7 @@ class ReusedWindowTest {
     }
 
     private fun TestScope.tap(tab: Opened) {
-        tab.session.emit(EngineEvent.PageInput(isTap = true))
+        tab.session.emit(EngineEvent.PageTapped)
         runCurrent()
     }
 
@@ -113,7 +117,7 @@ class ReusedWindowTest {
 
             val second = windowOf(opener)
             tap(opener)
-            advanceTimeBy(2_001)
+            advanceTimeBy(5_001)
             call(second)
             assertEquals("a tap a while ago", opener.id, state.activeTabId)
 
@@ -125,7 +129,7 @@ class ReusedWindowTest {
             controller.closeTabs(listOf(other.id))
             tap(opener)
             call(second)
-            assertEquals("none of that counts against it", second.id, state.activeTabId)
+            assertEquals("and one now", second.id, state.activeTabId)
         }
 
     @Test
@@ -156,52 +160,33 @@ class ReusedWindowTest {
             assertEquals(regular.id, state.activeTabId)
         }
 
-    /** The engine reports it just as if the page had asked. */
+    /** The engine reports a window that calls itself just as if its page had. */
     @Test
-    fun aWindowThatCallsItselfStaysWhereItIs() =
+    fun anotherSitesWindowNeedsItsPageToSendIt() =
         runTest {
             start()
             val opener = open("news")
-            val window = windowOf(opener)
-            call(window)
-            tap(opener)
-            call(window)
-            assertEquals(opener.id, state.activeTabId)
-            call(window, sentFrom = "https://accounts.example/")
-            assertEquals("sent on by itself", opener.id, state.activeTabId)
-
+            val window = windowOf(opener, url = "https://accounts.example/")
+            for (sentFrom in listOf(null, "https://accounts.example/#itself")) {
+                tap(opener)
+                call(window, sentFrom)
+                assertEquals("$sentFrom", opener.id, state.activeTabId)
+            }
             call(window, sentFrom = "https://news.example/")
-            assertEquals("its page may still", window.id, state.activeTabId)
+            assertEquals(window.id, state.activeTabId)
         }
 
-    /** What the user does in the window, or elsewhere, says nothing of who calls it. */
+    /** As a sign-in button is, often from the very site that the window is at. */
     @Test
-    fun aWindowThatCallsItselfIsKnownByItsOwnPage() =
+    fun aFrameInThePageMaySendItAfterATap() =
         runTest {
             start()
             val opener = open("news")
-            val window = windowOf(opener)
-            controller.selectTab(window.id)
-            tap(window)
-            controller.selectTab(opener.id)
-            call(window)
+            val window = windowOf(opener, url = "https://accounts.example/")
+            call(window, sentFrom = "https://accounts.example/button")
+            assertEquals("no tap", opener.id, state.activeTabId)
             tap(opener)
-            call(window)
-            assertEquals(opener.id, state.activeTabId)
-        }
-
-    /** The page may call its window after a key as well. That is not taken for a tap, nor for the window's own doing. */
-    @Test
-    fun aKeyCountsAgainstNobody() =
-        runTest {
-            start()
-            val opener = open("news")
-            val window = windowOf(opener)
-            opener.session.emit(EngineEvent.PageInput(isTap = false))
-            call(window)
-            assertEquals(opener.id, state.activeTabId)
-            tap(opener)
-            call(window)
+            call(window, sentFrom = "https://accounts.example/button")
             assertEquals(window.id, state.activeTabId)
         }
 
@@ -211,14 +196,9 @@ class ReusedWindowTest {
         runTest {
             start()
             val opener = open("news")
-            val window = windowOf(opener)
+            val window = windowOf(opener, url = "https://accounts.example/")
             call(window, sentFrom = "https://news.example/before")
             assertEquals(window.id, state.activeTabId)
-
-            controller.selectTab(opener.id)
-            window.session.sendTo("https://news.example/window")
-            call(window, sentFrom = "https://news.example/window")
-            assertEquals("a window of the same site, sent on by itself", opener.id, state.activeTabId)
         }
 
     @Test

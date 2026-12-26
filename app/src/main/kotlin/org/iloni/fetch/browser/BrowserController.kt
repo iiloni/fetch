@@ -1485,8 +1485,8 @@ class BrowserController(
                 Unit
             }
 
-            is EngineEvent.PageInput -> {
-                live[tabId]?.let { calls.onInput(it.session, tabId, event.isTap) }
+            EngineEvent.PageTapped -> {
+                calls.onTap(tabId)
             }
 
             is EngineEvent.WindowCalled -> {
@@ -1510,9 +1510,7 @@ class BrowserController(
         window.setDesktopMode(desktopModeFor(tab.isPrivate, siteOrigin(url)))
         adopt(tab, window).let {
             it.isPagesWindow = true
-            val opener = live[parentId]?.session ?: return@let
-            it.openedBy = WeakReference(opener)
-            calls.onOpened(opener)
+            it.openedBy = live[parentId]?.session?.let(::WeakReference)
         }
         captureLeaving { add(tab, select) }
         if (select) syncActiveSession()
@@ -1531,7 +1529,7 @@ class BrowserController(
         val openerId = mutableTabs.value.find(tabId)?.parentId ?: return
         // Another page may have taken its place in the tab.
         val opener = live[openerId]?.session?.takeIf { it === window.openedBy?.get() } ?: return
-        if (calls.isFromOpener(window.session, opener, openerId, sentFrom)) {
+        if (calls.isFromOpener(openerId, opener.state.value.url, window.session.state.value.url, sentFrom)) {
             mutableWindowCalls.tryEmit(WindowCall(tabId, openerId))
         }
     }

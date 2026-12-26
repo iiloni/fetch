@@ -1,6 +1,5 @@
 package org.iloni.fetch.e2e
 
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
@@ -36,8 +35,7 @@ class ReusedWindowTest {
                 "window.open('$second', 'sign-in')" to second,
                 "window.open('$first', 'sign-in')" to first,
                 "window.open('$second', 'sign-in', 'width=500').focus()" to second,
-                "w.focus()" to first,
-                "setTimeout(() => w.focus(), 500)" to first,
+                "setTimeout(() => window.open('$second', 'sign-in'), 1000)" to second,
             )
         for ((again, shown) in ways) {
             val page = openWindow(again)
@@ -48,6 +46,30 @@ class ReusedWindowTest {
             assertEquals("the same window: $again", open, tabs.map { it.id })
             fetch.closeOtherTabs()
         }
+    }
+
+    /** Nothing else tells Fetch who asked, which only within one site makes no difference. */
+    @Test
+    fun aPageMayJustAskForItsOwnSitesWindow() {
+        val own = site.page("/own", "Own window", "Own")
+        val page = openWindow("w.focus()", first = own)
+        returnTo(page)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(own)
+    }
+
+    /** As the sign-in buttons that other sites put in a page. */
+    @Test
+    fun aButtonInAFrameDoesTheSame() {
+        val button = there(page("window.open('$second', 'sign-in')", path = "/button"))
+        val page =
+            site.page("/", "The page", "<iframe class='all' src='$button'></iframe>", ALL)
+        fetch.open(page)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(first)
+        returnTo(page)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPage(second)
     }
 
     @Test
@@ -74,18 +96,19 @@ class ReusedWindowTest {
     /** The tap was real, but by the time the page asks the user is elsewhere. */
     @Test
     fun aPageBehindAnotherTabBringsNothingUp() {
-        val page = openWindow("fetch('/tapped'); setTimeout(() => window.open('$second', 'sign-in'), 4000)")
+        val again = "try { window.open('$second', 'sign-in'); w.focus() } finally { fetch('/used') }"
+        val page = openWindow("fetch('/tapped'); setTimeout(() => { $again }, 3000)")
         returnTo(page)
         fetch.tapPage(0.5f, 0.3f)
         fetch.await("the page has the tap") { site.requestsFor("/tapped").isNotEmpty() }
         // A link from another app, as the quickest way there: the engine heeds the page for five seconds.
         val other = site.page("/other", "Other", "Other")
         fetch.open(other)
-        fetch.await("the page has used its window again") { site.requestsFor("/second").isNotEmpty() }
+        fetch.await("the page has used its window again") { site.requestsFor("/used").isNotEmpty() }
         fetch.staysTrue("the user stays where they went", 2_000) { fetch.page.url == other }
     }
 
-    /** The engine reports it as if the page had asked, and without a tap. */
+    /** The engine reports it, once the user has tapped the page, as if that had asked. */
     @Test
     fun aWindowThatAsksForItselfStaysBehind() {
         site.page(
@@ -94,12 +117,7 @@ class ReusedWindowTest {
             "First<script>setInterval(() => { window.focus(); fetch('/asked') }, 500)</script>",
         )
         val page = openWindow("fetch('/tapped')", first = there(site.url("/first")))
-        val opened = SystemClock.uptimeMillis()
         returnTo(page)
-        // For so long the engine would let the page call it, after the tap that opened it.
-        fetch.await("that tap is long ago") { SystemClock.uptimeMillis() - opened > 7_000 }
-        val asked = site.requestsFor("/asked").size
-        fetch.await("the window goes on asking") { site.requestsFor("/asked").size > asked + 1 }
         fetch.tapPage(0.5f, 0.3f)
         fetch.await("the page has the tap") { site.requestsFor("/tapped").isNotEmpty() }
         assertStays(page, asks = "/asked")
@@ -122,20 +140,22 @@ class ReusedWindowTest {
         again: String,
         always: String = "",
         first: String = this.first,
+        path: String = "/",
     ): String =
         site.page(
-            "/",
+            path,
             "The page",
             "<button class='all' id='button'>Sign in</button><script>let w; $always;" +
                 "document.getElementById('button').onclick = () => {" +
                 "if (w) { $again } else { w = window.open('$first', 'sign-in') } }</script>",
-            ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD }",
+            ALL,
         )
 
     /** Goes to the tab at [url] through the switcher, whatever the window is called there. */
     private fun returnTo(url: String) {
         val title = tabs.single { it.url == url }.title
-        fetch.tap(fetch.described(fetch.plural(R.plurals.bar_tab_count, tabs.size)))
+        val count = if (browser.tabs.value.isPrivate) R.plurals.bar_private_tab_count else R.plurals.bar_tab_count
+        fetch.tap(fetch.described(fetch.plural(count, tabs.size)))
         fetch.tap(fetch.labelled(title))
         fetch.awaitPage(url)
     }
@@ -150,4 +170,8 @@ class ReusedWindowTest {
     }
 
     private fun there(url: String) = url.replace("localhost", "127.0.0.1")
+
+    private companion object {
+        const val ALL = ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD }"
+    }
 }

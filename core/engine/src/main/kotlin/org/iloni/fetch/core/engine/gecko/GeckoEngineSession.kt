@@ -325,8 +325,8 @@ internal class GeckoEngineSession(
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
 
-    fun onInput(isTap: Boolean) {
-        mutableEvents.tryEmit(EngineEvent.PageInput(isTap))
+    fun onTap() {
+        mutableEvents.tryEmit(EngineEvent.PageTapped)
     }
 
     override fun loadUrl(url: String) = load(url, GeckoSession.Loader(), isLink = false)
