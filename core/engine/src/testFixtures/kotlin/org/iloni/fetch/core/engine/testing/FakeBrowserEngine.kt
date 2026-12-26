@@ -123,6 +123,8 @@ class FakeBrowserEngine(
         linkPreviews = previews
     }
 
+    override val devConsole = FakeDevConsoleBridge()
+
     override val sitePermissions = FakeSitePermissions()
 
     override val siteData = FakeSiteDataStore()
@@ -317,6 +319,14 @@ class FakeEngineSession(
 
     override fun setOffersLinkPreviews(offers: Boolean) {
         offersLinkPreviews = offers
+    }
+
+    /** What [setKeepsTabLinks] last said. */
+    var keepsTabLinks = false
+        private set
+
+    override fun setKeepsTabLinks(keeps: Boolean) {
+        keepsTabLinks = keeps
     }
 
     /** The user taps a link that the page hands over, as the engine does while links are previewed. */

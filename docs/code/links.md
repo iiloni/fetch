@@ -32,6 +32,10 @@ images also say what GeckoView cannot tell.
 - `ui/window` has what is not the preview's own. `floatingWindowPlan` lays window and controls out. `FloatingWindow` moves it: out of the
   link's place (`LinkPeek.origin`), under a finger or a Back gesture, back into the link, or on to `fill` the page's. `drawFloating` draws content laid
   out once at rest.
+- **Links and windows in it.** Its session `setKeepsTabLinks`: Fetch's helper hands over a tapped link that only asks for a new tab
+  (`EngineEvent.LinkTapped`), and `LinkPeeks` loads it in place. Any other window comes as `OpenInNewTab` with a session, and
+  `openWindowOfPeek` makes tabs of the preview's page and the window at once (`LinkPeek.opened`). The screen then has the preview stay
+  a moment longer (`PeekInSight`), for it to grow as when expanded. How the two are told apart is in ADR 0001.
 - `peek` is a session that is no tab's, in the mode of the tab it is over, and closes with that tab. Dismissed
   (`LinkPeeks.dismiss`), it lasts until the window has left.
 - `promotePeek` keeps it where `PeekPlace` says, its session handed over so that nothing reloads: as a new tab, in the place of the page it is

@@ -115,14 +115,36 @@ the method nor what caused it: a form, a script and a link with a finger on it l
 lost once its load is refused. So another small extension (`assets/extensions/linkpreviews`) listens in the page
 itself, after the page's own handlers, for a trusted tap on a web link. It holds back only that, and tells
 the app the address, where the link is, and whether it asked for a new tab or no referrer. It can see every page,
-but is installed only while the setting is on, reads nothing but the tapped link, and passes nothing on
-from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
+but is installed only while the setting is on, or from the first preview on until Fetch ends (below), reads nothing but the
+tapped link, and passes nothing on from a tab that offers no previews. What it says is checked, as a page's process could say anything. The preview
 then loads with the page's session as its referrer (`Loader.referrer`), so the site is told, and its cookies are
 sent, as if the link had been followed. A link that keeps its page to itself (`noreferrer`, or a policy of its own)
 cannot load that way, and a load without any referrer counts as the user's own, which would give a page's link the
 site's `SameSite=Strict` cookies. So it loads with a referrer that is no website: nothing is sent, and it counts as
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
+
+**The dev console reads pages through a built-in extension.** GeckoView tells an app nothing of what a page logs or requests, and offers
+two ways to it. One is remote debugging, Gecko's own DevTools server (`remoteDebuggingEnabled`), which knows everything. But it is a switch for the
+whole engine, private tabs included. It opens a socket on the device that a desktop Firefox can then use for as long as it is on, and speaks a protocol
+that is made for that Firefox and changes with it, for which Fetch would need a client. So it stays off. The other is a fifth
+extension (`assets/extensions/devconsole`), which is what Fetch does. Remote debugging would add breakpoints, the style inspector and what happened before the
+console was opened, and Fetch goes without those.
+
+The extension can see every page and change its scripts' console, so it is installed only while the setting is on, and looks at one tab, while the console is
+open. What GeckoView 162 does decided the rest:
+
+- **It is Manifest V3**, as only there an extension can run a string as the page's own script whatever the page's policy (`userScripts.execute`). An
+  extension may only ask for that permission later on, so Fetch grants it after installing. V3 ends an idle background page, but not one with a port to the app open.
+- **Which tab a session has** is told to neither side. The extension asks to update every tab, changing nothing, and only the attached session's
+  delegate allows it. No page has to be asked, so none can claim to be another.
+- **The page's console functions become Proxies made in the page's own world**, with the extension's function as their trap. Pages keep such functions for good, and a function of
+  an extension that is gone throws. Taking the trap out leaves a Proxy that does what the original did.
+- **Values are pictured, not copied**, and no getter or trap is run for it, so a page is not told that it is looked at. It can still find out: a wrapped `console.log` prints without its name.
+- **Response bodies are read with `filterResponseData`**, attached only once a response's headers say that it is text. The page gets each piece first. The text stays in the extension's process
+  until a request is opened.
+- **A content script cannot be registered for one tab.** While the console is open, a document that opens in another tab starts the script too, is told to stop, and has its console back with nothing told.
+- **An ad blocker's block looks like a request the page gave up**, as the engine reports both alike. Tracking Protection's has an error of its own.
 
 **A page's link never loads as the user's own.** A load Fetch asks for with no referrer counts as the user's: the site
 gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one of two ways:
@@ -136,7 +158,7 @@ gets every cookie it has, `SameSite=Strict` ones too. So a page's link goes one 
   makes it a tab, just as if it had been opened there, an app's link goes to the app, and any other document is refused and the
   window closed. So no page can put up a document of its own making without an address, and one that goes nowhere closes unseen.
 - **From the page's session** (`EngineSession.loadLink`), for what Fetch opens itself: held links and images, links for a new
-  window in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
+  tab in a preview, which shows them in place, and fallback addresses of links to apps. Gecko takes the page's standing and referrer
   policy from whatever that session shows by then, so the controller first checks that it is still the link's page
   (`LinkSource`), or, for a link within a site, another page of the same origin. Failing that, or for a link in another site's frame
   (told by `triggerUri`, or a held link's `baseUri`), it loads with a referrer that is no website, as above.
@@ -145,6 +167,26 @@ GeckoView 162 does not say that a link is `noreferrer`: not in `LoadRequest`, wh
 `ContextElement`. On the second way the site may therefore learn the page's origin, as the page's own policy has it, from
 a link that meant to hide it. A held link's `baseUri` is the frame's word, which a `<base>` can change. Saved tabs do
 not record whose address they have, so one restored without an engine state loads as no website's.
+
+**A preview becomes a tab when its page opens a window it may stay in touch with.** The window can only answer a page that is still there, so
+loading it in the preview, over the page, loses a sign-in. As a tab the page stays, session and all, and the window is one like any other's:
+it closes, is kept open and is suspended by the rules below. A second window over the preview would have needed all of that again for
+a page that is no tab. The preview's page is always a tab of its own, never put in the place of the page under it, which the user has not left.
+
+Ordinary links for a new tab should not do that, but GeckoView asks the same about both (`TARGET_WINDOW_NEW`), and drops the flag that says
+whether the window has an opener. The page knows: a plain `target="_blank"` link has none by the web's own rules. So in a preview the
+extension above holds back just those, in the page's own frames too, after the page's own handlers, and Fetch loads them in place. What is left to the
+engine is a window. That errs on the side of a tab, which costs the user a tap where the other mistake costs the sign-in:
+
+- `window.open` with `noopener`, and a form for a new window, count as windows, though nothing can come back from them.
+- So does a link whose tap the page keeps from the extension (`stopPropagation`), one in another site's frame, and one
+  tapped before the extension is there. It is installed with the first preview, and stays, as installing it takes a moment.
+- Another site's frame cannot tell whether its page has it sandboxed. Followed by Fetch, its link would lead the whole preview on even where the
+  frame may open nothing, so only the engine decides on it.
+- A window for an address that an app owns, and that is not known for a sign-in (`SignIn`), still loads in place, as all links to apps do in a
+  preview.
+
+Gecko only lets a page open a window at the user's touch, in a preview as in a tab.
 
 **Whether a page may close its tab is Fetch's to say.** GeckoView only passes `window.close()` on
 (`onCloseRequest`). Gecko lets it through from a window that a script opened, but also from any with a single document in

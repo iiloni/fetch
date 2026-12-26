@@ -177,6 +177,7 @@ import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
 import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekHandover
+import org.iloni.fetch.ui.peek.PeekInSight
 import org.iloni.fetch.ui.peek.PeekWindow
 import org.iloni.fetch.ui.peek.copyLink
 import org.iloni.fetch.ui.rememberBackPreview
@@ -262,7 +263,9 @@ fun BrowserScreen(
     val pairedSession by controller.pairedSession.collectAsStateWithLifecycle()
     val pairedPage by pairedSession.collectState()
     val linkMenu by controller.linkMenu.collectAsStateWithLifecycle()
-    val peek by controller.peek.collectAsStateWithLifecycle()
+    val openPeek by controller.peek.collectAsStateWithLifecycle()
+    val peekInSight = remember { PeekInSight() }
+    val peek = peekInSight.of(openPeek, mayStay = !pictureInPicture)
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
@@ -651,6 +654,9 @@ fun BrowserScreen(
             beside = beside,
             still = splitView.isStill,
         )
+    // The window that a preview's page opened comes up once the preview has grown over the page under it, not before.
+    val peekLingers = peek != null && openPeek == null
+    SideEffect { if (peekLingers) pageStack.isCovered = true }
     LaunchedEffect(split, pageStack) { if (split != null) tabDrag.onSplitShown() }
     // The panes are cards on Fetch's own background, below the status bar; so is a page making room.
     val framed by remember(pageStack) {
@@ -879,7 +885,9 @@ fun BrowserScreen(
     var newcomer by remember { mutableStateOf<String?>(null) }
     val barTabs =
         newcomer?.let(tabs::find)?.let { tab ->
-            stripTabs.filter { it.id != tab.id }.map { if (it.id == tab.parentId) it.copy(isActive = true) else it }
+            // With the window its page may have opened, which is why it is a tab.
+            val joining = tabs.tabs.filter { it.id == tab.id || it.parentId == tab.id }.mapTo(mutableSetOf()) { it.id }
+            stripTabs.filter { it.id !in joining }.map { if (it.id == tab.parentId) it.copy(isActive = true) else it }
         } ?: stripTabs
     val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
@@ -1085,8 +1093,14 @@ fun BrowserScreen(
                     PeekActions(
                         onClose = controller::dismissPeek,
                         onKeep = { place ->
-                            val kept = controller.promotePeek(place)
-                            if (place != PeekPlace.ThisTab) newcomer = kept
+                            val opened = peek?.opened
+                            if (opened != null) {
+                                newcomer = opened.openerId
+                                peekInSight.letGo()
+                            } else {
+                                val kept = controller.promotePeek(place)
+                                if (place != PeekPlace.ThisTab) newcomer = kept
+                            }
                         },
                         expansion = browserSettings.previewExpansion,
                         canSplit = tier == LayoutTier.Expanded,
@@ -1100,12 +1114,12 @@ fun BrowserScreen(
                         },
                         isShown = { kept ->
                             pageStack.current?.let {
-                                it.content.session === kept.session &&
+                                kept.ledTo(it.content.session) &&
                                     it.isRevealed
                             } ==
                                 true
                         },
-                        awaitLeft = { kept -> controller.session.first { it !== kept.session } },
+                        awaitLeft = { kept -> controller.session.first { !kept.ledTo(it) } },
                         onGrowing = { pageStack.isCovered = it },
                         onLanded = { newcomer = null },
                         pane = {

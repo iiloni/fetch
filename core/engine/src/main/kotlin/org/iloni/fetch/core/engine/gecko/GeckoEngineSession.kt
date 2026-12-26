@@ -167,9 +167,6 @@ internal class GeckoEngineSession(
     private var toolbarMaxHeight = 0
     private var visibleToolbarHeight = 0
 
-    /** The mode the next document loads in; [state] keeps the current page's until then. */
-    private var requestedDesktopMode = desktopMode
-
     private var desktopModePolicy: DesktopModePolicy? = null
 
     /** The latest history and form state, to rebuild the page after its content process dies. */
@@ -187,6 +184,9 @@ internal class GeckoEngineSession(
 
     /** What the callbacks below make of [state] while a page is on its way. */
     private val pageLoad = PageLoad(desktopMode, onArrived = ::onPageArrived)
+
+    /** The mode the next page loads in. The page on screen keeps its own until then, as does [state]. */
+    private val layoutMode = LayoutMode(desktopMode, pageLoad, ::applyDesktopMode)
 
     private val giveUpAsked = Runnable { mutableState.update(pageLoad::heldUp) }
 
@@ -368,7 +368,10 @@ internal class GeckoEngineSession(
         session.load(loader.uri(url))
     }
 
-    private fun forgetAsked() = mutableState.update(pageLoad::forgotten)
+    private fun forgetAsked() {
+        mutableState.update(pageLoad::forgotten)
+        layoutMode.forgotten(state.value.hasPage)
+    }
 
     override fun setOpensWindows(opens: Boolean) {
         opensWindows = opens
@@ -376,10 +379,13 @@ internal class GeckoEngineSession(
 
     override fun setOffersLinkPreviews(offers: Boolean) = linkPreviews.setOffered(session, offers)
 
+    override fun setKeepsTabLinks(keeps: Boolean) = linkPreviews.setKeepsTabLinks(session, keeps)
+
     override fun reload(bypassCache: Boolean) {
         // The user's way to ask again for an icon that failed or changed.
         iconLookup = null
         forgetAsked()
+        if (!state.value.isBlank) layoutMode.setOff(layoutMode.wanted, state.value.url)
         val recover = pendingRecovery
         if (recover != null) {
             pendingRecovery = null
@@ -394,6 +400,7 @@ internal class GeckoEngineSession(
         forgetAsked()
         // Stopped before its page started: nothing of it will report the end.
         if (!firstPage.admitsDocument) mutableState.update { pageLoad.stopped(it, success = false) }
+        layoutMode.settle(state.value.hasPage)
     }
 
     override fun goBack() {
@@ -408,39 +415,56 @@ internal class GeckoEngineSession(
 
     /**
      * Gecko does not ask about pages from its history, so their layout is chosen here. [offset] is 1 or -1.
+     * An entry of the page on screen (`pushState`, a part of the page) loads nothing, and one that is not known
+     * may be such: the page keeps its layout then.
      */
     private fun expectHistory(offset: Int) {
         val destination = historyPage(offset)
-        mutableState.update { pageLoad.expected(it, destination) }
-        val policy = desktopModePolicy ?: return
-        val navigation = LinkRequest(destination ?: return, isDirectNavigation = true).toNavigation() ?: return
-        setDesktopMode(policy.wantsDesktop(navigation))
+        mutableState.update { pageLoad.expected(it, destination?.url) }
+        if (destination == null || destination.isSameDocument) return
+        val desktop = modeFor(LinkRequest(destination.url, isDirectNavigation = true).toNavigation())
+        layoutMode.setOff(desktop, destination.url)
     }
 
     /** What Gecko last told of its history is only trusted once that has caught up with the page showing. */
-    private fun historyPage(offset: Int): String? {
+    private fun historyPage(offset: Int): HistoryPage? {
         val history = savedState ?: return null
         val current = history.currentIndex
         if (history.getOrNull(current)?.uri != state.value.url) return null
-        val used = history.usedEntries()
-        val index = historyDestination(current, offset, history.size) { used.getOrElse(it) { true } }
-        return history.getOrNull(index)?.uri
+        val entries = history.entries()
+        val index =
+            historyDestination(current, offset, history.size) { entries.getOrNull(it)?.wasUsed ?: true }
+        val url = history.getOrNull(index)?.uri ?: return null
+        val document = entries.getOrNull(index)?.document
+        return HistoryPage(url, isSameDocument = document != null && document == entries.getOrNull(current)?.document)
+    }
+
+    /** Has the engine tell of its history now rather than seconds later, which is too late for a quick Back. */
+    private fun askForHistory() {
+        if (!closed && session.isOpen) session.flushSessionState()
     }
 
     override fun setDesktopMode(
         enabled: Boolean,
         reload: Boolean,
     ) {
-        if (requestedDesktopMode != enabled) {
-            requestedDesktopMode = enabled
-            // It would win over the mode.
-            if (enabled) session.settings.userAgentOverride = null
-            session.settings.userAgentMode = userAgentMode(enabled)
-            session.settings.viewportMode = viewportMode(enabled)
-        }
+        val hasPage = state.value.hasPage
+        val reloads = reload && !state.value.isBlank
+        val isNow = layoutMode.want(enabled, hasPage)
         // Nothing is laid out yet, so the new mode is already the page's.
-        if (!state.value.hasPage) mutableState.update { it.copy(desktopMode = enabled) }
-        if (reload && !state.value.isBlank) reload()
+        if (isNow || (reloads && !hasPage)) mutableState.update { it.copy(desktopMode = enabled) }
+        if (reloads) {
+            reload()
+        } else if (hasPage && layoutMode.isHeldBack) {
+            askForHistory()
+        }
+    }
+
+    private fun applyDesktopMode(desktop: Boolean) {
+        // It would win over the mode.
+        if (desktop) session.settings.userAgentOverride = null
+        session.settings.userAgentMode = userAgentMode(desktop)
+        session.settings.viewportMode = viewportMode(desktop)
     }
 
     override fun setDesktopModePolicy(policy: DesktopModePolicy?) {
@@ -644,6 +668,8 @@ internal class GeckoEngineSession(
         pageLoad.lost()
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
+        layoutMode.forgotten(hasPage = false)
+        setDesktopMode(layoutMode.wanted)
         onSurfaceReplaced()
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
     }
@@ -798,19 +824,25 @@ internal class GeckoEngineSession(
         mutableState.update { pageLoad.sent(it, url) }
     }
 
+    /** The mode [navigation] is to be requested in. */
+    private fun modeFor(navigation: EngineNavigation?): Boolean =
+        navigation?.let { desktopModePolicy?.wantsDesktop(it) } ?: layoutMode.wanted
+
     /** Gecko holds the request for [link] until it is answered, and takes up the settings first. */
     private fun chooseMode(link: LinkRequest) {
-        val policy = desktopModePolicy ?: return
-        val navigation = link.toNavigation() ?: return
         if (closed) return
-        val desktop = policy.wantsDesktop(navigation)
-        val override = userAgentOverride(navigation, desktop, wasDesktop = requestedDesktopMode)
-        if (override != UserAgentOverride.Keep) {
+        val navigation = link.toNavigation()
+        // A part of the page on screen loads nothing, and neither may what is not a website, such as a script.
+        val mayStay = if (link.isDirectNavigation) isPartOf(shownUrl, link.uri) else navigation == null
+        if (mayStay && !pageLoad.isUnderWay) return
+        val desktop = modeFor(navigation)
+        val override = navigation?.let { userAgentOverride(it, desktop, wasDesktop = layoutMode.applied) }
+        if (override != null && override != UserAgentOverride.Keep) {
             session.settings.userAgentOverride =
                 GeckoSession.getDefaultUserAgent().takeIf { override == UserAgentOverride.Mobile }
         }
-        setDesktopMode(desktop)
-        pageLoad.modeChosen(desktop)
+        layoutMode.setOff(desktop, link.uri.takeIf { link.isDirectNavigation && !link.isRedirect })
+        if (!state.value.hasPage) mutableState.update { it.copy(desktopMode = desktop) }
     }
 
     /** The page before this one is gone. */
@@ -834,7 +866,10 @@ internal class GeckoEngineSession(
             hasUserGesture: Boolean,
         ) {
             if (!firstPage.admitsLocation(url.orEmpty())) return
+            val isSamePage = !pageLoad.isUnderWay && state.value.hasPage
             mutableState.update { pageLoad.moved(it, url.orEmpty()) }
+            layoutMode.moved(url.orEmpty(), state.value.hasPage)
+            if (isSamePage && layoutMode.isHeldBack) askForHistory()
         }
 
         override fun onCanGoBack(
@@ -916,7 +951,7 @@ internal class GeckoEngineSession(
             val link = windowLink ?: return null
             windowLink = null
             if (closed) return null
-            val window = createWindow(requestedDesktopMode, link.url)
+            val window = createWindow(layoutMode.wanted, link.url)
             if (link.url.isNotEmpty()) window.beginAt(link.url, windowSignIn)
             windowSignIn = null
             val result = GeckoResult<GeckoSession>()
@@ -935,6 +970,8 @@ internal class GeckoEngineSession(
             error: WebRequestError,
         ): GeckoResult<String>? {
             mutableState.update { pageLoad.failed(it, uri.orEmpty()) }
+            // Refused before it started, if the page is still there.
+            if (state.value.hasPage) layoutMode.forgotten(hasPage = true)
             return null
         }
     }
@@ -945,7 +982,8 @@ internal class GeckoEngineSession(
             url: String,
         ) {
             if (!firstPage.admitsStart(url)) return
-            mutableState.update { pageLoad.started(it, url, requestedDesktopMode) }
+            val desktopMode = layoutMode.started()
+            mutableState.update { pageLoad.started(it, url, desktopMode) }
             selections.forget()
             placing = true
             mutableScroll.update { it.placedAt(0) }
@@ -958,8 +996,8 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsStop()) return
             stoppedAt = SystemClock.elapsedRealtime()
             mutableState.update { pageLoad.stopped(it, success) }
-            // Otherwise the history arrives seconds later, too late for a quick Back (historyPage).
-            if (!closed && desktopModePolicy != null && session.isOpen) session.flushSessionState()
+            layoutMode.settle(state.value.hasPage)
+            if (desktopModePolicy != null) askForHistory()
         }
 
         override fun onProgressChange(
@@ -1304,6 +1342,12 @@ internal data class LinkRequest(
  */
 internal fun LinkRequest.pageUrl(showing: String): String? = showing.takeIf { isSameOrigin(triggerUri, it) }
 
+/** Whether [url] is a place on the page at [page], which going there does not load again. */
+internal fun isPartOf(
+    page: String,
+    url: String,
+): Boolean = '#' in url && page.substringBefore('#') == url.substringBefore('#')
+
 /** Whether both are web pages of one origin. */
 internal fun isSameOrigin(
     one: String?,
@@ -1475,18 +1519,37 @@ private fun GeckoSession.SessionState.currentPage(): SavedPage? =
         null
     }
 
-/** Whether the user did anything on each page of the history, which GeckoView only gives out serialized. */
-private fun GeckoSession.SessionState.usedEntries(): List<Boolean> =
+/** What the history says of each of its entries, which GeckoView only gives out serialized. */
+private fun GeckoSession.SessionState.entries(): List<HistoryEntry> =
     try {
-        historyUse(toString())
+        historyEntries(toString())
     } catch (_: JSONException) {
         emptyList()
     }
 
-internal fun historyUse(sessionState: String): List<Boolean> {
+/** Where Back or Forward leads, and whether that is only another address of the page on screen. */
+private class HistoryPage(
+    val url: String,
+    val isSameDocument: Boolean,
+)
+
+internal data class HistoryEntry(
+    /** The user did something there. */
+    val wasUsed: Boolean,
+    /** Entries that share it are one page at several addresses, between which nothing loads. */
+    val document: Long?,
+)
+
+internal fun historyEntries(sessionState: String): List<HistoryEntry> {
     val entries = JSONObject(sessionState).optJSONObject("history")?.optJSONArray("entries") ?: return emptyList()
-    // Gecko takes an entry that does not say for one that was used.
-    return (0 until entries.length()).map { entries.optJSONObject(it)?.optBoolean("hasUserInteraction", true) ?: true }
+    return (0 until entries.length()).map {
+        val entry = entries.optJSONObject(it)
+        HistoryEntry(
+            // Gecko takes an entry that does not say for one that was used.
+            wasUsed = entry?.optBoolean("hasUserInteraction", true) ?: true,
+            document = entry?.optLong("docIdentifier")?.takeIf { id -> id != 0L },
+        )
+    }
 }
 
 /**

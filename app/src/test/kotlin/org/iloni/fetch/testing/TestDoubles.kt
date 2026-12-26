@@ -115,6 +115,14 @@ class FakeSettingsRepository(
         current.update { it.copy(previewExpansion = expansion) }
     }
 
+    override suspend fun setDeveloperMode(enabled: Boolean) {
+        current.update { it.copy(developerMode = enabled) }
+    }
+
+    override suspend fun setDevConsoleEnabled(enabled: Boolean) {
+        current.update { it.copy(devConsoleEnabled = enabled) }
+    }
+
     override suspend fun setExpandedBarStyle(style: ExpandedBarStyle) {
         current.update { it.copy(expandedBarStyle = style) }
     }

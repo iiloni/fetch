@@ -71,7 +71,9 @@ def xpi(*members):
         warnings.simplefilter("ignore")  # Duplicate names, which one test needs.
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in members:
-                archive.writestr(name, data)
+                # A fixed date: by default the current time goes in, and with it into the checksum.
+                member = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                archive.writestr(member, data, compress_type=zipfile.ZIP_DEFLATED)
     return buffer.getvalue()
 
 
@@ -164,6 +166,15 @@ class CheckoutTest(unittest.TestCase):
         self.pin(OLD, amo)
         self.run_bump(amo, "--root", str(self.checkout))
         return self.body.read_text()
+
+
+class MadeUpAddOnTest(unittest.TestCase):
+    def test_the_same_add_on_has_the_same_checksum_at_any_time(self):
+        builds = []
+        for now in (1_800_000_000, 1_800_000_060):
+            with mock.patch("time.time", return_value=now):
+                builds.append(xpi(("manifest.json", "{}")))
+        self.assertEqual(*builds)
 
 
 class RealFilesTest(unittest.TestCase):

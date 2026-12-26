@@ -10,6 +10,7 @@ import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.CapturePermissions
 import org.iloni.fetch.core.engine.CapturePolicy
+import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EnginePermissionRequest
@@ -39,8 +40,9 @@ import java.io.File
  * first session rather than at launch. Starting it also starts uBlock Origin's check and
  * install ([extensions]) and the built-in favicon helper ([PageIconHelper]); the one that
  * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened, the one that
- * lists sites' cookies ([SiteDataHelper]) until they are asked for, and the one that hands over
- * tapped links ([LinkPreviewHelper]) until they are to be previewed.
+ * lists sites' cookies ([SiteDataHelper]) until they are asked for, the one that hands over
+ * tapped links ([LinkPreviewHelper]) until they are to be previewed, and the one behind the dev
+ * console ([DevConsoleHelper]) until that is turned on.
  */
 class GeckoBrowserEngine(
     context: Context,
@@ -74,6 +76,7 @@ class GeckoBrowserEngine(
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
+            devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
     }
@@ -106,6 +109,10 @@ class GeckoBrowserEngine(
         GeckoSiteDataStore(SiteDataHelper(runtime = { runtime })) { site, flags ->
             runtime.storageController.clearDataFromBaseDomain(site, flags).await()
         }
+
+    private val devConsoleHelper = DevConsoleHelper()
+
+    override val devConsole: DevConsoleBridge get() = devConsoleHelper
 
     private var capturePolicy: CapturePolicy? = null
 
