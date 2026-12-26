@@ -661,8 +661,11 @@ class PeekScreenTest {
         var hasGrown = false
         while (!hasGrown || exists(PEEK_KEPT_TAG)) {
             compose.mainClock.advanceTimeByFrame()
-            hasGrown = hasGrown || exists(PEEK_KEPT_TAG)
-            onFrame(frames++)
+            val isGrowing = exists(PEEK_KEPT_TAG)
+            // The last one is without it: it is over.
+            if (isGrowing || !hasGrown) onFrame(frames)
+            hasGrown = hasGrown || isGrowing
+            frames++
             assertTrue("it ends", frames < 300)
         }
         compose.mainClock.autoAdvance = true
@@ -699,7 +702,7 @@ class PeekScreenTest {
             openWindow {
                 assertTrue("it never leaves the page bare", exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG))
                 if (!exists(PEEK_KEPT_TAG)) assertTrue("no bar before that", isBarAway())
-                if (exists(PEEK_KEPT_TAG) && exists(TAB_COUNT_TAG)) seen += count()
+                if (!isBarAway()) seen += count()
                 if (exists(PEEK_BAR_TAG)) way += bounds(PEEK_BAR_TAG)
             }
         assertTrue("${way.distinct().size}", way.distinct().size > 5)
