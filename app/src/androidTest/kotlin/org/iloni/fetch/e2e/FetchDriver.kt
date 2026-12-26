@@ -391,9 +391,23 @@ class FetchDriver : TestWatcher() {
         device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
     }
 
+    /** Does [action] as on a device used by keyboard, where a page can have the keyboard without a touch. */
+    fun withoutTouchMode(action: () -> Unit) {
+        instrumentation.setInTouchMode(false)
+        try {
+            action()
+        } finally {
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
     /** Turns a mouse's wheel over the middle of the page, by [notches] down or, below 0, up. */
     fun wheelPage(notches: Int) {
-        val pointer = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val pointer =
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_MOUSE
+            }
         val at =
             MotionEvent.PointerCoords().apply {
                 x = width / 2f

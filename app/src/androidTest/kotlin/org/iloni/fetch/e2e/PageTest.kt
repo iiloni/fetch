@@ -71,9 +71,11 @@ class PageTest {
     fun theBarFollowsScrollingWithoutATouch() {
         val ways =
             listOf<Pair<String, (Boolean) -> Unit>>(
+                // First, as a page opened over another one does not get the keyboard by itself.
+                "key" to { down ->
+                    fetch.shell("input keyevent ${if (down) "KEYCODE_PAGE_DOWN" else "KEYCODE_PAGE_UP"}")
+                },
                 "wheel" to { down -> fetch.wheelPage(if (down) 3 else -3) },
-                "key" to
-                    { down -> fetch.shell("input keyevent ${if (down) "KEYCODE_PAGE_DOWN" else "KEYCODE_PAGE_UP"}") },
                 "reader" to { down ->
                     fetch.scrollPageByAccessibility(
                         if (down) {
@@ -84,12 +86,14 @@ class PageTest {
                     )
                 },
             )
-        for ((way, scroll) in ways) {
-            val menu = openAPageThatScrollsItself("/$way")
-            scroll(true)
-            fetch.await("the $way collapses the bar") { !fetch.shows(menu) }
-            scroll(false)
-            fetch.await("the $way brings the bar back") { fetch.shows(menu) }
+        fetch.withoutTouchMode {
+            for ((way, scroll) in ways) {
+                val menu = openAPageThatScrollsItself("/$way")
+                scroll(true)
+                fetch.await("the $way collapses the bar") { !fetch.shows(menu) }
+                scroll(false)
+                fetch.await("the $way brings the bar back") { fetch.shows(menu) }
+            }
         }
     }
 
