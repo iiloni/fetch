@@ -134,7 +134,8 @@ the frame, and knows nothing of what is in it: it stands at a `ScreenEdge`, is r
 as the library's windows, which works along either axis. Resizing and parking are one drag, so pushing the foot past the smallest size
 goes on to park it, and it comes back at the size from before. A fold only changes the edge. Its size is kept as a share of the room, one for the top and one for the sides. What needs its place
 (fullscreen, the switcher, typing an address) sets it **aside**: it goes with its handle, is open all the while, and
-comes back by itself. **Revisit trigger:** a second such window; then decide who has the edge when both want it.
+comes back by itself. Parked at the top, its handle takes the status bar's place rather than some of the page. Android gives an app no touches there while that bar is up, so it is
+hidden meanwhile, and all that keeps clear of it keeps its height (`steadyDrawing`). **Revisit trigger:** a second such window; then decide who has the edge when both want it.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change

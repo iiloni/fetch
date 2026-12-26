@@ -59,7 +59,6 @@ import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.SearchField
 import org.iloni.fetch.ui.window.EdgeWindowGrip
 import org.iloni.fetch.ui.window.EdgeWindowState
-import org.iloni.fetch.ui.window.draggedBy
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 // What the console's tabs are made of, each of them a list with filters over it and a foot below.
@@ -185,18 +184,14 @@ internal fun ColumnScope.DevConsoleGround(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/**
- * The end of every tab, which resizes a [window] at the top. All of the [content] is taken hold of for it, by the
- * modifier it is given, as the grip alone would be hard to hit.
- */
+/** The end of every tab: its [content], and below that what resizes a [window] at the top. */
 @Composable
 internal fun DevConsoleFoot(
     window: EdgeWindowState,
-    content: @Composable (Modifier) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val isAtTop = !window.edge.isSide
-    content(if (isAtTop) Modifier.draggedBy(window.resizing) else Modifier)
-    if (isAtTop) EdgeWindowGrip(window) else Spacer(Modifier.size(FetchTheme.spacing.sm))
+    content()
+    if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
 }
 
 /**

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,7 @@ import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.iloni.fetch.ui.window.ScreenEdge
+import org.iloni.fetch.ui.window.WINDOW_GRIP_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,6 +95,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import kotlin.math.roundToInt
 
 /** The dev console over the browser: where it is, what it follows, and what it makes way for. */
@@ -642,8 +645,28 @@ class DevConsoleScreenTest {
     }
 
     @Test
-    fun aPushOfTheHeaderParksItAndTheListScrolls() {
+    fun aSwipeUpParksItFromAnywhereButAListWithMoreToShow() {
         showOpen()
+        val places =
+            mapOf(
+                "the empty tab" to compose.onNodeWithText("No messages yet"),
+                "the filters" to compose.onNodeWithText("Errors"),
+                "the line for code" to compose.onNodeWithTag(DEV_CONSOLE_INPUT_TAG),
+            )
+        for ((place, node) in places) {
+            node.performTouchInput { swipeUp(startY = centerY, endY = centerY - 400) }
+            settle()
+            compose.onNodeWithTag(DEV_CONSOLE_TAG).assertDoesNotExist()
+            assertTrue(
+                place,
+                compose
+                    .onNodeWithTag(PARK_HANDLE_TAG)
+                    .fetchSemanticsNode()
+                    .size.height > 0,
+            )
+            tap(PARK_HANDLE_TAG)
+            assertOpen()
+        }
         compose.runOnIdle { bridge.tell(DevConsoleEvent.Logged(List(200) { entry("line $it") })) }
         settle()
         compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
@@ -707,6 +730,87 @@ class DevConsoleScreenTest {
         settle()
         assertParked()
     }
+
+    @Test
+    fun atItsSmallestItStillShowsSeveralMessages() {
+        showOpen()
+        compose.runOnIdle { bridge.tell(DevConsoleEvent.Logged(List(50) { entry("line $it") })) }
+        settle()
+        compose.onNodeWithTag(WINDOW_GRIP_TAG).performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 100, durationMillis = 2_000)
+        }
+        settle()
+        assertOpen()
+        val inSight =
+            compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG).fetchSemanticsNodes().count {
+                it.boundsInRoot.height >= it.size.height / 2
+            }
+        assertTrue("$inSight", inSight >= 3)
+    }
+
+    @Test
+    fun parkedAtTheTopItHasTheStatusBarsPlaceAndNoLonger() {
+        fun assertStatusBar(isAskedFor: Boolean) = assertEquals(isAskedFor, statusBarAskedFor())
+        val session = showOpen()
+        assertStatusBar(true)
+        park()
+        assertParked()
+        assertStatusBar(false)
+        tap(MENU_BUTTON_TAG)
+        assertStatusBar(false)
+        compose.onNodeWithTag(PARK_HANDLE_TAG).assertIsDisplayed()
+        back()
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.waitForIdle()
+        assertStatusBar(true)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertStatusBar(false)
+
+        compose.runOnIdle { covered = true }
+        settle()
+        assertStatusBar(true)
+        compose.runOnIdle { covered = false }
+        settle()
+        assertStatusBar(false)
+
+        compose.runOnIdle { window = INNER }
+        settle()
+        assertParked()
+        assertStatusBar(true)
+        compose.runOnIdle { window = PHONE }
+        settle()
+        assertStatusBar(false)
+
+        // A video has all of them, and leaves this one as it was.
+        compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
+        settle()
+        assertStatusBar(false)
+        compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
+        settle()
+        assertStatusBar(false)
+
+        tap(PARK_HANDLE_TAG)
+        assertStatusBar(true)
+        park()
+        assertStatusBar(false)
+        toggle()
+        settle()
+        assertOpen()
+        toggle()
+        settle()
+        assertGone()
+        assertStatusBar(true)
+    }
+
+    /** What Fetch asks of the system, which has no bars here. */
+    private fun statusBarAskedFor(): Boolean =
+        compose.runOnUiThread {
+            val controller = compose.activity.window.insetsController
+            val types = ReflectionHelpers.callInstanceMethod<Int>(controller, "getRequestedVisibleTypes")
+            types and WindowInsetsCompat.Type.statusBars() != 0
+        }
 
     @Test
     fun aNewTabPageHasNothingToOpenItFor() {

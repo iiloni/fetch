@@ -261,6 +261,33 @@ class DevConsoleTest {
         assertEquals("Strict", fetch.page.title)
     }
 
+    /** Touches there are the system's while its bar is up, which only Android itself can show. */
+    @Test
+    fun parkedItsHandleHasTheStatusBarsPlaceAndNothingMoves() {
+        fetch.open(strictPage("onresize = () => { document.title = 'Moved' }"))
+        turn(on = true)
+        val handle = fetch.described(R.string.library_parked, fetch.string(R.string.devconsole_title))
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        val back =
+            mapOf(
+                "a tap" to { fetch.tapPage(0.5f, IN_STATUS_BAR) },
+                "a pull" to { fetch.dragPage(IN_STATUS_BAR, 0.5f) },
+            )
+        for ((what, act) in back) {
+            assertTrue(fetch.showsStatusBar)
+            fetch.tap(fetch.described(R.string.devconsole_more))
+            fetch.tap(fetch.labelled(R.string.library_park))
+            fetch.awaitShown(handle)
+            fetch.await("the status bar is out of the way") { !fetch.showsStatusBar }
+            act()
+            fetch.await("$what brings the console back") {
+                fetch.shows(fetch.described(R.string.devconsole_input)) && fetch.showsStatusBar
+            }
+        }
+        assertEquals("Strict", fetch.page.title)
+    }
+
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {
@@ -513,6 +540,8 @@ class DevConsoleTest {
     }
 
     private companion object {
+        /** A share of the screen's height, well within its status bar. */
+        const val IN_STATUS_BAR = 0.01f
         const val RATE = 8_000
         const val LONG = 1_000_000
         const val IDLE_MS = 45_000L

@@ -135,7 +135,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(
                 BarGestures(
                     sideSwipe = SideSwipe.Tabs,
-                    swipeUp = SwipeUp.TabSwitcher,
+                    swipeUp = SwipeUp.DragToTabs,
                     swipeUpHold = SwipeUp.Off,
                     unfoldedSwipeUp = null,
                     unfoldedSwipeUpHold = null,
@@ -163,7 +163,7 @@ class DataStoreSettingsRepositoryTest {
                     doubleTapAddress = BarShortcut.DesktopSite,
                     holdMenu = MenuHold.NewTab,
                     holdMiniPill = MiniPillHold.EditAddress,
-                    pullDown = PullDown.TabSwitcher,
+                    pullDown = PullDown.Off,
                 )
             repository.changeGestures { chosen }
             assertEquals(BrowserSettings(gestures = chosen), repository.settings.first())
@@ -243,11 +243,128 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(SwipeUp.Off, gestures.swipeUpHold(unfolded = true))
         }
 
+    /** The gestures of a version whose swipe up was the tab switcher by default, which it never stored. */
+    private suspend fun TestScope.gesturesStoredAs(vararg stored: Pair<String, String>): BarGestures {
+        val store = store(folder.newFolder().resolve("settings.preferences_pb"))
+        store.edit { for ((key, id) in stored) it[stringPreferencesKey(key)] = id }
+        return DataStoreSettingsRepository(store).settings.first().gestures
+    }
+
+    @Test
+    fun aHoldChosenBeforeDraggingWasTheDefaultStillWorks() =
+        runTest {
+            val folded = gesturesStoredAs("gesture_swipe_up_hold" to "new_tab")
+            assertEquals(BarGestures(swipeUp = SwipeUp.TabSwitcher, swipeUpHold = SwipeUp.NewTab), folded)
+            for (unfolded in listOf(false, true)) assertEquals(SwipeUp.NewTab, folded.swipeUpHold(unfolded))
+
+            val unfolded = gesturesStoredAs("gesture_unfolded_swipe_up_hold" to "toggle_rows")
+            assertEquals(
+                BarGestures(swipeUp = SwipeUp.TabSwitcher, unfoldedSwipeUpHold = SwipeUp.ToggleRows),
+                unfolded,
+            )
+            assertEquals(SwipeUp.ToggleRows, unfolded.swipeUpHold(unfolded = true))
+        }
+
+    @Test
+    fun withoutAHoldThatNeedsItTheSwipeUpDragsToTheTabs() =
+        runTest {
+            assertEquals(SwipeUp.DragToTabs, gesturesStoredAs().swipeUp)
+            assertEquals(SwipeUp.DragToTabs, gesturesStoredAs("gesture_swipe_up_hold" to "off").swipeUp)
+            assertEquals(SwipeUp.DragToTabs, gesturesStoredAs("gesture_unfolded_swipe_up_hold" to "off").swipeUp)
+            // That bar has a swipe up of its own, which leaves it its hold.
+            val own =
+                gesturesStoredAs(
+                    "gesture_unfolded_swipe_up" to "tab_switcher",
+                    "gesture_unfolded_swipe_up_hold" to "new_tab",
+                )
+            assertEquals(SwipeUp.DragToTabs, own.swipeUp)
+            assertEquals(SwipeUp.NewTab, own.swipeUpHold(unfolded = true))
+            // Whatever was chosen beside a hold stays.
+            for (choice in SwipeUp.entries) {
+                val chosen = gesturesStoredAs("gesture_swipe_up" to choice.id, "gesture_swipe_up_hold" to "new_tab")
+                assertEquals(choice, chosen.swipeUp)
+            }
+        }
+
+    @Test
+    fun choosingAHoldNeverChangesTheSwipeUp() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+
+            suspend fun assertStays(
+                swipeUp: SwipeUp,
+                change: (BarGestures) -> BarGestures,
+            ) {
+                repository.changeGestures(change)
+                assertEquals(
+                    swipeUp,
+                    repository.settings
+                        .first()
+                        .gestures.swipeUp,
+                )
+            }
+            // A foldable's owner gives the unfolded bar a swipe and a hold, and then the folded one's swipe again.
+            assertStays(SwipeUp.DragToTabs) { it.copy(unfoldedSwipeUp = SwipeUp.NewTab) }
+            assertStays(SwipeUp.DragToTabs) { it.copy(unfoldedSwipeUpHold = SwipeUp.ToggleRows) }
+            assertStays(SwipeUp.DragToTabs) { it.copy(unfoldedSwipeUp = null) }
+            assertStays(SwipeUp.DragToTabs) { it.copy(swipeUpHold = SwipeUp.NewTab) }
+        }
+
+    @Test
+    fun aSwipeUpKeptForAHoldStaysWithoutIt() =
+        runTest {
+            val changes =
+                listOf<(BarGestures) -> BarGestures>(
+                    { it.copy(unfoldedSwipeUpHold = SwipeUp.Off) },
+                    { it.copy(unfoldedSwipeUpHold = null) },
+                    { it.copy(unfoldedSwipeUp = SwipeUp.EditAddress) },
+                )
+            for (change in changes) {
+                val store = store(folder.newFolder().resolve("settings.preferences_pb"))
+                store.edit { it[stringPreferencesKey("gesture_unfolded_swipe_up_hold")] = "new_tab" }
+                val repository = DataStoreSettingsRepository(store)
+                repository.changeGestures(change)
+                assertEquals(
+                    SwipeUp.TabSwitcher,
+                    repository.settings
+                        .first()
+                        .gestures.swipeUp,
+                )
+            }
+        }
+
+    @Test
+    fun whoeverPulledPagesToTheTabsRefreshesThem() =
+        runTest {
+            assertEquals(BarGestures(), gesturesStoredAs("gesture_pull_down" to "tab_switcher"))
+
+            val store = store()
+            store.edit {
+                // Off before that was a choice, which the choice has replaced.
+                it[booleanPreferencesKey("pull_to_refresh")] = false
+                it[stringPreferencesKey("gesture_pull_down")] = "tab_switcher"
+            }
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(
+                PullDown.Refresh,
+                repository.settings
+                    .first()
+                    .gestures.pullDown,
+            )
+            repository.changeGestures { it.copy(pullDown = PullDown.Off) }
+            assertEquals(
+                PullDown.Off,
+                repository.settings
+                    .first()
+                    .gestures.pullDown,
+            )
+        }
+
     @Test
     fun theIdsGesturesAreStoredByNeverChange() {
         assertEquals(listOf("tabs", "history", "off"), SideSwipe.entries.map { it.id })
         assertEquals(
-            listOf("tab_switcher", "drag_to_tabs", "new_tab", "edit_address", "toggle_rows", "off"),
+            listOf("drag_to_tabs", "tab_switcher", "new_tab", "edit_address", "toggle_rows", "off"),
             SwipeUp.entries.map { it.id },
         )
         assertEquals(
@@ -269,7 +386,7 @@ class DataStoreSettingsRepositoryTest {
             MenuHold.entries.map { it.id },
         )
         assertEquals(BarShortcut.entries.toList(), MenuHold.entries.mapNotNull { it.shortcut })
-        assertEquals(listOf("off", "refresh", "tab_switcher"), PullDown.entries.map { it.id })
+        assertEquals(listOf("off", "refresh"), PullDown.entries.map { it.id })
         assertEquals(
             listOf(
                 "off",

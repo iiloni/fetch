@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,11 +33,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.rememberBackPreview
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +62,11 @@ class EdgeWindowTest {
     private lateinit var state: EdgeWindowState
     private lateinit var back: BackPreview
 
+    /** How many rows the window's list has, of which it shows about eight. */
+    private var rows by mutableIntStateOf(0)
+    private var cutouts by mutableStateOf(emptyList<Rect>())
+    private val list = LazyListState()
+
     private fun show(
         edge: ScreenEdge,
         reducedMotion: Boolean = false,
@@ -77,12 +88,14 @@ class EdgeWindowTest {
                         closes++
                         open = false
                     },
-                    handle = {},
+                    handle = { for (part in PARTS) Box(Modifier.size(20.dp).testTag(part)) },
+                    cutouts = cutouts,
                 ) {
                     Column(
                         Modifier
                             .fillMaxSize()
                             .background(Color.Gray)
+                            .parksWhenPushed(state.park)
                             .consumeTaps()
                             .testTag(WINDOW),
                     ) {
@@ -90,10 +103,11 @@ class EdgeWindowTest {
                             Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .parksWhenPushed(state.park)
                                 .testTag(HEADER),
                         )
-                        Box(Modifier.fillMaxWidth().weight(1f))
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(LIST), list) {
+                            items(rows) { Box(Modifier.fillMaxWidth().height(32.dp)) }
+                        }
                         if (state.edge == ScreenEdge.Top) EdgeWindowGrip(state)
                     }
                 }
@@ -175,12 +189,131 @@ class EdgeWindowTest {
         grip.performTouchInput { drag(dy = -240f) }
         assertParked()
         val tab = handle.bounds()
-        assertEquals("under the status bar", 0f, tab.top, 1f)
-        assertEquals("at the end", 800f - 80f - 8f, tab.right, 1f)
+        assertEquals("in the status bar's place", 0f, tab.top, 1f)
+        assertEquals("in the middle", 400f, tab.center.x, 1f)
+        assertTrue("no harder to hit than any other control", tab.height >= 48f)
+        assertTrue(state.isInStatusBar)
 
         handle.performClick()
         compose.waitForIdle()
         assertEquals(Rect(80f, 8f, 720f, 328f), window.bounds())
+        assertFalse(state.isInStatusBar)
+    }
+
+    @Test
+    fun whatItHoldsPushesItOutWhereItHasNothingToScroll() {
+        show(ScreenEdge.Top)
+        val rest = window.bounds()
+        // An empty list, then one that fits, both of which take drags all the same.
+        for (few in listOf(0, 3)) {
+            rows = few
+            compose.waitForIdle()
+            compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -40f, lift = false) }
+            compose.waitForIdle()
+            assertEquals("goes with the finger, less the slop", rest.bottom - 40f, window.bounds().bottom, 20f)
+            compose.onNodeWithTag(LIST).performTouchInput { up() }
+            compose.waitForIdle()
+            assertEquals("not far enough", rest, window.bounds())
+            compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -140f) }
+            assertParked()
+            handle.performClick()
+            compose.waitForIdle()
+        }
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = 140f) }
+        compose.waitForIdle()
+        assertEquals("not the other way", rest, window.bounds())
+    }
+
+    @Test
+    fun aListKeepsItsScrollingAndPushesItOutOnlyFromItsEnd() {
+        show(ScreenEdge.Top)
+        rows = 30
+        compose.waitForIdle()
+        val rest = window.bounds()
+        // On past its end in one go, held there.
+        compose.onNodeWithTag(LIST).performTouchInput { repeat(4) { drag(dy = -200f) } }
+        compose.runOnIdle { runBlocking { list.scrollToItem(12) } }
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -600f, steps = 40, lift = false) }
+        compose.waitForIdle()
+        assertFalse(list.canScrollForward)
+        assertEquals("the finger set off with the list", rest, window.bounds())
+        compose.onNodeWithTag(LIST).performTouchInput { up() }
+
+        // Flung to its end.
+        compose.runOnIdle { runBlocking { list.scrollToItem(12) } }
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -100f, steps = 3) }
+        compose.waitForIdle()
+        assertFalse(list.canScrollForward)
+        assertFalse(parked)
+        assertEquals(rest, window.bounds())
+
+        // Back up it goes as ever, and then not out.
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = 60f) }
+        compose.waitForIdle()
+        assertTrue(list.canScrollForward)
+        assertEquals(rest, window.bounds())
+
+        compose.runOnIdle { runBlocking { list.scrollToItem(29) } }
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -140f) }
+        assertParked()
+    }
+
+    @Test
+    fun aFlickOnAListAtItsEndParksIt() {
+        show(ScreenEdge.Top)
+        rows = 30
+        compose.runOnIdle { runBlocking { list.scrollToItem(29) } }
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -60f, steps = 3) }
+        assertParked()
+    }
+
+    @Test
+    fun atASideAListNeverPushesItOut() {
+        show(ScreenEdge.Right)
+        val rest = window.bounds()
+        compose.onNodeWithTag(LIST).performTouchInput { drag(dy = -200f) }
+        compose.waitForIdle()
+        assertEquals(rest, window.bounds())
+        assertFalse(parked)
+    }
+
+    @Test
+    fun theGripReachesOntoThePage() {
+        show(ScreenEdge.Top)
+        val foot = window.bounds().bottom
+        compose.onNodeWithTag(PAGE).performTouchInput {
+            down(Offset(400.dp.toPx(), (foot + 16f).dp.toPx()))
+            repeat(20) { moveBy(Offset(0f, 5.dp.toPx())) }
+            repeat(10) { move(delayMillis = 20) }
+            up()
+        }
+        assertEquals(420f, window.bounds().height, 20f)
+    }
+
+    @Test
+    fun theHandleStandsAroundACameraInTheMiddle() {
+        fun part(name: String) = compose.onNodeWithTag(name, useUnmergedTree = true).bounds()
+        val density = compose.density.density
+
+        fun hole(x: Float) = Rect((x - 15f) * density, 0f, (x + 15f) * density, 36f * density)
+        show(ScreenEdge.Top)
+        parked = true
+        assertParked()
+        val (icon, count) = PARTS
+        assertEquals("beside each other", 6f, part(count).left - part(icon).right, 1f)
+
+        cutouts = listOf(hole(40f))
+        compose.waitForIdle()
+        assertEquals("one elsewhere is not in the way", 6f, part(count).left - part(icon).right, 1f)
+
+        for (x in listOf(400f, 392f)) {
+            cutouts = listOf(hole(x))
+            compose.waitForIdle()
+            assertTrue("to the left", part(icon).right <= x - 15f)
+            assertTrue("to the right", part(count).left >= x + 15f)
+            assertEquals("still in the middle", 400f, handle.bounds().center.x, 1f)
+            assertTrue(part(icon).left > handle.bounds().left && part(count).right < handle.bounds().right)
+        }
     }
 
     @Test
@@ -270,6 +403,7 @@ class EdgeWindowTest {
             compose.waitForIdle()
             window.assertDoesNotExist()
             handle.assertDoesNotExist()
+            assertFalse(state.isInStatusBar)
             aside = false
             compose.waitForIdle()
             if (each) handle.assertIsDisplayed() else window.assertIsDisplayed()
@@ -335,5 +469,7 @@ class EdgeWindowTest {
         const val PAGE = "page"
         const val WINDOW = "window"
         const val HEADER = "header"
+        const val LIST = "list"
+        val PARTS = listOf("icon", "count")
     }
 }

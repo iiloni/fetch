@@ -30,6 +30,7 @@ import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -86,6 +89,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
@@ -96,6 +100,7 @@ import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSide
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.browser.splitOf
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BrowserSettings
@@ -197,6 +202,7 @@ import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberTabDrag
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
@@ -431,9 +437,20 @@ fun BrowserScreen(
         }
         launch {
             current.events.collect { event ->
-                if (event == EngineEvent.ShowToolbarRequested) collapse.expand()
+                if (event == EngineEvent.ShowToolbarRequested) collapse.requested()
             }
         }
+    }
+
+    // A swipe on the small bar keeps it small until its page has loaded, if there is anything to load.
+    LaunchedEffect(session, collapse.kept) {
+        if (collapse.kept == 0) return@LaunchedEffect
+        // A new tab page has no session, and is there already.
+        session?.let { loading ->
+            withTimeoutOrNull(LOAD_START_MS) { loading.state.first { it.isLoading } }
+            loading.state.first { !it.isLoading }
+        }
+        collapse.settled()
     }
 
     // After the effect above, which asks what was in sight before the change.
@@ -566,8 +583,7 @@ fun BrowserScreen(
             session = session,
             layout = window,
             isBlank = page.isBlank,
-            // Only from the page at rest: a finger that holds a link or selects text goes on to drag. Which
-            // gestures do it is up to the user, and to the page's surface and the bar, which have them.
+            // Only from the page at rest. Whether a swipe up does it is up to the user, and to the bar, which has it.
             enabled =
                 (!page.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
@@ -611,7 +627,7 @@ fun BrowserScreen(
             )
         }
     }
-    FullScreenSystemBars(page.isFullScreen)
+    HiddenSystemBars(page.isFullScreen, statusBar = devConsole.window?.isInStatusBar == true)
     val pictures = remember(controller) { controller.tabThumbnails.asTabPictures() }
     RunNewTabEntrance(newTab, showing = tabs.activeTabId.takeIf { showNewTabPage })
     // The tab switcher carries the page over itself, and a SurfaceView can be neither faded nor
@@ -842,6 +858,24 @@ fun BrowserScreen(
             switcherVisit++
         }
     }
+    // Never over anything else the user has open by then.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val isCovered by rememberUpdatedState(covered)
+    LaunchedEffect(controller, lifecycle) {
+        controller.windowCalls.collect { call ->
+            val pageInFront =
+                !editing && !finding && !menuOpen && !switcherOpen && !switcherPull.isHeld && !isCovered &&
+                    (librarySheet == null || sheetParked) &&
+                    editedGroup == null && !selectionMenuOpen &&
+                    controller.linkMenu.value == null && controller.peek.value == null &&
+                    controller.pendingAppLink.value == null &&
+                    controller.session.value.let {
+                        it?.prompt?.value == null && it?.permissionRequest?.value == null
+                    } &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (pageInFront) controller.showCalledWindow(call)
+        }
+    }
     LaunchedEffect(downloads) {
         downloads?.listRequests?.collect {
             releaseKeyboard()
@@ -914,6 +948,7 @@ fun BrowserScreen(
             showsNewTabPage = tab.isBlank,
             card = TabCard(tab.id, item.title, item.host, isActive = false, url = tab.url),
             topColor = knownColors[tab.id]?.takeIf { it.url == tab.url }?.background,
+            opensSplit = tier == LayoutTier.Expanded && tabs.splitOf(tab.isPrivate)?.contains(tab.id) == true,
         )
     }
     val pageSwipes =
@@ -923,6 +958,7 @@ fun BrowserScreen(
             previous = neighbor(-1),
             next = neighbor(1),
             enabled = !cutsPages,
+            inSplit = split != null,
         )
 
     fun neighborChrome(delta: Int): PageChrome? {
@@ -936,7 +972,9 @@ fun BrowserScreen(
     }
     val nextIsRight = LocalLayoutDirection.current == LayoutDirection.Ltr
     val addressOffset =
-        remember(pageStack) { { pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f } }
+        remember(pageStack, pageSwipes) {
+            { (pageStack.current?.let { it.slot - pageStack.slide.position } ?: 0f) + pageSwipes.addresses.offset }
+        }
     val addresses =
         AddressSlide(
             left = neighborChrome(if (nextIsRight) -1 else 1),
@@ -985,18 +1023,10 @@ fun BrowserScreen(
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
                     onPull = {
-                        if (browserSettings.gestures.pullDown == PullDown.TabSwitcher) {
-                            // Under Fetch's own new tab page there is none to pull.
-                            !page.isBlank && pullToTabs.onPull(it)
-                        } else {
-                            pull.onPull(it.down)
-                            false
-                        }
+                        pull.onPull(it.down)
+                        false
                     },
-                    onPullEnd = { released ->
-                        pullToTabs.onPullEnd(released)
-                        pull.onPullEnd(released)
-                    },
+                    onPullEnd = pull::onPullEnd,
                     onCover = { cover ->
                         pageCovered = cover.visible
                         splash?.screenReady = tabs.isRestored && cover.isSettled
@@ -1066,7 +1096,7 @@ fun BrowserScreen(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pageColor = bottomColor.takeUnless { framed },
             )
-            val safeArea = WindowInsets.safeDrawing
+            val safeArea = WindowInsets.steadyDrawing
             PullRefreshIndicator(
                 pull.state,
                 Modifier.align(Alignment.TopCenter).absoluteOffset {
@@ -1218,11 +1248,13 @@ fun BrowserScreen(
                 )
             val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
 
-            // A tab that a swipe shows has its whole bar, and so has a page.
-            fun expanding(go: () -> Unit): () -> Unit =
+            // On a phone, a tab that a swipe shows has its whole bar, and so has a page. The Expanded tier's small bar
+            // stays, as its full one has the strip in place of these swipes.
+            fun swiping(go: () -> Unit): () -> Unit =
                 {
+                    if (tier == LayoutTier.Expanded) collapse.keep()
                     go()
-                    collapse.expand()
+                    if (tier != LayoutTier.Expanded) collapse.expand()
                 }
             val twoRows = barForm == BarForm.TwoRows || barForm == BarForm.PhoneCard
             val toggleRows =
@@ -1272,11 +1304,11 @@ fun BrowserScreen(
                     controller = controller,
                     hooks =
                         GestureHooks(
-                            onBack = tabBack?.let(::expanding),
-                            onForward = expanding(controller::goForward).takeIf { page.canGoForward },
-                            onPreviousTab = expanding { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
+                            onBack = tabBack?.let(::swiping),
+                            onForward = swiping(controller::goForward).takeIf { page.canGoForward },
+                            onPreviousTab = swiping { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
                             onNextTab =
-                                expanding { controller.selectAdjacentTab(1) }
+                                swiping { controller.selectAdjacentTab(1) }
                                     .takeIf { activeIndex in 0 until tabs.tabs.lastIndex },
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
@@ -1810,18 +1842,45 @@ private fun ToolbarGeometry(
     LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }
 }
 
-/** A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. */
+/**
+ * A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. The [statusBar] alone hides
+ * while something of Fetch's stands in its place, which only then is told of the touches there, and is back as Fetch is left.
+ */
 @Composable
-private fun FullScreenSystemBars(fullScreen: Boolean) {
+private fun HiddenSystemBars(
+    fullScreen: Boolean,
+    statusBar: Boolean,
+) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
-    DisposableEffect(activity, view, fullScreen) {
-        val insets = WindowCompat.getInsetsController(activity.window, view)
-        if (fullScreen) {
-            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            insets.hide(WindowInsetsCompat.Type.systemBars())
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsState()
+    val hidden =
+        when {
+            fullScreen -> WindowInsetsCompat.Type.systemBars()
+            statusBar && lifecycle.isAtLeast(Lifecycle.State.RESUMED) -> WindowInsetsCompat.Type.statusBars()
+            else -> 0
         }
-        onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
+    val bars = remember(activity, view) { HiddenBars(WindowCompat.getInsetsController(activity.window, view)) }
+    LaunchedEffect(bars, hidden) { bars.hide(hidden) }
+    DisposableEffect(bars) { onDispose { bars.hide(0) } }
+}
+
+/** Which of the system's bars are hidden, so that going from some to others leaves alone what both have. */
+private class HiddenBars(
+    private val insets: WindowInsetsControllerCompat,
+) {
+    private var hidden = 0
+
+    fun hide(types: Int) {
+        val back = hidden and types.inv()
+        val gone = types and hidden.inv()
+        hidden = types
+        if (back != 0) insets.show(back)
+        if (gone != 0) {
+            insets.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insets.hide(gone)
+        }
     }
 }
 
@@ -2004,6 +2063,9 @@ private const val PULLED_FROM_TOP = 0.08f
 /** The luminance at which black and white text contrast equally with a color. */
 private const val EQUAL_CONTRAST_LUMINANCE = 0.179f
 private const val ENGINE_WARM_UP_DELAY_MS = 300L
+
+/** How long a page that a swipe asks for may take to begin loading; one still open in its tab never does. */
+private const val LOAD_START_MS = 2_000L
 
 /** How long a link may take to start loading before the tab shows as the new tab it still is. */
 private const val OPENING_TIMEOUT_MS = 10_000L

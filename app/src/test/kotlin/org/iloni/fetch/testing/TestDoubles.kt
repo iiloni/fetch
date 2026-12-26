@@ -2,6 +2,7 @@ package org.iloni.fetch.testing
 
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -353,6 +354,7 @@ fun testBrowserController(
     onDownload: (DownloadRequest) -> Unit = {},
     darkPages: Flow<Boolean> = flowOf(false),
     isAppDark: StateFlow<Boolean> = MutableStateFlow(true),
+    uptime: () -> Long = SystemClock::elapsedRealtime,
 ): BrowserController =
     BrowserController(
         engine = engine,
@@ -366,6 +368,7 @@ fun testBrowserController(
         onDownload = onDownload,
         darkPages = darkPages,
         isAppDark = isAppDark,
+        uptime = uptime,
     )
 
 /**

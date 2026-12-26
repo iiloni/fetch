@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
@@ -120,6 +119,7 @@ import org.iloni.fetch.ui.browser.rememberPageCover
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.displayUrl
+import org.iloni.fetch.ui.steadyDrawing
 import org.iloni.fetch.ui.window.BoundsShape
 import org.iloni.fetch.ui.window.FloatingWindow
 import org.iloni.fetch.ui.window.drawFloating
@@ -898,7 +898,7 @@ private fun rememberPageArea(): (IntSize, Density) -> Rect {
 /** What of a screen of [size] nothing of the system covers, nor the keyboard. */
 @Composable
 private fun clearArea(size: Size): Rect {
-    val insets = WindowInsets.safeDrawing.union(WindowInsets.ime)
+    val insets = WindowInsets.steadyDrawing.union(WindowInsets.ime)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     return Rect(
