@@ -15,6 +15,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -388,6 +389,52 @@ class FetchDriver : TestWatcher() {
         steps: Int = 40,
     ) {
         device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
+    }
+
+    /** Turns a mouse's wheel over the middle of the page, by [notches] down or, below 0, up. */
+    fun wheelPage(notches: Int) {
+        val pointer = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val at =
+            MotionEvent.PointerCoords().apply {
+                x = width / 2f
+                y = height * 0.4f
+                setAxisValue(MotionEvent.AXIS_VSCROLL, -notches.toFloat())
+            }
+        val now = SystemClock.uptimeMillis()
+        val event =
+            MotionEvent.obtain(
+                now,
+                now,
+                MotionEvent.ACTION_SCROLL,
+                1,
+                arrayOf(pointer),
+                arrayOf(at),
+                0,
+                0,
+                1f,
+                1f,
+                0,
+                0,
+                InputDevice.SOURCE_MOUSE,
+                0,
+            )
+        check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused the wheel" }
+        event.recycle()
+    }
+
+    /** Has the page scroll by [action], as a screen reader does: without a touch. */
+    fun scrollPageByAccessibility(action: Int) {
+        fun AccessibilityNodeInfo.page(): AccessibilityNodeInfo? =
+            if (className == "android.webkit.WebView") {
+                this
+            } else {
+                (0 until childCount).firstNotNullOfOrNull { getChild(it)?.page() }
+            }
+        await("the page scrolls for assistive technology") {
+            instrumentation.uiAutomation.rootInActiveWindow
+                ?.page()
+                ?.performAction(action) == true
+        }
     }
 
     /** Puts [text] in the field called [label], once it has the focus, and waits for the keyboard. */

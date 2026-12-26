@@ -1,7 +1,9 @@
 package org.iloni.fetch.e2e
 
 import android.graphics.Color
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.BySelector
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -57,6 +59,58 @@ class PageTest {
     }
 
     @Test
+    fun aPageThatScrollsItselfLeavesTheBarUntilTheUserDoes() {
+        val menu = openAPageThatScrollsItself("/finger")
+        fetch.dragPage(from = 0.55f, to = 0.2f)
+        fetch.await("a finger collapses the bar") { !fetch.shows(menu) }
+        fetch.dragPage(from = 0.2f, to = 0.55f)
+        fetch.awaitShown(menu)
+    }
+
+    @Test
+    fun theBarFollowsScrollingWithoutATouch() {
+        val ways =
+            listOf<Pair<String, (Boolean) -> Unit>>(
+                "wheel" to { down -> fetch.wheelPage(if (down) 3 else -3) },
+                "key" to
+                    { down -> fetch.shell("input keyevent ${if (down) "KEYCODE_PAGE_DOWN" else "KEYCODE_PAGE_UP"}") },
+                "reader" to { down ->
+                    fetch.scrollPageByAccessibility(
+                        if (down) {
+                            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                        } else {
+                            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        },
+                    )
+                },
+            )
+        for ((way, scroll) in ways) {
+            val menu = openAPageThatScrollsItself("/$way")
+            scroll(true)
+            fetch.await("the $way collapses the bar") { !fetch.shows(menu) }
+            scroll(false)
+            fetch.await("the $way brings the bar back") { fetch.shows(menu) }
+        }
+    }
+
+    /** Opens a page that goes down by itself well after it has loaded, and sees the bar stay. Returns what the full bar has. */
+    private fun openAPageThatScrollsItself(path: String): BySelector {
+        val menu = fetch.described(R.string.bar_menu)
+        fetch.open(
+            site.page(
+                path,
+                "Log",
+                "<p>Top</p><script>onload = () => setTimeout(() => scrollTo(0, 900), 3000)</script>",
+                style = "body { height: 12000px; background: #1E8C50 }",
+            ),
+        )
+        fetch.awaitShown(menu)
+        fetch.await("the page has scrolled itself") { fetch.scrollY >= 899 }
+        fetch.staysTrue("the bar is as it was", durationMs = 1_500) { fetch.shows(menu) }
+        return menu
+    }
+
+    @Test
     fun aBarSwipedAwayStaysAwayAtTheTopAndTheBottomOfAPage() {
         collapseBySwipe(CollapseStrategy.Center)
         val menu = fetch.described(R.string.bar_menu)
@@ -82,7 +136,7 @@ class PageTest {
             ),
         )
         // A finger takes it there: a page may load before its view has a size, and one that scrolls itself then
-        // ends up elsewhere, or is moved to its end a while later, which passes for the user's scrolling.
+        // ends up elsewhere, or is moved to its end only a while later.
         fetch.dragPage(from = 0.55f, to = 0.2f)
         fetch.await("the page is at its end, with a small bar") { isAtItsEnd() && !fetch.shows(menu) }
         fetch.tap(fetch.labelled("localhost"))
