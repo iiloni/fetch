@@ -157,7 +157,7 @@ private fun SiteRow(
     actions: SiteActions,
 ) {
     val motion = FetchTheme.motion
-    val state = stringResource(if (isOpen) R.string.sites_collapse else R.string.sites_expand)
+    val state = stringResource(if (isOpen) R.string.sites_expanded else R.string.sites_collapsed)
     LibraryRow(
         title = site.displayName,
         subtitle = site.summary(),

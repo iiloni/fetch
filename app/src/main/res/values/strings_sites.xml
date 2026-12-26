@@ -30,29 +30,29 @@
     <string name="site_protected_media">Protected content</string>
     <string name="site_autoplay">Play media with sound</string>
     <!-- %1$s is an embedded site that may use its cookies on the site shown. -->
-    <string name="site_storage_access">Cookies of %1$s</string>
-    <string name="site_storage_access_unknown">Cookies of embedded sites</string>
+    <string name="site_storage_access">Cookies from %1$s</string>
+    <string name="site_storage_access_unknown">Cookies from embedded sites</string>
     <string name="site_local_network">Local network devices</string>
     <string name="site_local_device">Apps and services on this device</string>
 
-    <string name="site_reset">Reset this site’s settings</string>
+    <string name="site_reset">Reset site settings</string>
 
-    <!-- Settings' Sites page. A site's summary lists its choices, such as "Desktop pages, Camera blocked". -->
-    <string name="sites_empty">Sites you change in Site settings, or allow to use something such as your location, are listed here.</string>
-    <string name="sites_footer">Private tabs’ choices are not listed. They are forgotten when you close your private tabs.</string>
-    <string name="sites_summary_desktop">Desktop pages</string>
-    <string name="sites_summary_mobile">Mobile pages</string>
-    <string name="sites_summary_dark">Dark pages</string>
-    <string name="sites_summary_not_dark">Dark pages off</string>
+    <!-- Settings' Sites page. A site's summary lists its choices, such as "Desktop site, Camera blocked". -->
+    <string name="sites_empty">Sites with custom settings or permissions appear here.</string>
+    <string name="sites_footer">Private tab settings aren’t listed and clear when you close all private tabs.</string>
+    <string name="sites_summary_desktop">Desktop site</string>
+    <string name="sites_summary_mobile">Mobile site</string>
+    <string name="sites_summary_dark">Dark page</string>
+    <string name="sites_summary_not_dark">Dark page off</string>
     <string name="sites_summary_allowed">%1$s allowed</string>
     <string name="sites_summary_blocked">%1$s blocked</string>
-    <string name="sites_summary_none">No settings of its own</string>
-    <string name="sites_expand">Show settings</string>
-    <string name="sites_collapse">Hide settings</string>
+    <string name="sites_summary_none">Default settings</string>
+    <string name="sites_collapsed">Collapsed</string>
+    <string name="sites_expanded">Expanded</string>
     <string name="sites_reset_all">Reset all sites</string>
-    <string name="sites_reset_all_detail">Removes every site’s permissions, page layout and dark page choices.</string>
+    <string name="sites_reset_all_detail">Clears all site permissions, page layouts and dark page settings.</string>
     <string name="sites_reset_all_title">Reset all sites?</string>
-    <string name="sites_reset_all_body">Every site will ask again before using your camera, microphone, location and anything else you allowed or blocked. Page layout and dark pages go back to Settings.</string>
+    <string name="sites_reset_all_body">Sites will ask again for permissions. Page layouts and dark page settings will return to Automatic.</string>
     <string name="sites_reset_all_confirm">Reset</string>
 
     <!-- Cookies and site data: the open site's, and every site's in Settings. -->
@@ -64,24 +64,24 @@
     <string name="site_data_no_cookies">No cookies</string>
     <string name="site_data_private">What sites store in private tabs is deleted when you close all of them.</string>
     <string name="site_data_clear">Clear cookies and site data</string>
-    <string name="site_data_clear_title">Clear data of %1$s?</string>
-    <string name="site_data_clear_body">Covers %1$s and its subdomains. Site settings, history and private tabs’ cookies are kept, but other data the site stored in private tabs is cleared too.</string>
+    <string name="site_data_clear_title">Clear data for %1$s?</string>
+    <string name="site_data_clear_body">Includes %1$s and its subdomains. Keeps site settings, history and private tab cookies, though other private data for this site is cleared too.</string>
     <string name="site_data_clear_all">Cookies and site data</string>
     <string name="site_data_clear_all_detail">Signs you out of %1$s</string>
     <string name="site_data_clear_storage">Site data only</string>
     <string name="site_data_clear_storage_detail">Stored files and caches. Cookies are kept, but some sites sign you out anyway.</string>
     <string name="site_data_clear_confirm">Clear</string>
-    <string name="site_data_cleared">Cleared data of %1$s</string>
-    <string name="site_data_clear_failed">Could not clear data of %1$s</string>
+    <string name="site_data_cleared">Cleared data for %1$s</string>
+    <string name="site_data_clear_failed">Couldn’t clear data for %1$s</string>
     <string name="site_data_with_cookies">Sites with cookies</string>
-    <string name="site_data_with_cookies_footer">Private tabs’ cookies are not listed. They are deleted when you close all private tabs.</string>
-    <string name="site_data_others">Other sites you visited or changed</string>
-    <string name="site_data_others_footer">These sites have no cookies of their own. Fetch cannot tell whether they stored anything else, or how much.</string>
-    <string name="site_data_empty">No site has cookies.</string>
+    <string name="site_data_with_cookies_footer">Private tab cookies aren’t listed and clear when you close all private tabs.</string>
+    <string name="site_data_others">Other sites</string>
+    <string name="site_data_others_footer">Sites from your history or site settings with no cookies. Fetch can’t tell whether they stored other data.</string>
+    <string name="site_data_empty">No sites with cookies.</string>
     <string name="site_data_search_hint">Search sites</string>
     <string name="site_data_no_matches">No sites match</string>
-    <string name="site_data_reading">Looking for sites with cookies…</string>
-    <string name="site_data_read_failed">Could not list sites</string>
+    <string name="site_data_reading">Loading sites…</string>
+    <string name="site_data_read_failed">Couldn’t load sites</string>
     <string name="site_data_retry">Try again</string>
     <string name="site_data_show_more">Show more</string>
 </resources>
