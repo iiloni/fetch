@@ -521,6 +521,9 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 back up: only a tap, the top of the page or the page's own request brings Browsing back. A hidden
 bar (`Hide`) has nothing to tap, so it always comes back on an upward scroll.
 
+**A page that scrolls itself**, however long after it has loaded, leaves the bar as it is until the user has first touched the page or scrolled
+it in any other way.
+
 **Collapsed by a swipe down** (see *Gestures*), the bar goes the same way and comes back the same ways. It stays collapsed on a page at
 its top, until the page is scrolled down and up again. A page at its top may have nowhere to scroll, so there a drag down on the
 page (24 dp), or a turn of the wheel, brings a hidden bar back, even if the page takes the touch for itself **(default)**.

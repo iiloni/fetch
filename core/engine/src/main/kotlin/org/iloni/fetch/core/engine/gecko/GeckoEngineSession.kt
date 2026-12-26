@@ -227,19 +227,8 @@ internal class GeckoEngineSession(
     /** Refuses what this window asks while it is out of sight. */
     private var refusing: Job? = null
 
-    /**
-     * Whether the page is still being put in place: from a new document until the user touches
-     * it, or a moment after it loads. Its position moves meanwhile because Gecko restores it (a
-     * reopened tab, Back, a reload), which must not collapse the bar as scrolling does.
-     */
-    private var placing = true
-
-    private var stoppedAt = 0L
-
-    private val isPlacing: Boolean
-        get() =
-            placing &&
-                (state.value.isLoading || SystemClock.elapsedRealtime() - stoppedAt < PLACEMENT_GRACE_MS)
+    /** Whether what moves the page is the user, for [scroll]. */
+    private val placement = PagePlacement()
 
     /** The page's active media session, which the media commands control. */
     private var mediaSession: MediaSession? = null
@@ -318,9 +307,7 @@ internal class GeckoEngineSession(
     }
 
     /** The user took hold of the page: from here on its position changes are scrolls. */
-    fun onUserInput() {
-        placing = false
-    }
+    fun onUserInput() = placement.onUserInput()
 
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
@@ -855,7 +842,7 @@ internal class GeckoEngineSession(
     /** The page before this one is gone. */
     private fun onPageArrived() {
         // A touch on that one says nothing of this one.
-        placing = true
+        placement.onNewPage()
         // Not as the load starts: it can turn out a download, and the page stays.
         closeEmptyWindow()
     }
@@ -1001,7 +988,7 @@ internal class GeckoEngineSession(
             val desktopMode = layoutMode.started()
             mutableState.update { pageLoad.started(it, url, desktopMode) }
             selections.forget()
-            placing = true
+            placement.onNewPage()
             mutableScroll.update { it.placedAt(0) }
         }
 
@@ -1010,7 +997,6 @@ internal class GeckoEngineSession(
             success: Boolean,
         ) {
             if (!firstPage.admitsStop()) return
-            stoppedAt = SystemClock.elapsedRealtime()
             mutableState.update { pageLoad.stopped(it, success) }
             layoutMode.settle(state.value.hasPage)
             if (desktopModePolicy != null) askForHistory()
@@ -1237,16 +1223,7 @@ internal class GeckoEngineSession(
             scrollX: Int,
             scrollY: Int,
         ) {
-            mutableScroll.update {
-                when {
-                    !isPlacing -> it.scrolledTo(scrollY)
-
-                    // Said again of a page that is there already: nothing was put anywhere.
-                    scrollY == it.scrollY -> it
-
-                    else -> it.placedAt(scrollY)
-                }
-            }
+            mutableScroll.update { placement.moved(it, scrollY) }
             selections.onScrolled()
         }
     }
@@ -1261,22 +1238,29 @@ internal class GeckoEngineSession(
 
     override fun clearSelection() = selections.clear()
 
-    // Find in page, through GeckoView's finder. A closed session has no page to search.
+    // Find in page, through GeckoView's finder. A closed session has no page to search. It is the user who has the page
+    // scroll to a match, without touching it.
 
     private val finder = PageFinder.of(session.finder)
 
     override val findState: StateFlow<EngineFindState> get() = finder.state
 
     override fun findInPage(query: String) {
-        if (!closed) finder.find(query)
+        if (closed) return
+        onUserInput()
+        finder.find(query)
     }
 
     override fun findNext() {
-        if (!closed) finder.next()
+        if (closed) return
+        onUserInput()
+        finder.next()
     }
 
     override fun findPrevious() {
-        if (!closed) finder.previous()
+        if (closed) return
+        onUserInput()
+        finder.previous()
     }
 
     override fun clearFind() {
@@ -1286,9 +1270,6 @@ internal class GeckoEngineSession(
     companion object {
         /** A crash this soon after the previous one leaves the page for the user to reload. */
         const val CRASH_LOOP_WINDOW_MS = 15_000L
-
-        /** How long after a page loads its position may still be Gecko's doing. */
-        const val PLACEMENT_GRACE_MS = 1_000L
 
         /** How long [snapshot] waits for the engine's latest state. */
         const val FLUSH_TIMEOUT_MS = 1_000L
