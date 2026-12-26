@@ -54,6 +54,15 @@ internal fun CoroutineScope.bindLinkPreviews(
         settings.map { it.linkPreviews.toEngine() }.distinctUntilChanged().collect(engine::setLinkPreviews)
     }
 
+/** Has the dev console ready in [engine] while developer mode and its own switch are both on, and gone otherwise. */
+internal fun CoroutineScope.bindDevConsole(
+    settings: Flow<BrowserSettings>,
+    engine: BrowserEngine,
+): Job =
+    launch {
+        settings.map { it.isDevConsoleOn }.distinctUntilChanged().collect(engine.devConsole::setEnabled)
+    }
+
 /**
  * Whether Fetch draws dark: the Theme setting ([themeMode]) with the device's mode ([systemDark]).
  * Not while the setting is still unread, so no page is darkened in an app that turns out light.

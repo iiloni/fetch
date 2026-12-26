@@ -132,6 +132,17 @@ mobile ones, unless a per-site override (stored in Room) says otherwise. A tier 
 applies to each tab's next navigation rather than reloading it, so a fold never costs the
 user their page **(default)**.
 
+**An open page keeps the engine's settings it was loaded with.** GeckoView has one user agent and one viewport mode for
+a session, and uses both on the page showing: its scripts and requests have a new user agent at once, and the next
+resize, which a fold brings, lays it out in the new viewport. So both change together, and only as the tab requests
+another page (`LayoutMode`); moving within a page (`#part`, `pushState`, Back between those) changes neither, and a load
+that comes to nothing, such as a download, gives them back. Two limits follow from there being one of each:
+
+- They have to change as the request is sent, while the page before is still up. If the window is resized before the answer, that page is
+  laid out in the new mode. It is nearly always about to go; if it stays, the next resize puts it right.
+- GeckoView does not ask about a page that moves through its history by itself (`history.back()`) until the request is on its way.
+  If that is the first load after a fold, it still has the layout from before, with the user agent to match, and the next one the new layout.
+
 **The layout is chosen before a page is requested.** GeckoView asks about each navigation and
 redirect (`onLoadRequest`) and holds the request until it is answered, so `BrowserController`
 picks the destination's layout there and nothing loads twice. It does not ask about its history, so

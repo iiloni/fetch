@@ -30,7 +30,7 @@ agent you are. A path can have several. The maps in `docs/code/` say where a fea
 | Area | Paths | Rules in `docs/rules/` | Maps in `docs/code/` |
 | --- | --- | --- | --- |
 | The app, its screens and their tests | `app/src/main`, `app/src/test` | `app.md` | `app.md`, `pages.md`, `bar.md`, `tabs.md`, `split-view.md`, `links.md`, `library.md`, `downloads.md`, `sites.md`, `settings.md`, `updates.md` |
-| Engine adapter, built-in extensions, saving responses | `core/engine`; `downloads` in the app's sources | `engine.md` | `engine.md`, `downloads.md` |
+| Engine adapter, built-in extensions, saving responses | `core/engine`; `downloads` in the app's sources | `engine.md` | `engine.md`, `devconsole.md`, `downloads.md` |
 | Colors, type, glass, motion, haptics | `core/design` | `design.md` | `design.md` |
 | Room, DataStore, repositories, bookmark files | `core/data` | `data.md` | `data.md` |
 | End-to-end tests | `app/src/androidTest`, `scripts/e2e.py`, `e2e.yml` | `e2e.md` | |
