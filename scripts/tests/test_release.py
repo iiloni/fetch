@@ -338,6 +338,39 @@ class WaitForCiTest(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
             self.wait([[run(1, event="pull_request"), run(2, branch="feature")]], start=False, timeout=30)
 
+    def test_a_run_on_main_may_go_by_the_pull_requests_checks(self):
+        step = lambda name: {"name": name, "status": "completed", "conclusion": "success"}  # noqa: E731
+        skipped = {"name": "check", "status": "completed", "conclusion": "skipped", "steps": []}
+        gate = {**step("validation"), "steps": [step("Set up job"), step("Require the checks of run 3")]}
+        tested = {**step("check"), "steps": [step(f"Test commit {'b' * 40}")]}
+        jobs = {5: [skipped, gate], 3: [tested], 6: GREEN_JOBS}
+        self.assertEqual(self.wait([[run(5)]], jobs=jobs.get), ("https://ci/5", []))
+
+        # Otherwise CI tests the commit itself, once.
+        requested = run(6, event="workflow_dispatch")
+        failed, unread = {**tested, "conclusion": "failure"}, None
+        for main, source in (
+            ([skipped, gate], [failed]),
+            ([skipped, gate], [skipped]),
+            ([skipped, gate], [tested, tested]),
+            ([skipped, gate], [step("check")]),
+            ([skipped, gate], []),
+            ([skipped, gate], unread),
+            # A renamed job or step, or a gate that did not pass.
+            ([gate], [tested]),
+            ([{**skipped, "name": "checks"}, gate], [tested]),
+            ([skipped, step("validation")], [tested]),
+            ([skipped, {**gate, "conclusion": "failure"}], [tested]),
+            ([skipped, {**gate, "name": "checks before approval"}], [tested]),
+            ([{**skipped, "conclusion": "failure"}, gate], [tested]),
+        ):
+            with self.subTest(main=main, source=source):
+                jobs = {5: main, 3: source, 6: GREEN_JOBS}
+                self.assertEqual(self.wait([[run(5)], [requested, run(5)]], jobs=jobs.get), ("https://ci/6", [0.0]))
+        # Nor may a run by hand skip anything.
+        with self.assertRaisesRegex(release.ReleaseError, "https://ci/5"):
+            self.wait([[run(5, event="workflow_dispatch")]], jobs={5: [skipped, gate], 3: [tested]}.get, start=False)
+
     def test_waits_for_a_running_ci(self):
         url, started = self.wait([[run(5, status="in_progress", conclusion=None)], [run(5)]])
         self.assertEqual((url, started), ("https://ci/5", []))

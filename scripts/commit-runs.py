@@ -1,7 +1,7 @@
 """Which of GitHub's workflow runs count for a commit.
 
-The one place that answers this, for the releases (scripts/release.py) and for the full
-end-to-end runs on main (scripts/e2e-main.py). It only reads: nothing here starts a run. It has no
+The one place that answers this, for the releases (scripts/release.py), for CI's own reuse of an
+earlier pass (scripts/ci-reuse.py) and for the full end-to-end runs on main (scripts/e2e-main.py). It only reads: nothing here starts a run. It has no
 command of its own; other scripts load it by its path, as they run with `python3 -I`.
 
 Whatever cannot be found out never counts as a pass: an unknown commit, a file nobody has
@@ -39,7 +39,7 @@ OUTSIDE_THE_APP = re.compile(
     r"""
     docs/.* | branding/.* | \.claude/.* | [^/]+\.md | LICENSE
     | scripts/tests/.*
-    | scripts/(ci-validation\.sh | commit-runs\.py | darkreader-bump\.py | e2e-main\.py | geckoview-bump\.py
+    | scripts/(ci-reuse\.py | ci-validation\.sh | commit-runs\.py | darkreader-bump\.py | e2e-main\.py | geckoview-bump\.py
         | generate-launcher-icons\.py | release\.(py|sh) | ublock-bump\.py | update-public-suffixes\.py
         | watch-sources\.py | worktree\.sh)
     | \.github/pull_request_template\.md
@@ -87,7 +87,88 @@ class Commits:
 
 # --- CI -------------------------------------------------------------------------------------------
 
-REQUIRED_CI_JOBS = ("check", "validation")
+# The jobs of ci.yml that test a commit's content. Another one goes here, in the gate's CHECK_RESULTS, and
+# needs the step TESTED too; test_ci_validation.py fails until they agree.
+CONTENT_JOBS = ("check",)
+GATE_JOB = "validation"
+REQUIRED_CI_JOBS = (*CONTENT_JOBS, GATE_JOB)
+# The step in each of them that names the commit it has checked out. A pull request's run is listed under
+# the branch's last commit, but tests its merge with main, and only this says which merge. GitHub fills
+# the name in from ci.yml, before any code of the commit runs.
+TESTED = re.compile(r"Test commit ([0-9a-f]{40})")
+# The gate's last step, where an earlier run has tested the content (ci.yml).
+REUSED = re.compile(r"Require the checks of run ([1-9]\d*)")
+# More than a commit ever has. Whoever looks past these runs everything.
+MOST_RUNS = 20
+
+
+class Unclear(Exception):
+    """Why no earlier run stands in for this one. [is_broken] if CI's own names do not fit together, which
+    would otherwise go unnoticed, as everything just runs again."""
+
+    def __init__(self, why: str, is_broken: bool = False):
+        super().__init__(why)
+        self.is_broken = is_broken
+
+
+def has_passed(result: dict) -> bool:
+    return result.get("status") == "completed" and result.get("conclusion") == "success"
+
+
+def tested_commit(jobs: list[dict]) -> str:
+    """The commit that every content job of a run has passed on, at the first attempt."""
+    commits = set()
+    for name in CONTENT_JOBS:
+        found = [job for job in jobs if job.get("name") == name]
+        if not found:
+            raise Unclear(f"it has no job named {name}", is_broken=True)
+        if len(found) > 1:
+            raise Unclear(f"its {name} was run again")
+        if not has_passed(found[0]):
+            raise Unclear(f"its {name} ended as '{found[0].get('conclusion') or 'unknown'}'")
+        named = [TESTED.fullmatch(step.get("name") or "") for step in found[0].get("steps") or [] if has_passed(step)]
+        named = [match[1] for match in named if match]
+        if len(named) != 1:
+            raise Unclear(f"its {name} does not say which commit it tested", is_broken=True)
+        commits.add(named[0])
+    if len(commits) != 1:
+        raise Unclear("its jobs tested different commits", is_broken=True)
+    return commits.pop()
+
+
+def newest_test(head: str, repository: str, own: int, api: Callable = gh_api) -> tuple[dict, str]:
+    """The newest pull request run that tested a branch's commit [head], and the merge that it passed on.
+    Never looks past one that did not pass, or that may still fail."""
+    page = api(f"repos/{repository}/actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&per_page=100")
+    runs = sorted((run for run in page["workflow_runs"] if run["id"] != own), key=lambda run: run["id"], reverse=True)
+    if page["total_count"] != len(page["workflow_runs"]) or len(runs) > MOST_RUNS:
+        raise Unclear(f"{head} has too many runs.")
+    for run in runs:
+        url = run["html_url"]
+        if (run["head_sha"], run["event"], run["path"]) != (head, "pull_request", ".github/workflows/ci.yml"):
+            raise Unclear(f"{url} is not a run of this pull request's CI.")
+        if (run.get("head_repository") or {}).get("full_name") != repository:
+            raise Unclear(f"{url} is from a fork.")
+        has_ended, is_first = run["status"] == "completed", run.get("run_attempt") == 1
+        if not has_ended and not is_first:
+            raise Unclear(f"{url} is being run again.")
+        jobs = read_jobs(repository, run["id"], api)
+        ended = {name: [job.get("conclusion") for job in jobs if job.get("name") == name] for name in CONTENT_JOBS}
+        # A run for another label, or one that reused an earlier pass itself: it tested nothing. That is
+        # known before it ends, and one for another label often starts together with the approval's.
+        if all(results and set(results) == {"skipped"} for results in ended.values()):
+            continue
+        if not has_ended:
+            raise Unclear(f"{url} has not ended.")
+        if not is_first:
+            raise Unclear(f"{url} was run again.")
+        try:
+            return run, tested_commit(jobs)
+        except Unclear as problem:
+            # One that was cancelled early may lack a job without anything being wrong.
+            is_broken = problem.is_broken and run.get("conclusion") == "success"
+            raise Unclear(f"{url} does not count: {problem}.", is_broken) from None
+    raise Unclear(f"No earlier run has tested {head}.")
 
 
 def matching_runs(sha: str, runs: list[dict], branch: str = "main") -> list[dict]:
@@ -110,18 +191,34 @@ def matching_runs(sha: str, runs: list[dict], branch: str = "main") -> list[dict
     )
 
 
+def has_reused_a_pass(found: list[dict], jobs: Callable[[int], list[dict]]) -> bool:
+    """Whether a run on main skipped its content jobs, and passed by the checks of a run that did pass them."""
+    if any(job.get("conclusion") != "skipped" for job in found if job.get("name") in CONTENT_JOBS):
+        return False
+    if not set(CONTENT_JOBS) <= {job.get("name") for job in found}:
+        return False
+    steps = [step for job in found if job.get("name") == GATE_JOB and has_passed(job) for step in job.get("steps") or []]
+    sources = {match[1] for step in steps if has_passed(step) and (match := REUSED.fullmatch(step.get("name") or ""))}
+    if len(sources) != 1:
+        return False
+    try:
+        tested_commit(jobs(int(sources.pop())))
+        return True
+    except (Unclear, subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as problem:
+        # The release then has CI test its commit itself.
+        print(f"The run that main's CI went by does not count: {problem}", flush=True)
+        return False
+
+
 def passed_ci(sha: str, runs: list[dict], jobs: Callable[[int], list[dict]], branch: str = "main") -> str | None:
     for run in matching_runs(sha, runs, branch):
-        if run.get("status") != "completed" or run.get("conclusion") != "success":
+        if not has_passed(run):
             continue
         found = jobs(run["id"])
-        if all(
-            any(
-                job.get("name") == name and job.get("status") == "completed" and job.get("conclusion") == "success"
-                for job in found
-            )
-            for name in REQUIRED_CI_JOBS
-        ):
+        if all(any(job.get("name") == name and has_passed(job) for job in found) for name in REQUIRED_CI_JOBS):
+            return run["html_url"]
+        # Only a push to main ever does that, so no other run gets away with skipped jobs.
+        if run["event"] == "push" and has_reused_a_pass(found, jobs):
             return run["html_url"]
     return None
 
