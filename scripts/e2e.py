@@ -104,8 +104,10 @@ INSTALL_TIMEOUT = 300
 SDK_TIMEOUT = 600
 ADB_TIMEOUT = 60
 TEST_TIMEOUT = 480
-# How long the repeats of failed tests may take, before e2e.yml's limit ends the job without a result.
+# How long the repeats of failed tests may take, and until when after the run began another may start,
+# before e2e.yml's limit of 90 minutes ends the job without a result.
 REPEATS_TIMEOUT = float(os.environ.get("FETCH_E2E_REPEATS") or 20 * 60)
+REPEATS_END = 75 * 60
 CLEANUP_TIMEOUT = 60
 
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
@@ -925,8 +927,8 @@ def bring_up(emulator: Emulator, build: Build):
     say(f"Installed after {time.monotonic() - begun:.0f} s.")
 
 
-def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int) -> bool:
-    """Runs what [options] ask for, of which the sources had [expected] when the build began."""
+def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int, begun: float) -> bool:
+    """Runs what [options] ask for, of which the sources had [expected] when the run began, at [begun]."""
     repeat, shard = options.repeat, options.shard
     chosen = matching(list_tests(emulator), options.filter)
     runs = share(chosen, repeat, shard)
@@ -957,13 +959,15 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
             outcome.write()
     passed = summary(results)
     if not passed and options.repeat_failed:
-        passed = repeat_failed(emulator, build, options, outcome)
+        passed = repeat_failed(emulator, build, options, outcome, begun + REPEATS_END)
     outcome.finished = True
     outcome.write()
     return passed
 
 
-def repeat_failed(emulator: Emulator, build: Build, options: argparse.Namespace, outcome: Outcome) -> bool:
+def repeat_failed(
+    emulator: Emulator, build: Build, options: argparse.Namespace, outcome: Outcome, end: float
+) -> bool:
     """Repeats each failed test on a new emulator, and returns whether all of them passed every time.
 
     In rounds of all of them, so that when a change broke many tests, each has failed again long before
@@ -972,7 +976,7 @@ def repeat_failed(emulator: Emulator, build: Build, options: argparse.Namespace,
     tests = list(dict.fromkeys(result.test for result in outcome.results if result.problem))
     outcome.repeats = {test: [] for test in tests}
     say(f"Repeating {len(tests)} failed, {options.repeat_failed} times each, on a new emulator.")
-    begun = time.monotonic()
+    end = min(end, time.monotonic() + REPEATS_TIMEOUT)
     emulator.stop()
     emulator.start(keep=options.keep)
     bring_up(emulator, build)
@@ -980,7 +984,7 @@ def repeat_failed(emulator: Emulator, build: Build, options: argparse.Namespace,
         if number > 1:
             restart_if_bloated(emulator, build, options.keep)
         for test in tests:
-            if time.monotonic() - begun > REPEATS_TIMEOUT:
+            if time.monotonic() > end:
                 say(f"Stopped in round {number} of {options.repeat_failed}: no time is left for more.")
                 return False
             label = test.removeprefix("org.iloni.fetch.e2e.")
@@ -1130,7 +1134,7 @@ def run(options: argparse.Namespace) -> int:
         if releases:
             passed = run_upgrade(emulator, build, options.repeat, releases)
         else:
-            passed = run_all(emulator, build, options, expected)
+            passed = run_all(emulator, build, options, expected, begun)
         finished = True
         return 0 if passed else 1
     finally:

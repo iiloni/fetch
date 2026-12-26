@@ -172,7 +172,8 @@ app doesn't contain. `scripts/commit-runs.py` decides (`may_release`):
 | --- | --- |
 | One passed for this app, and none on `main` has failed since | Goes on at once |
 | One is in progress for this app | Waits for it |
-| None has tested this app | Requests one on the tag, once, and waits: about 20 minutes, up to 95 with the queue and repeats |
+| None has tested this app | Requests one on the tag, once, and waits: about 20 minutes, at most two hours with the queue and repeats |
+| The last one on `main` failed and is being run again | Waits for it |
 | The last one on `main` failed, and this commit contains no later change to the app | Stops, also for an older commit that had passed |
 | The last one on `main` failed, and this commit has a later change | Requests one on the tag. If it passes, that also settles the failure |
 

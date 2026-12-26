@@ -208,6 +208,18 @@ class LabelTest(unittest.TestCase):
         self.assertTrue(self.runs(github, mode="chosen"))
         self.assertEqual(self.group(self.e2e, github), "e2e-refs/heads/x")
 
+    def test_the_title_tells_a_run_of_chosen_tests(self):
+        title = self.e2e["run-name"]
+        for filter_, upgrade, expected in (
+            ("PageTest", False, "Chosen tests: PageTest"),
+            ("", True, "Chosen tests: uBlock Origin upgrade"),
+            ("", False, ""),
+            (None, None, ""),
+        ):
+            given = title.replace("inputs.filter", repr(filter_)).replace("inputs.ublock_upgrade", repr(upgrade))
+            self.assertEqual(evaluate(given, {"event": {}}), expected)
+        self.assertIn(f"'{release.commit_runs.CHOSEN_TITLE}{{0}}'", title)
+
     def test_a_scheduled_run_with_nothing_to_test_ends_with_its_plan(self):
         github = {"event_name": "schedule", "ref": "refs/heads/main", "ref_type": "branch", "run_id": 7, "event": {}}
         self.assertFalse(self.runs(github, mode="skip"))
@@ -222,7 +234,7 @@ class LabelTest(unittest.TestCase):
         shard = self.e2e["jobs"]["shard"]
         run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
         self.assertIn('${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"}', run["run"])
-        for mode, repeats, minutes in (("full", "10", 60), ("chosen", "", 45), (None, "", 45)):
+        for mode, repeats, minutes in (("full", "10", 90), ("chosen", "", 45), (None, "", 45)):
             needs = {"plan": {"outputs": {"mode": mode}}}
             self.assertEqual(evaluate(run["env"]["REPEAT_FAILED"], pull_request("synchronize"), needs), repeats)
             self.assertEqual(evaluate(shard["timeout-minutes"], pull_request("synchronize"), needs), minutes)
@@ -375,7 +387,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
         longest += e2e["plan"]["timeout-minutes"] + e2e["e2e"]["timeout-minutes"]
         # And at least a quarter of an hour in the queue.
         self.assertGreaterEqual(release.E2E_TIMEOUT / 60, longest + 15)
-        self.assertGreater(job["timeout-minutes"], release.E2E_TIMEOUT / 60)
+        # Once for a run in progress, and once more for its own.
+        self.assertGreater(job["timeout-minutes"], 2 * release.E2E_TIMEOUT / 60)
 
     def test_releases_only_commits_on_the_default_branch(self):
         names = [step.get("name") for step in self.jobs["version"]["steps"]]

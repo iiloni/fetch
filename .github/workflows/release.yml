@@ -130,8 +130,8 @@ jobs:
     needs: version
     if: needs.version.outputs.enabled == 'true'
     runs-on: ubuntu-latest
-    # Longer than wait-for-e2e waits by itself.
-    timeout-minutes: 100
+    # Longer than wait-for-e2e waits by itself: for a run in progress, and then for its own.
+    timeout-minutes: 250
     permissions:
       contents: read
       # Requests the run on the tag.

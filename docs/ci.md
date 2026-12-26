@@ -133,7 +133,7 @@ All of them are offline. The test of uBlock Origin's upgrade is not, and runs on
 
 It is the only run that is sure to test everything, as no pull request needs one. So nobody may pass over a red one.
 
-- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 20 minutes, and up to 75 with repeats.
+- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 20 minutes, and longer if it has to repeat something.
   Runs on `main` and on release tags never cancel each other.
 - **Skipped** only if the last full run that ended passed, and since then only files changed that neither the app nor these tests
   use. [`scripts/commit-runs.py`](../scripts/commit-runs.py) lists those (`OUTSIDE_THE_APP`). A file that nobody has listed, a run that was cancelled or red, or no
@@ -154,9 +154,9 @@ The same text is in the run's summary, and the same JSON in its artifact `e2e-ve
 | `passed` | Green | Every test passed | Nothing |
 | `flake` | Green, with a warning | A test failed, then passed all 10 repeats | Report the flaky test |
 | `failed` | Red | A test failed again. Its error and the merges since the last run that passed are listed | File a task and fix it, starting from those merges |
-| `unclear` | Red | The run broke off, or part of it is missing | Read why, then `gh run rerun <run> --failed` |
+| `unclear` | Red | The run broke off, or part of it is missing | Read why. If it lists no test, `gh run rerun <run> --failed`; a test that it lists counts as `failed` |
 
-Never rerun a `failed` run to turn it green: that hides what it found. `isOverdue` in the JSON means that no scheduled run has begun for 15 hours.
+Never rerun a `failed` run to turn it green: that hides what it found. A rerun lifts nothing until it has passed. `isOverdue` in the JSON means that no scheduled run has begun for 15 hours.
 **While the last full run is red, nothing can be released** ([releases.md](releases.md#the-end-to-end-tests-before-a-release)).
 
 ## Other workflows

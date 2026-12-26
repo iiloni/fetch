@@ -33,7 +33,7 @@ agent you are. A path can have several. The maps in `docs/code/` say where a fea
 | Engine adapter, built-in extensions, saving responses | `core/engine`; `downloads` in the app's sources | `engine.md` | `engine.md`, `devconsole.md`, `downloads.md` |
 | Colors, type, glass, motion, haptics | `core/design` | `design.md` | `design.md` |
 | Room, DataStore, repositories, bookmark files | `core/data` | `data.md` | `data.md` |
-| End-to-end tests | `app/src/androidTest`, `scripts/e2e.py`, `e2e.yml` | `e2e.md` | |
+| End-to-end tests | `app/src/androidTest`, `scripts/e2e.py`, `scripts/e2e-main.py`, `e2e.yml` | `e2e.md` | |
 | Gradle, dependency versions, packaging, signing | any `*.gradle.kts`, `gradle`, `gradle.properties`, the ProGuard rules | `builds.md` | |
 | CI, scripts, releases, the self-updater | `.github/workflows`, `scripts`, `docs/releases.md`; `updates` in the app's sources | `ci-releases.md` | `updates.md` |
 | Brand package, launcher icons and aliases, manifests | `branding`, the icons in `app/src/main/res`, `app_icons.xml`, the app's manifests; `appicon` in its sources | `branding.md` | `app.md` |

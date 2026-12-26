@@ -35,8 +35,8 @@ def shard(number, *failures, count=2, planned=3, ran=None, finished=True, repeat
     }
 
 
-def full_run(id, state, event="schedule", created="2026-12-26T09:17:00Z"):
-    return commit_runs.FullRun(id, SHA, "main", event, created, f"https://run/{id}", state)
+def full_run(id, state, event="schedule", created="2026-12-26T09:17:00Z", is_running=False, sha=SHA):
+    return commit_runs.FullRun(id, sha, "main", event, created, f"https://run/{id}", state, is_running or state == "running")
 
 
 class PlanTest(unittest.TestCase):
@@ -204,7 +204,9 @@ class LatestTest(unittest.TestCase):
     NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
 
     def latest(self, *runs, verdicts=None, now=NOW):
-        answer = e2e_main.latest(list(runs), (verdicts or {}).get, now, "o/r")
+        commits = mock.Mock()
+        commits.contains.side_effect = lambda commit, earlier: commit == earlier
+        answer = e2e_main.latest(list(runs), (verdicts or {}).get, now, "o/r", commits)
         return answer, e2e_main.latest_as_text(answer)
 
     def told(self, result, run):
@@ -219,6 +221,17 @@ class LatestTest(unittest.TestCase):
         self.assertEqual((answer["verdict"]["run"], answer["running"]), (3, "https://run/4"))
         self.assertIn("Failed again", text)
         self.assertIn("in progress: https://run/4", text)
+
+    def test_what_stops_releases_is_told_though_the_last_run_passed(self):
+        older = full_run(4, "passed", event="workflow_dispatch", sha="b" * 40)
+        answer, text = self.latest(older, full_run(3, "failed"))
+        self.assertEqual((answer["verdict"]["result"], answer["stopsReleases"]), ("passed", "https://run/3"))
+        self.assertIn("Nothing can be released", text)
+        self.assertIsNone(self.latest(full_run(4, "passed"), full_run(3, "failed"))[0]["stopsReleases"])
+
+    def test_a_failed_run_that_is_run_again_is_both(self):
+        answer, _ = self.latest(full_run(3, "failed", is_running=True), verdicts={3: self.told("failed", 3)})
+        self.assertEqual((answer["verdict"]["result"], answer["running"]), ("failed", "https://run/3"))
 
     def test_a_skipped_run_leaves_the_one_before_as_the_last_result(self):
         answer, text = self.latest(full_run(3, "other"), full_run(2, "passed"), verdicts={2: self.told("flake", 2)})

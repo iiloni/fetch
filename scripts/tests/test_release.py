@@ -387,8 +387,16 @@ class WaitForCiTest(unittest.TestCase):
 class WaitForE2eTest(unittest.TestCase):
     """The waiting. What decides is tested with scripts/commit-runs.py."""
 
-    def wait(self, *polls, timeout=release.E2E_TIMEOUT):
+    def wait(self, *polls, timeout=release.E2E_TIMEOUT, refused=0):
         clock, started, calls = Clock(), [], iter(polls)
+        self.requests = 0
+
+        def start():
+            self.requests += 1
+            if self.requests <= refused:
+                raise subprocess.TimeoutExpired("gh", 60)
+            started.append(clock.time)
+
         last = []
 
         def runs():
@@ -404,7 +412,7 @@ class WaitForE2eTest(unittest.TestCase):
         self.printed = io.StringIO()
         with contextlib.redirect_stdout(self.printed):
             run = release.wait_for_e2e(
-                SHA, runs, commits, lambda: started.append(clock.time), now=clock.now, sleep=clock.sleep, timeout=timeout
+                SHA, runs, commits, start, now=clock.now, sleep=clock.sleep, timeout=timeout
             )
         return run.id, len(started)
 
@@ -432,8 +440,20 @@ class WaitForE2eTest(unittest.TestCase):
     def test_a_bad_answer_is_asked_again_but_not_for_ever(self):
         error = subprocess.CalledProcessError(1, "gh")
         self.assertEqual(self.wait(error, error, [self.full(1, "passed")]), (1, 0))
-        with self.assertRaisesRegex(release.ReleaseError, "Could not read"):
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
             self.wait(error)
+
+    def test_a_request_without_an_answer_is_made_again_only_if_no_run_came_of_it(self):
+        self.assertEqual(self.wait([], [], [self.full(2, "passed")], refused=1), (2, 1))
+        self.assertEqual(self.requests, 2)
+        self.assertEqual(self.wait([], [self.full(2, "running")], [self.full(2, "passed")], refused=1), (2, 0))
+        self.assertEqual(self.requests, 1)
+        with self.assertRaisesRegex(release.ReleaseError, "does not answer"):
+            self.wait([], refused=9)
+
+    def test_its_own_run_gets_the_whole_time(self):
+        first = [[self.full(1, "running")]] * 100
+        self.assertEqual(self.wait(*first, *[[self.full(1, "unfinished")]] * 90, [self.full(2, "passed")]), (2, 1))
 
     def test_rejects_short_shas(self):
         with self.assertRaises(release.ReleaseError):

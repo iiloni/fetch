@@ -257,7 +257,7 @@ def read_verdict(repository: str, run_id: int) -> dict | None:
             return None
 
 
-def latest(runs: list, read, now: datetime, repository: str) -> dict:
+def latest(runs: list, read, now: datetime, repository: str, commits) -> dict:
     """The last result of [runs], the newest first, with what has happened since."""
     ended = next((run for run in runs if run.state in ("passed", "failed", "unfinished")), None)
     verdict = None
@@ -278,13 +278,16 @@ def latest(runs: list, read, now: datetime, repository: str) -> dict:
                 "since": None,
                 "merges": None,
             }
-    running = next((run for run in runs if run.state == "running" and (not ended or run.id > ended.id)), None)
+    running = next((run for run in runs if run.is_running and run.state != "other"), None)
+    # What the releases go by. It may be an older run than the last, which was of an older commit.
+    failure = commit_runs.open_failure(runs, commits)
     scheduled = next((run for run in runs if run.event == "schedule"), None)
     started = scheduled and datetime.fromisoformat(scheduled.created.replace("Z", "+00:00"))
     return {
         "repository": repository,
         "verdict": verdict,
         "running": running and running.url,
+        "stopsReleases": failure and failure.url,
         "lastScheduled": scheduled and {"started": scheduled.created, "url": scheduled.url, "wasSkipped": scheduled.state == "other"},
         "isOverdue": not started or now - started > OVERDUE,
     }
@@ -294,7 +297,9 @@ def latest_as_text(answer: dict) -> str:
     verdict, scheduled = answer["verdict"], answer["lastScheduled"]
     lines = [as_text(verdict) if verdict else "No full run on main has ended yet.\n"]
     if answer["running"]:
-        lines.append(f"A newer full run is in progress: {answer['running']}")
+        lines.append(f"A full run is in progress: {answer['running']}")
+    if answer["stopsReleases"]:
+        lines.append(f"Nothing can be released until a full run passes after this one: {answer['stopsReleases']}")
     if scheduled and scheduled["wasSkipped"]:
         lines.append(f"The last scheduled run ({scheduled['started']}) had nothing new to test: {scheduled['url']}")
     if answer["isOverdue"]:
@@ -306,7 +311,10 @@ def latest_as_text(answer: dict) -> str:
 def latest_command(as_json: bool):
     repository = script("release.py").default_repository(ROOT)
     runs = commit_runs.FullRuns(repository).newest_first()
-    answer = latest(runs, lambda run: read_verdict(repository, run), datetime.now(timezone.utc), repository)
+    commits = commit_runs.Commits(ROOT)
+    # A run may be of a commit that this checkout does not have yet.
+    commits.git("fetch", "--quiet", "--no-tags", "origin", "main")
+    answer = latest(runs, lambda run: read_verdict(repository, run), datetime.now(timezone.utc), repository, commits)
     print(json.dumps(answer, indent=2) if as_json else latest_as_text(answer), end="\n" if as_json else "")
 
 

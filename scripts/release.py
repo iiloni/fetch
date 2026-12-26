@@ -593,9 +593,9 @@ def wait_for_ci_command() -> None:
     append_summary(f"Release builds follow [successful CI]({url}) on `{sha}`.\n")
 
 
-# A full end-to-end run takes about 20 minutes. This leaves room for its jobs' own limits, 75 minutes
-# together (e2e.yml), and for the queue before them.
-E2E_TIMEOUT = 95 * 60
+# A full end-to-end run takes about 20 minutes. This leaves room for its jobs' own limits, 105 minutes
+# together (e2e.yml), and for the queue before them. It begins again with a run of the release's own.
+E2E_TIMEOUT = 120 * 60
 
 
 def wait_for_e2e(
@@ -613,31 +613,34 @@ def wait_for_e2e(
         raise ReleaseError("Expected a full commit SHA.")
     deadline = now() + timeout
     requested_after: int | None = None
+    is_requested = False
     unanswered = 0
     told = None
     while now() < deadline:
+        # A wait this long is not to end over one bad answer from GitHub.
         try:
             found = runs()
+            answer = commit_runs.may_release(sha, found, commits, requested_after)
+            about = f"{answer.why} {answer.run.url if answer.run else ''}".strip()
+            if about != told:
+                print(about, flush=True)
+                told = about
+            if answer.what == commit_runs.RELEASE:
+                return answer.run
+            if answer.what == commit_runs.REFUSE:
+                raise ReleaseError(f"{about}\nNothing was released. docs/releases.md says what to do.")
+            if answer.what == commit_runs.REQUEST:
+                requested_after = max((run.id for run in found), default=0)
+                deadline = now() + timeout
+            # Asked again only if the run did not come of a request that got no answer.
+            if requested_after is not None and not is_requested and not (answer.what == commit_runs.WAIT and answer.run):
+                start()
+                is_requested = True
             unanswered = 0
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-            # A wait of an hour is not to end over one bad answer from GitHub.
             unanswered += 1
             if unanswered == 5:
-                raise ReleaseError(f"Could not read the end-to-end runs: {error}") from error
-            sleep(60)
-            continue
-        answer = commit_runs.may_release(sha, found, commits, requested_after)
-        about = f"{answer.why} {answer.run.url if answer.run else ''}".strip()
-        if about != told:
-            print(about, flush=True)
-            told = about
-        if answer.what == commit_runs.RELEASE:
-            return answer.run
-        if answer.what == commit_runs.REFUSE:
-            raise ReleaseError(f"{about}\nNothing was released. docs/releases.md says what to do.")
-        if answer.what == commit_runs.REQUEST:
-            requested_after = max((run.id for run in found), default=0)
-            start()
+                raise ReleaseError(f"GitHub does not answer about the end-to-end runs: {error}") from error
         sleep(max(0.0, min(60.0, deadline - now())))
     raise ReleaseError(f"Timed out waiting for the end-to-end tests on {sha}. Let them finish, then rerun the release.")
 

@@ -1,4 +1,7 @@
 name: End-to-end
+# Tells a run that is not a full one from its start (CHOSEN_TITLE in scripts/commit-runs.py). Others keep GitHub's title.
+run-name: >-
+  ${{ (inputs.filter || inputs.ublock_upgrade) && format('Chosen tests: {0}', inputs.filter || 'uBlock Origin upgrade') || '' }}
 
 # Fetch with the real engine on an emulator. Never required for merging and not part of CI's
 # `check` or `validation`: it says that something broke, on main or on a branch it is run for.
@@ -88,8 +91,9 @@ jobs:
       (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
       (!github.event.label || github.event.label.name == 'run e2e'))))) }}
     runs-on: ubuntu-latest
-    # Repeating what failed takes up to 20 minutes and a new emulator (REPEATS_TIMEOUT in e2e.py).
-    timeout-minutes: ${{ needs.plan.outputs.mode == 'full' && 60 || 45 }}
+    # Repeating what failed takes up to 20 minutes and a new emulator, after a first pass that may have been
+    # slow because tests hung (REPEATS_TIMEOUT and REPEATS_END in e2e.py).
+    timeout-minutes: ${{ needs.plan.outputs.mode == 'full' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:

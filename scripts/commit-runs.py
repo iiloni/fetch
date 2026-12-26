@@ -133,13 +133,15 @@ E2E_WORKFLOW = "e2e.yml"
 # a filter, on a branch or on a pull request ends in a job of another name (e2e.yml). It passes when
 # every test did, a flaky one in all of its repeats.
 FULL_RUN_JOB = "full set"
+# How e2e.yml names a run by hand that is not a full one, which is known from its start.
+CHOSEN_TITLE = "Chosen tests: "
 
 PASSED = "passed"
 FAILED = "failed"
 # Cancelled, or over before the job above could say anything.
 UNFINISHED = "unfinished"
 RUNNING = "running"
-# Not a full run: one with a filter, or a scheduled one that had nothing new to test.
+# Not a full run: one of chosen tests, or a scheduled one that had nothing new to test.
 OTHER = "other"
 
 
@@ -152,26 +154,32 @@ class FullRun:
     created: str
     url: str
     state: str
+    # Also of a failed one, while it is run again.
+    is_running: bool = False
 
 
 def state_of(run: dict, jobs: Callable[[], list[dict]]) -> str:
     """What a run of e2e.yml on main or a release tag came to."""
-    if run.get("status") != "completed":
+    is_running = run.get("status") != "completed"
+    is_chosen = run.get("event") == "workflow_dispatch" and (run.get("display_title") or "").startswith(CHOSEN_TITLE)
+    if is_chosen:
+        return OTHER
+    if is_running and (run.get("run_attempt") or 1) == 1:
         return RUNNING
-    found = jobs()
-    results = [job for job in found if job.get("name") == FULL_RUN_JOB]
+    results = [job for job in jobs() if job.get("name") == FULL_RUN_JOB]
+    results.sort(key=lambda job: (job.get("run_attempt") or 0, job.get("id") or 0))
+    # A failure stands until a later attempt has passed, not only until one begins or is cancelled.
+    decided = [job["conclusion"] for job in results if job.get("conclusion") in ("success", "failure")]
+    if decided and decided[-1] == "failure":
+        return FAILED
+    if is_running:
+        return RUNNING
     if results:
-        conclusion = max(results, key=lambda job: (job.get("run_attempt") or 0, job.get("id") or 0)).get("conclusion")
-        # A rerun that was cancelled takes back what the attempt before it said.
-        if run.get("conclusion") == "cancelled" or conclusion not in ("success", "failure"):
-            return UNFINISHED
-        return PASSED if conclusion == "success" else FAILED
-    if run.get("conclusion") == "success":
-        return OTHER
-    # Where the result of other runs is. A scheduled run has none of those, so its plan has failed.
-    if run.get("event") != "schedule" and any(job.get("name") == "e2e" for job in found):
-        return OTHER
-    return UNFINISHED
+        # A rerun that was cancelled takes back an earlier pass.
+        has_passed = results[-1].get("conclusion") == "success" and run.get("conclusion") != "cancelled"
+        return PASSED if has_passed else UNFINISHED
+    # Without that job, one that is green had nothing to test. Any other has not come to its end.
+    return OTHER if run.get("conclusion") == "success" else UNFINISHED
 
 
 class FullRuns:
@@ -204,14 +212,15 @@ class FullRuns:
         )
 
     def read(self, run: dict) -> FullRun:
-        state = RUNNING
-        if run.get("status") == "completed":
-            key = (run["id"], run.get("run_attempt") or 1)
-            if key not in self.states:
-                self.states[key] = state_of(run, lambda: read_jobs(self.repository, run["id"], self.api))
-            state = self.states[key]
+        is_running = run.get("status") != "completed"
+        key = (run["id"], run.get("run_attempt") or 1)
+        state = None if is_running else self.states.get(key)
+        if state is None:
+            state = state_of(run, lambda: read_jobs(self.repository, run["id"], self.api))
+            if not is_running:
+                self.states[key] = state
         return FullRun(
-            run["id"], run["head_sha"], run["head_branch"], run["event"], run["created_at"], run["html_url"], state
+            run["id"], run["head_sha"], run["head_branch"], run["event"], run["created_at"], run["html_url"], state, is_running
         )
 
 
@@ -270,11 +279,13 @@ def may_release(sha: str, runs: list[FullRun], commits: Commits, requested_after
     """Whether [sha] may be released, by the full runs: [requested_after] is the newest run there was when this
     release asked for one of its own."""
     failure = open_failure(runs, commits)
+    if failure and failure.is_running:
+        return Answer(WAIT, "The last full end-to-end run on main failed, and is being run again.", failure)
     if failure and (commits.have_the_same_app(failure.sha, sha) or not commits.contains(sha, failure.sha)):
         # Also for an older commit that passed: main is broken, and what is found there may be in it too.
         return Answer(REFUSE, "The last full end-to-end run on main failed, and this commit does not change that.", failure)
     if requested_after is not None:
-        own = [run for run in runs if run.id > requested_after and run.sha == sha]
+        own = [run for run in runs if run.id > requested_after and run.sha == sha and run.state != OTHER]
         if own and not any(run.state in (RUNNING, PASSED) for run in own):
             return Answer(REFUSE, "The full end-to-end run of this commit did not pass.", own[0])
     # An older pass says nothing about a commit that comes after a failure.

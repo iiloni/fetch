@@ -107,8 +107,8 @@ def job(name, conclusion="success", attempt=1, id=1):
 
 
 class StateTest(unittest.TestCase):
-    def state(self, *jobs, conclusion="success", status="completed", event="schedule"):
-        run = {"status": status, "conclusion": conclusion, "event": event}
+    def state(self, *jobs, conclusion="success", status="completed", event="schedule", title="End-to-end", attempt=1):
+        run = {"status": status, "conclusion": conclusion, "event": event, "display_title": title, "run_attempt": attempt}
         return commit_runs.state_of(run, lambda: list(jobs))
 
     def test_a_full_run_is_what_its_own_job_says(self):
@@ -124,6 +124,16 @@ class StateTest(unittest.TestCase):
         self.assertEqual(self.state(second, first), "passed")
         self.assertEqual(self.state(job("full set", "failure", 2, 9), job("full set", "success", 1, 5), conclusion="failure"), "failed")
 
+    def test_a_failure_stands_until_a_later_attempt_has_passed(self):
+        failure = job("full set", "failure", 1, 5)
+        again = {"status": "in_progress", "conclusion": None, "attempt": 2}
+        self.assertEqual(self.state(failure, **again), "failed")
+        self.assertEqual(self.state(failure, job("full set", None, 2, 9), **again), "failed")
+        self.assertEqual(self.state(failure, job("full set", "cancelled", 2, 9), conclusion="cancelled", attempt=2), "failed")
+        self.assertEqual(self.state(failure, conclusion="cancelled", attempt=2), "failed")
+        # A pass does not stand in the same way.
+        self.assertEqual(self.state(job("full set"), **again), "running")
+
     def test_a_cancelled_run_never_passes(self):
         for jobs in ((), (job("e2e (1/4)", "cancelled"),), (job("full set", "cancelled"),), (job("full set"),)):
             self.assertEqual(self.state(*jobs, conclusion="cancelled"), "unfinished")
@@ -134,11 +144,16 @@ class StateTest(unittest.TestCase):
 
     def test_a_run_with_a_filter_or_nothing_to_test_is_no_full_run(self):
         self.assertEqual(self.state(job("plan")), "other")
-        self.assertEqual(self.state(job("e2e"), event="workflow_dispatch"), "other")
-        self.assertEqual(self.state(job("e2e", "failure"), conclusion="failure", event="workflow_dispatch"), "other")
+        chosen = {"event": "workflow_dispatch", "title": "Chosen tests: PageTest"}
+        self.assertEqual(self.state(job("e2e"), **chosen), "other")
+        self.assertEqual(self.state(job("e2e", "failure"), conclusion="failure", **chosen), "other")
+        # Known while it runs, so that no release waits for it.
+        self.assertEqual(self.state(status="in_progress", conclusion=None, **chosen), "other")
 
-    def test_a_scheduled_run_whose_plan_failed_is_not_passed_over(self):
-        self.assertEqual(self.state(job("plan", "failure"), job("e2e", "failure"), conclusion="failure"), "unfinished")
+    def test_a_full_run_whose_plan_failed_is_not_passed_over(self):
+        for event in ("schedule", "workflow_dispatch"):
+            jobs = (job("plan", "failure"), job("e2e", "failure"))
+            self.assertEqual(self.state(*jobs, conclusion="failure", event=event), "unfinished")
 
 
 class ListTest(unittest.TestCase):
@@ -235,11 +250,15 @@ class MayReleaseTest(Repository):
         own = lambda state: self.run_of(two, state, 2, "v1.0.0", "workflow_dispatch")  # noqa: E731
         self.assertEqual(self.answer(two, own("running"), passed, requested_after=1), ("wait", 2))
         self.assertEqual(self.answer(two, own("passed"), passed, requested_after=1), ("release", 2))
-        for state in ("failed", "unfinished", "other"):
+        for state in ("failed", "unfinished"):
             self.assertEqual(self.answer(two, own(state), passed, requested_after=1), ("refuse", 2))
 
     def test_a_filtered_run_beside_the_requested_one_does_not_end_the_wait(self):
         one = self.commit()
+        # Nor before GitHub lists the requested one.
+        chosen = self.run_of(one, "other", 3, "v1.0.0", "workflow_dispatch")
+        self.assertEqual(self.answer(one, chosen, requested_after=1), ("wait", None))
+        self.assertEqual(self.answer(one, chosen), ("request", None))
         runs = [self.run_of(one, "other", 3, "v1.0.0", "workflow_dispatch"), self.run_of(one, "running", 2, "v1.0.0", "workflow_dispatch")]
         self.assertEqual(self.answer(one, *runs, requested_after=1), ("wait", 2))
 
@@ -256,6 +275,12 @@ class MayReleaseTest(Repository):
         # Nor what differs from it only in files the app doesn't contain, nor an older commit that passed.
         self.assertEqual(self.answer(docs, *runs), ("refuse", 2))
         self.assertEqual(self.answer(good, *runs), ("refuse", 2))
+
+    def test_a_failed_run_that_is_run_again_is_waited_for(self):
+        good, bad = self.commit(), self.commit()
+        again = commit_runs.FullRun(2, bad, "main", "schedule", "", "https://run/2", "failed", is_running=True)
+        for sha in (good, bad):
+            self.assertEqual(self.answer(sha, again, self.run_of(good, "passed", 1)), ("wait", 2))
 
     def test_a_later_commit_may_be_the_fix_and_has_to_pass_itself(self):
         good, bad, fix = self.commit(), self.commit(), self.commit()
