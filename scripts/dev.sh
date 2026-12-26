@@ -6,9 +6,20 @@ repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 # From the checkout, whatever directory this was called from: Gradle's daemon notes that one as whose
-# build it is, which build-memory.py goes by.
+# build it is, which build-memory.py goes by. Under a memory limit where systemd can set one, which a
+# daemon keeps for later builds (memory-limit.py).
 gradle() {
-    (cd "$repo_root" && exec "$repo_root/gradlew" -p "$repo_root" "$@")
+    local limit status=0
+    if [[ -n ${GITHUB_ACTIONS:-} ]] || ! command -v systemd-run >/dev/null || ! command -v python3 >/dev/null; then
+        (cd "$repo_root" && exec "$repo_root/gradlew" -p "$repo_root" "$@")
+        return
+    fi
+    limit=$(python3 -I "$repo_root/scripts/memory-limit.py" prepare) || return
+    # Each becomes the next, so a signal for the build reaches Gradle's client.
+    (cd "$repo_root" && exec python3 -I "$repo_root/scripts/memory-limit.py" run "$limit" \
+        "$repo_root/gradlew" -p "$repo_root" "$@") || status=$?
+    python3 -I "$repo_root/scripts/memory-limit.py" explain "$limit" || true
+    return "$status"
 }
 
 require_toolchain() {
@@ -812,6 +823,8 @@ Before they join the queue they wait, for up to an hour, until there is memory f
 a debug APK or the tests of up to 5 classes, 10 GB for anything else, or half of a smaller machine's.
 An idle Gradle daemon they can take over counts as available. An emulator waits for 9 GB of its own,
 or that half. FETCH_BUILD_MEMORY_MB sets another amount for builds, and 0 turns both off.
+Where systemd can set one, a build has a memory limit of 12 GB and an emulator one of 8 GB, and a
+run that reaches its limit says so. FETCH_MEMORY_LIMIT_MB sets another for both, and 0 none.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS

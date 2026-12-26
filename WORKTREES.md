@@ -84,6 +84,36 @@ directory). A `check` that is still queued for its slot does not hold that lock,
 hold `android` up. `android` releases the lock before installing on the device, so neither a slow
 install nor an `android --watch` session left open keeps other runs waiting.
 
+### Memory limits
+
+The wait above goes by what runs usually come to. One that grows without end is stopped by a limit of its own
+(`scripts/memory-limit.py`), before it takes the memory of everything else on the machine:
+
+| What | Memory | Swap on top |
+| --- | --- | --- |
+| A Gradle daemon with all it starts: Kotlin's daemon and the test workers | 12 GB | 1 GB |
+| The emulator of an `e2e` run | 8 GB | 1 GB |
+
+- **What happens at the limit:** Linux first takes back memory that only caches files, and then ends the largest process
+  under that limit and nothing outside it. The run fails and says that it reached its limit. If it lost a
+  process because the machine itself ran out, it says that instead.
+- **How:** each is started in a systemd scope of its own (`systemd-run --user --scope`), in the slice it was
+  started from, so a limit on that slice still holds for all of them together. `systemctl --user list-units
+  'fetch-limit-*'` lists them. A scope goes half a minute after its last process.
+- **Daemons keep the limit they were started with**, also for the builds of other worktrees that are given them later.
+  A build that starts with a higher limit first raises that of the daemons it may be given, and none is ever lowered.
+  A daemon does one build at a time, so builds side by side have a daemon and a limit each, and
+  the 12 GB have to be enough for every kind of build.
+- **Long `e2e` runs** get another emulator before that: each test adds to what the emulator holds, about 1 GB a minute.
+  Once it holds more than 6 GB, the run starts a new one between two tests, with the same APKs and setup, which takes about
+  35 seconds. Only an emulator that the checkout's own runs started is ever replaced.
+- **What is not limited:** a daemon started by a worktree from before these limits, by `./gradlew` or by an IDE, and
+  every build that is given it; and emulators that `e2e` did not start. Kotlin may give a build the
+  daemon that another one started, which then counts for that other one's limit. Should Linux end it for that, a build
+  that only borrowed it does not say so.
+- **Settings:** `FETCH_MEMORY_LIMIT_MB` sets another limit for what a run starts, and 0 none, though a daemon it is given keeps its own. There is none either on
+  GitHub, on macOS, or where the user has no systemd to ask; a machine with systemd then says why.
+
 ### End-to-end runs
 
 `e2e` builds first and queues for the emulator afterwards:
