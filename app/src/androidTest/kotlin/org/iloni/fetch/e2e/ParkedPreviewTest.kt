@@ -13,6 +13,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A preview put aside in the pill over the bar, whose page only the engine can keep as it was. */
 @RunWith(AndroidJUnit4::class)
@@ -27,11 +29,14 @@ class ParkedPreviewTest {
     private val pill get() = fetch.described(R.string.peek_parked, "localhost")
     private val close get() = fetch.described(R.string.peek_close)
 
+    /** The words are for the engine: it never counts a page without any content as drawn. */
     private fun preview(
         body: String,
         style: String = "",
+        prepare: () -> Unit = {},
     ) {
-        site.page("/next", "Next", body, style = "body { margin: 0; background: #1E8C50 } $style")
+        prepare()
+        site.page("/next", "Next", "Words$body", style = "body { margin: 0; background: #1E8C50 } $style")
         fetch.open(site.page("/", "First", LINK, style = "body { background: #C03A2B }"))
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         fetch.tapPage(0.5f, 0.3f)
@@ -47,8 +52,8 @@ class ParkedPreviewTest {
     fun itComesBackLiveScrolledAndFilledIn() {
         preview(
             body =
-                "<input aria-label='Word'><button onclick=\"fetch('/state?' + document.querySelector('input').value " +
-                    "+ '&' + Math.round(scrollY))\"></button>",
+                "<input aria-label='Word'><button onclick=\"fetch('/state', { method: 'POST', body: " +
+                    "document.querySelector('input').value + '&' + Math.round(scrollY) })\"></button>",
             style =
                 "body { height: 9000px } input, button { position: fixed; left: 0; width: 100%; border: 0; " +
                     "outline: 0; background: transparent; appearance: none } " +
@@ -58,10 +63,14 @@ class ParkedPreviewTest {
         val session = checkNotNull(browser.peek.value).session
         fetch.tapPage(0.5f, 0.3f)
         fetch.awaitKeyboard()
-        fetch.shell("input text kept")
-        fetch.goBack()
-        fetch.dragPage(from = 0.7f, to = 0.5f)
-        val at = state("first").also { assertTrue("scrolled and filled in: $it", it.startsWith("kept&")) }
+        // More letters at once can come in another order.
+        fetch.shell("input text k")
+        fetch.closeKeyboard()
+        fetch.await("the page has scrolled") {
+            fetch.dragPage(from = 0.7f, to = 0.5f)
+            session.scroll.value.scrollY > 0
+        }
+        val at = state("first").also { assertTrue("scrolled and filled in: $it", it.startsWith("k&")) }
         assertTrue(at.substringAfter('&').toInt() > 0)
 
         fetch.tap(fetch.described(R.string.peek_park))
@@ -80,14 +89,10 @@ class ParkedPreviewTest {
     private fun state(which: String): String {
         var last = ""
         fetch.await("the page answers and is at rest, $which") {
-            val before = site.requests.count { it.path.startsWith("/state") }
+            val before = site.requestsFor("/state").size
             fetch.tapPage(0.5f, 0.6f)
-            fetch.await("the page answers") { site.requests.count { it.path.startsWith("/state") } > before }
-            val now =
-                site.requests
-                    .last { it.path.startsWith("/state") }
-                    .path
-                    .substringAfter('?')
+            fetch.await("the page answers") { site.requestsFor("/state").size > before }
+            val now = site.requestsFor("/state").last().body
             (now == last).also { last = now }
         }
         return last
@@ -138,14 +143,30 @@ class ParkedPreviewTest {
 
     @Test
     fun whatItsPageDoesWhileParkedStaysOutOfSight() {
-        preview(body = "<script>setTimeout(() => { alert('Still here?'); fetch('/answered') }, 4000)</script>")
+        val mayAsk = CountDownLatch(1)
+        site.serve("/ask") {
+            mayAsk.await(1, TimeUnit.MINUTES)
+            FixtureSite.Response()
+        }
+        preview(
+            body =
+                "<script>setInterval(() => fetch('/tick'), 200); " +
+                    "fetch('/ask').then(() => { alert('Still here?'); fetch('/answered') })</script>",
+        )
+        val ticks = { site.requestsFor("/tick").size }
+        fetch.await("the page is at work") { ticks() > 0 }
         val tabs =
             browser.tabs.value.tabs
                 .map { it.id }
         fetch.tap(fetch.described(R.string.peek_park))
         awaitParked()
-        val session = checkNotNull(browser.parkedPeek.value).session
-        fetch.await("the page has a question") { session.prompt.value != null }
+        // The engine has a page it does not show stand still, as it does a tab's in the background.
+        fetch.await("the page stands still") {
+            val before = ticks()
+            SystemClock.sleep(STILL_MS)
+            ticks() == before
+        }
+        mayAsk.countDown()
         fetch.staysTrue("nobody is asked", 1_000) { !fetch.shows(fetch.labelled("Still here?")) }
         assertEquals(
             tabs,
@@ -156,17 +177,46 @@ class ParkedPreviewTest {
         fetch.awaitShown(fetch.labelled("Still here?"))
         fetch.goBack()
         fetch.await("the page has its answer") { site.requestsFor("/answered").isNotEmpty() }
+        val back = ticks()
+        fetch.await("the page is at work again") { ticks() > back }
         fetch.tap(close)
         fetch.await("the preview is gone") { browser.peek.value == null && !fetch.shows(close) }
         assertNull(browser.parkedPeek.value)
     }
 
+    /** Parked before it was all there, as while the user waits for it, it still gets the rest. */
+    @Test
+    fun aPageStillLoadingAsItIsParkedGoesOnLoading() {
+        val mayEnd = CountDownLatch(1)
+        preview(body = "<script src='/slow'></script><script>fetch('/ran')</script>") {
+            site.serve("/slow") {
+                mayEnd.await(1, TimeUnit.MINUTES)
+                FixtureSite.Response(type = "text/javascript")
+            }
+        }
+        val session = checkNotNull(browser.peek.value).session
+        assertTrue(session.state.value.isLoading)
+        fetch.tap(fetch.described(R.string.peek_park))
+        awaitParked()
+        SystemClock.sleep(STILL_MS)
+        mayEnd.countDown()
+        fetch.await("it has loaded out of sight") {
+            !session.state.value.isLoading && site.requestsFor("/ran").isNotEmpty()
+        }
+        fetch.tap(pill)
+        fetch.awaitPageShows(GREEN)
+        assertEquals(1, site.requestsFor("/next").size)
+    }
+
     private companion object {
         val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
         val RED = Color.rgb(0xC0, 0x3A, 0x2B)
-        const val LINK = "<a style='position: fixed; inset: 0; height: 60%' href='/next'></a>"
+        const val LINK = "<a style='position: fixed; inset: 0; height: 60%' href='/next'>Next</a>"
 
         /** Longer than a swipe right after a scroll counts as part of it. */
         const val REST_MS = 700L
+
+        /** Longer than the engine ever leaves between the timers of a page in the background. */
+        const val STILL_MS = 2_500L
     }
 }

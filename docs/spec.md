@@ -417,8 +417,9 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **One is parked at a time**, for regular and for private browsing each. Opening another preview hides the pill for as long as that is open,
   and only parking that one replaces it: with links previewed when tapped, a tap in the page would otherwise lose what was put aside **(default)**.
 - **A private preview** is only ever shown in private browsing, and closes with the last private tab.
-- **Its page is out of sight** meanwhile. Sound and video pause and go on when it is back, but a call goes on. A question, a sign-in prompt or a
-  permission waits, with a dot on the pill to tell. It can open no window or tab and start no download, as a tab in the background cannot;
+- **Its page is out of sight** meanwhile, and stands still as a tab's in the background does: its scripts, sound and video go on when it is back,
+  and what it would ask comes then. Only a call goes on. A question, a sign-in prompt or a permission it had already asked for waits, with a
+  dot on the pill to tell. It can open no window or tab and start no download, as a tab in the background cannot;
   a link that turns out to be a file still downloads, and the pill goes **(default)**.
 - **It is not saved**: it is gone once Android or the user ends Fetch, and is not in History. While memory is short its page may close, as
   a background tab's does, and then loads again as it comes back, where it was. That never happens to one that is open.

@@ -406,10 +406,19 @@ class FetchDriver : TestWatcher() {
     }
 
     /** The keyboard comes a while after a field has the focus, and what is under it moves out of its way. */
-    fun awaitKeyboard() {
-        val keyboard = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-        awaitShown(By.pkg(keyboard.substringBefore('/')))
+    fun awaitKeyboard() = awaitShown(keyboard)
+
+    /** Closes the keyboard with Back, and waits until it takes no touches meant for the page any more. */
+    fun closeKeyboard() {
+        goBack()
+        await("the keyboard is gone") { !shows(keyboard) }
     }
+
+    private val keyboard: BySelector
+        get() {
+            val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            return By.pkg(id.substringBefore('/'))
+        }
 
     /** What Android's shell answers to [command]. */
     fun shell(command: String): String = device.executeShellCommand(command)

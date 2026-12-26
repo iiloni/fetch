@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
  * ever [shown] in its own. Unlike an open one, a parked preview is over no tab: it stays as the user goes from
  * tab to tab. It is not saved, and a private one goes with private browsing.
  *
- * Its page stays live, silent and hidden as far as it can tell. Only when memory is short does it close, to load
+ * Its page stays as it is, silent and hidden as far as it can tell: the engine has its scripts stand still, as for a
+ * tab in the background, until it is back. Only when memory is short does it close, to load
  * again from its state when it is brought back ([giveMemoryBack]).
  */
 internal class ParkedPeeks(
