@@ -465,7 +465,7 @@ private suspend fun TabSwitcherTransition.awaitCard(tabId: String?) {
     val shown = onScreen + setOfNotNull(tabId)
     for (frame in 0 until LAYOUT_FRAMES) {
         withFrameNanos { }
-        if (shown.any(::canFly) && shown.all { it in pictures }) break
+        if (canFly(shown) && shown.all { it in pictures }) break
     }
 }
 
@@ -482,7 +482,7 @@ private suspend fun TabSwitcherTransition.awaitHeldCard(
     for (frame in 1..HELD_LAYOUT_FRAMES) {
         withFrameNanos { }
         val isReady = !showsPicture || frame >= LAYOUT_FRAMES || shown.all { it in pictures }
-        if (isReady && shown.any(::canFly)) break
+        if (isReady && canFly(shown)) break
     }
 }
 

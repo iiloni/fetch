@@ -128,6 +128,23 @@ class SplitViewTest {
         }
         tapIn(RED)
         awaitTaps("/red", 3)
+
+        // No card shows all of its picture there.
+        fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
+        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b -> a.right < b.left }
+        val (left, right) = atRest(RED) to atRest(BLUE)
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.3f) {
+                awaitOrder("in hand on its side, too", RED, BLUE) { a, b ->
+                    a.right < b.left && a.width() < left.width() * 0.9f && b.width() < right.width() * 0.9f
+                }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.goBack()
+            fetch.await("both are back in place on its side") { isAt(left, RED) && isAt(right, BLUE) }
+        }
+        tapIn(BLUE)
+        awaitTaps("/blue", 3)
         assertNothingLoadedAgain()
     }
 

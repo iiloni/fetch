@@ -106,6 +106,7 @@ In `ui/tabs`:
 - The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. They keep to it until the
   flight ends, whichever way that is (`byFinger`). A flight without a finger zooms the grid with the hero.
 - In split view the page the finger is over leads, and the other stays on its side of it (`HeldPage.leader`, `Rect.beside`).
+  Two pages also fly to cards that are only partly in sight, one alone does not (`canFly`): on a phone on its side it stays, and the switcher grows out of the pill.
 - The hero is the live page, recorded by `PageStage` (`recordedFor`, by tab), with `HeldStatusBar` for what it leaves.
 - It ends at once with a fold, another page or the app being left.
 

@@ -393,6 +393,31 @@ class TabSwitcherPullTest {
         assertFalse(present(TAB_HERO_TAG))
     }
 
+    /** Where no card shows its whole picture between the screen's top and the dock. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-land")
+    fun onAPhoneOnItsSideTheyGoTooAndLandOnTheirCards() {
+        split("t2", "t3", ON_ITS_SIDE)
+        show()
+        hold(60)
+        val held = heroes()
+        assertEquals("both are in hand", 2, held.size)
+        val (left, right) = held.sortedBy { it.left }
+        assertTrue("$left is beside $right", left.right < right.left)
+        assertTrue("they shrink", left.width < inPx(ON_ITS_SIDE.getValue(SplitSlot.First)).width * 0.95f)
+        hold(140)
+        val higher = heroes()
+        assertTrue(letGo())
+        val last = assertPathWithoutJumps(higher).sortedBy { it.left }
+        settle()
+        val cards = pictures()
+        for ((page, tab) in last zip listOf("t2", "t3")) {
+            val card = cards.getValue(tab)
+            assertTrue("$page to $card", (page.topLeft - card.topLeft).getDistance() < px(8))
+        }
+        assertFalse(present(TAB_HERO_TAG))
+    }
+
     @Test
     fun letGoBothPagesOfASplitViewLandOnTheirOwnCards() {
         split("t2", "t3", ABOVE_EACH_OTHER)
@@ -924,6 +949,8 @@ class TabSwitcherPullTest {
         /** In dp, as on a phone held upright: the lower one runs on under the bar. */
         val ABOVE_EACH_OTHER =
             mapOf(SplitSlot.First to Rect(4f, 24f, 407f, 420f), SplitSlot.Second to Rect(4f, 432f, 407f, 910f))
+        val ON_ITS_SIDE =
+            mapOf(SplitSlot.First to Rect(8f, 24f, 451f, 407f), SplitSlot.Second to Rect(463f, 24f, 906f, 407f))
         val SIDE_BY_SIDE =
             mapOf(SplitSlot.First to Rect(8f, 24f, 632f, 792f), SplitSlot.Second to Rect(648f, 24f, 1272f, 792f))
     }

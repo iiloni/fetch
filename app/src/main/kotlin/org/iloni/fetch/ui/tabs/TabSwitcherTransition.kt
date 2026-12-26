@@ -91,6 +91,7 @@ import kotlin.math.roundToInt
  *
  * In split view both pages fly ([heroes]), each between its pane and its own card, and the cards go their own way whatever
  * began it: there is no one page to zoom out of. A page whose card is out of sight goes along beside the other and fades.
+ * For them a card that is partly in sight is enough, as all are on a phone on its side.
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -249,7 +250,7 @@ class TabSwitcherTransition internal constructor() {
 
     /**
      * Flies the hero to or from [tabId]'s card if it [canFly], else leaves it to the pill. Of a [pair] on screen both
-     * pages fly, if either can. A flight that began [byFinger] stays one for as long as it is about the same tab.
+     * pages fly. A flight that began [byFinger] stays one for as long as it is about the same tab.
      */
     internal fun startFlight(
         tabId: String?,
@@ -275,12 +276,12 @@ class TabSwitcherTransition internal constructor() {
         val beside = tabId?.let { pair?.other(it) }
         val ids = listOfNotNull(beside, tabId)
         val hasPanes = beside == null || SplitSlot.entries.all { panes(it) != null }
-        if (!hasPanes || ids.none(::canFly)) return emptyList()
+        if (!hasPanes || !canFly(ids)) return emptyList()
         val slots = ids.associateWith { id -> if (beside == null) null else pair?.slotOf(id) }
         val goesOn = flying && !byFinger && heroes.associate { it.tabId to it.slot } == slots
         val pages = if (goesOn) heroes else ids.map { FlownPage(it, slots[it]) }
         for (page in pages) {
-            page.card = cardBounds[page.tabId]?.takeIf { if (beside == null) canFly(page.tabId) else isInSight(it) }
+            page.card = cardBounds[page.tabId]?.takeIf { beside == null || isInSight(it) }
             page.other = pages.firstOrNull { it !== page }
         }
         if (goesOn || !byFinger || beside == null) return pages
@@ -653,9 +654,15 @@ class TabSwitcherTransition internal constructor() {
         awaited.remove(tabId)
     }
 
-    /** Whether [tabId]'s card shows its whole picture, clear of the screen's top and the dock. */
-    internal fun canFly(tabId: String?): Boolean {
-        val bounds = tabId?.let(cardBounds::get) ?: return false
+    /**
+     * Whether the pages of [tabIds] can fly: one alone to a card that shows its whole picture, clear of the screen's top
+     * and the dock, and two if anything shows of either's. On a phone on its side no card shows its whole picture.
+     */
+    internal fun canFly(tabIds: Collection<String>): Boolean =
+        tabIds.singleOrNull()?.let(::isWhole) ?: tabIds.any { id -> cardBounds[id]?.let(::isInSight) == true }
+
+    private fun isWhole(tabId: String): Boolean {
+        val bounds = cardBounds[tabId] ?: return false
         val viewport = viewport() ?: return false
         return !bounds.isEmpty &&
             bounds.left >= viewport.left - EDGE_SLOP &&
