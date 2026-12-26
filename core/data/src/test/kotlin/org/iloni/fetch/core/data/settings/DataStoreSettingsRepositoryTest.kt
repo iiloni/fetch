@@ -39,6 +39,8 @@ class DataStoreSettingsRepositoryTest {
             assertFalse(settings.pureBlack)
             assertFalse(settings.siteTint)
             assertEquals(LinkPreviewMode.Off, settings.linkPreviews)
+            assertFalse(settings.developerMode)
+            assertFalse(settings.devConsoleEnabled)
             // The bar as it was before it could be changed.
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
             assertEquals(CompactBarStyle.OneRow, settings.compactBarStyle)
@@ -419,6 +421,20 @@ class DataStoreSettingsRepositoryTest {
                 )
             assertEquals(expected, repository.settings.first())
             assertEquals(SearchEngines.Kagi, repository.settings.first().searchEngine)
+        }
+
+    @Test
+    fun theDevConsoleIsOnOnlyInDeveloperModeWhichKeepsItsSwitch() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            repository.setDevConsoleEnabled(true)
+            assertFalse(repository.settings.first().isDevConsoleOn)
+            repository.setDeveloperMode(true)
+            assertTrue(repository.settings.first().isDevConsoleOn)
+            repository.setDeveloperMode(false)
+            assertEquals(BrowserSettings(devConsoleEnabled = true), DataStoreSettingsRepository(store).settings.first())
+            assertFalse(repository.settings.first().isDevConsoleOn)
         }
 
     @Test

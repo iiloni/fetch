@@ -18,6 +18,10 @@ on:
       repeat:
         description: How many times to run them
         default: '1'
+      ublock_upgrade:
+        description: Instead of all others, the test of uBlock Origin's upgrade, with the network on
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore: ['**/*.md', 'docs/**', 'branding/**']
@@ -51,7 +55,8 @@ jobs:
         env:
           FILTER: ${{ inputs.filter }}
           REPEAT: ${{ inputs.repeat || '1' }}
-        run: python3 -I scripts/e2e.py plan --repeat "$REPEAT" -- ${FILTER:+"$FILTER"} >> "$GITHUB_OUTPUT"
+          UPGRADE: ${{ inputs.ublock_upgrade && 'yes' || '' }}
+        run: python3 -I scripts/e2e.py plan ${UPGRADE:+--ublock-upgrade} --repeat "$REPEAT" -- ${FILTER:+"$FILTER"} >> "$GITHUB_OUTPUT"
 
   # Each shard has its own runner and emulator. One can be run again alone.
   shard:
@@ -72,6 +77,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The upgrade starts from the release pinned before, which the history has.
+          fetch-depth: ${{ !inputs.ublock_upgrade && 1 || 0 }}
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -92,8 +99,9 @@ jobs:
         env:
           FILTER: ${{ inputs.filter }}
           REPEAT: ${{ inputs.repeat || '1' }}
+          UPGRADE: ${{ inputs.ublock_upgrade && 'yes' || '' }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: ./scripts/dev.sh e2e --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
+        run: ./scripts/dev.sh e2e ${UPGRADE:+--ublock-upgrade} --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         # Also when the job's time was up, which counts as cancelled.
         if: ${{ failure() || cancelled() }}

@@ -108,7 +108,7 @@ interface EngineSession : AutoCloseable {
 
     /**
      * Asks sites for their desktop (or mobile) layout. Without [reload] the change applies
-     * from the next navigation, so the current page is never lost to it (ADR 0003), and
+     * from the next navigation, so the current page is neither lost to it nor laid out anew (ADR 0003), and
      * [EngineSessionState.desktopMode] keeps the current page's mode until then.
      */
     fun setDesktopMode(

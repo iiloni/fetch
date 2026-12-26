@@ -46,7 +46,30 @@ if [[ ! -e $apk ]] || [[ -n $(find "$root/app/src" -newer "$apk" -type f) ]]; th
 fi
 """
 
+# What `adb help` prints about fast deploy, by platform-tools version. "later" is a guess at one
+# that has dropped it.
+ADB_HELP = {
+    "37.0.1": """\
+     --streaming: force streaming APK directly into Package Manager
+     --fastdeploy: use fast deploy
+     --no-fastdeploy: prevent use of fast deploy
+""",
+    "37.0.3": """\
+     --streaming: force streaming APK directly into Package Manager
+     --fastdeploy: [deprecated] use --deprecated-fastdeploy or `android install`
+     --deprecated-fastdeploy: use fast deploy (temporary; will be removed)
+     --no-fastdeploy: prevent use of fast deploy
+""",
+    "later": """\
+     --streaming: force streaming APK directly into Package Manager
+""",
+}
+
 FAKE_ADB = r"""#!/usr/bin/env bash
+if [[ $1 == help ]]; then
+    printf '%s' "$FAKE_ADB_HELP"
+    exit
+fi
 echo "${ANDROID_SERIAL:-} $*" >>"$FAKE_ADB_LOG"
 case "$1 ${2:-}" in
     "devices -l")
@@ -66,9 +89,12 @@ case "$1 ${2:-}" in
             echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
             exit 1
         fi
-        if [[ ${3:-} == --fastdeploy && -n ${FAKE_FASTDEPLOY_FAILS:-} ]]; then
+        if [[ ${3:-} == --*fastdeploy && -n ${FAKE_FASTDEPLOY_FAILS:-} ]]; then
             echo "Fast deploy is not supported" >&2
             exit 1
+        fi
+        if [[ ${3:-} == --*fastdeploy && -n ${FAKE_FASTDEPLOY_IGNORED:-} ]]; then
+            echo "Fast Deploy is only compatible with devices of API version 24 or higher, ignoring."
         fi
         echo Success
         ;;
@@ -109,6 +135,7 @@ class Harness:
             "FETCH_TEST_SLOTS": "1",
             "FAKE_ADB_LOG": str(self.tmp / "adb.log"),
             "FAKE_ADB_DEVICES": "phone-1",
+            "FAKE_ADB_HELP": ADB_HELP["37.0.1"],
             "TMPDIR": str(self.tmp),
             "XDG_CACHE_HOME": str(self.tmp / "cache"),
         }
@@ -152,7 +179,7 @@ class AndroidArgumentsTest(unittest.TestCase):
         usage = self.h.run("help").stdout
         self.assertIn("android [--static | --watch] [--target <serial>] [gradle args]", usage)
         self.assertIn("live-reload loop", usage)
-        self.assertIn("--fastdeploy", usage)
+        self.assertIn("only what changed", usage)
         self.assertIn("preferred over emulators", usage)
 
     def test_target_needs_a_serial(self):
@@ -426,13 +453,44 @@ class OneShotTests:
         )
         self.assertEqual(len(self.adb_calls("am start")), 1)
 
-    def test_a_refused_apk_is_not_pushed_twice_or_opened(self):
-        result = self.h.run("android", *self.flags, FAKE_INSTALL_REFUSED="1")
+    def test_uses_the_fast_deploy_flag_that_adb_has(self):
+        for version, flag in (
+            ("37.0.1", "--fastdeploy "),
+            ("37.0.3", "--deprecated-fastdeploy "),
+            ("later", ""),
+        ):
+            with self.subTest(version=version):
+                (self.h.tmp / "adb.log").unlink(missing_ok=True)
+                result = self.h.run("android", *self.flags, FAKE_ADB_HELP=ADB_HELP[version])
 
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", result.stdout)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("Update platform-tools", result.stdout)
+                self.assertNotIn("retrying", result.stderr)
+                self.assertEqual(self.adb_calls(" install "), [f"phone-1 install -r {flag}{self.apk_path}"])
+                self.assertEqual(len(self.adb_calls("am start")), 1)
+
+    def test_says_when_adb_sent_the_whole_apk(self):
+        result = self.h.run("android", *self.flags, FAKE_FASTDEPLOY_IGNORED="1")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "This version of adb sent the whole APK. Update platform-tools to send only what changed.",
+            result.stdout.splitlines(),
+        )
         self.assertEqual(len(self.adb_calls(" install ")), 1)
-        self.assertEqual(self.adb_calls("am start"), [])
+
+    def test_a_refused_apk_is_not_pushed_twice_or_opened(self):
+        for version, text in ADB_HELP.items():
+            with self.subTest(version=version):
+                (self.h.tmp / "adb.log").unlink(missing_ok=True)
+                result = self.h.run("android", *self.flags, FAKE_INSTALL_REFUSED="1", FAKE_ADB_HELP=text)
+
+                self.assertNotEqual(result.returncode, 0)
+                # A plain install's output is not captured, so it stays on stderr.
+                output = result.stderr if version == "later" else result.stdout
+                self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", output)
+                self.assertEqual(len(self.adb_calls(" install ")), 1)
+                self.assertEqual(self.adb_calls("am start"), [])
 
     def test_a_failed_build_installs_nothing(self):
         (self.h.repo / "FAIL").touch()
