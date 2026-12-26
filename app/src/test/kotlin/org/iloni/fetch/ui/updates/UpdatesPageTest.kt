@@ -133,7 +133,7 @@ class UpdatesPageTest {
         status().assertTextContains("Version 0.2.0 is available", substring = true)
         status().assertTextContains("200 MB download", substring = true)
         primary().assertTextContains("Update to 0.2.0").assert(isButton).performClick()
-        compose.onNodeWithText("Android asks you to confirm the install", substring = true).assertExists()
+        compose.onNodeWithText("Android will ask you to confirm", substring = true).assertExists()
         secondary().assertTextContains("Check for updates")
 
         // The notes are shown without their Markdown, links or issue keys.
@@ -166,7 +166,7 @@ class UpdatesPageTest {
             .performClick()
 
         state = UpdateState.Verifying(update)
-        status().assertTextContains("Checking the download", substring = true)
+        status().assertTextContains("Verifying download…", substring = true)
         compose.onNodeWithTag(UPDATES_CANCEL_TAG).performClick()
 
         assertEquals(listOf("cancel", "cancel"), calls)
@@ -184,7 +184,7 @@ class UpdatesPageTest {
         primary().assertTextContains("Allow installing updates").performClick()
 
         state = UpdateState.Ready(update, problem = UpdateProblem.Installer)
-        compose.onNodeWithTag(UPDATES_PROBLEM_TAG).assertTextContains("Android’s installer couldn’t be opened.")
+        compose.onNodeWithTag(UPDATES_PROBLEM_TAG).assertTextContains("Couldn’t open Android’s installer.")
         primary().assertTextContains("Install update").performClick()
 
         assertEquals(listOf("install", "install", "install"), calls)
@@ -194,11 +194,11 @@ class UpdatesPageTest {
     fun aFailedDownloadRetriesTheDownloadAndAFailedCheckTheCheck() {
         show(UpdateState.Failed(UpdateProblem.ChecksumMismatch, update))
 
-        status().assertTextContains("The update didn’t download", substring = true)
+        status().assertTextContains("Download failed", substring = true)
         compose
             .onNodeWithTag(
                 UPDATES_PROBLEM_TAG,
-            ).assertTextContains("didn’t match the published checksum", substring = true)
+            ).assertTextContains("didn’t match the release", substring = true)
         primary().assertTextContains("Try again").performClick()
 
         state = UpdateState.Failed(UpdateProblem.Network)
@@ -213,7 +213,7 @@ class UpdatesPageTest {
     @Test
     fun nothingPublishedOrADifferentKeyIsExplainedRatherThanAnError() {
         show(UpdateState.Failed(UpdateProblem.NoRelease))
-        status().assertTextContains("Nothing to update to yet", substring = true)
+        status().assertTextContains("No releases yet", substring = true)
         compose.onNodeWithTag(UPDATES_PROBLEM_TAG).assertDoesNotExist()
 
         state = UpdateState.Failed(UpdateProblem.SignatureMismatch)

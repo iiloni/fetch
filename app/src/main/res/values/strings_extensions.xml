@@ -20,11 +20,11 @@
     <string name="adblock_banner_body">%1$s %2$s</string>
 
     <!-- The compact status card (Settings) -->
-    <string name="adblock_status_not_installed">Installs when the browser first starts</string>
+    <string name="adblock_status_not_installed">Not installed yet</string>
     <string name="adblock_status_checking">Checking…</string>
     <string name="adblock_status_downloading">Downloading from addons.mozilla.org…</string>
     <string name="adblock_status_installing">Installing…</string>
-    <string name="adblock_status_installed">Version %1$s · Blocks ads in private tabs too</string>
+    <string name="adblock_status_installed">Version %1$s · Regular and private tabs</string>
     <string name="adblock_status_installed_regular_only">Version %1$s · Regular tabs only</string>
     <string name="adblock_status_offline">Waiting for a connection</string>
     <string name="adblock_status_failed">Couldn’t install</string>

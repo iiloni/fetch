@@ -200,7 +200,7 @@ private fun StatusCard(
                 Status(
                     icon = FetchIcons.Update,
                     title = stringResource(R.string.updates_checking_title),
-                    detail = stringResource(R.string.updates_checking_detail),
+                    detail = null,
                     indeterminate = true,
                     primary = stringResource(R.string.updates_checking) to onCheck,
                     primaryIcon = FetchIcons.Refresh,
