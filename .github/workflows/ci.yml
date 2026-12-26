@@ -29,6 +29,8 @@ jobs:
   # `merge on pass`, unless an earlier pass has to be taken back, and for a run by hand on a
   # branch other than main, which could be a PR's (scripts/ci-validation.sh).
   # `tested` is true if there is one: the gate then fails at once rather than after `check`.
+  # `source` is an earlier run that has passed on the same files (scripts/ci-reuse.py), if there is one.
+  # Then nothing runs again. Without the step `earlier`, everything always does.
   gate-name:
     # Labels other than merge on pass change nothing that CI tests. Also in a cancelled run, whose
     # gate needs the name to know whether it still has to report.
@@ -38,13 +40,31 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # Reads the earlier runs and the age of the Gradle cache, and which pull request a commit is from.
+      actions: read
+      pull-requests: read
     outputs:
       name: ${{ steps.plan.outputs.name }}
       tested: ${{ steps.plan.outputs.tested }}
+      source: ${{ steps.earlier.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # With main as it was before this change.
+          fetch-depth: 2
+      # First, so that nothing this commit contains has run in the job yet, and with the scripts main had
+      # before it: no change decides whether it needs testing. Whatever fails here, everything runs.
+      - name: Look for an earlier pass of the same files
+        id: earlier
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/before" HEAD^1
+          python3 -I "$RUNNER_TEMP/before/scripts/ci-reuse.py"
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,16 +78,21 @@ jobs:
   check:
     # Skipped with gate-name, for an unrelated label.
     needs: [gate-name]
-    if: needs.gate-name.outputs.tested != 'true'
+    if: needs.gate-name.outputs.tested != 'true' && !needs.gate-name.outputs.source
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Later runs of the same files go by this name (scripts/commit-runs.py). A pull request's run
+      # tests its merge with main, which GitHub records nowhere else.
+      - name: Test commit ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '21'
       # Caches Gradle's dependencies (GeckoView included) and build cache; only main writes it.
+      # Most of its runs build nothing, so scripts/ci-reuse.py has one build when the cache is old.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
       - name: Install Android SDK packages
         # compileSdk 37.2 is required by GeckoView 162 (ADR 0001); build-tools 36.0.0 is AGP 9.5's default.
@@ -118,11 +143,14 @@ jobs:
             });
             core.setOutput('current', pr.state === 'open' && pr.base.ref === eventPR.base.ref &&
               pr.head.sha === eventPR.head.sha && pr.labels.some(label => label.name === 'merge on pass'));
-      - name: Require completed checks
+      # Releases go by this name where an earlier run has tested the content (scripts/commit-runs.py).
+      - name: ${{ needs.gate-name.outputs.source && format('Require the checks of run {0}', needs.gate-name.outputs.source) || 'Require completed checks' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           GATE_NAME: ${{ needs.gate-name.outputs.name }}
-          CHECK_RESULT: ${{ needs.check.result }}
+          # Each job that tests the content, as `name=result`.
+          CHECK_RESULTS: ${{ format('check={0}', needs.check.result) }}
+          SOURCE: ${{ needs.gate-name.outputs.source }}
           MERGE_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'merge on pass') }}
           PR_APPROVED_NOW: ${{ steps.approval.outputs.current }}
         run: bash scripts/ci-validation.sh

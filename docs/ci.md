@@ -5,7 +5,8 @@ mean.
 
 ## Checks
 
-Fetch's [CI workflow](../.github/workflows/ci.yml) runs `./scripts/dev.sh check` on every push to a pull request and to `main`: brand
+Fetch's [CI workflow](../.github/workflows/ci.yml) runs `./scripts/dev.sh check` on every push to a pull request and to `main`, unless it
+[has passed on the same files](#the-same-content-is-checked-once): brand
 validation, launcher icon drift, the scripts' tests (`scripts/tests`), shellcheck, ktlint (Spotless), Android lint, every module's unit
 tests and `assembleDevDebug`. It also compiles the end-to-end tests, and downloads what only release builds need, so that `main`'s CI
 caches it for them.
@@ -23,6 +24,38 @@ and needs the same approval.
 `main` has a **PR Checks** ruleset without any bypass: changes reach it only through a pull request, squash is the only merge
 method, `validation` is required, and `main` can be neither force-pushed nor deleted. No approving review is required, and a branch need not be up
 to date. Auto-merge is off, so whoever finishes the PR merges it.
+
+### The same content is checked once
+
+If `check` has already passed on exactly the files a run is about to test, it is skipped, and the gate reports what the earlier run
+found. The gate's log and summary link that run. [`scripts/ci-reuse.py`](../scripts/ci-reuse.py) decides it, in the job `gate-name`, and only for two runs:
+
+| Run | `check` is skipped if | It runs all the same if |
+| --- | --- | --- |
+| A pull request's, above all when `merge on pass` is added | the pull request's newest `check` passed on the same merge with `main` | `main` has moved since |
+| `main`'s, after a merge | the pull request's newest `check` passed on the files `main` now has, as the branch's own or as its merge with `main` | the last Gradle cache that a passing run wrote is over 12 hours old, or a build file (`gradle/`, `*.gradle.kts`) has changed since |
+
+- **The approval is still checked each time.** An earlier pass stands in for `check`, never for `merge on pass`.
+- **Whatever is unclear runs everything:** a failed, cancelled or unfinished newest `check`, a run that was run again, a fork, no answer from
+  GitHub, or a change to the files that decide this (`DECIDING` in the script). If a name in the workflow no longer fits, the run also has a warning.
+- **No change decides about itself:** CI runs the script as `main` had it before the change, and goes only by what GitHub recorded about
+  the earlier run, never by an output or artifact of it.
+- **To have it all tested anyway,** run the whole run again (`gh run rerun <run>`), or start CI by hand (`gh workflow run ci.yml --ref main`).
+- **To turn it off,** delete the step `earlier` from `ci.yml`, and `test_a_change_does_not_decide_whether_it_is_tested`, which expects it. The rest then does nothing.
+
+So let `check` finish before you add `merge on pass`, where there is a choice: the label cancels a `check` that is still running and starts it from the beginning.
+
+**The Gradle cache.** Only runs on `main` write it, and now most of them build nothing. An older cache makes pull requests build again
+what others have changed since. Renewing it more often would cost more than that. By a simulation on the runs of 22 to 26 December 2026,
+a limit of 3 hours in place of 12 takes 13 more minutes a day on `main` and saves pull requests 4. To see that builds still find it:
+
+```bash
+gh cache list --ref refs/heads/main --key gradle-home --limit 3      # when main last wrote it: at most 12 hours before the last merge
+gh run view <run> --log | grep -aE 'actionable tasks|restore-key'    # what a pull request's check took from it
+```
+
+In December 2026, `check` took 135 to 149 of its 320 tasks from the cache for a change to the app and 167 for one to docs or scripts, and
+a median of 7 and of 2 minutes. If the docs and scripts ones often take 7 as well, lower `OLDEST_CACHE` in `scripts/ci-reuse.py`.
 
 ## Labels
 
@@ -109,8 +142,8 @@ Do not watch `main`'s CI afterwards, and do not fix a failure that comes from `m
 
 ## End-to-end tests on GitHub
 
-[`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on pushes to `main` (documentation and `branding/` aside), on pull requests with
-the `run e2e` label, and by hand for any branch. It is not a required check.
+[`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on `main` twice a day and before a release ([below](#the-full-run-on-main)), on pull
+requests with the `run e2e` label, and by hand for any branch. It is not a required check.
 
 Targeted runs go here too, once the branch is pushed; the local emulator is for writing or debugging a test, and for recordings the
 owner asks for:
@@ -123,11 +156,41 @@ gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTes
 no test fails the run. `-f repeat=<n>` runs them n times. Name everything in one run, as a second one on the same branch cancels the first.
 
 Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
-A run by hand begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
+A run by hand or by schedule begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
 to a quarter as many, repeats included, so for most classes. Each runner installs the emulator while it builds the app.
 
 All of them are offline. The test of uBlock Origin's upgrade is not, and runs only by itself, with `-f ublock_upgrade=true`
 ([rules/e2e.md](rules/e2e.md#ublock-origins-upgrade)).
+
+### The full run on `main`
+
+It is the only run that is sure to test everything, as no pull request needs one. So nobody may pass over a red one.
+
+- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 20 minutes, and longer if it has to repeat something.
+  Runs on `main` and on release tags never cancel each other.
+- **Skipped** only if the last full run that ended passed, and since then only files changed that neither the app nor these tests
+  use. [`scripts/commit-runs.py`](../scripts/commit-runs.py) lists those (`OUTSIDE_THE_APP`). A file that nobody has listed, a run that was cancelled or red, or no
+  answer from GitHub means that it runs.
+- **Repeats:** each shard runs every test that failed 10 more times by itself, on a new emulator.
+- **By hand**, for instance after a fix: `gh workflow run e2e.yml --ref main`. Without a `filter`, it counts as a full run.
+
+This prints the last result, and `--json` prints it for a script:
+
+```bash
+python3 scripts/e2e-main.py latest
+```
+
+The same text is in the run's summary, and the same JSON in its artifact `e2e-verdict`, for 90 days.
+
+| `result` | Run | What it means | What to do |
+| --- | --- | --- | --- |
+| `passed` | Green | Every test passed | Nothing |
+| `flake` | Green, with a warning | A test failed, then passed all 10 repeats | Report the flaky test |
+| `failed` | Red | A test failed again. Its error and the merges since the last run that passed are listed | File a task and fix it, starting from those merges |
+| `unclear` | Red | The run broke off, or part of it is missing | Read why. If it lists no test, `gh run rerun <run> --failed`; a test that it lists counts as `failed` |
+
+Never rerun a `failed` run to turn it green: that hides what it found. A rerun lifts nothing until it has passed. `isOverdue` in the JSON means that no scheduled run has begun for 15 hours.
+**While the last full run is red, nothing can be released** ([releases.md](releases.md#the-end-to-end-tests-before-a-release)).
 
 ## Other workflows
 
