@@ -289,6 +289,8 @@ class LinkPreviewTest {
         tap()
         fetch.await("the page has tried") { site.requests.any { it.path.startsWith("/opened-") } }
         assertEquals(1, site.requestsFor("/opened-false").size)
+        // Its title waits for frames, which on a slow device come after the try.
+        fetch.await("the preview has its page") { peekedPage?.title == "Previewed" }
         fetch.staysTrue("it is a preview", 1_000) { peekedPage?.title == "Previewed" && openTabs() == tabs }
     }
 

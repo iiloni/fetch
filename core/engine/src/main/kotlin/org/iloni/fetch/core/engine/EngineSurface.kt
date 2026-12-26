@@ -22,6 +22,10 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  * pull [onPull] answers true to has the gesture to itself, and the page is told no more of it. With
  * [pullsUp], so is the finger dragging the page up while it cannot scroll down ([PagePull.down] is negative).
  *
+ * [keyboard] is how many pixels of its own height the page has given up to the keyboard. The caller makes this as much
+ * shorter, once as the keyboard comes and once as it goes rather than with every frame, since a page is laid out anew
+ * each time. The page then keeps its layout and has the field being typed in above the keyboard.
+ *
  * A session without a native view (a test double) shows an empty box.
  */
 @Composable
@@ -32,9 +36,10 @@ fun EngineSurface(
     onPull: (PagePull) -> Boolean = { false },
     onPullEnd: (released: Boolean) -> Unit = {},
     pullsUp: Boolean = false,
+    keyboard: Int = 0,
 ) {
     when (session) {
-        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, modifier)
+        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, keyboard, modifier)
         else -> Box(modifier.testTag(ENGINE_SURFACE_TAG))
     }
 }
@@ -49,6 +54,7 @@ private fun GeckoEngineSurface(
     onPull: (PagePull) -> Boolean,
     onPullEnd: (Boolean) -> Unit,
     pullsUp: Boolean,
+    keyboard: Int,
     modifier: Modifier = Modifier,
 ) {
     val currentOnPull by rememberUpdatedState(onPull)
@@ -71,6 +77,7 @@ private fun GeckoEngineSurface(
                     isPageAtTop = { session.scroll.value.scrollY <= 0 }
                     onUserInput = session::onUserInput
                     onTouch = session::onTouch
+                    onTap = session::onTap
                     onFrame = session::onSurfaceFrame
                     onSurfaceLost = { session.onSurfaceLost(this) }
                     session.attach(this)
@@ -81,12 +88,14 @@ private fun GeckoEngineSurface(
                 view.pullListener = null
                 view.onUserInput = null
                 view.onTouch = null
+                view.onTap = null
                 view.onFrame = null
                 view.onSurfaceLost = null
                 session.detach(view)
             },
             update = { view ->
                 view.pullsUp = pullsUp
+                view.keyboardHeight = keyboard
                 if (view.useBackend(backend)) session.onSurfaceReplaced()
             },
         )

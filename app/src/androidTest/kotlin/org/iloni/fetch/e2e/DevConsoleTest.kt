@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.ConsoleEntry
@@ -327,7 +327,7 @@ class DevConsoleTest {
         fetch.resizeDisplay(width = 1840, height = 2208, density = 420)
         fetch.await("both are on screen") {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                fetch.container.browser.openInSplit(leftTab, SplitSide.Left)
+                fetch.container.browser.openInSplit(leftTab, SplitSlot.First)
             }
             fetch.container.browser.tabs.value.split != null
         }

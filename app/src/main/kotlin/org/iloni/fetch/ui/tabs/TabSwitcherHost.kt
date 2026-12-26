@@ -59,6 +59,8 @@ data class TabSwitcherCallbacks(
     /** Opens a group's name and color. */
     val onEditGroup: (groupId: String) -> Unit = {},
     val onBookmark: (tabIds: List<String>) -> Unit = {},
+    /** Shows two tabs of one set in split view; null where there is no room for it. */
+    val onSplit: ((first: String, second: String) -> Unit)? = null,
 )
 
 /**
@@ -81,7 +83,7 @@ data class TabSwitcherCallbacks(
  * once and never come back, so closing several asks first. Once really closed, the regular ones are the
  * menu's to reopen, from their state.
  *
- * A [pull] on the page brings the switcher in under the finger, the page in the finger's hold, and hands it
+ * A [pull], up from the bar, brings the switcher in under the finger, the page in the finger's hold, and hands it
  * over as it is let go: on into the switcher once [open], or back to the page.
  *
  * The [selection] is the caller's, who has Back end it ([selectionBack]) before it closes the switcher.
@@ -149,7 +151,7 @@ fun TabSwitcherHost(
             var velocity = if (led) takeOver(transition, pull, target = 1f, motion) else 0f
             pull.finish()
             if (!led) {
-                val id = latestTabs.activeTabId
+                val id = latestTabs.stageTabId
                 // Coming in from the page: the grid lays its cards out first, so the hero knows
                 // where it lands, and its card loads the picture the hero covers the page with.
                 // Meanwhile nothing of the switcher shows.
@@ -161,7 +163,7 @@ fun TabSwitcherHost(
                 if (engaged) {
                     val from = progress.value
                     // Still as on the way in: what the shell passes goes, and comes back behind it.
-                    transition.startFlight(latestTabs.activeTabId, opening = true)
+                    transition.startFlight(latestTabs.stageTabId, opening = true)
                     spec = motion.pane(FetchMotion.FRACTION_THRESHOLD)
                     snapshotFlow { back.progress }.collect { progress.snapTo(from * (1f - BACK_SHARE * it)) }
                 } else {
@@ -180,7 +182,7 @@ fun TabSwitcherHost(
             val opened = newTab.flight?.takeIf { it.fromSwitcher }
             try {
                 if (progress.value == 0f) return@LaunchedEffect
-                transition.startFlight(if (opened != null) null else picked ?: latestTabs.activeTabId, opening = false)
+                transition.startFlight(if (opened != null) null else picked ?: latestTabs.stageTabId, opening = false)
                 val zoom = motion.zoom<Float>(progress.value)
                 opened?.let { launch { it.progress.animateTo(1f, zoom) } }
                 // Turned back before it was all the way out of a finger's hold.
@@ -203,7 +205,7 @@ fun TabSwitcherHost(
                     // It goes back to the tabs as they are now, too.
                     leftWith = null
                     if (latestMotion.reducedMotion) return@collectLatest
-                    val id = latestTabs.activeTabId
+                    val id = latestTabs.stageTabId
                     transition.drift.snapTo(Offset.Zero)
                     transition.awaitHeldCard(id, showsPicture = !pull.canRecord)
                     transition.startFlight(id, opening = true, byFinger = true)
@@ -271,7 +273,7 @@ fun TabSwitcherHost(
 
         // A collapsed group shows its tabs on screen, and goes on showing them when another comes on
         // screen, until it is folded again: picking a tab must not move the cards the hero flies over.
-        val onScreen = listOfNotNull(listed.activeTabId, listed.pairedTab?.id).toSet()
+        val onScreen = listOfNotNull(listed.stageTabId, listed.pairedTab?.id).toSet()
         var keptInSight by remember { mutableStateOf(onScreen) }
         val shownTabs = keptInSight + onScreen
         SideEffect { if (open) keptInSight = shownTabs }
@@ -370,6 +372,17 @@ fun TabSwitcherHost(
                             selection.end()
                         }
                     },
+                    onSplitSelected =
+                        callbacks.onSplit?.let { split ->
+                            { first, second ->
+                                whileOpen {
+                                    haptics.confirm()
+                                    split(first, second)
+                                    commitPendingClose()
+                                    callbacks.onDismiss()
+                                }
+                            }
+                        },
                     onToggleGroup = { id ->
                         whileOpen {
                             haptics.tabSwitch()

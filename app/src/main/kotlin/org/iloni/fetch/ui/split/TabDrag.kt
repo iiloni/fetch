@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitPair
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
@@ -81,13 +81,13 @@ import kotlin.math.roundToInt
 /** What a tab dragged out of the strip does with the browser. */
 internal interface TabDragTarget {
     /** The tab the page on screen is of, and the split view on screen, if any. */
-    val activeTabId: String?
+    val stageTabId: String?
     val split: SplitPair?
 
     /** Opens [tabId] on [side]. False when nothing changed. */
     fun drop(
         tabId: String,
-        side: SplitSide,
+        side: SplitSlot,
     ): Boolean
 
     /** Waits until the dropped tab's page is there to be seen. */
@@ -135,7 +135,7 @@ internal class TabDrag(
         private set
 
     /** The side letting go would open it on. */
-    var armed by mutableStateOf<SplitSide?>(null)
+    var armed by mutableStateOf<SplitSlot?>(null)
         private set
 
     /** From its chip, 0, to the card at the finger, 1; and from there to its pane. */
@@ -252,7 +252,7 @@ internal class TabDrag(
     override fun openBeside(
         tab: TabStripItem,
         onLeft: Boolean,
-    ): Boolean = isEnabled && target.drop(tab.id, if (onLeft) SplitSide.Left else SplitSide.Right)
+    ): Boolean = isEnabled && target.drop(tab.id, if (onLeft) SplitSlot.First else SplitSlot.Second)
 
     /** The panes are on screen: the page no longer leans, it is in its pane. */
     fun onSplitShown() {
@@ -309,7 +309,7 @@ internal class TabDrag(
         isArmed: Boolean,
     ): SplitLean {
         // The page's own tab goes to that side itself, and frees the other one.
-        val isOwn = target.split == null && tabId == target.activeTabId
+        val isOwn = target.split == null && tabId == target.stageTabId
         val amount = if (isArmed) 1f else near.amount / ARMED_AMOUNT * UNARMED_LEAN
         return SplitLean(
             vacates = if (isOwn) near.side.opposite else near.side,

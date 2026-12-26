@@ -1,12 +1,16 @@
 package org.iloni.fetch.ui.peek
 
 import android.os.Looper
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -16,18 +20,24 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -45,6 +55,7 @@ import org.iloni.fetch.ui.bar.REOPEN_PILL_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +81,15 @@ class ParkedPeekScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
     private var window by mutableStateOf(PHONE)
+    private var keyboardSentAway = 0
+    private val softwareKeyboard =
+        object : SoftwareKeyboardController {
+            override fun show() = Unit
+
+            override fun hide() {
+                keyboardSentAway++
+            }
+        }
 
     @After
     fun stopController() {
@@ -89,7 +109,9 @@ class ParkedPeekScreenTest {
         val library = fakeLibrary()
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
-                BrowserScreen(controller, repository, window, shortcuts = shortcuts, library = library)
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides softwareKeyboard) {
+                    BrowserScreen(controller, repository, window, shortcuts = shortcuts, library = library)
+                }
             }
         }
     }
@@ -306,7 +328,7 @@ class ParkedPeekScreenTest {
         peek()
         tap(PEEK_PARK_TAG)
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { controller.closeTab(tabs.activeTabId!!) }
+        compose.runOnUiThread { controller.closeTab(tabs.stageTabId!!) }
         repeat(60) { compose.mainClock.advanceTimeByFrame() }
         val reopen = bounds(REOPEN_PILL_TAG)
         val pill = bounds(PARKED_PILL_TAG)
@@ -324,34 +346,110 @@ class ParkedPeekScreenTest {
         compose.waitForIdle()
     }
 
+    private fun expand() {
+        compose.runOnIdle {
+            val session = controller.session.value as FakeEngineSession
+            for (y in listOf(1_000, 700, 300)) session.scrollTo(y)
+        }
+        compose.waitForIdle()
+    }
+
+    /** On the mini-pill's row, with the same gap to it whatever its address, its place or the window. */
+    private fun assertBesideTheMiniPill(onRight: Boolean = true): Rect {
+        val mini = bounds(BAR_TAG)
+        val pill = bounds(PARKED_PILL_TAG)
+        assertTrue("the bar is collapsed", exists(MINI_PILL_TAG))
+        assertEquals("on its row, $mini $pill", mini.bottom, pill.bottom, 1f)
+        assertEquals("beside it, $mini $pill", 8f, if (onRight) pill.left - mini.right else mini.left - pill.right, 1f)
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("$mini $pill in $screen", minOf(mini.left, pill.left) >= 0f)
+        assertTrue("$mini $pill in $screen", maxOf(mini.right, pill.right) <= screen.right)
+        return mini
+    }
+
     @Test
-    fun overACollapsedBarItIsAnIconAtItsSide() {
+    fun overACollapsedBarItIsAnIconBesideIt() {
         show()
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
         val full = bounds(PARKED_PILL_TAG)
         collapse()
-        val mini = bounds(MINI_PILL_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertEquals("the address stays in the middle", 411f / 2, mini.center.x, 1f)
         val pill = bounds(PARKED_PILL_TAG)
         assertTrue("$pill of $full", pill.width < full.width && pill.width >= 48f)
-        assertEquals("on the mini-pill's row", mini.bottom, pill.bottom, 1f)
-        assertTrue("$mini $pill", mini.right < pill.left)
+        expand()
+        assertEquals("back where it was", full, bounds(PARKED_PILL_TAG))
+        collapse()
         tap(PARKED_PILL_TAG)
         assertNotNull(controller.peek.value)
     }
 
     @Test
-    fun aMiniPillAtTheSideHasItAbove() {
-        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side))
+    @Config(qualifiers = "w300dp-h640dp")
+    fun aNarrowPhoneHasRoomForBothWithALongAddress() {
+        show(WindowGeometry(widthDp = 300f, heightDp = 640f))
+        // Without native graphics a letter is a pixel wide.
+        open("a-long-name.".repeat(20) + "site")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertTrue("$mini of $alone", mini.width < alone.width)
+        assertEquals(alone.center.x, mini.center.x, 1f)
+        swipePill(250f)
+        assertEquals("the row is the address's again", alone, bounds(BAR_TAG))
+    }
+
+    @Test
+    fun aMiniPillAtItsSideMovesInForIt() {
+        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right))
+        open("One")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        val mini = assertBesideTheMiniPill()
+        assertEquals(alone.width, mini.width, 1f)
+        assertTrue("$mini of $alone", mini.right < alone.right)
+        swipePill(-250f)
+        assertEquals(alone, bounds(BAR_TAG))
+    }
+
+    @Test
+    fun aMiniPillAcrossFromItStaysPut() {
+        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
+        open("One")
+        collapse()
+        val alone = bounds(BAR_TAG)
+        peek()
+        tap(PEEK_PARK_TAG)
+        assertEquals(alone, assertBesideTheMiniPill())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedItIsBesideTheMiniPillToo() {
+        show(TABLET)
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
         collapse()
-        val mini = bounds(MINI_PILL_TAG)
-        val pill = bounds(PARKED_PILL_TAG)
-        assertFalse("$mini $pill", mini.overlaps(pill))
-        assertTrue(pill.bottom <= mini.top)
+        assertBesideTheMiniPill()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun unfoldedOnTheLeftItIsLeftOfTheMiniPill() {
+        show(TABLET, BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
+        open("One")
+        peek()
+        tap(PEEK_PARK_TAG)
+        assertEquals(bounds(BAR_TAG).left, bounds(PARKED_PILL_TAG).left, 1f)
+        collapse()
+        assertBesideTheMiniPill(onRight = false)
     }
 
     @Test
@@ -381,13 +479,138 @@ class ParkedPeekScreenTest {
         assertSame(session, controller.peek.value?.session)
     }
 
+    private fun keyboard(height: Int) {
+        compose.runOnUiThread {
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, height)).build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun parkedWithTheKeyboardUpItIsThereOnceThatIsGone() {
+        show()
+        open("One")
+        val session = peek()
+        tap(PEEK_PARK_TAG)
+        val rest = bounds(PARKED_PILL_TAG)
+        tap(PARKED_PILL_TAG)
+        keyboard(300)
+        assertTrue("above the keyboard", bounds(PEEK_PARK_TAG).bottom <= 914f - 300f)
+        keyboardSentAway = 0
+        tap(PEEK_PARK_TAG)
+        assertTrue("the keyboard goes with it", keyboardSentAway > 0)
+        assertFalse(exists(PEEK_WINDOW_TAG))
+        assertFalse("it makes way for the page's keyboard", exists(PARKED_PILL_TAG))
+        keyboard(0)
+        assertEquals(rest, bounds(PARKED_PILL_TAG))
+        tap(PARKED_PILL_TAG)
+        assertSame(session, controller.peek.value?.session)
+    }
+
+    @Test
+    fun aDragTakesTheKeyboardAlongToo() {
+        show()
+        open("One")
+        peek()
+        keyboard(300)
+        keyboardSentAway = 0
+        dragSite(Offset(0f, 200f))
+        assertNotNull(controller.parkedPeek.value)
+        assertTrue(keyboardSentAway > 0)
+    }
+
+    /** One above Two, with the focus in One. */
+    private fun openPair(): Pair<String, String> {
+        open("One")
+        val one = tabs.stageTabId!!
+        open("Two")
+        val two = tabs.stageTabId!!
+        compose.runOnIdle { controller.openPair(one, two) }
+        compose.waitForIdle()
+        return one to two
+    }
+
+    @Test
+    fun overTwoPagesOneAboveTheOtherItIsWhereItAlwaysIs() {
+        show()
+        open("Zero")
+        peek()
+        tap(PEEK_PARK_TAG)
+        val alone = bounds(PARKED_PILL_TAG)
+        val (one, two) = openPair()
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+        assertTrue("over the lower page", alone.top > bounds(SPLIT_SECOND_TAG).top)
+
+        // It comes back over the page with the focus, both staying where they are.
+        compose.runOnIdle { controller.selectTab(two) }
+        compose.waitForIdle()
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+        tap(PARKED_PILL_TAG)
+        assertEquals(two, controller.peek.value?.sourceTabId)
+        assertEquals(SplitPair(one, two), tabs.split)
+        tap(PEEK_PARK_TAG)
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+
+        collapse()
+        assertBesideTheMiniPill()
+    }
+
+    @Test
+    fun broughtBackItCanOpenBelowThePage() {
+        show()
+        open("One")
+        val one = tabs.stageTabId!!
+        val session = peek()
+        tap(PEEK_PARK_TAG)
+        tap(PARKED_PILL_TAG)
+        tap(PEEK_SPLIT_TAG)
+        assertEquals("the focus stays", one, tabs.stageTabId)
+        assertEquals(one, tabs.split?.firstId)
+        assertSame(session, controller.pairedSession.value)
+        assertNull(controller.parkedPeek.value)
+        assertEquals(0, session.reloads)
+    }
+
+    private fun assertEveryControlIsWhole(within: Float) {
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SPLIT_TAG, PEEK_PROMOTE_TAG)) {
+            val button = bounds(tag)
+            assertTrue("$tag $button", button.width >= 48f && button.height >= 48f && button.bottom <= within)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    fun aNarrowPhoneHasRoomForEveryControlAndTheSite() {
+        show(WindowGeometry(widthDp = 320f, heightDp = 700f))
+        open("One")
+        peek()
+        assertEveryControlIsWhole(700f)
+        assertTrue("${bounds(PEEK_HOST_TAG)}", bounds(PEEK_HOST_TAG).width > 0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land")
+    fun onItsSideThePhonesKeyboardLeavesRoomForEveryControl() {
+        show(WindowGeometry(widthDp = 740f, heightDp = 360f))
+        open("One")
+        peek()
+        assertEveryControlIsWhole(360f)
+        keyboard(210)
+        assertEveryControlIsWhole(150f)
+        tap(PEEK_PARK_TAG)
+        assertNotNull(controller.parkedPeek.value)
+    }
+
     @Test
     fun aPrivateOneNeverShowsOutsidePrivateBrowsing() {
         show()
         open("One")
-        val one = tabs.activeTabId!!
+        val one = tabs.stageTabId!!
         open("Secret", isPrivate = true)
-        val secret = tabs.activeTabId!!
+        val secret = tabs.stageTabId!!
         val session = peek()
         tap(PEEK_PARK_TAG)
         compose.onNodeWithTag(PARKED_PILL_TAG).assertIsDisplayed()

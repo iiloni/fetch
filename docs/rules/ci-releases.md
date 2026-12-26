@@ -8,12 +8,21 @@ paths:
 
 # CI, scripts and releases
 
-- **Scripts**: `check` runs shellcheck and the tests in `scripts/tests`. Run a changed script's own tests directly:
-  `python3 -I -m unittest discover -s scripts/tests -p <file>`.
-- **CI**: `ci.yml` runs `./scripts/dev.sh check` and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
+- **Scripts**: `check` runs shellcheck and the tests in `scripts/tests`. `./scripts/dev.sh script-tests` runs those tests alone, and with parts of file names
+  only some, as in `script-tests commit_runs dev_e2e`.
+- **The slow script tests** (`SLOW` in `scripts/script-tests.py`) run in CI only if something they may read has changed. They cannot open what its list `UNREAD`
+  has, so keep tests that read the rest of the repository in quick files. A new script or folder counts as read until it is listed there.
+- **CI**: `ci.yml` runs `./scripts/dev.sh check`, the scripts' tests in a job of their own and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
+- **Which run counts for a commit** is decided in one place, `scripts/commit-runs.py`: for releases, for the full end-to-end runs on `main`, for
+  whether a scheduled one is needed and for CI's reuse of an earlier pass. It goes by the names of jobs (`check`, `script-tests`, `validation`, `full set`) and of two steps in
+  `ci.yml` (`TESTED`, `REUSED`), so rename one there too. A new script or
+  workflow counts as part of the app until it is in its list `OUTSIDE_THE_APP`. Whatever is unclear must run the tests or stop the release.
+- **The same content is checked once** (`scripts/ci-reuse.py`, `docs/ci.md`). A new job in `ci.yml` that tests the content needs the step `Test commit …` and
+  `check`'s condition, and goes in `CONTENT_JOBS` and in the gate's `needs` and `CHECK_RESULTS`. In `gate-name`, nothing may run before the step `earlier`.
 - **SDK packages** are installed in `ci.yml`, `e2e.yml`, `release.yml`, `geckoview-bump.yml`, `darkreader-bump.yml` and `ublock-bump.yml`; move all six with `compileSdk` or the build tools.
   The emulator and its system image are `e2e.py`'s, which installs them on GitHub's runners.
-- **Releases are on.** `tag-release.yml`, `promote-release.yml` and `release.yml`, over `scripts/release.py`, tag, build, verify and publish signed stable and preview APKs. All are gated on
+- **Releases are on.** `tag-release.yml`, `promote-release.yml` and `release.yml`, over `scripts/release.py`, tag, build, verify and publish signed stable and preview APKs. A release waits for CI and
+  for a full end-to-end run, and stops while the last one on `main` is red. All are gated on
   `RELEASES_ENABLED` and the four `ANDROID_KEY*` secrets. Running the tag or promote workflow, or pushing a tag, publishes and needs the owner's
   specific approval.
 - **Asset names and `fetch-release.json`** are a contract that installed apps read: `fetch-<version>-arm64-v8a.apk` and `fetch-<version>-universal.apk`, each with a `.sha256`. `docs/releases.md` fixes them.

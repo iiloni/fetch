@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.CircleShape
@@ -114,6 +114,7 @@ import org.iloni.fetch.ui.bar.recordingInto
 import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.browser.collectState
 import org.iloni.fetch.ui.browser.collectSurfacePainted
+import org.iloni.fetch.ui.browser.rememberKeyboardHeight
 import org.iloni.fetch.ui.browser.rememberPageCover
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
@@ -134,7 +135,7 @@ internal class PeekActions(
     val onKeep: (PeekPlace) -> Unit,
     /** Which of the first two the expand button does. Held, it does the other. */
     val expansion: PreviewExpansion = PreviewExpansion.NewTab,
-    /** Whether there is room for it beside the page: only in the Expanded tier. */
+    /** Whether there is room for it in a split view with the page. */
     val canSplit: Boolean = false,
 )
 
@@ -452,12 +453,14 @@ private fun PeekContent(
             },
     ) {
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val plan =
-            density.floatingWindowPlan(
-                DpSize(maxWidth, maxHeight),
-                clearArea(size),
-                buttonRows = if (actions.canSplit) 2 else 1,
-            )
+        val screenSize = DpSize(maxWidth, maxHeight)
+        val buttonRows = if (actions.canSplit) 2 else 1
+        val controls =
+            density.floatingWindowPlan(screenSize, clearArea(size, WindowInsets.ime.getBottom(density)), buttonRows)
+        // The page is laid out once as the keyboard comes and once as it goes, while the controls ride on it.
+        val room = density.floatingWindowPlan(screenSize, clearArea(size, rememberKeyboardHeight().value), buttonRows)
+        val without = density.floatingWindowPlan(screenSize, clearArea(size, 0), buttonRows)
+        val plan = controls.copy(window = room.window)
         SideEffect {
             window.motion = motion
             window.rest = plan.window
@@ -489,7 +492,18 @@ private fun PeekContent(
                         )
                     },
             ) {
-                PeekPage(peek, page, isDrawn, window, ground, backend, isOpen, park, density)
+                PeekPage(
+                    peek,
+                    page,
+                    isDrawn,
+                    window,
+                    ground,
+                    backend,
+                    isOpen,
+                    keyboard = (without.window.height - plan.window.height).roundToInt(),
+                    onPark = park,
+                    density,
+                )
             }
         }
         if (window.isFilling) {
@@ -538,6 +552,7 @@ private fun PeekPage(
     ground: Color,
     backend: RenderBackend,
     isOpen: Boolean,
+    keyboard: Int,
     onPark: () -> Unit,
     density: Density,
 ) {
@@ -556,6 +571,7 @@ private fun PeekPage(
                 onPull = { at -> isOpen && pull.onPull(at, window.rest.topLeft, density) },
                 onPullEnd = { released -> if (isOpen) pull.onEnd(released, density) },
                 pullsUp = true,
+                keyboard = keyboard,
             )
         }
         // A SurfaceView trails behind a window that moves, so it waits for it to rest.
@@ -693,7 +709,15 @@ private fun PeekControls(
             modifier.then(quiet),
             verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.Bottom),
         ) {
-            PeekSite(peek, page, morph, Modifier.fillMaxWidth())
+            // With the keyboard up there can be too little height for all of it, and the buttons go first.
+            PeekSite(
+                peek,
+                page,
+                morph,
+                Modifier.fillMaxWidth().weight(1f, fill = false).drawWithContent {
+                    if (size.height.roundToInt() >= spacing.touchTarget.roundToPx()) drawContent()
+                },
+            )
             for (row in (leading + trailing).inRows()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     row.forEach { it() }
@@ -944,17 +968,20 @@ private fun rememberPageArea(): (IntSize, Density) -> Rect {
     }
 }
 
-/** What of a screen of [size] nothing of the system covers, nor the keyboard. */
+/** What of a screen of [size] nothing of the system covers, nor a [keyboard] of so many pixels. */
 @Composable
-private fun clearArea(size: Size): Rect {
-    val insets = WindowInsets.safeDrawing.union(WindowInsets.ime)
+private fun clearArea(
+    size: Size,
+    keyboard: Int,
+): Rect {
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     return Rect(
         left = insets.getLeft(density, direction).toFloat(),
         top = insets.getTop(density).toFloat(),
         right = size.width - insets.getRight(density, direction),
-        bottom = size.height - insets.getBottom(density),
+        bottom = size.height - maxOf(insets.getBottom(density), keyboard),
     )
 }
 

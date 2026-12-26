@@ -13,6 +13,9 @@ pages).
 - `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
 - `FetchGeckoView` is the view in it. It reports a finger pulling the page down at its top (`PagePull`), and up at its end where `EngineSurface`
   asks for that (`pullsUp`), and keeps the rest of the gesture from the page for whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
+- **The keyboard.** `EngineSurface(keyboard = …)` tells its page how much of its own height the keyboard has, and whoever shows the page makes the surface that
+  much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
+  scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.
 
 ## Addresses and apps
@@ -29,6 +32,8 @@ pages).
 - A link that asks for a new tab gets a window of the engine's (`EngineEvent.OpenInNewTab.session`, through `onNewSession`), loaded just as its page asked. It comes from a session
   that `setOpensWindows`, as tabs' and a preview's do, while it is on screen. Whoever hears of it makes it a tab's or closes it.
 - One opened empty is held back (`holdEmpty`) until its page sends it to the web (`emptyWindowDecision`), and closes if that takes too long.
+- `EngineEvent.WindowCalled` is GeckoView's `onFocusRequest`, with the page that has just sent the window on, if one has. `EngineEvent.PageTapped` is a finger's
+  tap on the page (`FetchGeckoView.onTap`).
 - `EngineSessionState.isCloseRequested` is a page's `window.close()`. Who heeds it is in [tabs.md](tabs.md).
 
 ## State and painting

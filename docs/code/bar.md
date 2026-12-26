@@ -65,14 +65,16 @@ the user's buttons).
 - A drag the pill has no use for is `Ignored`, but no tap. One on the strip is `Left` to it.
 - **Swipe up** goes to a `SwipeUpFollower` instead while the choice is `SwipeUp.DragToTabs` and there is a page to follow it
   (see [tabs.md](tabs.md)). One that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts. A bar whose
-  swipe up is `DragToTabs` has no hold.
+  swipe up is `DragToTabs` has no hold. As that is the default, `Preferences.swipeUp` (`SettingsRepository`) reads a hold stored without a swipe up,
+  from before it was, as `TabSwitcher`.
 - **Unfolded choices**: `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own. `SwipeUp.ToggleRows` switches the `CompactBarStyle` or
   `ExpandedBarStyle` of the bar it is used on (`SettingsWriter`, shared with Settings).
 - **Swipe down** is `SwipeDown`, the same on every form. `CollapseBar` is `BarCollapse.collapse`, null without a page and on a
   collapsed bar.
-- **Swipe sideways** in Compact has a `PillSwipeFollower` move the pages with the finger ([pages.md](pages.md)), with rubber-band ends. The pill
+- **Swipe sideways**, in Compact and on the Expanded mini-pill, has a `PillSwipeFollower` move the pages with the finger ([pages.md](pages.md)), with rubber-band ends. The pill
   stays put while the tabs' addresses slide through it (`AddressSlide`, off the pages' own strip). It has "Next tab" and
-  "Previous tab" accessibility actions, and the Expanded pill has "Show all tabs".
+  "Previous tab" accessibility actions, and the Expanded pill has "Show all tabs". To and from a split view the pages stay put and
+  `AddressTurn` moves the addresses alone (`PageNeighbor.opensSplit`).
 - **Swipe through the history** has `HistorySwipes` lean the page through system Back's `BackPreview`, with an arrow, `HistorySwipeCue`, from the edge
   it leaves.
 - **Holds and double taps**: the tab count opens a new tab in the mode showing by default. The address, held or
@@ -111,6 +113,8 @@ the highlights. The engine's side is `PageFinder`.
 - `BarCollapse` follows `ScrollCollapse` on every frame. Its only snapshot state is whether the bar is collapsed.
 - `ScrollCollapsePolicy.of` turns Expand only on tap into a policy whose upward scrolls never expand the bar, except under `Hide`.
 - `ScrollCollapse.byHand` tells a bar swiped away from one collapsed by scrolling: a page put at its place late (`placedAt`) leaves it be.
+- `BarCollapse.keep` holds the Expanded mini-pill small through a sideways swipe: new pages and their requests for the bar don't bring it back until
+  `BrowserScreen` calls `settled`, once the page has loaded. Compact expands instead.
 - `Modifier.recallsBar` (`ui/browser/BarRecall.kt`), on the page while the bar is hidden, brings it back by a drag down at the page's
   top, where no scroll may ever be reported.
 - The bar expands without a haptic. `movedTo` leaves it as it is when the focus moves between split view's panes.
@@ -126,8 +130,8 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The parked preview
 
-- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, and `ReopenPill` leaves it room. `parkedLift` says how high it stands over each state
-  of the bar, and `ParkedPlace` whether it is the icon alone.
+- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
+  it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), which leaves it `miniPillRoom`.
 - It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
 - `ParkedChrome.hold` and `moreActions` are for what else it may do one day.
 - The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.

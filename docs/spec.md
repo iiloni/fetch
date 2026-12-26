@@ -265,14 +265,19 @@ editing pill, as wide as it is:
 
 What a gesture on the bar does can be changed in Settings › Toolbar. This is how they start:
 
-- **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier (the
-  Expanded tier has its tab strip) **(default)**. The pill stays put: the page's address slides
+- **Swipe left or right on the pill** moves to the adjacent tab, in the Compact tier and on the small bar of the
+  Expanded tier (whose full bar has the tab strip) **(default)**. The pill stays put: the page's address slides
   out of it and the next tab's slides in from the side that tab comes from. The pages slide side by side under the finger,
   as in a phone's app switcher: the open one live, the next one as its last picture until it has
   drawn, both a touch smaller with rounded corners while they move. A drag that stops short springs back, and past the last tab the page only stretches.
   With reduced motion the pages stay put and the new one replaces the old **(default)**.
-- **Swipe up on the pill** opens the tab switcher, as does a swipe up anywhere on the
-  Expanded tier's tab strip.
+  - A phone's small bar is the full one again after the swipe. The Expanded tier's stays small, while the new page loads too, so
+    the next swipe can follow; a tap or scrolling up brings it back as ever **(default)**.
+  - In split view it goes from the focused pane's tab, in the strip's order, and does what picking that tab in the strip does: the one in the other
+    pane gets the focus where it is, any other shows alone, and going back to either of the two brings the pair
+    back. Only the addresses slide then, not the pages **(default)**.
+- **Swipe up on the pill** takes the page into the tab switcher under the finger, as does a swipe up anywhere on the
+  Expanded tier's tab strip. A flick opens it at once (see *Choices*).
 - **Hold the tab count** for a new tab in the mode showing.
 - **Hold a tab in the Expanded tier's strip and drag it out** to put it beside the open page (see
   *Split view*).
@@ -280,7 +285,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
-  finger lifts. Pulling back up drops it. The pull can show all tabs instead, or do nothing (see *Choices*).
+  finger lifts. Pulling back up drops it. The pull can also do nothing (see *Choices*).
 - **System back** goes back in the tab's history, then returns to the page a preview replaced, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
@@ -293,29 +298,34 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 
 #### Choices
 
-- **Swipe sideways**: `Switch tabs` **(default)**, `Back and forward` or `Off`. In a left-to-right layout a swipe to the right
+- **Swipe sideways**, one choice for the phone's bar and the unfolded small one: `Switch tabs` **(default)**, `Back and forward` or `Off`. In a left-to-right layout a swipe to the right
   goes back, and to the left forward, the other way around in a right-to-left one. Back takes the steps the
   floating Back does. No page slides in, as there is no picture of the one to come: the open page
   leans away with the finger as for system Back, and an arrow on a glass disc comes in from the edge it leaves,
   in the accent once letting go commits. Where there is nowhere to go the page only gives a little, without an
   arrow. With reduced motion the page stays put and the arrow fades in in place **(default)**.
-- **Swipe up**, on the pill and the tab strip alike: `Show all tabs` **(default)**, `Drag to all tabs`, `New tab` in the
+- **Swipe up**, on the pill and the tab strip alike: `Drag to all tabs` **(default)**, `Show all tabs`, `New tab` in the
   mode showing, `Edit address`, `Toggle two rows` or `Off`. **Toggle two rows** switches the layout of the bar it is used on, the phone's or the
   unfolded one, as *Layout* in Customize toolbar does; a foldable's other bar keeps its own. On a phone on its side, whose bar has
-  one row whatever the layout, it does nothing **(default)**. With **Drag to all tabs** the page goes into the tab switcher in the finger's hold, as when it is
-  pulled down (see *Pull down the page*):
+  one row whatever the layout, it does nothing **(default)**. With **Drag to all tabs** the page goes into the tab switcher in the finger's
+  hold:
   - From where the swipe turns up, on any form of the bar, the page shrinks and the end of it that the finger has stays
-    under it, up and sideways. The bar stays where it is and turns into the switcher's dock from there. A swipe that went
+    under it, up and sideways. The other tabs' cards come in around it. They go by how far the drag has come, never by where
+    the finger is, and stand still well before the page is in **(default)**.
+  - The bar stays where it is and turns into the switcher's dock from there. A swipe that went
     sideways first still changes tab, goes through the history or scrolls the strip, whatever it does after **(default)**.
   - Letting go past 96 dp, marked by a haptic, or with a flick, opens the switcher; short of that, on the way back down, with
-    a second finger or with Back, the page returns **(default)**.
+    a second finger or with Back, the page returns **(default)**. Either way it goes on from where the finger left it, at the
+    finger's speed **(default)**. A fold, another page or leaving the app meanwhile puts the page back at once.
   - The new tab page follows as a web page does. Where no page can, with reduced motion or with text selected in the page, it
-    is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
+    is a plain `Show all tabs`. In split view, where no page fills the screen, the switcher grows from the pill under the finger
+    instead. Swipes from Android's own strip at the bottom edge stay Android's.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
   creeps on a little (24 dp in that half) still rests. While it is off, resting makes no difference. It is off, and muted in
-  Settings with its choice kept, on a bar whose swipe up is `Drag to all tabs`, which it does not offer itself.
+  Settings with its choice kept, on a bar whose swipe up is `Drag to all tabs`, which it does not offer itself. Whoever chose a
+  hold before that was the default, and no swipe up, keeps `Show all tabs` and so the hold **(default)**.
 - **Swipe down**, on the pill and the tab strip alike, and anywhere on a card of two rows, on its buttons too: `Off`
   **(default)** or `Collapse bar`, which gets the bar out of the way at once as scrolling down does (see *Scroll collapse*), wherever the
   page is. It commits past 32 dp, marked by a haptic, or with a flick. A foldable has one choice for both its bars. On a new tab
@@ -337,21 +347,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
   stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
-- **Pull down the page**: `Refresh` **(default)**, `Drag to all tabs` or `Off`. With **Drag to all tabs** the page itself goes into
-  the tab switcher in the finger's hold:
-  - It shrinks as it is pulled down, and the point the finger took stays under it, down and sideways, while the
-    other tabs' cards come in around it and the pill turns into the switcher's dock.
-  - Letting go past 132 dp, marked by a haptic, or with a flick, lands it in its card. Short of that, on the way back up, or
-    called off by a second finger, it goes back to where it was. Either way it goes on from where the finger left it, at
-    the finger's speed **(default)**.
-  - A flick counts only once the page has been still for half a second, so the last of a few swipes to the top of a
-    long page never opens the switcher **(default)**.
-  - The page has no part in the gesture once it is pulled: it neither scrolls as the finger goes back up nor takes a
-    finger at rest for a hold. A page that handles the drag itself, or can still scroll up, is not pulled, as for Refresh.
-  - It waits while the bar is hidden (the page's keyboard, fullscreen) or being edited, a search in the page is open or text is
-    selected **(default)**. A fold, another page or leaving the app meanwhile puts the page back at once.
-  - In split view, where no page fills the screen, the switcher grows from the pill under the finger instead. With reduced motion
-    nothing follows the finger: the haptic says when letting go opens the switcher.
+- **Pull down the page**: `Refresh` **(default)** or `Off`. The tab switcher, once a choice here, is the swipe up's; whoever had
+  chosen it has Refresh **(default)**.
 - An address copied in a private tab is marked sensitive, so Android's preview and keyboards leave it out.
 - A drag along the pill whose gesture is off does nothing, rather than counting as a tap on what is under it.
 - Assistive technology is offered what each gesture does as an action, and nothing for one that is off.
@@ -360,7 +357,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 
 Holding a link in a page opens a thick-glass menu at the finger, under the link's own address:
 **Peek preview**, **Open in new tab** (behind the page, with a note that says so), **Open in split
-view** (Expanded tier), **Copy link** and **Share link**. A link that is no web page (`mailto:`) can
+view** (wherever two pages fit), **Copy link** and **Share link**. A link that is no web page (`mailto:`) can
 only be copied or shared **(default)**.
 
 A **peek preview** shows where a link leads without leaving the page:
@@ -369,15 +366,15 @@ A **peek preview** shows where a link leads without leaving the page:
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
 - Its controls stand outside it, where a thumb is: close, park, the site's host with its security state, split
-  view (Expanded tier) and expand. They are a row under the window, or a column beside it on a phone held
-  sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
+  view (wherever two pages fit) and expand. They are a row under the window, or a column beside it on a phone held
+  sideways, which leaves the site out where the keyboard takes its room, and the browser's own bar makes way for them. A line along the window's top shows it loading.
 - The page in it is live: it scrolls, and every link in it opens in it, those for a new tab too **(default)**.
 - **A page that opens a window of its own**, as for signing in, needs to stay for it to report back to. So the preview becomes a new
   tab, just as if expanded, and the window opens from there **(default)**. That is so whatever expanding is set to do: the page
   the preview was over stays, one Back further. Only a tap on the page does it, never the page alone.
 - **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
   loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
-  view** (Expanded tier) keeps the page beside the one it came from: the window makes way for it, and the bar stays with the page
+  view** keeps the page beside or below the one it came from: the window makes way for it, and the bar stays with the page
   the link was in.
 - Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
   does the other one, and the button and its hold are named after what each does.
@@ -410,10 +407,12 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **Where it is**: across from Back and Forward on the same row, at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
-- **Over a collapsed bar** it stays, as the icon alone, at the end of the mini-pill's row. Where the two could meet, on a narrow phone or with
-  the mini-pill on that side, it is above that, and where the bar hides, in its place **(default)**.
+- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap, on
+  the side it has over the full bar. The mini-pill makes room: in the middle it stays there, with less of a long address on a
+  narrow phone, and at that side it moves in. Where the bar hides, the icon is in its place **(default)**.
 - **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
   do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
+  Parking a preview while typing in it closes the keyboard, so the pill is there at once.
 - **One is parked at a time**, for regular and for private browsing each. Opening another preview hides the pill for as long as that is open,
   and only parking that one replaces it: with links previewed when tapped, a tap in the page would otherwise lose what was put aside **(default)**.
 - **A private preview** is only ever shown in private browsing, and closes with the last private tab.
@@ -450,6 +449,11 @@ searches for, and links other apps send, are the user's own.
   window a page opens can answer the page, as sign-ins use.
 - **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
   back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A window that is used again** comes to the front, as when the user taps "Sign in" a second time and the site sends its open window to another address or
+  asks for it to be shown. Only the page that opened it can do that, while the user is looking at that page with nothing over it, and right after their tap
+  there. When in doubt nothing moves **(default)**, as when a page only asks for another
+  site's window to be shown: that can't be told from the window asking for itself. A page never pulls the user away from another tab, the address they are typing, the switcher or a
+  preview. In split view the window comes up in the pane it is in. A window cannot bring up its page, but closing itself returns there.
 - **A preview that replaces such a window** is the user's own page. Back returns to the window, or, if it was done meanwhile,
   to the page that opened it.
 - **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
@@ -527,8 +531,8 @@ A swiped card fades out from where it was let go. A card keeps its page's pictur
 it, and until a newer one is there; only a tab without a picture shows its site's icon and host instead. A picture
 that is still being read, as after Android ended the app, leaves its place plain for that moment **(default)**, and so does a site's icon that Fetch let go of to free memory.
 Private tabs are a separate set in the same switcher, visually distinct. In the Expanded tier
-the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Pulling down a page
-or dragging it up from the bar can open it too, the page under the finger all the way (see *Gestures*).
+the tab strip slides off the bottom edge as the switcher opens and back up as it closes. Dragging a page
+up from the bar opens it with the page under the finger all the way (see *Gestures*).
 
 **Back and Forward** fly out past their screen edge as the switcher opens and back in as it closes, in step with it:
 under a finger that has the page or a Back gesture, and turning back with it midway **(default)**. A plain swipe up sends them off
@@ -543,8 +547,10 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
   ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
-  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet) and Close. Back ends
-  the selection before it closes the switcher.
+  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet), Split view and Close. **Split view** takes
+  exactly two tabs, in the order they were chosen or, for those of one drag, in the tabs' order. It is dimmed otherwise, and where two pages do
+  not fit **(default)**. The switcher closes into the two panes, which take the place of the pair the set had; no tab moves and groups stay
+  as they are. Back ends the selection before it closes the switcher.
 - **Tab groups** gather tabs of one set under a color and, if wanted, a name
   ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
   name on a colored tag and its tabs' cards on it. It takes the grid's whole width, on
@@ -693,7 +699,7 @@ from Jetpack WindowManager's `FoldingFeature`
 - **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
   of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
-- **Split view** puts two tabs side by side (below).
+- **Split view** puts two tabs side by side (below), and on a phone one above the other.
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
@@ -710,9 +716,17 @@ from Jetpack WindowManager's `FoldingFeature`
 
 ### Split view
 
-In the Expanded tier two tabs of the same set can be on screen side by side, both live:
+Two tabs of the same set can be on screen together, both live, on every screen:
 
-- **Drag a tab out of the strip.** Held, a tab lifts out with a haptic as a glass card with its
+- **Side by side or one above the other.** In the Expanded tier and on a phone on its side they are left and right, on a
+  phone held upright one is above the other. The two have a first and a second place: left is upper, and right is lower.
+- **Folding, unfolding or turning the device keeps them**, and reloads neither: they only change from one arrangement to the
+  other, and keep their shares as far as the least sizes allow **(default)**. A window with no room for two, such as half of a phone in Android's own
+  split screen, shows the page with the focus alone, and the other is back beside it once there is room.
+- **Ways in, on every screen**: a held link's menu, a link preview's controls, and two selected tabs in the tab switcher.
+  A link or a preview opens second and leaves the focus with the page it came from. Of two selected tabs, the one chosen first
+  comes first and has the focus.
+- **Drag a tab out of the strip**, in the Expanded tier. Held, a tab lifts out with a haptic as a glass card with its
   icon, title and picture, and follows the finger. As it nears the left or right side, the page on
   screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
   the finger is on shows where the tab will land. Let go there and the card grows into its pane, passing under the
@@ -731,16 +745,22 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
   controls back. Picking a third tab shows it alone; going back to either of the two brings the
   split view back **(default)**.
 - **The divider** is a slim handle between the panes, clear of both. Dragging it resizes them, with a light hold at
-  the middle. No pane stays narrower than 280 dp; one pushed well past that leaves the split view,
-  its tab still open **(default)**. Tapped, it grows into an upright glass pill with two icons, **Swap
-  sides** and **Exit split view**; holding one shows its name.
+  the middle. No pane stays narrower than 280 dp, or 240 dp on a phone on its side, nor shows less than 180 dp of its height one
+  above the other; one pushed well past that leaves the split view, its tab still open **(default)**. Tapped, it grows into a glass
+  pill along the divider with two icons, **Swap sides** (**Swap panes** one above the other) and **Exit split view**; holding one
+  shows its name.
+- **One above the other**, the bar stays at the bottom and the lower page runs on under it, as a single page does. Even panes show
+  the same height of each page above the bar. Neither is scaled or blurred as the divider moves: a page is cut off at its foot and laid
+  out once, when the divider is let go.
+- **The keyboard**: side by side, both pages end above it. One above the other, a field in the lower page has that pane
+  rise over the upper one until both show half of what is above the keyboard, or 200 dp of the lower one. The upper page is only
+  covered meanwhile, and the divider is away. For a field in the upper page nothing moves **(default)**.
+- **A swipe on the pill** to or from a split view changes the tab, and only the addresses slide, not the pages (see *Gestures*).
 - **Closing either tab** leaves the other on the whole screen.
-- **Folding ends it without a reload**: in the Compact tier the focused tab has the screen, and the
-  other stays open in its set. Unfolding does not bring the split view back **(default)**.
 - **Regular and private tabs never share it**, each set has its own, and it is not saved: after a
   restart the tabs are back, each alone **(default)**.
 - **Without dragging**: the strip's tabs have "Open in split view" on the left and right as
-  accessibility actions, and the divider can be moved as a slider.
+  accessibility actions, and the divider can be moved as a slider and has its pill's actions.
 - With reduced motion the panes change place at once and nothing blurs; without live blur the pages
   fade toward Fetch's background instead.
 
@@ -879,8 +899,9 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
 - **Gestures**: what a sideways swipe, a swipe up, one that is held, a swipe down, holding the tab count, the menu button or the small bar, holding or
-  double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is left out on a
-  device without the phone's bar. Holding the tab count is muted while no bar of the device has one, and holding the
+  double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is for the
+  small bar alone on a device without the phone's bar, and muted there while Scroll collapse is `Hide`; a foldable's row says that it is
+  only for the small bar while unfolded. Holding the tab count is muted while no bar of the device has one, and holding the
   small bar while Scroll collapse is `Hide`. A foldable has **Unfolded gestures** below them, for the two swipes up.
 - **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.

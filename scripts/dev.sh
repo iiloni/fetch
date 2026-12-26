@@ -30,8 +30,12 @@ require_toolchain() {
 }
 
 # At most this many Fetch runs hold a slot at once by default, whatever the host's slot count:
-# one can take 7 GB with its Gradle and Kotlin daemons.
+# one can take 9 GB with its Gradle and Kotlin daemons.
 fetch_limit=2
+# `light` for a run that needs less memory than the others (scripts/build-memory.py): a debug APK, or the
+# tests of at most this many classes. Its slot's note says so, for the runs that count it.
+run_size=heavy
+light_classes=5
 
 # Claims the first free slot of a pool on descriptor 9, waiting for one if need be. Waiters
 # queue on the pool's gate lock, so the earliest takes the next free slot. Pool "" is the
@@ -90,7 +94,7 @@ claim_slot_with_memory() {
     while :; do
         begun=$SECONDS
         # Should this run be killed here, let it not keep the locks already taken.
-        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK='' \
+        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK='' FETCH_RUN_SIZE=$run_size \
             python3 -I "$repo_root/scripts/build-memory.py" wait "$waited" "$@" 5>&- 6>&- 8>&- || return
         # Time in the queue does not count, but each time around does, or it could go on forever.
         waited=$((waited + SECONDS - begun + 10))
@@ -98,7 +102,7 @@ claim_slot_with_memory() {
         exec 3>>"$turn_dir/fetch-memory.lock"
         flock 3 5>&- 6>&- 8>&- 9>&-
         status=0
-        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK=$slot_lock \
+        FETCH_TURN_DIR=$turn_dir FETCH_SLOT_LOCK=$slot_lock FETCH_RUN_SIZE=$run_size \
             python3 -I "$repo_root/scripts/build-memory.py" check "$@" 5>&- 6>&- 8>&- 9>&- || status=$?
         # The slot first, or the next run would count this one as building.
         ((status == 0)) || exec 9>&-
@@ -185,6 +189,8 @@ wait_for_turn() {
     fi
     claim_slot_with_memory "$slots" "$@" || return
     lock_build
+    # Not before it builds: until then a build in progress here is another one, of any size (`android`).
+    [[ $run_size != light ]] || echo "$1 (light) in $repo_root since $(date +%H:%M)" >"$slot_lock"
 }
 
 # Waits on descriptor 4 for a build in progress in this checkout: two would write the same
@@ -207,10 +213,6 @@ capitalize() {
 static_checks() {
     python3 -I "$repo_root/branding/validation/validate.py"
     python3 -I "$repo_root/scripts/generate-launcher-icons.py" --check
-    # The scripts' own tests, including `android` and `e2e` against a fake Gradle and adb. File by
-    # file and side by side, as they mostly wait for the processes they start.
-    (cd "$repo_root/scripts/tests" && printf '%s\0' test_*.py) |
-        xargs -0 -P 4 -I{} python3 -I -m unittest discover -q -s "$repo_root/scripts/tests" -p {}
     if command -v shellcheck >/dev/null; then
         shellcheck "$repo_root"/scripts/*.sh
     else
@@ -589,11 +591,19 @@ e2e() {
 }
 
 # --- test ----------------------------------------------------------------------------------
-# Sets test_args to Gradle's arguments for `test`. What comes before the first option or Gradle path
+# Whether a run's further arguments add no task or test to what dev.sh names, and no memory.
+adds_nothing() {
+    local argument
+    for argument; do
+        [[ $argument == -* && $argument != --tests* && $argument != *jvmargs* ]] || return 1
+    done
+}
+
+# Sets test_args to Gradle's arguments for `test`, and run_size. What comes before the first option or Gradle path
 # names modules (app, core/data) and test classes (TabGroupsTest, or a part of the name, with or
 # without .method), whose modules are found by their sources. Nothing named means every module.
 select_tests() {
-    local name class module modules=() names=()
+    local name class module files=() modules=() names=() found=0
     # The classes to run by module, a line each as a method's name may have spaces, and the modules
     # that run whole.
     local -A classes=() whole=()
@@ -612,13 +622,18 @@ select_tests() {
             echo "'$name' is no module and no test class. Name a class without its package." >&2
             return 2
         fi
-        mapfile -t modules < <(cd "$repo_root" &&
+        mapfile -t files < <(cd "$repo_root" &&
             grep -rlE --include='*.kt' "\bclass +\w*$class" app/src/test core/*/src/test |
-            xargs -r -d '\n' grep -l '@Test' | sed 's|/src/test/.*||' | sort -u)
-        if ((${#modules[@]} == 0)); then
+            xargs -r -d '\n' grep -l '@Test')
+        if ((${#files[@]} == 0)); then
             echo "No test class has '$class' in its name, and it is no module." >&2
             return 2
         fi
+        mapfile -t modules < <(printf '%s\n' "${files[@]}" | sed 's|/src/test/.*||' | sort -u)
+        # Gradle also takes the tests that have the name in their package or their own name.
+        mapfile -t files < <(cd "$repo_root" &&
+            grep -rlE --include='*.kt' "^package .*$class|\bclass +\w*$class|\bfun .*$class" "${modules[@]/%//src/test}")
+        found=$((found + ${#files[@]}))
         for module in "${modules[@]}"; do
             classes[$module]+="$name"$'\n'
         done
@@ -639,6 +654,9 @@ select_tests() {
         done
     done
     test_args+=("$@")
+    if ((found > 0 && found <= light_classes && ${#whole[@]} == 0)) && adds_nothing "$@"; then
+        run_size=light
+    fi
 }
 
 command=${1:-help}
@@ -646,11 +664,21 @@ command=${1:-help}
 
 case "$command" in
     check)
+        # On GitHub, the scripts' tests have a job of their own beside this one (ci.yml).
+        script_tests=true
+        if [[ ${1:-} == --without-script-tests ]]; then
+            script_tests=false
+            shift
+        fi
         require_toolchain
         wait_for_turn check "$@"
         static_checks
+        ! $script_tests || python3 -I "$repo_root/scripts/script-tests.py" run
         gradle spotlessCheck lintDevDebug testDevDebugUnitTest testDebugUnitTest assembleDevDebug \
             compileDevDebugAndroidTestKotlin :linkapps:assembleDebug downloadPublishedDependencies "$@"
+        ;;
+    script-tests)
+        python3 -I "$repo_root/scripts/script-tests.py" run "$@"
         ;;
     test)
         select_tests "$@"
@@ -678,6 +706,9 @@ case "$command" in
             exit 2
             ;;
         esac
+        if [[ $build_type == debug ]] && adds_nothing "$@"; then
+            run_size=light
+        fi
         require_toolchain
         wait_for_turn build "$@"
         gradle "assemble$(capitalize "$channel")$(capitalize "$build_type")" "$@"
@@ -711,7 +742,14 @@ Usage: ./scripts/dev.sh <command>
                        Android lint, every module's unit tests and the devDebug APK. Also
                        downloads what only release builds need. GitHub runs it for every push
                        to a pull request, and must pass it there. Run it here only for a
-                       failure that targeted tests do not reproduce
+                       failure that targeted tests do not reproduce. There, with
+                       --without-script-tests as the first option, the script tests have a job
+                       of their own
+  script-tests [quick | slow | name]...
+                       The scripts' own tests (scripts/tests): all of them, or only the test files
+                       with one of these in their name (script-tests commit_runs dev_e2e). slow
+                       has those that take nearly all the time, and quick the others. Needs no
+                       build and never queues
   test [module | class]... [gradle args]
                        Unit tests of every module, or only of the ones named: modules (app,
                        core/data) and test classes, by a part of their name and in whatever
@@ -736,7 +774,7 @@ Usage: ./scripts/dev.sh <command>
                        --target (or ANDROID_SERIAL) picks another: a serial, or an unambiguous
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
-  e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]
+  e2e [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]
                        End-to-end tests (app/src/androidTest): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. Run them here to write or debug a test or for
@@ -745,7 +783,9 @@ Usage: ./scripts/dev.sh <command>
                        with the run e2e label. filter runs only the tests whose Class#name
                        contains it, or any of several names separated by commas, each of which
                        must match a test. --repeat runs them n times over, and --shard 2/4 only the
-                       second quarter of all that, as GitHub's runners share the full set. --keep
+                       second quarter of all that, as GitHub's runners share the full set.
+                       --repeat-failed runs each test that failed n times more on a new emulator, and
+                       passes if it then passes every time, as the full runs on main do. --keep
                        leaves the emulator up for the next run while you write tests, and e2e
                        --stop stops it. While another checkout waits for an emulator, that ends
                        it once it has been unused for 5 minutes, or after a run once the other
@@ -768,10 +808,10 @@ never queues; it waits only for a build in progress in this checkout. e2e gives 
 it has built, and only then waits its turn for the emulator and for any other one to stop. It
 tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
 nobody queues, its emulator is installed and boots while the app builds.
-Before they join the queue they wait, for up to an hour, until there is memory for a build: 11 GB,
-or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
-available. An emulator waits for 9 GB of its own, or that half. FETCH_BUILD_MEMORY_MB sets another
-amount for builds, and 0 turns both off.
+Before they join the queue they wait, for up to an hour, until there is memory for a build: 9 GB for
+a debug APK or the tests of up to 5 classes, 10 GB for anything else, or half of a smaller machine's.
+An idle Gradle daemon they can take over counts as available. An emulator waits for 9 GB of its own,
+or that half. FETCH_BUILD_MEMORY_MB sets another amount for builds, and 0 turns both off.
 The pool has one slot, or a quarter of the logical CPUs up to four on hosts with at least
 12 logical CPUs and 24 GiB RAM. At most two Fetch runs hold a slot at once; a third waits
 outside the shared queue, so the companion repos can use the other slots. Set DEV_TEST_SLOTS

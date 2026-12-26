@@ -2,6 +2,7 @@ package org.iloni.fetch.ui.bar
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -20,8 +21,31 @@ class BarCollapse(
     var collapsed: Boolean by mutableStateOf(false)
         private set
 
+    /**
+     * Counts the times the collapsed bar was told to stay ([keep]); 0 while it is not staying for a page on its
+     * way. Whoever brings the page ends that with [settled].
+     */
+    var kept: Int by mutableIntStateOf(0)
+        private set
+
+    /**
+     * A swipe on the collapsed bar is about to bring another page: the bar stays as it is until that is
+     * [settled], though new pages and what they ask for otherwise bring it back. Scrolling and taps still do.
+     */
+    fun keep() {
+        if (!collapsed) return
+        // From then on it is one the user put away: the page may still be put where it was left.
+        apply(machine.collapsedByHand())
+        kept++
+    }
+
+    /** The page that the bar was [kept] for is there. */
+    fun settled() {
+        kept = 0
+    }
+
     /** A new page or tab: shown, counting from [scrollY]. */
-    fun reset(scrollY: Int) = apply(ScrollCollapse(scrollY = scrollY))
+    fun reset(scrollY: Int) = apply(if (kept > 0) machine.keptAt(scrollY) else ScrollCollapse(scrollY = scrollY))
 
     fun scrolledTo(
         scrollY: Int,
@@ -32,20 +56,26 @@ class BarCollapse(
     fun movedTo(
         scrollY: Int,
         policy: ScrollCollapsePolicy,
-    ) = apply(machine.movedTo(scrollY, policy))
+    ) = apply(if (kept > 0) machine.keptAt(scrollY) else machine.movedTo(scrollY, policy))
 
     /** The page was put at [scrollY], a new one or not: see [ScrollCollapse.placedAt]. */
-    fun placedAt(scrollY: Int) = apply(machine.placedAt(scrollY))
+    fun placedAt(scrollY: Int) = apply(if (kept > 0) machine.keptAt(scrollY) else machine.placedAt(scrollY))
 
     /** The user put the bar away, without scrolling. */
     fun collapse() = apply(machine.collapsedByHand())
 
-    /** Shown again by a tap, a new page or the page's request; the scroll position is kept. */
+    /** Shown again by a tap or a new page; the scroll position is kept. */
     fun expand() = apply(machine.expanded())
+
+    /** The page asks for the bar, which one only just coming in does not get. */
+    fun requested() {
+        if (kept == 0) expand()
+    }
 
     private fun apply(next: ScrollCollapse) {
         machine = next
         // Structural equality: an unchanged value invalidates nothing.
         collapsed = next.collapsed
+        if (!collapsed) kept = 0
     }
 }

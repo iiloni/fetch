@@ -30,13 +30,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +77,7 @@ import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.peek.PeekDock
 import org.iloni.fetch.ui.window.FloatingWindow
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** The preview put aside over the bar; without a [peek] there is none. */
@@ -104,12 +106,17 @@ class ParkedChrome(
 internal data class ParkedPlace(
     /** At the right of what holds it, or the left. */
     val onRight: Boolean,
-    /** Over a collapsed bar: the site's icon alone, as low as the mini-pill. */
+    /** Over a collapsed bar: the site's icon alone, as high as the mini-pill. */
     val isMini: Boolean,
     /** With the icon alone, at the usual height. */
     val iconOnly: Boolean,
     val maxWidth: Dp,
-)
+    /** How far it is on its way to the mini-pill's side, where its glass keeps to that rather than to the end of the row. */
+    val beside: State<Float>,
+) {
+    /** Where the glass is in what can be touched, which is larger over a collapsed bar: 0 at its left to 1 at its right. */
+    fun glassAt(): Float = if (onRight) 1f - beside.value else beside.value
+}
 
 /**
  * [ParkedChrome] on a glass pill over the bar, across from Back and Forward (spec: Links and peek previews): the icon
@@ -180,7 +187,7 @@ internal fun ParkedPill(
             // Where it rests, before anything moves it. The glass is smaller than what can be touched over a collapsed bar.
             .onGloballyPositioned {
                 placed.touchable = it.boundsInRoot()
-                dock?.bounds = placed.glass(place.onRight)
+                dock?.bounds = placed.glass(place.glassAt())
             }.graphicsLayer {
                 val docking = dock?.share != null
                 val gone = if (docking) 0f else away.value
@@ -234,7 +241,12 @@ internal fun ParkedPill(
                 },
             ).height(spacing.touchTarget)
             .widthIn(min = spacing.touchTarget),
-        contentAlignment = if (place.onRight) AbsoluteAlignment.BottomRight else AbsoluteAlignment.BottomLeft,
+        contentAlignment =
+            remember(place) {
+                Alignment { size, space, _ ->
+                    IntOffset(((space.width - size.width) * place.glassAt()).roundToInt(), space.height - size.height)
+                }
+            },
     ) {
         Box(
             Modifier
@@ -245,7 +257,7 @@ internal fun ParkedPill(
                 }.onSizeChanged {
                     placed.size = it
                     // Once it has a place: before that, its holder is about to say so.
-                    if (placed.touchable != Rect.Zero) dock?.bounds = placed.glass(place.onRight)
+                    if (placed.touchable != Rect.Zero) dock?.bounds = placed.glass(place.glassAt())
                 }.fetchGlass(FetchTheme.glass, shape)
                 .clip(shape)
                 .indication(press, pressIndication),
@@ -292,14 +304,14 @@ internal fun ParkedPill(
     }
 }
 
-/** Where the pill's glass is, at the foot of what can be touched and at its outer end. Only used while laying out. */
+/** Where the pill's glass is, at the foot of what can be touched. Only used while laying out. */
 private class GlassPlace {
     var touchable = Rect.Zero
     var size = IntSize.Zero
 
-    fun glass(onRight: Boolean): Rect {
+    fun glass(at: Float): Rect {
         if (size == IntSize.Zero) return Rect.Zero
-        val left = if (onRight) touchable.right - size.width else touchable.left
+        val left = touchable.left + (touchable.width - size.width) * at
         return Rect(left, touchable.bottom - size.height, left + size.width, touchable.bottom)
     }
 }
@@ -322,36 +334,31 @@ private fun SiteBadge(
     }
 }
 
+/** How wide the mini-pill may be, and how far it moves to the right, or to the left below zero. */
+@Immutable
+internal data class MiniPillRoom(
+    val max: Dp,
+    val shift: Dp,
+)
+
 /**
- * How far above the bottom of the bar's row the parked pill is, for a bar with the [placement] of its pill: over the
- * bar, or down where that was once it has made way. A mini-pill leaves it the end of its own row, unless the
- * two could meet there ([rowWidth]): then it is above that too.
+ * What the mini-pill makes of a row [rowWidth] wide where a parked preview's pill takes [parked] of it, the gap between
+ * them included, on its right or its left. In the middle it stays there, narrower if it has to be; at the side
+ * that pill is on it moves in by as much. With nothing parked it has the row to itself.
  */
-internal fun parkedLift(
-    placement: PillPlacement,
-    onRight: Boolean,
+internal fun miniPillRoom(
     rowWidth: Dp,
-    overBar: Dp,
-    overMini: Dp,
-): Dp =
-    when {
-        placement.hidden -> {
-            0.dp
-        }
-
-        placement.mini -> {
-            val meets =
-                when (placement.bias) {
-                    0f -> (rowWidth - MINI_PILL_MAX) / 2 < PARKED_MIN
-                    else -> (placement.bias > 0f) == onRight || rowWidth - MINI_PILL_MAX < PARKED_MIN
-                }
-            if (meets) overMini else 0.dp
-        }
-
-        else -> {
-            overBar
-        }
-    }
+    bias: Float,
+    onRight: Boolean,
+    parked: Dp,
+): MiniPillRoom {
+    val taken = if (bias == 0f) parked * 2 else parked
+    val inward = if (onRight) -parked else parked
+    return MiniPillRoom(
+        max = (rowWidth - taken).coerceIn(MINI_PILL_MIN, MINI_PILL_MAX),
+        shift = if (bias != 0f && (bias > 0f) == onRight) inward else 0.dp,
+    )
+}
 
 /** The widest a site's name makes it. */
 internal val PARKED_MAX = 200.dp

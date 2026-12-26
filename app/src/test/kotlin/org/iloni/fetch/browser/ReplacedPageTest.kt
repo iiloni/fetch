@@ -250,7 +250,7 @@ class ReplacedPageTest {
             val (one, _) = open("one")
             val (two, _) = open("two")
             val group = controller.groupTabs(listOf(one, two), "Both", TabGroupColor.entries.first())
-            controller.openInSplit(two, SplitSide.Right)
+            controller.openInSplit(two, SplitSlot.Second)
             val pair = state.split
             assertNotNull(pair)
             replace()

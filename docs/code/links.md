@@ -10,7 +10,7 @@ images also say what GeckoView cannot tell.
 - The engine reports a hold as `EngineEvent.LongPressed` and a tap to preview as `EngineEvent.LinkTapped`. `LinkPeeks` (`browser/LinkPeek.kt`) holds what
   they lead to: `linkMenu` and `peek`.
 - `LinkMenu` (`ui/peek`) is thick glass at the finger. For a link: peek (after Open link while a tap would preview it), new tab, split view
-  in Expanded, copy and share, with only the last two for a link that is no web page. For an image: new tab, copy, copy
+  where two pages fit, copy and share, with only the last two for a link that is no web page. For an image: new tab, copy, copy
   address, save and share, without the addresses for a `data:` or `blob:` one. An image that is a link has both sets under a
   switch, one at a time, the menu's top staying where it is.
 - `ImageHandoverHost` has the toasts and opens the share sheet.

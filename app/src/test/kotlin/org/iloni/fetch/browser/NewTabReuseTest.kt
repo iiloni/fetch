@@ -301,7 +301,7 @@ class NewTabReuseTest {
         runTest {
             start(saved("one", active = true), saved("blank", url = ""), saved("two"))
             controller.onTierChanged(LayoutTier.Expanded)
-            controller.openInSplit("blank", SplitSide.Right)
+            controller.openInSplit("blank", SplitSlot.Second)
             controller.selectTab("one")
             val pair = state.split
 
@@ -315,7 +315,7 @@ class NewTabReuseTest {
         runTest {
             start(saved("one", active = true), saved("blank", url = ""), saved("two"))
             controller.onTierChanged(LayoutTier.Expanded)
-            controller.openInSplit("blank", SplitSide.Right)
+            controller.openInSplit("blank", SplitSlot.Second)
             controller.selectTab("two")
 
             val opened = controller.openNewTabPage()
@@ -387,7 +387,7 @@ class NewTabReuseTest {
         runTest {
             start(saved("one", active = true))
             controller.onTierChanged(LayoutTier.Expanded)
-            assertTrue(controller.openInSplit("one", SplitSide.Left))
+            assertTrue(controller.openInSplit("one", SplitSlot.First))
             assertEquals(2, state.normalTabs.size)
             assertTrue(state.pairedTab!!.isBlank)
 

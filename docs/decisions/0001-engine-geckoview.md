@@ -213,6 +213,26 @@ its history, whoever opened it, which every tab starts as. So the engine reports
 until the user types an address in it. GeckoView does not say whether a window has an opener (`noopener`), so a tab from a plain
 link for a new one counts as well.
 
+**Only the page that opened a window may bring it back to the front.** Gecko has one window of a name, so a page that opens "its" window again
+sends on the one that is open. GeckoView then asks for it to be shown (`onFocusRequest`) and leaves it to the app. Fetch heeds that only for a window the
+engine opened for a page, as with closing, and only while the page that opened it is the active tab, right after the user's tap there, with nothing over it.
+A page must never pull the user away from another tab, so when in doubt nothing moves. What GeckoView 162 reports, seen on the real engine:
+
+- **A name used again** (`window.open(url, name)`, or a link into it) is a load in the window, with the user's gesture and the opener's address in it
+  (`triggerUri`), and then the focus request, without the page calling `focus()`. The two together name the opener, until the window has its new page. If
+  the address did not load, as for an app's, the request is ignored.
+- **`focus()`** is the request alone, a few seconds after the user's touch at most. It is the very same from the opener and from the window itself:
+  one that keeps calling itself is reported as soon as the user taps its opener. So a request alone counts only right after a tap, when page and window are of one site,
+  where it makes no difference which of them called.
+- **A frame in the opener**, as sign-in buttons are, sends its window on in its own name. That counts right after a tap on the page, unless the address is the window's own.
+- **`window.open('', name)`, and an address given to the window's `location`**, are no request for it to be shown, and Fetch makes none of them. A click
+  that only steers a window, as for slides, would otherwise take the user there.
+
+So a page that only calls `focus()` on another site's window leaves it behind. Telling who called would take a script in every such window, which could see to it that the window
+does not call itself. A window that calls itself in the moment after its opener has sent it on still comes up.
+
+A window cannot call its opener up: closing itself leads back there already.
+
 **The session's address is that of the page on screen.** GeckoView tells of a load as it starts (`onPageStart`), when
 the page before it is still up and running, and stays if the load is stopped, never answered, a download or without content. So
 `EngineSessionState.url`, and with it the title, the security and the layout, changes only with `onLocationChange`. What the
@@ -233,6 +253,31 @@ engine's word, so a page's own load cannot set it. `PageLoad` has the rules, whi
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,
 `captureFrame` copies what the view already shows (`TextureView.getBitmap`, or `PixelCopy` for a `SurfaceView`).
+
+**Every page is told of the keyboard by Fetch, and its view made shorter.** GeckoView means to do the telling: as a view is attached,
+it puts a listener for the keyboard on the window's root view, and passes on what that hears. That is no use to Fetch, for three
+reasons that showed on the real engine (FET-161):
+
+- **The root view has room for one listener.** The last view attached takes it from the others, and any view that leaves takes it away. So one
+  pane of a split view never heard of the keyboard, nor did a second tab, or a page after another had left.
+- **Hearing of it is only half of it.** Gecko takes the keyboard to have shortened the view already, and adds its height back to lay
+  the page out as before. In a view that keeps its height, as Fetch's did, even the page that heard left its field behind the keyboard.
+- **Gecko scrolls to the field too early.** It does so within half a second of the field asking for the keyboard, which may take longer to
+  be up. No public call asks for it again: `SessionTextInput` does, but only for a field that a touch gave the focus, not one that had it
+  already, as in a pane the user comes back to.
+
+So `FetchGeckoView` keeps GeckoView's listener to itself, by overriding the public `addWindowInsetsListener`. The app makes each page's view
+shorter by what the keyboard has of it, tells the view the same number, and the view then sends GeckoView's own message for the field
+(`scrollToFocusedField`): at once, and again with the first frame at the new height, as the engine may act on the first before it knows that
+height. The message can only be sent from GeckoView's package, so that one function is in it. A GeckoView that changes the way there
+fails the build, and one that changes the message fails `KeyboardTest`.
+
+The page sees what it would in any browser: a smaller visual viewport over the same layout, or a smaller layout if it asks for one
+(`interactive-widget`).
+
+The view changes its height once each way: when the keyboard is all the way up, and when it sets off to go. Resizing it on each frame would lay the page
+out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
+its last frame over the new height, so that frame is held in place until the next.
 
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:

@@ -4,7 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.engine.EngineSession
 import org.junit.Assert.assertEquals
@@ -144,7 +144,7 @@ class UnfoldedLayoutTest {
         awaitAddress(site.url("/aside"))
         staysMobile()
 
-        onMain { check(browser.openInSplit(background, SplitSide.Left)) }
+        onMain { check(browser.openInSplit(background, SplitSlot.First)) }
         awaitAddress(site.url("/background"))
         fetch.await("both panes are there") { browser.pairedSession.value != null }
         staysMobile()

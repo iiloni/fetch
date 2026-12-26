@@ -85,6 +85,7 @@ entry, they may mark it **Reviewed** or delete it.
 - **CI reruns the full check when `merge on pass` is added.** There is no run-reuse logic
   like Bounce's yet; the label event runs `./scripts/dev.sh check` again (several minutes
   with a warm cache) so `validation` always reflects a check on the tested commit.
+  *Superseded in December 2026 (FET-171): it goes by an earlier pass of the same files (`docs/ci.md`).*
 
 ## FET-7: Standalone :core:design tokens, Royal Iris palette, glass & motion layer (#2)
 
@@ -237,7 +238,7 @@ entry, they may mark it **Reviewed** or delete it.
   (`verticalClipping`). The visible height passed before counted the bar twice, putting footers
   far above it, and made the engine refuse pull-to-refresh on every page.
 - **The keyboard.** GeckoView resizes the page for the keyboard itself, so the engine view
-  gets no `imePadding`. The bar rides above its own keyboard while editing, and hides while
+  gets no `imePadding` (*wrong, as FET-161 found:* it only tells the page, and at most one page; ADR 0001). The bar rides above its own keyboard while editing, and hides while
   the page's keyboard (a form field) is open and while a page is fullscreen.
 - **Editing uses thick glass.** The editing pill shows muted placeholder text, which the
   glass legibility contract (FET-7) only allows over a page on thick glass.
@@ -291,7 +292,9 @@ entry, they may mark it **Reviewed** or delete it.
   inset to Gecko itself (`GeckoDisplay.windowInsetsChanged` → `onKeyboardHeight`), which
   shrinks the visual viewport and scrolls the focused field into view; resizing the view
   as well would subtract the keyboard twice. A device check of a form near the bottom of a
-  page should confirm it.
+  page should confirm it. (*It did not, in FET-161:* GeckoView expects the app to make the view shorter, and
+  adds the keyboard's height back for the page's layout. Without that, the field stayed behind the
+  keyboard. See ADR 0001.)
 
 ## FET-15: Tracking Protection and first-launch uBlock Origin AMO installer (#5)
 

@@ -1,19 +1,35 @@
 # Split view: where the code is
 
-Two tabs side by side in the Expanded tier, in `ui/split`. [The index](README.md) says how paths are shortened.
+Two tabs side by side, or one above the other on a phone held upright, in `ui/split`. [The index](README.md) says how paths are shortened.
 
 Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
+
+## The room
+
+- `SplitRoom.of` (pure) says what a window gives two panes: the axis (`Across` or `Down`), their least share, the space around them, and
+  whether both fit. `rememberSplitRoom` feeds it the window, the insets and the bar at rest, none of which lags behind a fold.
+- `BrowserScreen` tells `BrowserController.onRoomForTwo`, but not in picture-in-picture. Without room `BrowserTabsState.split` is null and the
+  pair waits in `normalSplit` or `privateSplit`.
+- `SplitRoom.clamp` keeps the shown share within the least sizes. The tabs keep their own.
+- `PaneArea` turns shares into pixels along the axis (`along`, and back with `shareOf`). `Down`, a share counts only what is above the bar;
+  the last of them takes in what the bar covers (`foot`).
 
 ## The panes
 
 - `SplitView` has the panes' places. `PageStack.companion` is the page beside the active one. Both pages stay in the layers
   and views they had.
 - `Modifier.splitPane` lays a page out for its resting pane and draws it anywhere else as a scaled, rounded picture. `paneBlur`
-  blurs that by how far off its width is. Each pane is on a `PaneMotion`.
+  blurs that by how far off its width is. Each pane is on a `PaneMotion`, which is in place at once in another `SplitRoom`.
+- `Down`, `PaneArea.frame` hangs a page from its top and only cuts it off. Where the page ends first, `splitPane` fills in its
+  `ground`, the page's own bottom color, read as the divider is taken.
+- `SplitView.clear` raises the lower pane for the keyboard. `PageStage` calls it, draws that pane over the upper one, and
+  shortens only the page with the focus.
+- `ToolbarGeometry` and `NewTabPage` leave no room for the bar in the upper pane (`isUnderBar`).
 - Touching the other pane (`focusesPane`) makes its tab the active one.
-- `SplitDivider` is the slim handle in the gap. A tap grows it into a pill of two icon buttons, swap and exit, each named by a tooltip
-  while held. Pushed well past `MIN_PANE`, it leaves the split with the other pane's tab still open.
-- A tier change to Compact ends the split in one frame.
+- `SplitDivider` is the slim handle in the gap, lying down between panes one above the other. A tap grows it into a pill of icon
+  buttons (`SplitOption`), swap and exit, each named by a tooltip while held. Pushed well past the least share, it leaves the split with the other
+  pane's tab still open.
+- While a split view is on screen, or a neighboring tab would open one, `rememberPageSwipes` slides the addresses alone ([bar.md](bar.md)).
 
 ## Dragging a tab out of the strip
 
@@ -26,5 +42,6 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
 
 ## State
 
-`BrowserController` holds at most one `SplitPair` for each set of tabs, never saved: `openInSplit`, `swapSplit`, `setSplitRatio` and `exitSplit`
-(`browser/SplitTabs.kt`). The focused pane is the active tab; `pairedSession` is the other's.
+`BrowserController` holds at most one `SplitPair` for each set of tabs, never saved: `openInSplit`, `openPair` (two selected
+tabs, by the pure `pairing`), `openLinkInSplit`, `swapSplit`, `setSplitRatio` and `exitSplit` (`browser/SplitTabs.kt`). `SplitSlot` is `First` (left or
+upper) or `Second`. The focused pane is the stage's tab, `stageTabId`; `pairedSession` is the other's.

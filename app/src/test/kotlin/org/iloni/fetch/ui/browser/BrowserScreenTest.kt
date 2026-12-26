@@ -48,9 +48,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
@@ -315,6 +317,23 @@ class BrowserScreenTest {
 
         scrollTo(200, 400)
         assertTrue(session.visibleToolbarHeight in 1 until full)
+    }
+
+    @Test
+    fun aPageAboveTheKeyboardIsClearOfTheNavigationBarUnderIt() {
+        show()
+        load()
+        giveTheWindowAKeyboard(0)
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_FIND_TAG).performClick()
+        giveTheWindowAKeyboard(0)
+        val full = session.dynamicToolbarMaxHeight
+        val covered = session.visibleToolbarHeight
+        giveTheWindowAKeyboard(KEYBOARD)
+        assertEquals(covered - NAVIGATION_BAR, session.visibleToolbarHeight)
+        assertEquals("the page keeps its layout", full, session.dynamicToolbarMaxHeight)
+        giveTheWindowAKeyboard(0)
+        assertEquals(covered, session.visibleToolbarHeight)
     }
 
     // Scroll collapse
@@ -615,7 +634,8 @@ class BrowserScreenTest {
 
     @Test
     fun backAndForwardRiseWithThePillAsASwipeLiftsIt() {
-        show()
+        // Dragged to the tabs, the page leaves instead.
+        show(browserSettings = BrowserSettings(gestures = BarGestures(swipeUp = SwipeUp.TabSwitcher)))
         load()
         val navAtRest = bounds(NAV_PILL_TAG)
         val pillAtRest = bounds(BAR_TAG)
@@ -864,6 +884,24 @@ class BrowserScreenTest {
         compose.waitForIdle()
     }
 
+    /** Hands the page the insets of a navigation bar, and of a keyboard over it that is [height] tall, or 0 for none. */
+    private fun giveTheWindowAKeyboard(height: Int) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets =
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, NAVIGATION_BAR))
+                    .setInsets(ime, Insets.of(0, 0, 0, height))
+                    .setVisible(ime, height > 0)
+                    .build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
     // The mini-pill's tap target merges the pill into one button, so tags are found unmerged.
     private fun bounds(tag: String): Rect =
         compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().let {
@@ -897,5 +935,7 @@ class BrowserScreenTest {
         const val FLIGHT_SAMPLE_MS = 80L
         val GUTTER = 16.dp
         val STATUS_BAR = 32.dp
+        const val NAVIGATION_BAR = 48
+        const val KEYBOARD = 300
     }
 }

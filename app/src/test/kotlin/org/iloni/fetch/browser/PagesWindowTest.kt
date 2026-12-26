@@ -167,7 +167,7 @@ class PagesWindowTest {
             for (focused in listOf(true, false)) {
                 controller.selectTab(opener.id)
                 val window = windowOf(opener)
-                controller.openInSplit(other.id, SplitSide.Right)
+                controller.openInSplit(other.id, SplitSlot.Second)
                 assertNotNull(state.split)
                 controller.selectTab(if (focused) window.id else other.id)
 

@@ -46,10 +46,23 @@ A sideways swipe on the pill slides the pages with the finger: `PageSwipes` over
 - `rememberSiteTint` (`SiteTint.kt`, over `rememberFetchSiteWash`) washes all glass over a regular tab's page in a hint of the color at the
   page's top, with Site tint on. It fades out for private tabs, the new tab page and the switcher.
 
+## Above the keyboard
+
+Every page on screen makes room for the keyboard by itself, whichever view got there first (`PageKeyboard.kt`; why, in ADR 0001).
+
+- `rememberKeyboardHeight` is what the keyboard takes at the window's foot. It changes once as the keyboard comes, when it is up, and once
+  as it goes, when it sets off, so no page is laid out on the way.
+- `keyboardOver` is a page's own share, by how far above the window's foot the page ends. Whoever shows a page lays its `EngineSurface`
+  out that much shorter (`Modifier.shorterBy`) and passes the same number as `keyboard`.
+- `PageStage` does so for each page on it, both of two panes side by side too, while a page has the focus or Find in page is open. One
+  above the other, only for the pane with the focus ([split-view.md](split-view.md)). The keyboard for the address only
+  covers the page. `PeekWindow` does it for a link preview, whose window ends above the keyboard.
+- `ToolbarGeometry` leaves the system's navigation bar out of what covers the page meanwhile, as that is behind the keyboard.
+
 ## Pulling down
 
 - `rememberPullToRefresh` (`PullToRefresh.kt`) works over the plain `PullRefreshState`. Held armed for 600 ms, counted by a ring around the
   glass disc, the pull becomes a hard refresh, `reload(bypassCache = true)`. Its own haptic and a "Hard refresh" pill of accent-washed
   glass say so before the finger lifts, and pulling back drops it.
-- By the user's choice (`PullDown`) the pull takes the page into the tab switcher instead (`PullToTabs`, in [tabs.md](tabs.md)).
+- By the user's choice (`PullDown`) it does nothing instead.
 - The pull itself is reported by the engine's view as `PagePull` ([engine.md](engine.md)).

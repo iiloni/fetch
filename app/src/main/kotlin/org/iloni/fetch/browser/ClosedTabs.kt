@@ -34,13 +34,10 @@ private fun List<TabModel>.isLastOfGroup(tab: TabModel): Boolean =
 
 /**
  * The state with the tab of [place] back beside the tabs it stood between, in its group unless the user
- * has dissolved that meanwhile, and on screen if it was. Its split view comes back too where there
- * is room for two pages ([splits]), its other tab is still open and no other pair has formed.
+ * has dissolved that meanwhile, and on screen if it was. Its split view comes back too if its other tab
+ * is still open and no other pair has formed.
  */
-internal fun BrowserTabsState.reopening(
-    place: ClosedPlace,
-    splits: Boolean,
-): BrowserTabsState {
+internal fun BrowserTabsState.reopening(place: ClosedPlace): BrowserTabsState {
     val isPrivate = place.tab.isPrivate
     val open = groupsOf(isPrivate)
     val groups = open + listOfNotNull(place.endedGroup?.takeIf { ended -> open.none { it.id == ended.id } })
@@ -53,7 +50,7 @@ internal fun BrowserTabsState.reopening(
     val tabs = (list.take(position) + tab + list.drop(position)).tidied(groups)
     val pair =
         place.split?.takeIf { pair ->
-            splits && splitOf(isPrivate) == null && list.any { it.id == pair.other(tab.id) }
+            splitOf(isPrivate) == null && list.any { it.id == pair.other(tab.id) }
         }
     val back = withTabs(isPrivate, tabs, groups).let { if (pair != null) it.withSplit(isPrivate, pair) else it }
     return if (place.wasActive) back.showing(tab) else back

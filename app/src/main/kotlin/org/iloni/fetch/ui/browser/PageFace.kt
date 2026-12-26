@@ -46,6 +46,8 @@ internal data class PageNeighbor(
     val card: TabCard,
     /** The page's color at its top, if it has been read. */
     val topColor: Color?,
+    /** Whether it comes back in the split view it is in, whose two pages cannot slide in as one. */
+    val opensSplit: Boolean = false,
 )
 
 /**
