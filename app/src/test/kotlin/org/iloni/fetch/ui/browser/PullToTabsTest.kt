@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,7 +20,6 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchHaptics
-import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.ui.tabs.SwitcherPull
@@ -32,7 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Pulling a page into the tab switcher as the browser wires it: the engine's pull in, the haptic and the opening out. */
+/** Dragging a page into the tab switcher as the browser wires it: the bar's swipe in, the haptic and the opening out. */
 @RunWith(AndroidJUnit4::class)
 class PullToTabsTest {
     @get:Rule
@@ -81,7 +81,6 @@ class PullToTabsTest {
                             enabled = enabled,
                             onStart = { started++ },
                             onOpen = { opened++ },
-                            now = { now },
                         )
                 }
             }
@@ -89,23 +88,25 @@ class PullToTabsTest {
         compose.waitForIdle()
     }
 
-    private fun drag(
-        dp: Int,
-        millis: Long,
-    ) = compose.runOnIdle {
-        val px = with(compose.density) { dp.dp.toPx() }
-        for (step in 1..10) {
-            now += millis / 10
-            pull.onPull(PagePull(down = px * step / 10, timeMillis = now))
+    /** A finger comes down on the bar and goes [dp] up. False if the page was not to be had. */
+    private fun drag(dp: Int): Boolean =
+        compose.runOnIdle {
+            val px = with(compose.density) { dp.dp.toPx() }
+            now += 1_000
+            pull.onStart(from = Offset(100f, 100f), downMillis = now).also {
+                for (step in 1..10) {
+                    now += 50
+                    pull.onDrag(Offset(0f, -px * step / 10), now)
+                }
+            }
         }
-    }
 
-    private fun lift() = compose.runOnIdle { pull.onPullEnd(released = true) }
+    private fun lift() = compose.runOnIdle { pull.onEnd(released = true, timeMillis = now) }
 
     @Test
-    fun aPullStartsOnceTellsWhenItIsFarEnoughAndOpens() {
+    fun aDragStartsOnceTellsWhenItIsFarEnoughAndOpens() {
         show()
-        drag(dp = 200, millis = 500)
+        drag(dp = 200)
         assertEquals(listOf(HapticFeedbackType.GestureThresholdActivate), played)
         assertEquals(1, started)
         assertEquals(0, opened)
@@ -114,50 +115,21 @@ class PullToTabsTest {
     }
 
     @Test
-    fun aFlickCountsOnlyOnceThePageHasRestedAtItsTop() {
+    fun whileItIsOffNoPageIsTakenAndOneUnderWayGoesBack() {
         show()
-        compose.runOnIdle { engine.session.scrollTo(300) }
-        compose.runOnIdle { engine.session.scrollTo(0) }
-        now += 100
-        drag(dp = 250, millis = 100)
-        lift()
-        assertEquals("the last of the swipes to the top", 0, opened)
-        assertTrue(played.isEmpty())
-        compose.runOnIdle { state.finish() }
-
-        // One after the other, each soon after the last but long after the page came to rest.
-        repeat(4) {
-            now += 300
-            drag(dp = 250, millis = 100)
-            lift()
-            assertEquals("still the same swipes", 0, opened)
-            compose.runOnIdle { state.finish() }
-        }
-
-        now += 1_000
-        drag(dp = 100, millis = 60)
-        // The app was busy when the finger lifted, which does not make it one that rested.
-        now += 400
-        lift()
-        assertEquals(1, opened)
-    }
-
-    @Test
-    fun whileItIsOffNothingIsPulledAndOneUnderWayGoesBack() {
-        show()
-        drag(dp = 200, millis = 500)
+        drag(dp = 200)
         enabled = false
         compose.waitForIdle()
         assertFalse(state.isHeld)
         compose.runOnIdle { state.finish() }
         enabled = true
-        drag(dp = 250, millis = 500)
+        compose.runOnIdle { pull.onDrag(Offset(0f, -500f), now + 50) }
         assertFalse("the finger has not lifted", state.isHeld)
         lift()
         assertEquals(0, opened)
 
         enabled = false
-        drag(dp = 200, millis = 500)
+        assertFalse(drag(dp = 200))
         assertFalse(state.isHeld)
         lift()
         assertEquals(0, opened)
@@ -172,14 +144,14 @@ class PullToTabsTest {
             why: String,
             end: () -> Unit,
         ) {
-            drag(dp = 200, millis = 500)
+            drag(dp = 200)
             assertTrue(state.isHeld)
             end()
             compose.waitForIdle()
             assertFalse(why, state.isHeld)
             assertTrue(why, state.isDropped)
             compose.runOnUiThread { state.finish() }
-            compose.runOnUiThread { pull.onPullEnd(released = true) }
+            compose.runOnUiThread { pull.onEnd(released = true, timeMillis = now) }
             assertEquals(why, 0, opened)
         }
         assertDropped("a fold") { layout = "unfolded" }

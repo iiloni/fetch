@@ -138,7 +138,7 @@ class PillSwipeScreenTest {
         show()
         threeTabs()
 
-        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 
@@ -202,7 +202,7 @@ class PillSwipeScreenTest {
         compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeLeft() }
         compose.runOnIdle { assertEquals(ids[1], activeTabId) }
 
-        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp() }
+        compose.onNodeWithTag(BAR_TAG).performTouchInput { swipeUp(startY = bottom, endY = top - 200f) }
         compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
     }
 

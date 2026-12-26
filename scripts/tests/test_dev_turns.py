@@ -309,13 +309,13 @@ class TurnsTest(unittest.TestCase):
     def test_a_run_waits_for_memory_without_holding_up_the_companions(self):
         self.machine.set_available(7.8)
         run = self.start("first")
-        self.says(run, "Waiting for memory, for at most 60 minutes. This test would have 7.8 of 11.0 GB:")
+        self.says(run, "Waiting for memory, for at most 60 minutes. This test would have 7.8 of 10.0 GB:")
         self.building(*(self.companion(f"companion-{i}") for i in range(4)))
         self.assertFalse(run.started)
 
-        self.machine.set_available(11.1)
+        self.machine.set_available(10.1)
         self.says(run, SHARED_WAIT)
-        self.assertIn("There is enough memory now (11.1 of 11.0 GB).", run.output)
+        self.assertIn("There is enough memory now (10.1 of 10.0 GB).", run.output)
 
     def test_two_runs_do_not_count_on_the_same_memory(self):
         self.machine.set_available(16)
@@ -324,7 +324,7 @@ class TurnsTest(unittest.TestCase):
         first, second = sorted(runs, key=lambda run: not run.started)
         # Whether it saw the other in time, or gave its slot back.
         self.says(second, "Waiting for memory")
-        self.says(second, f"7.0 GB will go to test in {first.repo} since ")
+        self.says(second, f"9.0 GB will go to test in {first.repo} since ")
         self.assertFalse(second.started)
 
         self.assertEqual(first.finish(), 0)
@@ -338,7 +338,7 @@ class TurnsTest(unittest.TestCase):
         self.building(old)
         (old.repo / "settings.gradle.kts").write_text(FETCH_SETTINGS)
         run = self.start("first")
-        self.says(run, f"7.0 GB will go to test in {old.repo} since 00:00")
+        self.says(run, f"9.0 GB will go to test in {old.repo} since 00:00")
         self.assertEqual(old.finish(), 0)
         self.building(run)
 
@@ -400,6 +400,55 @@ class TurnsTest(unittest.TestCase):
                         tasks[task] = []
                 self.assertEqual(tasks, expected)
                 self.assertEqual(run.finish(), 0)
+
+    def test_debug_apks_and_the_tests_of_a_few_classes_wait_for_less(self):
+        self.machine.set_available(9.5)
+        for number in range(6):
+            path = self.tmp / f"many/app/src/test/kotlin/Many{number}Test.kt"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"class Many{number}Test {{ @Test fun works() {{}} }}\n")
+        for number, (is_light, arguments) in enumerate((
+            (True, ["test", "TabGroups", "FetchColors", "--rerun"]),
+            (True, ["build"]),
+            (True, ["build", "preview", "debug", "--no-build-cache"]),
+            (False, ["test"]),
+            (False, ["test", "core/data"]),
+            (False, ["test", "core/data", "FetchColors"]),
+            (False, ["test", "TabGroups", "--rerun", "lintDevDebug"]),
+            (False, ["test", "TabGroups", "--tests=*"]),
+            # The name of a class, and in the names of many tests.
+            (False, ["test", "FetchColors"]),
+            (False, ["build", "dev", "debug", "-Dorg.gradle.jvmargs=-Xmx8g"]),
+            (False, ["build", "dev", "release"]),
+            (False, ["build", "dev", "debug", "lintDevDebug"]),
+            (False, ["lint"]),
+        )):
+            with self.subTest(arguments), self.ending_its_runs():
+                name = self.with_tests(f"run-{number}")
+                if arguments == ["test", "FetchColors"]:
+                    for other in range(5):
+                        path = self.tmp / name / f"core/design/src/test/kotlin/Other{other}Test.kt"
+                        path.write_text(f"class Other{other}Test {{ @Test fun `shows FetchColors`() {{}} }}\n")
+                run = self.start(name, *arguments)
+                if is_light:
+                    self.building(run)
+                    note = f"{arguments[0]} (light) in {run.repo} since "
+                    self.assertTrue(any(note in lock.read_text() for lock in self.turn.glob("slot-*.lock")))
+                else:
+                    self.says(run, f"This {arguments[0]} would have 9.5 of 10.0 GB:")
+        with self.ending_its_runs():
+            self.says(self.start("many", "test", "Many"), "This test would have 9.5 of 10.0 GB:")
+
+    def test_a_light_run_is_not_marked_while_another_build_in_its_checkout_goes_on(self):
+        self.machine.set_available(60)
+        android = self.start(self.with_tests("first"), "android")
+        self.building(android)
+        light = self.again(android, "test", "TabGroups")
+        self.wait_until(lambda: BUILD_WAIT in light.output, "it waits for the other build")
+        slot = self.turn / "slot-1.lock"
+        self.assertIn(f"test in {android.repo} since ", slot.read_text())
+        self.assertEqual(android.finish(), 0)
+        self.wait_until(lambda: "test (light) in " in slot.read_text(), "it says so once it builds")
 
     def test_a_name_that_no_test_has_fails_before_any_waiting(self):
         self.machine.set_available(1)

@@ -24,22 +24,20 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.design.FetchMotion
-import org.iloni.fetch.core.engine.PagePull
 import kotlin.math.exp
 
 /**
- * A finger taking the page into the tab switcher: down from the page's top, or up from the bar ([lift]; spec:
- * Gestures). How far it goes says how much of the way the switcher has come in ([fraction]), less the further it
- * goes, so the page keeps shrinking under it without ever running out of way. The point of the page the finger took
- * stays under it, that way and sideways ([offsetOf]), and [TabSwitcherTransition] draws the rest around that.
+ * A finger taking the page into the tab switcher, up from the bar ([lift]; spec: Gestures). How far it goes says how
+ * much of the way the switcher has come in ([fraction]), less the further it goes, so the page keeps shrinking under
+ * it without ever running out of way. The point of the page the finger took stays under it, up and sideways
+ * ([offsetOf]), and [TabSwitcherTransition] draws the rest around that.
  *
- * Letting go past [COMMIT] ([LIFT_COMMIT] for a lift), or with a quick flick, opens the switcher. A flick right after the page was
- * scrolled does not: it is the last of the swipes that brought the page to its top. Its owner feeds it the
- * engine's pull or the bar's swipe, and [TabSwitcherHost] takes over from wherever it is once it is let go.
+ * Letting go past [COMMIT], or with a quick flick, opens the switcher. Its owner feeds it the
+ * bar's swipe, and [TabSwitcherHost] takes over from wherever it is once it is let go.
  */
 @Stable
 class SwitcherPull internal constructor(
-    /** Follows the display's, which a fold can change in the middle of a pull. */
+    /** Follows the display's, which a fold can change in the middle of a drag. */
     internal var density: Density,
 ) {
     internal enum class Phase {
@@ -83,15 +81,12 @@ class SwitcherPull internal constructor(
     /** What fills the status bar above the page, which gives way as the page leaves the top. */
     internal var statusBarColor by mutableStateOf<Color?>(null)
 
-    /** How far the finger has come the way it takes the page, and sideways. */
+    /** How far up the finger has come, and sideways. */
     private var way by mutableFloatStateOf(0f)
     private var across by mutableFloatStateOf(0f)
 
-    /** Where it took the page: in the page's own pixels, or in the switcher's for a lift. */
+    /** Where it took the page, in the switcher's pixels. */
     private var grab = Offset.Zero
-
-    /** The finger goes up from the bar, rather than down from the page's top. */
-    private var lifts = false
 
     /**
      * How much of the finger's way the page has taken up. The finger is a little ahead by the time the
@@ -105,16 +100,13 @@ class SwitcherPull internal constructor(
     private var lastMove = 0L
     private var downAt = 0L
 
-    /** The page had been resting at its top. */
-    private var wasResting = false
-
-    /** The gesture under way is no pull any more, or never was one, however far it goes. */
+    /** The gesture under way has the page no more, however far it goes. */
     private var ignoresGesture = false
 
     private val reach get() = with(density) { REACH.toPx() }
-    private val commit get() = with(density) { (if (lifts) LIFT_COMMIT else COMMIT).toPx() }
+    private val commit get() = with(density) { COMMIT.toPx() }
     private val flick get() = with(density) { FLICK.toPx() }
-    private val flickFrom get() = with(density) { (if (lifts) LIFT_FLICK_FROM else FLICK_FROM).toPx() }
+    private val flickFrom get() = with(density) { FLICK_FROM.toPx() }
     private val sidewaysFrom get() = with(density) { SIDEWAYS_FROM.toPx() }
 
     val isHeld: Boolean get() = phase == Phase.Held
@@ -122,7 +114,7 @@ class SwitcherPull internal constructor(
     /** Neither held nor on its way anywhere. */
     val isIdle: Boolean get() = phase == Phase.Idle
 
-    /** How far in the switcher is, from 0 toward 1, or null while the pull does not move it. */
+    /** How far in the switcher is, from 0 toward 1, or null while the finger does not move it. */
     internal val fraction: Float? get() = if (isLeading) fractionAt(way * catchUp.value) else null
 
     /** What the switcher goes back on once the finger has let go. */
@@ -134,23 +126,6 @@ class SwitcherPull internal constructor(
     private fun fractionAt(way: Float): Float = 1f - exp(-way.coerceAtLeast(0f) / reach)
 
     /**
-     * The finger is at [pull]. [resting] says whether the page had come to rest before it went down,
-     * which only the first of a gesture is asked. True as letting go starts to open the switcher.
-     */
-    internal fun onPull(
-        pull: PagePull,
-        resting: Boolean = true,
-    ): Boolean =
-        onMove(
-            Offset(pull.across, pull.down),
-            from = Offset(pull.grabX, pull.grabY),
-            pull.timeMillis,
-            pull.downMillis,
-            resting,
-            lifts = false,
-        )
-
-    /**
      * A finger that went down on the bar at [from], in the switcher's pixels, by [downMillis] has come [by] since, up
      * being negative. Below where it began the page is back in place. True as letting go starts to open the switcher.
      */
@@ -159,25 +134,8 @@ class SwitcherPull internal constructor(
         from: Offset,
         timeMillis: Long,
         downMillis: Long,
-    ): Boolean =
-        onMove(
-            Offset(by.x, (-by.y).coerceAtLeast(0f)),
-            from,
-            timeMillis,
-            downMillis,
-            resting = true,
-            lifts = true,
-        )
-
-    /** The finger is at [at]: how far across, and how far on its way. */
-    private fun onMove(
-        at: Offset,
-        from: Offset,
-        timeMillis: Long,
-        downMillis: Long,
-        resting: Boolean,
-        lifts: Boolean,
     ): Boolean {
+        val at = Offset(by.x, (-by.y).coerceAtLeast(0f))
         if (downMillis != downAt) {
             // Another finger's gesture: whatever became of the last one, it is over.
             ignoresGesture = false
@@ -188,8 +146,6 @@ class SwitcherPull internal constructor(
         if (phase == Phase.Idle) {
             velocity.resetTracking()
             grab = from
-            this.lifts = lifts
-            wasResting = resting
             isDropped = false
             recordsPage = canRecord
             firstMove = timeMillis
@@ -204,18 +160,12 @@ class SwitcherPull internal constructor(
         }
         way = at.y
         across = at.x
-        val armed =
-            when {
-                // A little slack, so a finger resting there does not flicker.
-                way < if (isArmed) commit * DISARM else commit -> false
-
-                // Slowed down, it is meant for the page's pull after all.
-                else -> isArmed || wasResting || speed() < flick * SLOWED
-            }
+        // A little slack, so a finger resting there does not flicker.
+        val armed = way >= if (isArmed) commit * DISARM else commit
         return (armed && !isArmed).also { isArmed = armed }
     }
 
-    /** The finger lifted if [released], at [timeMillis], or the pull was cancelled. True if the switcher opens. */
+    /** The finger lifted if [released], at [timeMillis], or the swipe was cancelled. True if the switcher opens. */
     internal fun onPullEnd(
         released: Boolean,
         timeMillis: Long,
@@ -230,7 +180,7 @@ class SwitcherPull internal constructor(
                 when {
                     speed <= -flick * TURN_BACK -> false
                     isArmed -> true
-                    else -> speed >= flick && wasResting && way >= flickFrom
+                    else -> speed >= flick && way >= flickFrom
                 }
         phase = if (opens) Phase.Opening else Phase.Returning
         return opens
@@ -239,13 +189,13 @@ class SwitcherPull internal constructor(
     /**
      * How fast the finger goes on its way, in pixels a second. A few moves in a row say too little of it, and
      * a quick swipe may be nearly over by the first: until then it is how far the finger has come since it went down.
-     * A thumb may well have rested on the bar before it flicks up, which is no part of a lift.
+     * A thumb may well have rested on the bar before it flicks up, which is no part of the flick.
      */
     private fun speed(): Float {
         val moved = lastMove - firstMove
         if (moved >= TRACKED_MILLIS) return velocity.calculateVelocity().y
         val sinceDown = way * MILLIS_PER_SECOND / (lastMove - downAt).coerceAtLeast(1L)
-        if (!lifts || moved < MOVE_MILLIS) return sinceDown
+        if (moved < MOVE_MILLIS) return sinceDown
         val sinceMoved = (way - firstWay) * MILLIS_PER_SECOND / moved
         return if (sinceMoved < 0f) sinceMoved else maxOf(sinceMoved, sinceDown)
     }
@@ -322,47 +272,42 @@ class SwitcherPull internal constructor(
         val natural = pageAt(fractionAt(finger.y))
         val scale = if (page.width > 0f) natural.width / page.width else 1f
         // The page loses its end to the card's shape on the way. A finger that has it by that end stays there.
-        val scaleY = if (lifts && page.height > 0f) natural.height / page.height else scale
-        val held = if (lifts) grab - page.topLeft else grab
+        val scaleY = if (page.height > 0f) natural.height / page.height else scale
+        val held = grab - page.topLeft
         // Sideways only once the page has left its place, where it goes back to.
         val sideways = finger.x * ramp(finger.y, sidewaysFrom)
-        val vertical = finger.y.coerceAtLeast(0f) * if (lifts) -1f else 1f
+        val up = finger.y.coerceAtLeast(0f)
         return Offset(
             page.left + held.x + sideways - (natural.left + held.x * scale),
-            page.top + held.y + vertical - (natural.top + held.y * scaleY),
+            page.top + held.y - up - (natural.top + held.y * scaleY),
         )
     }
 
     internal companion object {
-        /** The way down that takes the switcher 63% in, and as much of what is left again after that. */
+        /** The way up that takes the switcher 63% in, and as much of what is left again after that. */
         val REACH = 330.dp
 
-        /** Letting go below this opens the switcher: a third in, about as far as a pull that refreshes. */
-        val COMMIT = 132.dp
-
         /**
-         * The same for a lift. Sooner, as nothing else begins on the bar that it could be taken for, but late
-         * enough for the page to have visibly left when it does: a quarter in.
+         * Letting go past this opens the switcher. Soon, as nothing else begins on the bar that it could be taken for,
+         * but late enough for the page to have visibly left when it does: a quarter in.
          */
-        val LIFT_COMMIT = 96.dp
+        val COMMIT = 96.dp
 
         /** Taken back to this share of it, letting go does nothing again. */
         private const val DISARM = 0.92f
 
-        /** A flick, in a second, and how far the finger must have come for one. */
+        /**
+         * A flick, in a second, and how far the finger must have come for one: as for any other swipe up on the bar
+         * (`PillSwipePolicy`).
+         */
         val FLICK = 900.dp
-        val FLICK_FROM = 40.dp
-
-        /** As for any other swipe up on the bar (`PillSwipePolicy`), whose flick this is. */
-        val LIFT_FLICK_FROM = 16.dp
+        val FLICK_FROM = 16.dp
 
         /** On its way back at this share of a flick's speed, the page goes back from wherever it is. */
         private const val TURN_BACK = 0.3f
         private val SIDEWAYS_FROM = 48.dp
         private const val RESTED_MILLIS = 50L
 
-        /** At this share of a flick's speed, a finger pulling a page that has only just come to its top means to. */
-        private const val SLOWED = 0.4f
         private const val TRACKED_MILLIS = 40L
 
         /** Moves any closer together than this say nothing of a speed. */

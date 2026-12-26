@@ -579,8 +579,7 @@ fun BrowserScreen(
             session = session,
             layout = window,
             isBlank = page.isBlank,
-            // Only from the page at rest: a finger that holds a link or selects text goes on to drag. Which
-            // gestures do it is up to the user, and to the page's surface and the bar, which have them.
+            // Only from the page at rest. Whether a swipe up does it is up to the user, and to the bar, which has it.
             enabled =
                 (!page.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
@@ -1015,18 +1014,10 @@ fun BrowserScreen(
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
                     onPull = {
-                        if (browserSettings.gestures.pullDown == PullDown.TabSwitcher) {
-                            // Under Fetch's own new tab page there is none to pull.
-                            !page.isBlank && pullToTabs.onPull(it)
-                        } else {
-                            pull.onPull(it.down)
-                            false
-                        }
+                        pull.onPull(it.down)
+                        false
                     },
-                    onPullEnd = { released ->
-                        pullToTabs.onPullEnd(released)
-                        pull.onPullEnd(released)
-                    },
+                    onPullEnd = pull::onPullEnd,
                     onCover = { cover ->
                         pageCovered = cover.visible
                         splash?.screenReady = tabs.isRestored && cover.isSettled

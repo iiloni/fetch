@@ -65,7 +65,8 @@ the user's buttons).
 - A drag the pill has no use for is `Ignored`, but no tap. One on the strip is `Left` to it.
 - **Swipe up** goes to a `SwipeUpFollower` instead while the choice is `SwipeUp.DragToTabs` and there is a page to follow it
   (see [tabs.md](tabs.md)). One that rests past where it commits (`DragRest`) is `UpHold`, before the finger lifts. A bar whose
-  swipe up is `DragToTabs` has no hold.
+  swipe up is `DragToTabs` has no hold. As that is the default, `Preferences.swipeUp` (`SettingsRepository`) reads a hold stored without a swipe up,
+  from before it was, as `TabSwitcher`.
 - **Unfolded choices**: `BarGestures.swipeUp(unfolded)` and `swipeUpHold(unfolded)` have a foldable's own. `SwipeUp.ToggleRows` switches the `CompactBarStyle` or
   `ExpandedBarStyle` of the bar it is used on (`SettingsWriter`, shared with Settings).
 - **Swipe down** is `SwipeDown`, the same on every form. `CollapseBar` is `BarCollapse.collapse`, null without a page and on a
