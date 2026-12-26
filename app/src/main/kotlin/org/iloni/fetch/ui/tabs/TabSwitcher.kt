@@ -307,7 +307,7 @@ fun TabSwitcher(
                             val card = privateCard ?: normalTabs.firstOrNull { it.id == id }
                             if (card != null) {
                                 // One far out of sight is not there to have read it.
-                                val own = if (hero.card == null) rememberTabPicture(id, pictures).value else null
+                                val own = if (!hero.isInSight) rememberTabPicture(id, pictures).value else null
                                 SwitcherHero(
                                     transition = transition,
                                     hero = hero,

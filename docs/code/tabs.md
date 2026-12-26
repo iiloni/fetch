@@ -85,9 +85,10 @@ In `ui/tabs`:
 ## The way in and out of the switcher
 
 - `TabSwitcherHost` adds the hero transition (`TabSwitcherTransition`): the tab's picture is carried with its card between the page and the grid, on `FetchMotion.zoom`'s
-  eased curve, while the grid zooms. The switcher grows from the pill instead when that card is out of view.
+  eased curve, while the grid zooms. The switcher grows from the pill instead when nothing shows of that card (`canFly`). Part of it will do, as a phone on its side shows no whole one.
 - Each page in flight is a `FlownPage`, drawn by a `SwitcherHero`. In split view there are two (`heroes`), from where `panes` has them at rest, and
-  the grid goes as under a finger rather than zooming. One without a card in sight goes beside the other and fades (`heroAlpha`).
+  the grid goes as under a finger rather than zooming. One of the two cards in sight is enough:
+  the grid's plan says where the other lies (`PlannedCards`), and its page goes that way as far as the screen's edge (`atTheEdgeAtMost`).
   `HandleStandIn` is the divider's handle between them.
 - The page's surface stays mounted under it.
 - The bar's pill, lent through `BarAnchor`, morphs into the dock's toggle and back. Its face blurs away as the toggle's segments come into
@@ -106,7 +107,6 @@ In `ui/tabs`:
 - The other cards have a short way of their own meanwhile, `OtherCards`, by how far in the switcher is alone. They keep to it until the
   flight ends, whichever way that is (`byFinger`). A flight without a finger zooms the grid with the hero.
 - In split view the page the finger is over leads, and the other stays on its side of it (`HeldPage.leader`, `Rect.beside`).
-  Two pages also fly to cards that are only partly in sight, one alone does not (`canFly`): on a phone on its side it stays, and the switcher grows out of the pill.
 - The hero is the live page, recorded by `PageStage` (`recordedFor`, by tab), with `HeldStatusBar` for what it leaves.
 - It ends at once with a fold, another page or the app being left.
 

@@ -345,6 +345,8 @@ starts to move when that is laid out, and catches up with the finger on `quick` 
 The two pages of a split view are held as one: only the page under the finger is held by its point, and the other keeps its side and its
 gap at the same scale. Each held by the finger on its own, they would drift apart or run into each other, as their shapes change by different
 amounts on the way to their cards. There the grid never zooms, as it has no one page to zoom out of.
+Of two tabs far apart only one has its card in sight. The other's page heads for its own card all the same, whose place the grid's plan has,
+but only as far as the screen's edge: with a long list to cross at the same time it would be gone in a frame.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp

@@ -321,7 +321,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
     is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
   - In split view both pages go along, one beside or above the other as they were, and each lands on its own tab's card. The
     finger has the page it is over; of two above each other, the upper slides in under the lower where the screen ends. Let go
-    early, both return to their panes. A page whose card is out of sight shrinks beside the other and fades **(default)**.
+    early, both return to their panes. A page whose card is out of sight
+    leaves the screen toward where that card is in the grid, and comes back from there **(default)**.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that

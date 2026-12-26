@@ -556,7 +556,7 @@ fun TabThumbnailStore.asTabPictures(): TabPictures =
 
 /**
  * At most this many frames for the grid to lay its cards out, and the hero's picture to load,
- * before the switcher comes in. The first is usually enough; when the card cannot be shown whole
+ * before the switcher comes in. The first is usually enough; when nothing of the card shows
  * the switcher comes in from the pill, and a tab with no picture yet shows its stand-in.
  */
 private const val LAYOUT_FRAMES = 2

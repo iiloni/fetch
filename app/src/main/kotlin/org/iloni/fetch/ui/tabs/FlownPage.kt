@@ -16,18 +16,48 @@ internal class FlownPage(
     val tabId: String,
     /** Its pane in the split view; null for a page that fills the screen. */
     val slot: SplitSlot?,
+    /** Where its card shows its picture at rest, as the flight started, or the screen's edge on the way there. */
+    var card: Rect,
 ) {
     /** How far off its way it still is after a finger let go of it, in pixels. */
     val drift = Animatable(Offset.Zero, Offset.VectorConverter, DRIFT_THRESHOLD)
 
-    /** Its card at rest, as the flight started. Null out of sight: it then goes along beside the [other] page and fades. */
-    var card: Rect? = null
+    /** Whether anything shows of that card, which has then read the page's picture. */
+    var isInSight = true
 
     /** The page in the other pane. */
     var other: FlownPage? = null
 
     /** The page it keeps to the side of under a finger; null for the one that the finger has. */
     var leader: FlownPage? = null
+}
+
+/** The cards as a grid's [plan] has them, mirrored if [isRtl]. */
+internal class PlannedCards(
+    private val plan: SwitcherPlan,
+    private val isRtl: Boolean,
+) {
+    /** Where [tabId]'s card has its picture, from where any other card of the plan has its own by [measured]. */
+    fun pictureOf(
+        tabId: String,
+        measured: Map<String, Rect>,
+    ): Rect? {
+        val card = plan.places.firstOrNull { it.key == tabId }?.bounds ?: return null
+        val (known, picture) =
+            plan.places.firstNotNullOfOrNull { place -> measured[place.key]?.let { place.bounds to it } } ?: return null
+        val (left, right) =
+            if (isRtl) {
+                known.right - card.right to known.left - card.left
+            } else {
+                card.left - known.left to card.right - known.right
+            }
+        return Rect(
+            left = picture.left + left,
+            top = picture.top + (card.top - known.top),
+            right = picture.right + right,
+            bottom = picture.bottom + (card.bottom - known.bottom),
+        )
+    }
 }
 
 /** A page in a finger's hold: from [place], which it leaves at 0, to where [wayAt] has it for a fraction of the way. */

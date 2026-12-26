@@ -233,6 +233,13 @@ private fun PlannedGrid(
 
     val finger = remember { SelectingFinger() }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    if (transition != null) {
+        DisposableEffect(transition, plan, isRtl) {
+            val cards = PlannedCards(plan, isRtl)
+            transition.planned(cards)
+            onDispose { transition.unplanned(cards) }
+        }
+    }
 
     fun hold(tabIds: List<String>) {
         if (leaving) return

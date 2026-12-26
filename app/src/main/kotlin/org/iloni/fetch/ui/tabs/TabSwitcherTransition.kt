@@ -77,8 +77,8 @@ import kotlin.math.roundToInt
  * card lands at its size rather than dipping under it, and no spring's tail, so it keeps moving
  * to its last frame rather than crawling in.
  *
- * When the card of the tab the transition is about ([heroTabId]: the tab on screen, or the one
- * just picked) is in full view, a hero carries the page into that card and back: the tab's
+ * When anything shows of the card of the tab the transition is about ([heroTabId]: the tab on screen, or the one
+ * just picked), a hero carries the page into that card and back: the tab's
  * picture, held to its card as the grid zooms out of it or back into it, while the rest of
  * the switcher fades in or out around it. The page itself never moves: its surface stays
  * mounted under the switcher, so nothing reloads and the engine's surface is never detached.
@@ -90,8 +90,8 @@ import kotlin.math.roundToInt
  * in the switcher is alone, on a short way of their own ([OtherCards]). Let go, both go on from where they are ([letGo]).
  *
  * In split view both pages fly ([heroes]), each between its pane and its own card, and the cards go their own way whatever
- * began it: there is no one page to zoom out of. A page whose card is out of sight goes along beside the other and fades.
- * For them a card that is partly in sight is enough, as all are on a phone on its side.
+ * began it: there is no one page to zoom out of. One of the two cards in sight is enough. The other page then leaves the
+ * screen toward where its own card lies, which the grid's plan says ([cardOf]).
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -123,6 +123,9 @@ class TabSwitcherTransition internal constructor() {
      * runs every frame of a flight anyway.
      */
     private val cardBounds = HashMap<String, Rect>()
+
+    /** The grids' plans, which know of the cards too far away to be laid out as well. */
+    private val plans = mutableListOf<PlannedCards>()
 
     /** The pictures cards have loaded, so the hero shows the same one at once. */
     internal val pictures = mutableStateMapOf<String, ImageBitmap>()
@@ -227,7 +230,7 @@ class TabSwitcherTransition internal constructor() {
     internal val statusBarAlpha: Float
         get() = if (flying && byFinger) (1f - ramp(fraction, STATUS_BAR_FADE)) * backdropAlpha else 0f
 
-    internal fun hides(tabId: String): Boolean = flying && heroes.any { it.tabId == tabId && it.card != null }
+    internal fun hides(tabId: String): Boolean = flying && heroes.any { it.tabId == tabId }
 
     /** The cards do not zoom with the page, which is on its card only at the very end. */
     private val goesAlone: Boolean get() = byFinger || heroes.size > 1
@@ -277,11 +280,14 @@ class TabSwitcherTransition internal constructor() {
         val ids = listOfNotNull(beside, tabId)
         val hasPanes = beside == null || SplitSlot.entries.all { panes(it) != null }
         if (!hasPanes || !canFly(ids)) return emptyList()
+        val cards = ids.associateWith { cardOf(it) ?: return emptyList() }
         val slots = ids.associateWith { id -> if (beside == null) null else pair?.slotOf(id) }
         val goesOn = flying && !byFinger && heroes.associate { it.tabId to it.slot } == slots
-        val pages = if (goesOn) heroes else ids.map { FlownPage(it, slots[it]) }
+        val pages = if (goesOn) heroes else ids.map { FlownPage(it, slots[it], cards.getValue(it)) }
         for (page in pages) {
-            page.card = cardBounds[page.tabId]?.takeIf { beside == null || isInSight(it) }
+            val card = cards.getValue(page.tabId)
+            page.card = card.atTheEdgeAtMost()
+            page.isInSight = isInSight(card)
             page.other = pages.firstOrNull { it !== page }
         }
         if (goesOn || !byFinger || beside == null) return pages
@@ -348,13 +354,6 @@ class TabSwitcherTransition internal constructor() {
     /** Where it stands at 0: in its pane, or as the [page] that fills the screen. */
     private fun FlownPage.place(page: Rect): Rect = slot?.let(panes) ?: page
 
-    /** Where it lands: on its card or, with that out of sight, beside the other page's. */
-    private fun FlownPage.rest(page: Rect): Rect? {
-        card?.let { return it }
-        val other = other ?: return null
-        return other.card?.let { it.beside(it, place(page), other.place(page)) }
-    }
-
     /** Where the page shows in a switcher [width] by [height]. */
     internal fun page(
         width: Float,
@@ -387,10 +386,10 @@ class TabSwitcherTransition internal constructor() {
 
     private fun zoomInto(
         page: Rect,
-        card: Rect?,
+        rest: Rect,
         fraction: Float,
     ): Zoom? {
-        val rest = card?.takeIf { it.width > 0f } ?: return null
+        if (rest.width <= 0f) return null
         val scale = (page.width / rest.width).pow(1f - fraction)
         val anchorX = page.center.x + (rest.center.x - page.center.x) * fraction
         val anchorY = page.top + (rest.top - page.top) * fraction
@@ -416,7 +415,7 @@ class TabSwitcherTransition internal constructor() {
         fraction: Float,
     ): Rect {
         val place = hero.place(page)
-        val rest = hero.rest(page) ?: return place
+        val rest = hero.card
         val zoom = zoomInto(place, rest, fraction) ?: return place
         val card = Rect(zoom.apply(rest.topLeft), zoom.apply(rest.bottomRight))
         val pageAspect = place.height / place.width
@@ -439,10 +438,6 @@ class TabSwitcherTransition internal constructor() {
             byFinger -> lerp(0.dp, lerp(HELD_CORNER, radius, fraction), ramp(fraction, HELD_ROUNDED))
             else -> lerp(0.dp, radius, fraction)
         }
-
-    /** A page with no card in sight to land on is gone well before the other one lands. */
-    internal fun heroAlpha(hero: FlownPage): Float =
-        if (hero.slot == null || hero.card != null) 1f else 1f - ramp(fraction, GONE_BESIDE)
 
     /** The middle of the gap between two [heroes], and which way they lie; null for a page alone. */
     internal fun heroGap(size: Size): Pair<Offset, SplitAxis>? {
@@ -654,22 +649,36 @@ class TabSwitcherTransition internal constructor() {
         awaited.remove(tabId)
     }
 
+    internal fun planned(cards: PlannedCards) {
+        plans += cards
+    }
+
+    internal fun unplanned(cards: PlannedCards) {
+        plans -= cards
+    }
+
     /**
-     * Whether the pages of [tabIds] can fly: one alone to a card that shows its whole picture, clear of the screen's top
-     * and the dock, and two if anything shows of either's. On a phone on its side no card shows its whole picture.
+     * Where [tabId]'s card shows its picture at rest. One too far away to be laid out lies from any that is as their
+     * grid's plan says: looked up once a flight, with nothing composed for it.
+     */
+    private fun cardOf(tabId: String): Rect? =
+        cardBounds[tabId] ?: plans.firstNotNullOfOrNull { it.pictureOf(tabId, cardBounds) }
+
+    /**
+     * Moved to right behind the switcher's top or bottom edge from further away. Nothing shows from there on, and a page
+     * with a whole list to cross would be gone in a frame.
+     */
+    private fun Rect.atTheEdgeAtMost(): Rect {
+        val root = switcher?.takeIf { it.isAttached } ?: return this
+        return translate(0f, top.coerceIn(-height, root.size.height.toFloat()) - top)
+    }
+
+    /**
+     * Whether the pages of [tabIds] can fly: if anything shows of the card of one of them. Its whole picture is too much
+     * to ask for, as no card shows that on a phone on its side.
      */
     internal fun canFly(tabIds: Collection<String>): Boolean =
-        tabIds.singleOrNull()?.let(::isWhole) ?: tabIds.any { id -> cardBounds[id]?.let(::isInSight) == true }
-
-    private fun isWhole(tabId: String): Boolean {
-        val bounds = cardBounds[tabId] ?: return false
-        val viewport = viewport() ?: return false
-        return !bounds.isEmpty &&
-            bounds.left >= viewport.left - EDGE_SLOP &&
-            bounds.right <= viewport.right + EDGE_SLOP &&
-            bounds.top >= viewport.top - EDGE_SLOP &&
-            bounds.bottom <= viewport.bottom + EDGE_SLOP
-    }
+        tabIds.any { id -> cardBounds[id]?.let(::isInSight) == true }
 
     /** Whether anything shows of a card at [bounds]. */
     private fun isInSight(bounds: Rect): Boolean =
@@ -916,7 +925,6 @@ internal fun SwitcherHero(
                     val fraction = transition.fraction.coerceIn(0f, 1f)
                     shape = RoundedCornerShape(transition.heroCorner(hero, fraction, radius, paneRadius))
                     clip = true
-                    alpha = transition.heroAlpha(hero)
                 }.drawWithContent {
                     val page = if (transition.byFinger) transition.pull?.page(hero.tabId) else null
                     val live = 1f - ramp(transition.fraction - LIVE_UNTIL, 1f - LIVE_UNTIL)
@@ -1171,16 +1179,13 @@ private val HELD_BORDER = 1.dp
 /** The Expanded tier's tab strip has left by here as a finger pulls the page in. */
 private const val HELD_STRIP_GONE = 0.3f
 
-/** A page whose card is out of sight has gone by here. */
-private const val GONE_BESIDE = 0.5f
-
 /** The ring of the pane with the focus has gone by here. */
 private const val PANE_RING_GONE = 0.3f
 
 /** Pixels off its way at which what is behind the hero would show. */
 private const val DRIFT_IN_SIGHT = 4f
 
-/** Cards a hair past an edge (rounding) still fly. */
+/** Less than this of a card in sight is a matter of rounding. */
 private const val EDGE_SLOP = 1f
 
 /** The pill's face is gone by this much of the way in, and back only this late out. */

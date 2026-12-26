@@ -86,6 +86,40 @@ class TabsTest {
         fetch.awaitShown(fetch.described(R.string.tabs_done))
     }
 
+    /** No card shows its whole picture there. */
+    @Test
+    fun onItsSideTooAFingerTakesThePageIntoTheSwitcherAndItComesBackLive() {
+        fetch.open(site.page("/first", "First", "First page", style = "html { background: #1E8C50; height: 100% }"))
+        fetch.awaitPageShows(GREEN)
+        fetch.resizeDisplay(width = 2400, height = 1080, density = 420)
+        fetch.await("the page fills the screen on its side") { widthOf(GREEN) > 2_000 }
+        val whole = widthOf(GREEN)
+
+        fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.1f) {
+            fetch.await("the page follows the finger") { widthOf(GREEN) in whole / 4..whole * 95 / 100 }
+        }
+        fetch.awaitPageShows(GREEN)
+        fetch.await("let go early, it is back in place") { widthOf(GREEN) == whole }
+
+        fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.4f) {
+            fetch.await("the page follows the finger further") { widthOf(GREEN) in whole / 4..whole * 80 / 100 }
+        }
+        fetch.awaitShown(fetch.described(R.string.tabs_done))
+        fetch.goBack()
+        fetch.await("the page is back in place") { widthOf(GREEN) == whole }
+        assertEquals("it never loaded again", 1, site.requestsFor("/first").size)
+    }
+
+    /** How much of the display's width shows [color], in any row of a few. */
+    private fun widthOf(color: Int): Int {
+        val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+        val row = IntArray(screen.width)
+        return (screen.height / 5 until screen.height * 4 / 5 step 40).maxOf { y ->
+            screen.getPixels(row, 0, screen.width, 0, y, screen.width, 1)
+            row.count { it == color }
+        }
+    }
+
     /** What the display shows down the middle of the page. */
     private fun middle(): List<Int> {
         val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
@@ -106,4 +140,8 @@ class TabsTest {
         headers = cookie?.let { mapOf("Set-Cookie" to "$it; Path=/") }.orEmpty(),
         body = "<!doctype html><title>$title</title><body style=\"background: #1E8C50\">$title".toByteArray(),
     )
+
+    private companion object {
+        const val GREEN = 0xFF1E8C50.toInt()
+    }
 }
