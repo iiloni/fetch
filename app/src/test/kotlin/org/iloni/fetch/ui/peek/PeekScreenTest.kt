@@ -317,7 +317,7 @@ class PeekScreenTest {
     }
 
     @Test
-    fun closeBackATapOutsideAndADragAnyWayAllDismissIt() {
+    fun closeBackATapOutsideAndADragToASideAllDismissIt() {
         show()
         openTabs("One")
         val ways =
@@ -325,8 +325,8 @@ class PeekScreenTest {
                 { choose(PEEK_CLOSE_TAG) },
                 { back() },
                 { compose.onNodeWithTag(PEEK_SCRIM_TAG).performTouchInput { click(Offset(10f, 10f)) } },
-                { dragSite(Offset(0f, 60f), millis = 40) },
-                { dragSite(Offset(0f, -300f)) },
+                { dragSite(Offset(60f, 0f), millis = 40) },
+                { dragSite(Offset(-300f, 40f)) },
                 { dragSite(Offset(300f, 0f)) },
             )
         for (dismiss in ways) {
@@ -334,6 +334,7 @@ class PeekScreenTest {
             dismiss()
             compose.waitForIdle()
             assertNull(controller.peek.value)
+            assertNull(controller.parkedPeek.value)
             assertFalse(exists(PEEK_WINDOW_TAG))
             shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
             assertTrue(session.isClosed)
@@ -354,7 +355,7 @@ class PeekScreenTest {
         openTabs("One")
         val bar = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().boundsInRoot
         peek()
-        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PROMOTE_TAG, PEEK_SPLIT_TAG)) {
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_PROMOTE_TAG, PEEK_SPLIT_TAG)) {
             val control =
                 compose
                     .onNodeWithTag(tag)

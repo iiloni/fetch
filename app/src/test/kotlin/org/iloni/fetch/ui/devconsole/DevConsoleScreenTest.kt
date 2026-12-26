@@ -7,13 +7,16 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -41,6 +44,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -48,11 +52,11 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +66,8 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.FetchTypography
 import org.iloni.fetch.core.engine.CapturedText
@@ -109,6 +115,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The dev console over the browser: where it is, what it follows, and what it makes way for. */
@@ -125,6 +132,8 @@ class DevConsoleScreenTest {
     private val settings = FakeSettingsRepository(BrowserSettings(developerMode = true, devConsoleEnabled = true))
     private var window by mutableStateOf(PHONE)
     private var covered by mutableStateOf(false)
+    private var fontScale by mutableFloatStateOf(1f)
+    private var direction by mutableStateOf(LayoutDirection.Ltr)
 
     @After
     fun stopController() {
@@ -136,10 +145,14 @@ class DevConsoleScreenTest {
         fontScale: Float = 1f,
     ) {
         window = geometry
+        this.fontScale = fontScale
         bridge.setEnabled(settings.current.value.isDevConsoleOn)
         val library = fakeLibrary()
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, this.fontScale),
+                LocalLayoutDirection provides direction,
+            ) {
                 FetchTheme {
                     BrowserScreen(
                         controller = controller,
@@ -790,6 +803,67 @@ class DevConsoleScreenTest {
         assertTrue("$chosen, ${tintOf("Console")}", tintOf("Console") < chosen / 2)
     }
 
+    /** The fill of the chosen tab is inside the window's edge with some air, 2 dp of it at the round corners, where large text makes it high. */
+    private fun assertFillIsInside(tab: String) {
+        val panel = bounds(DEV_CONSOLE_TAG)
+        // Of the first of its modifiers, which is all of the fill: the node itself is only the name.
+        val name = compose.onNodeWithText(tab, useUnmergedTree = true).fetchSemanticsNode()
+        val row = compose.onNode(hasContentDescription("Dev console") and inConsole).fetchSemanticsNode().boundsInRoot
+        val fill =
+            name.layoutInfo
+                .getModifierInfo()
+                .first()
+                .coordinates
+                .boundsInRoot()
+                .intersect(row)
+        val where = "$tab at $fontScale, $direction: $fill in $panel"
+        val radii = FetchRadii()
+        with(compose.density) {
+            // From the middle of the corner's curve to that of the fill's, where they are not past each other.
+            val apart = (radii.dockedSheet - radii.control).toPx()
+            val across = (apart - minOf(fill.left - panel.left, panel.right - fill.right)).coerceAtLeast(0f)
+            val down = (apart - (fill.top - panel.top)).coerceAtLeast(0f)
+            val air = apart - hypot(across, down)
+            assertTrue("$where, ${air.toDp()} of air", air >= 2.dp.toPx())
+            assertTrue(where, fill.top - panel.top >= 4.dp.toPx())
+            assertTrue(where, fill.width > 0 && fill.height > 0)
+        }
+    }
+
+    private fun assertFillsAreInside() {
+        for (way in LayoutDirection.entries) {
+            for (scale in listOf(1f, 2f)) {
+                direction = way
+                fontScale = scale
+                settle()
+                for (tab in listOf("Network", "Storage", "Console")) {
+                    // Large text leaves no room for all of them, so it can be out of a finger's reach until the row is scrolled.
+                    compose.onNodeWithText(tab).performSemanticsAction(SemanticsActions.OnClick)
+                    settle()
+                    assertFillIsInside(tab)
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun theFillOfATabStaysInsideTheRoundCorner() {
+        showOpen(WindowGeometry(widthDp = 360f, heightDp = 780f))
+        assertFillsAreInside()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w640dp-h360dp-xhdpi")
+    fun theFillOfATabStaysInsideANarrowWindowAtTheSide() {
+        showOpen(WindowGeometry(widthDp = 640f, heightDp = 360f))
+        assertFillsAreInside()
+        val width = with(compose.density) { bounds(DEV_CONSOLE_TAG).width.toDp() }
+        assertTrue("$width", width <= 330.dp)
+    }
+
     @Test
     fun theHeaderHasNoHostAndIsAHeadingThatCanPark() {
         showOpen()
@@ -836,58 +910,20 @@ class DevConsoleScreenTest {
     }
 
     @Test
-    fun parkedAtTheTopItHasTheStatusBarsPlaceAndNoLonger() {
+    fun parkedItLeavesTheStatusBarWhichOnlyAVideoHides() {
         fun assertStatusBar(isAskedFor: Boolean) = assertEquals(isAskedFor, statusBarAskedFor())
         val session = showOpen()
         assertStatusBar(true)
         park()
         assertParked()
-        assertStatusBar(false)
-        tap(MENU_BUTTON_TAG)
-        assertStatusBar(false)
-        compose.onNodeWithTag(PARK_HANDLE_TAG).assertIsDisplayed()
-        back()
-
-        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        compose.waitForIdle()
         assertStatusBar(true)
-        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        compose.waitForIdle()
-        assertStatusBar(false)
-
-        compose.runOnIdle { covered = true }
-        settle()
-        assertStatusBar(true)
-        compose.runOnIdle { covered = false }
-        settle()
-        assertStatusBar(false)
-
-        compose.runOnIdle { window = INNER }
-        settle()
-        assertParked()
-        assertStatusBar(true)
-        compose.runOnIdle { window = PHONE }
-        settle()
-        assertStatusBar(false)
-
-        // A video has all of them, and leaves this one as it was.
         compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
         settle()
+        compose.onNodeWithTag(PARK_HANDLE_TAG).assertDoesNotExist()
         assertStatusBar(false)
         compose.runOnIdle { session.update { it.copy(isFullScreen = false) } }
         settle()
-        assertStatusBar(false)
-
-        tap(PARK_HANDLE_TAG)
-        assertStatusBar(true)
-        park()
-        assertStatusBar(false)
-        toggle()
-        settle()
-        assertOpen()
-        toggle()
-        settle()
-        assertGone()
+        assertParked()
         assertStatusBar(true)
     }
 

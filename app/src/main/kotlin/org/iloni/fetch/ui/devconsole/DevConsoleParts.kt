@@ -120,7 +120,7 @@ internal fun DevConsoleFilterRow(
     var isJustOpened by remember { mutableStateOf(false) }
     LibraryPlaces(search.isSearching, Unit, Modifier.fillMaxWidth()) { isSearching, _ ->
         Row(
-            Modifier.fillMaxWidth().padding(start = spacing.sm, end = spacing.xs).keepsSidewaysDrags(),
+            Modifier.fillMaxWidth().padding(start = DEV_CONSOLE_FILL_INSET, end = spacing.xs).keepsSidewaysDrags(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isSearching) {

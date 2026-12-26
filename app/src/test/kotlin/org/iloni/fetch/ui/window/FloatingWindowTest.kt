@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.core.design.FetchMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -104,7 +105,7 @@ class FloatingWindowTest {
         val held = window.pose
         assertTrue("a little smaller", held.bounds.width < REST.width)
         assertTrue("the page under it comes back", held.presence < 1f)
-        assertTrue(window.release(Offset.Zero, DENSITY))
+        assertEquals(DragAway.UpOrDown, window.release(Offset.Zero, DENSITY))
         assertEquals("it does not jump as it is let go", held, window.pose)
 
         val poses = during { window.leave() }
@@ -120,13 +121,13 @@ class FloatingWindowTest {
         show(startsOpen = true)
         window.grab(REST.bottomCenter)
         window.dragTo(Offset(0f, 40f))
-        assertFalse(window.release(Offset.Zero, DENSITY))
+        assertNull(window.release(Offset.Zero, DENSITY))
         assertSmooth(frames())
         assertEquals(REST, window.pose.bounds)
 
         window.grab(REST.bottomCenter)
         window.dragTo(Offset(0f, 400f))
-        assertFalse("thrown back where it came from", window.release(Offset(0f, -5_000f), DENSITY))
+        assertNull("thrown back where it came from", window.release(Offset(0f, -5_000f), DENSITY))
         frames()
         assertEquals(REST, window.pose.bounds)
         assertTrue(window.isAtRest)
@@ -137,7 +138,7 @@ class FloatingWindowTest {
         show(startsOpen = true)
         window.grab(REST.bottomCenter)
         window.dragTo(Offset(0f, 120f))
-        assertFalse(window.release(Offset.Zero, DENSITY))
+        assertNull(window.release(Offset.Zero, DENSITY))
         frames(3)
         val caught = window.pose.bounds
         assertTrue("$caught", caught.top > REST.top + 10f)
@@ -146,7 +147,7 @@ class FloatingWindowTest {
         assertEquals(caught, window.pose.bounds)
         window.dragTo(Offset(0f, 20f))
         assertTrue(window.pose.bounds.top > caught.top)
-        assertFalse(window.release(Offset.Zero, DENSITY))
+        assertNull(window.release(Offset.Zero, DENSITY))
         frames()
         assertEquals(REST, window.pose.bounds)
     }
@@ -156,14 +157,93 @@ class FloatingWindowTest {
         show(startsOpen = true)
         window.grab(REST.bottomCenter)
         window.dragTo(Offset(0f, 40f))
-        assertTrue(window.release(Offset(0f, 5_000f), DENSITY))
+        assertEquals(DragAway.UpOrDown, window.release(Offset(0f, 5_000f), DENSITY))
+    }
+
+    @Test
+    fun whichWayItWentDecides() {
+        show(startsOpen = true)
+        val ways =
+            listOf(
+                Offset(0f, -300f) to DragAway.UpOrDown,
+                Offset(0f, 300f) to DragAway.UpOrDown,
+                Offset(-300f, 40f) to DragAway.Sideways,
+                Offset(300f, -200f) to DragAway.Sideways,
+                Offset(300f, 290f) to DragAway.UpOrDown,
+            )
+        for ((by, way) in ways) {
+            window.grab(REST.bottomCenter)
+            window.dragTo(by)
+            assertEquals("$by", way, window.aim(DENSITY))
+            assertEquals("$by", way, window.release(Offset.Zero, DENSITY))
+            window.springBack()
+            frames()
+        }
+        window.grab(REST.bottomCenter)
+        window.dragTo(Offset(20f, 20f))
+        assertNull(window.aim(DENSITY))
+        assertEquals("a flick goes its own way", DragAway.Sideways, window.release(Offset(5_000f, 900f), DENSITY))
+    }
+
+    @Test
+    fun itLeavesIntoSomethingThatStaysAndTheTwoTradePlaces() {
+        show(startsOpen = true)
+        window.grab(REST.bottomCenter)
+        window.dragTo(Offset(0f, 300f))
+        window.release(Offset(0f, 2_000f), DENSITY)
+        val held = window.pose
+        assertEquals(0f, window.handedOver)
+        var pill = PILL
+        compose.runOnUiThread { scope.launch { window.leave(into = { pill }) } }
+        assertEquals(held, window.pose)
+        val seen = List(MANY) { frames(1).single() to window.handedOver }
+        assertSmooth(seen.map { it.first })
+        seen.zipWithNext { (_, a), (_, b) -> assertTrue(b >= a) }
+        assertTrue("one of them is always there", seen.all { (pose, share) -> maxOf(pose.alpha, share) > 0.6f })
+        assertTrue(
+            seen
+                .first { it.second > 0f }
+                .first.bounds.width < REST.width * 0.7f,
+        )
+        assertEquals(1f, seen.last().second)
+        assertEquals(0f, seen.last().first.alpha)
+        assertEquals(PILL, window.pose.bounds)
+        pill = PILL.translate(0f, 40f)
+        assertEquals("it goes where that goes", pill, window.pose.bounds)
+    }
+
+    @Test
+    fun calledBackOnItsWayOutItOpensFromWhereItIs() {
+        show(startsOpen = true)
+        val leaving = scope.launch { window.leave(into = { PILL }) }
+        frames(8)
+        val caught = window.pose
+        val share = window.handedOver
+        assertTrue("$caught", caught.bounds.width < REST.width * 0.9f)
+        leaving.cancel()
+        compose.runOnUiThread { scope.launch { window.open() } }
+        val poses = listOf(caught) + frames()
+        assertSmooth(poses)
+        assertTrue(share <= 1f && window.handedOver == 0f)
+        assertEquals(REST, poses.last().bounds)
+        assertEquals(1f, poses.last().alpha)
+        assertTrue(window.isAtRest)
+    }
+
+    @Test
+    fun withReducedMotionTheTwoOnlyFade() {
+        show(reducedMotion = true, startsOpen = true)
+        compose.runOnUiThread { scope.launch { window.leave(into = { PILL }) } }
+        val seen = List(MANY) { frames(1).single() to window.handedOver }
+        assertTrue(seen.all { it.first.bounds == REST })
+        assertEquals(0f to 1f, seen.last().let { it.first.alpha to it.second })
     }
 
     @Test
     fun aTapThatNeverMovedItIsNoFlick() {
         show(startsOpen = true)
         window.grab(REST.bottomCenter)
-        assertFalse(window.release(Offset(0f, 5_000f), DENSITY))
+        assertNull(window.release(Offset(0f, 5_000f), DENSITY))
     }
 
     @Test
@@ -233,6 +313,7 @@ class FloatingWindowTest {
     private companion object {
         val REST = Rect(24f, 80f, 1_056f, 2_080f)
         val LINK = Rect(100f, 1_500f, 420f, 1_550f)
+        val PILL = Rect(520f, 2_150f, 1_038f, 2_275f)
         val PAGE = Rect(0f, 60f, 1_080f, 2_400f)
         val DENSITY = Density(2.6f)
         const val MANY = 90
