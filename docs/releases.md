@@ -154,7 +154,8 @@ overwrites a tag.
 branches, and tags on commits that are not on the default branch. It validates the version and the four signing secrets, then waits for CI's **check**
 and **validation** jobs to have passed on that exact commit, as a push to the default branch or a dispatch.
 A dispatch reports **validation** only on `main` or a tag.
-A PR run does not count. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
+A PR run does not count by itself. A run on `main` that [went by its PR's checks](ci.md#the-same-content-is-checked-once) does, as
+long as the PR's run still shows that **check** passed there. With no complete run, or only cancelled ones, it requests CI on the tag and waits up to 75
 minutes; failed CI needs an explicit rerun. At the same time it waits for the
 [end-to-end tests](#the-end-to-end-tests-before-a-release). Then it builds `assemble<Channel>Release` through
 `./scripts/dev.sh build`, signed, and `scripts/release.py package` checks each APK before
@@ -193,8 +194,8 @@ A tag on a commit from before December 2026's change to this (FET-170) follows i
 
 ### Building and publishing
 
-A release build takes its dependencies from the Gradle cache that CI's **check** writes on `main`,
-which it only reads. `check` builds no release, so it also runs `downloadPublishedDependencies`
+A release build takes its dependencies from the Gradle cache that CI's **check** writes on `main`
+(after every change to the build's own files, and otherwise when it is over 12 hours old), which it only reads. `check` builds no release, so it also runs `downloadPublishedDependencies`
 (`app/build.gradle.kts`), which downloads the files that only a release build needs. Whatever is
 missing from the cache is downloaded during the build. When a repository refuses a download for
 now (429, 408 or 5xx), Gradle tries it again for about two minutes (`gradle.properties`) before

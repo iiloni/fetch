@@ -58,9 +58,10 @@ class GateTest(unittest.TestCase):
         env.update(extra)
         return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
 
-    def run_ci(self, github, check="success", cancelled=False, before=(), failures=0, approved_now=None):
+    def run_ci(self, github, check="success", cancelled=False, before=(), failures=0, approved_now=None, source=""):
         """`check` is how that job ends if it runs, `before` the conclusions of the `validation`
-        runs its commit already has, and `failures` how often GitHub fails to list them."""
+        runs its commit already has, `failures` how often GitHub fails to list them, and `source`
+        the earlier run that scripts/ci-reuse.py found."""
         if github["event_name"] == "pull_request":
             github["event"]["pull_request"]["head"] = {"sha": "f00d"}
         calls = self.folder / "calls"
@@ -71,6 +72,7 @@ class GateTest(unittest.TestCase):
             step = next(step for step in naming["steps"] if step.get("id") == "plan")
             named = self.script(step, github, needs, "plan", CALLS=str(calls), CONCLUSIONS=" ".join(before), FAILURES=str(failures))
             outputs = dict(line.split("=", 1) for line in named.stdout.splitlines())
+            outputs["source"] = source
             needs["gate-name"] = {"result": "failure" if named.returncode else "success", "outputs": outputs}
         else:
             needs["gate-name"] = {"result": "skipped", "outputs": {}}
@@ -187,6 +189,82 @@ class GateTest(unittest.TestCase):
     def test_releases_require_the_names_ci_reports(self):
         self.assertEqual(workflows.release.commit_runs.REQUIRED_CI_JOBS, ("check", "validation"))
         self.assertNotIn("name", self.jobs["check"])
+
+    def test_an_earlier_pass_of_the_same_files_is_not_repeated(self):
+        for github in (other_event("push"), pull_request("labeled", APPROVAL, changed=APPROVAL)):
+            with self.subTest(github["event_name"]):
+                gate = self.run_ci(github, source="123")
+                self.assertGate(gate, "validation", True)
+                self.assertFalse(self.checks)
+                self.assertIn("https://github.com/o/r/actions/runs/123", gate.output)
+
+    def test_an_earlier_pass_does_not_stand_in_for_the_approval(self):
+        labeled = pull_request("labeled", APPROVAL, changed=APPROVAL)
+        self.assertGate(self.run_ci(labeled, source="123", approved_now=False), "validation", False)
+        self.assertGate(self.run_ci(pull_request("unlabeled", changed=APPROVAL), source="123"), "validation", False)
+        for before in ((), ("success",)):
+            gate = self.run_ci(pull_request("reopened"), before=before, source="123")
+            self.assertGate(gate, "validation" if before else BEFORE_APPROVAL, not before)
+
+    def test_only_skipped_jobs_may_go_by_an_earlier_pass(self):
+        step = self.jobs["gate"]["steps"][-1]
+        github = other_event("push")
+        for source, result, passed in (
+            ("123", "skipped", True), ("123", "failure", False), ("123", "cancelled", False), ("123", "", False),
+            ("", "skipped", False), ("none", "skipped", False), ("0", "skipped", False), ("1 2", "skipped", False),
+            ("", "success", True),
+        ):
+            with self.subTest(source=source, result=result):
+                needs = {"gate-name": {"result": "success", "outputs": {"name": "validation", "source": source}}, "check": {"result": result}}
+                self.assertEqual(self.script(step, github, needs).returncode == 0, passed)
+
+    def test_every_job_that_tests_the_content_is_required(self):
+        """One more goes in CONTENT_JOBS, in the gate's `needs` and in its CHECK_RESULTS."""
+        content = workflows.release.commit_runs.CONTENT_JOBS
+        step = self.jobs["gate"]["steps"][-1]
+        self.assertEqual(set(self.jobs["gate"]["needs"]), {*content, "gate-name"})
+        github = other_event("push")
+        for failing in (None, *content):
+            needs = {name: {"result": "failure" if name == failing else "success"} for name in content}
+            needs["gate-name"] = {"result": "success", "outputs": {"name": "validation"}}
+            self.assertEqual(self.script(step, github, needs).returncode == 0, failing is None, failing)
+        self.assertNotEqual(self.script(step, github, needs, CHECK_RESULTS="").returncode, 0)
+        self.assertNotEqual(self.script(step, github, needs, CHECK_RESULTS="check=success other=failure").returncode, 0)
+
+    def test_the_names_that_later_runs_look_for(self):
+        """scripts/commit-runs.py finds the tested commit and the reused run by the names of steps."""
+        commit_runs = workflows.release.commit_runs
+        sha = "a" * 40
+        for job in commit_runs.CONTENT_JOBS:
+            names = [step.get("name", "") for step in self.jobs[job]["steps"]]
+            found = [name for name in names if commit_runs.TESTED.fullmatch(name.replace("${{ github.sha }}", sha))]
+            self.assertEqual(len(found), 1, names)
+            step = self.jobs[job]["steps"][names.index(found[0])]
+            self.assertEqual(step["run"], 'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"')
+            self.assertEqual(self.jobs[job]["if"], self.jobs["check"]["if"])
+        for step in (step for job in self.jobs.values() for step in job["steps"]):
+            self.assertNotIn("if", step if step.get("name", "").startswith("Test commit") else {})
+        name = self.jobs["gate"]["steps"][-1]["name"]
+        for source, expected in (("123", "123"), ("", None)):
+            match = commit_runs.REUSED.fullmatch(evaluate(name, other_event("push"), {"gate-name": {"outputs": {"source": source}}}))
+            self.assertEqual(match and match[1], expected)
+
+    def test_a_change_does_not_decide_whether_it_is_tested(self):
+        """The scripts that do are main's from before it, and run before anything of the change does."""
+        naming = self.jobs["gate-name"]
+        checkout, earlier, *others = naming["steps"]
+        self.assertEqual(checkout["with"]["fetch-depth"], 2)
+        self.assertEqual(earlier["id"], "earlier")
+        self.assertEqual(naming["outputs"]["source"], "${{ steps.earlier.outputs.source }}")
+        self.assertEqual(
+            earlier["run"].splitlines(),
+            ['git worktree add --quiet --detach "$RUNNER_TEMP/before" HEAD^1', 'python3 -I "$RUNNER_TEMP/before/scripts/ci-reuse.py"'],
+        )
+        self.assertTrue(earlier["continue-on-error"])
+        # So the gate's name is still found out if it hangs.
+        self.assertLess(earlier["timeout-minutes"], naming["timeout-minutes"])
+        self.assertTrue(evaluate(earlier["if"], other_event("push")) and evaluate(earlier["if"], pull_request("labeled")))
+        self.assertFalse(evaluate(earlier["if"], other_event("workflow_dispatch")))
 
     def test_marking_ready_starts_no_run_to_cancel_the_approved_one(self):
         self.assertEqual(
