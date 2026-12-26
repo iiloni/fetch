@@ -88,7 +88,7 @@ class SplitViewTest {
         awaitTaps("/blue", 1)
         tapIn(RED)
         awaitTaps("/red", 1)
-        val (upper, lower) = checkNotNull(find(RED)) to checkNotNull(find(BLUE))
+        val (upper, lower) = atRest(RED) to atRest(BLUE)
 
         bothInSight {
             fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.06f) {
@@ -96,7 +96,7 @@ class SplitViewTest {
                     a.width() < upper.width() * 0.95f && b.width() < lower.width() * 0.95f && a.bottom < b.top
                 }
             }
-            fetch.await("let go early, both are back in place") { find(RED) == upper && find(BLUE) == lower }
+            fetch.await("let go early, both are back in place") { isAt(upper, RED) && isAt(lower, BLUE) }
         }
         tapIn(RED)
         awaitTaps("/red", 2)
@@ -107,14 +107,14 @@ class SplitViewTest {
             }
             fetch.awaitShown(fetch.described(R.string.tabs_done))
             fetch.tap(fetch.labelled("/blue 1"))
-            fetch.await("one picked, both are back in place") { find(RED) == upper && find(BLUE) == lower }
+            fetch.await("one picked, both are back in place") { isAt(upper, RED) && isAt(lower, BLUE) }
         }
         tapIn(BLUE)
         awaitTaps("/blue", 2)
 
         fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
         awaitOrder("unfolded, they are side by side", RED, BLUE) { a, b -> a.right < b.left }
-        val width = checkNotNull(find(RED)).width()
+        val width = atRest(RED).width()
         bothInSight {
             fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.2f) {
                 awaitOrder("side by side in hand, too", RED, BLUE) { a, b ->
@@ -170,15 +170,29 @@ class SplitViewTest {
             style = "html { background: $color; height: 100% } a { position: fixed; inset: 0; opacity: 0 }",
         )
 
-    private fun tapIn(color: Int) {
-        // At rest: a pane on its way is not where it was seen.
+    /** Where the page is once it has come to rest: a pane on its way is not where it was seen. */
+    private fun atRest(color: Int): Rect {
         var last: Rect? = null
         fetch.await("the page is in its place") {
             val before = last
             last = find(color)
             last != null && last == before
         }
-        val at = checkNotNull(last)
+        return checkNotNull(last)
+    }
+
+    /** Within what the ring of a pane that gains or loses the focus covers of its edge. */
+    private fun isAt(
+        place: Rect,
+        color: Int,
+    ): Boolean {
+        val now = find(color) ?: return false
+        return listOf(now.left - place.left, now.top - place.top, now.right - place.right, now.bottom - place.bottom)
+            .all { abs(it) <= EDGE }
+    }
+
+    private fun tapIn(color: Int) {
+        val at = atRest(color)
         fetch.tapPage(at.exactCenterX() / fetch.width, (at.top + at.height() * 0.4f) / fetch.height)
     }
 
@@ -229,6 +243,9 @@ class SplitViewTest {
 
     private companion object {
         const val DENSITY = 420
+
+        /** In pixels, of which only every eighth is looked at. */
+        const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
     }

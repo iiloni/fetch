@@ -397,8 +397,8 @@ class TabSwitcherTransition internal constructor() {
     }
 
     /**
-     * Where [hero] shows now, over a [page] that fills the screen or in its pane of it: its card's picture where the zoom has it, so the two move as
-     * one, only taller while the page's shape gives way to the card's. At 0 that is the page.
+     * Where [hero] shows now: its card's picture where the zoom has it, so the two move as one, only taller while
+     * the page's shape gives way to the card's. At 0 that is the [page] or, in split view, its pane.
      *
      * It follows the last flight's card even once [flying] ends: the hero can be laid out once
      * more before it leaves, and must not jump back to the page or onto the card meanwhile.
