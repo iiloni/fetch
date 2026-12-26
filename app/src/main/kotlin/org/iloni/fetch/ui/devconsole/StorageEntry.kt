@@ -1,13 +1,15 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,8 +23,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -31,6 +36,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -39,13 +45,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.SameSite
+import org.iloni.fetch.ui.GLASS_GROUP_INSET
+import org.iloni.fetch.ui.GlassGroupItemShape
+import org.iloni.fetch.ui.GlassGroupLine
 import org.iloni.fetch.ui.browser.MenuItem
+import org.iloni.fetch.ui.glassGroup
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
+import org.iloni.fetch.ui.library.LibrarySectionHeader
+import org.iloni.fetch.ui.library.dissolvingEdges
 import org.iloni.fetch.ui.prompts.ActionEmphasis
 import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
@@ -98,19 +111,26 @@ internal fun ColumnScope.StorageEntry(
             }
         }
     }
-    DevConsoleGround {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
-        ) {
-            NameAndValue(editor)
-            if (editor.isCookie) CookieAttributes(editor)
+    val scroll = rememberScrollState()
+    Column(
+        Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .dissolvingEdges(scroll)
+            .verticalScroll(scroll)
+            .padding(horizontal = FetchTheme.spacing.sm),
+    ) {
+        StorageGroup { NameAndValue(editor) }
+        if (editor.isCookie) {
+            LibrarySectionHeader(stringResource(R.string.devconsole_storage_attributes))
+            StorageGroup { CookieAttributes(editor) }
         }
     }
 }
+
+@Composable
+private fun StorageGroup(rows: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().glassGroup().padding(GLASS_GROUP_INSET), content = rows)
 
 /** Saves what [StorageEntry] shows, or says why it can't be. */
 @Composable
@@ -178,6 +198,7 @@ private fun ColumnScope.NameAndValue(editor: StorageEditor) {
         isReadOnly = editor.isLocked,
         tag = DEV_CONSOLE_NAME_TAG,
     )
+    GlassGroupLine()
     if (editor.stored == StoredValue.Cut) StorageCaption(stringResource(R.string.devconsole_storage_value_cut))
     if (editor.stored == StoredValue.Unread) {
         StorageCaption(stringResource(R.string.devconsole_storage_value_unread))
@@ -205,6 +226,7 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
         tag = DEV_CONSOLE_DOMAIN_TAG,
     )
     StorageCaption(stringResource(R.string.devconsole_storage_domain_detail))
+    GlassGroupLine()
     StorageField(
         name = R.string.devconsole_storage_path,
         text = editor.path,
@@ -212,6 +234,7 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
         isReadOnly = isReadOnly,
         tag = DEV_CONSOLE_PATH_TAG,
     )
+    GlassGroupLine()
     StorageChoice(R.string.devconsole_storage_expires) {
         val choices = listOf(CookieExpiry.Session, editor.firstExpiry) + EXPIRY_DAYS.map(CookieExpiry::In)
         for (expiry in choices.distinct()) {
@@ -223,6 +246,7 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
             )
         }
     }
+    GlassGroupLine()
     StorageChoice(R.string.devconsole_storage_same_site) {
         for (sameSite in SameSite.entries) {
             val name =
@@ -240,11 +264,16 @@ private fun ColumnScope.CookieAttributes(editor: StorageEditor) {
             )
         }
     }
+    GlassGroupLine()
     StorageSwitch(R.string.devconsole_storage_secure, editor.isSecure, !isReadOnly) { editor.edit { isSecure = it } }
+    GlassGroupLine()
     StorageSwitch(R.string.devconsole_storage_http_only, editor.isHttpOnly, !isReadOnly) {
         editor.edit { isHttpOnly = it }
     }
-    if (editor.isPartitioned) StorageCaption(stringResource(R.string.devconsole_storage_partitioned_detail))
+    if (editor.isPartitioned) {
+        GlassGroupLine()
+        StorageCaption(stringResource(R.string.devconsole_storage_partitioned_detail))
+    }
 }
 
 @Composable
@@ -267,9 +296,17 @@ private fun CookieExpiry.label(): String =
 
 @Composable
 private fun StorageCaption(text: String) =
-    Text(text, style = FetchTheme.typography.caption, color = FetchTheme.colors.contentMuted)
+    Text(
+        text,
+        style = FetchTheme.typography.caption,
+        color = FetchTheme.colors.contentMuted,
+        modifier = Modifier.padding(horizontal = FetchTheme.spacing.sm, vertical = FetchTheme.spacing.xxs),
+    )
 
-/** The [text] as the page has it. What can't be seen in it is written out below. */
+/**
+ * The [text] as the page has it, under its name: a row of its group, all of which takes the tap, and which has a ground of its own
+ * only while it is typed in. What can't be seen in the text is written out below.
+ */
 @Composable
 private fun StorageField(
     @StringRes name: Int,
@@ -280,9 +317,23 @@ private fun StorageField(
     isSingleLine: Boolean = true,
 ) {
     val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val motion = FetchTheme.motion
     val label = stringResource(name)
+    val interactions = remember { MutableInteractionSource() }
+    val isFocused by interactions.collectIsFocusedAsState()
+    val fill by animateColorAsState(
+        if (isFocused) colors.glassField else colors.glassField.copy(alpha = 0f),
+        motion.quick(),
+        label = "field fill",
+    )
+    val labelColor by animateColorAsState(
+        // Muted text is only sure to be read on the group itself.
+        if (isFocused) colors.content else colors.contentMuted,
+        motion.quick(),
+        label = "field name",
+    )
     Column {
-        StorageCaption(label)
         BasicTextField(
             value = text,
             onValueChange = onChange,
@@ -291,6 +342,7 @@ private fun StorageField(
             maxLines = if (isSingleLine) 1 else MAX_LINES,
             textStyle = FetchTheme.typography.code.copy(color = colors.content, textDirection = TextDirection.Ltr),
             cursorBrush = SolidColor(colors.accent),
+            interactionSource = interactions,
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
@@ -304,13 +356,24 @@ private fun StorageField(
                     .semantics { contentDescription = label }
                     .testTag(tag),
             decorationBox = { field ->
-                Row(
+                Column(
                     Modifier
-                        .heightIn(min = FetchTheme.spacing.touchTarget)
-                        .background(colors.glassField, FetchTheme.shapes.control)
-                        .padding(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { field() }
+                        .fillMaxWidth()
+                        .clip(GlassGroupItemShape)
+                        .background(fill)
+                        .heightIn(min = spacing.touchTarget)
+                        .padding(horizontal = spacing.sm, vertical = 6.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // The field itself is called that.
+                    Text(
+                        label,
+                        style = FetchTheme.typography.caption,
+                        color = labelColor,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                    field()
+                }
             },
         )
         if (text.any(::isHidden)) {
@@ -341,8 +404,10 @@ private fun StorageSwitch(
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(GlassGroupItemShape)
+            .toggleable(value = isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange)
             .heightIn(min = FetchTheme.spacing.touchTarget)
-            .toggleable(value = isOn, enabled = isEnabled, role = Role.Switch, onValueChange = onChange),
+            .padding(horizontal = FetchTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

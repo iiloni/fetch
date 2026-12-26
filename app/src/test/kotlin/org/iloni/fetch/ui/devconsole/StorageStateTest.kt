@@ -417,4 +417,13 @@ class StorageStateTest {
         assertNull("not before anything is typed", editor {}.problem)
         assertFalse(editor {}.canSave)
     }
+
+    /** A list with one key twice would not be drawn at all. */
+    @Test
+    fun rowsAreToldApartEvenWhereThePageTellsNoDifference() {
+        val twins =
+            listOf(id, id.copy(value = "2"), id.copy(path = "/a"), id.copy(isHostOnly = false), id.copy(name = "ID"))
+        assertEquals(twins.size, twins.rowKeys().toSet().size)
+        assertEquals(listOf(id).rowKeys(), listOf(id.copy(value = "changed")).rowKeys())
+    }
 }

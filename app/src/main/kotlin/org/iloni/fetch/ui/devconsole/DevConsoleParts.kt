@@ -1,13 +1,11 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -15,19 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,18 +40,19 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.GLASS_GROUP_INSET
+import org.iloni.fetch.ui.glassGroup
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryPlaces
 import org.iloni.fetch.ui.library.SearchField
+import org.iloni.fetch.ui.library.dissolvingEdges
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 // What the console's tabs are made of, each of them a list with filters over it and a foot below.
@@ -94,7 +88,18 @@ internal interface ListSearch {
     fun endSearch()
 }
 
-/** Where a tab's list is scrolled to, which it keeps while another tab or one of its rows has its place. */
+/** Where a tab's lists are, one for each of its filters, as two of them are there while one fades into the other. */
+@Stable
+internal class ListPlaces {
+    private val ofFilters = HashMap<Any, ListPlace>()
+
+    fun of(filter: Any): ListPlace = ofFilters.getOrPut(filter) { ListPlace() }
+
+    /** Has all of them stay with the newest again. */
+    fun follow() = ofFilters.values.forEach { it.follows = true }
+}
+
+/** Where a list is scrolled to, which it keeps while something else has its place. */
 @Stable
 internal class ListPlace {
     val list = LazyListState()
@@ -159,53 +164,17 @@ internal fun DevConsoleChips(
     )
 }
 
-/**
- * One of several to choose from, with how many it would show if there are any. While selected it [comesIntoView], also by
- * scrolling whatever its row is in: not for a row further down a form, which would open there.
- */
+/** What a tab shows with this [filter], or what it says if that is [empty]. */
 @Composable
-internal fun DevConsoleChip(
-    label: String,
-    isSelected: Boolean,
-    onSelect: () -> Unit,
-    count: Int = 0,
-    comesIntoView: Boolean = true,
-) {
-    val colors = FetchTheme.colors
-    val intoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(isSelected) { if (isSelected && comesIntoView) intoView.bringIntoView() }
-    Box(
-        Modifier
-            .bringIntoViewRequester(intoView)
-            .heightIn(min = FetchTheme.spacing.touchTarget)
-            .clip(FetchTheme.shapes.control)
-            .selectable(isSelected, role = Role.Tab, onClick = onSelect),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = if (count > 0) stringResource(R.string.devconsole_filter_count, label, count) else label,
-            style = FetchTheme.typography.caption,
-            color = if (isSelected) colors.onAccent else colors.content,
-            maxLines = 1,
-            modifier =
-                Modifier
-                    .background(if (isSelected) colors.accent else colors.glassField, FetchTheme.shapes.control)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-        )
-    }
-}
-
-/** The ground that a tab's list lies on. */
-@Composable
-internal fun ColumnScope.DevConsoleGround(content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .padding(horizontal = FetchTheme.spacing.sm)
-            .clip(FetchTheme.shapes.pillInnerSmall)
-            .background(FetchTheme.colors.background),
-    ) { content() }
+internal fun <F : Any, T> DevConsoleItems(
+    state: DevConsoleState,
+    filter: F,
+    shown: List<T>,
+    empty: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    list: @Composable (filter: F, shown: List<T>) -> Unit,
+) = DevConsolePlaces(state, filter to shown.isEmpty(), shown, modifier) { (of, isEmpty), items ->
+    if (isEmpty) empty() else list(of, items)
 }
 
 /**
@@ -236,44 +205,52 @@ internal fun <T : Any> DevConsoleList(
         if (place.follows && !list.isScrollInProgress) list.requestScrollToItem(shown.lastIndex.coerceAtLeast(0))
     }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize().testTag(tag),
-            state = list,
-            contentPadding = PaddingValues(vertical = FetchTheme.spacing.xs),
-        ) {
-            items(shown, key = key, contentType = contentType) { item ->
-                row(item)
-                HorizontalDivider(color = FetchTheme.colors.border.copy(alpha = LINE_ALPHA))
+        DevConsoleGroup(list, tag) {
+            itemsIndexed(shown, key = {
+                _,
+                item,
+                ->
+                key(item)
+            }, contentType = { _, item -> contentType(item) }) { index, item ->
+                DevConsoleListRow(isFirst = index == 0) { row(item) }
             }
             if (state.status == DevConsoleStatus.Ended) {
-                item(key = "ended") { DevConsoleEnded(onRetry = state::retry) }
+                item(key = "ended") { DevConsoleListRow(isFirst = false) { DevConsoleEnded(onRetry = state::retry) } }
             }
         }
         val isBehind by remember(place) { derivedStateOf { !place.follows && list.canScrollForward } }
-        if (isBehind) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(FetchTheme.spacing.touchTarget)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) {
-                        place.follows = true
-                        list.requestScrollToItem(shown.lastIndex.coerceAtLeast(0))
-                    }.semantics { contentDescription = newest },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    FetchIcons.ChevronDown,
-                    contentDescription = null,
-                    tint = FetchTheme.colors.content,
-                    modifier =
-                        Modifier
-                            .background(FetchTheme.colors.secondary, CircleShape)
-                            .padding(FetchTheme.spacing.sm)
-                            .size(20.dp),
-                )
-            }
-        }
+        DevConsoleNewestButton(
+            isBehind = isBehind,
+            label = newest,
+            onClick = {
+                place.follows = true
+                list.requestScrollToItem(shown.lastIndex.coerceAtLeast(0))
+            },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = FetchTheme.spacing.sm),
+        )
+    }
+}
+
+/** Rows on the glass, held together by one group that is as high as they are until they have to scroll in it. */
+@Composable
+internal fun DevConsoleGroup(
+    list: LazyListState,
+    tag: String,
+    rows: LazyListScope.() -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = FetchTheme.spacing.sm)
+            .glassGroup()
+            .padding(horizontal = GLASS_GROUP_INSET),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxWidth().dissolvingEdges(list, hasDock = false).testTag(tag),
+            state = list,
+            contentPadding = PaddingValues(vertical = GLASS_GROUP_INSET),
+            content = rows,
+        )
     }
 }
 
@@ -287,7 +264,7 @@ internal fun DevConsoleNote(
         text = text,
         style = FetchTheme.typography.caption,
         color = FetchTheme.colors.contentMuted,
-        modifier = modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.md, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.sm, vertical = 6.dp),
     )
 }
 
@@ -402,10 +379,6 @@ internal fun DevConsoleTextButton(
     }
 }
 
-/** How strongly a row is washed in the color of what went wrong. */
-internal const val WASH = 0.08f
-
 /** Of what a tab has: a list of a few lines with the filters and the foot around it. */
 internal val ROOM_FOR_FILTERS = 180.dp
-private const val LINE_ALPHA = 0.5f
 private const val SLOW_MS = 400L

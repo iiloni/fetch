@@ -76,7 +76,7 @@ internal class NetworkLog(
     override var query by mutableStateOf("")
     override var isSearching by mutableStateOf(false)
         private set
-    val place = ListPlace()
+    val places = ListPlaces()
 
     /** The request whose details are open. It stays while they are, even once the list has let go of it. */
     var opened by mutableStateOf<NetworkItem.Request?>(null)
@@ -122,7 +122,7 @@ internal class NetworkLog(
             kept[note.id] = note
         } else {
             before.forEach(::letGo)
-            place.follows = true
+            places.follow()
         }
         own.associateByTo(kept) { it.id }
         trim()
@@ -203,7 +203,7 @@ internal class NetworkLog(
         kept.values.forEach(::letGo)
         kept.clear()
         closeOpened()
-        place.follows = true
+        places.follow()
         onChange()
     }
 

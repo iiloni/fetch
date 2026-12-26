@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -252,6 +254,7 @@ class DevConsoleScreenTest {
     private fun SemanticsNodeInteraction.topRow(): Pair<String, Float> =
         fetchSemanticsNode()
             .children
+            .filter { it.boundsInRoot.height > 0 }
             .minBy { it.boundsInRoot.top }
             .let { it.config[SemanticsProperties.Text].first().text to it.positionInRoot.y }
 
@@ -807,17 +810,29 @@ class DevConsoleScreenTest {
         assertOpen()
     }
 
+    /** With text as high as it is on a device, which it is not without the real graphics. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun atItsSmallestItStillShowsSeveralMessages() {
         showOpen()
         compose.runOnIdle { bridge.tell(DevConsoleEvent.Logged(List(50) { entry("line $it") })) }
         settle()
         makeItSmallest()
-        val inSight =
-            compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG).fetchSemanticsNodes().count {
-                it.boundsInRoot.height >= it.size.height / 2
-            }
-        assertTrue("$inSight", inSight >= 3)
+        val rows = compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG).fetchSemanticsNodes()
+        val inSight = rows.count { it.boundsInRoot.height >= it.size.height / 2 }
+        val where = rows.map { "${it.boundsInRoot} of ${it.size}" }
+        assertTrue("$inSight in ${bounds(DEV_CONSOLE_LIST_TAG)}: $where", inSight >= 3)
+    }
+
+    @Test
+    fun aShortListIsOnlyAsHighAsItsRows() {
+        showOpen()
+        log("first")
+        val one = bounds(DEV_CONSOLE_LIST_TAG)
+        log("second")
+        val two = bounds(DEV_CONSOLE_LIST_TAG)
+        assertTrue("$one, then $two", two.height > one.height * 1.5f)
+        assertTrue("$two", two.bottom < bounds(DEV_CONSOLE_INPUT_TAG).top - one.height)
     }
 
     @Test
@@ -1150,7 +1165,10 @@ class DevConsoleScreenTest {
         showStorage()
         compose.onNodeWithText("id").performClick()
         settle()
-        compose.onNodeWithText("Domain").performTouchInput { swipeUp(startY = centerY, endY = centerY - 100) }
+        compose
+            .onNodeWithTag(
+                DEV_CONSOLE_DOMAIN_TAG,
+            ).performTouchInput { swipeUp(startY = centerY, endY = centerY - 100) }
         settle()
         assertOpen()
         val end = compose.onNodeWithText("HttpOnly")
@@ -1180,6 +1198,32 @@ class DevConsoleScreenTest {
             val part = compose.onNodeWithTag(tag).fetchSemanticsNode()
             assertEquals(tag, part.size.height.toFloat(), part.boundsInRoot.height, 1f)
         }
+    }
+
+    @Test
+    fun aNewEntryIsInSightAboveTheOthers() {
+        cookies += List(40) { StoredCookie("m$it", "1", "example.com") }
+        showStorage()
+        // As the page adds one: the list is there meanwhile, and stays at its top.
+        cookies.add(0, StoredCookie("a", "1", "example.com"))
+        press("Refresh")
+        compose.onNodeWithText("a").assertIsDisplayed()
+        compose.onNodeWithText("41 cookies").assertIsDisplayed()
+    }
+
+    @Test
+    fun allOfAFieldsRowTakesTheTap() {
+        bridge.stored.getValue(StorageArea.Local) += StoredItem("draft", "hello")
+        showStorage(INNER)
+        compose.onNodeWithText("Local").performClick()
+        settle()
+        compose.onNodeWithText("draft").performClick()
+        settle()
+        val field = compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG)
+        assertTrue(field.fetchSemanticsNode().size.width > bounds(DEV_CONSOLE_TAG).width * 0.8f)
+        field.performTouchInput { click(Offset(width - 5f, 5f)) }
+        settle()
+        field.assertIsFocused()
     }
 
     @Test

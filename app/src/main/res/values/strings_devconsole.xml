@@ -209,6 +209,7 @@
     <string name="devconsole_storage_name">Name</string>
     <string name="devconsole_storage_key">Key</string>
     <string name="devconsole_storage_value">Value</string>
+    <string name="devconsole_storage_attributes">Attributes</string>
     <string name="devconsole_storage_domain">Domain</string>
     <string name="devconsole_storage_domain_detail">With a dot first, hosts below it get the cookie too.</string>
     <string name="devconsole_storage_path">Path</string>

@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,9 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +38,15 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.HttpHeader
 import org.iloni.fetch.core.engine.NetworkStatus
+import org.iloni.fetch.ui.GLASS_GROUP_INSET
+import org.iloni.fetch.ui.GlassGroupLine
 import org.iloni.fetch.ui.browser.MenuItem
+import org.iloni.fetch.ui.glassGroup
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
+import org.iloni.fetch.ui.library.LibrarySectionHeader
+import org.iloni.fetch.ui.library.dissolvingEdges
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
 /** A request with what came back for it, as far as that is known, which it keeps while it is on its way out. */
@@ -97,25 +106,23 @@ internal fun ColumnScope.RequestDetail(
                     .semantics { heading() },
         )
     }
-    DevConsoleGround {
-        // Each begins at its top.
-        DevConsolePlaces(state, log.section, opened, Modifier.fillMaxSize()) { section, (request, body) ->
-            when (section) {
-                NetworkSection.Summary -> {
-                    RequestSummary(request)
-                }
+    // Each begins at its top.
+    DevConsolePlaces(state, log.section, opened, Modifier.weight(1f)) { section, (request, body) ->
+        when (section) {
+            NetworkSection.Summary -> {
+                RequestSummary(request)
+            }
 
-                NetworkSection.Headers -> {
-                    RequestHeaders(request)
-                }
+            NetworkSection.Headers -> {
+                RequestHeaders(request)
+            }
 
-                NetworkSection.Payload -> {
-                    request.entry.payload?.let { CapturedLines(log, it, R.string.devconsole_payload_cut) }
-                }
+            NetworkSection.Payload -> {
+                request.entry.payload?.let { CapturedLines(log, it, R.string.devconsole_payload_cut) }
+            }
 
-                NetworkSection.Response -> {
-                    RequestResponse(log, request, body)
-                }
+            NetworkSection.Response -> {
+                RequestResponse(log, request, body)
             }
         }
     }
@@ -194,14 +201,16 @@ private fun RequestSummary(request: NetworkItem.Request) {
                 .takeIf { entry.isFromCache },
         )
     DetailLines {
-        items(facts) { (name, value) ->
-            Column(Modifier.semantics(mergeDescendants = true) {}.padding(vertical = 3.dp)) {
-                Text(
-                    stringResource(name),
-                    style = FetchTheme.typography.caption,
-                    color = FetchTheme.colors.contentMuted,
-                )
-                DetailText(value, if (name == R.string.devconsole_fact_status) request.color() else null)
+        itemsIndexed(facts) { index, (name, value) ->
+            DevConsoleListRow(isFirst = index == 0) {
+                Column(Modifier.semantics(mergeDescendants = true) {}.padding(DETAIL_ROOM)) {
+                    Text(
+                        stringResource(name),
+                        style = FetchTheme.typography.caption,
+                        color = FetchTheme.colors.contentMuted,
+                    )
+                    DetailText(value, color = if (name == R.string.devconsole_fact_status) request.color() else null)
+                }
             }
         }
     }
@@ -238,45 +247,47 @@ private fun NetworkItem.Request.fullStatus(): String =
 @Composable
 private fun RequestHeaders(request: NetworkItem.Request) {
     val entry = request.entry
-    DetailLines {
-        headers(R.string.devconsole_headers_response, entry.responseHeaders)
-        headers(R.string.devconsole_headers_request, entry.requestHeaders)
+    val scroll = rememberScrollState()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .dissolvingEdges(scroll)
+            .verticalScroll(scroll)
+            .padding(horizontal = FetchTheme.spacing.sm)
+            .testTag(DEV_CONSOLE_DETAIL_TAG),
+    ) {
+        LibrarySectionHeader(stringResource(R.string.devconsole_headers_response), top = FetchTheme.spacing.xs)
+        HeaderGroup(entry.responseHeaders)
+        LibrarySectionHeader(stringResource(R.string.devconsole_headers_request))
+        HeaderGroup(entry.requestHeaders)
     }
 }
 
-private fun LazyListScope.headers(
-    @StringRes title: Int,
-    headers: List<HttpHeader>,
-) {
-    item {
-        Text(
-            stringResource(title),
-            style = FetchTheme.typography.label,
-            color = FetchTheme.colors.content,
-            modifier = Modifier.padding(vertical = FetchTheme.spacing.xs).semantics { heading() },
-        )
-    }
-    if (headers.isEmpty()) {
-        item {
+@Composable
+private fun HeaderGroup(headers: List<HttpHeader>) {
+    val muted = SpanStyle(color = FetchTheme.colors.contentMuted)
+    Column(Modifier.fillMaxWidth().glassGroup().padding(GLASS_GROUP_INSET)) {
+        if (headers.isEmpty()) {
             Text(
                 stringResource(R.string.devconsole_headers_none),
                 style = FetchTheme.typography.caption,
                 color = FetchTheme.colors.contentMuted,
+                modifier = Modifier.padding(DETAIL_ROOM),
             )
         }
-    }
-    items(headers) { (name, value) ->
-        val muted = SpanStyle(color = FetchTheme.colors.contentMuted)
-        Text(
-            text =
-                buildAnnotatedString {
-                    withStyle(muted) { append("${visibleText(name)}: ") }
-                    append(visibleText(value))
-                },
-            style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr),
-            color = FetchTheme.colors.content,
-            modifier = Modifier.padding(vertical = 2.dp),
-        )
+        headers.forEachIndexed { index, (name, value) ->
+            if (index > 0) GlassGroupLine()
+            Text(
+                text =
+                    buildAnnotatedString {
+                        withStyle(muted) { append("${visibleText(name)}: ") }
+                        append(visibleText(value))
+                    },
+                style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr),
+                color = FetchTheme.colors.content,
+                modifier = Modifier.padding(DETAIL_ROOM),
+            )
+        }
     }
 }
 
@@ -326,7 +337,7 @@ private fun CapturedLines(
                     stringResource(cut),
                     style = FetchTheme.typography.caption,
                     color = FetchTheme.colors.contentMuted,
-                    modifier = Modifier.padding(vertical = FetchTheme.spacing.xs),
+                    modifier = Modifier.padding(DETAIL_ROOM),
                 )
             }
         }
@@ -337,28 +348,31 @@ private fun CapturedLines(
                 ) { log.isFormatted = !log.isFormatted }
             }
         }
-        items(lines) { DetailText(it) }
+        items(lines) { DetailText(it, modifier = Modifier.padding(horizontal = FetchTheme.spacing.sm)) }
     }
 }
 
 @Composable
 private fun DetailText(
     text: String,
+    modifier: Modifier = Modifier,
     color: Color? = null,
 ) = Text(
     text = text,
     style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr),
     color = color ?: FetchTheme.colors.content,
+    modifier = modifier,
 )
 
 @Composable
-private fun DetailLines(content: LazyListScope.() -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize().testTag(DEV_CONSOLE_DETAIL_TAG),
-        contentPadding = PaddingValues(horizontal = FetchTheme.spacing.md, vertical = FetchTheme.spacing.sm),
-        content = content,
-    )
+private fun DetailLines(rows: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        DevConsoleGroup(rememberLazyListState(), DEV_CONSOLE_DETAIL_TAG, rows)
+    }
 }
+
+/** Around a line in a group, as a row that can be tapped has it. */
+private val DETAIL_ROOM = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
 
 private val SIGN_IN_HEADERS = listOf("cookie", "authorization")
 

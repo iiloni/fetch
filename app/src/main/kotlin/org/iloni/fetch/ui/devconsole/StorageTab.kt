@@ -1,24 +1,22 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,9 +38,12 @@ import org.iloni.fetch.core.engine.StorageArea
 import org.iloni.fetch.core.engine.StorageRead
 import org.iloni.fetch.core.engine.StoredCookie
 import org.iloni.fetch.core.engine.StoredEntry
+import org.iloni.fetch.core.engine.StoredItem
+import org.iloni.fetch.ui.GlassGroupItemShape
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
+import org.iloni.fetch.ui.library.StartsAtTop
 import org.iloni.fetch.ui.prompts.ActionEmphasis
 import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.prompts.PromptDialog
@@ -105,18 +107,22 @@ private fun ColumnScope.StoredEntries(
 ) {
     val storage = state.storage
     if (hasRoom || storage.isSearching || storage.area != StorageArea.Cookies) StorageAreas(storage)
-    storage.clearProblem?.let { DevConsoleNote(storageProblem(it, storage.kept?.host.orEmpty())) }
+    storage.clearProblem?.let {
+        DevConsoleNote(
+            storageProblem(it, storage.kept?.host.orEmpty()),
+            Modifier.padding(horizontal = FetchTheme.spacing.sm),
+        )
+    }
+    StartsAtTop(storage.query) { storage.list.requestScrollToItem(0) }
     val shown =
         ShownStorage(storage.area, storage.read, storage.shown(), storage.isPartlySearched, storage.list)
-    DevConsoleGround {
-        DevConsolePlaces(
-            state = state,
-            key = shown.area to shown.entries.isEmpty(),
-            value = shown,
-            modifier = Modifier.fillMaxSize(),
-        ) { (_, isEmpty), its ->
-            if (isEmpty) StorageEmpty(state, page, its) else StorageList(state, its)
-        }
+    DevConsolePlaces(
+        state = state,
+        key = shown.area to shown.entries.isEmpty(),
+        value = shown,
+        modifier = Modifier.weight(1f),
+    ) { (_, isEmpty), its ->
+        if (isEmpty) StorageEmpty(state, page, its) else StorageList(state, its)
     }
     StorageFoot(storage, shown.entries.size)
 }
@@ -160,19 +166,43 @@ private fun StorageList(
     shown: ShownStorage,
 ) {
     val omitted = (shown.read as? StorageRead.Kept)?.omitted ?: 0
-    LazyColumn(
-        Modifier.fillMaxSize().testTag(DEV_CONSOLE_STORAGE_TAG),
-        state = shown.list,
-        contentPadding = PaddingValues(vertical = FetchTheme.spacing.xs),
-    ) {
-        items(shown.entries) { entry ->
-            StoredRow(entry, onClick = { state.storage.open(entry) })
-            HorizontalDivider(color = FetchTheme.colors.border.copy(alpha = LINE_ALPHA))
+    val keys = remember(shown.entries) { shown.entries.rowKeys() }
+    DisposableEffect(shown.entries) {
+        // It would stay with the row that was first, over which a new one could not be seen.
+        if (!shown.list.canScrollBackward) shown.list.requestScrollToItem(0)
+        onDispose {}
+    }
+    Box(Modifier.fillMaxSize()) {
+        DevConsoleGroup(shown.list, DEV_CONSOLE_STORAGE_TAG) {
+            itemsIndexed(shown.entries, key = { index, _ -> keys[index] }) { index, entry ->
+                DevConsoleListRow(isFirst = index == 0) {
+                    StoredRow(entry, onClick = { state.storage.open(entry) })
+                }
+            }
+            if (omitted > 0) {
+                item(key = OMITTED) {
+                    DevConsoleListRow(isFirst = false) {
+                        DevConsoleNote(pluralStringResource(R.plurals.devconsole_storage_omitted, omitted, omitted))
+                    }
+                }
+            }
+            if (state.status == DevConsoleStatus.Ended) {
+                item(key = ENDED) { DevConsoleListRow(isFirst = false) { DevConsoleEnded(onRetry = state::retry) } }
+            }
         }
-        if (omitted > 0) {
-            item { DevConsoleNote(pluralStringResource(R.plurals.devconsole_storage_omitted, omitted, omitted)) }
-        }
-        if (state.status == DevConsoleStatus.Ended) item { DevConsoleEnded(onRetry = state::retry) }
+    }
+}
+
+/** What each is known by while its value changes. A page can have cookies that nothing it tells sets apart, which are then told by their order. */
+internal fun List<StoredEntry>.rowKeys(): List<String> {
+    val seen = HashMap<List<Any>, Int>()
+    return map { entry ->
+        val same =
+            when (entry) {
+                is StoredCookie -> listOf(entry.name, entry.domain, entry.isHostOnly, entry.path, entry.isPartitioned)
+                is StoredItem -> listOf(entry.name)
+            }
+        "${seen.merge(same, 1, Int::plus)} $same"
     }
 }
 
@@ -188,6 +218,7 @@ private fun StoredRow(
     Column(
         Modifier
             .fillMaxWidth()
+            .clip(GlassGroupItemShape)
             .clickable(onClick = onClick)
             .testTag(DEV_CONSOLE_STORED_TAG)
             .heightIn(min = spacing.touchTarget)
@@ -239,10 +270,6 @@ private fun StoredMark(
     style = FetchTheme.typography.caption,
     color = FetchTheme.colors.contentMuted,
     maxLines = 1,
-    modifier =
-        Modifier
-            .background(FetchTheme.colors.secondary, FetchTheme.shapes.control)
-            .padding(horizontal = 6.dp),
 )
 
 /** How many there are, and what can be done beside opening one. */
@@ -412,7 +439,8 @@ private fun ClearDialog(
     )
 }
 
-private const val LINE_ALPHA = 0.5f
+private const val OMITTED = "omitted"
+private const val ENDED = "ended"
 private const val SLOW_MS = 400L
 private const val MAX_SEEN = 200
 private const val MAX_PLACE = 40
