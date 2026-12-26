@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -385,6 +386,33 @@ class PhoneSplitScreenTest {
         assertEquals(SplitPair(one, two), tabs.split)
         assertEquals(SplitSlot.Second, tabs.split?.slotOf(tabs.activeTabId!!))
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSwipeOnThePillMovesNoPageTowardThePairOrInIt() {
+        show()
+        val (one, two) = openSplit()
+        compose.runOnIdle { controller.openTab("https://three.example/") }
+        compose.waitForIdle()
+
+        val bar = compose.onNodeWithTag(BAR_TAG)
+        bar.performTouchInput {
+            down(center)
+            repeat(STEPS) { moveBy(Offset(10f, 0f)) }
+        }
+        compose.waitForIdle()
+        assertEquals("the page stays put", 0f, bounds(ENGINE_SURFACE_TAG).left, 0.5f)
+        bar.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(two, tabs.activeTabId)
+        assertEquals("the pair is back", SplitPair(one, two), tabs.split)
+
+        val upper = bounds(SPLIT_FIRST_TAG)
+        bar.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals("on to the pane above", one, tabs.activeTabId)
+        assertEquals(SplitPair(one, two), tabs.split)
+        assertEquals(upper, bounds(SPLIT_FIRST_TAG))
     }
 
     private companion object {

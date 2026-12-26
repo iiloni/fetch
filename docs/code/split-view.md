@@ -29,7 +29,7 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
 - `SplitDivider` is the slim handle in the gap, lying down between panes one above the other. A tap grows it into a pill of icon
   buttons (`SplitOption`), swap and exit, each named by a tooltip while held. Pushed well past the least share, it leaves the split with the other
   pane's tab still open.
-- While a split view is on screen, or a neighboring tab would open one, `rememberPageSwipes` slides no pages.
+- While a split view is on screen, or a neighboring tab would open one, `rememberPageSwipes` slides the addresses alone ([bar.md](bar.md)).
 
 ## Dragging a tab out of the strip
 

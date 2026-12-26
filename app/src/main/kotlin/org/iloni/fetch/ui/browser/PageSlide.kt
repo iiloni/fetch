@@ -9,9 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,7 @@ import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.bar.PillSwipe
 import org.iloni.fetch.ui.bar.PillSwipeFollower
+import org.iloni.fetch.ui.bar.PillSwipePolicy
 import org.iloni.fetch.ui.tabs.TabPictures
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -166,13 +169,20 @@ internal fun Modifier.slidingPage(
 internal const val CARD_INSET = 0.03f
 internal val CARD_CORNER = 28.dp
 
-/** Slides the pages of [stack] with the pill's sideways swipes. */
+/**
+ * Slides the pages of [stack] with the pill's sideways swipes. To or from a split view the pages stay put until the
+ * swipe commits, and only the [addresses] turn in the pill.
+ */
 @Stable
 internal class PageSwipes(
     private val stack: PageStack,
     private val pictures: TabPictures,
+    val addresses: AddressTurn,
 ) : PillSwipeFollower {
     var enabled = false
+
+    /** Whether two pages are on screen. */
+    var inSplit = false
     var motion = FetchMotion()
 
     /** The tabs on either side, as they lie on the screen. */
@@ -181,8 +191,13 @@ internal class PageSwipes(
     var nextIsRight = true
 
     override fun onDrag(offsetX: Float) {
-        if (enabled) stack.drag(offsetX, left, right, pictures)
+        if (!enabled) return
+        val turns = turnsTo(if (offsetX > 0f) left else right)
+        if (!inSplit) stack.drag(if (turns) 0f else offsetX, left, right, pictures)
+        addresses.follow(if (turns) offsetX else 0f)
     }
+
+    private fun turnsTo(neighbor: PageNeighbor?) = inSplit || neighbor?.opensSplit == true
 
     override fun onRelease(
         swipe: PillSwipe,
@@ -192,15 +207,19 @@ internal class PageSwipes(
             when (swipe) {
                 PillSwipe.Next -> nextIsRight
                 PillSwipe.Previous -> !nextIsRight
-                else -> return stack.release(to = null, side = 0, velocityX, motion)
+                else -> null
             }
-        stack.release(to = if (toRight) right else left, side = if (toRight) 1 else -1, velocityX, motion)
+        val to = toRight?.let { if (it) right else left }
+        val side = toRight?.let { if (it) 1 else -1 } ?: 0
+        val turns = turnsTo(to)
+        addresses.release(side = if (turns) side else 0, motion)
+        stack.release(to = to.takeUnless { turns }, side, velocityX, motion)
     }
 }
 
 /**
  * [PageSwipes] between the active tab and its neighbors. Not [enabled], or with reduced motion,
- * the pages stay where they are, and a swipe changes them as any other tab switch does.
+ * the pages stay where they are, and a swipe changes them as any other tab switch does. So they do [inSplit].
  */
 @Composable
 internal fun rememberPageSwipes(
@@ -209,12 +228,21 @@ internal fun rememberPageSwipes(
     previous: PageNeighbor?,
     next: PageNeighbor?,
     enabled: Boolean,
+    inSplit: Boolean = false,
 ): PageSwipes {
-    val swipes = remember(stack, pictures) { PageSwipes(stack, pictures) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipes =
+        remember(stack, pictures, scope, density) {
+            // Halfway where the swipe commits, so it can be seen to go on from there.
+            val room = PillSwipePolicy.of(density).sideDistance * 2
+            PageSwipes(stack, pictures, AddressTurn(scope, room))
+        }
     val motion = FetchTheme.motion
     val nextIsRight = LocalLayoutDirection.current == LayoutDirection.Ltr
     SideEffect {
         swipes.enabled = enabled && !motion.reducedMotion
+        swipes.inSplit = inSplit
         swipes.motion = motion
         swipes.nextIsRight = nextIsRight
         swipes.left = if (nextIsRight) previous else next

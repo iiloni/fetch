@@ -85,6 +85,7 @@ entry, they may mark it **Reviewed** or delete it.
 - **CI reruns the full check when `merge on pass` is added.** There is no run-reuse logic
   like Bounce's yet; the label event runs `./scripts/dev.sh check` again (several minutes
   with a warm cache) so `validation` always reflects a check on the tested commit.
+  *Superseded in December 2026 (FET-171): it goes by an earlier pass of the same files (`docs/ci.md`).*
 
 ## FET-7: Standalone :core:design tokens, Royal Iris palette, glass & motion layer (#2)
 
