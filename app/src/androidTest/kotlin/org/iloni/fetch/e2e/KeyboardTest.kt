@@ -182,6 +182,48 @@ class KeyboardTest {
     }
 
     @Test
+    fun aPreviewClosedWhileTypingTakesTheKeyboardAlong() {
+        page("/form", foot = 100)
+        fetch.open(site.page("/", "First", LINK))
+        dismissBanner()
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        val close = fetch.described(R.string.peek_close)
+        val menu = fetch.described(R.string.bar_menu)
+        val tab = activeTab()
+        val ways =
+            listOf<Pair<String, () -> Unit>>(
+                "its button" to { fetch.tap(close) },
+                "the page under it going" to { onMain { browser.closePeek() } },
+            )
+        for ((way, end) in ways) {
+            fetch.tapPage(0.5f, 0.1f)
+            fetch.awaitShown(close)
+            typeIn("/form", top = 0.3f)
+            end()
+            fetch.await("the keyboard is gone with $way") { keyboardHeight() == 0 }
+            fetch.await("the preview is gone") { browser.peek.value == null && !fetch.shows(close) }
+            fetch.awaitShown(menu)
+            fetch.staysTrue("the keyboard stays away", 2_000) { keyboardHeight() == 0 }
+            assertEquals(tab, activeTab())
+        }
+    }
+
+    @Test
+    fun aPreviewExpandedWhileTypingKeepsItsKeyboard() {
+        page("/form", foot = 100)
+        fetch.open(site.page("/", "First", LINK))
+        dismissBanner()
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        val tab = activeTab()
+        fetch.tapPage(0.5f, 0.1f)
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        typeIn("/form", top = 0.3f)
+        fetch.tap(fetch.described(R.string.peek_new_tab))
+        fetch.await("it is a tab") { activeTab() != tab && !fetch.shows(fetch.described(R.string.peek_close)) }
+        fetch.staysTrue("the keyboard is still up", 2_000) { keyboardHeight() > 0 }
+    }
+
+    @Test
     fun aPageThatAsksForItIsResizedAndItsBarStandsOnTheKeyboard() {
         fetch.open(site.page("/other", "Other", "Another tab"))
         dismissBanner()
