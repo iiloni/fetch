@@ -305,7 +305,8 @@ private fun DevConsoleHeader(
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = spacing.lg - TAB_PADDING, end = spacing.xs),
+            // Clear of the window's round corner, which the first tab's fill would cross.
+            .padding(start = FILL_INSET, top = spacing.xs, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -479,6 +480,9 @@ private const val TOP_MOST_SHARE = 0.72f
 private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
 private val TAB_PADDING = 10.dp
+
+/** From the window's side to a tab's fill, as to a list's rows. */
+private val FILL_INSET = 12.dp
 
 /** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
 private val FADE = 40.dp
