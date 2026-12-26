@@ -89,6 +89,14 @@ class SplitViewTest {
         tapIn(RED)
         awaitTaps("/red", 1)
         val (upper, lower) = atRest(RED) to atRest(BLUE)
+        // Until its first picture is taken, at the latest here, a tab's card has a stand-in.
+        fetch.tap(fetch.described(fetch.plural(R.plurals.bar_tab_count, 2)))
+        fetch.awaitShown(fetch.described(R.string.tabs_done))
+        fetch.await("both cards have a picture") { find(RED) != null && find(BLUE) != null }
+        fetch.goBack()
+        fetch.await("both are in place") {
+            !fetch.shows(fetch.described(R.string.tabs_done)) && isAt(upper, RED) && isAt(lower, BLUE)
+        }
 
         bothInSight {
             fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.06f) {
