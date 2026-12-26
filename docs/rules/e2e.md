@@ -53,6 +53,8 @@ it, and an offline one that names it fails at once. Run it for every update of t
   display's own pixels. `FixtureSite` is the website they browse, a server inside the test process.
 - Wait with `await`, never a fixed sleep. Check what is on the glass or what the site received, and show that the test
   fails without the change.
+- The emulator has a hardware keyboard, so Android shows none on the screen. A test that needs a real one sets `show_ime_with_hard_keyboard`
+  to 1 and back, as `KeyboardTest` does. It comes up a second or two after the tap.
 - `--keep` leaves the emulator up for the next run (4 to 7 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end
   it once it has been unused for 5 minutes, or after a run once they have waited 15 (`WORKTREES.md`).
 
