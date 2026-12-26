@@ -422,6 +422,11 @@ searches for, and links other apps send, are the user's own.
   window a page opens can answer the page, as sign-ins use.
 - **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
   back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A window that is used again** comes to the front, as when the user taps "Sign in" a second time and the site sends its open window to another address or
+  asks for it to be shown. Only the page that opened it can do that, while the user is looking at that page with nothing over it, and right after their tap
+  there. When in doubt nothing moves **(default)**, as when a page only asks for another
+  site's window to be shown: that can't be told from the window asking for itself. A page never pulls the user away from another tab, the address they are typing, the switcher or a
+  preview. In split view the window comes up in the pane it is in. A window cannot bring up its page, but closing itself returns there.
 - **A preview that replaces such a window** is the user's own page. Back returns to the window, or, if it was done meanwhile,
   to the page that opened it.
 - **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
