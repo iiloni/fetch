@@ -1,0 +1,180 @@
+package org.iloni.fetch.e2e
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.R
+import org.iloni.fetch.browser.SplitPair
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import kotlin.math.abs
+
+/**
+ * Two live pages on a phone, one above the other (spec: Split view). Each has a color of its own, so where it is on the
+ * display is read from there, and counts its taps in its title, which it loses should it ever load again.
+ */
+@RunWith(AndroidJUnit4::class)
+class SplitViewTest {
+    private val site = FixtureSite()
+    private val fetch = FetchDriver()
+    private val browser get() = fetch.container.browser
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
+
+    @Test
+    fun twoPagesStayLiveWhileTheyAreSwappedResizedFoldedAndLeft() {
+        openLinkBelow()
+        val (upper, lower) = checkNotNull(pair())
+        awaitOrder("the link's page is below", RED, BLUE) { a, b -> a.bottom < b.top }
+        val even = checkNotNull(find(RED))
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 1)
+
+        fetch.tap(divider)
+        fetch.tap(fetch.described(R.string.split_swap_down))
+        awaitOrder("they changed places", BLUE, RED) { a, b -> a.bottom < b.top }
+        assertEquals(SplitPair(lower, upper), pair())
+
+        val lowerHeight = height(RED)
+        fetch.dragDownFrom(divider, 0.12f)
+        fetch.await("the upper page has more room") { height(BLUE) > even.height() + fetch.height * 0.08f }
+        fetch.await("and the lower one less") { height(RED) < lowerHeight - fetch.height * 0.08f }
+        // Laid out anew at that size, each page has its taps where they are seen.
+        tapIn(BLUE)
+        awaitTaps("/blue", 2)
+
+        fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
+        awaitOrder("unfolded, they are side by side", BLUE, RED) { a, b -> a.right < b.left }
+        tapIn(RED)
+        awaitTaps("/red", 2)
+        fetch.resizeDisplay(width = 1080, height = 2400, density = DENSITY)
+        awaitOrder("and folded, above each other again", BLUE, RED) { a, b -> a.bottom < b.top }
+        tapIn(RED)
+        awaitTaps("/red", 3)
+
+        fetch.tap(divider)
+        fetch.tap(fetch.described(R.string.split_exit))
+        fetch.await("the focused page has the screen") { find(BLUE) == null && height(RED) > fetch.height * 0.7f }
+        tapIn(RED)
+        awaitTaps("/red", 4)
+        assertNothingLoadedAgain()
+    }
+
+    @Test
+    fun aDividerPushedDownBehindTheBarLeavesTheUpperPage() {
+        openLinkBelow()
+        awaitOrder("the link's page is below", RED, BLUE) { a, b -> a.bottom < b.top }
+        fetch.dragDownFrom(divider, 0.44f)
+        fetch.await("the upper page has the screen") { find(BLUE) == null && height(RED) > fetch.height * 0.7f }
+        assertEquals(null, pair())
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        assertNothingLoadedAgain()
+    }
+
+    /** Holds the link on a page and opens it in split view, as on any phone. A tap on the link goes nowhere. */
+    private fun openLinkBelow() {
+        page("/blue", "#0000FF")
+        fetch.open(page("/red", "#FF0000", "<a href='/blue' onclick='event.preventDefault()'>Blue</a>"))
+        // It would lie over the lower page.
+        val banner = fetch.described(R.string.adblock_dismiss)
+        fetch.tap(banner)
+        fetch.await("the banner is gone") { !fetch.shows(banner) }
+        val split = fetch.labelled(R.string.link_open_split)
+        fetch.holdPage(0.5f, 0.35f, split)
+        fetch.tap(split)
+        fetch.await("both pages are drawn") {
+            pair() != null && browser.pairedSession.value
+                ?.surfacePainted
+                ?.value == true
+        }
+    }
+
+    private val divider get() = fetch.described(R.string.split_divider)
+
+    private fun pair(): SplitPair? = browser.tabs.value.split
+
+    /** A page all in [color], whose title is its path and how often it was tapped. */
+    private fun page(
+        path: String,
+        color: String,
+        body: String = "",
+    ): String =
+        site.page(
+            path,
+            "$path 0",
+            // With nothing but its color in sight, the engine never says that it has painted.
+            "<p>$path</p>$body<script>let taps = 0; addEventListener('click', () => { document.title = '$path ' + ++taps })</script>",
+            style = "html { background: $color; height: 100% } a { position: fixed; inset: 0; opacity: 0 }",
+        )
+
+    private fun tapIn(color: Int) {
+        // At rest: a pane on its way is not where it was seen.
+        var last: Rect? = null
+        fetch.await("the page is in its place") {
+            val before = last
+            last = find(color)
+            last != null && last == before
+        }
+        val at = checkNotNull(last)
+        fetch.tapPage(at.exactCenterX() / fetch.width, (at.top + at.height() * 0.4f) / fetch.height)
+    }
+
+    private fun awaitTaps(
+        path: String,
+        count: Int,
+    ) = fetch.await("$path was tapped $count times") {
+        // The tap gives its pane the focus, so the page is the active tab's.
+        fetch.page.title == "$path $count"
+    }
+
+    private fun assertNothingLoadedAgain() =
+        assertEquals(listOf(1, 1), listOf("/red", "/blue").map { site.requestsFor(it).size })
+
+    private fun awaitOrder(
+        what: String,
+        first: Int,
+        second: Int,
+        isSo: (Rect, Rect) -> Boolean,
+    ) = fetch.await(what) {
+        val screen = screen()
+        val (a, b) = screen.find(first) to screen.find(second)
+        a != null && b != null && isSo(a, b)
+    }
+
+    private fun height(color: Int): Int = find(color)?.height() ?: 0
+
+    private fun find(color: Int): Rect? = screen().find(color)
+
+    private fun screen(): Bitmap = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+
+    /** Where [color] is on the display. */
+    private fun Bitmap.find(color: Int): Rect? {
+        val row = IntArray(width)
+        var found: Rect? = null
+        for (y in 0 until height step 4) {
+            getPixels(row, 0, width, 0, y, width, 1)
+            for (x in 0 until width step 8) {
+                if (row[x].isCloseTo(color)) found = found?.apply { union(x, y) } ?: Rect(x, y, x, y)
+            }
+        }
+        return found
+    }
+
+    private fun Int.isCloseTo(other: Int): Boolean =
+        abs(Color.red(this) - Color.red(other)) < 16 && abs(Color.green(this) - Color.green(other)) < 16 &&
+            abs(Color.blue(this) - Color.blue(other)) < 16
+
+    private companion object {
+        const val DENSITY = 420
+        const val RED = 0xFFFF0000.toInt()
+        const val BLUE = 0xFF0000FF.toInt()
+    }
+}

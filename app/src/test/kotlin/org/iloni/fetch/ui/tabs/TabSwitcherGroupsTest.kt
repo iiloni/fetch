@@ -65,6 +65,8 @@ class TabSwitcherGroupsTest {
     private val closes = mutableListOf<List<String>>()
     private val bookmarked = mutableListOf<List<String>>()
     private val edited = mutableListOf<String>()
+    private val split = mutableListOf<Pair<String, String>>()
+    private var hasRoomForTwo by mutableStateOf(true)
     private var direction = LayoutDirection.Ltr
 
     private fun show(reducedMotion: Boolean = false) {
@@ -97,6 +99,7 @@ class TabSwitcherGroupsTest {
                                 },
                                 onEditGroup = { edited += it },
                                 onBookmark = { bookmarked += it },
+                                onSplit = { a: String, b: String -> split += a to b }.takeIf { hasRoomForTwo },
                             ),
                         title = { it.title },
                         host = { "" },
@@ -250,7 +253,7 @@ class TabSwitcherGroupsTest {
         show()
         tap(TAB_SELECT_TAG)
         compose.onNodeWithText("0 selected").assertIsDisplayed()
-        listOf(TAB_BULK_GROUP_TAG, TAB_BULK_BOOKMARK_TAG, TAB_BULK_CLOSE_TAG)
+        listOf(TAB_BULK_GROUP_TAG, TAB_BULK_BOOKMARK_TAG, TAB_BULK_SPLIT_TAG, TAB_BULK_CLOSE_TAG)
             .forEach { compose.onNodeWithTag(it).assertIsNotEnabled() }
 
         tap(TAB_SELECT_ALL_TAG)
@@ -567,6 +570,39 @@ class TabSwitcherGroupsTest {
         tap(TAB_BULK_BOOKMARK_TAG)
         assertEquals(listOf(listOf("one", "two")), bookmarked)
         assertFalse(selection.isActive)
+    }
+
+    @Test
+    fun exactlyTwoChosenTabsOpenInSplitViewTheFirstOneFirst() {
+        show()
+        hold("Three")
+        compose.onNodeWithTag(TAB_BULK_SPLIT_TAG).assertIsNotEnabled()
+        card("One").performClick()
+        tap(TAB_BULK_SPLIT_TAG)
+        compose.waitForIdle()
+        assertEquals(listOf("three" to "one"), split)
+        assertFalse("the switcher leaves", open)
+        assertFalse(selection.isActive)
+    }
+
+    @Test
+    fun withoutRoomForTwoTheChosenTabsCannotBeSplit() {
+        hasRoomForTwo = false
+        show()
+        hold("Three")
+        card("One").performClick()
+        compose.onNodeWithTag(TAB_BULK_SPLIT_TAG).assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun tabsOfOneDragCountInTheListsOrder() {
+        val order = listOf("one", "two", "three")
+        selection.hold(listOf("three"))
+        selection.dragTo(listOf("two"), order)
+        assertEquals(listOf("two", "three"), selection.inOrder)
+        selection.drop()
+        selection.toggle(listOf("one"))
+        assertEquals("one chosen later comes later", listOf("two", "three", "one"), selection.inOrder)
     }
 
     @Test

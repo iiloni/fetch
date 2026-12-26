@@ -168,12 +168,21 @@ Gecko does. Two details:
   redirected one. A redirect from a desktop site to a mobile one therefore names the mobile user
   agent outright, until the next navigation.
 
-**Split view belongs to the Expanded tier, and its focused pane is the active tab.** Two tabs of the
+**Split view is the same pair on every screen, and its focused pane is the active tab.** Two tabs of the
 same set can share the page area ([spec](../spec.md)). `BrowserTabsState` holds at most one pair per
-set (`SplitPair`: the left tab, the right one and the left one's share), in memory only. The focused
+set (`SplitPair`: the first tab, the second one and the first one's share), in memory only. The focused
 pane simply *is* the active tab, so everything that acts on the active tab acts on the right pane
-without knowing about split view, and "the other pane" is the only new idea. In the Compact tier the
-pairs are dropped: the focused tab stays on screen, the other stays open, and neither reloads.
+without knowing about split view, and "the other pane" is the only new idea.
+
+Which way the panes lie, how small they may be and whether two fit is the window's (`SplitRoom`), not the tabs': side by side in the
+Expanded tier and on a phone on its side, one above the other on a phone held upright. So a fold or a turn changes no tab, and
+neither page reloads or leaves its view. The pair keeps the share the user gave it, and a window that cannot show it shows the nearest it can.
+Without room for two, `hasRoomForTwo` is false: the pair waits, the focused tab is on screen alone, and the other counts as a
+background tab. Split view first belonged to the Expanded tier and ended with a fold, which lost the pair to a
+glance at the cover screen.
+
+The tab under the bar is `stageTabId`, which what arranges the pages reads. What acts on a page reads
+`activeTabId`. They are always the same tab so far, and part once a tab can float over the others.
 
 **A page is laid out for where it rests, and only its picture moves.** A web page takes several
 frames to lay itself out at a new width, so resizing its view on every frame of a drag would stutter
@@ -181,13 +190,16 @@ and flicker. A pane's view is measured once for the committed ratio, and everyth
 held over the page, the divider under the finger, the springs at the end) draws that view at another
 place, scaled as a whole to cover it, never stretched, and cut to round corners. A blur hides the
 difference, stronger the further the drawn width is from the one laid out for, and covers the frames
-the page takes to settle into a new layout. Two more rules follow:
+the page takes to settle into a new layout. Panes one above the other are never scaled or blurred: they keep their width, and with
+it every line of the page, so a page hangs from its top and is cut off, or goes on in its own color until it is laid out
+once more, as the divider is let go. The same holds for a lower pane that rises for the keyboard, over an upper one
+that is not laid out again for it. Two more rules follow:
 
 - The two pages keep the views they had. Moving a view to another parent leaves its surface empty
   until the engine draws again, so opening, swapping, resizing and closing a split view only change
   modifiers.
-- Where nothing should be seen moving (a fold, reduced motion, picture-in-picture), a split view ends
-  in one frame, and the page that leaves is never laid out for the new window.
+- Where nothing should be seen moving (a fold, a turn, reduced motion, picture-in-picture), the panes are in their new places in
+  one frame. Without room for both, the page that leaves is never laid out for the new window.
 
 A pane asks for the tier's layout, a desktop site, as the whole screen does. Choosing by the pane's
 own width would mean reloading a page whenever a split view opens or its divider moves; the menu's

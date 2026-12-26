@@ -20,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -260,7 +260,7 @@ class SmallBarSwipeScreenTest {
     fun inSplitViewItGoesByTheStripsOrderAsPickingATabThereDoes() {
         show()
         val ids = threeTabs()
-        compose.runOnIdle { controller.openInSplit(ids[0], SplitSide.Left) }
+        compose.runOnIdle { controller.openInSplit(ids[0], SplitSlot.First) }
         compose.waitForIdle()
         val pair = tabs.split
         assertNotNull(pair)

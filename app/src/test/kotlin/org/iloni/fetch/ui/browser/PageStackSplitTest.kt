@@ -6,7 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -44,7 +44,7 @@ class PageStackSplitTest {
     private fun split(
         active: String,
         other: String,
-        side: SplitSide = SplitSide.Left,
+        side: SplitSlot = SplitSlot.First,
     ) {
         change {
             content = page(active)
@@ -68,7 +68,7 @@ class PageStackSplitTest {
         val a = layer("a")
         split("a", "b")
         assertSame(a, stack.current)
-        assertEquals(SplitSide.Left, a.side)
+        assertEquals(SplitSlot.First, a.side)
         assertEquals("b", stack.companion?.content?.tabId)
         assertEquals("waiting for something to show", false, layer("b").isRevealed)
         assertEquals("a", stack.shown?.content?.tabId)
@@ -82,14 +82,14 @@ class PageStackSplitTest {
     @Test
     fun movingTheFocusOrSwappingSidesKeepsBothLayers() {
         val (a, b) = openSplit()
-        split("b", "a", side = SplitSide.Right)
+        split("b", "a", side = SplitSlot.Second)
         assertSame(b, stack.current)
         assertSame(a, stack.companion)
-        assertEquals(listOf(SplitSide.Left, SplitSide.Right), listOf(a.side, b.side))
+        assertEquals(listOf(SplitSlot.First, SplitSlot.Second), listOf(a.side, b.side))
 
-        split("b", "a", side = SplitSide.Left)
+        split("b", "a", side = SplitSlot.First)
         settle()
-        assertEquals(SplitSide.Left, b.side)
+        assertEquals(SplitSlot.First, b.side)
         assertEquals(setOf(a, b), stack.layers.toSet())
         assertTrue(stack.layers.all { it.alpha.value == 1f })
     }
@@ -149,7 +149,7 @@ class PageStackSplitTest {
         settle()
         assertEquals(listOf("c"), onScreen())
 
-        split("b", "a", side = SplitSide.Right)
+        split("b", "a", side = SplitSlot.Second)
         assertTrue("c" in onScreen())
         ready("a")
         ready("b")
@@ -173,7 +173,7 @@ class PageStackSplitTest {
         openSplit()
         change {
             content = page("x", isPrivate = true)
-            beside = SplitBeside(page("y", isPrivate = true), SplitSide.Left, ratio = 0.5f)
+            beside = SplitBeside(page("y", isPrivate = true), SplitSlot.First, ratio = 0.5f)
         }
         frames(1)
         assertEquals(setOf("x", "y"), onScreen().toSet())

@@ -54,7 +54,8 @@ Every page on screen makes room for the keyboard by itself, whichever view got t
   as it goes, when it sets off, so no page is laid out on the way.
 - `keyboardOver` is a page's own share, by how far above the window's foot the page ends. Whoever shows a page lays its `EngineSurface`
   out that much shorter (`Modifier.shorterBy`) and passes the same number as `keyboard`.
-- `PageStage` does so for each page on it, both panes of a split view too, while a page has the focus or Find in page is open. The keyboard for the address only
+- `PageStage` does so for each page on it, both of two panes side by side too, while a page has the focus or Find in page is open. One
+  above the other, only for the pane with the focus ([split-view.md](split-view.md)). The keyboard for the address only
   covers the page. `PeekWindow` does it for a link preview, whose window ends above the keyboard.
 - `ToolbarGeometry` leaves the system's navigation bar out of what covers the page meanwhile, as that is behind the keyboard.
 
