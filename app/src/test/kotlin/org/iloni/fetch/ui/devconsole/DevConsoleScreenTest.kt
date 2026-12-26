@@ -621,7 +621,12 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithTag(DEV_CONSOLE_LIST_TAG).performTouchInput { swipeUp() }
         assertOpen()
-        compose.onNode(hasText("example.com") and inConsole).performTouchInput { swipeUp(startY = centerY, endY = centerY - 400) }
+        compose.onNode(hasText("example.com") and inConsole).performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 400,
+            )
+        }
         settle()
         assertParked()
     }
