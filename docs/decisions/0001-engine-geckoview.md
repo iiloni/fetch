@@ -124,7 +124,7 @@ site's `SameSite=Strict` cookies. So it loads with a referrer that is no website
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
-**The dev console reads pages through a built-in extension.** GeckoView tells an app nothing of what a page logs or requests, and offers
+**The dev console reads pages through a built-in extension.** GeckoView tells an app nothing of what a page logs, requests or stores, and offers
 two ways to it. One is remote debugging, Gecko's own DevTools server (`remoteDebuggingEnabled`), which knows everything. But it is a switch for the
 whole engine, private tabs included. It opens a socket on the device that a desktop Firefox can then use for as long as it is on, and speaks a protocol
 that is made for that Firefox and changes with it, for which Fetch would need a client. So it stays off. The other is a fifth
@@ -143,6 +143,9 @@ open. What GeckoView 162 does decided the rest:
 - **Values are pictured, not copied**, and no getter or trap is run for it, so a page is not told that it is looked at. It can still find out: a wrapped `console.log` prints without its name.
 - **Response bodies are read with `filterResponseData`**, attached only once a response's headers say that it is text. The page gets each piece first. The text stays in the extension's process
   until a request is opened.
+- **Cookies come from the `cookies` API**, with the user's changes going back the same way, as scripts of a page cannot see HttpOnly ones. Its `remove` goes by address and name, so of two cookies with one name it can
+  take the wrong one; writing a cookie anew as expired deletes that one alone. It also keeps cookies that no site could set, such as an insecure `__Host-` one, so the extension refuses those itself.
+- **Local and session storage are read in the document**, by a function apart from the page's scripts. Every change names the document it was typed for (`documentId`), so none can land in the next page.
 - **A content script cannot be registered for one tab.** While the console is open, a document that opens in another tab starts the script too, is told to stop, and has its console back with nothing told.
 - **An ad blocker's block looks like a request the page gave up**, as the engine reports both alike. Tracking Protection's has an error of its own.
 

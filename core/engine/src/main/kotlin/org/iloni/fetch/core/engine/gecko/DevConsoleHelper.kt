@@ -20,6 +20,11 @@ import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EvalResult
+import org.iloni.fetch.core.engine.StorageArea
+import org.iloni.fetch.core.engine.StorageChange
+import org.iloni.fetch.core.engine.StorageOutcome
+import org.iloni.fetch.core.engine.StorageRead
+import org.iloni.fetch.core.engine.gecko.StorageMessages.word
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -30,7 +35,7 @@ import org.mozilla.geckoview.WebExtensionController
 
 /**
  * [DevConsoleBridge] through Fetch's built-in helper (`assets/extensions/devconsole`), as GeckoView tells an app nothing
- * of a page's console or requests (ADR 0001).
+ * of a page's console, requests or storage (ADR 0001).
  *
  * The helper is installed only while the console is on, anew each time and whenever its process has ended, so
  * none of an earlier run's listeners can be left. It opens one port to here, over which it is told to look
@@ -194,13 +199,73 @@ internal class DevConsoleHelper(
         session: GeckoSession,
         code: String,
     ): EvalResult {
-        if (current?.takeIf { it.isAttached }?.session !== session) return EvalResult.Unavailable
+        if (!isAttachedTo(session)) return EvalResult.Unavailable
         val answer = question("evaluate") { put("code", code) }
         return if (answer.isFailure) EvalResult.TimedOut else DevConsoleMessages.evaluated(answer.getOrNull())
     }
 
     override suspend fun readResponseBody(requestId: String): CapturedText? =
         DevConsoleMessages.body(question("body") { put("request", requestId) }.getOrNull())
+
+    private fun isAttachedTo(session: GeckoSession) = current?.takeIf { it.isAttached }?.session === session
+
+    override suspend fun readStorage(
+        session: EngineSession,
+        area: StorageArea,
+    ): StorageRead = readStorage(session.gecko, area)
+
+    suspend fun readStorage(
+        session: GeckoSession,
+        area: StorageArea,
+    ): StorageRead {
+        if (!isAttachedTo(session)) return StorageRead.Unavailable
+        val answer = askStorage("list", area) {}
+        return if (answer.isFailure) StorageRead.TimedOut else StorageMessages.read(area, answer.getOrNull())
+    }
+
+    override suspend fun readStoredValue(
+        session: EngineSession,
+        document: String,
+        area: StorageArea,
+        name: String,
+    ): CapturedText? = readStoredValue(session.gecko, document, area, name)
+
+    suspend fun readStoredValue(
+        session: GeckoSession,
+        document: String,
+        area: StorageArea,
+        name: String,
+    ): CapturedText? {
+        if (!isAttachedTo(session)) return null
+        return StorageMessages.value(
+            askStorage("value", area) { put("document", document).put("name", name) }.getOrNull(),
+        )
+    }
+
+    override suspend fun changeStorage(
+        session: EngineSession,
+        document: String,
+        change: StorageChange,
+    ): StorageOutcome = changeStorage(session.gecko, document, change)
+
+    suspend fun changeStorage(
+        session: GeckoSession,
+        document: String,
+        change: StorageChange,
+    ): StorageOutcome {
+        if (!isAttachedTo(session)) return StorageOutcome.Gone
+        val answer =
+            askStorage("change", change.area) {
+                put("document", document).put("change", StorageMessages.change(change))
+            }
+        return StorageMessages.outcome(answer.getOrNull())
+    }
+
+    private suspend fun askStorage(
+        action: String,
+        area: StorageArea,
+        fill: JSONObject.() -> Unit,
+    ) = question("storage") { put("action", action).put("area", area.word).fill() }
 
     /** The extension's answer, which may be that there is none; a failure when it takes too long. */
     private suspend fun question(

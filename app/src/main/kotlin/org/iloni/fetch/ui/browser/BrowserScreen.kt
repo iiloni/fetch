@@ -1523,6 +1523,7 @@ fun BrowserScreen(
                         host = pageLabel.pageName().takeUnless { showNewTabPage },
                         isPrivate = tabs.isPrivate,
                         onReload = { controller.reload() },
+                        isLoading = page.isLoading,
                     ),
                 window = window,
                 side = if (tier == LayoutTier.Expanded) sheetSide else UrlPillSide.Right,

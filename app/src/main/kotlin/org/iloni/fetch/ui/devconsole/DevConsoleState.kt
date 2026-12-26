@@ -22,6 +22,7 @@ import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EvalResult
+import org.iloni.fetch.core.engine.StorageChange
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.rememberBackPreview
@@ -34,6 +35,7 @@ internal enum class DevConsoleTab(
 ) {
     Console(R.string.devconsole_tab_console),
     Network(R.string.devconsole_tab_network),
+    Storage(R.string.devconsole_tab_storage),
 }
 
 /** How the console stands with the page. */
@@ -49,8 +51,8 @@ internal enum class DevConsoleStatus {
  * The dev console: whether it is open or parked, and what it has of the page in front, which it looks at only
  * meanwhile. It goes with the active tab, and takes nothing along from one to the next.
  *
- * Each of its tabs keeps what it shows by itself, the [console] and the [network], and [hear] hands the engine's events to
- * them. All of it is in memory alone.
+ * Each of its tabs keeps what it shows by itself, the [console], the [network] and the [storage], and [hear] hands the
+ * engine's events to them. All of it is in memory alone.
  */
 @Stable
 internal class DevConsoleState(
@@ -81,6 +83,7 @@ internal class DevConsoleState(
     private val changes = Channel<Unit>(Channel.CONFLATED)
     val console = ConsoleLog { changes.trySend(Unit) }
     val network = NetworkLog { changes.trySend(Unit) }
+    val storage = StorageState()
 
     /** Keeps what is there when another page takes the place of this one, in every tab. */
     var isPreserved: Boolean by console::isPreserved
@@ -118,12 +121,14 @@ internal class DevConsoleState(
             when (tab) {
                 DevConsoleTab.Console -> console.isSearching
                 DevConsoleTab.Network -> network.opened != null || network.isSearching
+                DevConsoleTab.Storage -> storage.editor != null || storage.isSearching
             }
 
     private fun closeInner() =
         when (tab) {
             DevConsoleTab.Console -> console.endSearch()
             DevConsoleTab.Network -> if (network.opened != null) network.closeOpened() else network.endSearch()
+            DevConsoleTab.Storage -> if (storage.editor != null) storage.closeEditor() else storage.endSearch()
         }
 
     fun open() {
@@ -178,11 +183,13 @@ internal class DevConsoleState(
                 status = DevConsoleStatus.Connecting
                 console.note(ConsoleItem.Note.Kind.ProcessEnded)
                 network.loseTrack()
+                storage.navigated()
             }
 
             is DevConsoleEvent.Navigated -> {
                 console.navigated(event.url)
                 network.navigated(event.url, event.documentRequestId, isPreserved)
+                storage.navigated()
             }
 
             is DevConsoleEvent.Logged -> {
@@ -218,6 +225,57 @@ internal class DevConsoleState(
         if (this.target === target) network.answered(id, body)
     }
 
+    /** Has what the page keeps in the storage's area right now. */
+    suspend fun readStorage() {
+        val target = target ?: return
+        val turn = storage.turn
+        val read = bridge.readStorage(target.session, storage.area)
+        if (this.target === target) storage.took(read, turn)
+    }
+
+    /** Has all of a value that was too long for the list. */
+    suspend fun readStored(editor: StorageEditor) {
+        val target = target ?: return
+        val entry = editor.original ?: return
+        val text = bridge.readStoredValue(target.session, editor.document, editor.area, entry.name)
+        if (this.target === target) editor.took(text)
+    }
+
+    fun saveStored(editor: StorageEditor) {
+        if (!editor.canSave) return
+        val entry = editor.entry(System.currentTimeMillis())
+        change(editor, editor.document, StorageChange.Put(editor.area, entry, editor.original))
+    }
+
+    fun deleteStored(editor: StorageEditor) {
+        val entry = editor.original?.takeIf { editor.canDelete } ?: return
+        change(editor, editor.document, StorageChange.Delete(editor.area, entry))
+    }
+
+    /** Deletes all of what the user was asked about. */
+    fun clearStorage() {
+        val asked = storage.clearing ?: return
+        storage.endClearing()
+        change(null, asked.document, StorageChange.Clear(storage.area))
+    }
+
+    /** The change is for the page that [document] is. Its engine makes it in no other, and what comes of it is shown for no other. */
+    private fun change(
+        editor: StorageEditor?,
+        document: String,
+        change: StorageChange,
+    ) {
+        val target = target ?: return
+        val turn = storage.turn
+        editor?.begin()
+        scope.launch {
+            val outcome = bridge.changeStorage(target.session, document, change)
+            if (this@DevConsoleState.target !== target) return@launch
+            if (editor != null || storage.turn == turn) storage.changed(editor, outcome)
+            storage.refresh()
+        }
+    }
+
     /** Shows what has come, a few times a second at most. */
     suspend fun publishChanges() {
         for (change in changes) {
@@ -234,12 +292,14 @@ internal class DevConsoleState(
         forgetTyping()
         console.filter = ConsoleFilter.All
         network.filter = NetworkFilter.All
+        storage.forget()
     }
 
     /** Forgets what the user typed. */
     fun forgetTyping() {
         console.forgetTyping()
         network.endSearch()
+        storage.endSearch()
     }
 
     /** At once: what was one tab's is not to be seen in another. */
@@ -248,6 +308,7 @@ internal class DevConsoleState(
         console.publish()
         network.clear()
         network.publish()
+        storage.wipe()
     }
 
     private class Target(

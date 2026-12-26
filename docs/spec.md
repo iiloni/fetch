@@ -826,7 +826,7 @@ In the Expanded tier two tabs of the same set can be on screen side by side, bot
 
 ## Dev console
 
-For people who build websites: what a page logs, a line to run code in it, and what it asks the network for, in a window that leaves the page in use. It is
+For people who build websites: what a page logs, a line to run code in it, what it asks the network for and what it stores, in a window that leaves the page in use. It is
 hidden until it is turned on: **Developer mode**, in Settings › About and off by default, brings up a **Developer** page with a
 switch for each such tool, and the console's own is off too. Turning Developer mode off turns all of them off at once, and keeps their switches for
 the next time.
@@ -849,16 +849,23 @@ the next time.
   says so and goes on; if it stops itself it says so and offers to try again.
 - **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
   one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
-- **Tabs**: the header has the Console and Network, and both listen whichever is showing **(default)**. *Preserve log* is for both, *Clear* for the one showing.
+- **Tabs**: the header has the Console, Network and Storage. The first two listen whichever is showing **(default)**, and *Preserve log* is for them. *Clear* is for the one showing.
 - **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
 - **Network** shows the newest 300 requests in the order they began: status, method, address, type, and size and time where they are known. They can be shown by kind (Fetch/XHR, Doc, JS/CSS,
   Media) or errors alone, and searched by address. Errors are answers from 400 on, failures and what Tracking Protection blocked; what was cancelled is none, as the ad blocker's blocks cannot be told
   from the page's own **(default)**. A new page keeps the requests that brought it.
 - **A tap on a request** opens it in the list's place: a summary, the headers, what was sent (up to 16 KB) and the response, as text of up to 64 KB, with JSON laid out unless asked otherwise. It stays open
   while the page moves on. Its address, its response and a cURL command for bash or zsh can be copied; the command has the request's cookies and sign-in headers, and the menu says so **(default)**.
-- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, requests, code and drafts never show in
+- **Storage** shows the page's cookies, its local storage or its session storage, the first 500 by name, and searches names and values. It is read as it is opened, once a page has loaded, after a change
+  and with *Refresh*, as pages don't tell when they store something **(default)**. Cookies are all those of the page's host and the domains above it, HttpOnly ones and other paths' too; what the
+  host keeps while embedded in other sites is not there.
+- **A tap on an entry** opens it in the list's place, to copy, change or delete; *Add* makes a new one. A cookie has its domain, path, expiry, SameSite, Secure and HttpOnly there, and keeps whatever is
+  not changed. Whether it is partitioned can only be seen **(default)**. A name that is taken is never overwritten, and an item of more than 64 KB can't be edited **(default)**. *Clear* deletes the whole area
+  that is showing, found by the search or not, and asks first.
+- **A change is only ever made in the page it was typed for.** After a move to another page, or a reload, the open entry says so, and can be copied but not saved. With another tab it is gone.
+- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, requests, storage, code and drafts never show in
   another tab, whose copies are marked sensitive, and where the keyboard is asked not to learn.
-- **What a page logs or a server sends is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
+- **What a page logs or stores or a server sends is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
 
 ## Design
 
@@ -958,6 +965,7 @@ Updates page), and Updates downloads, verifies and installs it.
 
 **Later (v2 or after):**
 
+- In the dev console: IndexedDB, Cache Storage and the storage of frames from other sites.
 - In the dev console: breakpoints, an element inspector and what happened before it was opened, which only remote debugging has
   ([ADR 0001](decisions/0001-engine-geckoview.md)).
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).

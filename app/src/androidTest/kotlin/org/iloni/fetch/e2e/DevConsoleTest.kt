@@ -22,6 +22,14 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EvalResult
 import org.iloni.fetch.core.engine.NetworkEntry
 import org.iloni.fetch.core.engine.NetworkStatus
+import org.iloni.fetch.core.engine.SameSite
+import org.iloni.fetch.core.engine.StorageArea
+import org.iloni.fetch.core.engine.StorageChange
+import org.iloni.fetch.core.engine.StorageOutcome
+import org.iloni.fetch.core.engine.StorageRead
+import org.iloni.fetch.core.engine.StoredCookie
+import org.iloni.fetch.core.engine.StoredEntry
+import org.iloni.fetch.core.engine.StoredItem
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +45,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.zip.GZIPOutputStream
+import kotlin.math.abs
 
 /** What the dev console is told of real pages, and that they don't notice. */
 @RunWith(AndroidJUnit4::class)
@@ -258,6 +267,187 @@ class DevConsoleTest {
         fetch.tap(fetch.labelled(R.string.devconsole_section_response))
         fetch.awaitShown(fetch.labelled("  \"name\": \"ada\""))
         assertEquals("Strict", fetch.page.title)
+    }
+
+    /** A page at [path] whose answer sets [cookies]. */
+    private fun cookiePage(
+        path: String,
+        vararg cookies: String,
+        body: String = "",
+    ): String {
+        site.serve(path) {
+            FixtureSite.Response(
+                headers = mapOf("Set-Cookie" to cookies.joinToString("\r\nSet-Cookie: ")).filterValues { it != "" },
+                body = "<!doctype html><title>Keeps</title><p>Keeps</p>$body".toByteArray(),
+            )
+        }
+        return site.url(path)
+    }
+
+    private fun Watching.kept(area: StorageArea = StorageArea.Cookies): StorageRead.Kept {
+        val read = onMain { console.readStorage(session, area) }
+        return read as? StorageRead.Kept ?: throw AssertionError("$area came to $read")
+    }
+
+    private fun Watching.cookie(
+        name: String,
+        path: String = "/",
+    ) = kept().entries.filterIsInstance<StoredCookie>().single { it.name == name && it.path == path }
+
+    private fun Watching.change(
+        change: StorageChange,
+        document: String = kept().document,
+    ): StorageOutcome = onMain { console.changeStorage(session, document, change) }
+
+    private fun Watching.replace(
+        old: StoredCookie,
+        new: StoredCookie,
+    ) = change(StorageChange.Put(StorageArea.Cookies, new, old))
+
+    /** The cookies that the site is sent with the next request of the page for [path]. */
+    private fun Watching.sentTo(path: String): Set<String> {
+        text(path, "x".toByteArray())
+        assertEquals("200", value("(await fetch('$path')).status"))
+        val header = site.requestsFor(path).last().headers["cookie"]
+        return header?.split("; ")?.toSet().orEmpty()
+    }
+
+    @Test
+    fun cookiesAreChangedOneAtATimeAndKeepWhatElseTheyHave() {
+        // The same host has some inside another site too, which are not this page's.
+        val embedded = cookiePage("/embedded", "embedded=1; Secure; SameSite=None", "both=1; Secure; SameSite=None; Partitioned")
+        val around = cookiePage("/around", body = "<iframe src='$embedded'></iframe>")
+        fetch.open(around.replace("localhost", "127.0.0.1"))
+        fetch.await("the frame has its cookies") { site.requestsFor("/embedded").isNotEmpty() }
+        fetch.open(
+            cookiePage(
+                "/",
+                "session=s3cret; HttpOnly; SameSite=Strict; Max-Age=86400",
+                "both=own; Path=/; Secure; HttpOnly; SameSite=None; Partitioned",
+                "id=root; Path=/",
+                "id=deep; Path=/deep",
+                "script=1",
+            ),
+        )
+        val watching = watch()
+        assertEquals(
+            listOf("both=own", "id=root", "id=deep", "script=1", "session=s3cret"),
+            watching.kept().entries.map { "${it.name}=${it.value}" },
+        )
+
+        for (name in listOf("session", "both")) {
+            val old = watching.cookie(name)
+            assertEquals(StorageOutcome.Done, watching.replace(old, old.copy(value = "edited")))
+            val new = watching.cookie(name)
+            // The engine is told it in seconds, with fractions.
+            assertTrue("$old then $new", abs((old.expiresAt ?: 0) - (new.expiresAt ?: 0)) <= 1)
+            assertEquals(old.copy(value = "edited", expiresAt = null), new.copy(expiresAt = null))
+            assertTrue("$new", new.isHttpOnly)
+        }
+        assertTrue(watching.cookie("both").isPartitioned && watching.cookie("both").isSecure)
+        assertEquals(SameSite.Strict, watching.cookie("session").sameSite)
+        assertEquals("script=1; id=root".split("; ").toSet(), watching.value("document.cookie").split("; ").toSet())
+
+        // The engine's own way of removing one takes the first of that name, which is the other.
+        assertEquals(StorageOutcome.Done, watching.change(StorageChange.Delete(StorageArea.Cookies, watching.cookie("id"))))
+        assertEquals("deep", watching.cookie("id", "/deep").value)
+        val script = watching.cookie("script")
+        assertEquals(StorageOutcome.Exists, watching.replace(script, script.copy(name = "session")))
+        assertEquals(StorageOutcome.Refused, watching.replace(script, script.copy(domain = "other.example")))
+        assertEquals(StorageOutcome.Done, watching.replace(script, script.copy(name = "renamed")))
+        val sent = watching.sentTo("/deep/ask")
+        assertTrue("$sent", sent.containsAll(listOf("session=edited", "id=deep", "renamed=1")))
+        assertTrue("$sent", sent.none { it.startsWith("script=") || it.startsWith("id=root") })
+
+        assertEquals(StorageOutcome.Done, watching.change(StorageChange.Clear(StorageArea.Cookies)))
+        assertEquals(emptyList<StoredEntry>(), watching.kept().entries)
+        assertEquals(emptySet<String>(), watching.sentTo("/deep/again"))
+        // Those inside the other site are still there.
+        fetch.open(around.replace("localhost", "127.0.0.1"))
+        fetch.await("the frame comes with its cookies") {
+            "both=1" in
+                site
+                    .requestsFor("/embedded")
+                    .last()
+                    .headers["cookie"]
+                    .orEmpty()
+        }
+    }
+
+    @Test
+    fun aPrivateTabHasItsOwnCookiesAloneAndARegularOneItsOwn() {
+        fetch.open(cookiePage("/", "who=regular; HttpOnly"))
+        val regular = checkNotNull(fetch.session)
+        fetch.openPrivateTab()
+        fetch.goTo(site, cookiePage("/private", "who=private; HttpOnly"))
+        val hidden = watch()
+        val old = hidden.cookie("who")
+        assertEquals("private", old.value)
+        assertEquals(StorageOutcome.Done, hidden.replace(old, old.copy(value = "edited")))
+        assertEquals(
+            StorageOutcome.Done,
+            hidden.change(StorageChange.Put(StorageArea.Cookies, StoredCookie("new", "1", old.domain))),
+        )
+        assertEquals(setOf("who=edited", "new=1"), hidden.sentTo("/ask/private"))
+
+        val open = watch(regular)
+        assertEquals(listOf("who=regular"), open.kept().entries.map { "${it.name}=${it.value}" })
+        assertEquals(StorageOutcome.Done, open.replace(open.cookie("who"), open.cookie("who").copy(value = "changed")))
+        assertEquals(StorageOutcome.Done, open.change(StorageChange.Clear(StorageArea.Cookies)))
+        assertEquals("no more for the private one", StorageRead.Unavailable, onMain { console.readStorage(hidden.session, StorageArea.Cookies) })
+        assertEquals(setOf("who=edited", "new=1"), watch(hidden.session).sentTo("/ask/again"))
+    }
+
+    @Test
+    fun itemsAreThePagesOwnAndAChangeForAPageThatIsGoneGoesNowhere() {
+        // It would have the console believe other things, and has items called as the methods are.
+        fetch.open(
+            strictPage(
+                "if (!localStorage.length) { localStorage.setItem('getItem', 'a'); localStorage.setItem('long', 'x'.repeat(70000));" +
+                    "sessionStorage.setItem('step', '1') } Storage.prototype.getItem = Storage.prototype.key = () => 'LIE';",
+            ),
+        )
+        val watching = watch()
+        val local = watching.kept(StorageArea.Local)
+        assertEquals(
+            listOf(StoredItem("getItem", "a"), StoredItem("long", "x".repeat(1024), isCut = true)),
+            local.entries,
+        )
+        assertEquals(listOf(StoredItem("step", "1")), watching.kept(StorageArea.Session).entries)
+        val long = onMain { console.readStoredValue(watching.session, local.document, StorageArea.Local, "long") }
+        assertEquals(CapturedText("x".repeat(64 * 1024), isCut = true), long)
+
+        val put = StorageChange.Put(StorageArea.Local, StoredItem("length", "7"), StoredItem("getItem", "a"))
+        assertEquals(StorageOutcome.Done, watching.change(put))
+        assertEquals(listOf("length" to "7"), watching.kept(StorageArea.Local).entries.map { it.name to it.value }.take(1))
+        val big = StorageChange.Put(StorageArea.Local, StoredItem("big", "x".repeat(6_000_000)))
+        assertEquals(StorageOutcome.Full, watching.change(big))
+
+        reload(watching)
+        assertEquals("the same address, but another page", StorageOutcome.Gone, watching.change(StorageChange.Clear(StorageArea.Local), local.document))
+        assertEquals(StorageOutcome.Gone, watching.change(StorageChange.Clear(StorageArea.Cookies), local.document))
+        assertEquals(listOf("length", "long"), watching.kept(StorageArea.Local).entries.map { it.name })
+        assertEquals(StorageOutcome.Done, watching.change(StorageChange.Clear(StorageArea.Local)))
+        assertEquals("0", watching.value("Object.keys(localStorage).length"))
+    }
+
+    @Test
+    fun theStorageTabChangesACookieOfThePage() {
+        fetch.open(cookiePage("/", "login=before; HttpOnly"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tap(fetch.labelled(R.string.devconsole_tab_storage))
+        fetch.tap(fetch.labelled("login"))
+        fetch.tap(fetch.described(R.string.devconsole_storage_value))
+        fetch.type(fetch.described(R.string.devconsole_storage_value), "after")
+        fetch.tap(fetch.labelled(R.string.devconsole_storage_save))
+        fetch.awaitShown(fetch.labelled("after"))
+        // Loaded again, the page sends it, and sets its own anew.
+        fetch.tap(fetch.described(R.string.devconsole_more))
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        fetch.await("the site is sent the new one") { site.requestsFor("/").last().headers["cookie"] == "login=after" }
+        fetch.awaitShown(fetch.labelled("before"))
     }
 
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */

@@ -91,7 +91,7 @@ GeckoView has no API for five things, so each has a small extension of Fetch's o
 | `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
 | `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
 | `linkpreviews` | `LinkPreviewHelper`, while previews are on, or from the first preview on | Hands tapped links over rather than have them followed |
-| `devconsole` | `DevConsoleHelper`, only while the dev console is on | Tells of one page's console and requests, and runs what the user types ([devconsole.md](devconsole.md)) |
+| `devconsole` | `DevConsoleHelper`, only while the dev console is on | Tells of one page's console, requests and storage, runs what the user types and changes what they edit ([devconsole.md](devconsole.md)) |
 
 **Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
 color scheme while every page is darkened. Its `background.js` registers the content scripts only while needed, apart for regular and

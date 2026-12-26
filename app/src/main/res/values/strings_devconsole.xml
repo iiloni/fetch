@@ -8,6 +8,7 @@
     </plurals>
     <string name="devconsole_tab_console">Console</string>
     <string name="devconsole_tab_network">Network</string>
+    <string name="devconsole_tab_storage">Storage</string>
     <string name="devconsole_more">Dev console options</string>
     <string name="devconsole_other_side">Move to the other side</string>
     <string name="devconsole_reload">Reload page</string>
@@ -148,4 +149,97 @@
     <string name="devconsole_response_gone_detail">Older responses make room for newer ones. Reload the page to see it again.</string>
     <string name="devconsole_response_none">No response to show</string>
     <string name="devconsole_response_none_detail">Only the text of pages, scripts, stylesheets and fetches is kept.</string>
+
+    <!-- The Storage tab. -->
+    <string name="devconsole_storage_cookies">Cookies</string>
+    <string name="devconsole_storage_local">Local</string>
+    <string name="devconsole_storage_session">Session</string>
+    <string name="devconsole_storage_search">Search names and values</string>
+    <string name="devconsole_storage_refresh">Refresh</string>
+    <string name="devconsole_storage_add_cookie">Add cookie</string>
+    <string name="devconsole_storage_add_item">Add item</string>
+    <plurals name="devconsole_cookies">
+        <item quantity="one">%1$d cookie</item>
+        <item quantity="other">%1$d cookies</item>
+    </plurals>
+    <plurals name="devconsole_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <!-- How many the search shows, of how many: "3 of 12 cookies". -->
+    <string name="devconsole_storage_shown">%1$d of %2$s</string>
+    <string name="devconsole_storage_no_page">Open a page to see what it stores.</string>
+    <string name="devconsole_storage_ended">The page\'s storage can\'t be read now.</string>
+    <string name="devconsole_storage_no_match">Nothing here fits this search.</string>
+    <string name="devconsole_storage_no_cookies">No cookies</string>
+    <string name="devconsole_storage_no_local">Local storage is empty</string>
+    <string name="devconsole_storage_no_session">Session storage is empty</string>
+    <string name="devconsole_storage_unavailable">Can\'t read this page\'s storage</string>
+    <string name="devconsole_storage_unavailable_detail">Only web pages that have opened keep any.</string>
+    <string name="devconsole_storage_blocked">This page can\'t store anything</string>
+    <string name="devconsole_storage_busy">The page is too busy to answer</string>
+    <plurals name="devconsole_storage_omitted">
+        <item quantity="one">%1$d more is not shown</item>
+        <item quantity="other">%1$d more are not shown</item>
+    </plurals>
+
+    <string name="devconsole_storage_clear_cookies_title">Delete all cookies of %1$s?</string>
+    <string name="devconsole_storage_clear_local_title">Delete all local storage of %1$s?</string>
+    <string name="devconsole_storage_clear_session_title">Delete all session storage of %1$s?</string>
+    <plurals name="devconsole_storage_clear_cookies_detail">
+        <item quantity="one">There is %1$d. The site may sign you out, also in other tabs.</item>
+        <item quantity="other">There are %1$d. The site may sign you out, also in other tabs.</item>
+    </plurals>
+    <plurals name="devconsole_storage_clear_detail">
+        <item quantity="one">There is %1$d item. The site may forget what you did there.</item>
+        <item quantity="other">There are %1$d items. The site may forget what you did there.</item>
+    </plurals>
+    <string name="devconsole_storage_delete">Delete</string>
+    <string name="devconsole_storage_cancel">Cancel</string>
+
+    <string name="devconsole_storage_back">Back to the list</string>
+    <string name="devconsole_storage_new_cookie">New cookie</string>
+    <string name="devconsole_storage_new_item">New item</string>
+    <string name="devconsole_storage_save">Save</string>
+    <string name="devconsole_copy_name">Copy name</string>
+    <string name="devconsole_copy_value">Copy value</string>
+    <string name="devconsole_storage_name">Name</string>
+    <string name="devconsole_storage_key">Key</string>
+    <string name="devconsole_storage_value">Value</string>
+    <string name="devconsole_storage_domain">Domain</string>
+    <string name="devconsole_storage_domain_detail">With a dot first, hosts below it get the cookie too.</string>
+    <string name="devconsole_storage_path">Path</string>
+    <string name="devconsole_storage_expires">Expires</string>
+    <string name="devconsole_storage_expires_session">With the session</string>
+    <plurals name="devconsole_storage_expires_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <string name="devconsole_storage_secure">Secure</string>
+    <string name="devconsole_storage_http_only">HttpOnly</string>
+    <string name="devconsole_storage_partitioned">Partitioned</string>
+    <string name="devconsole_storage_partitioned_detail">Partitioned: only for this site\'s own pages. That can\'t be changed.</string>
+    <string name="devconsole_storage_same_site">SameSite</string>
+    <string name="devconsole_storage_same_site_unset">Not set</string>
+    <!-- The values of a cookie's SameSite attribute, as they are written in it. -->
+    <string name="devconsole_storage_same_site_none" translatable="false">None</string>
+    <string name="devconsole_storage_same_site_lax" translatable="false">Lax</string>
+    <string name="devconsole_storage_same_site_strict" translatable="false">Strict</string>
+    <!-- The text with what can't be seen in it written out, as in "a<U+200B>b". -->
+    <string name="devconsole_storage_hidden">Has hidden characters: %1$s</string>
+    <string name="devconsole_storage_value_cut">Only the first 64 KB are shown, so it can\'t be edited here.</string>
+
+    <string name="devconsole_storage_problem_no_name">It needs a name.</string>
+    <string name="devconsole_storage_problem_name">A cookie\'s name can\'t have = or ; or line breaks in it.</string>
+    <string name="devconsole_storage_problem_value">A cookie\'s value can\'t have ; or line breaks in it.</string>
+    <string name="devconsole_storage_problem_domain">The domain has to be %1$s or one above it.</string>
+    <string name="devconsole_storage_problem_path">The path has to begin with / and can\'t have ; in it.</string>
+    <string name="devconsole_storage_problem_secure">SameSite=None and Partitioned need Secure.</string>
+    <string name="devconsole_storage_problem_long">It is too long to be saved here.</string>
+    <string name="devconsole_storage_problem_exists">There is one with this name already. Open that one to change it.</string>
+    <string name="devconsole_storage_problem_refused">The browser didn\'t accept this.</string>
+    <string name="devconsole_storage_problem_full">The site has no room left for it.</string>
+    <string name="devconsole_storage_problem_gone">The page has changed, so nothing can be saved from here. Go back to the list to see the new one.</string>
+    <string name="devconsole_storage_problem_busy">The page is too busy. Nothing was changed.</string>
+    <string name="devconsole_storage_problem_unknown">The page didn\'t answer. This may not have been saved.</string>
 </resources>

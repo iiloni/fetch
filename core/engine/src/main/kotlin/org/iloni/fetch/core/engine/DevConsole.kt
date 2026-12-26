@@ -3,7 +3,7 @@ package org.iloni.fetch.core.engine
 import kotlinx.coroutines.flow.Flow
 
 /**
- * What a page logs and asks the network for, for the dev console (docs/code/devconsole.md). One session
+ * What a page logs, asks the network for and stores, for the dev console (docs/code/devconsole.md). One session
  * is looked at at a time, and only while its [attach] is collected: before, after and with the console turned
  * off, no page runs or carries anything of it.
  *
@@ -44,6 +44,30 @@ interface DevConsoleBridge {
      * attachment last. Null when there is none, or none any more: the oldest go once they come to 4 MB.
      */
     suspend fun readResponseBody(requestId: String): CapturedText?
+
+    /** What the page [session] shows has in [area] right now. Needs an attachment to [session], as do the two below. */
+    suspend fun readStorage(
+        session: EngineSession,
+        area: StorageArea,
+    ): StorageRead
+
+    /** The value of the item called [name] in the [area] of the page [document], up to 64 KB. Null when either is gone. */
+    suspend fun readStoredValue(
+        session: EngineSession,
+        document: String,
+        area: StorageArea,
+        name: String,
+    ): CapturedText?
+
+    /**
+     * Makes a [change] the user asked for, in the very page they were looking at: [document] is the one from
+     * [StorageRead.Kept]. If another has taken its place, nothing is changed.
+     */
+    suspend fun changeStorage(
+        session: EngineSession,
+        document: String,
+        change: StorageChange,
+    ): StorageOutcome
 }
 
 sealed interface DevConsoleEvent {

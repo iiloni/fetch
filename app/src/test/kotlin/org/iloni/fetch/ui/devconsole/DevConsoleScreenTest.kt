@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -53,6 +54,9 @@ import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EvalResult
 import org.iloni.fetch.core.engine.HttpHeader
 import org.iloni.fetch.core.engine.NetworkEntry
+import org.iloni.fetch.core.engine.StorageArea
+import org.iloni.fetch.core.engine.StoredCookie
+import org.iloni.fetch.core.engine.StoredItem
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -772,6 +776,164 @@ class DevConsoleScreenTest {
         compose.onNodeWithContentDescription("Go to the newest request").performClick()
         settle()
         compose.onNodeWithText("GET /r99").assertIsDisplayed()
+    }
+
+    private val cookies get() = bridge.stored.getValue(StorageArea.Cookies)
+
+    private fun showStorage(geometry: WindowGeometry = PHONE) {
+        showOpen(geometry)
+        compose.onNodeWithText("Storage").performClick()
+        settle()
+    }
+
+    private fun press(description: String) {
+        compose.onNodeWithContentDescription(description).performClick()
+        settle()
+    }
+
+    @Test
+    fun whatAPageStoresIsListedSearchedAndReadAnew() {
+        cookies += StoredCookie("id", "se\u202Ecret", "example.com", isHostOnly = false, isHttpOnly = true)
+        cookies += StoredCookie("theme", "dark", "example.com")
+        bridge.stored.getValue(StorageArea.Local) += StoredItem("draft", "hello")
+        showStorage()
+        compose.onNodeWithText("se<U+202E>cret").assertIsDisplayed()
+        compose.onNodeWithText(".example.com/").assertIsDisplayed()
+        compose.onNodeWithText("HttpOnly").assertIsDisplayed()
+        compose.onNodeWithText("2 cookies").assertIsDisplayed()
+        press("Search names and values")
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("DARK")
+        settle()
+        compose.onNodeWithText("id").assertDoesNotExist()
+        compose.onNodeWithText("1 of 2 cookies").assertIsDisplayed()
+        press("Close search")
+
+        compose.onNodeWithText("Local").performClick()
+        settle()
+        compose.onNodeWithText("hello").assertIsDisplayed()
+        compose.onNodeWithText("Session").performClick()
+        settle()
+        compose.onNodeWithText("Session storage is empty").assertIsDisplayed()
+        bridge.stored.getValue(StorageArea.Session) += StoredItem("step", "3")
+        press("Refresh")
+        compose.onNodeWithText("step").assertIsDisplayed()
+    }
+
+    @Test
+    fun aStoredEntryIsChangedAddedAndDeleted() {
+        val old = StoredCookie("id", "1", "example.com", isHttpOnly = true, isSecure = true, isPartitioned = true)
+        cookies += old
+        showStorage(INNER)
+        compose.onNodeWithText("id").performClick()
+        settle()
+        compose.onNodeWithTag(DEV_CONSOLE_SAVE_TAG).assertIsNotEnabled()
+        assertEquals("1", copied("Copy value"))
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performTextReplacement("1; b=2")
+        compose.onNodeWithText("A cookie's value can't have", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(DEV_CONSOLE_SAVE_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performTextReplacement("2")
+        tap(DEV_CONSOLE_SAVE_TAG)
+        settle()
+        assertEquals(listOf(old.copy(value = "2")), cookies)
+
+        press("Add cookie")
+        compose.onNodeWithTag(DEV_CONSOLE_NAME_TAG).performTextInput("new")
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performTextInput("3")
+        tap(DEV_CONSOLE_SAVE_TAG)
+        settle()
+        assertEquals(StoredCookie("new", "3", "example.com"), cookies.last())
+        compose.onNodeWithText("new").performClick()
+        settle()
+        tap(DEV_CONSOLE_DELETE_TAG)
+        settle()
+        compose.onNodeWithText("new").assertDoesNotExist()
+        compose.onNodeWithText("1 cookie").assertIsDisplayed()
+    }
+
+    /** What the page has is not changed by how it is shown. */
+    @Test
+    fun hiddenCharactersAreWrittenOutButNeverSaved() {
+        val items = bridge.stored.getValue(StorageArea.Local)
+        items += StoredItem("a", "x\u200By")
+        showStorage(INNER)
+        compose.onNodeWithText("Local").performClick()
+        settle()
+        compose.onNodeWithText("a").performClick()
+        settle()
+        compose.onNodeWithText("Has hidden characters: x<U+200B>y").assertIsDisplayed()
+        compose.onNodeWithTag(DEV_CONSOLE_NAME_TAG).performTextReplacement("b")
+        tap(DEV_CONSOLE_SAVE_TAG)
+        settle()
+        assertEquals(listOf(StoredItem("b", "x\u200By")), items)
+    }
+
+    @Test
+    fun clearingAsksFirstAndIsForTheAreaThatShows() {
+        cookies += StoredCookie("id", "1", "example.com")
+        bridge.stored.getValue(StorageArea.Local) += StoredItem("draft", "hello")
+        showStorage()
+        press("Dev console options")
+        compose.onNodeWithText("Clear").performClick()
+        settle()
+        compose.onNodeWithText("Delete all cookies of example.com?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        settle()
+        assertEquals(1, cookies.size)
+        press("Dev console options")
+        compose.onNodeWithText("Clear").performClick()
+        settle()
+        tap(DEV_CONSOLE_CLEAR_TAG)
+        settle()
+        compose.onNodeWithText("No cookies").assertIsDisplayed()
+        assertEquals(1, bridge.stored.getValue(StorageArea.Local).size)
+    }
+
+    @Test
+    fun anotherPageIsReadAndWhatWasTypedForTheLastCannotBeSaved() {
+        cookies += StoredCookie("id", "1", "example.com")
+        showStorage(INNER)
+        compose.onNodeWithText("id").performClick()
+        settle()
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performTextReplacement("typed")
+        compose.runOnIdle {
+            bridge.document = "document-2"
+            cookies[0] = StoredCookie("next", "1", "example.com")
+            bridge.tell(DevConsoleEvent.Navigated("https://example.com/next", null))
+        }
+        settle()
+        compose.onNodeWithText("The page has changed", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(DEV_CONSOLE_SAVE_TAG).assertIsNotEnabled()
+        compose.onNodeWithTag(DEV_CONSOLE_DELETE_TAG).assertDoesNotExist()
+        assertEquals("typed", copied("Copy value"))
+        back()
+        settle()
+        compose.onNodeWithText("next").assertIsDisplayed()
+        assertOpen()
+        back()
+        assertParked()
+    }
+
+    @Test
+    fun aPrivateTabsStorageIsMarkedSensitiveAndNotLearnt() {
+        cookies += StoredCookie("id", "1", "example.com")
+        show()
+        load()
+        compose.runOnIdle {
+            controller.openTab("https://private.example/", isPrivate = true)
+            engine.session.finishLoading()
+        }
+        settle()
+        toggle()
+        compose.onNodeWithText("Storage").performClick()
+        settle()
+        compose.onNodeWithText("id").performClick()
+        settle()
+        copied("Copy value")
+        val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClipDescription!!
+        assertTrue(clip.extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performClick()
+        settle()
+        assertFalse(compose.keyboardMayLearn())
     }
 
     private companion object {
