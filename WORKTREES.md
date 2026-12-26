@@ -17,20 +17,28 @@ are admitted in the kernel's lock order, which is usually, but not strictly, fir
 first served. A run waiting for a slot lists the occupied slots, and exiting releases them.
 Without `flock`, these commands run immediately.
 
-At most two Fetch runs hold a slot at once, as one can take 7 GB of memory with its Gradle
+At most two Fetch runs hold a slot at once, as one can take 9 GB of memory with its Gradle
 and Kotlin daemons. A third waits for one of them before it joins the shared queue, in a
 queue of Fetch's own (`fetch-queue.lock` and `fetch-slot-<n>.lock` in the same directory),
 so the companion repos can still take the other slots. It says that it is waiting for a Fetch
 build slot and lists the runs that hold them, which may themselves still be waiting for a
 host slot.
 
-A run also waits until there is memory for its build (`scripts/build-memory.py`): 11 GB, the 7 GB a
-build can come to and a margin, or half of the memory on a smaller machine. Counted towards that is
+A run also waits until there is memory for its build (`scripts/build-memory.py`): what a build of its kind
+was measured to come to, and a margin, or half of the memory on a smaller machine.
+
+| Run | Set aside | Waits for |
+| --- | --- | --- |
+| Light: `build <channel> debug`, or `test` with names that up to 5 test classes match | 6 GB | 9 GB |
+| Heavy: all others, so `check`, `lint`, `e2e`, release builds and whole modules' tests | 9 GB | 10 GB |
+
+A light run says so in its slot once it builds (`test (light) in …`). A further Gradle task, `--tests` or JVM
+options on its command line make it heavy. Counted towards what a run waits for is
 what is available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them:
 ones started with this checkout's settings that no other project uses. So that no two runs count on the
 same memory or the same daemon, it leaves alone:
 
-- 7 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
+- 6 or 9 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
   by now, and
 - 7 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
 
@@ -48,10 +56,13 @@ The wait for a build:
   It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
-- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 11 GB, and 0 turns the check off, also for emulators. Without
+- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 or 10 GB a run waits for, and 0 turns the check off, also for emulators. Without
   `/proc/meminfo` or `python3` there is no check.
 
-Runs of checkouts from before this check take the same locks and are counted by their slots.
+Gradle and Kotlin may give a light run the larger of two idle daemons and leave a heavy one the smaller. Each run
+therefore counts on the pairing that leaves the least.
+
+Runs of checkouts from before this check take the same locks and are counted by their slots, as heavy ones.
 
 An idle daemon goes 20 minutes after its last build (`org.gradle.daemon.idletimeout`), and Kotlin's a few
 seconds after Gradle's. The next build then starts cold, which takes about 10 to 25 seconds more.
@@ -62,7 +73,7 @@ seconds after Gradle's. The next build then starts cold, which takes about 10 to
 - Runs that wait for memory end the others' idle daemons in turn, so builds start cold more often. That
   is over once every worktree has taken in `main`.
 - Each counts builds and emulators at its own numbers. Builds of worktrees with `-Xmx6g` come to 10 GB
-  where newer ones count 7, which uses up most of the margin.
+  where newer ones count 9, which uses up part of the margin.
 - Kotlin gives a build any daemon with at least the memory it asks for, so a newer worktree may be given
   the 6 GB one of an older worktree, but not the other way round.
 
