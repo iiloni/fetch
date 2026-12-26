@@ -29,6 +29,12 @@
     <string name="image_too_large">Too large to copy or share. You can save it instead.</string>
     <string name="peek_title">Link preview</string>
     <string name="peek_close">Close preview</string>
+    <string name="peek_park">Park preview</string>
+    <!-- The pill a parked preview waits in, named after its site, and what a tap on it does. -->
+    <string name="peek_parked">Parked preview, %1$s</string>
+    <string name="peek_bring_back">Bring back</string>
+    <!-- Read out for that pill while the page in it has a question for the user. -->
+    <string name="peek_parked_asking">Waiting for your answer</string>
     <string name="peek_new_tab">Open in new tab</string>
     <string name="peek_new_tab_done">Opened in new tab</string>
     <string name="peek_current_tab">Replace current tab</string>

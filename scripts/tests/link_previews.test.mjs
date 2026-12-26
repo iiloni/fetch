@@ -11,7 +11,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
 const PAGE = "https://news.example.co.uk/today?page=2#top";
-const BOX = { left: 20, top: 110, right: 220, bottom: 130 };
+const BOX = { left: 20, top: 110, right: 220, bottom: 130, height: 20 };
 
 /** A page at `address`, with links.js in it, in a session that previews `links`. In a frame, `around` has the page's origin and the frame's sandbox. */
 async function open({ address = PAGE, links = "all", site = "example.co.uk", baseTarget = null, around = null } = {}) {
@@ -24,6 +24,10 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
     matches(selector) {
       return selector.split(", ").includes(this.tag);
     }
+    querySelectorAll(selector) {
+      assert.equal(selector, "a[href]");
+      return (this.attributes.links ?? []).map(attributes => new HTMLAnchorElement("a", attributes));
+    }
     hasAttribute(name) {
       return name in this.attributes;
     }
@@ -31,6 +35,9 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
       return this.attributes.boxes ?? [BOX];
     }
     getBoundingClientRect() {
+      if (this.attributes.box) {
+        return this.attributes.box;
+      }
       return this.attributes.boxes?.length === 0 ? { left: 0, top: 0, right: 0, bottom: 0 } : BOX;
     }
   }
@@ -53,6 +60,8 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
   const ports = [];
   const window = {
     origin: new URL(address).origin,
+    innerWidth: 400,
+    innerHeight: 800,
     visualViewport: { offsetLeft: 10, offsetTop: 100, width: 400 },
     addEventListener(type, call, { capture = false, once = false } = {}) {
       if (!listeners.some(it => it.type === type && it.call === call && it.capture === capture)) {
@@ -64,6 +73,16 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
     },
   };
   window.top = window;
+  // The page's own side of the window, where the engine's functions tell their names.
+  const engines = (name, call) => Object.assign(call, { text: `function ${name}() {\n    [native code]\n}` });
+  const opened = [];
+  const native = engines("open", (...values) => {
+    opened.push(values);
+    return "a window";
+  });
+  const page = { open: native, Proxy: engines("Proxy", function (...values) { return new Proxy(...values); }) };
+  window.wrappedJSObject = page;
+  const tasks = [];
   if (around) {
     window.top = {
       get origin() {
@@ -97,10 +116,20 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
     },
   };
   const document = {
+    baseURI: address,
     querySelector: () => (baseTarget === null ? null : new HTMLAnchorElement("base", { target: baseTarget })),
   };
   const context = { browser, document, location: new URL(address), window, Element, HTMLAnchorElement, HTMLAreaElement, URL };
-  vm.runInContext(read("links.js"), vm.createContext(context));
+  Object.assign(context, {
+    XPCNativeWrapper: { unwrap: value => value },
+    cloneInto: value => value,
+    exportFunction: (call, scope, { defineAs }) => (scope[defineAs] = call),
+    setTimeout: call => tasks.push(call),
+    Event: { NONE: 0 },
+  });
+  vm.createContext(context);
+  vm.runInContext("Function.prototype.toString = function () { return this.text ?? 'function () {}'; }", context);
+  vm.runInContext(read("links.js"), context);
   await settled();
   const port = () => ports.at(-1);
   if (links) {
@@ -122,8 +151,12 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
     port,
     window,
     fire,
+    /** What the page's scripts see of its window, and what its `open` was asked for. */
+    page,
+    opened,
+    native,
     /** Taps `path`, from the innermost element out, and says whether the engine still follows it. */
-    tap(path, event = {}) {
+    tap(path, event = {}, after = () => {}) {
       const nodes = path.map(([tag, attributes]) =>
         tag === "a"
           ? new HTMLAnchorElement(tag, attributes)
@@ -133,6 +166,7 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
       );
       const click = {
         isTrusted: true,
+        eventPhase: 1,
         button: 0,
         clientX: 30,
         clientY: 120,
@@ -145,6 +179,9 @@ async function open({ address = PAGE, links = "all", site = "example.co.uk", bas
       };
       const before = port().sent.length;
       fire("click", click);
+      click.eventPhase = 0;
+      after();
+      tasks.splice(0).forEach(run => run());
       return { followed: !click.defaultPrevented, told: port().sent.slice(before) };
     },
   };
@@ -308,6 +345,172 @@ test("a preview's page still deals with a tap itself", async () => {
   const page = await open({ links: "tabs" });
   page.window.addEventListener("click", event => event.preventDefault());
   assert.deepEqual(page.tap(link("https://other.example/", { target: "_blank" })).told, []);
+});
+
+/** Has the `page` open `values` itself at a tap, as selfh.st does, and says what it got back. */
+function opensItself(page, ...values) {
+  const got = [];
+  page.window.addEventListener("click", event => {
+    got.push(page.page.open(...values));
+    event.preventDefault();
+  });
+  return got;
+}
+const OTHER = "https://other.example/";
+
+test("a link the page opens itself, in a window it cannot hear from, is handed over", async () => {
+  for (const links of ["all", "other", "tabs"]) {
+    for (const [features, referrer] of [
+      ["noopener", true],
+      ["noopener,noreferrer", false],
+      ["noreferrer=yes", false],
+    ]) {
+      const page = await open({ links });
+      const got = opensItself(page, OTHER, "_blank", features);
+      const { told } = page.tap(link(OTHER));
+      assert.deepEqual([told[0].url, told[0].newWindow, told[0].referrer, told[0].left], [OTHER, true, referrer, 10]);
+      assert.deepEqual([got, page.opened], [[null], []], "as noopener has it");
+    }
+  }
+});
+
+test("a window the page may stay in touch with is the engine's to open", async () => {
+  for (const values of [
+    [],
+    [OTHER],
+    [OTHER, "_blank"],
+    [OTHER, "_blank", ""],
+    [OTHER, "_blank", "noopener=0"],
+    [OTHER, "_blank", "width=500,height=600"],
+    [OTHER, "_blank", "noopener,width=500"],
+    [OTHER, "sign-in", "noopener"],
+    [OTHER, "_self", "noopener"],
+    [{ toString: () => OTHER }, "_blank", "noopener"],
+    ["https://accounts.example/", "_blank", "noopener"],
+    ["http://[", "_blank", "noopener"],
+  ]) {
+    for (const links of ["all", "tabs"]) {
+      const page = await open({ links });
+      const got = opensItself(page, ...values);
+      assert.deepEqual(page.tap(link(OTHER)).told, [], JSON.stringify(values));
+      assert.deepEqual([got, page.opened], [["a window"], [values]]);
+    }
+  }
+});
+
+test("a tap on the card around a link is for that link", async () => {
+  const card = ["div", { links: [{ href: "/tag" }, { href: OTHER }] }];
+  const told = async (path, links = "all") => {
+    const page = await open({ links });
+    opensItself(page, OTHER, "_blank", "noopener");
+    return page.tap(path).told.length;
+  };
+  assert.equal(await told([["p"], card, ["body"]]), 1);
+  assert.equal(await told([["p"], card, ["body"]], "tabs"), 0, "in a preview, whose page would go");
+  assert.equal(await told([["button"], card, ["body"]]), 0, "a button in it");
+  assert.equal(await told([["[role=button]"], card, ["body"]]), 0, "one by another name");
+  const root = { ...card[1], box: { ...BOX, bottom: BOX.top + 700, height: 700 } };
+  assert.equal(await told([["p"], ["div", root], ["body"]]), 0, "most of the page");
+  assert.equal(await told([["a", { href: "/tag" }], card, ["body"]]), 0, "another link in it");
+  assert.equal(await told([["p"], ["form", card[1]], ["body"]]), 0, "a form");
+  assert.equal(await told([["p"], ["main", card[1]], ["body"]]), 0, "the page is no card");
+});
+
+test("the setting goes for links the page opens too", async () => {
+  for (const [links, href, count] of [
+    ["off", OTHER, 0],
+    ["other", "/story", 0],
+    ["all", "/story", 1],
+    ["all", "#section", 0],
+  ]) {
+    const page = await open({ links });
+    opensItself(page, href, "_blank", "noopener");
+    assert.equal(page.tap(link(href)).told.length, count, `${links} ${href}`);
+    assert.equal(page.opened.length, 1 - count);
+  }
+});
+
+test("a link the page opens and has followed as well is previewed once", async () => {
+  const page = await open();
+  page.window.addEventListener("click", () => page.page.open(OTHER, "_blank", "noopener"));
+  const { followed, told } = page.tap(link(OTHER));
+  assert.deepEqual([followed, told.length], [false, 1]);
+  const quiet = await open();
+  let isFollowed;
+  quiet.window.addEventListener(
+    "click",
+    event => {
+      quiet.page.open(OTHER, "_blank", "noopener");
+      isFollowed = !event.defaultPrevented;
+    },
+    { capture: true },
+  );
+  assert.equal(quiet.tap(link(OTHER)).told.length, 1);
+  assert.equal(isFollowed, false, "at once, as the page may keep the tap from the helper");
+});
+
+test("a page that opens the link once the tap is over has a tab", async () => {
+  const page = await open();
+  const late = () => page.page.open(OTHER, "_blank", "noopener");
+  assert.equal(page.tap(link(OTHER), {}, late).told.length, 1, "the link itself, once");
+  assert.equal(page.opened.length, 1);
+});
+
+test("an app that has just gone leaves the window to the engine", async () => {
+  const page = await open();
+  page.port().postMessage = () => {
+    throw new Error("disconnected");
+  };
+  const got = opensItself(page, OTHER, "_blank", "noopener");
+  page.tap(link(OTHER));
+  assert.deepEqual(got, ["a window"]);
+});
+
+test("a card's link that is out of sight has the preview come from the finger", async () => {
+  const page = await open();
+  opensItself(page, OTHER, "_blank", "noopener");
+  const away = { left: 0, top: 5000, right: 100, bottom: 5020 };
+  const card = ["div", { links: [{ href: OTHER, box: away, boxes: [away] }] }];
+  const { left, top, right, bottom } = page.tap([["p"], card, ["body"]]).told[0];
+  assert.deepEqual([left, top, right, bottom], [20, 20, 20, 20]);
+});
+
+test("a tap is good for one preview", async () => {
+  const page = await open();
+  page.window.addEventListener("click", () => page.page.open("https://ad.example/"));
+  opensItself(page, OTHER, "_blank", "noopener");
+  assert.deepEqual(page.tap(link(OTHER)).told, []);
+  assert.equal(page.opened.length, 2);
+});
+
+test("the page's window is its own again after the tap", async () => {
+  const page = await open();
+  let kept;
+  page.window.addEventListener("click", event => {
+    kept = page.page.open;
+    event.preventDefault();
+  });
+  page.tap(link(OTHER));
+  assert.notEqual(kept, page.native);
+  assert.equal(page.page.open, page.native);
+  assert.equal(kept(OTHER, "_blank", "noopener"), "a window", "one it has kept works on");
+  page.tap([["button"], ["div", { links: [{ href: OTHER }] }]]);
+  assert.equal(kept, page.native, "a button's tap is not watched at all");
+});
+
+test("a window.open that is not the engine's is left alone", async () => {
+  for (const change of [
+    page => (page.open = () => "the page's"),
+    page => (page.Proxy = function () {}),
+    page => Object.freeze(page),
+  ]) {
+    const page = await open();
+    change(page.page);
+    const { open: before } = page.page;
+    opensItself(page, OTHER, "_blank", "noopener");
+    assert.deepEqual(page.tap(link(OTHER)).told, []);
+    assert.equal(page.page.open, before);
+  }
 });
 
 test("a preview's links within the site or the page stay in it too", async () => {

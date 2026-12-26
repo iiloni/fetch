@@ -62,6 +62,15 @@ class FloatingWindowPlanTest {
     }
 
     @Test
+    fun aSecondRowOfButtonsBesideItHasRoom() {
+        val clear = Rect(0f, 24f, 914f, 411f)
+        val plan = Density(1f).floatingWindowPlan(DpSize(914.dp, 411.dp), clear, buttonRows = 2)
+        assertTrue(plan.controlsBeside)
+        assertEquals(48f * 3 + 8 * 2, plan.controls.height, 0.5f)
+        assertEquals(plan.window.bottom, plan.controls.bottom, 0.5f)
+    }
+
+    @Test
     fun anUnfoldedScreenShowsWhatIsUnderIt() {
         for ((width, height) in listOf(840 to 900, 900 to 840, 1280 to 800)) {
             val plan = plan(width, height)
