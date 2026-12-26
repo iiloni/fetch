@@ -18,6 +18,7 @@ import argparse
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -36,13 +37,15 @@ SLOW = (
     "test_dev_turns.py",
     "test_dev_android.py",
 )
-# What those do not read. Before CI runs them, `hide` takes away these very files, so a wrong entry fails their
-# next run. Anything else counts as read, so a new file or folder does until someone adds it here. Never add
+# What those do not read. Before CI runs them, `hide` takes away these very files, so a test that opens one fails,
+# unless what it runs carries on without the file. Anything else counts as read, so a new file or folder does until someone adds it here. Never add
 # what decides or runs this: ci.yml, this script and those that it loads.
 UNREAD = re.compile(
     r"""
     (app | branding | core | docs | gradle | linkapps | \.claude | THIRD_PARTY_LICENSES)/.*
-    | \.github/(?!workflows/ci\.yml$).*
+    | \.github/pull_request_template\.md
+    | \.github/workflows/(ai-review | darkreader-bump | e2e | geckoview-bump | promote-release | release | tag-release
+        | ublock-bump)\.yml
     | [^/]+\.(md | gradle\.kts) | gradle\.properties | gradlew(\.bat)? | LICENSE | \.editorconfig
     | scripts/(ci-validation\.sh | darkreader-bump\.py | e2e-main\.py | geckoview-bump\.py | generate-launcher-icons\.py
         | release\.(py|sh) | update-public-suffixes\.py | worktree\.sh)
@@ -159,6 +162,9 @@ def hide(directory: Path) -> int:
             (directory / path).chmod(0)
     for folder in folders:
         (directory / folder).chmod(0)
+    # Python would import a hidden script from what the quick tests left here, without opening it.
+    for cache in list((directory / "scripts").rglob("__pycache__")):
+        shutil.rmtree(cache)
     for path in unread:
         try:
             (directory / path).open("rb").close()

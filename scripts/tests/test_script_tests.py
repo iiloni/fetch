@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -57,7 +58,7 @@ class UnreadTest(unittest.TestCase):
                      "scripts/tests/dev_console.test.mjs", "scripts/tests/test_dev_console.py", ".github/workflows/e2e.yml", "build.gradle.kts"):
             self.assertTrue(script_tests.UNREAD.fullmatch(path), path)
         for path in ("scripts/dev.sh", "scripts/e2e.py", "scripts/new.py", "scripts/tests/fake_new.py", "scripts/tests/test_dev_new.py",
-                     "scripts/tests/helper.py", "new/file.txt", "new.txt", ".gitignore", "", "docs", "docs/two\nlines.md",
+                     "scripts/tests/helper.py", "new/file.txt", "new.txt", ".github/workflows/new.yml", ".github/actions/setup/action.yml", ".gitignore", "", "docs", "docs/two\nlines.md",
                      # What decides, or runs them.
                      ".github/workflows/ci.yml", "scripts/script-tests.py", "scripts/ci-reuse.py", "scripts/commit-runs.py",
                      *(f"scripts/tests/{name}" for name in script_tests.SLOW)):
@@ -90,6 +91,23 @@ class HideTest(unittest.TestCase):
                     os.listdir(root / "app")
             finally:
                 (root / "app").chmod(0o700)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads everything")
+    def test_a_hidden_script_cannot_be_imported_from_its_bytecode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tests = Path(folder, "scripts", "tests")
+            tests.mkdir(parents=True)
+            (tests / "test_hidden.py").write_text("")
+            # Otherwise the whole folder would be hidden.
+            (tests.parent / "dev.sh").write_text("")
+            subprocess.run(["git", "init", "-q", folder], check=True)
+            subprocess.run(["git", "add", "-A"], cwd=folder, check=True)
+            load = [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import test_hidden", str(tests)]
+            subprocess.run(load, check=True)
+            self.assertTrue((tests / "__pycache__").is_dir())
+            with redirect_stdout(StringIO()):
+                script_tests.hide(Path(folder))
+            self.assertIn("PermissionError", subprocess.run(load, capture_output=True, text=True).stderr)
 
     def test_it_leaves_a_checkout_of_ones_own_alone(self):
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), mock.patch.object(script_tests, "hide") as hide:
