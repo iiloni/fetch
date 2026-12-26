@@ -7,6 +7,7 @@ to the real adb or takes a turn in the real queue.
 """
 
 import importlib.util
+import json
 import os
 import shutil
 import signal
@@ -113,7 +114,11 @@ END
         ;;
     *"am instrument"*)
         [[ -z ${FAKE_TEST_HANGS:-} ]] || { touch "$FAKE_LOG/testing"; sleep 60; }
-        [[ $* == *"#two'"* && -n ${FAKE_TWO:-} ]] && { cat "$FAKE_TWO"; exit; }
+        if [[ $* == *"#two'"* && -n ${FAKE_TWO:-} && ! -e $FAKE_LOG/failed-once ]]; then
+            [[ -z ${FAKE_TWO_FAILS_ONCE:-} ]] || touch "$FAKE_LOG/failed-once"
+            cat "$FAKE_TWO"
+            exit
+        fi
         [[ -n ${FAKE_FAILING:-} && $* == *"#$FAKE_FAILING'"* ]] && { cat "$FAKE_LOG/two"; exit; }
         for code in 1 0; do
             printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: %s\n' "$code"
@@ -303,7 +308,7 @@ class EndToEndTest(unittest.TestCase):
             "FAKE_LOG": str(self.tmp),
             "FAKE_PHONE": PHONE,
         }
-        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
+        for name in ("FETCH_E2E_IMAGE", "FETCH_E2E_GPU", "FETCH_E2E_REPEATS", "FETCH_BUILD_MEMORY_MB", "GITHUB_ACTIONS"):
             self.env.pop(name, None)
         self.addCleanup(self.end_emulators)
 
@@ -620,6 +625,55 @@ class EndToEndTest(unittest.TestCase):
                 self.assert_only_the_emulator_was_touched()
                 self.assert_nothing_is_left()
 
+    def outcome(self) -> dict:
+        return json.loads((self.repo / "app/build/reports/e2e/outcome.json").read_text())
+
+    def test_a_test_that_fails_again_is_repeated_and_fails_the_run(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e("--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("PageTest#two: failed again, 3 of 3 times", result.stdout)
+        # On an emulator of its own, and only the test that failed.
+        self.assertEqual(len(self.log("emulator.log")), 2)
+        self.assertEqual(sum("PageTest#one'" in line for line in self.log("adb.log")), 1)
+        outcome = self.outcome()
+        self.assertEqual((outcome["planned"], outcome["ran"], outcome["finished"]), (2, 2, True))
+        (failed,) = outcome["failed"]
+        self.assertEqual(failed["test"], "org.iloni.fetch.e2e.PageTest#two")
+        self.assertIn("the page is black", failed["error"])
+        self.assertEqual(len(failed["repeats"]), 3)
+        self.assertTrue(all("the page is black" in error for error in failed["repeats"]))
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two.again.3/logcat.txt").exists())
+        self.assert_nothing_is_left()
+
+    def test_a_test_that_passes_every_repeat_is_flaky_and_passes_the_run(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e("--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"), FAKE_TWO_FAILS_ONCE="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PageTest#two: passed every time, so it is flaky", result.stdout)
+        self.assertEqual(self.outcome()["failed"][0]["repeats"], [None] * 3)
+        # What it failed with stays, to find out why.
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two/logcat.txt").exists())
+
+    def test_repeats_that_run_out_of_time_do_not_pass(self):
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e(
+            "--repeat-failed", "3", FAKE_TWO=str(self.tmp / "two"), FAKE_TWO_FAILS_ONCE="1", FETCH_E2E_REPEATS="0"
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no time is left", result.stdout)
+        self.assertEqual(self.outcome()["failed"][0]["repeats"], [])
+        self.assertEqual(self.outcome()["repeatFailed"], 3)
+
+    def test_a_run_that_breaks_off_says_so(self):
+        self.assertEqual(self.e2e("--repeat-failed", "3", FAKE_REPLACED="1").returncode, 1)
+        self.assertEqual((self.outcome()["ran"], self.outcome()["finished"]), (0, False))
+
+    def test_without_failures_nothing_is_repeated(self):
+        self.assertEqual(self.e2e("--repeat-failed", "3").returncode, 0)
+        self.assertEqual(len(self.log("emulator.log")), 1)
+        self.assertEqual((self.outcome()["failed"], self.outcome()["finished"]), ([], True))
+
     def test_a_serial_that_turns_out_to_be_another_emulator_is_left_alone(self):
         result = self.e2e(FAKE_AVD_NAME="somebody-elses")
 
@@ -841,7 +895,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(self.e2e("--repeat", "0").returncode, 2)
         self.assertEqual(self.e2e("--nonsense").returncode, 2)
         for other in ("PageTest", "--keep", "--shard=1/2"):
-            self.assertIn("it takes no filter, --keep or --shard", self.e2e("--ublock-upgrade", other).stderr)
+            self.assertIn("it takes no filter, --keep, --repeat-failed or --shard", self.e2e("--ublock-upgrade", other).stderr)
         self.assertIn("' , ' names no test", self.e2e(" , ").stderr)
         for shard in ("0/4", "5/4", "4", "1/0", "a/b", "-1/4", "1/4/4", ""):
             with self.subTest(shard):
@@ -849,7 +903,7 @@ class EndToEndTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("is not a shard such as 2/4", result.stderr)
         self.assertIn("--keep", self.e2e("--help").stdout)
-        self.assertIn("e2e [--keep] [--repeat <n>] [--shard <i>/<n>] [filter]", subprocess.run(
+        self.assertIn("e2e [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]", subprocess.run(
             [str(self.repo / "scripts/dev.sh"), "help"], env=self.env, capture_output=True, text=True).stdout)
         self.assertEqual(self.log("adb.log"), [])
 

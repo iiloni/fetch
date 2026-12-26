@@ -12,6 +12,7 @@ asset contract the self-updater and Obtainium consume. Local use goes through
     release.py metadata [tag]                  (workflow: GITHUB_REPOSITORY, GITHUB_RUN_NUMBER)
     release.py promotion <tag> <releases.json>
     release.py wait-for-ci                     (workflow: GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_REF_NAME)
+    release.py wait-for-e2e                    (workflow: as wait-for-ci, in a checkout with all history)
     release.py require-tag                     (workflow: GITHUB_REPOSITORY, GITHUB_SHA, RELEASE_TAG)
     release.py package --channel C --version V --version-code N --apk-dir D --out D
                        --build-tools D --cert-sha256 HEX
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -48,8 +50,6 @@ ENGINE_LIBRARY = "libxul.so"
 APK_ABIS = {"arm64-v8a": {"arm64-v8a"}, "universal": set(GECKO_ABIS)}
 MANIFEST_NAME = f"{ASSET_PREFIX}-release.json"
 MANIFEST_SCHEMA_VERSION = 1
-# The CI jobs whose success on the exact tagged commit lets a release build (ci.yml).
-REQUIRED_CI_JOBS = ("check", "validation")
 # Run conclusions that neither prove nor disprove a commit; failure, timed_out and the rest do.
 UNDECIDED_CONCLUSIONS = ("success", "cancelled", "skipped")
 BOT_NAME = "github-actions[bot]"
@@ -59,6 +59,22 @@ TAG_PATTERN = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-preview)?"
 REPOSITORY_PATTERN = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 BRANCH_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,255}")
+
+
+def script(name: str):
+    """Another of the scripts beside this one."""
+    sys.dont_write_bytecode = True
+    path = Path(__file__).resolve().parent / name
+    spec = importlib.util.spec_from_file_location(path.stem.replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# Says which run counts for a commit. Here is only the waiting for one.
+commit_runs = script("commit-runs.py")
+gh_api, matching_runs, passed_ci = commit_runs.gh_api, commit_runs.matching_runs, commit_runs.passed_ci
 
 
 class ReleaseError(Exception):
@@ -506,46 +522,6 @@ def default_repository(cwd: Path) -> str:
 # --- the CI gate --------------------------------------------------------------------------------
 
 
-def matching_runs(sha: str, runs: list[dict], branch: str = "main") -> list[dict]:
-    """CI runs that tested exactly `sha` as a push to `branch` (the default branch) or on
-    request, newest first. PR runs never count: they test a merge preview, not the tagged
-    commit."""
-    return sorted(
-        (
-            run
-            for run in runs
-            if run.get("head_sha") == sha
-            and run.get("path") == ".github/workflows/ci.yml"
-            and (
-                (run.get("event") == "push" and run.get("head_branch") == branch)
-                or run.get("event") == "workflow_dispatch"
-            )
-        ),
-        key=lambda run: run["id"],
-        reverse=True,
-    )
-
-
-def passed_ci(
-    sha: str, runs: list[dict], read_jobs: Callable[[int], list[dict]], branch: str = "main"
-) -> str | None:
-    for run in matching_runs(sha, runs, branch):
-        if run.get("status") != "completed" or run.get("conclusion") != "success":
-            continue
-        jobs = read_jobs(run["id"])
-        if all(
-            any(
-                job.get("name") == name
-                and job.get("status") == "completed"
-                and job.get("conclusion") == "success"
-                for job in jobs
-            )
-            for name in REQUIRED_CI_JOBS
-        ):
-            return run["html_url"]
-    return None
-
-
 def wait_for_ci(
     sha: str,
     runs: Callable[[], list[dict]],
@@ -585,13 +561,6 @@ def wait_for_ci(
     raise ReleaseError(f"Timed out waiting for CI on {sha}. Let CI finish, then rerun the release.")
 
 
-def gh_api(*args: str) -> object:
-    result = subprocess.run(
-        ["gh", "api", *args], check=True, capture_output=True, text=True, timeout=60
-    )
-    return json.loads(result.stdout) if result.stdout.strip() else None
-
-
 def required_env(name: str, pattern: re.Pattern) -> str:
     value = os.environ.get(name, "")
     if not pattern.fullmatch(value):
@@ -612,9 +581,7 @@ def wait_for_ci_command() -> None:
         return [run for page in pages for run in page["workflow_runs"]]
 
     def jobs(run_id: int) -> list[dict]:
-        # A rerun of failed jobs retains successful jobs from earlier attempts.
-        pages = gh_api("--paginate", "--slurp", f"repos/{repository}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
-        return [job for page in pages for job in page["jobs"]]
+        return commit_runs.read_jobs(repository, run_id)
 
     def start() -> None:
         print(f"No complete CI for {sha}; requesting it on {tag}.")
@@ -624,6 +591,74 @@ def wait_for_ci_command() -> None:
     url = wait_for_ci(sha, runs, jobs, start, branch=branch)
     print(f"Successful CI: {url}")
     append_summary(f"Release builds follow [successful CI]({url}) on `{sha}`.\n")
+
+
+# A full end-to-end run takes about 20 minutes. This leaves room for its jobs' own limits, 105 minutes
+# together (e2e.yml), and for the queue before them. It begins again with a run of the release's own.
+E2E_TIMEOUT = 120 * 60
+
+
+def wait_for_e2e(
+    sha: str,
+    runs: Callable[[], list],
+    commits: object,
+    start: Callable[[], None],
+    now: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    timeout: float = E2E_TIMEOUT,
+) -> object:
+    """Waits for a full end-to-end run that lets `sha` be released, and requests one, once, if there is none.
+    Returns that run, or fails if the last one on main did (commit_runs.may_release)."""
+    if not SHA_PATTERN.fullmatch(sha):
+        raise ReleaseError("Expected a full commit SHA.")
+    deadline = now() + timeout
+    requested_after: int | None = None
+    is_requested = False
+    unanswered = 0
+    told = None
+    while now() < deadline:
+        # A wait this long is not to end over one bad answer from GitHub.
+        try:
+            found = runs()
+            answer = commit_runs.may_release(sha, found, commits, requested_after)
+            about = f"{answer.why} {answer.run.url if answer.run else ''}".strip()
+            if about != told:
+                print(about, flush=True)
+                told = about
+            if answer.what == commit_runs.RELEASE:
+                return answer.run
+            if answer.what == commit_runs.REFUSE:
+                raise ReleaseError(f"{about}\nNothing was released. docs/releases.md says what to do.")
+            if answer.what == commit_runs.REQUEST:
+                requested_after = max((run.id for run in found), default=0)
+                deadline = now() + timeout
+            # Asked again only if the run did not come of a request that got no answer.
+            if requested_after is not None and not is_requested and not (answer.what == commit_runs.WAIT and answer.run):
+                start()
+                is_requested = True
+            unanswered = 0
+        except (subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+            unanswered += 1
+            if unanswered == 5:
+                raise ReleaseError(f"GitHub does not answer about the end-to-end runs: {error}") from error
+        sleep(max(0.0, min(60.0, deadline - now())))
+    raise ReleaseError(f"Timed out waiting for the end-to-end tests on {sha}. Let them finish, then rerun the release.")
+
+
+def wait_for_e2e_command() -> None:
+    repository = required_env("GITHUB_REPOSITORY", REPOSITORY_PATTERN)
+    sha = required_env("GITHUB_SHA", SHA_PATTERN)
+    tag = required_env("GITHUB_REF_NAME", TAG_PATTERN)
+    branch = required_env("DEFAULT_BRANCH", BRANCH_PATTERN)
+    full_runs = commit_runs.FullRuns(repository, branch=branch)
+
+    def start() -> None:
+        print(f"Requesting the full end-to-end run on {tag}.", flush=True)
+        workflow = f"repos/{repository}/actions/workflows/{commit_runs.E2E_WORKFLOW}/dispatches"
+        gh_api("--method", "POST", workflow, "-f", f"ref={tag}")
+
+    run = wait_for_e2e(sha, lambda: full_runs.newest_first(sha), commit_runs.Commits(Path.cwd()), start)
+    append_summary(f"The release follows [a full end-to-end run that passed]({run.url}), of `{run.sha}`.\n")
 
 
 def require_tag_command() -> None:
@@ -846,6 +881,7 @@ def main(argv: list[str]) -> None:
     promotion.add_argument("releases")
 
     commands.add_parser("wait-for-ci", help="wait for successful CI on GITHUB_SHA (workflow)")
+    commands.add_parser("wait-for-e2e", help="wait for a full end-to-end run that passed (workflow)")
     commands.add_parser("require-tag", help="fail unless RELEASE_TAG names GITHUB_SHA (workflow)")
 
     package = commands.add_parser("package", help="verify, rename and checksum release APKs")
@@ -888,6 +924,8 @@ def main(argv: list[str]) -> None:
             write_outputs({"promote": should_promote(args.tag, json.load(releases))})
     elif args.command == "wait-for-ci":
         wait_for_ci_command()
+    elif args.command == "wait-for-e2e":
+        wait_for_e2e_command()
     elif args.command == "require-tag":
         require_tag_command()
     elif args.command == "package":
