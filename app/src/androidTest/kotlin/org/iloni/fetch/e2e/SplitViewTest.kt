@@ -164,10 +164,6 @@ class SplitViewTest {
     private fun openLinkBelow() {
         page("/blue", "#0000FF")
         fetch.open(page("/red", "#FF0000", "<a href='/blue' onclick='event.preventDefault()'>Blue</a>"))
-        // It would lie over the lower page.
-        val banner = fetch.described(R.string.adblock_dismiss)
-        fetch.tap(banner)
-        fetch.await("the banner is gone") { !fetch.shows(banner) }
         val split = fetch.labelled(R.string.link_open_split)
         fetch.holdPage(0.5f, 0.35f, split)
         fetch.tap(split)
