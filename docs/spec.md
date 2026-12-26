@@ -898,8 +898,9 @@ the next time.
 - **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or by its button, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
-- **Parked at the top, the handle hangs from the middle of the screen's edge.** Its background goes on up under the status bar, whose clock and icons stay, and its sign is below them,
-  over the top of the page. Nothing on the page moves. The handle is light under dark icons and dark under light ones, whatever the theme **(default)**, as those suit the page.
+- **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
+  one piece with it, over the top of the page. Nothing on the page moves. It comes down as the window goes up there, under the finger too, and goes as the window comes back or
+  makes way. Parked at a side, it leaves the status bar to the page.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
   and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.

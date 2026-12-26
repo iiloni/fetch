@@ -134,9 +134,10 @@ the frame, and knows nothing of what is in it: it stands at a `ScreenEdge`, is r
 as the library's windows, which works along either axis. Resizing and parking are one drag, so pushing the foot past the smallest size
 goes on to park it, and it comes back at the size from before. A fold only changes the edge. Its size is kept as a share of the room, one for the top and one for the sides. What needs its place
 (fullscreen, the switcher, typing an address) sets it **aside**: it goes with its handle, is open all the while, and
-comes back by itself. Parked at the top, its handle hangs from the edge of the screen: its glass goes on under the status bar,
-and what it says and where it is taken hold of are below it. It first had the bar's own place, which cost none of the page but the clock and icons, and put the handle where
-Android takes the first pull for its shade. The bar's icons suit the page, not the theme, so the handle is dark or light as they need it (`FetchShade`). **Revisit trigger:** a second such window; then decide who has the edge when both want it.
+comes back by itself. Parked at the top, the status bar has the window's glass all across, and its handle
+hangs below that, one piece with it (`ParkShelf`). The handle first had the bar's own place, which cost the clock and icons, and put it where Android takes the first pull for its shade.
+Then its glass alone went on up under the bar, which left the icons half on the page's color and half on the glass. The strip comes down as the window's top goes up over the bar, so the icons have the window's
+glass under them all the while, and suit the theme from halfway on. **Revisit trigger:** a second such window; then decide who has the edge when both want it.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change

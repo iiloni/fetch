@@ -763,9 +763,12 @@ fun BrowserScreen(
             atPageTop -> pageColors?.veryTop
             else -> pageColors?.background
         }
-    val hasDarkStatusIcons = topColor.takeIf { pageBehindBars }?.isLight() ?: !FetchTheme.colors.isDark
+    // Parked, the dev console has its own glass there, which is the theme's.
+    val isConsoleBehindBar by remember(devConsole) {
+        derivedStateOf { devConsole.window?.isUnderStatusBar == true }
+    }
     SystemBarIcons(
-        darkStatusIcons = hasDarkStatusIcons,
+        overStatusBar = topColor.takeIf { pageBehindBars && !isConsoleBehindBar },
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
         overNavigationBar =
             bottomColor.takeIf {
@@ -1630,7 +1633,6 @@ fun BrowserScreen(
                     pictureInPicture || page.isFullScreen || covered || switcherOpen || switcherPull.isHeld ||
                         editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
                 handleShown = chromeAtRest,
-                hasDarkStatusIcons = hasDarkStatusIcons,
                 parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
             )
             LibrarySheetHost(
@@ -2058,19 +2060,20 @@ private fun rememberStatusBarCovered(session: EngineSession?): FloatState {
 }
 
 /**
- * The system bars' icons: dark over a light color and light over a dark one, or as the theme has
- * them without one, which [darkStatusIcons] settled for the status bar. The navigation bar's also decides the shade Android puts behind its buttons.
+ * Each system bar's icons dark over a light color and light over a dark one, or as the theme has
+ * them without one. The navigation bar's also decides the shade Android puts behind its buttons.
  * Keyed on the configuration too: the activity picks the system bars' style again on every
  * configuration change it handles.
  */
 @Composable
 private fun SystemBarIcons(
-    darkStatusIcons: Boolean,
+    overStatusBar: Color?,
     overNavigationBar: Color?,
 ) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
     val themeDark = FetchTheme.colors.isDark
+    val darkStatusIcons = overStatusBar?.isLight() ?: !themeDark
     val darkNavigationIcons = overNavigationBar?.isLight() ?: !themeDark
     val configuration = LocalConfiguration.current
     DisposableEffect(activity, view, darkStatusIcons, darkNavigationIcons, themeDark, configuration) {
