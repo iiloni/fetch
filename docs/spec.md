@@ -318,8 +318,11 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
     a second finger or with Back, the page returns **(default)**. Either way it goes on from where the finger left it, at the
     finger's speed **(default)**. A fold, another page or leaving the app meanwhile puts the page back at once.
   - The new tab page follows as a web page does. Where no page can, with reduced motion or with text selected in the page, it
-    is a plain `Show all tabs`. In split view, where no page fills the screen, the switcher grows from the pill under the finger
-    instead. Swipes from Android's own strip at the bottom edge stay Android's.
+    is a plain `Show all tabs`. Swipes from Android's own strip at the bottom edge stay Android's.
+  - In split view both pages go along, one beside or above the other as they were, and each lands on its own tab's card. The
+    finger has the page it is over; of two above each other, the upper slides in under the lower where the screen ends. Let go
+    early, both return to their panes. A page whose card is out of sight
+    leaves the screen toward where that card is in the grid, and comes back from there **(default)**.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
@@ -755,6 +758,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
 - **The keyboard**: side by side, both pages end above it. One above the other, a field in the lower page has that pane
   rise over the upper one until both show half of what is above the keyboard, or 200 dp of the lower one. The upper page is only
   covered meanwhile, and the divider is away. For a field in the upper page nothing moves **(default)**.
+- **To and from the tab switcher** both pages fly between their panes and their own cards, whether the switcher was opened by a drag or
+  a tap, and whichever of the two is picked in it **(default)**.
 - **A swipe on the pill** to or from a split view changes the tab, and only the addresses slide, not the pages (see *Gestures*).
 - **Closing either tab** leaves the other on the whole screen.
 - **Regular and private tabs never share it**, each set has its own, and it is not saved: after a
@@ -893,8 +898,9 @@ the next time.
 - **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
-- **Parked at the top, the handle hangs from the middle of the screen's edge.** Its background goes on up under the status bar, whose clock and icons stay, and its sign is below them,
-  over the top of the page. Nothing on the page moves. The handle is light under dark icons and dark under light ones, whatever the theme **(default)**, as those suit the page.
+- **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
+  one piece with it, over the top of the page. Nothing on the page moves. It comes down as the window goes up there, under the finger too, and goes as the window comes back or
+  makes way. Parked at a side, it leaves the status bar to the page.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
   and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.

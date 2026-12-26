@@ -81,27 +81,6 @@ fun FetchTheme(
     }
 }
 
-/**
- * [content] on [dark] or light glass whatever the theme is, for what lies under something that has a shade of its own, such
- * as the status bar's icons, which suit the page. Unlike the theme's, the other shade has no wash of the site.
- */
-@Composable
-fun FetchShade(
-    dark: Boolean,
-    content: @Composable () -> Unit,
-) {
-    val current = FetchTheme.colors
-    val isOther = current.isDark != dark
-    val colors = if (isOther) fetchColors(dark) else current
-    CompositionLocalProvider(
-        LocalFetchColors provides colors,
-        LocalFetchGlassStyles provides
-            if (isOther) remember(colors) { FetchGlassStyles(colors) } else LocalFetchGlassStyles.current,
-        LocalFetchGlassWash provides if (isOther) null else LocalFetchGlassWash.current,
-        content = content,
-    )
-}
-
 object FetchTheme {
     val colors: FetchColors
         @Composable

@@ -130,7 +130,10 @@ private val NoPadding = PaddingValues()
  * [FetchColors.glassFallbackTint] and [FetchColors.surfaceElevated]. It takes no touches and says nothing to accessibility
  * services. It draws nothing while [insets] have no top.
  *
- * [covered] is read only while drawing, so following a scroll redraws the edge alone. Place it
+ * [feather] is how much of that feather there is, from 0 to 1: with something in front of the status bar that has an edge of
+ * its own, it would show as a second one below that.
+ *
+ * [covered] and [feather] are read only while drawing, so following a scroll redraws the edge alone. Place it
  * over the page, at the top, and under anything that should stay crisp.
  */
 @Composable
@@ -141,6 +144,7 @@ fun FetchStatusBarEdge(
     pageColor: Color? = null,
     backgroundColor: Color? = null,
     covered: () -> Float = { 1f },
+    feather: () -> Float = { 1f },
     insets: WindowInsets = WindowInsets.systemBarsIgnoringVisibility,
 ) {
     val motion = FetchTheme.motion
@@ -169,6 +173,7 @@ fun FetchStatusBarEdge(
                 top = top,
                 page = page,
                 backgroundColor = backgroundColor,
+                feathered = feather,
                 modifier =
                     Modifier.graphicsLayer {
                         alpha = 1f - known.value * (1f - covered().coerceIn(0f, 1f))
@@ -197,6 +202,7 @@ private fun StatusBarFill(
     top: Dp,
     page: FetchPageEdge?,
     backgroundColor: Color?,
+    feathered: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val colors = glass.colors
@@ -221,7 +227,9 @@ private fun StatusBarFill(
             // Drawn apart, so the feather fades only this, not the page under it.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithCache {
-                val mask = featherMask(seam = top.toPx(), height = size.height)
+                val seam = top.toPx()
+                val end = seam + (size.height - seam) * feathered().coerceIn(0f, 1f)
+                val mask = featherMask(seam, end, size.height)
                 onDrawWithContent {
                     drawContent()
                     mask?.let { drawRect(it, blendMode = BlendMode.DstIn) }
@@ -294,18 +302,19 @@ private fun DrawScope.drawMirrored(
 }
 
 /**
- * Opaque over the status bar, easing out to clear between the [seam] and [height]. Null when
- * there is nothing to feather.
+ * Opaque over the status bar, easing out to clear between the [seam] and [end], and clear from there to [height]. Null
+ * when there is nothing below the status bar.
  */
 private fun featherMask(
     seam: Float,
+    end: Float,
     height: Float,
 ): Brush? {
     if (height <= seam) return null
     val stops =
         (0..FEATHER_STOPS).map { step ->
             val t = step / FEATHER_STOPS.toFloat()
-            (seam + (height - seam) * t) / height to Color.Black.copy(alpha = 1f - EaseInOut.transform(t))
+            (seam + (end - seam) * t) / height to Color.Black.copy(alpha = 1f - EaseInOut.transform(t))
         }
     return Brush.verticalGradient(0f to Color.Black, *stops.toTypedArray(), startY = 0f, endY = height)
 }

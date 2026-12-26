@@ -79,6 +79,87 @@ class SplitViewTest {
         assertNothingLoadedAgain()
     }
 
+    /** Both are live all the way: a page that lost its surface, or its picture, would be gone from a screenshot. */
+    @Test
+    fun aSwipeUpTakesBothPagesIntoTheSwitcherAndTheyComeBackLive() {
+        openLinkBelow()
+        awaitOrder("the link's page is below", RED, BLUE) { a, b -> a.bottom < b.top }
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        val (upper, lower) = atRest(RED) to atRest(BLUE)
+        // Until its first picture is taken, at the latest here, a tab's card has a stand-in.
+        fetch.tap(fetch.described(fetch.plural(R.plurals.bar_tab_count, 2)))
+        fetch.awaitShown(fetch.described(R.string.tabs_done))
+        fetch.await("both cards have a picture") { find(RED) != null && find(BLUE) != null }
+        fetch.goBack()
+        fetch.await("both are in place") {
+            !fetch.shows(fetch.described(R.string.tabs_done)) && isAt(upper, RED) && isAt(lower, BLUE)
+        }
+
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.06f) {
+                awaitOrder("both follow the finger", RED, BLUE) { a, b ->
+                    a.width() < upper.width() * 0.95f && b.width() < lower.width() * 0.95f && a.bottom < b.top
+                }
+            }
+            fetch.await("let go early, both are back in place") { isAt(upper, RED) && isAt(lower, BLUE) }
+        }
+        tapIn(RED)
+        awaitTaps("/red", 2)
+
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.2f) {
+                fetch.await("both follow the finger") { height(BLUE) in 1 until lower.height() * 8 / 10 }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.tap(fetch.labelled("/blue 1"))
+            fetch.await("one picked, both are back in place") { isAt(upper, RED) && isAt(lower, BLUE) }
+        }
+        tapIn(BLUE)
+        awaitTaps("/blue", 2)
+
+        fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
+        awaitOrder("unfolded, they are side by side", RED, BLUE) { a, b -> a.right < b.left }
+        val width = atRest(RED).width()
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.2f) {
+                awaitOrder("side by side in hand, too", RED, BLUE) { a, b ->
+                    a.right < b.left &&
+                        a.width() < width * 0.9f
+                }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.goBack()
+            fetch.await("back from the switcher") { !fetch.shows(fetch.described(R.string.tabs_done)) }
+        }
+        tapIn(RED)
+        awaitTaps("/red", 3)
+
+        // No card shows all of its picture there.
+        fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
+        // As they were unfolded, too, so not before they fill the wider screen.
+        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
+        val (left, right) = atRest(RED) to atRest(BLUE)
+        bothInSight {
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.3f) {
+                awaitOrder("in hand on its side, too", RED, BLUE) { a, b ->
+                    a.right < b.left && a.width() < left.width() * 0.9f && b.width() < right.width() * 0.9f
+                }
+            }
+            fetch.awaitShown(fetch.described(R.string.tabs_done))
+            fetch.goBack()
+            fetch.await("both are back in place on its side") { isAt(left, RED) && isAt(right, BLUE) }
+        }
+        tapIn(BLUE)
+        awaitTaps("/blue", 3)
+        assertNothingLoadedAgain()
+    }
+
+    private fun bothInSight(action: () -> Unit) =
+        fetch.alwaysShows("both pages are in sight", action) { it.find(RED) != null && it.find(BLUE) != null }
+
     /** Holds the link on a page and opens it in split view, as on any phone. A tap on the link goes nowhere. */
     private fun openLinkBelow() {
         page("/blue", "#0000FF")
@@ -115,15 +196,29 @@ class SplitViewTest {
             style = "html { background: $color; height: 100% } a { position: fixed; inset: 0; opacity: 0 }",
         )
 
-    private fun tapIn(color: Int) {
-        // At rest: a pane on its way is not where it was seen.
+    /** Where the page is once it has come to rest: a pane on its way is not where it was seen. */
+    private fun atRest(color: Int): Rect {
         var last: Rect? = null
         fetch.await("the page is in its place") {
             val before = last
             last = find(color)
             last != null && last == before
         }
-        val at = checkNotNull(last)
+        return checkNotNull(last)
+    }
+
+    /** Within what the ring of a pane that gains or loses the focus covers of its edge. */
+    private fun isAt(
+        place: Rect,
+        color: Int,
+    ): Boolean {
+        val now = find(color) ?: return false
+        return listOf(now.left - place.left, now.top - place.top, now.right - place.right, now.bottom - place.bottom)
+            .all { abs(it) <= EDGE }
+    }
+
+    private fun tapIn(color: Int) {
+        val at = atRest(color)
         fetch.tapPage(at.exactCenterX() / fetch.width, (at.top + at.height() * 0.4f) / fetch.height)
     }
 
@@ -174,6 +269,9 @@ class SplitViewTest {
 
     private companion object {
         const val DENSITY = 420
+
+        /** In pixels, of which only every eighth is looked at. */
+        const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
     }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,9 +23,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.SplitPair
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.core.data.tabs.TabGroupColor
@@ -57,6 +60,10 @@ class TabSwitcherPullTest {
     private var bar: BarAnchor? = null
     private var density by mutableStateOf<Float?>(null)
 
+    /** Where the split view's panes are, in dp. */
+    private var panes = emptyMap<SplitSlot, Rect>()
+    private val asked = AskedPictures()
+
     private fun show() {
         compose.setContent {
             FetchTheme(reducedMotion = reducedMotion) {
@@ -81,8 +88,10 @@ class TabSwitcherPullTest {
                                 ),
                             title = { it.title },
                             host = { it.url },
+                            pictures = asked,
                             pull = pull,
                             bar = bar,
+                            panes = { slot -> panes[slot]?.let(::inPx) },
                         )
                     }
                 }
@@ -94,25 +103,32 @@ class TabSwitcherPullTest {
 
     private fun px(dp: Int): Float = with(compose.density) { dp.dp.toPx() }
 
+    private fun inPx(dp: Rect): Rect {
+        val scale = compose.density.density
+        return Rect(dp.left * scale, dp.top * scale, dp.right * scale, dp.bottom * scale)
+    }
+
     /** A lift whose page has caught up with the finger. */
     private fun hold(
         up: Int,
         across: Int = 0,
+        from: Int = LIFT_Y,
     ) {
-        liftTo(1)
-        liftTo(up, across)
+        liftTo(1, from = from)
+        liftTo(up, across, from = from)
         advance(CAUGHT_UP_MS)
     }
 
-    /** The finger [up] above and [across] from where it went down on the bar at [LIFT_X] and [LIFT_Y], in dp. */
+    /** The finger [up] above and [across] from where it went down on the bar at [LIFT_X] and [from], in dp. */
     private fun liftTo(
         up: Int,
         across: Int = 0,
         after: Long = 200,
+        from: Int = LIFT_Y,
     ) {
         now += after
         compose.runOnUiThread {
-            pull.lift(Offset(px(across), -px(up)), Offset(px(LIFT_X), px(LIFT_Y)), now, downMillis = 0L)
+            pull.lift(Offset(px(across), -px(up)), Offset(px(LIFT_X), px(from)), now, downMillis = 0L)
         }
         advance(FRAME_MS)
     }
@@ -132,12 +148,15 @@ class TabSwitcherPullTest {
         compose.waitForIdle()
     }
 
-    private fun hero(): Rect? =
+    private fun hero(): Rect? = heroes().singleOrNull()
+
+    /** The page in the finger's hold last. Not cut off by the screen's edges. */
+    private fun heroes(): List<Rect> =
         compose
             .onAllNodes(hasTestTag(TAB_HERO_TAG), useUnmergedTree = true)
             .fetchSemanticsNodes()
-            .singleOrNull { it.layoutInfo.isPlaced }
-            ?.boundsInRoot
+            .filter { it.layoutInfo.isPlaced }
+            .map { Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
 
     private fun present(tag: String) =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -318,17 +337,318 @@ class TabSwitcherPullTest {
         assertTrue(present(PRIVATE_TAB_GRID_TAG))
     }
 
+    private fun split(
+        first: String,
+        second: String,
+        at: Map<SplitSlot, Rect>,
+    ) {
+        tabs = tabs.copy(normalSplit = SplitPair(first, second))
+        panes = at
+    }
+
     @Test
-    fun inSplitViewTheSwitcherComesInUnderTheFingerWithoutThePage() {
-        tabs = tabs.copy(normalSplit = SplitPair("t2", "t3"))
+    fun inSplitViewBothPagesGoWithTheFingerOneAboveTheOther() {
+        split("t2", "t3", ABOVE_EACH_OTHER)
         show()
-        hold(200)
-        assertNull(hero())
-        assertTrue(present(TAB_SWITCHER_TAG))
+        liftTo(1)
+        val (upperPane, lowerPane) = panes.values.map(::inPx)
+        var last = Float.MAX_VALUE
+        for ((up, across) in listOf(60 to 0, 140 to 30, 300 to -60, 520 to 90)) {
+            liftTo(up, across)
+            advance(CAUGHT_UP_MS)
+            val (upper, lower) = heroes()
+            // The finger is over the lower page, though the upper one has the focus.
+            val held = lower.top + (px(LIFT_Y) - lowerPane.top) / lowerPane.height * lower.height
+            assertEquals("up at $up", px(LIFT_Y - up), held, 2f)
+            val sideways = lower.left + (px(LIFT_X) - lowerPane.left) * (lower.width / lowerPane.width)
+            assertEquals("across at $up", px(LIFT_X + across), sideways, 2f)
+            assertTrue("it shrinks", lower.width < last - 1f)
+            assertEquals("the other with it, at $up", lower.width, upper.width, 2f)
+            assertEquals("right above it, at $up", lower.left, upper.left, 2f)
+            assertTrue("still in sight at $up: $upper", upper.top >= upperPane.top - 1f)
+            if (up < 300) {
+                val gap = (lowerPane.top - upperPane.bottom) * lower.width / lowerPane.width
+                assertEquals("as close at $up", gap, lower.top - upper.bottom, 2f)
+            }
+            last = lower.width
+        }
+        liftTo(-10, across = 90)
+        advance(CAUGHT_UP_MS)
+        assertInPanes(upperPane, lowerPane)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun orSideBySide() {
+        split("t2", "t3", SIDE_BY_SIDE)
+        show()
+        val (left, right) = panes.values.map(::inPx)
+        hold(200, across = 40)
+        // The finger is on the left.
+        val (other, held) = heroes()
+        assertEquals(px(LIFT_X + 40), held.left + (px(LIFT_X) - left.left) * (held.width / left.width), 2f)
+        assertEquals("beside it", (right.left - left.right) * held.width / left.width, other.left - held.right, 2f)
         assertTrue(letGo())
+        assertPathWithoutJumps(listOf(other, held))
         settle()
         assertTrue(present(TAB_SWITCHER_TAG))
+        assertFalse(present(TAB_HERO_TAG))
     }
+
+    /** Where no card shows its whole picture between the screen's top and the dock. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-land")
+    fun onAPhoneOnItsSideTheyGoTooAndLandOnTheirCards() {
+        split("t2", "t3", ON_ITS_SIDE)
+        show()
+        hold(60)
+        val held = heroes()
+        assertEquals("both are in hand", 2, held.size)
+        val (left, right) = held.sortedBy { it.left }
+        assertTrue("$left is beside $right", left.right < right.left)
+        assertTrue("they shrink", left.width < inPx(ON_ITS_SIDE.getValue(SplitSlot.First)).width * 0.95f)
+        hold(140)
+        val higher = heroes()
+        assertTrue(letGo())
+        val last = assertPathWithoutJumps(higher).sortedBy { it.left }
+        settle()
+        val cards = pictures()
+        for ((page, tab) in last zip listOf("t2", "t3")) {
+            val card = cards.getValue(tab)
+            assertTrue("$page to $card", (page.topLeft - card.topLeft).getDistance() < px(8))
+        }
+        assertFalse(present(TAB_HERO_TAG))
+    }
+
+    @Test
+    fun letGoBothPagesOfASplitViewLandOnTheirOwnCards() {
+        split("t2", "t3", ABOVE_EACH_OTHER)
+        show()
+        hold(200, across = 40)
+        val held = heroes()
+        assertEquals(2, held.size)
+        assertTrue(letGo())
+        val last = assertPathWithoutJumps(held)
+        settle()
+        assertFalse(present(TAB_HERO_TAG))
+        assertFalse(pull.recordsPage)
+        val cards = pictures()
+        for ((page, tab) in last zip listOf("t2", "t3")) {
+            val card = cards.getValue(tab)
+            assertTrue("$tab from $page to $card", (page.topLeft - card.topLeft).getDistance() < px(8))
+            assertEquals(tab, card.width, page.width, px(4))
+        }
+    }
+
+    @Test
+    fun letGoTooEarlyBothPagesOfASplitViewGoBackToTheirPanes() {
+        split("t2", "t3", ABOVE_EACH_OTHER)
+        show()
+        hold(80, across = 40)
+        assertFalse(letGo())
+        val (upper, lower) = assertPathWithoutJumps(heroes())
+        val (upperPane, lowerPane) = panes.values.map(::inPx)
+        assertTrue("$upper", (upper.topLeft - upperPane.topLeft).getDistance() < px(4))
+        assertTrue("$lower", (lower.topLeft - lowerPane.topLeft).getDistance() < px(4))
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+        assertEquals(SwitcherPull.Phase.Idle, pull.phase)
+    }
+
+    @Test
+    fun thePairOfASplitViewComesOutOfAFoldedGroupToo() {
+        tabs =
+            tabs.copy(
+                normalTabs = tabs.normalTabs.map { if (it.id in listOf("t2", "t3")) it.copy(groupId = "g") else it },
+                normalGroups = listOf(TabGroup("g", "Trip", TabGroupColor.entries.first(), isCollapsed = true)),
+            )
+        split("t3", "t2", ABOVE_EACH_OTHER)
+        show()
+        hold(200)
+        val held = heroes()
+        assertEquals(2, held.size)
+        assertTrue(letGo())
+        assertPathWithoutJumps(held)
+        settle()
+        assertEquals(4, cards())
+    }
+
+    @Test
+    fun aPageOfASplitViewLeavesTowardItsCardFarUpTheGrid() {
+        val (page, card) = landWithACardOutOfSight(active = "t39", other = "t2")
+        assertEquals("$page is all but off the top", 0f, page.bottom, px(8))
+        assertEquals("in its card's column", card.left, page.left, px(8))
+    }
+
+    @Test
+    fun orFarDownIt() {
+        val (page, card) = landWithACardOutOfSight(active = "t2", other = "t39")
+        assertEquals("$page is all but off the bottom", page().bottom, page.top, px(8))
+        assertEquals("in its card's column", card.left, page.left, px(8))
+    }
+
+    /** Lets go of [active] and [other], and returns where the latter was last seen and a card of its column. */
+    private fun landWithACardOutOfSight(
+        active: String,
+        other: String,
+    ): Pair<Rect, Rect> {
+        tabs = state((1..40).map { "t$it" }, active = active)
+        split(active, other, ABOVE_EACH_OTHER)
+        show()
+        hold(140)
+        val held = heroes()
+        assertEquals("both are in hand", 2, held.size)
+        assertEquals("as large as each other", held[1].width, held[0].width, 2f)
+        assertTrue(letGo())
+        // Further than to any card in sight, and so faster.
+        val (led, last) = assertPathWithoutJumps(held, limit = px(MAX_STEP) * 1.25f)
+        settle()
+        val cards = pictures()
+        assertFalse("its card is out of sight", other in cards)
+        assertTrue("$led to its card", (led.topLeft - cards.getValue(active).topLeft).getDistance() < px(8))
+        assertFalse(present(TAB_HERO_TAG))
+
+        fun column(tab: String) = tab.drop(1).toInt() % 2
+        // One laid out beyond the screen has no bounds to go by.
+        return last to cards.entries.first { column(it.key) == column(other) && it.value.width > px(50) }.value
+    }
+
+    @Test
+    fun aPageOfASplitViewWhoseCardIsOutOfSightComesBackWithItsPicture() {
+        tabs = state((1..40).map { "t$it" }, active = "t39")
+        split("t39", "t2", ABOVE_EACH_OTHER)
+        show()
+        compose.runOnUiThread { open = true }
+        settle()
+        assertFalse("it has a card to read it", "t2" in pictures())
+        asked.tabs.clear()
+        val picked = pictures().keys.sorted().indexOf("t39")
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[picked].performClick()
+        advance(FRAME_MS * 3)
+        assertEquals("both are on their way back", 2, heroes().size)
+        assertTrue("only ${asked.tabs} were read", "t2" in asked.tabs)
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-land")
+    fun aPageAloneFollowsTheFingerOnAPhoneOnItsSideToo() {
+        show()
+        hold(60, from = LIFT_Y_ON_ITS_SIDE)
+        val early = hero()!!
+        assertTrue("it shrinks: $early", early.width < page().width * 0.95f)
+        hold(140, across = 30, from = LIFT_Y_ON_ITS_SIDE)
+        val held = hero()!!
+        val under = held.top + px(LIFT_Y_ON_ITS_SIDE) / page().height * held.height
+        assertEquals("it stays under the finger", px(LIFT_Y_ON_ITS_SIDE - 140), under, 2f)
+        assertTrue(letGo())
+        val last = assertPathWithoutJumps(listOf(held)).single()
+        settle()
+        val card = pictures().getValue("t2")
+        assertTrue("$last to $card", (last.topLeft - card.topLeft).getDistance() < px(8))
+        assertFalse(present(TAB_HERO_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-land")
+    fun andGoesBackThereToo() {
+        show()
+        hold(80, from = LIFT_Y_ON_ITS_SIDE)
+        val held = hero()!!
+        assertFalse(letGo())
+        val last = assertPathWithoutJumps(listOf(held)).single()
+        assertTrue("$last is back", last.topLeft.getDistance() < px(4))
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun aCardThatIsNotLaidOutIsWhereThePlanHasIt() {
+        val metrics = SwitcherMetrics(width = 400, columns = 2, gap = 10, inset = 6, header = 48)
+        val cards = (1..6).map { TabCard("t$it", "t$it", "", isActive = false, groupId = if (it > 4) "g" else null) }
+        val group = TabGroup("g", "Trip", TabGroupColor.entries.first())
+        val plan = switcherPlan(switcherEntries(cards, listOf(group), emptySet()), metrics)
+        for (isRtl in listOf(false, true)) {
+            // As the grid lays them out, 30 from the left and scrolled by 700, each with its picture inside.
+            val all =
+                plan.places.filterIsInstance<SwitcherPlace.Card>().associate { place ->
+                    val bounds = place.bounds
+                    val left = 30f + if (isRtl) metrics.width - bounds.right else bounds.left
+                    val top = bounds.top - 700f
+                    place.key to Rect(left + 4, top + 48, left + bounds.width - 4, top + bounds.height - 4)
+                }
+            val planned = PlannedCards(plan, isRtl)
+            for ((known, bounds) in all) {
+                val found = all.keys.associateWith { planned.pictureOf(it, mapOf(known to bounds)) }
+                assertEquals("from $known, right to left: $isRtl", all, found)
+            }
+            assertNull(planned.pictureOf("gone", all))
+            assertNull("nothing to go by", planned.pictureOf("t1", emptyMap()))
+        }
+    }
+
+    @Test
+    fun theFirstFrameOfASplitViewHasTheCardsOfBothPages() {
+        tabs = state((1..8).map { "t$it" }, active = "t8")
+        split("t8", "t3", ABOVE_EACH_OTHER)
+        show()
+        liftTo(1)
+        assertTrue("${pictures().keys}", pictures().keys.containsAll(listOf("t3", "t8")))
+        assertTrue("${cards()} at once", cards() < 8)
+    }
+
+    @Test
+    fun openedAndLeftWithoutAFingerBothPagesOfASplitViewFly() {
+        split("t2", "t3", ABOVE_EACH_OTHER)
+        show()
+        val inPanes = panes.values.map(::inPx)
+        compose.runOnUiThread { open = true }
+        advance(FRAME_MS * 5)
+        val early = heroes()
+        assertEquals(2, early.size)
+        // The focused page is on top here, as no finger has either.
+        for ((page, pane) in early.sortedBy { it.top } zip inPanes) {
+            assertTrue("$page is on its way from $pane", (page.topLeft - pane.topLeft).getDistance() < px(90))
+        }
+        settle()
+        assertFalse(present(TAB_HERO_TAG))
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[2].performClick()
+        advance(FRAME_MS * 3)
+        assertFalse(open)
+        val last = assertPathWithoutJumps(heroes()).sortedBy { it.top }
+        for ((page, pane) in last zip inPanes) {
+            assertTrue("$page is back in $pane", (page.topLeft - pane.topLeft).getDistance() < px(8))
+        }
+        settle()
+        assertFalse(present(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun theOtherCardsOfASplitViewNeverJump() {
+        split("t2", "t3", ABOVE_EACH_OTHER)
+        assertOthersNeverJump()
+    }
+
+    private fun assertInPanes(vararg expected: Rect) {
+        for ((page, pane) in heroes() zip expected) {
+            assertEquals("$page in $pane", 0f, (page.topLeft - pane.topLeft).getDistance(), 2f)
+            assertEquals("$page in $pane", 0f, (page.bottomRight - pane.bottomRight).getDistance(), 2f)
+        }
+    }
+
+    /** Where each card shows its picture, by its tab. */
+    private fun pictures(): Map<String, Rect> =
+        compose
+            .onAllNodes(hasTestTag(TAB_CARD_TAG), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .associate { card ->
+                val all =
+                    generateSequence(listOf(card)) { nodes -> nodes.flatMap { it.children }.ifEmpty { null } }.flatten()
+                val texts = all.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+                val tab = texts.first { it.matches(Regex("t[0-9]+")) }
+                val bounds = card.boundsInRoot
+                val inset = px(4)
+                tab to Rect(bounds.left + inset, bounds.top + px(48), bounds.right - inset, bounds.bottom - inset)
+            }
 
     @Test
     fun withReducedMotionNothingFollowsAndLettingGoStillOpens() {
@@ -498,7 +818,7 @@ class TabSwitcherPullTest {
             liftTo(1)
             liftTo(up, across = 60)
             advance(CAUGHT_UP_MS)
-            val held = hero()
+            val held = heroes().lastOrNull()
             assertNotNull("from $up, ${tabs.activeTabId} in hand", held)
             assertTrue("it shrinks", held!!.width < page().width)
             assertEquals(up > 100, letGo())
@@ -631,19 +951,30 @@ class TabSwitcherPullTest {
 
     /** Frame by frame from [held], no step is more than a fair share of the way. */
     private fun assertPathWithoutJumps(held: Rect) {
-        var last = held
+        assertPathWithoutJumps(listOf(held))
+    }
+
+    /** The same for several pages. Returns where they were last seen. */
+    private fun assertPathWithoutJumps(
+        held: List<Rect>,
+        limit: Float = px(MAX_STEP),
+    ): List<Rect> {
+        var before = held
         var frames = 0
         repeat(60) {
             advance(FRAME_MS)
-            val now = hero() ?: return@repeat
-            val limit = px(MAX_STEP)
-            assertTrue("from $last to $now", abs(now.left - last.left) < limit && abs(now.top - last.top) < limit)
-            assertTrue("from $last to $now", abs(now.width - last.width) < limit)
-            if (frames == 0) assertTrue("from the hold: $held to $now", abs(now.top - held.top) < limit / 2)
-            last = now
+            val pages = heroes().ifEmpty { return@repeat }
+            assertEquals("none comes or goes on the way", held.size, pages.size)
+            for ((last, now) in before zip pages) {
+                assertTrue("from $last to $now", abs(now.left - last.left) < limit && abs(now.top - last.top) < limit)
+                assertTrue("from $last to $now", abs(now.width - last.width) < limit)
+                if (frames == 0) assertTrue("from the hold: $last to $now", abs(now.top - last.top) < limit / 2)
+            }
+            before = pages
             frames++
         }
         assertTrue("too few frames: $frames", frames > 5)
+        return before
     }
 
     private fun settle() {
@@ -660,16 +991,36 @@ class TabSwitcherPullTest {
         activeNormalTabId = active,
     )
 
+    /** Has no pictures, and notes the [tabs] whose picture was asked for. */
+    private class AskedPictures : TabPictures {
+        val tabs = mutableSetOf<String>()
+        override val changes = MutableStateFlow(0L)
+
+        override suspend fun load(tabId: String): ImageBitmap? {
+            tabs += tabId
+            return null
+        }
+    }
+
     private companion object {
         const val FRAME_MS = 16L
         const val CAUGHT_UP_MS = 500L
         const val LIFT_X = 200
         const val LIFT_Y = 860
+        const val LIFT_Y_ON_ITS_SIDE = 380
 
         /** In dp, in a frame: the whole way is some 400. */
         const val MAX_STEP = 60
 
         /** The same for the other cards, whose whole way is some 60. */
         const val OTHERS_MAX_STEP = 12
+
+        /** In dp, as on a phone held upright: the lower one runs on under the bar. */
+        val ABOVE_EACH_OTHER =
+            mapOf(SplitSlot.First to Rect(4f, 24f, 407f, 420f), SplitSlot.Second to Rect(4f, 432f, 407f, 910f))
+        val ON_ITS_SIDE =
+            mapOf(SplitSlot.First to Rect(8f, 24f, 451f, 407f), SplitSlot.Second to Rect(463f, 24f, 906f, 407f))
+        val SIDE_BY_SIDE =
+            mapOf(SplitSlot.First to Rect(8f, 24f, 632f, 792f), SplitSlot.Second to Rect(648f, 24f, 1272f, 792f))
     }
 }

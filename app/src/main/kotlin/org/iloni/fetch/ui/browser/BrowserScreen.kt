@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -601,6 +602,7 @@ fun BrowserScreen(
                 if (!switcherPull.canRecord) controller.refreshActiveThumbnail()
             },
             onOpen = ::openSwitcher,
+            beside = pairedSession,
         )
     // By then the page has left the status bar to the switcher.
     val pulledFromTop by remember(switcherPull) {
@@ -740,7 +742,14 @@ fun BrowserScreen(
     val newTabPageColor = with(FetchTheme.colors) { if (tabs.isPrivate) privateSurface else background }
     SideEffect {
         switcherPull.statusBarColor =
-            if (showNewTabPage) newTabPageColor else pageColors?.let { it.veryTop ?: it.background }
+            when {
+                // Above the split view's panes there is Fetch's own background already.
+                framed -> null
+
+                showNewTabPage -> newTabPageColor
+
+                else -> pageColors?.let { it.veryTop ?: it.background }
+            }
     }
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
@@ -755,9 +764,18 @@ fun BrowserScreen(
             atPageTop -> pageColors?.veryTop
             else -> pageColors?.background
         }
-    val hasDarkStatusIcons = topColor.takeIf { pageBehindBars }?.isLight() ?: !FetchTheme.colors.isDark
+    // Parked, the dev console has its own glass there, which is the theme's.
+    val isConsoleBehindBar by remember(devConsole) {
+        derivedStateOf { devConsole.window?.isUnderStatusBar == true }
+    }
+    val consoleSight =
+        animateFloatAsState(
+            if (devConsole.window?.presence?.targetState == true) 1f else 0f,
+            FetchTheme.motion.quick(),
+            label = "consoleSight",
+        )
     SystemBarIcons(
-        darkStatusIcons = hasDarkStatusIcons,
+        overStatusBar = topColor.takeIf { pageBehindBars && !isConsoleBehindBar },
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
         overNavigationBar =
             bottomColor.takeIf {
@@ -1102,6 +1120,8 @@ fun BrowserScreen(
                         pageColor = pageColors?.veryTop,
                         backgroundColor = pageColors?.background,
                         covered = { statusBarCovered.floatValue },
+                        // The parked console's glass has an edge there, and goes by fading where it does not go up.
+                        feather = { 1f - consoleSight.value * (devConsole.window?.shelf ?: 0f) },
                     )
                 }
             }
@@ -1578,6 +1598,7 @@ fun BrowserScreen(
                     selection = tabSelection,
                     selectionBack = selectionBack,
                     pull = switcherPull,
+                    panes = { slot -> splitView.restOf(slot, isActive = false)?.let(splitView.area::bounds) },
                 )
             }
             // Gone with the group, should its last tab close meanwhile.
@@ -1622,7 +1643,6 @@ fun BrowserScreen(
                     pictureInPicture || page.isFullScreen || covered || switcherOpen || switcherPull.isHeld ||
                         editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
                 handleShown = chromeAtRest,
-                hasDarkStatusIcons = hasDarkStatusIcons,
                 parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
             )
             LibrarySheetHost(
@@ -2050,19 +2070,20 @@ private fun rememberStatusBarCovered(session: EngineSession?): FloatState {
 }
 
 /**
- * The system bars' icons: dark over a light color and light over a dark one, or as the theme has
- * them without one, which [darkStatusIcons] settled for the status bar. The navigation bar's also decides the shade Android puts behind its buttons.
+ * Each system bar's icons dark over a light color and light over a dark one, or as the theme has
+ * them without one. The navigation bar's also decides the shade Android puts behind its buttons.
  * Keyed on the configuration too: the activity picks the system bars' style again on every
  * configuration change it handles.
  */
 @Composable
 private fun SystemBarIcons(
-    darkStatusIcons: Boolean,
+    overStatusBar: Color?,
     overNavigationBar: Color?,
 ) {
     val activity = LocalActivity.current ?: return
     val view = LocalView.current
     val themeDark = FetchTheme.colors.isDark
+    val darkStatusIcons = overStatusBar?.isLight() ?: !themeDark
     val darkNavigationIcons = overNavigationBar?.isLight() ?: !themeDark
     val configuration = LocalConfiguration.current
     DisposableEffect(activity, view, darkStatusIcons, darkNavigationIcons, themeDark, configuration) {

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -27,9 +28,11 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** A window at an edge of the screen: where it stands, how it is resized and parked, and what stays in use around it. */
@@ -69,8 +74,6 @@ class EdgeWindowTest {
 
     /** How many rows the window's list has, of which it shows about eight. */
     private var rows by mutableIntStateOf(0)
-    private var isHandleDark by mutableStateOf(false)
-    private var isDarkOnHandle: Boolean? = null
     private val list = LazyListState()
 
     private fun show(
@@ -94,11 +97,7 @@ class EdgeWindowTest {
                         closes++
                         open = false
                     },
-                    handle = {
-                        isDarkOnHandle = FetchTheme.colors.isDark
-                        for (part in PARTS) Box(Modifier.size(20.dp).testTag(part))
-                    },
-                    isHandleDark = isHandleDark,
+                    handle = { for (part in PARTS) Box(Modifier.size(20.dp).testTag(part)) },
                 ) {
                     Column(
                         Modifier
@@ -127,6 +126,7 @@ class EdgeWindowTest {
 
     private val window get() = compose.onNodeWithTag(WINDOW)
     private val handle get() = compose.onNodeWithTag(PARK_HANDLE_TAG)
+    private val shelf get() = compose.onNodeWithTag(PARK_SHELF_TAG)
     private val grip get() = compose.onNodeWithTag(WINDOW_GRIP_TAG)
 
     /** In dp. */
@@ -299,7 +299,7 @@ class EdgeWindowTest {
         assertEquals(420f, window.bounds().height, 20f)
     }
 
-    /** The status bar's icons go on over it, so its own signs are below them, and a finger there has the bar. */
+    /** The status bar's icons stay, so its own signs are below them, and a finger there has the bar. */
     @Test
     fun theHandleHangsFromTheTopOfTheScreenWithItsSignsBelowTheStatusBar() {
         fun part(name: String) = compose.onNodeWithTag(name, useUnmergedTree = true).bounds()
@@ -324,16 +324,71 @@ class EdgeWindowTest {
         assertEquals(part(PARTS[0]).center.x, part(PARTS[1]).center.x, 1f)
     }
 
-    /** They suit the page, which can be light in the dark theme and the other way round. */
+    /** The two are one piece of glass: a line down through both, beside the signs, finds one color. */
     @Test
-    fun theHandleSuitsTheStatusBarsIconsWhateverTheTheme() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun parkedTheStatusBarHasTheWindowsGlassAllAcrossAndTheHandleIsOfOnePieceWithIt() {
         show(ScreenEdge.Top)
+        giveTheWindowAStatusBar()
+        shelf.assertDoesNotExist()
         parked = true
-        for (dark in listOf(true, false)) {
-            isHandleDark = dark
-            assertParked()
-            assertEquals(dark, isDarkOnHandle)
+        assertParked()
+        val density = compose.density.density
+        val glass = shelf.bounds()
+        assertTrue("$glass", glass.left <= 0f && glass.right >= 800f && glass.top <= 0f)
+        assertEquals("with the handle", STATUS_BAR + 32f, glass.bottom, 1f)
+        assertTrue(state.isUnderStatusBar)
+
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+
+        fun at(
+            x: Float,
+            y: Float,
+        ) = pixels[(x * density).toInt(), (y * density).toInt()]
+        val color = at(4f, 4f)
+
+        // But for a step of rounding.
+        fun isGlass(
+            x: Float,
+            y: Float,
+        ) = at(x, y).let { maxOf(abs(it.red - color.red), abs(it.green - color.green), abs(it.blue - color.blue)) } <
+            0.006f
+        assertFalse("the glass ends at its foot, in a line", isGlass(4f, STATUS_BAR - 0.5f))
+        for (x in listOf(4f, 200f, 796f)) {
+            for (y in 4..STATUS_BAR.toInt() - 4) assertTrue("at $x, $y: ${at(x, y.toFloat())}", isGlass(x, y.toFloat()))
         }
+        for (y in 4..STATUS_BAR.toInt() + 28) {
+            assertTrue("at $y in the handle: ${at(368f, y.toFloat())}", isGlass(368f, y.toFloat()))
+        }
+
+        edge = ScreenEdge.Right
+        compose.waitForIdle()
+        shelf.assertDoesNotExist()
+        assertFalse(state.isUnderStatusBar)
+    }
+
+    @Test
+    fun theStatusBarsGlassComesAndGoesUnderTheFingerWithoutAJump() {
+        show(ScreenEdge.Top)
+        giveTheWindowAStatusBar()
+        val shares = mutableListOf(state.shelf)
+        compose.onNodeWithTag(HEADER).performTouchInput { down(center) }
+        repeat(80) {
+            compose.onNodeWithTag(HEADER).performTouchInput { moveBy(Offset(0f, -1.dp.toPx())) }
+            shares += compose.runOnIdle { state.shelf }
+        }
+        assertEquals("none before it moves", 0f, shares.first(), 0f)
+        assertEquals("all of it as the window is up there", 1f, shares.last(), 0f)
+        assertTrue("$shares", shares.zipWithNext().all { (a, b) -> b >= a && b - a < 0.05f })
+        compose.waitForIdle()
+        assertTrue(state.isUnderStatusBar)
+        assertEquals("not down with the handle yet", STATUS_BAR, shelf.bounds().bottom, 1f)
+        compose.onNodeWithTag(HEADER).performTouchInput {
+            repeat(80) { moveBy(Offset(0f, 1.dp.toPx())) }
+        }
+        compose.waitForIdle()
+        shelf.assertDoesNotExist()
+        assertFalse(state.isUnderStatusBar)
     }
 
     private fun giveTheWindowAStatusBar() {
@@ -441,6 +496,7 @@ class EdgeWindowTest {
             window.assertDoesNotExist()
             handle.assertDoesNotExist()
             assertFalse(state.isParkedAtTop)
+            assertFalse(state.isUnderStatusBar)
             aside = false
             compose.waitForIdle()
             if (each) handle.assertIsDisplayed() else window.assertIsDisplayed()
