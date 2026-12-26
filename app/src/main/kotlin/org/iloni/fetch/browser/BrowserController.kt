@@ -128,7 +128,7 @@ class BrowserController(
 
     private val mutablePairedSession = MutableStateFlow<EngineSession?>(null)
 
-    /** The session of the pane beside the active tab's in split view; null without one, or for a new tab there. */
+    /** The session of the other pane than the active tab's in split view; null without one, or for a new tab there. */
     val pairedSession: StateFlow<EngineSession?> = mutablePairedSession.asStateFlow()
 
     private val links =
@@ -222,7 +222,6 @@ class BrowserController(
     // Desktop or mobile pages: the tier's choice, and the sites that override it. Stored
     // overrides are read once into memory and followed, so a navigation never waits on Room.
     private val tierWantsDesktop = MutableStateFlow(false)
-    private var tier = LayoutTier.Compact
     private val storedOverridesRead = CompletableDeferred<Unit>()
     private val desktopChoices =
         siteChoices("desktop", siteOverrides::setDesktopMode, onTakenBack = { applySiteModes() })
@@ -434,7 +433,7 @@ class BrowserController(
      */
     fun selectAdjacentTab(delta: Int): Boolean {
         val state = mutableTabs.value
-        val index = state.tabs.indexOfFirst { it.id == state.activeTabId }
+        val index = state.tabs.indexOfFirst { it.id == state.stageTabId }
         if (index < 0 || delta == 0) return false
         val target = state.tabs.getOrNull(index + delta) ?: return false
         selectTab(target.id)
@@ -520,7 +519,7 @@ class BrowserController(
         captureLeaving {
             mutableTabs.update { state ->
                 val place = closed.place.copy(wasActive = closed.place.wasActive || show)
-                val back = state.reopening(place, splits = tier == LayoutTier.Expanded)
+                val back = state.reopening(place)
                 if (blank != null) back.without(blank) else back
             }
         }
@@ -657,29 +656,43 @@ class BrowserController(
         return true
     }
 
-    // Split view (ADR 0003): two tabs of the set showing, side by side in the Expanded tier. The
-    // focused pane is the active tab, so selecting the other one moves the focus.
+    // Split view (ADR 0003): two tabs of the set showing, side by side or one above the other. The
+    // focused pane is the stage's tab, so selecting the other one moves the focus.
 
     /**
-     * Puts [tabId] on [side] of the screen, focused: beside the active tab, or in the place of the
-     * pane already there. The active tab itself goes there beside the tab shown last before it, or a
-     * new one. False when nothing changes: outside the Expanded tier, or for a tab of the other set.
+     * Puts [tabId] in [slot], focused: beside the stage's tab, or in the place of the pane already
+     * there. The stage's tab itself goes there beside the tab shown last before it, or a new one.
+     * False when nothing changes: without room for two panes, or for a tab of the other set.
      */
     fun openInSplit(
         tabId: String,
-        side: SplitSide,
+        slot: SplitSlot,
     ): Boolean {
-        if (tier != LayoutTier.Expanded) return false
         val state = mutableTabs.value
+        if (!state.hasRoomForTwo) return false
         val companion =
-            if (tabId == state.activeTabId && state.split == null) {
+            if (tabId == state.stageTabId && state.split == null) {
                 shownOrder.lastOrNull { id -> id != tabId && state.tabs.any { it.id == id } }
                     ?: state.tabs.lastOrNull { it.id != tabId }?.id
                     ?: openTab(isPrivate = state.isPrivate, select = false)
             } else {
                 null
             }
-        return show(mutableTabs.value.splitWith(tabId, side, companion) ?: return false)
+        return show(mutableTabs.value.splitWith(tabId, slot, companion) ?: return false)
+    }
+
+    /**
+     * Shows the tabs [firstId] and [secondId], of one set, in the two panes with the first one focused. They
+     * take the place of the pair that set had. False when nothing changes: without room for two panes, or
+     * for tabs that are not of one set.
+     */
+    fun openPair(
+        firstId: String,
+        secondId: String,
+    ): Boolean {
+        val state = mutableTabs.value
+        if (!state.hasRoomForTwo) return false
+        return show(state.pairing(firstId, secondId) ?: return false)
     }
 
     /**
@@ -691,29 +704,29 @@ class BrowserController(
         pageUrl: String? = null,
     ): Boolean {
         val active = mutableTabs.value.activeTab ?: return false
-        if (tier != LayoutTier.Expanded || LinkKind.of(url) != LinkKind.Web) return false
+        if (!mutableTabs.value.hasRoomForTwo || LinkKind.of(url) != LinkKind.Web) return false
         val link = LinkSource(active.id, pageUrl)
         return showBeside(openTab(url, active.isPrivate, parentId = active.id, select = false, link = link))
     }
 
     /**
-     * Shows [tabId] in the other pane, opening one on the right if there is none. A tab it takes the
-     * place of stays in the strip. The active tab keeps the focus.
+     * Shows [tabId] in the other pane, opening the second one if there is none. A tab it takes the
+     * place of stays in the strip. The stage's tab keeps the focus.
      */
     private fun showBeside(tabId: String): Boolean {
         val state = mutableTabs.value
-        val active = state.activeTabId ?: return false
-        val side = state.split?.sideOf(active)?.opposite ?: SplitSide.Right
-        return show(state.splitWith(tabId, side)?.focusing(active) ?: return false)
+        val stage = state.stageTabId ?: return false
+        val slot = state.split?.slotOf(stage)?.opposite ?: SplitSlot.Second
+        return show(state.splitWith(tabId, slot)?.focusing(stage) ?: return false)
     }
 
-    /** The two panes trade places, each keeping its width. */
+    /** The two panes trade places, each keeping its size. */
     fun swapSplit() {
         val state = mutableTabs.value
         mutableTabs.value = state.withSplit(state.isPrivate, state.split?.swapped() ?: return)
     }
 
-    /** The left pane takes [ratio] of the width. */
+    /** The first pane takes [ratio] of the width or height. */
     fun setSplitRatio(ratio: Float) {
         val state = mutableTabs.value
         val pair = state.split ?: return
@@ -721,7 +734,7 @@ class BrowserController(
     }
 
     /** Ends split view with [keep], one of its two tabs, on screen alone. The other one stays open. */
-    fun exitSplit(keep: String? = mutableTabs.value.activeTabId) {
+    fun exitSplit(keep: String? = mutableTabs.value.stageTabId) {
         val state = mutableTabs.value
         val pair = state.split ?: return
         if (keep == null || keep !in pair) return
@@ -849,7 +862,7 @@ class BrowserController(
             replacePage(source, taken.session, taken.pageUrl, taken.session.state.value.title)
             return source.id
         }
-        val inSplit = place == PeekPlace.Beside && tier == LayoutTier.Expanded
+        val inSplit = place == PeekPlace.Beside && mutableTabs.value.hasRoomForTwo
         val tab = addTabOf(taken, select = !inSplit)
         if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
         syncActiveSession()
@@ -1135,17 +1148,18 @@ class BrowserController(
      * an override keep it.
      */
     fun onTierChanged(tier: LayoutTier) {
-        this.tier = tier
         tierWantsDesktop.value = tier == LayoutTier.Expanded
         applySiteModes()
-        if (tier == LayoutTier.Compact) leaveSplits()
     }
 
-    /** There is no room for two panes: the focused tab stays on screen, and the other one open. */
-    private fun leaveSplits() {
+    /**
+     * The window has room for two panes, or not. Without it the focused tab of a pair is on screen alone and
+     * the other one stays open; the pair is back as soon as there is room again.
+     */
+    fun onRoomForTwo(hasRoom: Boolean) {
         val state = mutableTabs.value
-        if (state.normalSplit == null && state.privateSplit == null) return
-        captureLeaving { mutableTabs.value = state.copy(normalSplit = null, privateSplit = null) }
+        if (state.hasRoomForTwo == hasRoom) return
+        captureLeaving { mutableTabs.value = state.copy(hasRoomForTwo = hasRoom) }
         syncActiveSession()
     }
 
@@ -1185,7 +1199,7 @@ class BrowserController(
      * into it, take the picture up when it comes in.
      */
     fun refreshActiveThumbnail() {
-        captureThumbnail(mutableTabs.value.activeTabId)
+        captureThumbnail(mutableTabs.value.stageTabId)
         captureThumbnail(mutableTabs.value.pairedTab?.id)
     }
 
@@ -2130,7 +2144,7 @@ class BrowserController(
         val before = mutableTabs.value
         change()
         val after = mutableTabs.value
-        listOfNotNull(before.activeTabId, before.pairedTab?.id)
+        listOfNotNull(before.stageTabId, before.pairedTab?.id)
             .filterNot(after::isOnScreen)
             .forEach(::captureThumbnail)
     }

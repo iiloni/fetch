@@ -236,6 +236,31 @@ again. On a `TextureView` that left the surface empty for some 200 ms (seen on t
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,
 `captureFrame` copies what the view already shows (`TextureView.getBitmap`, or `PixelCopy` for a `SurfaceView`).
 
+**Every page is told of the keyboard by Fetch, and its view made shorter.** GeckoView means to do the telling: as a view is attached,
+it puts a listener for the keyboard on the window's root view, and passes on what that hears. That is no use to Fetch, for three
+reasons that showed on the real engine (FET-161):
+
+- **The root view has room for one listener.** The last view attached takes it from the others, and any view that leaves takes it away. So one
+  pane of a split view never heard of the keyboard, nor did a second tab, or a page after another had left.
+- **Hearing of it is only half of it.** Gecko takes the keyboard to have shortened the view already, and adds its height back to lay
+  the page out as before. In a view that keeps its height, as Fetch's did, even the page that heard left its field behind the keyboard.
+- **Gecko scrolls to the field too early.** It does so within half a second of the field asking for the keyboard, which may take longer to
+  be up. No public call asks for it again: `SessionTextInput` does, but only for a field that a touch gave the focus, not one that had it
+  already, as in a pane the user comes back to.
+
+So `FetchGeckoView` keeps GeckoView's listener to itself, by overriding the public `addWindowInsetsListener`. The app makes each page's view
+shorter by what the keyboard has of it, tells the view the same number, and the view then sends GeckoView's own message for the field
+(`scrollToFocusedField`): at once, and again with the first frame at the new height, as the engine may act on the first before it knows that
+height. The message can only be sent from GeckoView's package, so that one function is in it. A GeckoView that changes the way there
+fails the build, and one that changes the message fails `KeyboardTest`.
+
+The page sees what it would in any browser: a smaller visual viewport over the same layout, or a smaller layout if it asks for one
+(`interactive-widget`).
+
+The view changes its height once each way: when the keyboard is all the way up, and when it sets off to go. Resizing it on each frame would lay the page
+out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
+its last frame over the new height, so that frame is held in place until the next.
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory

@@ -251,7 +251,7 @@ class ReusedWindowTest {
             controller.onTierChanged(LayoutTier.Expanded)
             val opener = open("news")
             val window = windowOf(opener)
-            controller.openInSplit(window.id, SplitSide.Right)
+            controller.openInSplit(window.id, SplitSlot.Second)
             controller.selectTab(opener.id)
             val split = state.split
             assertNotNull(split)

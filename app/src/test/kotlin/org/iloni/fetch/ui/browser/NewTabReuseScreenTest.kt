@@ -18,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
-import org.iloni.fetch.browser.SplitSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.tabsOf
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
@@ -238,7 +238,7 @@ class NewTabReuseScreenTest {
         val blank = openPageAfterANewTab()
         val page = tabs.activeTabId!!
         compose.runOnIdle {
-            controller.openInSplit(blank, SplitSide.Right)
+            controller.openInSplit(blank, SplitSlot.Second)
             controller.selectTab(page)
         }
         compose.waitForIdle()

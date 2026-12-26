@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,6 +31,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchPageEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.FetchTopSafeArea
@@ -39,6 +41,7 @@ import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.BackPreview
+import org.iloni.fetch.ui.split.SplitAxis
 import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.focusesPane
 import org.iloni.fetch.ui.split.paneBlur
@@ -48,6 +51,7 @@ import org.iloni.fetch.ui.tabs.SwitcherPull
 import org.iloni.fetch.ui.tabs.TabPictures
 import org.iloni.fetch.ui.tabs.pageInsets
 import org.iloni.fetch.ui.tabs.recordedFor
+import kotlin.math.roundToInt
 
 /**
  * The page area: the active tab's page and, for a moment after a switch, the one before it
@@ -64,6 +68,9 @@ import org.iloni.fetch.ui.tabs.recordedFor
  * [newTabPage] draws Fetch's own page over a blank one. While one [comes in][newTabArriving], the engine's
  * blank surface under it is left out: it would hide what the page grows over. [onCover] tells, for the active tab,
  * whether its page's cover looks as it will stay.
+ *
+ * Every page in sight ends above the keyboard while one of them has the focus, or while [finding][isFinding] in the page.
+ * With one pane above the other that is the focused one alone: the lower rises over the upper ([SplitView.clear]).
  */
 @Composable
 internal fun PageStage(
@@ -82,12 +89,24 @@ internal fun PageStage(
     onFocusPane: (tabId: String) -> Unit = {},
     back: BackPreview? = null,
     pull: SwitcherPull? = null,
+    isFinding: Boolean = false,
 ) {
+    // The bar's own keyboard, and a sheet's, only cover the page. Find in page needs what it finds in sight.
+    var hasFocus by remember { mutableStateOf(false) }
+    val keyboardHeight by rememberKeyboardHeight()
+    val keyboard = if (hasFocus || isFinding) keyboardHeight else 0
     val layers = stack.layers
     val slide = stack.slide
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
+    split.clear(keyboard, stack.current?.side, least = with(LocalDensity.current) { LEAST_OVER_KEYBOARD.toPx() })
     val motion = FetchTheme.motion
-    Box(modifier.splitArea(split).onSizeChanged { slide.measure(it.width.toFloat(), gap) }) {
+    Box(
+        modifier
+            .onFocusChanged {
+                hasFocus = it.hasFocus
+            }.splitArea(split)
+            .onSizeChanged { slide.measure(it.width.toFloat(), gap) },
+    ) {
         for (layer in layers.sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
             // stays as it is from one new tab to the next.
@@ -114,7 +133,7 @@ internal fun PageStage(
                 }
                 val side = layer.side
                 val pane = layer.pane
-                pane.layOut(split.restOf(side, isActive), still = split.isStill)
+                pane.layOut(split.restOf(side, isActive), split)
                 key(pane) {
                     pane.Follow(
                         view = split,
@@ -123,19 +142,34 @@ internal fun PageStage(
                         onRest = stack::prune,
                     )
                 }
-                // Over the pane beside it while it has the whole screen for a video.
-                val isOver = isActive && split.isMaximized
+                val isBelow = side == SplitSlot.Second && split.room.axis == SplitAxis.Down
+                // The page's own color goes on where the page ends before its pane, as the divider is dragged.
+                var ground by remember { mutableStateOf<Color?>(null) }
+                val outgrows = isLive && split.room.axis == SplitAxis.Down && (split.isDividing || split.isRaised)
+                LaunchedEffect(session, outgrows) {
+                    if (outgrows) ground = session?.samplePageEdgeColors()?.let { Color(it.bottom) }
+                }
+                val height =
+                    when {
+                        // Over the pane beside it while it has the whole screen for a video.
+                        isActive && split.isMaximized -> layers.size + 1
+
+                        // Over the upper pane, into which the keyboard can have it rise.
+                        isBelow && isLive -> layers.size
+
+                        else -> layers.indexOf(layer)
+                    }
                 val letsTouchesThrough = stack.isFadingOverActive(layer)
                 val blur = Modifier.fillMaxSize().paneBlur(split, pane, side, isActive, layer.isClosing)
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .zIndex(if (isOver) layers.size.toFloat() else layers.indexOf(layer).toFloat())
+                        .zIndex(height.toFloat())
                         // The page a step back brings in takes over where the last one is, and they
                         // settle together; the one in the other pane has no part in it.
                         .pageBack(back.takeUnless { layer === stack.companion }, inPane = side != null)
                         .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
-                        .splitPane(split, pane, side, isActive, layer.isClosing, content.isPrivate)
+                        .splitPane(split, pane, side, isActive, layer.isClosing, content.isPrivate, ground = { ground })
                         .focusesPane(
                             // Not before the pane is in sight: a touch then is for what is over it.
                             side = side.takeIf { isLive && layer.isRevealed },
@@ -154,13 +188,22 @@ internal fun PageStage(
                         ) {
                             // Under Fetch's own page this one is blank, and not what the finger takes.
                             val isTaken = isActive && !content.showsNewTabPage
+                            val pageBottom = split.restOf(side, isActive)?.let { split.area.bounds(it).bottom }
+                            val below = pageBottom?.let { (split.area.height - it).roundToInt() } ?: 0
+                            // The upper pane stays as it is under the lower one, which the keyboard is for.
+                            val gives = isActive || side == null || split.room.axis == SplitAxis.Across
+                            val covered = if (gives) keyboardOver(keyboard, below, area.height.roundToInt()) else 0
                             Box(if (isTaken && pull != null) blur.recordedFor(pull) else blur) {
                                 EngineSurface(
                                     session = session,
-                                    modifier = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() },
+                                    modifier =
+                                        Modifier.fillMaxSize().onSizeChanged { area = it.toSize() }.shorterBy(
+                                            covered,
+                                        ),
                                     backend = backend,
                                     onPull = { isActive && onPull(it) },
                                     onPullEnd = { if (isActive) onPullEnd(it) },
+                                    keyboard = covered,
                                 )
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.
                                 if (layer.isRevealed) {
@@ -197,6 +240,9 @@ internal fun PageStage(
 
 /** Between two pages at full size; as cards they stand a little further apart ([slidingPage]). */
 private val SLIDE_GAP = 8.dp
+
+/** The least that the keyboard leaves of a lower pane. */
+private val LEAST_OVER_KEYBOARD = 200.dp
 
 /** The cover a page had while its tab was active. Not state: it changes as its page composes. */
 private class KeptCover(

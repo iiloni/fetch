@@ -45,6 +45,9 @@ class ItemSelection<K : Any> {
     /** A finger still holds what it chose, and chooses more as it moves. */
     val isDragging: Boolean get() = drag != null
 
+    /** What is chosen, in the order it was; what one drag took in goes by the list's. */
+    val inOrder: List<K> get() = chosen.orEmpty().toList()
+
     operator fun contains(id: K): Boolean = chosen?.contains(id) == true
 
     fun start(ids: Collection<K> = emptyList()) {

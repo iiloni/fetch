@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.peek
 
 import android.os.Looper
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,12 +22,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -47,6 +52,7 @@ import org.iloni.fetch.ui.bar.REOPEN_PILL_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -308,7 +314,7 @@ class ParkedPeekScreenTest {
         peek()
         tap(PEEK_PARK_TAG)
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { controller.closeTab(tabs.activeTabId!!) }
+        compose.runOnUiThread { controller.closeTab(tabs.stageTabId!!) }
         repeat(60) { compose.mainClock.advanceTimeByFrame() }
         val reopen = bounds(REOPEN_PILL_TAG)
         val pill = bounds(PARKED_PILL_TAG)
@@ -459,13 +465,124 @@ class ParkedPeekScreenTest {
         assertSame(session, controller.peek.value?.session)
     }
 
+    private fun keyboard(height: Int) {
+        compose.runOnUiThread {
+            val ime = WindowInsetsCompat.Type.ime()
+            val insets = WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, height)).build()
+            val content = compose.activity.findViewById<ViewGroup>(android.R.id.content)
+            ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun parkedWithTheKeyboardUpItIsThereOnceThatIsGone() {
+        show()
+        open("One")
+        val session = peek()
+        tap(PEEK_PARK_TAG)
+        val rest = bounds(PARKED_PILL_TAG)
+        tap(PARKED_PILL_TAG)
+        keyboard(300)
+        assertTrue("above the keyboard", bounds(PEEK_PARK_TAG).bottom <= 914f - 300f)
+        tap(PEEK_PARK_TAG)
+        assertFalse(exists(PEEK_WINDOW_TAG))
+        assertFalse("it makes way for the page's keyboard", exists(PARKED_PILL_TAG))
+        keyboard(0)
+        assertEquals(rest, bounds(PARKED_PILL_TAG))
+        tap(PARKED_PILL_TAG)
+        assertSame(session, controller.peek.value?.session)
+    }
+
+    /** One above Two, with the focus in One. */
+    private fun openPair(): Pair<String, String> {
+        open("One")
+        val one = tabs.stageTabId!!
+        open("Two")
+        val two = tabs.stageTabId!!
+        compose.runOnIdle { controller.openPair(one, two) }
+        compose.waitForIdle()
+        return one to two
+    }
+
+    @Test
+    fun overTwoPagesOneAboveTheOtherItIsWhereItAlwaysIs() {
+        show()
+        open("Zero")
+        peek()
+        tap(PEEK_PARK_TAG)
+        val alone = bounds(PARKED_PILL_TAG)
+        val (one, two) = openPair()
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+        assertTrue("over the lower page", alone.top > bounds(SPLIT_SECOND_TAG).top)
+
+        // It comes back over the page with the focus, both staying where they are.
+        compose.runOnIdle { controller.selectTab(two) }
+        compose.waitForIdle()
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+        tap(PARKED_PILL_TAG)
+        assertEquals(two, controller.peek.value?.sourceTabId)
+        assertEquals(SplitPair(one, two), tabs.split)
+        tap(PEEK_PARK_TAG)
+        assertEquals(alone, bounds(PARKED_PILL_TAG))
+
+        collapse()
+        assertBesideTheMiniPill()
+    }
+
+    @Test
+    fun broughtBackItCanOpenBelowThePage() {
+        show()
+        open("One")
+        val one = tabs.stageTabId!!
+        val session = peek()
+        tap(PEEK_PARK_TAG)
+        tap(PARKED_PILL_TAG)
+        tap(PEEK_SPLIT_TAG)
+        assertEquals("the focus stays", one, tabs.stageTabId)
+        assertEquals(one, tabs.split?.firstId)
+        assertSame(session, controller.pairedSession.value)
+        assertNull(controller.parkedPeek.value)
+        assertEquals(0, session.reloads)
+    }
+
+    private fun assertEveryControlIsWhole(within: Float) {
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SPLIT_TAG, PEEK_PROMOTE_TAG)) {
+            val button = bounds(tag)
+            assertTrue("$tag $button", button.width >= 48f && button.height >= 48f && button.bottom <= within)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    fun aNarrowPhoneHasRoomForEveryControlAndTheSite() {
+        show(WindowGeometry(widthDp = 320f, heightDp = 700f))
+        open("One")
+        peek()
+        assertEveryControlIsWhole(700f)
+        assertTrue("${bounds(PEEK_HOST_TAG)}", bounds(PEEK_HOST_TAG).width > 0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land")
+    fun onItsSideThePhonesKeyboardLeavesRoomForEveryControl() {
+        show(WindowGeometry(widthDp = 740f, heightDp = 360f))
+        open("One")
+        peek()
+        assertEveryControlIsWhole(360f)
+        keyboard(210)
+        assertEveryControlIsWhole(150f)
+        tap(PEEK_PARK_TAG)
+        assertNotNull(controller.parkedPeek.value)
+    }
+
     @Test
     fun aPrivateOneNeverShowsOutsidePrivateBrowsing() {
         show()
         open("One")
-        val one = tabs.activeTabId!!
+        val one = tabs.stageTabId!!
         open("Secret", isPrivate = true)
-        val secret = tabs.activeTabId!!
+        val secret = tabs.stageTabId!!
         val session = peek()
         tap(PEEK_PARK_TAG)
         compose.onNodeWithTag(PARKED_PILL_TAG).assertIsDisplayed()
