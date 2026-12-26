@@ -77,7 +77,7 @@ class Checkout:
         self.test = test
         self.root = test.tmp / name
         self.runs = 0
-        for file in ("dev.sh", "e2e.py", "build-memory.py"):
+        for file in ("dev.sh", "e2e.py", "build-memory.py", "memory-limit.py"):
             fakes.EndToEndTest.executable(self.root / "scripts" / file, (fakes.SCRIPTS / file).read_text())
         fakes.EndToEndTest.executable(self.root / "gradlew", fakes.FAKE_GRADLEW)
         (self.root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
@@ -125,6 +125,8 @@ class CheckoutsTest(unittest.TestCase):
             "ANDROID_HOME": str(sdk),
             "XDG_CACHE_HOME": str(self.cache),
             "DEV_TURN_DIR": str(self.turn),
+            # Only test_memory_limit.py asks systemd for anything.
+            "FETCH_MEMORY_LIMIT_MB": "0",
             "FETCH_TEST_SLOTS": "1",
             "FETCH_PROC": str(self.proc),
             "FETCH_E2E_KVM": str(self.tmp / "kvm"),

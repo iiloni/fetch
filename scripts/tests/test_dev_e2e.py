@@ -183,7 +183,7 @@ class EndToEndTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.repo = self.tmp / "repo"
         (self.repo / "scripts").mkdir(parents=True)
-        for name in ("dev.sh", "e2e.py", "build-memory.py"):
+        for name in ("dev.sh", "e2e.py", "build-memory.py", "memory-limit.py"):
             shutil.copy2(SCRIPTS / name, self.repo / "scripts" / name)
         self.executable(self.repo / "gradlew", FAKE_GRADLEW)
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
@@ -207,6 +207,8 @@ class EndToEndTest(unittest.TestCase):
             "ANDROID_SERIAL": PHONE,
             "XDG_CACHE_HOME": str(self.cache),
             "DEV_TURN_DIR": str(self.turn),
+            # Only test_memory_limit.py asks systemd for anything.
+            "FETCH_MEMORY_LIMIT_MB": "0",
             "FETCH_TEST_SLOTS": "1",
             "FETCH_PROC": str(self.proc),
             "FETCH_E2E_KVM": str(self.tmp / "kvm"),
