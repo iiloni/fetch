@@ -30,5 +30,5 @@ permissions, and a failure nobody can explain.
 - `darkreader-bump.yml` (`scripts/darkreader-bump.py`) does the same for Dark Reader's engine (npm) and site lists (GitHub), each at its own version. It flags upstream
   changes to the files `detector.js` and `sites.js` are ported from.
 - `ublock-bump.yml` (`scripts/ublock-bump.py`) checks addons.mozilla.org and opens `chore(engine): bump uBlock Origin to <version>`, which changes only the pin. It names what changed in the
-  manifest: permissions, the Gecko versions it accepts, and the rest. The add-on never enters the repository or an artifact (ADR 0004), and no automated test installs it, so
-  try the new release on an emulator.
+  manifest: permissions, the Gecko versions it accepts, and the rest. The add-on never enters the repository or an artifact (ADR 0004). `check` does not install it, so
+  run its upgrade test on the bump's branch (`docs/rules/e2e.md`).
