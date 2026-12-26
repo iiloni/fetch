@@ -376,7 +376,10 @@ A **peek preview** shows where a link leads without leaving the page:
 - Its controls stand outside it, where a thumb is: close, the site's host with its security state, split
   view (Expanded tier) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, and the browser's own bar makes way for them. A line along the window's top shows it loading.
-- The page in it is live: it scrolls, and every link in it opens in it **(default)**.
+- The page in it is live: it scrolls, and every link in it opens in it, those for a new tab too **(default)**.
+- **A page that opens a window of its own**, as for signing in, needs to stay for it to report back to. So the preview becomes a new
+  tab, just as if expanded, and the window opens from there **(default)**. That is so whatever expanding is set to do: the page
+  the preview was over stays, one Back further. Only a tap on the page does it, never the page alone.
 - **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
   loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
   view** (Expanded tier) keeps the page beside the one it came from: the window makes way for it, and the bar stays with the page
@@ -427,11 +430,12 @@ searches for, and links other apps send, are the user's own.
 - **A window opened empty**, as sites do while they work out where to send it, is a tab once it has an address. One that has
   none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
   the web or to an app, and what a page writes into it itself is not shown.
-- **In a preview** a page's window opens in the preview itself, in place of the page, so a sign-in there cannot report back: **expand**
-  it first **(default)**.
+- **In a preview** a link that only asks for a new tab opens in the preview. Any other window has the preview become a tab: one a script
+  opens, a link into a window with a name or one that may answer (`rel="opener"`), a form for a new window, and a link for a new tab in
+  another site's frame. When in
+  doubt it is a tab too **(default)**: an extra tab is easily closed, while a sign-in without its page is lost.
 - **A held link** says where it was unless its page forbids that: Fetch cannot see a `noreferrer` on the link itself, so
-  the other site may learn the page's site, though never its address unless the page allows it **(default)**. The same goes for a
-  link for a new tab inside a preview.
+  the other site may learn the page's site, though never its address unless the page allows it **(default)**.
 - **A link opened behind the page** loads when it is first shown. If its page is gone by then (the tab closed, suspended or on
   another page), the site is told nothing and takes it for a link from elsewhere, which can mean signing in again **(default)**.
   So is a tab that comes back after a restart before it had ever loaded.

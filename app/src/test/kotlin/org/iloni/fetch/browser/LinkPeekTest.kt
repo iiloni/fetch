@@ -226,7 +226,15 @@ class LinkPeekTest {
             open("one")
             val tabs = state.normalTabs.size
             val session = peek()
-            assertFalse("no window opens for it", session.opensWindows)
+            assertTrue(session.keepsTabLinks)
+            session.tapLink(LinkTap("https://further.example/", null, opensNewTab = true, sendsReferrer = true))
+            assertEquals("https://further.example/", session.loadedUrls.last())
+            assertSame(session, session.linkedFrom)
+            assertTrue(session.toldReferrer)
+            session.tapLink(LinkTap("https://quiet.example/", null, opensNewTab = true, sendsReferrer = false))
+            assertEquals("https://quiet.example/", session.loadedUrls.last())
+            assertFalse(session.toldReferrer)
+            // Without a window of the engine's.
             session.openInNewTab("https://popup.example/")
             assertEquals("https://popup.example/", session.loadedUrls.last())
             assertSame("as one of the page's links", session, session.linkedFrom)
@@ -238,6 +246,93 @@ class LinkPeekTest {
             session.longPressLink(PageLink(LINK))
             assertNull(controller.linkMenu.value)
             assertEquals(tabs, state.normalTabs.size)
+        }
+
+    private fun TestScope.openWindow(
+        from: FakeEngineSession,
+        window: FakeEngineSession = FakeEngineSession(isPrivate = from.isPrivate),
+    ): FakeEngineSession {
+        from.openInNewTab("https://accounts.example/", window = window)
+        runCurrent()
+        return window
+    }
+
+    @Test
+    fun aPeekWhosePageOpensAWindowBecomesATabToReturnTo() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            val session = peek()
+            session.finishLoading(title = "Peeked")
+            val peek = controller.peek.value!!
+            assertTrue(session.opensWindows)
+
+            val window = openWindow(session)
+            assertNull(controller.peek.value)
+            assertEquals(PeekEnd.Kept, peek.end)
+            assertSame(window, controller.session.value)
+            val opener = state.find(state.activeTab!!.parentId!!)!!
+            assertEquals(peek.opened!!.openerId, opener.id)
+            assertSame(window, peek.opened!!.session)
+            assertEquals(listOf(LINK, "Peeked", one), listOf(opener.url, opener.title, opener.parentId))
+            assertEquals(listOf(one, opener.id, state.activeTabId), state.normalTabs.map { it.id }.takeLast(3))
+            assertFalse("its links are any tab's now", session.keepsTabLinks)
+            assertEquals("nothing loads again", 1, session.loadedUrls.size)
+            assertTrue(history.state.value.any { it.url == LINK })
+            assertFalse(first.isClosed)
+
+            window.requestClose()
+            runCurrent()
+            assertTrue(window.isClosed)
+            assertEquals(opener.id, state.activeTabId)
+            assertSame("live, as it was", session, controller.session.value)
+            session.requestClose()
+            runCurrent()
+            assertEquals("a tab of the user's own by now", opener.id, state.activeTabId)
+            assertEquals(TabBack.ReturnToOpener, controller.backFromFirstPage())
+            assertSame(first, controller.session.value)
+        }
+
+    @Test
+    fun aPrivatePeeksWindowIsPrivateToo() =
+        runTest {
+            start()
+            open("one", isPrivate = true)
+            val session = peek()
+            session.finishLoading(title = "Secret")
+            val visits = history.state.value
+            val window = openWindow(session)
+            assertTrue(state.isPrivate)
+            assertSame(window, controller.session.value)
+            assertEquals(3, state.privateTabs.size)
+            assertTrue(state.normalTabs.none { it.url == LINK })
+            assertEquals(visits, history.state.value)
+            controller.closeAllPrivateTabs()
+            assertTrue(session.isClosed && window.isClosed)
+        }
+
+    @Test
+    fun aWindowThatIsDoneAtOnceLeavesThePeek() =
+        runTest {
+            start()
+            open("one")
+            val session = peek()
+            val window = openWindow(session, FakeEngineSession().apply { requestClose() })
+            assertTrue(window.isClosed)
+            assertSame(session, controller.peek.value?.session)
+        }
+
+    @Test
+    fun aDismissedPeekOpensNoWindow() =
+        runTest {
+            start()
+            open("one")
+            val tabs = state
+            val session = peek()
+            controller.dismissPeek()
+            assertFalse(session.opensWindows)
+            openWindow(session)
+            assertEquals(tabs, state)
         }
 
     @Test
