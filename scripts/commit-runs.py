@@ -197,8 +197,8 @@ class FullRuns:
 
     def newest_first(self, sha: str | None = None) -> list[FullRun]:
         """The runs and what they came to, with those of [sha] however old they are."""
-        # Those of main go back three weeks. What is older than that counts as not tested.
-        listed = self.listed(f"branch={self.branch}", 40) + self.listed("event=workflow_dispatch")
+        # Those of main go back ten days, as each costs a request. What is older counts as not tested.
+        listed = self.listed(f"branch={self.branch}", 20) + self.listed("event=workflow_dispatch")
         if sha:
             listed += self.listed(f"head_sha={sha}")
         # By number: an old run that was rerun still says what it said about its own commit.
