@@ -899,6 +899,7 @@ internal class GeckoEngineSession(
                     isDirectNavigation = request.isDirectNavigation,
                     isRedirect = request.isRedirect,
                 )
+            android.util.Log.i("FetchProbe", "LOAD at=${state.value.url} shown=${view != null} $link")
             heldBy?.let { return it.onEmptyWindowSent(link) }
             val signingIn = signInAfter(link)
             return when (val decision = loadDecision(link, externalApps, signingIn)) {
@@ -1043,6 +1044,10 @@ internal class GeckoEngineSession(
             title: String?,
         ) {
             if (firstPage.admitsDocument) mutableState.update { pageLoad.titled(it, title.orEmpty()) }
+        }
+
+        override fun onFocusRequest(session: GeckoSession) {
+            android.util.Log.i("FetchProbe", "FOCUS ${state.value.url} shown=${view != null}")
         }
 
         override fun onCloseRequest(session: GeckoSession) {
