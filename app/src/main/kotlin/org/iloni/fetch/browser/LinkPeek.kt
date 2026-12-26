@@ -38,7 +38,24 @@ class LinkPeek internal constructor(
     @Volatile
     var end: PeekEnd? = null
         internal set
+
+    /** Why it was [kept][PeekEnd.Kept], if its page opened a window of its own; null when the user kept it. */
+    @Volatile
+    var opened: PeekOpened? = null
+        internal set
+
+    /** Whether [session] shows what came of the preview: its page, or the window that opened. */
+    fun ledTo(session: EngineSession?): Boolean =
+        session != null && (session === this.session || session === opened?.session)
 }
+
+/** A window that the page of a preview opened, and that is on screen in its place. */
+class PeekOpened internal constructor(
+    /** The tab that the preview's page is in now. */
+    val openerId: String,
+    /** The window's session. */
+    val session: EngineSession,
+)
 
 /** Where the page of a preview goes that the user keeps ([BrowserController.promotePeek]). */
 enum class PeekPlace {
@@ -71,6 +88,9 @@ enum class PeekEnd {
  * tab's peek is in private browsing, and it closes with that tab, so that it never keeps private
  * browsing's cookies after the last private tab.
  *
+ * Its links open in it, those for a new tab too. A window that its page may stay in touch with, as a sign-in does to
+ * report back, needs that page to stay: [onWindow] is given it, to [take] the peek for a tab and open the window from there.
+ *
  * One the user [dismisses][dismiss] is gone at once for everything but its own way out: its page is still
  * there to be seen for a moment, silenced, before its session closes.
  */
@@ -80,6 +100,8 @@ internal class LinkPeeks(
     private val desktopMode: (isPrivate: Boolean, url: String) -> Boolean,
     private val desktopModePolicy: (isPrivate: Boolean) -> DesktopModePolicy,
     private val onDownload: (DownloadRequest, isPrivate: Boolean) -> Unit,
+    /** The page of the open peek has opened a window, now the callee's to show or close. */
+    private val onWindow: (EngineEvent.OpenInNewTab, window: EngineSession) -> Unit,
 ) {
     private val mutableMenu = MutableStateFlow<LinkMenuRequest?>(null)
     val menu: StateFlow<LinkMenuRequest?> = mutableMenu.asStateFlow()
@@ -122,6 +144,8 @@ internal class LinkPeeks(
         close()
         val session = engine.createSession(isPrivate = isPrivate, desktopMode = desktopMode(isPrivate, url))
         session.setDesktopModePolicy(desktopModePolicy(isPrivate))
+        session.setKeepsTabLinks(true)
+        session.setOpensWindows(true)
         // Subscribed before the load can report anything.
         following =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -135,6 +159,7 @@ internal class LinkPeeks(
     fun dismiss() {
         val taken = remove(PeekEnd.Dismissed) ?: return
         finishLeaving()
+        taken.session.setOpensWindows(false)
         taken.session.stop()
         taken.session.pauseMedia()
         leaving =
@@ -187,10 +212,19 @@ internal class LinkPeeks(
         event: EngineEvent,
     ) {
         when (event) {
-            // A preview opens nothing of its own: where its links lead shows in the preview.
             is EngineEvent.OpenInNewTab -> {
-                event.session?.close()
-                if (LinkKind.of(event.url) == LinkKind.Web) session.followOwn(event.url, event.pageUrl)
+                val window = event.session
+                when {
+                    window != null -> onWindow(event, window)
+
+                    // The engine opened none, as while the page is off the screen.
+                    LinkKind.of(event.url) == LinkKind.Web -> session.followOwn(event.url, event.pageUrl)
+                }
+            }
+
+            // Only a link for a new tab ([EngineSession.setKeepsTabLinks]).
+            is EngineEvent.LinkTapped -> {
+                session.loadLink(event.tap.url, from = session, sendsReferrer = event.tap.sendsReferrer)
             }
 
             is EngineEvent.ExternalAppLink -> {
@@ -205,9 +239,7 @@ internal class LinkPeeks(
                 if (!session.state.value.hasPainted) close()
             }
 
-            is EngineEvent.LinkTapped, is EngineEvent.LongPressed, is EngineEvent.PageVisited,
-            EngineEvent.ShowToolbarRequested,
-            -> {
+            is EngineEvent.LongPressed, is EngineEvent.PageVisited, EngineEvent.ShowToolbarRequested -> {
                 Unit
             }
         }

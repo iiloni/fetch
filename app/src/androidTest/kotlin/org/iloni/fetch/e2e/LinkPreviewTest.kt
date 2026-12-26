@@ -29,6 +29,8 @@ class LinkPreviewTest {
 
     private val peek get() = fetch.container.browser.peek.value
 
+    private val peekedPage get() = peek?.session?.state?.value
+
     /** Without a [body] it draws nothing the engine counts as content, yet it is a page to be seen. */
     private fun next(
         path: String = "/next",
@@ -192,6 +194,74 @@ class LinkPreviewTest {
             fetch.container.browser.tabs.value.tabs
                 .count { !it.isBlank },
         )
+    }
+
+    /** Whatever the setting says, and in the page's own frames too. `localhost` and `127.0.0.1` are two sites. */
+    @Test
+    fun aPreviewsLinksForANewTabOpenInIt() {
+        val elsewhere = next("/elsewhere", body = "Elsewhere").replace("localhost", "127.0.0.1")
+        val link = "<a class='all' target='_blank' href='$elsewhere'>Elsewhere</a>"
+        // By then the frame has its part of Fetch's helper.
+        val ready = "<script>setTimeout(() => fetch('/ready'), 500)</script>"
+        val frame = site.page("/frame", "Frame", link + ready, style = STYLE)
+        open("<a class='all' href='/previewed'>Previewed</a>")
+        val tabs = openTabs()
+        for (body in listOf(link + ready, "<iframe class='all' src='$frame'></iframe>")) {
+            preview(body)
+            tap()
+            fetch.awaitPageShows(GREEN)
+            assertEquals(elsewhere, peekedPage?.url)
+            assertEquals(tabs, openTabs())
+            fetch.tap(fetch.described(R.string.peek_close))
+            fetch.await("the preview is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
+        }
+    }
+
+    /** Previews a page of [body], which asks for `/ready` once it is. */
+    private fun preview(body: String) {
+        site.page("/previewed", "Previewed", body, style = STYLE)
+        val were = site.requestsFor("/ready").size
+        fetch.holdPage(0.5f, 0.3f, fetch.labelled(R.string.link_peek))
+        fetch.tap(fetch.labelled(R.string.link_peek))
+        fetch.await("the preview's page is there") {
+            peekedPage?.title == "Previewed" && site.requestsFor("/ready").size > were
+        }
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+    }
+
+    /** Fetch must not follow for a frame what its page forbids it. */
+    @Test
+    fun aFrameThatMayOpenNothingLeavesThePreviewAlone() {
+        val elsewhere = next("/elsewhere", body = "Elsewhere")
+        val frame =
+            site.page(
+                "/frame",
+                "Frame",
+                "<a class='all' target='_blank' href='$elsewhere'>Elsewhere</a><script>" +
+                    "addEventListener('click', () => fetch('/tapped')); setTimeout(() => fetch('/ready'), 500)</script>",
+                style = STYLE,
+            )
+        open("<a class='all' href='/previewed'>Previewed</a>")
+        val tabs = openTabs()
+        preview("<iframe class='all' sandbox='allow-scripts allow-same-origin' src='$frame'></iframe>")
+        tap()
+        fetch.await("the link is tapped") { site.requestsFor("/tapped").isNotEmpty() }
+        fetch.staysTrue("nothing opens", 1_000) { peekedPage?.title == "Previewed" && openTabs() == tabs }
+        assertTrue(site.requestsFor("/elsewhere").isEmpty())
+    }
+
+    @Test
+    fun aPageCannotMakeATabOfItsPreview() {
+        next()
+        val open = "fetch('/opened-' + !!window.open('/next'))"
+        site.page("/previewed", "Previewed", "Words<script>setTimeout(() => $open, 1000)</script>")
+        open("<a class='all' href='/previewed'>Previewed</a>")
+        val tabs = openTabs()
+        previewsAreOn()
+        tap()
+        fetch.await("the page has tried") { site.requests.any { it.path.startsWith("/opened-") } }
+        assertEquals(1, site.requestsFor("/opened-false").size)
+        fetch.staysTrue("it is a preview", 1_000) { peekedPage?.title == "Previewed" && openTabs() == tabs }
     }
 
     @Test

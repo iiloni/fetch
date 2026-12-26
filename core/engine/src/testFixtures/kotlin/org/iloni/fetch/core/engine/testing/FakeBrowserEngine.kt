@@ -321,6 +321,14 @@ class FakeEngineSession(
         offersLinkPreviews = offers
     }
 
+    /** What [setKeepsTabLinks] last said. */
+    var keepsTabLinks = false
+        private set
+
+    override fun setKeepsTabLinks(keeps: Boolean) {
+        keepsTabLinks = keeps
+    }
+
     /** The user taps a link that the page hands over, as the engine does while links are previewed. */
     fun tapLink(tap: LinkTap) {
         mutableEvents.tryEmit(EngineEvent.LinkTapped(tap))
