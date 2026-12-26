@@ -162,7 +162,7 @@ class SmallBarSwipeScreenTest {
         assertEquals(
             1280f - 16f,
             compose
-                .onNodeWithTag(BAR_TAG)
+                .onNodeWithTag(BAR_TAG, useUnmergedTree = true)
                 .getBoundsInRoot()
                 .right.value,
             1.5f,
