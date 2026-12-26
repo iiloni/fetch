@@ -226,6 +226,10 @@ class TabSwitcherTransition internal constructor() {
     /** The undo bar and the controls in the top corners come and go with the switcher, holding their places. */
     internal val overlayAlpha: Float get() = ramp(fraction - UNDO_FROM, 1f - UNDO_FROM)
 
+    /** The controls in the top corners also give way to a half that the page can go to, and are not there to choose from. */
+    internal val topBarAlpha: Float
+        get() = if (picks) 0f else overlayAlpha * (1f - (pull?.aim?.value ?: 0f).coerceIn(0f, 1f))
+
     /**
      * The switcher's background during a hero flight, behind the hero, which is always whole.
      * On the way in both are there from the first frame, the hero exactly over the page, so the
@@ -339,11 +343,11 @@ class TabSwitcherTransition internal constructor() {
 
     /**
      * Where the page shows through the switcher while a tab is chosen to go beside it. Null once that is over, and while
-     * a hero has the page.
+     * a hero has the page: from a finger's hold, before the hero is told that it lands, until it is there.
      */
     internal fun pageInSight(): RoundRect? {
         val picker = picker?.takeIf { it.isShown } ?: return null
-        if (flying && heroes.any { it.lands }) return null
+        if (flying && byFinger) return null
         return picker.pageAt(picker.madeRoom)
     }
 
@@ -492,9 +496,9 @@ class TabSwitcherTransition internal constructor() {
         return way.translate(pull.offsetOf(held(hero, page))).aimed(pull)
     }
 
-    /** Where the page is that the finger has, or null without one. */
+    /** Where the page is that the finger has, or had over a target a moment ago; null without one. */
     internal fun heldBounds(size: Size): Rect? =
-        heroes.lastOrNull()?.takeIf { flying && pull?.isHeld == true }?.let {
+        heroes.lastOrNull()?.takeIf { flying && pull?.let { it.isHeld || it.aim.value > 0f } == true }?.let {
             heroBounds(it, page(size.width, size.height))
         }
 

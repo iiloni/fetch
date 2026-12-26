@@ -405,7 +405,7 @@ fun TabSwitcher(
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                         ).padding(horizontal = spacing.gutter, vertical = spacing.sm)
-                        .graphicsLayer { alpha = transition?.overlayAlpha ?: 1f },
+                        .graphicsLayer { alpha = transition?.topBarAlpha ?: 1f },
             )
             if (transition?.bar != null) {
                 StripStandIn(transition)
