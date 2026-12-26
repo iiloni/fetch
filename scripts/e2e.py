@@ -82,7 +82,12 @@ PIN = "core/engine/src/main/kotlin/org/iloni/fetch/core/engine/extensions/UBlock
 PORTS = range(5554, 5586, 2)
 # Its software graphics never give back what an app that was stopped had: a round of the tests adds
 # 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
+# Another round has to fit under its limit too (EMULATOR_MB and SWAP_MB in memory-limit.py).
 MAX_EMULATOR_MB = 5_000
+# One round can be long enough to reach its limit, where it has one. So there it is also replaced between
+# two tests once it has less than this left: above 6 GB, by the usual limit. Tests were seen to add up to
+# 25 MB a second, so one may take two minutes; most take 10 to 30 seconds.
+ROOM_FOR_A_TEST_MB = 3 * 1024
 
 # How many runners GitHub splits the full set over (e2e.yml).
 RUNNERS = 4
@@ -167,6 +172,20 @@ def dies_with_parent():
         ctypes.CDLL(None).prctl(pr_set_pdeathsig, signal.SIGKILL)
 
 
+def script(name: str):
+    """Another of the scripts beside this one."""
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location(Path(name).stem.replace("-", "_"), ROOT / "scripts" / name)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# Now, as the checkout may have other scripts by the time of its turn with the emulator.
+limits = script("memory-limit.py")
+
+
 # --- Processes -----------------------------------------------------------------------------
 
 
@@ -237,6 +256,7 @@ class Emulator:
         self.is_online = False
         # Whether the device at [serial] said that it is this emulator.
         self.is_verified = False
+        self.limit = limits.Limit("the emulator", limits.EMULATOR_MB)
 
     def find(self) -> bool:
         """Takes up the emulator an earlier run kept, if it still runs."""
@@ -249,6 +269,7 @@ class Emulator:
             return False
         self.pid, self.serial, self.started = pid, serial, started
         self.root, self.user, self.kept_at = record.get("root"), record.get("user"), record.get("kept")
+        self.limit = limits.Limit.of_process("the emulator", pid)
         return True
 
     def is_in_use(self) -> bool:
@@ -302,10 +323,12 @@ class Emulator:
             if not keep:
                 dies_with_parent()
 
+        self.limit = limits.Limit("the emulator", limits.EMULATOR_MB)
         REPORTS.mkdir(parents=True, exist_ok=True)
         with (REPORTS / "emulator.log").open("wb") as log:
             self.process = subprocess.Popen(
-                command,
+                # Which becomes the emulator, in the same process.
+                self.limit.wrap(command),
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -336,7 +359,14 @@ class Emulator:
         """Runs an adb command on this emulator and no other device, and returns what it printed."""
         if not self.is_verified:
             raise Failure("Refusing to use adb: no emulator of this run has been verified.")
-        return self._adb(*arguments, timeout=timeout, check=check).decode(errors="replace")
+        try:
+            output = self._adb(*arguments, timeout=timeout, check=check)
+        except Failure:
+            self.fail_if_ended()
+            raise
+        # Before a test is made to answer for an emulator that is gone.
+        self.fail_if_ended()
+        return output.decode(errors="replace")
 
     def _adb(self, *arguments: str, timeout: float = ADB_TIMEOUT, check: bool = True) -> bytes:
         if not re.fullmatch(r"emulator-\d+", self.serial or ""):
@@ -369,8 +399,19 @@ class Emulator:
             raise Failure(f"{self.serial} is another emulator ({answer[0]}); not touching it.")
         self.is_verified = True
         self.started = started_at(self.pid)
+        self.limit.group = limits.limited_group_of(self.pid)
         self.note()
         return True
+
+    def fail_if_ended(self):
+        """Fails if Linux ended the emulator to free memory, or it stopped by itself."""
+        is_running = self.is_running()
+        # While that memory is freed, its process is still there.
+        if (not is_running or self.limit.group) and (told := self.limit.explain()):
+            raise Failure(told)
+        if not is_running:
+            log = (REPORTS / "emulator.log").read_text(errors="replace") if self.process else ""
+            raise Failure("The emulator stopped by itself.\n" + "\n".join(log.splitlines()[-15:]))
 
     def is_running(self) -> bool:
         if self.process is not None:
@@ -379,12 +420,12 @@ class Emulator:
         return self.pid is not None and started_at(self.pid) == self.started
 
     def is_bloated(self) -> bool:
-        return (memory_mb(f"{self.pid}/status", "VmRSS") or 0) > MAX_EMULATOR_MB
+        # Under a limit, with what was moved to swap, which that leaves only little of.
+        fields = ("VmRSS", "VmSwap") if self.limit.group else ("VmRSS",)
+        return sum(memory_mb(f"{self.pid}/status", held) or 0 for held in fields) > MAX_EMULATOR_MB
 
     def is_booted(self) -> bool:
-        if not self.is_running():
-            log = (REPORTS / "emulator.log").read_text(errors="replace") if self.process else ""
-            raise Failure("The emulator stopped by itself.\n" + "\n".join(log.splitlines()[-15:]))
+        self.fail_if_ended()
         if not self.is_verified and not self.verify():
             return False
         return self.shell("getprop sys.boot_completed", timeout=10, check=False) == "1"
@@ -474,8 +515,9 @@ class Build:
         self.directory = cache_directory() / f"apks-{os.getpid()}-{started_at(os.getpid())}"
         self.apks: list[Path] = []
         command = [str(ROOT / "gradlew"), "-p", str(ROOT), *GRADLE_TASKS, f"-Pfetch.abi={ABI}"]
+        self.limit = limits.BuildLimit()
         self.process = subprocess.Popen(
-            command,
+            self.limit.wrap(command),
             # Which Gradle's daemon notes as whose build it is.
             cwd=ROOT,
             stdin=subprocess.DEVNULL,
@@ -490,7 +532,7 @@ class Build:
             return True
         status = self.process.poll()
         if status:
-            raise Failure("The build failed.")
+            raise Failure("\n".join(["The build failed.", *filter(None, [self.limit.explain()])]))
         if status == 0:
             self.take_apks()
         return status == 0
@@ -950,6 +992,8 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
             if results:
                 restart_if_bloated(emulator, build, options.keep)
         for _, test in in_round:
+            if results:
+                replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix("org.iloni.fetch.e2e.")
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
             result = run_test(emulator, test, REPORTS / folder)
@@ -983,10 +1027,12 @@ def repeat_failed(
     for number in range(1, options.repeat_failed + 1):
         if number > 1:
             restart_if_bloated(emulator, build, options.keep)
-        for test in tests:
+        for index, test in enumerate(tests):
             if time.monotonic() > end:
                 say(f"Stopped in round {number} of {options.repeat_failed}: no time is left for more.")
                 return False
+            if number > 1 or index > 0:
+                replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix("org.iloni.fetch.e2e.")
             evidence = REPORTS / f"{label.replace('#', '.')}.again.{number}"
             result = run_test(emulator, test, evidence)
@@ -1017,6 +1063,8 @@ def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) 
             folder = REPORTS / (f"UBlockUpgradeTest.{step}" + (f".{number}" if repeat > 1 else ""))
             if not keeps_data:
                 broken = None
+                if results:
+                    replace_if_nearly_full(emulator, build, keep=False)
             if broken:
                 result = Result(test, 0, f"Not run: it goes on from {broken}, which failed.")
             else:
@@ -1037,6 +1085,19 @@ def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) 
 def restart_if_bloated(emulator: Emulator, build: Build, keep: bool):
     if emulator.is_bloated():
         say("The emulator has grown too large. Starting a new one.")
+        emulator.stop()
+        emulator.start(keep=keep)
+        bring_up(emulator, build)
+
+
+def replace_if_nearly_full(emulator: Emulator, build: Build, keep: bool):
+    """Between two tests. Each starts with a cleared Fetch anyway, and the new emulator gets the same APKs."""
+    left = emulator.limit.left_mb()
+    if left is not None and left < ROOM_FOR_A_TEST_MB:
+        say(
+            f"The emulator has grown to within {max(left, 0) / 1024:.1f} GB of its memory limit, as it does with every "
+            "test. Starting a new one for the tests that are left."
+        )
         emulator.stop()
         emulator.start(keep=keep)
         bring_up(emulator, build)
@@ -1253,16 +1314,6 @@ def memory_check():
     """scripts/build-memory.py, which is built on this script."""
     sys.modules.setdefault("e2e", sys.modules[__name__])
     return script("build-memory.py")
-
-
-def script(name: str):
-    """Another of the scripts beside this one."""
-    sys.dont_write_bytecode = True
-    spec = importlib.util.spec_from_file_location(Path(name).stem.replace("-", "_"), ROOT / "scripts" / name)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def emulator_of_fetch(pid: int, avd: str) -> Emulator | None:
