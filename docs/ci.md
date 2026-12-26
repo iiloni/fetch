@@ -33,7 +33,7 @@ found. The gate's log and summary link that run. [`scripts/ci-reuse.py`](../scri
 | Run | `check` is skipped if | It runs all the same if |
 | --- | --- | --- |
 | A pull request's, above all when `merge on pass` is added | the pull request's newest `check` passed on the same merge with `main` | `main` has moved since |
-| `main`'s, after a merge | the pull request's newest `check` passed on the files `main` now has, as the branch's own or as its merge with `main` | the merge changed a build file (`gradle/`, `*.gradle.kts`), or the Gradle cache is over 12 hours old |
+| `main`'s, after a merge | the pull request's newest `check` passed on the files `main` now has, as the branch's own or as its merge with `main` | the last Gradle cache that a passing run wrote is over 12 hours old, or a build file (`gradle/`, `*.gradle.kts`) has changed since |
 
 - **The approval is still checked each time.** An earlier pass stands in for `check`, never for `merge on pass`.
 - **Whatever is unclear runs everything:** a failed, cancelled or unfinished newest `check`, a run that was run again, a fork, no answer from
@@ -41,7 +41,7 @@ found. The gate's log and summary link that run. [`scripts/ci-reuse.py`](../scri
 - **No change decides about itself:** CI runs the script as `main` had it before the change, and goes only by what GitHub recorded about
   the earlier run, never by an output or artifact of it.
 - **To have it all tested anyway,** run the whole run again (`gh run rerun <run>`), or start CI by hand (`gh workflow run ci.yml --ref main`).
-- **To turn it off,** delete the step `earlier` from `ci.yml`. Nothing else has to change.
+- **To turn it off,** delete the step `earlier` from `ci.yml`, and `test_a_change_does_not_decide_whether_it_is_tested`, which expects it. The rest then does nothing.
 
 So let `check` finish before you add `merge on pass`, where there is a choice: the label cancels a `check` that is still running and starts it from the beginning.
 

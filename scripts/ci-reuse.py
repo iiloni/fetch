@@ -40,7 +40,10 @@ BUILD_FILES = re.compile(r"gradle/.* | gradlew(\.bat)? | gradle\.properties | (.
 OLDEST_CACHE = timedelta(hours=12)
 # How setup-gradle names what the job `check` stores.
 CACHE = "gradle-home"
-CACHE_OF_CHECK = re.compile(r"gradle-home-.*\|check\[.*")
+CACHE_OF_CHECK = re.compile(r"gradle-home-.*\|check\[.*-([0-9a-f]{40})")
+# Entries to look at for one that a passing run wrote, and the files GitHub lists of a comparison at most.
+MOST_CACHES = 5
+MOST_FILES = 300
 
 TRIES = 3
 PAUSE = 5
@@ -139,23 +142,43 @@ def of_main(sha: str, checkout: Checkout, repository: str, own: int, api: Callab
         raise Unclear(f"{run['html_url']} did not test a merge of the pull request's last commit.")
     if commit["tree"]["sha"] != checkout.tree:
         raise Unclear(f"{run['html_url']} tested other files, as main has moved since.")
-    if built := [path for path in checkout.changes() if BUILD_FILES.fullmatch(path)]:
-        raise Unclear(f"{run['html_url']} has passed, but {built[0]} has changed, so this run renews the Gradle cache.")
-    age = now - cached_at(repository, api)
-    if age > OLDEST_CACHE:
-        hours = int(age.total_seconds() // 3600)
-        raise Unclear(f"{run['html_url']} has passed, but the Gradle cache is {hours} hours old, so this run renews it.")
+    if reason := why_renew_the_cache(sha, repository, api, now):
+        raise Unclear(f"{run['html_url']} has passed, but {reason}, so this run renews the Gradle cache.")
     return run
 
 
-def cached_at(repository: str, api: Callable) -> datetime:
-    """When `check` last stored its Gradle cache on main."""
+def newest_cache(repository: str, api: Callable) -> tuple[str, datetime] | None:
+    """The commit of main that `check` last stored a Gradle cache for, and when. A run that failed stores one
+    too, with whatever it had built by then, so only what a passing `check` wrote counts."""
     query = f"ref=refs/heads/main&key={CACHE}&sort=created_at&direction=desc&per_page=100"
-    for cache in api(f"repos/{repository}/actions/caches?{query}")["actions_caches"]:
-        if CACHE_OF_CHECK.fullmatch(cache["key"]):
-            # GitHub gives more digits for the second than some versions of Python read.
-            return datetime.fromisoformat(cache["created_at"][:19] + "+00:00")
-    raise Unclear("main has no Gradle cache that is named as expected, so this run writes one.", is_broken=True)
+    caches = api(f"repos/{repository}/actions/caches?{query}")["actions_caches"]
+    found = [(match[1], cache["created_at"][:19]) for cache in caches if (match := CACHE_OF_CHECK.fullmatch(cache["key"]))]
+    if not found:
+        raise Unclear("main has no Gradle cache that is named as expected, so this run writes one.", is_broken=True)
+    for commit, created in found[:MOST_CACHES]:
+        runs = api(f"repos/{repository}/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha={commit}&per_page=100")
+        for run in runs["workflow_runs"]:
+            for job in commit_runs.read_jobs(repository, run["id"], api):
+                is_check = job.get("name") == "check" and commit_runs.has_passed(job)
+                if is_check and job["started_at"][:19] <= created <= job["completed_at"][:19]:
+                    return commit, datetime.fromisoformat(created + "+00:00")
+    return None
+
+
+def why_renew_the_cache(sha: str, repository: str, api: Callable, now: datetime) -> str | None:
+    newest = newest_cache(repository, api)
+    if not newest:
+        return "none of main's last runs that wrote a cache has passed"
+    commit, created = newest
+    if now - created > OLDEST_CACHE:
+        return f"the cache is {int((now - created).total_seconds() // 3600)} hours old"
+    # Since the cache, and not only in this commit: the run of the one that changed them may have been cancelled.
+    files = api(f"repos/{repository}/compare/{commit}...{sha}")["files"]
+    if len(files) >= MOST_FILES:
+        return "much has changed since the last one"
+    paths = {path for file in files for path in (file["filename"], file.get("previous_filename")) if path}
+    built = sorted(path for path in paths if BUILD_FILES.fullmatch(path))
+    return f"{built[0]} has changed since the last one" if built else None
 
 
 def earlier_pass(environment: dict, event: dict, directory: Path, api: Callable, now: datetime) -> dict:

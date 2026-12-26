@@ -59,7 +59,9 @@ class Case(unittest.TestCase):
         self.merge = self.merged(self.base, self.head)
         self.runs, self.jobs, self.pulls, self.asked = {}, {}, [], []
         self.tip = self.base
-        self.caches = [("gradle-home-v2|Linux-X64|check[abc]-def", 3)]
+        # The commits that main's runs stored a cache for, how many hours ago, and how their `check` ended.
+        self.caches = [(self.base, 3, "success")]
+        self.cache_key = "gradle-home-v2|Linux-X64|check[abc]-%s"
         self.add_run(10, [check(self.merge)])
 
     def git(self, *args):
@@ -120,6 +122,10 @@ class Case(unittest.TestCase):
             return {"total_count": len(self.runs), "workflow_runs": copy.deepcopy(list(self.runs.values()))}
         if endpoint.startswith("actions/runs/"):
             self.assertIn("filter=all", endpoint)
+            if (id := int(endpoint.split("/")[2])) >= 5000:
+                _, hours, conclusion = self.caches[id - 5000]
+                times = {"started_at": self.stamp(hours + 0.1), "completed_at": self.stamp(hours - 0.01)}
+                return [{"jobs": [{**check(self.base, conclusion), **times}]}]
             return [{"jobs": copy.deepcopy(self.jobs[int(endpoint.split("/")[2])])}]
         if endpoint.startswith("git/commits/"):
             tree, *parents = self.git("show", "-s", "--format=%T %P", endpoint.split("/")[2]).split()
@@ -127,9 +133,20 @@ class Case(unittest.TestCase):
         if endpoint == f"commits/{self.git('rev-parse', 'HEAD')}/pulls":
             return copy.deepcopy(self.pulls)
         if endpoint.startswith("actions/caches?ref=refs/heads/main&key=gradle-home&sort=created_at&direction=desc"):
-            stamp = lambda hours: (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S.123456Z")  # noqa: E731
-            return {"actions_caches": [{"key": key, "created_at": stamp(hours)} for key, hours in self.caches]}
+            return {"actions_caches": [
+                {"key": self.cache_key.replace("%s", sha), "created_at": self.stamp(hours, ".123456Z")} for sha, hours, _ in self.caches
+            ]}
+        if endpoint.startswith("actions/workflows/ci.yml/runs?event=push&branch=main&head_sha="):
+            sha = endpoint.split("head_sha=")[1].split("&")[0]
+            return {"workflow_runs": [{"id": 5000 + i} for i, cache in enumerate(self.caches) if cache[0] == sha]}
+        if endpoint.startswith("compare/"):
+            changed = self.git("diff", "--name-only", "--no-renames", *endpoint.removeprefix("compare/").split("...")).splitlines()
+            return {"files": [{"filename": path} for path in changed]}
         raise AssertionError(endpoint)
+
+    @staticmethod
+    def stamp(hours, end="Z"):
+        return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S") + end
 
     def decide(self, api=None, **environment):
         """The number of the run this one goes by, or why there is none."""
@@ -179,6 +196,7 @@ class SharedCases:
             ([waiting], None, {"status": "in_progress"}, "has not ended"),
             ([check(self.merge)], None, {"status": "in_progress"}, "has not ended"),
             ([], None, {"status": "queued"}, "has not ended"),
+            ([skipped()], None, {"status": "queued", "run_attempt": 2}, "being run again"),
             ([check(self.merge)], "success", {"run_attempt": 2}, "was run again"),
             ([check(self.merge, "failure"), check(self.merge, attempt=2)], "success", {"run_attempt": 2}, "was run again"),
             ([check(self.merge)], "success", {"head_repository": {"full_name": "x/r"}}, "from a fork"),
@@ -195,6 +213,8 @@ class SharedCases:
         # One for another label, and an approval that went by run 10.
         self.add_run(11, [{**skipped(), "name": "gate-name"}, skipped()], "skipped")
         self.add_run(12, [{**step("validation"), "steps": [step("Require the checks of run 10")]}, skipped()])
+        # One for another label that started together with this one.
+        self.add_run(13, [skipped()], None, status="in_progress")
         self.assertEqual(self.decide(), 10)
 
     def test_too_many_runs_run_everything(self):
@@ -336,15 +356,52 @@ class MainTest(SharedCases, Case):
             self.assertRuns("from a fork")
 
     def test_an_old_cache_is_renewed(self):
-        self.caches = [("gradle-home-v2|Linux-X64|check[abc]-def", 13), ("gradle-home-v2|Linux-X64|check[abc]-abc", 30)]
+        self.caches = [(self.base, 13, "success"), (self.head, 30, "success")]
         self.assertRuns("cache is 13 hours old")
-        self.caches[0] = ("gradle-home-v2|Linux-X64|check[abc]-def", 11)
+        self.caches[0] = (self.base, 11, "success")
         self.assertEqual(self.decide(), 10)
 
+    def test_only_a_passing_check_renews_the_cache(self):
+        self.caches = [(self.head, 1, "failure"), (self.base, 13, "success")]
+        self.assertRuns("cache is 13 hours old")
+        self.caches = [(self.head, 1, "failure"), (self.base, 11, "success")]
+        self.assertEqual(self.decide(), 10)
+        self.caches = [(self.base, 1, "failure")]
+        self.assertRuns("none of main's last runs")
+        # One that passed when it was run again wrote no new cache, as there was one for its commit.
+        self.caches = [(self.base, 2, "failure"), (self.base, 1, "success")]
+        self.cache_key, created = "gradle-home-v2|Linux-X64|check[abc]-%s", self.stamp(2)
+        api = lambda *args: (  # noqa: E731
+            {"actions_caches": [{"key": self.cache_key.replace("%s", self.base), "created_at": created}]}
+            if "caches?" in args[-1] else self.api(*args)
+        )
+        self.assertRegex(str(self.decide(api)), "none of main's last runs")
+
     def test_a_cache_that_is_gone_or_renamed_is_loud(self):
-        for caches in ([], [("gradle-home-v2|Linux-X64|shard[abc]-def", 1)], [("gradle-home-v3-check-def", 1)]):
-            self.caches = caches
+        for key in ("gradle-home-v2|Linux-X64|shard[abc]-%s", "gradle-home-v3-check-%s", "gradle-home-v2|Linux-X64|check[abc]-1"):
+            self.cache_key = key
             self.assertRuns("no Gradle cache", is_broken=True)
+        self.caches = []
+        self.assertRuns("no Gradle cache", is_broken=True)
+
+    def test_new_versions_whose_own_run_wrote_no_cache_still_reach_it(self):
+        self.git("reset", "-q", "--hard", self.base)
+        versions = self.on_main("gradle/libs.versions.toml")
+        self.git("checkout", "-q", "--detach", self.head)
+        self.runs = {}
+        self.add_run(10, [check(self.merged(versions, self.head))])
+        self.squash()
+        self.assertRuns("gradle/libs.versions.toml has changed since the last one")
+        self.caches.insert(0, (versions, 1, "success"))
+        self.assertEqual(self.decide(), 10)
+
+    def test_a_comparison_that_github_cuts_short_renews_the_cache(self):
+        many = {"files": [{"filename": f"docs/{number}.md"} for number in range(300)]}
+        self.assertRegex(str(self.decide(lambda *args: many if "/compare/" in args[-1] else self.api(*args))), "much has changed")
+
+    def test_a_build_file_that_was_moved_away_counts(self):
+        moved = {"files": [{"filename": "docs/old.txt", "previous_filename": "app/build.gradle.kts"}]}
+        self.assertRegex(str(self.decide(lambda *args: moved if "/compare/" in args[-1] else self.api(*args))), "app/build.gradle.kts")
 
     def test_other_events_and_branches_run_everything(self):
         for name, ref in (
@@ -362,7 +419,7 @@ class BuildFilesTest(Case):
 
     def test_new_versions_reach_the_cache_at_once(self):
         self.squash()
-        self.assertRuns("gradle/libs.versions.toml has changed, so this run renews")
+        self.assertRuns("gradle/libs.versions.toml has changed since the last one, so this run renews")
 
     def test_which_files_those_are(self):
         for path in ("app/build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradle/wrapper/gradle-wrapper.properties", "gradlew"):
