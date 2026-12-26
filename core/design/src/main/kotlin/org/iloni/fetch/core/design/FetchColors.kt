@@ -152,6 +152,11 @@ data class FetchColors(
      * which leaves an accent on it its contrast; on pure black, which cannot go darker, a little lighter.
      */
     val glassField: Color,
+    /**
+     * The one ground under a whole group of rows on thick glass, which leaves the glass to be seen through it. Thinner than
+     * [glassField], as muted, accent and red text stands on it, and for the same reason darker than the glass but on pure black.
+     */
+    val glassGroup: Color,
     /** The soft drop shadow that lifts glass off the page. */
     val glassShadow: Color,
     /** Dims the page under a window that floats over it, which stays recognizable. */
@@ -189,6 +194,7 @@ val LightFetchColors =
         glassBorder = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassHighlight = Color.White.copy(alpha = 0.9f),
         glassField = FetchPalette.InkLight.copy(alpha = 0.08f),
+        glassGroup = FetchPalette.InkLight.copy(alpha = 0.025f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
         scrim = FetchPalette.ShadowLight.copy(alpha = 0.42f),
         privateSurface = FetchPalette.IrisPaperLight,
@@ -229,6 +235,7 @@ val DarkFetchColors =
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.10f),
         glassHighlight = Color.White.copy(alpha = 0.08f),
         glassField = Color.Black.copy(alpha = 0.30f),
+        glassGroup = Color.Black.copy(alpha = 0.14f),
         glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),
         scrim = FetchPalette.ShadowDark.copy(alpha = 0.6f),
         privateSurface = FetchPalette.IrisGraphiteDark,
@@ -266,6 +273,7 @@ val BlackFetchColors =
         glassBorder = FetchPalette.InkDark.copy(alpha = 0.14f),
         glassHighlight = Color.White.copy(alpha = 0.10f),
         glassField = FetchPalette.InkDark.copy(alpha = 0.09f),
+        glassGroup = FetchPalette.InkDark.copy(alpha = 0.04f),
         privateSurface = FetchPalette.IrisBlack,
     )
 

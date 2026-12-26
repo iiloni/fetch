@@ -224,6 +224,71 @@ class DevConsoleTest {
         )
     }
 
+    @Test
+    fun theWindowShowsWhatThePageLogsAndRunsWhatIsTyped() {
+        fetch.open(strictPage("console.error('it broke'); window.greet = name => 'hi ' + name"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        // Nothing from before it was opened.
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        fetch.awaitShown(fetch.labelled("it broke"))
+        fetch.tap(fetch.described(R.string.devconsole_input))
+        fetch.type(fetch.described(R.string.devconsole_input), "greet('ada')")
+        fetch.tap(fetch.described(R.string.devconsole_run))
+        fetch.awaitShown(fetch.labelled("hi ada"))
+        fetch.tap(fetch.described(R.string.devconsole_more))
+        fetch.tap(fetch.labelled(R.string.library_park))
+        val title = fetch.plural(R.plurals.devconsole_title_errors, 1)
+        fetch.awaitShown(fetch.described(R.string.library_parked, title))
+        assertEquals("Strict", fetch.page.title)
+    }
+
+    @Test
+    fun theNetworkTabShowsWhatThePageAsksForAndWhatCameBack() {
+        text("/api", "{\"name\":\"ada\"}".toByteArray(), "application/json")
+        fetch.open(strictPage("fetch('/api')"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tap(fetch.labelled(R.string.devconsole_tab_network))
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        // The page's own request is there too, though it began before the page did.
+        fetch.awaitShown(fetch.labelled("GET /"))
+        fetch.tap(fetch.labelled("GET /api"))
+        fetch.tap(fetch.labelled(R.string.devconsole_section_response))
+        fetch.awaitShown(fetch.labelled("  \"name\": \"ada\""))
+        assertEquals("Strict", fetch.page.title)
+    }
+
+    /** Touches there are the system's while its bar is up, which only Android itself can show. */
+    @Test
+    fun parkedItsHandleHasTheStatusBarsPlaceAndNothingMoves() {
+        fetch.open(strictPage("onresize = () => { document.title = 'Moved' }"))
+        turn(on = true)
+        val handle = fetch.described(R.string.library_parked, fetch.string(R.string.devconsole_title))
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        val back =
+            mapOf(
+                "a tap" to { fetch.tapPage(0.5f, IN_STATUS_BAR) },
+                "a pull" to { fetch.dragPage(IN_STATUS_BAR, 0.5f) },
+            )
+        for ((what, act) in back) {
+            fetch.await("the status bar has its touches") { !fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
+            fetch.tap(fetch.described(R.string.devconsole_more))
+            fetch.tap(fetch.labelled(R.string.library_park))
+            fetch.awaitShown(handle)
+            fetch.await("the status bar is out of the way") { fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
+            act()
+            fetch.await("$what brings the console back") {
+                fetch.shows(fetch.described(R.string.devconsole_input))
+            }
+        }
+        fetch.await("the status bar is back") { !fetch.hasTouchesAt(0.5f, IN_STATUS_BAR) }
+        assertEquals("Strict", fetch.page.title)
+    }
+
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {
@@ -476,6 +541,8 @@ class DevConsoleTest {
     }
 
     private companion object {
+        /** A share of the screen's height, well within its status bar. */
+        const val IN_STATUS_BAR = 0.01f
         const val RATE = 8_000
         const val LONG = 1_000_000
         const val IDLE_MS = 45_000L

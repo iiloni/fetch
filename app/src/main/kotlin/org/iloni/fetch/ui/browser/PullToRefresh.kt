@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +60,7 @@ import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.steadyDrawing
 
 /** What letting go of a pull does. */
 enum class PullRelease {
@@ -318,7 +318,7 @@ fun PullRefreshIndicator(
     Row(
         modifier =
             modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .windowInsetsPadding(WindowInsets.steadyDrawing.only(WindowInsetsSides.Top))
                 .graphicsLayer { translationY = travel - size.height }
                 .alpha(visibility)
                 .heightIn(min = INDICATOR_SIZE)

@@ -24,8 +24,9 @@ dock) and 0003 (sheets at the side).
 
 - The host gives the sheets a `side` there: the URL pill's or, with two rows, the menu button's (`sideWindowSide`). They are a
   phone-wide window (`sideWindowSize`, both in `ui/window/SideWindow.kt`) between the status bar and the bar. A fold only changes the layout.
-- `EdgePark` (`ui/window`) parks the window when it is pushed out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`).
-  Only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`).
+- `EdgePark` (`ui/window`, shared with the [dev console](devconsole.md)) parks the window when it is pushed out over that side, from anywhere but a row (`keepsSidewaysDrags`, in `libraryTile`).
+  Only its `ParkHandle` is left at the edge to pull it back by, and `BrowserScreen` counts it as closed (`sheetOpen`). The
+  handle is away while the dev console is open at the same side.
 
 ## Bookmarks
 

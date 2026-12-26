@@ -1,0 +1,257 @@
+package org.iloni.fetch.ui.devconsole
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
+import org.iloni.fetch.R
+import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.ui.browser.MenuItem
+import org.iloni.fetch.ui.copyText
+import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.window.keepsSidewaysDrags
+
+/** What the [page] logs, and a line to run code in it. In a window too low for more, the filters give their room to the list. */
+@Composable
+internal fun ConsoleTab(
+    state: DevConsoleState,
+    page: DevConsolePage,
+    modifier: Modifier = Modifier,
+) {
+    val log = state.console
+    BoxWithConstraints(modifier) {
+        val isFiltered = log.isSearching || log.filter != ConsoleFilter.All
+        val hasFilters = isFiltered || maxHeight >= ROOM_FOR_FILTERS
+        Column(Modifier.fillMaxSize()) {
+            if (hasFilters) ConsoleFilters(log)
+            DevConsoleItems(
+                state = state,
+                filter = log.filter,
+                shown = log.shown(),
+                modifier = Modifier.weight(1f),
+                empty = { DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY) },
+            ) { filter, shown -> ConsoleList(state, filter, shown, page) }
+            ConsoleInput(
+                log = log,
+                canRun = page.host != null && state.status == DevConsoleStatus.Attached,
+                onRun = state::run,
+            )
+        }
+    }
+}
+
+/** What the Console adds to the window's menu. */
+@Composable
+internal fun consoleMenuItems(
+    log: ConsoleLog,
+    page: DevConsolePage,
+): List<MenuItem> {
+    val context = LocalContext.current
+    val haptics = FetchTheme.haptics
+    val hasText = log.items.isNotEmpty()
+    return listOf(
+        MenuItem(stringResource(R.string.devconsole_clear), FetchIcons.Delete, log::clear, enabled = hasText),
+        MenuItem(
+            label = stringResource(R.string.devconsole_copy_all),
+            icon = FetchIcons.Copy,
+            onClick = {
+                haptics.confirm()
+                copyConsoleText(context, log.copied(), page.isPrivate)
+            },
+            enabled = hasText,
+        ),
+    )
+}
+
+internal fun copyConsoleText(
+    context: Context,
+    text: String,
+    isPrivate: Boolean,
+) = copyText(context, text, R.string.devconsole_clip_label, R.string.devconsole_copied, isPrivate)
+
+@Composable
+private fun ConsoleFilters(log: ConsoleLog) {
+    DevConsoleFilterRow(log, hint = R.string.devconsole_search) {
+        for (filter in ConsoleFilter.entries) {
+            val (name, count) =
+                when (filter) {
+                    ConsoleFilter.All -> R.string.devconsole_filter_all to 0
+                    ConsoleFilter.Errors -> R.string.devconsole_filter_errors to log.errors
+                    ConsoleFilter.Warnings -> R.string.devconsole_filter_warnings to log.warnings
+                    ConsoleFilter.Logs -> R.string.devconsole_filter_logs to 0
+                }
+            DevConsoleChip(stringResource(name), log.filter == filter, { log.filter = filter }, count = count)
+        }
+    }
+}
+
+/** Where code is typed. Up and down have what was run before. */
+@Composable
+private fun ConsoleInput(
+    log: ConsoleLog,
+    canRun: Boolean,
+    onRun: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    val spacing = FetchTheme.spacing
+    val style = FetchTheme.typography.code.copy(textDirection = TextDirection.Ltr)
+    val hint = stringResource(R.string.devconsole_input)
+    val code = log.draft.text.trim()
+    val runs = canRun && code.isNotEmpty()
+    val run = { if (runs) onRun(code) }
+    Row(
+        modifier.fillMaxWidth().padding(start = spacing.lg, end = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = log.draft,
+            onValueChange = { log.draft = it },
+            singleLine = true,
+            textStyle = style.copy(color = colors.content),
+            cursorBrush = SolidColor(colors.accent),
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Go,
+                ),
+            keyboardActions = KeyboardActions(onGo = { run() }),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .keepsSidewaysDrags()
+                    .onPreviewKeyEvent { event ->
+                        val older = event.key == Key.DirectionUp
+                        val isHistory = older || event.key == Key.DirectionDown
+                        if (isHistory && event.type == KeyEventType.KeyDown) log.recall(older)
+                        isHistory
+                    }.semantics { contentDescription = hint }
+                    .testTag(DEV_CONSOLE_INPUT_TAG),
+            decorationBox = { field ->
+                Row(
+                    Modifier.heightIn(min = spacing.touchTarget),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    Text(PROMPT, style = style, color = colors.accent)
+                    Box(Modifier.weight(1f)) {
+                        if (log.draft.text.isEmpty()) {
+                            Text(
+                                hint,
+                                style = style,
+                                color = colors.contentMuted,
+                                maxLines = 1,
+                            )
+                        }
+                        field()
+                    }
+                }
+            },
+        )
+        if (log.canRecallOlder || log.canRecallNewer) {
+            HistoryButton(
+                FetchIcons.ChevronUp,
+                R.string.devconsole_older,
+                log.canRecallOlder,
+            ) { log.recall(older = true) }
+            HistoryButton(
+                FetchIcons.ChevronDown,
+                R.string.devconsole_newer,
+                log.canRecallNewer,
+            ) { log.recall(older = false) }
+        }
+        ConsoleIconButton(
+            FetchIcons.Play,
+            stringResource(R.string.devconsole_run),
+            enabled = runs,
+            tint = colors.accent,
+            onClick = run,
+            modifier = Modifier.testTag(DEV_CONSOLE_RUN_TAG),
+        )
+    }
+}
+
+@Composable
+private fun HistoryButton(
+    icon: ImageVector,
+    label: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) = ConsoleIconButton(icon, stringResource(label), enabled, FetchTheme.colors.content, onClick)
+
+@Composable
+private fun ConsoleIconButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .size(FetchTheme.spacing.touchTarget)
+            .clip(FetchTheme.shapes.control)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) tint else FetchTheme.colors.contentMuted.copy(alpha = DISABLED_ALPHA),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+internal const val PROMPT = ">"
+private const val DISABLED_ALPHA = 0.5f
+
+private val EMPTY =
+    EmptyTexts(
+        noPage = R.string.devconsole_no_page_detail,
+        ended = R.string.devconsole_ended_detail,
+        noMatch = R.string.devconsole_no_match_detail,
+        title = R.string.devconsole_empty,
+        detail = R.string.devconsole_empty_detail,
+    )
+
+const val DEV_CONSOLE_INPUT_TAG = "dev_console_input"
+const val DEV_CONSOLE_RUN_TAG = "dev_console_run"

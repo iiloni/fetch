@@ -113,7 +113,11 @@ internal fun SettingsPageBody(
         }
 
         SettingsPage.About -> {
-            AboutPage(state.about, actions)
+            AboutPage(state, actions, onOpenDeveloper = { onOpenPage(SettingsPage.Developer) })
+        }
+
+        SettingsPage.Developer -> {
+            DeveloperPage(state.settings, actions)
         }
     }
 }
@@ -449,9 +453,11 @@ private fun BrowsingDataPage(
 
 @Composable
 private fun AboutPage(
-    about: AboutInfo,
+    state: SettingsPageState,
     actions: SettingsActions,
+    onOpenDeveloper: () -> Unit,
 ) {
+    val about = state.about
     SettingsGroup {
         Column(
             modifier =
@@ -496,6 +502,39 @@ private fun AboutPage(
             value = SOURCE_URL.substringAfter("://"),
             onClick = { actions.onOpenLink(SOURCE_URL) },
             modifier = Modifier.testTag(SETTINGS_SOURCE_TAG),
+        )
+    }
+    SettingsGroup(footer = stringResource(R.string.settings_developer_mode_footer)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_developer_mode),
+            checked = state.settings.developerMode,
+            onCheckedChange = actions.onDeveloperMode,
+            modifier = Modifier.testTag(SETTINGS_DEVELOPER_MODE_TAG),
+        )
+        if (state.settings.developerMode) {
+            SettingsDivider()
+            SettingsPageRow(
+                title = stringResource(R.string.settings_page_developer),
+                onClick = onOpenDeveloper,
+                modifier = Modifier.testTag(SETTINGS_DEVELOPER_TAG),
+            )
+        }
+    }
+}
+
+/** A switch for each of the tools for developers. With developer mode off none of them can be used, whatever is here. */
+@Composable
+private fun DeveloperPage(
+    settings: BrowserSettings,
+    actions: SettingsActions,
+) {
+    SettingsGroup {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_dev_console),
+            checked = settings.devConsoleEnabled,
+            onCheckedChange = actions.onDevConsole,
+            modifier = Modifier.testTag(SETTINGS_DEV_CONSOLE_TAG),
+            detail = stringResource(R.string.settings_dev_console_detail),
         )
     }
 }

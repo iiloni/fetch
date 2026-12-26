@@ -166,6 +166,22 @@ object FetchIcons {
         }
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        icon("ChevronLeft") {
+            moveTo(15f, 6f)
+            lineTo(9f, 12f)
+            lineTo(15f, 18f)
+        }
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        icon("ChevronRight") {
+            moveTo(9f, 6f)
+            lineTo(15f, 12f)
+            lineTo(9f, 18f)
+        }
+    }
+
     /** Bookmark this page; [StarFilled] once it is. */
     val Star: ImageVector by lazy { icon("Star") { star() } }
 
@@ -303,6 +319,17 @@ object FetchIcons {
             lineTo(4f, 4f)
             lineTo(15.5f, 4f)
             lineTo(15.5f, 5f)
+        }
+    }
+
+    /** A prompt and its cursor: the dev console. */
+    val Terminal: ImageVector by lazy {
+        icon("Terminal") {
+            moveTo(4.5f, 6.5f)
+            lineTo(10f, 12f)
+            lineTo(4.5f, 17.5f)
+            moveTo(12.5f, 17.5f)
+            lineTo(19.5f, 17.5f)
         }
     }
 
