@@ -24,7 +24,7 @@ so the companion repos can still take the other slots. It says that it is waitin
 build slot and lists the runs that hold them, which may themselves still be waiting for a
 host slot.
 
-A run also waits until there is memory for its build (`scripts/build-memory.py`): 11 GB, the 7 GB a
+A run also waits until there is memory for its build (`scripts/build-memory.py`): 9 GB, the 7 GB a
 build can come to and a margin, or half of the memory on a smaller machine. Counted towards that is
 what is available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them:
 ones started with this checkout's settings that no other project uses. So that no two runs count on the
@@ -48,7 +48,7 @@ The wait for a build:
   It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
-- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 11 GB, and 0 turns the check off, also for emulators. Without
+- **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 GB, and 0 turns the check off, also for emulators. Without
   `/proc/meminfo` or `python3` there is no check.
 
 Runs of checkouts from before this check take the same locks and are counted by their slots.

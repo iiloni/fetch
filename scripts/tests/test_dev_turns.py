@@ -309,16 +309,16 @@ class TurnsTest(unittest.TestCase):
     def test_a_run_waits_for_memory_without_holding_up_the_companions(self):
         self.machine.set_available(7.8)
         run = self.start("first")
-        self.says(run, "Waiting for memory, for at most 60 minutes. This test would have 7.8 of 11.0 GB:")
+        self.says(run, "Waiting for memory, for at most 60 minutes. This test would have 7.8 of 9.0 GB:")
         self.building(*(self.companion(f"companion-{i}") for i in range(4)))
         self.assertFalse(run.started)
 
-        self.machine.set_available(11.1)
+        self.machine.set_available(9.1)
         self.says(run, SHARED_WAIT)
-        self.assertIn("There is enough memory now (11.1 of 11.0 GB).", run.output)
+        self.assertIn("There is enough memory now (9.1 of 9.0 GB).", run.output)
 
     def test_two_runs_do_not_count_on_the_same_memory(self):
-        self.machine.set_available(16)
+        self.machine.set_available(15)
         runs = [self.start("first"), self.start("second")]
         self.wait_until(lambda: any(run.started for run in runs), "one builds")
         first, second = sorted(runs, key=lambda run: not run.started)
@@ -333,7 +333,7 @@ class TurnsTest(unittest.TestCase):
         self.assert_all_free()
 
     def test_a_run_from_before_the_memory_check_is_counted_too(self):
-        self.machine.set_available(16)
+        self.machine.set_available(15)
         old = self.companion("old")
         self.building(old)
         (old.repo / "settings.gradle.kts").write_text(FETCH_SETTINGS)
@@ -348,7 +348,7 @@ class TurnsTest(unittest.TestCase):
         run = self.start("first")
         self.says(run, SHARED_WAIT)
 
-        self.machine.set_available(9)
+        self.machine.set_available(8)
         companions[0].finish()
         self.says(run, "The memory went to something else meanwhile; giving the slot back.")
         self.says(run, "Waiting for memory")

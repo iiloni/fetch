@@ -26,7 +26,7 @@ memory = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = memory
 spec.loader.exec_module(memory)
 
-NEED = 11 * 1024
+NEED = memory.NEED_MB
 
 
 @unittest.skipUnless(sys.platform == "linux", "only Linux has /proc")
@@ -270,7 +270,7 @@ class BuildMemoryTest(unittest.TestCase):
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             return memory.wait_for_emulator(slot), output.getvalue()
 
-    def test_an_emulator_waits_for_less_than_a_build(self):
+    def test_an_emulator_waits_for_memory_of_its_own(self):
         self.machine.set_available(9)
         slot = self.slot()
         note = self.turn / "slot-emulator.lock"
@@ -319,13 +319,21 @@ class BuildMemoryTest(unittest.TestCase):
             with self.subTest(chosen), mock.patch.dict(os.environ, FETCH_BUILD_MEMORY_MB=chosen):
                 self.assertEqual(self.run_main("check", "check")[0], status)
 
+    def test_waiting_for_more_sets_no_more_aside_for_others(self):
+        self.machine.set_available(20)
+        self.take_slot(1, f"check in {self.other} since 00:10")
+        for need, have in ((memory.NEED_MB, 13), (2 * memory.NEED_MB, 13), (memory.NEED_MB // 2, 16.5)):
+            with self.subTest(need):
+                counted = memory.count(memory.Machine(), memory.Settings([]), need).have
+                self.assertEqual(round(counted / 1024, 1), have)
+
     def test_waiting_reminds_and_gives_up(self):
         with mock.patch.object(memory, "REMIND", 0):
             status, output = self.run_main("wait", str(memory.LIMIT - 1), "check")
         self.assertEqual(status, 1)
-        self.assertIn("This check would have 8.0 of 11.0 GB:\n  8.0 GB is available", output)
+        self.assertIn("This check would have 8.0 of 9.0 GB:\n  8.0 GB is available", output)
         self.assertIn("Still waiting for memory after 60 minutes", output)
-        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 11.0 GB):", output)
+        self.assertIn("Gave up after 60 minutes without enough memory for check (8.0 of 9.0 GB):", output)
 
     # --- Stopping daemons ---
 

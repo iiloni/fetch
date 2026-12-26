@@ -44,7 +44,7 @@ GRADLE_HOME = Path(os.environ.get("GRADLE_USER_HOME") or Path.home() / ".gradle"
 
 # What a build needs with nothing to take over, and how much of that it may come to hold. The rest is
 # a margin for everything else on the machine.
-NEED_MB = 11 * 1024
+NEED_MB = 9 * 1024
 RUN_MB = 7 * 1024
 # The same for an emulator, which grows for as long as its run tests.
 EMULATOR_NEED_MB = 9 * 1024
@@ -388,7 +388,8 @@ def needed() -> int:
 
 def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = False) -> Count:
     """What there is for a build that needs [need], or for an emulator where builds need that."""
-    run = need * RUN_MB // NEED_MB
+    # Less on a smaller machine, but waiting for more makes no build grow further.
+    run = min(RUN_MB, need * RUN_MB // NEED_MB)
     have = machine.available
     lines = [f"  {gb(have)} GB is available"]
     # One Kotlin daemon to a build, those that build first.

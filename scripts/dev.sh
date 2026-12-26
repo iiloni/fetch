@@ -768,7 +768,7 @@ never queues; it waits only for a build in progress in this checkout. e2e gives 
 it has built, and only then waits its turn for the emulator and for any other one to stop. It
 tests what it built, whatever happens in the checkout meanwhile. On GitHub (GITHUB_ACTIONS), where
 nobody queues, its emulator is installed and boots while the app builds.
-Before they join the queue they wait, for up to an hour, until there is memory for a build: 11 GB,
+Before they join the queue they wait, for up to an hour, until there is memory for a build: 9 GB,
 or half of a smaller machine's, of which an idle Gradle daemon they can take over counts as
 available. An emulator waits for 9 GB of its own, or that half. FETCH_BUILD_MEMORY_MB sets another
 amount for builds, and 0 turns both off.
