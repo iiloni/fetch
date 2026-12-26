@@ -68,6 +68,7 @@ private fun GeckoEngineSurface(
                     isPageAtTop = { session.scroll.value.scrollY <= 0 }
                     onUserInput = session::onUserInput
                     onTouch = session::onTouch
+                    onTap = session::onTap
                     onFrame = session::onSurfaceFrame
                     onSurfaceLost = { session.onSurfaceLost(this) }
                     session.attach(this)
@@ -78,6 +79,7 @@ private fun GeckoEngineSurface(
                 view.pullListener = null
                 view.onUserInput = null
                 view.onTouch = null
+                view.onTap = null
                 view.onFrame = null
                 view.onSurfaceLost = null
                 session.detach(view)

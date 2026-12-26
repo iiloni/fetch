@@ -443,6 +443,19 @@ sealed interface EngineEvent {
     data class LongPressed(
         val hold: PageHold,
     ) : EngineEvent
+
+    /** The user tapped the page, whatever it makes of it. */
+    data object PageTapped : EngineEvent
+
+    /**
+     * This page is a window that is to come to the front: another page has sent it to an address by its name, or
+     * called `focus()` on it, which the engine allows for a few seconds after the user's touch. Or the window has called
+     * `focus()` on itself, at any time. The engine does not say which.
+     */
+    data class WindowCalled(
+        /** The page that has just sent the window on at the user's touch, or null when none has. */
+        val sentFrom: String? = null,
+    ) : EngineEvent
 }
 
 /**

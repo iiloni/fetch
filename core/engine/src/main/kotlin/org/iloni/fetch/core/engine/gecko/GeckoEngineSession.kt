@@ -219,6 +219,9 @@ internal class GeckoEngineSession(
     /** The last web address Gecko asked about and was let load, which a redirect comes from. */
     private var lastRequest: String? = null
 
+    /** The page that last sent this one on at the user's touch, and when: itself, or one that has it as a window. */
+    private var sentFrom: Pair<String?, Long>? = null
+
     private val giveUpEmptyWindow = Runnable { closeEmptyWindow() }
 
     /** Refuses what this window asks while it is out of sight. */
@@ -321,6 +324,10 @@ internal class GeckoEngineSession(
 
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
+
+    fun onTap() {
+        mutableEvents.tryEmit(EngineEvent.PageTapped)
+    }
 
     override fun loadUrl(url: String) = load(url, GeckoSession.Loader(), isLink = false)
 
@@ -899,8 +906,8 @@ internal class GeckoEngineSession(
                     isDirectNavigation = request.isDirectNavigation,
                     isRedirect = request.isRedirect,
                 )
-            android.util.Log.i("FetchProbe", "LOAD at=${state.value.url} shown=${view != null} $link")
             heldBy?.let { return it.onEmptyWindowSent(link) }
+            if (link.hasUserGesture && !link.isRedirect) sentFrom = link.triggerUri to SystemClock.elapsedRealtime()
             val signingIn = signInAfter(link)
             return when (val decision = loadDecision(link, externalApps, signingIn)) {
                 LoadDecision.Allow -> {
@@ -1047,7 +1054,9 @@ internal class GeckoEngineSession(
         }
 
         override fun onFocusRequest(session: GeckoSession) {
-            android.util.Log.i("FetchProbe", "FOCUS ${state.value.url} shown=${view != null}")
+            if (closed) return
+            val sent = sentFrom?.takeIf { (_, at) -> SystemClock.elapsedRealtime() - at < SENT_JUST_NOW_MS }
+            mutableEvents.tryEmit(EngineEvent.WindowCalled(sentFrom = sent?.first))
         }
 
         override fun onCloseRequest(session: GeckoSession) {
@@ -1275,6 +1284,9 @@ internal class GeckoEngineSession(
 
         /** How long a window may stay empty: sites ask their server where to send it, over a slow network too. */
         const val EMPTY_WINDOW_MS = 30_000L
+
+        /** The engine reports a window called by its name right after its new address, on a slow device a moment later. */
+        const val SENT_JUST_NOW_MS = 1_000L
 
         /** How long an address the user asked for shows without its load starting. */
         const val ASKED_MS = 5_000L
