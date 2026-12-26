@@ -102,7 +102,7 @@ internal class FetchGeckoView(
             if (field == value) return
             field = value
             tellKeyboardHeight()
-            if (value > 0 && hasFocus()) session?.scrollToFocusedField()
+            keepFieldInSight()
         }
 
     /** How tall the frame on screen is while it is from before the view changed its height ([keepFrameInPlace]), or 0. */
@@ -151,6 +151,8 @@ internal class FetchGeckoView(
                 if (lastFrameHeight > 0) {
                     lastFrameHeight = 0
                     texture.setTransform(null)
+                    // Asked as the view changes its height, the engine may have looked before it knew the new one.
+                    keepFieldInSight()
                 }
                 onFrame?.invoke()
             },
@@ -171,6 +173,10 @@ internal class FetchGeckoView(
     ) {
         keyboardListener = listener
         tellKeyboardHeight()
+    }
+
+    private fun keepFieldInSight() {
+        if (keyboardHeight > 0 && hasFocus()) session?.scrollToFocusedField()
     }
 
     private fun tellKeyboardHeight() {

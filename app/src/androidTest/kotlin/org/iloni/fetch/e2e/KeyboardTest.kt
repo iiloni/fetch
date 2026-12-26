@@ -48,8 +48,7 @@ class KeyboardTest {
     fun aFieldAtTheFootOfALongPageIsAboveTheKeyboard() {
         fetch.open(page("/"))
         dismissBanner()
-        val before = layout("/")
-        typeIn("/")
+        val before = typeIn("/")
         val typing = layout("/")
         assertEquals("the page keeps its layout: $typing", before.getValue("client"), typing["client"])
         assertTrue(
@@ -57,11 +56,7 @@ class KeyboardTest {
             typing.number("resizes") - before.number("resizes") <= 3,
         )
 
-        fetch.goBack()
-        fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
-        fetch.await("the page has its room back: $before") {
-            listOf("client", "inner", "visual").all { layout("/")[it] == before[it] }
-        }
+        closeKeyboard("/", before)
     }
 
     @Test
@@ -81,9 +76,7 @@ class KeyboardTest {
         val other = activeTab()
         onMain { browser.closeTab(other) }
         fetch.awaitPage(url)
-        typeIn("/")
-        fetch.goBack()
-        fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
+        closeKeyboard("/", typeIn("/"))
 
         page("/form")
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
@@ -111,9 +104,7 @@ class KeyboardTest {
             "/left" to SplitSide.Left,
             "/right" to SplitSide.Right,
         )) {
-            typeIn(path, side)
-            fetch.goBack()
-            fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
+            closeKeyboard(path, typeIn(path, side), side)
         }
     }
 
@@ -125,7 +116,7 @@ class KeyboardTest {
         fetch.previewLinks(site, LinkPreviewMode.AllLinks)
         fetch.tapPage(0.5f, 0.1f)
         fetch.awaitShown(fetch.described(R.string.peek_close))
-        typeIn("/form")
+        typeIn("/form", top = 0.3f)
         assertEquals(
             "the preview is still there",
             "/form",
@@ -142,9 +133,12 @@ class KeyboardTest {
         fetch.open(site.page("/other", "Other", "Another tab"))
         dismissBanner()
         fetch.open(page("/", widget = "resizes-content"))
-        val before = layout("/")
-        typeIn("/")
-        fetch.await("its bar stands on the keyboard") { abs((find(CYAN)?.bottom ?: 0) - keyboardTop()) <= 6 }
+        val before = typeIn("/")
+        telling("/") {
+            fetch.await("its bar stands on the keyboard", 15_000) {
+                abs((find(CYAN)?.bottom ?: 0) - keyboardTop()) <= 6
+            }
+        }
         assertTrue("it is laid out anew", layout("/").number("client") < before.number("client"))
     }
 
@@ -184,11 +178,12 @@ class KeyboardTest {
         }
     }
 
-    /** Taps the field and waits until it is in sight again, all of it. */
+    /** Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. */
     private fun typeIn(
         path: String,
         side: SplitSide? = null,
-    ) {
+        top: Float = 0.1f,
+    ): Map<String, String> {
         var field: Rect? = null
         fetch.await("the field is drawn, and at rest") {
             find(MAGENTA, side).let { at ->
@@ -199,26 +194,73 @@ class KeyboardTest {
             }
         }
         val at = checkNotNull(field)
+        val before = layout(path)
         fetch.tapPage(at.exactCenterX() / fetch.width, at.exactCenterY() / fetch.height)
-        fetch.await("the keyboard is up") { keyboardHeight() > 0 }
+        telling(path, side) { fetch.await("the keyboard is up", 15_000) { keyboardHeight() > 0 } }
         check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
-        awaitRoom(path, side)
+        awaitRoom(path, side, top)
+        return before
     }
 
     private fun awaitRoom(
         path: String,
         side: SplitSide?,
-    ) = try {
+        top: Float = 0.1f,
+    ) = telling(path, side) {
         awaitInSight(side)
+        awaitPainted(side, top)
+    }
+
+    /** Puts what the page has said of its layout into what a failure of [check] says. */
+    private fun telling(
+        path: String,
+        side: SplitSide? = null,
+        check: () -> Unit,
+    ) = try {
+        check()
     } catch (e: AssertionError) {
+        val said =
+            site
+                .requestsFor("$path-layout")
+                .map { it.body }
+                .distinct()
+                .takeLast(10)
         throw AssertionError(
-            "${e.message}\nKeyboard ${keyboardHeight()} of ${fetch.height}, field ${find(
-                MAGENTA,
-                side,
-            )}, ${site.requestsFor("$path-layout").map { it.body }.distinct().takeLast(8)}",
+            "${e.message}\nKeyboard ${keyboardHeight()} of ${fetch.height}, field ${find(MAGENTA, side)}, " +
+                "stripe ${find(GREEN, side)}\n${said.joinToString("\n")}",
             e,
         )
+    }
+
+    /** The page is drawn from the [top] of its place, as a part of the display, down to the field: nothing is left blank. */
+    private fun awaitPainted(
+        side: SplitSide?,
+        top: Float = 0.1f,
+    ) {
+        fetch.await("the page is drawn down to the field", 15_000) {
+            val stripe = find(GREEN, side)
+            val field = find(MAGENTA, side)
+            stripe != null && field != null && stripe.top <= top * fetch.height && stripe.bottom >= field.top - 8
+        }
+    }
+
+    /** Back takes the keyboard away, and the page has its room again. */
+    private fun closeKeyboard(
+        path: String,
+        before: Map<String, String>,
+        side: SplitSide? = null,
+    ) {
+        fetch.goBack()
+        fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
+        telling(path, side) {
+            fetch.await("the page has its room back: $before", 15_000) {
+                // The bar may take more or less of it than before, but nothing like a keyboard.
+                val now = layout(path)
+                now["client"] == before["client"] && now.number("visual") > before.number("visual") - 60
+            }
+            awaitPainted(side)
+        }
     }
 
     private fun awaitInSight(side: SplitSide?) {
@@ -318,7 +360,7 @@ class KeyboardTest {
             """
             <!doctype html><html lang="en"><head><meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1$interactive">
-            <style>html, body { margin: 0 } #lines { height: 2000px; overflow: hidden; white-space: pre }
+            <style>html, body { margin: 0 } #lines { height: 2000px; overflow: hidden; white-space: pre; border-left: 12px solid #0A0 }
               #field { display: block; box-sizing: border-box; width: 90%; height: ${FIELD_HEIGHT}px; margin: 0 5%; border: 0;
                 border-radius: 0; outline: 0; background: #F0F; color: #F0F; caret-color: #F0F }
               ::selection { background: #F0F }
@@ -331,7 +373,8 @@ class KeyboardTest {
             visualViewport.addEventListener('resize', () => {
               resizes++;
               // Without the keyboard it goes back to its foot, for the next time.
-              if (visualViewport.height > height + 100) setTimeout(() => { $scrolls }, 100);
+              // The bar leaves the page room too, as it hides before the keyboard is up: that is no reason to scroll.
+              if (height < 620 && visualViewport.height > 620) setTimeout(() => { $scrolls }, 100);
               height = visualViewport.height;
             });
             const say = () => fetch('$path-layout', { method: 'POST', body: [
@@ -353,8 +396,10 @@ class KeyboardTest {
         const val FIELD_HEIGHT = 48
         const val MAGENTA = 0xFFFF00FF.toInt()
         const val CYAN = 0xFF00FFFF.toInt()
+        const val GREEN = 0xFF00AA00.toInt()
 
         /** Over the top of the page as it is on screen. */
-        const val LINK = "<a style='position: fixed; inset: 0; height: 20%; background: #DDD' href='/form'>Form</a>"
+        const val LINK =
+            "<a style='position: fixed; inset: 0 0 0 12px; height: 20%; background: #DDD' href='/form'>Form</a>"
     }
 }
