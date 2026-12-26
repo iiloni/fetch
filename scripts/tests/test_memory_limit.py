@@ -362,6 +362,9 @@ class EmulatorTest(MemoryLimitTest):
             for swapped, expected in ((0, False), (2_000, True)):
                 (self.tmp / "4711/status").write_text(f"VmRSS: 4000000 kB\nVmSwap: {swapped * 1000} kB\n")
                 self.assertEqual(self.emulator.is_bloated(), expected)
+            # As it was before there were limits.
+            self.emulator.limit.group = None
+            self.assertFalse(self.emulator.is_bloated())
 
     def test_a_run_ends_with_its_emulator_and_says_why(self):
         self.assertIsNone(self.failure(True, None))

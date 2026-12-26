@@ -420,8 +420,9 @@ class Emulator:
         return self.pid is not None and started_at(self.pid) == self.started
 
     def is_bloated(self) -> bool:
-        # With what was moved to swap, which its limit leaves only little of.
-        return sum(memory_mb(f"{self.pid}/status", held) or 0 for held in ("VmRSS", "VmSwap")) > MAX_EMULATOR_MB
+        # Under a limit, with what was moved to swap, which that leaves only little of.
+        fields = ("VmRSS", "VmSwap") if self.limit.group else ("VmRSS",)
+        return sum(memory_mb(f"{self.pid}/status", held) or 0 for held in fields) > MAX_EMULATOR_MB
 
     def is_booted(self) -> bool:
         self.fail_if_ended()
