@@ -109,8 +109,8 @@ Do not watch `main`'s CI afterwards, and do not fix a failure that comes from `m
 
 ## End-to-end tests on GitHub
 
-[`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on pushes to `main` (documentation and `branding/` aside), on pull requests with
-the `run e2e` label, and by hand for any branch. It is not a required check.
+[`e2e.yml`](../.github/workflows/e2e.yml) runs them on a KVM emulator: on `main` twice a day and before a release ([below](#the-full-run-on-main)), on pull
+requests with the `run e2e` label, and by hand for any branch. It is not a required check.
 
 Targeted runs go here too, once the branch is pushed; the local emulator is for writing or debugging a test, and for recordings the
 owner asks for:
@@ -123,11 +123,41 @@ gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTes
 no test fails the run. `-f repeat=<n>` runs them n times. Name everything in one run, as a second one on the same branch cancels the first.
 
 Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
-A run by hand begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
+A run by hand or by schedule begins with the job `plan`, which gives it only as many runners as keep each from having more tests than in the full set: one for up
 to a quarter as many, repeats included, so for most classes. Each runner installs the emulator while it builds the app.
 
 All of them are offline. The test of uBlock Origin's upgrade is not, and runs only by itself, with `-f ublock_upgrade=true`
 ([rules/e2e.md](rules/e2e.md#ublock-origins-upgrade)).
+
+### The full run on `main`
+
+It is the only run that is sure to test everything, as no pull request needs one. So nobody may pass over a red one.
+
+- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 20 minutes, and longer if it has to repeat something.
+  Runs on `main` and on release tags never cancel each other.
+- **Skipped** only if the last full run that ended passed, and since then only files changed that neither the app nor these tests
+  use. [`scripts/commit-runs.py`](../scripts/commit-runs.py) lists those (`OUTSIDE_THE_APP`). A file that nobody has listed, a run that was cancelled or red, or no
+  answer from GitHub means that it runs.
+- **Repeats:** each shard runs every test that failed 10 more times by itself, on a new emulator.
+- **By hand**, for instance after a fix: `gh workflow run e2e.yml --ref main`. Without a `filter`, it counts as a full run.
+
+This prints the last result, and `--json` prints it for a script:
+
+```bash
+python3 scripts/e2e-main.py latest
+```
+
+The same text is in the run's summary, and the same JSON in its artifact `e2e-verdict`, for 90 days.
+
+| `result` | Run | What it means | What to do |
+| --- | --- | --- | --- |
+| `passed` | Green | Every test passed | Nothing |
+| `flake` | Green, with a warning | A test failed, then passed all 10 repeats | Report the flaky test |
+| `failed` | Red | A test failed again. Its error and the merges since the last run that passed are listed | File a task and fix it, starting from those merges |
+| `unclear` | Red | The run broke off, or part of it is missing | Read why. If it lists no test, `gh run rerun <run> --failed`; a test that it lists counts as `failed` |
+
+Never rerun a `failed` run to turn it green: that hides what it found. A rerun lifts nothing until it has passed. `isOverdue` in the JSON means that no scheduled run has begun for 15 hours.
+**While the last full run is red, nothing can be released** ([releases.md](releases.md#the-end-to-end-tests-before-a-release)).
 
 ## Other workflows
 
