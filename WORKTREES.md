@@ -104,6 +104,9 @@ The wait above goes by what runs usually come to. One that grows without end is 
   A build that starts with a higher limit first raises that of the daemons it may be given, and none is ever lowered.
   A daemon does one build at a time, so builds side by side have a daemon and a limit each, and
   the 12 GB have to be enough for every kind of build.
+- **Long `e2e` runs** get another emulator before that: each test adds to what the emulator holds, about 1 GB a minute.
+  Once it holds more than 6 GB, the run starts a new one between two tests, with the same APKs and setup, which takes about
+  35 seconds. Only an emulator that the checkout's own runs started is ever replaced.
 - **What is not limited:** a daemon started by a worktree from before these limits, by `./gradlew` or by an IDE, and
   every build that is given it; and emulators that `e2e` did not start. Kotlin may give a build the
   daemon that another one started, which then counts for that other one's limit. Should Linux end it for that, a build

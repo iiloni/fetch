@@ -84,6 +84,10 @@ PORTS = range(5554, 5586, 2)
 # 2 to 3 GB. One that has grown past this makes room for a new one before the next round.
 # Another round has to fit under its limit too (EMULATOR_MB and SWAP_MB in memory-limit.py).
 MAX_EMULATOR_MB = 5_000
+# One round can be long enough to reach its limit, where it has one. So there it is also replaced between
+# two tests once it has less than this left: above 6 GB, by the usual limit. Tests were seen to add up to
+# 25 MB a second, so one may take two minutes; most take 10 to 30 seconds.
+ROOM_FOR_A_TEST_MB = 3 * 1024
 
 # How many runners GitHub splits the full set over (e2e.yml).
 RUNNERS = 4
@@ -987,6 +991,8 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
             if results:
                 restart_if_bloated(emulator, build, options.keep)
         for _, test in in_round:
+            if results:
+                replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix("org.iloni.fetch.e2e.")
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
             result = run_test(emulator, test, REPORTS / folder)
@@ -1020,10 +1026,12 @@ def repeat_failed(
     for number in range(1, options.repeat_failed + 1):
         if number > 1:
             restart_if_bloated(emulator, build, options.keep)
-        for test in tests:
+        for index, test in enumerate(tests):
             if time.monotonic() > end:
                 say(f"Stopped in round {number} of {options.repeat_failed}: no time is left for more.")
                 return False
+            if number > 1 or index > 0:
+                replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix("org.iloni.fetch.e2e.")
             evidence = REPORTS / f"{label.replace('#', '.')}.again.{number}"
             result = run_test(emulator, test, evidence)
@@ -1054,6 +1062,8 @@ def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) 
             folder = REPORTS / (f"UBlockUpgradeTest.{step}" + (f".{number}" if repeat > 1 else ""))
             if not keeps_data:
                 broken = None
+                if results:
+                    replace_if_nearly_full(emulator, build, keep=False)
             if broken:
                 result = Result(test, 0, f"Not run: it goes on from {broken}, which failed.")
             else:
@@ -1074,6 +1084,19 @@ def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) 
 def restart_if_bloated(emulator: Emulator, build: Build, keep: bool):
     if emulator.is_bloated():
         say("The emulator has grown too large. Starting a new one.")
+        emulator.stop()
+        emulator.start(keep=keep)
+        bring_up(emulator, build)
+
+
+def replace_if_nearly_full(emulator: Emulator, build: Build, keep: bool):
+    """Between two tests. Each starts with a cleared Fetch anyway, and the new emulator gets the same APKs."""
+    left = emulator.limit.left_mb()
+    if left is not None and left < ROOM_FOR_A_TEST_MB:
+        say(
+            f"The emulator has grown to within {max(left, 0) / 1024:.1f} GB of its memory limit, as it does with every "
+            "test. Starting a new one for the tests that are left."
+        )
         emulator.stop()
         emulator.start(keep=keep)
         bring_up(emulator, build)

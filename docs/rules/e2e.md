@@ -72,6 +72,9 @@ it, and an offline one that names it fails at once. Run it for every update of t
   afterwards, with its tabs and settings. `dev.sh e2e` only assembles with Gradle and names its emulator in every adb command.
 - Several headless emulators alongside Gradle daemons can run the 30 GiB host out of memory: check `adb devices` first and keep at
   most one worker emulator running at a time.
-- An emulator that reaches 8 GB is ended, and its run fails and says so (`scripts/memory-limit.py`). Between rounds of `--repeat`, one above 5 GB is replaced.
+- The emulator grows by about 1 GB a minute for as long as it runs tests, and never gives that back. One that reaches 8 GB, and 1 GB of
+  swap, is ended, and its run fails and says so (`scripts/memory-limit.py`). To stay below that, `e2e.py` replaces it between two tests once it
+  holds more than 6 GB, about every 12 tests, and says so (`ROOM_FOR_A_TEST_MB`). Without a limit, as on GitHub, it is only replaced above
+  5 GB between rounds of `--repeat`.
 - Keep AVDs, recordings and other large files out of `/tmp`, which some hosts hold in RAM: use a directory under `~/.cache` and
   delete them when finished.

@@ -83,6 +83,16 @@ class ScopeTest(MemoryLimitTest):
             self.assertEqual(group.rpartition(".slice/")[0], own.rpartition(".slice/")[0])
         self.assertIsNone(limit.explain())
 
+    def test_a_running_command_can_be_asked_what_it_has_left(self):
+        limit = limits.Limit("the emulator", 64)
+        process = subprocess.Popen(limit.wrap(["sh", "-c", "echo up; exec sleep 30"]), stdout=subprocess.PIPE, text=True)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        process.stdout.readline()
+        limit.group = limits.limited_group_of(process.pid)
+        self.assertTrue(48 <= limit.left_mb() <= 64, limit.left_mb())
+
     def test_a_run_that_grows_past_its_limit_is_ended_and_says_why(self):
         limit = limits.Limit("the emulator", 64)
         result = self.run_limited(limit, [sys.executable, "-I", "-c", GROW])
@@ -296,6 +306,24 @@ class ExplanationTest(MemoryLimitTest):
                 with mock.patch.dict(os.environ, {} if chosen is None else {"FETCH_MEMORY_LIMIT_MB": chosen}):
                     self.assertEqual(len(limits.BuildLimit().daemons), 1)
                 self.assertEqual(limit.read_text().strip(), after)
+
+    def test_what_is_left_counts_swap_and_not_what_only_caches_files(self):
+        self.count(0, 0)
+        group = self.tmp / "CGROUPS" / self.GROUP.strip("/")
+        limit = limits.Limit("the emulator", 64)
+        self.assertIsNone(limit.left_mb())
+        limit.group = self.GROUP
+        self.assertIsNone(limit.left_mb())
+
+        (group / "memory.max").write_text(f"{8 * 2**30}\n")
+        (group / "memory.current").write_text(f"{7 * 2**30}\n")
+        (group / "memory.stat").write_text(f"anon 5\nfile 9\ninactive_file {2**29}\nactive_file {2**29}\n")
+        self.assertEqual(limit.left_mb(), 2 * 1024)
+        (group / "memory.swap.max").write_text(f"{2**30}\n")
+        (group / "memory.swap.current").write_text(f"{2**28}\n")
+        self.assertEqual(limit.left_mb(), 2 * 1024 + 768)
+        (group / "memory.max").write_text("max\n")
+        self.assertIsNone(limit.left_mb())
 
     def test_a_daemon_without_a_limit_is_left_out(self):
         self.daemon("/user.slice/some.scope")

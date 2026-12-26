@@ -306,6 +306,65 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.one/logcat.txt").exists())
         self.assert_nothing_is_left()
 
+    def limited(self):
+        """Has every emulator hold 4 GB of its 9 once it is up, and 1 GB more with each look before a test."""
+        with (self.repo / "scripts/memory-limit.py").open("a") as script:
+            script.write(
+                "\nstate = {}\n"
+                "def left_mb(self):\n"
+                "    state[id(self)] = state.get(id(self), 6 * 1024) - 1024\n"
+                "    state['keep'] = state.get('keep', []) + [self]\n"
+                "    return state[id(self)]\n"
+                "Limit.left_mb = left_mb\n"
+            )
+
+    REPLACED = "The emulator has grown to within 2.0 GB of its memory limit"
+
+    def test_an_emulator_near_its_limit_is_replaced_between_two_tests(self):
+        self.limited()
+        tests = [f"t{number}" for number in range(9)]
+        result = self.e2e(FAKE_TESTS=" ".join(tests))
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("9 of 9 passed.", result.stdout)
+        # Every test once and in order, with a new emulator before the fifth and the ninth.
+        told = [line for line in result.stdout.splitlines() if line.startswith(("  passed", "The emulator has grown"))]
+        self.assertEqual([number for number, line in enumerate(told) if line.startswith(self.REPLACED)], [4, 9])
+        ran = [line.split("#")[1].split()[0] for line in told if "#" in line]
+        self.assertEqual(ran, tests)
+        self.assertEqual(len(self.log("emulator.log")), 3)
+        # Each with the same APKs, set up in the same way.
+        installed = self.log("installed.log")
+        self.assertEqual((len(installed), installed[4:8], installed[8:]), (12, installed[:4], installed[:4]))
+        self.assertEqual(sum("airplane-mode enable" in line for line in self.log("adb.log")), 3)
+        self.assert_nothing_is_left()
+
+    def test_replacing_goes_with_rounds_repeats_and_keep(self):
+        self.limited()
+        self.addCleanup(self.e2e, "--stop")
+        result = self.e2e("--repeat", "3", "--keep")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("6 of 6 passed.", result.stdout)
+        self.assertEqual(result.stdout.count(self.REPLACED), 1)
+        self.assertIn("is kept for the next run", result.stdout)
+        self.assertIn("Using the emulator kept by an earlier run", self.e2e("one").stdout)
+        self.assertEqual(len(self.log("emulator.log")), 2)
+
+        (self.tmp / "two").write_text(FAILED_TEST)
+        result = self.e2e("two", "--repeat-failed", "5", FAKE_TWO=str(self.tmp / "two"), FAKE_TWO_FAILS_ONCE="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count(self.REPLACED), 1)
+        self.assertIn("passed every time, so it is flaky", result.stdout)
+        self.assert_nothing_is_left()
+
+    def test_without_a_limit_no_emulator_is_replaced_between_two_tests(self):
+        for env in ({}, {"GITHUB_ACTIONS": "true", "FETCH_MEMORY_LIMIT_MB": "8192"}):
+            with self.subTest(env):
+                (self.tmp / "emulator.log").unlink(missing_ok=True)
+                result = self.e2e(FAKE_TESTS="a b c d e f g", FAKE_RSS_MB="9000", **env)
+                self.assertIn("7 of 7 passed.", result.stdout, result.stderr)
+                self.assertEqual(len(self.log("emulator.log")), 1)
+
     def test_a_filter_picks_tests_and_must_match_one(self):
         self.assertIn("1 of 1 passed.", self.e2e("pagetest#TWO").stdout)
         result = self.e2e("nothing")

@@ -244,6 +244,24 @@ class Limit:
             return str(error)
         return "" if tried.returncode == 0 else " ".join(tried.stderr.split()) or "it gave no reason"
 
+    def left_mb(self) -> int | None:
+        """How much more the command may come to hold, swap included, or None where it has no limit."""
+        if not self.group:
+            return None
+        group = CGROUPS / self.group.strip("/")
+        try:
+            left = int((group / "memory.max").read_text()) - int((group / "memory.current").read_text())
+            # What only caches files is counted too, but Linux takes that back first.
+            cached = re.findall(r"^(?:in)?active_file (\d+)$", (group / "memory.stat").read_text(), re.MULTILINE)
+        except (OSError, ValueError):
+            return None
+        left += sum(map(int, cached))
+        try:
+            left += int((group / "memory.swap.max").read_text()) - int((group / "memory.swap.current").read_text())
+        except (OSError, ValueError):
+            pass  # Linux does not count swap here.
+        return left // 2**20
+
     def explain(self) -> str | None:
         """Says so if Linux ended something of the command, up to half a minute after it is over."""
         if not self.group and self.megabytes and shutil.which("systemctl"):
