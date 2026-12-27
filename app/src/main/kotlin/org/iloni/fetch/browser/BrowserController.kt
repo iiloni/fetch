@@ -908,7 +908,7 @@ class BrowserController(
             tabId == mutableTabs.value.activeTabId -> {
                 // A second tap before the preview has covered the page changes nothing.
                 if (links.peek.value == null) {
-                    links.open(tap.url, tabId, isPrivate, tap.bounds, session, tap.sendsReferrer)
+                    links.open(tap.url, tabId, isPrivate, tap.bounds, session, tap.sendsReferrer, tap.opensNewTab)
                 }
             }
 

@@ -43,6 +43,7 @@ import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.EnginePromptRequest
+import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -553,6 +554,43 @@ class ParkedPeekScreenTest {
             assertTrue(way, keyboardSentAway > 0)
             keyboard(0)
         }
+    }
+
+    /** Previews a link for a new tab, whose page may close itself. */
+    private fun peekAtWindow(from: FakeEngineSession): FakeEngineSession {
+        compose.runOnIdle {
+            from.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = true))
+            engine.session.finishLoading(title = "Peeked")
+        }
+        compose.waitForIdle()
+        return engine.session
+    }
+
+    @Test
+    fun aPageThatClosesItselfTakesItsPreviewAndKeyboardAlong() {
+        show()
+        val first = open("One")
+        val session = peekAtWindow(first)
+        assertTrue(exists(PEEK_WINDOW_TAG))
+        typeInPage()
+        compose.runOnIdle { session.requestClose() }
+        compose.waitForIdle()
+        assertNull(controller.peek.value)
+        assertFalse(exists(PEEK_WINDOW_TAG))
+        assertTrue(keyboardSentAway > 0)
+        assertSame(first, controller.session.value)
+    }
+
+    @Test
+    fun aParkedPageThatClosesItselfTakesItsPillAlong() {
+        show()
+        val session = peekAtWindow(open("One"))
+        tap(PEEK_PARK_TAG)
+        compose.onNodeWithTag(PARKED_PILL_TAG).assertIsDisplayed()
+        compose.runOnIdle { session.requestClose() }
+        compose.waitForIdle()
+        assertNull(controller.parkedPeek.value)
+        assertFalse(exists(PARKED_PILL_TAG))
     }
 
     @Test
