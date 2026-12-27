@@ -262,8 +262,8 @@ Until then every plain reload and new tab waits on that same connection, over HT
 keeps dropping connections can so keep a site from loading for much of the time (FET-191). Firefox does the same.
 
 So when the user reloads a page whose last load had no answer, still under way or stopped by them (`PageLoad.isUnanswered`), Fetch asks as for a hard refresh:
-`LOAD_FLAGS_BYPASS_CACHE` is the one thing in GeckoView's API that has the engine open new connections. The cost is that this one load takes nothing from the cache, and that other sites'
-connections of the same kind of tab are opened anew when next used. That is also so for a server that is only slow. A shorter timeout would have ended slow but live connections
+`LOAD_FLAGS_BYPASS_CACHE` is the one thing in GeckoView's API that has the engine open new connections. The cost is that this one load takes nothing from the cache and
+connects to its servers anew. Connections kept for other sites stay. That is also so for a server that is only slow. A shorter timeout would have ended slow but live connections
 on every site, and hearing of a changed network does not free a load that already waits.
 
 A window that a page opened empty and then sent to an address has that empty document in its history. `GeckoSession.reload` goes back to it and ends the load, every
