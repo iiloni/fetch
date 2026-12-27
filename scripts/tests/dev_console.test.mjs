@@ -415,7 +415,7 @@ test("what the user typed gets one way in, which is gone before it runs", async 
   assert.match(all[3].value.text, /^RangeError: late/);
 });
 
-// background.js and network.js
+// background.js, network.js and storage.js
 
 const EVENTS = [
   "onBeforeRequest",
@@ -427,8 +427,46 @@ const EVENTS = [
   "onErrorOccurred",
 ];
 
+/**
+ * The engine's cookies, as ext-cookies.js of GeckoView 162 goes about them: a new one replaces the one of its name, domain,
+ * path, store and partition, or only deletes it once expired. `remove`, which takes the first of a name, is not there to use.
+ */
+function cookieJar(cookies) {
+  const kindOf = ({ name, domain, path, storeId, partitionKey }) =>
+    [name, domain, path, storeId, partitionKey?.topLevelSite, partitionKey?.hasCrossSiteAncestor].join("|");
+  return {
+    kept: cookies,
+    getAll: async ({ storeId, domain, partitionKey, ...more }) => {
+      assert.deepEqual(plain({ partitionKey, more }), { partitionKey: {}, more: {} });
+      return cookies
+        .filter(cookie => cookie.storeId === storeId && `.${cookie.domain}`.endsWith(`.${domain}`))
+        .map(cookie => structuredClone(cookie));
+    },
+    set: async ({ url, domain, expirationDate, partitionKey = null, ...more }) => {
+      if (more.sameSite === "no_restriction" && !more.secure) {
+        throw new Error(`Permission denied to set cookie ${more.value}`);
+      }
+      const hostOnly = domain === undefined;
+      const cookie = plain({
+        ...more, partitionKey, hostOnly,
+        domain: hostOnly ? new URL(url).hostname : `.${domain}`,
+        session: expirationDate === undefined, expirationDate,
+      });
+      const index = cookies.findIndex(one => kindOf(one) === kindOf(cookie));
+      const isOver = expirationDate * 1000 <= Date.now();
+      cookies.splice(index < 0 ? cookies.length : index, index < 0 ? 0 : 1, ...(isOver ? [] : [cookie]));
+      return cookie;
+    },
+  };
+}
+
+const cookie = (name, value, more = {}) => ({
+  name, value, domain: "example.com", hostOnly: true, path: "/", secure: false, httpOnly: false, sameSite: "unspecified",
+  session: true, storeId: "firefox-default", partitionKey: null, ...more,
+});
+
 /** The background page, with the app at the other end of its port and `tabs`, of which the app means one. */
-async function openBackground({ tabs = [1, 2], mine = 2 } = {}) {
+async function openBackground({ tabs = [1, 2], mine = 2, cookies = [], scripting = {} } = {}) {
   const [here, there] = portPair("native", null);
   const heard = [];
   there.onMessage.addListener(message => heard.push(message));
@@ -467,11 +505,14 @@ async function openBackground({ tabs = [1, 2], mine = 2 } = {}) {
     },
     userScripts: { execute: async injection => state.execute(injection) },
     webRequest,
+    cookies: cookieJar(cookies),
+    publicSuffix: { getDomain: host => (/^[\d.]+$|^\[/.test(host) ? host : host.split(".").slice(-2).join(".")) },
   };
+  Object.assign(browser.scripting, scripting);
   const context = vm.createContext({
-    browser, crypto, setTimeout, clearTimeout, TextDecoder, URLSearchParams,
+    browser, crypto, setTimeout, clearTimeout, TextDecoder, URLSearchParams, URL,
   });
-  for (const name of ["describe.js", "network.js", "background.js"]) {
+  for (const name of ["describe.js", "network.js", "storage.js", "background.js"]) {
     vm.runInContext(read(name), context);
   }
   const app = there;
@@ -485,8 +526,12 @@ async function openBackground({ tabs = [1, 2], mine = 2 } = {}) {
       app.postMessage({ type: "attach", id });
       await settled();
     },
-    connect({ tab = mine, frameId = 0, name = "new", url = "https://example.com/", origin = "https://example.com" } = {}) {
-      const [document, port] = portPair(name, { tab: { id: tab }, frameId, url, origin, documentId: "d1" });
+    connect({
+      tab = mine, frameId = 0, name = "new", url = "https://example.com/", origin = "https://example.com", documentId = "d1",
+      isPrivate = false, storeId = isPrivate ? "firefox-private" : "firefox-default",
+    } = {}) {
+      const sender = { tab: { id: tab, incognito: isPrivate, cookieStoreId: storeId }, frameId, url, origin, documentId };
+      const [document, port] = portPair(name, sender);
       const got = [];
       document.onMessage.addListener(message => got.push(message));
       browser.runtime.onConnect.fire(port);
@@ -770,4 +815,264 @@ test("a tab is no longer looked for once the app has let go of it", async () => 
   await pause(400);
   assert.deepEqual(background.heard, [{ type: "detached", id: 1 }]);
   assert.deepEqual(background.state.scripts, []);
+});
+
+// storage.js
+
+/** Attached to a page, with `ask` as the app does and the cookies left in the engine as `name=value`. */
+async function openStorage({ cookies = [], page = {}, ...more } = {}) {
+  const background = await openBackground({ cookies, ...more });
+  await background.attach();
+  const document = background.connect(page);
+  let ask = 0;
+  return {
+    background,
+    document,
+    cookies,
+    kept: () => cookies.map(({ name, value }) => `${name}=${value}`),
+    async ask(action, area, details = {}) {
+      background.app.postMessage({ type: "storage", ask: ++ask, action, area, ...details });
+      await settled();
+      return background.of("answer").find(message => message.ask === ask)?.answer;
+    },
+    change(area, change, document = "d1") {
+      return this.ask("change", area, { document, change });
+    },
+  };
+}
+
+test("a page's own cookies are listed, and no other site's or partition's", async () => {
+  const own = { topLevelSite: "https://example.com", hasCrossSiteAncestor: false };
+  const { ask } = await openStorage({
+    page: { url: "https://www.example.com/a?b" },
+    cookies: [
+      cookie("z", "host", { domain: "www.example.com", path: "/elsewhere", httpOnly: true }),
+      cookie("a", "site", { domain: ".example.com", hostOnly: false, secure: true, session: false, expirationDate: 5e9 }),
+      cookie("p", "own", { domain: "www.example.com", secure: true, partitionKey: own }),
+      cookie("not", "the site's host alone", {}),
+      cookie("not", "a sister's", { domain: ".api.example.com", hostOnly: false }),
+      cookie("not", "in another site", { domain: "www.example.com", partitionKey: { ...own, topLevelSite: "https://b.example" } }),
+      cookie("not", "in itself within another", { domain: "www.example.com", partitionKey: { ...own, hasCrossSiteAncestor: true } }),
+      cookie("not", "by its other scheme", { domain: "www.example.com", partitionKey: { ...own, topLevelSite: "http://example.com" } }),
+      cookie("not", "the private one", { domain: "www.example.com", storeId: "firefox-private" }),
+    ],
+  });
+  const { document, host, entries, omitted } = await ask("list", "cookies");
+  assert.deepEqual([document, host, omitted], ["d1", "www.example.com", 0]);
+  assert.deepEqual(entries.map(({ name, value }) => `${name}=${value}`), ["a=site", "p=own", "z=host"]);
+  assert.deepEqual(entries[0], {
+    name: "a", value: "site", domain: "example.com", isHostOnly: false, path: "/", isSecure: true, isHttpOnly: false,
+    sameSite: "unspecified", expires: 5e12, isPartitioned: false,
+  });
+  assert.deepEqual([entries[1].isPartitioned, entries[2].isHttpOnly, entries[2].expires], [true, true, null]);
+});
+
+test("a private tab reads and writes the private cookies alone, and a regular one the regular", async () => {
+  for (const isPrivate of [true, false]) {
+    const cookies = [cookie("s", "regular"), cookie("s", "private", { storeId: "firefox-private" })];
+    const storage = await openStorage({ cookies, page: { isPrivate } });
+    const mine = isPrivate ? "private" : "regular";
+    const { entries } = await storage.ask("list", "cookies");
+    assert.deepEqual(entries.map(({ value }) => value), [mine]);
+    const edited = { ...entries[0], value: "edited" };
+    assert.deepEqual(await storage.change("cookies", { change: "put", entry: edited, replaced: entries[0] }), { outcome: "done" });
+    const added = { ...entries[0], name: "new" };
+    assert.deepEqual(await storage.change("cookies", { change: "put", entry: added, replaced: null }), { outcome: "done" });
+    const others = isPrivate ? "s=regular" : "s=private";
+    assert.equal(storage.kept().includes(others), true);
+    assert.deepEqual(await storage.change("cookies", { change: "clear" }), { outcome: "done" });
+    assert.deepEqual(storage.kept(), [others]);
+  }
+});
+
+test("a tab whose store is not known for sure is left alone", async () => {
+  for (const page of [{ isPrivate: true, storeId: "firefox-default" }, { storeId: "firefox-private" }, { storeId: "firefox-container-1" }]) {
+    const storage = await openStorage({ cookies: [cookie("s", "1"), cookie("s", "2", { storeId: "firefox-private" })], page });
+    assert.equal(await storage.ask("list", "cookies"), null);
+    assert.deepEqual(await storage.change("cookies", { change: "clear" }), { outcome: "refused" });
+    assert.equal(storage.cookies.length, 2);
+  }
+});
+
+test("an edited cookie keeps everything else it has", async () => {
+  const before = cookie("id", "old", {
+    secure: true, httpOnly: true, sameSite: "no_restriction", session: false, expirationDate: 5e9, path: "/app",
+    partitionKey: { topLevelSite: "https://example.com", hasCrossSiteAncestor: false },
+  });
+  const twin = cookie("id", "not partitioned", { path: "/app" });
+  const storage = await openStorage({ cookies: [twin, structuredClone(before)] });
+  const old = (await storage.ask("list", "cookies")).entries.find(({ isPartitioned }) => isPartitioned);
+  const answer = await storage.change("cookies", { change: "put", entry: { ...old, value: "new" }, replaced: old });
+  assert.deepEqual(answer, { outcome: "done" });
+  assert.deepEqual(storage.cookies, [twin, { ...before, value: "new" }]);
+});
+
+test("of several cookies with one name only the one that is meant is deleted or replaced", async () => {
+  const cookies = [
+    cookie("id", "deep", { path: "/app" }),
+    cookie("id", "host"),
+    cookie("id", "site", { domain: ".example.com", hostOnly: false }),
+  ];
+  const storage = await openStorage({ cookies, page: { url: "https://example.com/app/x" } });
+  const { entries } = await storage.ask("list", "cookies");
+  const host = entries.find(({ value }) => value === "host");
+  assert.deepEqual(await storage.change("cookies", { change: "delete", entry: host }), { outcome: "done" });
+  assert.deepEqual(storage.kept(), ["id=deep", "id=site"]);
+
+  const site = entries.find(({ value }) => value === "site");
+  const renamed = { ...site, name: "other" };
+  assert.deepEqual(await storage.change("cookies", { change: "put", entry: renamed, replaced: site }), { outcome: "done" });
+  assert.deepEqual(storage.kept(), ["id=deep", "other=site"]);
+});
+
+test("a cookie never takes the place of another by surprise, and what is refused leaves the old one", async () => {
+  const storage = await openStorage({ cookies: [cookie("a", "1", { secure: true }), cookie("b", "2")] });
+  const [a] = (await storage.ask("list", "cookies")).entries;
+  const put = (more, replaced = a) => storage.change("cookies", { change: "put", entry: { ...a, ...more }, replaced });
+  assert.deepEqual(await put({ name: "b" }), { outcome: "exists" });
+  assert.deepEqual(await put({ value: "new" }, null), { outcome: "exists" });
+  for (const refused of [
+    { name: "c", sameSite: "no_restriction", isSecure: false },
+    { name: "c", domain: "com", isHostOnly: false },
+    { name: "c", domain: "other.example" },
+    { name: "c", domain: "sub.example.com", isHostOnly: false },
+    { name: "c", expires: 1 },
+    { name: "c;d" },
+    { name: "c=d" },
+    { value: "1; b=3" },
+    { value: "1\r\n" },
+    { path: "/; Secure" },
+    { name: "__Host-c", isHostOnly: false },
+    { name: "__Secure-c", isSecure: false },
+    { name: "c", isPartitioned: true, isSecure: false },
+  ]) {
+    assert.deepEqual(await put(refused), { outcome: "refused" }, JSON.stringify(refused));
+  }
+  assert.deepEqual(storage.kept(), ["a=1", "b=2"]);
+});
+
+test("what is asked of a page that is gone goes nowhere", async () => {
+  let executed = 0;
+  const scripting = { executeScript: async () => [{ result: ++executed && { outcome: "done" } }] };
+  const storage = await openStorage({ cookies: [cookie("a", "1")], scripting });
+  const [entry] = (await storage.ask("list", "cookies")).entries;
+  const put = { change: "put", entry: { ...entry, value: "2" }, replaced: entry };
+  executed = 0;
+
+  // The same address, loaded again.
+  storage.document.disconnect();
+  assert.deepEqual(await storage.change("cookies", put), { outcome: "gone" }, "while there is none");
+  storage.background.connect({ documentId: "d2" });
+  assert.deepEqual(await storage.change("cookies", put), { outcome: "gone" });
+  assert.deepEqual(await storage.change("cookies", { change: "clear" }), { outcome: "gone" });
+  assert.deepEqual(await storage.change("local", { change: "clear" }), { outcome: "gone" });
+  assert.equal(await storage.ask("value", "local", { document: "d1", name: "a" }), null);
+  assert.equal(await storage.ask("change", "cookies", { change: put }), null, "one that names none is for none");
+  // Another tab, or a frame, does not make up for it.
+  storage.background.connect({ tab: 1, documentId: "d1" });
+  storage.background.connect({ frameId: 5, documentId: "d1" });
+  assert.deepEqual(await storage.change("cookies", put), { outcome: "gone" });
+  assert.deepEqual(storage.kept(), ["a=1"]);
+  assert.equal(executed, 0);
+
+  assert.deepEqual(await storage.change("cookies", put, "d2"), { outcome: "done" });
+  storage.background.app.postMessage({ type: "detach", id: 2 });
+  assert.equal(await storage.ask("list", "cookies"), null);
+});
+
+test("pages that are none of the web, or cannot store anything, are not asked", async () => {
+  const storage = await openStorage({ page: { url: "about:blank" }, cookies: [cookie("a", "1")] });
+  assert.equal(await storage.ask("list", "cookies"), null);
+});
+
+/** Gecko's Storage, whose items can be read as its properties. */
+class Storage {
+  constructor(items = {}, room = Infinity) {
+    this.items = new Map(Object.entries(items));
+    this.room = room;
+    Object.assign(this, items);
+  }
+  getItem(name) { return this.items.get(name) ?? null; }
+  key(index) { return Array.from(this.items.keys())[index] ?? null; }
+  removeItem(name) { this.items.delete(name); }
+  clear() { this.items.clear(); }
+  setItem(name, value) {
+    if (value.length > this.room) {
+      throw new Error("QuotaExceededError");
+    }
+    this.items.set(name, value);
+  }
+}
+
+/** `window` and the time as the page's document has them, for what storage.js runs there. */
+function inPage({ window, now = () => Date.now() }) {
+  const asked = [];
+  return {
+    asked,
+    executeScript: async ({ target, func, args }) => {
+      asked.push(plain(target));
+      if (!args) {
+        return [];
+      }
+      const context = vm.createContext({ window, Storage, Date: { now } });
+      return [{ result: structuredClone(vm.runInContext(`(${func})`, context)(...structuredClone(args))) }];
+    },
+  };
+}
+
+test("items are listed, read and changed in the page's own document", async () => {
+  const localStorage = new Storage({ b: "2", getItem: "a method's name", long: "x".repeat(70_000), ["k".repeat(1025)]: "" });
+  const page = inPage({ window: { localStorage, sessionStorage: new Storage({ s: "1" }) } });
+  const storage = await openStorage({ scripting: { executeScript: page.executeScript } });
+  const { document, entries, omitted } = await storage.ask("list", "local");
+  assert.deepEqual([document, omitted], ["d1", 1]);
+  assert.deepEqual(entries.map(({ name, value, isCut }) => [name, value.length, isCut]), [
+    ["b", 1, false], ["getItem", 15, false], ["long", 1024, true],
+  ]);
+  assert.deepEqual(page.asked.at(-1), { tabId: 2, documentIds: ["d1"] });
+  const long = await storage.ask("value", "local", { document: "d1", name: "long" });
+  assert.deepEqual([long.text.length, long.isCut], [64 * 1024, true]);
+  assert.deepEqual(await storage.ask("value", "local", { document: "d1", name: "none" }), {});
+
+  const put = (entry, replaced = null) => storage.change("local", { change: "put", entry, replaced });
+  assert.deepEqual(await put({ name: "b", value: "new" }), { outcome: "exists" });
+  assert.deepEqual(await put({ name: "b", value: "new" }, { name: "getItem" }), { outcome: "exists" });
+  assert.deepEqual(await put({ name: "b", value: "new" }, { name: "b" }), { outcome: "done" });
+  assert.deepEqual(await put({ name: "c", value: "moved" }, { name: "b" }), { outcome: "done" });
+  assert.deepEqual(await storage.change("local", { change: "delete", entry: { name: "getItem" } }), { outcome: "done" });
+  assert.deepEqual(Array.from(localStorage.items.keys()).filter(name => name.length < 9), ["long", "c"]);
+  localStorage.room = 3;
+  assert.deepEqual(await put({ name: "d", value: "1234" }, { name: "c" }), { outcome: "full" });
+  assert.equal(localStorage.items.get("c"), "moved");
+
+  assert.deepEqual(await storage.change("session", { change: "clear" }), { outcome: "done" });
+  assert.deepEqual((await storage.ask("list", "session")).entries, []);
+  assert.equal(localStorage.items.size, 3, "the other is as it was");
+});
+
+test("a page that was too busy does not make the change later", async () => {
+  const localStorage = new Storage({ a: "1" });
+  const { executeScript } = inPage({ window: { localStorage }, now: () => Date.now() + 9_000 });
+  const storage = await openStorage({ scripting: { executeScript } });
+  assert.deepEqual(await storage.change("local", { change: "clear" }), { outcome: "late" });
+  assert.equal(localStorage.items.size, 1);
+});
+
+test("a page that may not store anything says so", async () => {
+  const window = { get localStorage() { throw new Error("SecurityError"); }, sessionStorage: null };
+  const storage = await openStorage({ scripting: { executeScript: inPage({ window }).executeScript } });
+  assert.equal((await storage.ask("list", "local")).isBlocked, true);
+  assert.equal((await storage.ask("list", "session")).isBlocked, true);
+  assert.deepEqual(await storage.change("local", { change: "clear" }), { outcome: "refused" });
+});
+
+test("right after attaching, the page's word that it is there is waited for", async () => {
+  const background = await openBackground({ cookies: [cookie("a", "1")] });
+  await background.attach();
+  background.app.postMessage({ type: "storage", ask: 1, action: "list", area: "cookies" });
+  await settled();
+  assert.deepEqual(background.of("answer"), []);
+  background.connect({ name: "open" });
+  await settled();
+  assert.equal(background.of("answer")[0].answer.entries.length, 1);
 });

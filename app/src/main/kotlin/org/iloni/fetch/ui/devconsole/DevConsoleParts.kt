@@ -269,7 +269,7 @@ internal fun DevConsoleNote(
 }
 
 @Composable
-private fun DevConsoleEnded(onRetry: () -> Unit) {
+internal fun DevConsoleEnded(onRetry: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = FetchTheme.spacing.md),
         verticalAlignment = Alignment.CenterVertically,
